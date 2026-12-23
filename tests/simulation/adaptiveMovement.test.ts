@@ -4,10 +4,13 @@ import { parseFactionObservation, type Scenario } from '../../packages/contracts
 import { FixedTickScheduler } from '../../packages/simulation/src/clock.js';
 import { createChokepointScenario } from '../../packages/simulation/src/demoScenario.js';
 import { GROUP_SPEED_METERS_PER_SECOND } from '../../packages/simulation/src/movement.js';
+import { initializeRapier } from '../../packages/simulation/src/rapier.js';
+import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import {
   ADAPTIVE_MOVEMENT_RULESET_ID,
   BattleSession,
+  RAPIER_SPATIAL_RULESET_ID,
 } from '../../packages/simulation/src/session.js';
 import {
   CHARACTER_RADIUS_METERS,
@@ -281,62 +284,73 @@ describe('adaptive formation movement', () => {
     expect(replayTrace(session.exportTrace()).exportTrace()).toEqual(session.exportTrace());
   });
 
-  it('moves a sixteen-warrior formation through a gap in a 100-versus-100 roster', () => {
-    const scenario = fixture();
-    scenario.arenaBoundsMeters = { minX: -40, maxX: 40, minZ: -30, maxZ: 30 };
-    scenario.obstacles![0].boundsMeters.minX = -40;
-    scenario.obstacles![1].boundsMeters.maxX = 40;
-    const template = scenario.entities[0];
-    const line = Array.from({ length: 16 }, (_, index) => ({
-      ...template,
-      entityId: `blue-line-${index}`,
-      positionMeters: { x: -7 + (index % 8) * 2, y: 0, z: 7 + Math.floor(index / 8) * 2 },
-    }));
-    const reserve = Array.from({ length: 84 }, (_, index) => ({
-      ...template,
-      entityId: `blue-reserve-${index}`,
-      positionMeters: { x: -30 + (index % 21) * 3, y: 0, z: 16 + Math.floor(index / 21) * 3 },
-    }));
-    const opponent = Array.from({ length: 100 }, (_, index) => ({
-      ...template,
-      entityId: `red-line-${index}`,
-      factionId: 'red',
-      positionMeters: { x: -28.5 + (index % 20) * 3, y: 0, z: -16 - Math.floor(index / 20) * 3 },
-    }));
-    scenario.entities = [...line, ...reserve, ...opponent];
-    scenario.groups = [
-      { groupId: 'line', factionId: 'blue', memberIds: line.map((entity) => entity.entityId) },
-      {
-        groupId: 'reserve',
-        factionId: 'blue',
-        memberIds: reserve.map((entity) => entity.entityId),
-      },
-      {
-        groupId: 'opponent',
+  it.each([ADAPTIVE_MOVEMENT_RULESET_ID, RAPIER_SPATIAL_RULESET_ID])(
+    'moves a sixteen-warrior formation through a gap in a 100-versus-100 roster (%s)',
+    async (rulesetId) => {
+      const scenario = fixture();
+      scenario.rulesetId = rulesetId;
+      if (rulesetId === RAPIER_SPATIAL_RULESET_ID) await initializeRapier();
+      scenario.arenaBoundsMeters = { minX: -40, maxX: 40, minZ: -30, maxZ: 30 };
+      scenario.obstacles![0].boundsMeters.minX = -40;
+      scenario.obstacles![1].boundsMeters.maxX = 40;
+      const template = scenario.entities[0];
+      const line = Array.from({ length: 16 }, (_, index) => ({
+        ...template,
+        entityId: `blue-line-${index}`,
+        positionMeters: { x: -7 + (index % 8) * 2, y: 0, z: 7 + Math.floor(index / 8) * 2 },
+      }));
+      const reserve = Array.from({ length: 84 }, (_, index) => ({
+        ...template,
+        entityId: `blue-reserve-${index}`,
+        positionMeters: { x: -30 + (index % 21) * 3, y: 0, z: 16 + Math.floor(index / 21) * 3 },
+      }));
+      const opponent = Array.from({ length: 100 }, (_, index) => ({
+        ...template,
+        entityId: `red-line-${index}`,
         factionId: 'red',
-        memberIds: opponent.map((entity) => entity.entityId),
-      },
-    ];
-    const session = new BattleSession('adaptive-test', scenario);
-    session.submit('blue', command('larger-passage', 0, -8));
-    for (let ticks = 0; ticks < 4500; ticks += 30) {
-      session.advanceTicks(30);
-      if (session.observe('blue').ownGroups[0].movement?.status === 'arrived') break;
-    }
-    const final = session.observe('blue');
-    expect(
-      final.ownGroups[0].movement?.status,
-      JSON.stringify({
-        movement: final.ownGroups[0].movement,
-        positions: final.ownEntities
-          .slice(0, 16)
-          .map(({ entityId, positionMeters }) => ({ entityId, positionMeters })),
-      }),
-    ).toBe('arrived');
-    expect(final.ownEntities.slice(0, 16).map((entity) => entity.positionMeters)).toEqual(
-      line.map((entity) => ({ ...entity.positionMeters, z: entity.positionMeters.z - 16 })),
-    );
-    expect(final.ownEntities.slice(16)).toEqual(reserve);
-    expect(session.observe('red').ownEntities).toEqual(opponent);
-  });
+        positionMeters: { x: -28.5 + (index % 20) * 3, y: 0, z: -16 - Math.floor(index / 20) * 3 },
+      }));
+      scenario.entities = [...line, ...reserve, ...opponent];
+      scenario.groups = [
+        { groupId: 'line', factionId: 'blue', memberIds: line.map((entity) => entity.entityId) },
+        {
+          groupId: 'reserve',
+          factionId: 'blue',
+          memberIds: reserve.map((entity) => entity.entityId),
+        },
+        {
+          groupId: 'opponent',
+          factionId: 'red',
+          memberIds: opponent.map((entity) => entity.entityId),
+        },
+      ];
+      const session = new BattleSession('adaptive-test', scenario, createRapierSpatialQueries);
+      try {
+        session.submit('blue', command('larger-passage', 0, -8));
+        for (let ticks = 0; ticks < 4500; ticks += 30) {
+          session.advanceTicks(30);
+          if (session.observe('blue').ownGroups[0].movement?.status === 'arrived') break;
+        }
+        const final = session.observe('blue');
+        expect(
+          final.ownGroups[0].movement?.status,
+          JSON.stringify({
+            movement: final.ownGroups[0].movement,
+            positions: final.ownEntities
+              .slice(0, 16)
+              .map(({ entityId, positionMeters }) => ({ entityId, positionMeters })),
+          }),
+        ).toBe('arrived');
+        expect(final.ownEntities.slice(0, 16).map((entity) => entity.positionMeters)).toEqual(
+          line.map((entity) => ({ ...entity.positionMeters, z: entity.positionMeters.z - 16 })),
+        );
+        expect(final.ownEntities.slice(16)).toEqual(reserve);
+        expect(session.observe('red').ownEntities).toEqual(opponent);
+        if (rulesetId === RAPIER_SPATIAL_RULESET_ID)
+          expect(session.spatialDiagnostics()?.shapeCasts).toBeGreaterThan(100);
+      } finally {
+        session.dispose();
+      }
+    },
+  );
 });

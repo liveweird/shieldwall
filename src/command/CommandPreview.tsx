@@ -9,6 +9,7 @@ import {
   type FactionObservation,
   type GroundPointMeters,
   type GroupOrder,
+  type ObservedGroup,
   type WorkerRequest,
   type WorkerRequestPayload,
 } from '../../packages/contracts/src/index.js';
@@ -16,6 +17,7 @@ import {
   createAdaptiveTacticalScenario,
   createChokepointScenario,
 } from '../../packages/simulation/src/demoScenario.js';
+import { calculateRoutePreview, type RoutePreview } from './routePreview.js';
 import './command.css';
 
 type ConnectionStatus = 'initializing' | 'ready' | 'error';
@@ -30,6 +32,38 @@ interface FormationDraft {
   groupRevision: number;
   filesPerRank: string;
   facingDegrees: string;
+}
+
+interface DisplayedRoutePreview {
+  preview: RoutePreview;
+  groupId: string;
+  groupRevision: number;
+  source: 'draft' | 'move';
+  commandId?: string;
+}
+
+function pendingGroupCommand(group: ObservedGroup | undefined, lifecycles: LifecycleEntry[]) {
+  return lifecycles.find(
+    ({ command, outcome }) =>
+      outcome?.status === 'accepted' &&
+      command.groupId === group?.groupId &&
+      command.groupRevision === group.revision,
+  );
+}
+
+function groupMoveIntent(group: ObservedGroup | undefined, lifecycles: LifecycleEntry[]) {
+  const pending = pendingGroupCommand(group, lifecycles);
+  if (pending) {
+    return pending.command.order.kind === 'move'
+      ? {
+          destination: pending.command.order.destinationMeters,
+          commandId: pending.command.commandId,
+        }
+      : null;
+  }
+  return group?.activeOrder.kind === 'move' && group.movement?.status !== 'arrived'
+    ? { destination: group.activeOrder.destinationMeters, commandId: group.movement?.commandId }
+    : null;
 }
 
 function reservesSplitId(entry: LifecycleEntry): boolean {
@@ -147,6 +181,9 @@ export function CommandPreview() {
   const resumeRateRef = useRef<Exclude<BattleRate, 0>>(1);
   const selectedGroupIdRef = useRef('');
   const selectedEntityIdRef = useRef<string | null>(null);
+  const observationRef = useRef<FactionObservation | null>(null);
+  const routePreviewRef = useRef<DisplayedRoutePreview | null>(null);
+  const lifecyclesRef = useRef<LifecycleEntry[]>([]);
   const [status, setStatus] = useState<ConnectionStatus>('initializing');
   const [error, setError] = useState('');
   const [observation, setObservation] = useState<FactionObservation | null>(null);
@@ -165,6 +202,9 @@ export function CommandPreview() {
   const [newGroupSuffixInput, setNewGroupSuffixInput] = useState<string | null>(null);
   const [mergeSourceGroupIdInput, setMergeSourceGroupIdInput] = useState('');
   const [formationDraft, setFormationDraft] = useState<FormationDraft | null>(null);
+  const [displayedRoutePreview, setDisplayedRoutePreview] = useState<DisplayedRoutePreview | null>(
+    null,
+  );
 
   function send(payload: WorkerRequestPayload) {
     const worker = workerRef.current;
@@ -191,6 +231,7 @@ export function CommandPreview() {
     let rateSample: { tick: number; timeMs: number; requestedRate: BattleRate } | null = null;
 
     const applySnapshot = (nextObservation: FactionObservation, nextClock: ClockStatus) => {
+      observationRef.current = nextObservation;
       setObservation(nextObservation);
       setClock(nextClock);
       rateRef.current = nextClock.requestedRate;
@@ -208,6 +249,25 @@ export function CommandPreview() {
       selectedEntityIdRef.current = nextSelectedEntityId;
       setSelectedGroupId(nextSelectedGroupId);
       setSelectedEntityId(nextSelectedEntityId);
+      const currentPreview = routePreviewRef.current;
+      if (currentPreview) {
+        const previewedGroup = nextObservation.ownGroups.find(
+          (group) => group.groupId === currentPreview.groupId,
+        );
+        const arrivedAtPreviewDestination =
+          currentPreview.source === 'move' &&
+          previewedGroup?.movement?.status === 'arrived' &&
+          (currentPreview.commandId === undefined ||
+            previewedGroup.movement.commandId === currentPreview.commandId);
+        if (
+          nextSelectedGroupId !== currentPreview.groupId ||
+          previewedGroup?.revision !== currentPreview.groupRevision ||
+          arrivedAtPreviewDestination
+        ) {
+          routePreviewRef.current = null;
+          setDisplayedRoutePreview(null);
+        }
+      }
       const nowMs = performance.now();
       if (nextClock.requestedRate === 0 || nextClock.suspended) {
         rateSample = null;
@@ -250,13 +310,44 @@ export function CommandPreview() {
           return;
         }
         if (payload.kind === 'command-outcome') {
-          setLifecycles((current) =>
-            current.map((entry) =>
-              entry.command.commandId === payload.outcome.commandId
-                ? { ...entry, outcome: payload.outcome }
-                : entry,
-            ),
+          const updated = lifecyclesRef.current.map((entry) =>
+            entry.command.commandId === payload.outcome.commandId
+              ? { ...entry, outcome: payload.outcome }
+              : entry,
           );
+          lifecyclesRef.current = updated;
+          setLifecycles(updated);
+          const currentPreview = routePreviewRef.current;
+          if (
+            currentPreview?.commandId === payload.outcome.commandId &&
+            (payload.outcome.status === 'cancelled' || payload.outcome.status === 'rejected')
+          ) {
+            const currentObservation = observationRef.current;
+            const currentGroup = currentObservation?.ownGroups.find(
+              (group) => group.groupId === currentPreview.groupId,
+            );
+            const restoredIntent = groupMoveIntent(currentGroup, updated);
+            const restored =
+              currentObservation && restoredIntent
+                ? calculateRoutePreview(
+                    currentObservation,
+                    currentPreview.groupId,
+                    restoredIntent.destination,
+                  )
+                : null;
+            const restoredDisplay =
+              restored && currentGroup
+                ? {
+                    preview: restored,
+                    groupId: currentGroup.groupId,
+                    groupRevision: currentGroup.revision,
+                    source: 'move' as const,
+                    commandId: restoredIntent?.commandId,
+                  }
+                : null;
+            routePreviewRef.current = restoredDisplay;
+            setDisplayedRoutePreview(restoredDisplay);
+          }
           return;
         }
         setError(`${payload.code}: ${payload.message}`);
@@ -282,7 +373,7 @@ export function CommandPreview() {
       battleId,
       scenario: {
         ...(isChokepointArena ? createChokepointScenario() : createAdaptiveTacticalScenario()),
-        rulesetId: 'm1-formation-orders-v1',
+        rulesetId: 'm1-rapier-spatial-v1',
         contactPolicy,
       },
       playerFactionId: 'reed',
@@ -412,20 +503,37 @@ export function CommandPreview() {
       (command.groupId === selectedGroupId ||
         (command.order.kind === 'merge' && command.order.sourceGroupId === selectedGroupId)),
   );
-  const pendingPrimaryCommand = lifecycles.find(
-    ({ command, outcome }) =>
-      outcome?.status === 'accepted' &&
-      command.groupId === selectedGroupId &&
-      command.groupRevision === selectedGroup?.revision,
-  );
-  const moveDestination =
-    pendingPrimaryCommand !== undefined
-      ? pendingPrimaryCommand.command.order.kind === 'move'
-        ? pendingPrimaryCommand.command.order.destinationMeters
-        : null
-      : selectedGroup?.activeOrder.kind === 'move' && selectedGroup.movement?.status !== 'arrived'
-        ? selectedGroup.activeOrder.destinationMeters
-        : null;
+  const moveDestination = groupMoveIntent(selectedGroup, lifecycles)?.destination ?? null;
+
+  function setRoutePreview(next: DisplayedRoutePreview | null) {
+    routePreviewRef.current = next;
+    setDisplayedRoutePreview(next);
+  }
+
+  function previewFor(
+    groupId: string,
+    groupRevision: number,
+    destination: GroundPointMeters,
+    source: DisplayedRoutePreview['source'],
+    commandId?: string,
+  ) {
+    if (!observation) return null;
+    const preview = calculateRoutePreview(observation, groupId, destination);
+    return preview ? { preview, groupId, groupRevision, source, commandId } : null;
+  }
+
+  function clearDraftRoutePreview() {
+    if (routePreviewRef.current?.source === 'draft') setRoutePreview(null);
+  }
+
+  function selectGroupRoute(group: ObservedGroup | undefined) {
+    const intent = groupMoveIntent(group, lifecycles);
+    setRoutePreview(
+      group && intent
+        ? previewFor(group.groupId, group.revision, intent.destination, 'move', intent.commandId)
+        : null,
+    );
+  }
 
   function chooseGroup(groupId: string) {
     selectedGroupIdRef.current = groupId;
@@ -433,6 +541,7 @@ export function CommandPreview() {
     setSplitSelection(null);
     setSelectedGroupId(groupId);
     setSelectedEntityId(null);
+    selectGroupRoute(observation?.ownGroups.find((candidate) => candidate.groupId === groupId));
   }
 
   function chooseEntity(entityId: string) {
@@ -440,7 +549,10 @@ export function CommandPreview() {
       candidate.memberIds.includes(entityId),
     );
     if (!group) return;
-    if (group.groupId !== selectedGroupIdRef.current) setSplitSelection(null);
+    if (group.groupId !== selectedGroupIdRef.current) {
+      setSplitSelection(null);
+      selectGroupRoute(group);
+    }
     selectedGroupIdRef.current = group.groupId;
     selectedEntityIdRef.current = entityId;
     setSelectedGroupId(group.groupId);
@@ -458,7 +570,22 @@ export function CommandPreview() {
       order,
       battleId: battleIdRef.current,
     };
-    setLifecycles((current) => [{ command }, ...current]);
+    const updated = [{ command }, ...lifecyclesRef.current];
+    lifecyclesRef.current = updated;
+    setLifecycles(updated);
+    if (order.kind === 'move') {
+      setRoutePreview(
+        previewFor(
+          selectedGroup.groupId,
+          selectedGroup.revision,
+          order.destinationMeters,
+          'move',
+          command.commandId,
+        ),
+      );
+    } else {
+      setRoutePreview(null);
+    }
     send({ kind: 'submit-command', command });
     return command;
   }
@@ -469,6 +596,13 @@ export function CommandPreview() {
     const z = Number(destinationZ);
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     submitOrder({ kind: 'move', destinationMeters: { x, z } });
+  }
+
+  function previewDraftRoute() {
+    const x = Number(destinationX);
+    const z = Number(destinationZ);
+    if (!selectedGroup || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    setRoutePreview(previewFor(selectedGroup.groupId, selectedGroup.revision, { x, z }, 'draft'));
   }
 
   function moveOnBattlefield(point: GroundPointMeters) {
@@ -649,6 +783,7 @@ export function CommandPreview() {
               selectedGroupId={selectedGroupId}
               selectedEntityId={selectedEntityId}
               moveDestination={moveDestination}
+              routePreview={displayedRoutePreview?.preview ?? null}
               onSelectEntity={chooseEntity}
               onMove={moveOnBattlefield}
             />
@@ -750,7 +885,10 @@ export function CommandPreview() {
                     step="any"
                     required
                     value={destinationX}
-                    onChange={(event) => setDestinationX(event.target.value)}
+                    onChange={(event) => {
+                      setDestinationX(event.target.value);
+                      clearDraftRoutePreview();
+                    }}
                   />
                 </label>
                 <label>
@@ -760,11 +898,21 @@ export function CommandPreview() {
                     step="any"
                     required
                     value={destinationZ}
-                    onChange={(event) => setDestinationZ(event.target.value)}
+                    onChange={(event) => {
+                      setDestinationZ(event.target.value);
+                      clearDraftRoutePreview();
+                    }}
                   />
                 </label>
               </div>
               <div className="command-preview__order-actions">
+                <button
+                  type="button"
+                  disabled={!selectedGroup || status !== 'ready'}
+                  onClick={previewDraftRoute}
+                >
+                  Preview route
+                </button>
                 <button type="submit" disabled={!selectedGroup || status !== 'ready'}>
                   Issue move
                 </button>
@@ -776,6 +924,33 @@ export function CommandPreview() {
                   Hold position
                 </button>
               </div>
+              {displayedRoutePreview && (
+                <div
+                  className={`command-preview__route-status is-${displayedRoutePreview.preview.kind}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <div>
+                    <strong>Terrain route estimate</strong>
+                    <span>
+                      {displayedRoutePreview.preview.kind === 'formation'
+                        ? 'Formation-width route'
+                        : displayedRoutePreview.preview.kind === 'single-file'
+                          ? 'Single-file corridor'
+                          : 'Unreachable in known terrain'}
+                    </span>
+                  </div>
+                  <p>
+                    Terrain only, from the time of the preview. The actual adaptive route may change
+                    with occupied space, compression and reformation.
+                  </p>
+                  {displayedRoutePreview.source === 'draft' && (
+                    <button type="button" onClick={() => setRoutePreview(null)}>
+                      Clear preview
+                    </button>
+                  )}
+                </div>
+              )}
             </form>
 
             <details className="command-preview__formation">

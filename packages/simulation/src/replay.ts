@@ -2,32 +2,38 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { ContractError, parseReplayTrace, type ReplayTrace } from '../../contracts/src/index.js';
 import { BattleSession, LEGACY_SESSION_BUILD, sessionBuildForRuleset } from './session.js';
+import type { StaticSpatialFactory } from './spatial.js';
 
 export const MAX_HEADLESS_TICKS = 1_000_000;
 
-export function replayTrace(value: unknown): BattleSession {
+export function replayTrace(value: unknown, spatialFactory?: StaticSpatialFactory): BattleSession {
   const trace = parseReplayTrace(value);
   validateTraceSemantics(trace);
-  const session = new BattleSession(trace.battleId, trace.initialScenario);
-  for (const item of trace.commands) {
-    if (item.receivedTick < session.tick) {
+  const session = new BattleSession(trace.battleId, trace.initialScenario, spatialFactory);
+  try {
+    for (const item of trace.commands) {
+      if (item.receivedTick < session.tick) {
+        throw new ContractError('invalid-payload', [
+          'Trace commands are not ordered by receivedTick.',
+        ]);
+      }
+      session.advanceTicks(item.receivedTick - session.tick);
+      session.submit(item.boundFactionId, item.command);
+    }
+    if (trace.finalTick < session.tick) {
+      throw new ContractError('invalid-payload', ['Trace finalTick precedes its command stream.']);
+    }
+    session.advanceTicks(trace.finalTick - session.tick);
+    if (!isDeepStrictEqual(session.exportTrace(), trace)) {
       throw new ContractError('invalid-payload', [
-        'Trace commands are not ordered by receivedTick.',
+        'Trace outcomes do not match deterministic replay.',
       ]);
     }
-    session.advanceTicks(item.receivedTick - session.tick);
-    session.submit(item.boundFactionId, item.command);
+    return session;
+  } catch (error) {
+    session.dispose();
+    throw error;
   }
-  if (trace.finalTick < session.tick) {
-    throw new ContractError('invalid-payload', ['Trace finalTick precedes its command stream.']);
-  }
-  session.advanceTicks(trace.finalTick - session.tick);
-  if (!isDeepStrictEqual(session.exportTrace(), trace)) {
-    throw new ContractError('invalid-payload', [
-      'Trace outcomes do not match deterministic replay.',
-    ]);
-  }
-  return session;
 }
 
 function validateTraceSemantics(trace: ReplayTrace): void {

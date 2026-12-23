@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import {
   ContractError,
   parseHeadlessRun,
+  parseReplayTrace,
   type CommandOrder,
   type HeadlessRun,
   type ReplayTrace,
@@ -18,9 +19,13 @@ import {
   BattleSession,
   DYNAMIC_GROUPS_RULESET_ID,
   FORMATION_ORDERS_RULESET_ID,
+  RAPIER_SPATIAL_RULESET_ID,
 } from './session.js';
+import { initializeRapier } from './rapier.js';
+import { createRapierSpatialQueries } from './rapierSpatial.js';
+import type { StaticSpatialFactory } from './spatial.js';
 
-export function runHeadless(value: unknown): ReplayTrace {
+export function runHeadless(value: unknown, spatialFactory?: StaticSpatialFactory): ReplayTrace {
   const input = parseHeadlessRun(value);
   if (input.finalTick > MAX_HEADLESS_TICKS) {
     throw new ContractError('invalid-payload', [
@@ -40,13 +45,17 @@ export function runHeadless(value: unknown): ReplayTrace {
     }
     previousTick = item.receivedTick;
   }
-  const session = new BattleSession(input.battleId, input.scenario);
-  for (const item of input.commands ?? []) {
-    session.advanceTicks(item.receivedTick - session.tick);
-    session.submit(item.boundFactionId, item.command);
+  const session = new BattleSession(input.battleId, input.scenario, spatialFactory);
+  try {
+    for (const item of input.commands ?? []) {
+      session.advanceTicks(item.receivedTick - session.tick);
+      session.submit(item.boundFactionId, item.command);
+    }
+    session.advanceTicks(input.finalTick - session.tick);
+    return session.exportTrace();
+  } finally {
+    session.dispose();
   }
-  session.advanceTicks(input.finalTick - session.tick);
-  return session.exportTrace();
 }
 
 function exampleRun(): HeadlessRun {
@@ -248,6 +257,22 @@ function formationExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--spatial') {
+    await initializeRapier();
+    const formationRun = formationExampleRun();
+    const spatialRun = {
+      ...formationRun,
+      scenario: {
+        ...formationRun.scenario,
+        scenarioId: 'spatial-12v12',
+        rulesetId: RAPIER_SPATIAL_RULESET_ID,
+      },
+    };
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(spatialRun, createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
   if (process.argv[2] === '--formation') {
     process.stdout.write(`${JSON.stringify(runHeadless(formationExampleRun()))}\n`);
     return;
@@ -268,7 +293,23 @@ async function main(): Promise<void> {
   const inputPath = replayMode ? process.argv[3] : process.argv[2];
   const inputText = inputPath === undefined ? await readStdin() : await readFile(inputPath, 'utf8');
   const input = inputText.trim() === '' && !replayMode ? exampleRun() : JSON.parse(inputText);
-  const trace = replayMode ? replayTrace(input).exportTrace() : runHeadless(input);
+  const scenario = replayMode
+    ? parseReplayTrace(input).initialScenario
+    : parseHeadlessRun(input).scenario;
+  if (scenario.rulesetId === RAPIER_SPATIAL_RULESET_ID) await initializeRapier();
+  const spatialFactory =
+    scenario.rulesetId === RAPIER_SPATIAL_RULESET_ID ? createRapierSpatialQueries : undefined;
+  let trace: ReplayTrace;
+  if (replayMode) {
+    const session = replayTrace(input, spatialFactory);
+    try {
+      trace = session.exportTrace();
+    } finally {
+      session.dispose();
+    }
+  } else {
+    trace = runHeadless(input, spatialFactory);
+  }
   process.stdout.write(`${JSON.stringify(trace)}\n`);
 }
 

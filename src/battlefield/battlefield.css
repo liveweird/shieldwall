@@ -63,7 +63,8 @@
 }
 
 .shieldwall-battlefield__projection,
-.shieldwall-battlefield__destination {
+.shieldwall-battlefield__destination,
+.shieldwall-battlefield__route-preview {
   position: absolute;
   width: 1px;
   height: 1px;

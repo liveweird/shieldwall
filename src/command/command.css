@@ -304,6 +304,48 @@
   flex: 1;
 }
 
+.command-preview__route-status {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid #6f765c;
+  border-left: 0.25rem solid #d3b77b;
+  background: #222b29;
+}
+
+.command-preview__route-status.is-unreachable {
+  border-left-color: #d67b62;
+}
+
+.command-preview__route-status > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.command-preview__route-status span {
+  color: #d3b77b;
+  font-size: 0.75rem;
+}
+
+.command-preview__route-status.is-unreachable span {
+  color: #e69b87;
+}
+
+.command-preview__route-status p {
+  margin: 0;
+  color: #a9b5a8;
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}
+
+.command-preview__route-status button {
+  justify-self: start;
+  min-height: 2.25rem;
+}
+
 .command-preview__group-orders {
   display: grid;
   grid-template-columns: 1fr;

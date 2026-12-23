@@ -28,6 +28,7 @@ import type {
   GroundPointMeters,
   LivingEntity,
 } from '../../packages/contracts/src/index.js';
+import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
@@ -37,6 +38,7 @@ interface BattlefieldCallbacks {
   onMove(destination: GroundPointMeters): void;
   onProjectedOwnEntity(projection: ProjectedOwnEntity | null): void;
   onProjectedMoveDestination(destination: GroundPointMeters | null): void;
+  onRoutePreviewTelemetry(telemetry: RoutePreviewTelemetry | null): void;
   onVisibleCount(count: number): void;
 }
 
@@ -45,6 +47,12 @@ export interface ProjectedOwnEntity {
   xRatio: number;
   yRatio: number;
   cameraPosition: { x: number; y: number; z: number };
+}
+
+export interface RoutePreviewTelemetry {
+  kind: RoutePreview['kind'];
+  waypointCount: number;
+  endpoint: GroundPointMeters;
 }
 
 interface Figure {
@@ -59,6 +67,8 @@ interface Figure {
 
 const FALLBACK_BOUNDS: ArenaBoundsMeters = { minX: -40, maxX: 40, minZ: -30, maxZ: 30 };
 const DRAG_THRESHOLD_PIXELS = 6;
+const ROUTE_HEIGHT_METERS = 0.11;
+const ROUTE_POINT_EPSILON_SQUARED = 0.0025;
 
 function material(scene: Scene, name: string, color: Color3): StandardMaterial {
   const value = new StandardMaterial(name, scene);
@@ -94,11 +104,16 @@ export class BattlefieldScene {
   private readonly selectedMaterial: StandardMaterial;
   private readonly groupMaterial: StandardMaterial;
   private readonly destinationMarker: TransformNode;
+  private readonly routeRoot: TransformNode;
+  private readonly formationRouteMaterial: StandardMaterial;
+  private readonly singleFileRouteMaterial: StandardMaterial;
   private readonly shadows: ShadowGenerator;
   private readonly resizeObserver: ResizeObserver;
   private observation: FactionObservation | null = null;
   private selectedGroupId = '';
   private selectedEntityId: string | null = null;
+  private routePreview: RoutePreview | null = null;
+  private routeGeometryKey = '';
   private terrain: Mesh | null = null;
   private currentArenaKey = '';
   private disposed = false;
@@ -157,6 +172,19 @@ export class BattlefieldScene {
     this.groupMaterial = material(this.scene, 'group-ring', new Color3(0.32, 0.77, 1));
     this.groupMaterial.emissiveColor = new Color3(0.04, 0.26, 0.5);
     this.destinationMarker = this.createDestinationMarker();
+    this.routeRoot = new TransformNode('route-preview', this.scene);
+    this.formationRouteMaterial = material(
+      this.scene,
+      'formation-route-material',
+      new Color3(1, 0.72, 0.12),
+    );
+    this.formationRouteMaterial.emissiveColor = new Color3(0.58, 0.28, 0.01);
+    this.singleFileRouteMaterial = material(
+      this.scene,
+      'single-file-route-material',
+      new Color3(0.22, 0.9, 1),
+    );
+    this.singleFileRouteMaterial.emissiveColor = new Color3(0.03, 0.42, 0.55);
 
     this.installPointerControls();
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -232,6 +260,21 @@ export class BattlefieldScene {
     this.selectedEntityId = entityId;
     this.updateSelectionRings();
     this.queueProjection();
+  }
+
+  setRoutePreview(preview: RoutePreview | null | undefined): void {
+    if (this.disposed) return;
+    this.routePreview = preview ?? null;
+    this.updateRouteGeometry();
+    this.callbacks.onRoutePreviewTelemetry(
+      preview
+        ? {
+            kind: preview.kind,
+            waypointCount: preview.points.length,
+            endpoint: { ...preview.destination },
+          }
+        : null,
+    );
   }
 
   setMoveDestination(destination: GroundPointMeters | null | undefined): void {
@@ -389,6 +432,90 @@ export class BattlefieldScene {
     }
     root.setEnabled(false);
     return root;
+  }
+
+  private updateRouteGeometry(): void {
+    const preview = this.routePreview;
+    const geometryKey = JSON.stringify(preview);
+    if (geometryKey === this.routeGeometryKey) return;
+    this.routeGeometryKey = geometryKey;
+    for (const child of this.routeRoot.getChildren()) child.dispose(false, false);
+    if (!preview || preview.kind === 'unreachable') return;
+
+    const points = preview.points.reduce<Vector3[]>((route, point) => {
+      const next = new Vector3(point.x, ROUTE_HEIGHT_METERS, point.z);
+      const previous = route.at(-1);
+      if (!previous || Vector3.DistanceSquared(previous, next) > ROUTE_POINT_EPSILON_SQUARED)
+        route.push(next);
+      return route;
+    }, []);
+    if (points.length < 2) return;
+
+    if (preview.kind === 'formation') {
+      this.createRouteTube('formation-route-line', points, 0.11, this.formationRouteMaterial);
+    } else {
+      this.createDashedRoute(points);
+    }
+    for (const [index, point] of points.slice(1, -1).entries()) {
+      const waypoint = MeshBuilder.CreateCylinder(
+        `route-waypoint-${index}`,
+        {
+          height: 0.075,
+          diameter: preview.kind === 'single-file' ? 0.72 : 0.58,
+          tessellation: preview.kind === 'single-file' ? 4 : 20,
+        },
+        this.scene,
+      );
+      waypoint.position.copyFrom(point);
+      waypoint.position.y = ROUTE_HEIGHT_METERS;
+      waypoint.rotation.y = preview.kind === 'single-file' ? Math.PI / 4 : 0;
+      waypoint.material =
+        preview.kind === 'single-file' ? this.singleFileRouteMaterial : this.formationRouteMaterial;
+      this.configureRouteMesh(waypoint);
+    }
+  }
+
+  private createDashedRoute(points: readonly Vector3[]): void {
+    const dashLength = 0.9;
+    const gapLength = 0.5;
+    for (let segment = 1; segment < points.length; segment += 1) {
+      const start = points[segment - 1];
+      const end = points[segment];
+      const length = Vector3.Distance(start, end);
+      if (length <= 0) continue;
+      const direction = end.subtract(start).scale(1 / length);
+      for (let offset = 0; offset < length; offset += dashLength + gapLength) {
+        const dashEnd = Math.min(length, offset + dashLength);
+        this.createRouteTube(
+          `single-file-route-dash-${segment}-${offset}`,
+          [start.add(direction.scale(offset)), start.add(direction.scale(dashEnd))],
+          0.095,
+          this.singleFileRouteMaterial,
+        );
+      }
+    }
+  }
+
+  private createRouteTube(
+    name: string,
+    path: Vector3[],
+    radius: number,
+    routeMaterial: StandardMaterial,
+  ): void {
+    const tube = MeshBuilder.CreateTube(
+      name,
+      { path, radius, tessellation: 8, cap: Mesh.CAP_ALL },
+      this.scene,
+    );
+    tube.material = routeMaterial;
+    this.configureRouteMesh(tube);
+  }
+
+  private configureRouteMesh(mesh: Mesh): void {
+    mesh.parent = this.routeRoot;
+    mesh.isPickable = false;
+    mesh.checkCollisions = false;
+    mesh.receiveShadows = false;
   }
 
   private updateArena(bounds: ArenaBoundsMeters, obstacles: readonly ArenaObstacle[]): void {

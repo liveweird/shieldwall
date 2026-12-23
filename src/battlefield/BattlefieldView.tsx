@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FactionObservation, GroundPointMeters } from '../../packages/contracts/src/index.js';
+import type { RoutePreview } from '../command/routePreview.js';
 import {
   BattlefieldScene,
   type BattlefieldCameraPreset,
   type ProjectedOwnEntity,
+  type RoutePreviewTelemetry,
 } from './scene.js';
 import './battlefield.css';
 
@@ -12,6 +14,7 @@ export interface BattlefieldViewProps {
   selectedGroupId: string;
   selectedEntityId: string | null;
   moveDestination?: GroundPointMeters | null;
+  routePreview?: RoutePreview | null;
   onSelectEntity(entityId: string): void;
   onMove(destination: GroundPointMeters): void;
 }
@@ -21,6 +24,7 @@ export function BattlefieldView({
   selectedGroupId,
   selectedEntityId,
   moveDestination = null,
+  routePreview = null,
   onSelectEntity,
   onMove,
 }: BattlefieldViewProps) {
@@ -30,6 +34,7 @@ export function BattlefieldView({
   const selectedGroupRef = useRef(selectedGroupId);
   const selectedEntityRef = useRef(selectedEntityId);
   const moveDestinationRef = useRef(moveDestination);
+  const routePreviewRef = useRef(routePreview);
   const selectRef = useRef(onSelectEntity);
   const moveRef = useRef(onMove);
   const [error, setError] = useState('');
@@ -38,6 +43,9 @@ export function BattlefieldView({
   const [projectedOwnEntity, setProjectedOwnEntity] = useState<ProjectedOwnEntity | null>(null);
   const [projectedMoveDestination, setProjectedMoveDestination] =
     useState<GroundPointMeters | null>(null);
+  const [routePreviewTelemetry, setRoutePreviewTelemetry] = useState<RoutePreviewTelemetry | null>(
+    null,
+  );
 
   useEffect(() => {
     observationRef.current = observation;
@@ -58,6 +66,11 @@ export function BattlefieldView({
     moveDestinationRef.current = moveDestination;
     sceneRef.current?.setMoveDestination(moveDestination);
   }, [moveDestination]);
+
+  useEffect(() => {
+    routePreviewRef.current = routePreview;
+    sceneRef.current?.setRoutePreview(routePreview);
+  }, [routePreview]);
 
   useEffect(() => {
     selectRef.current = onSelectEntity;
@@ -92,6 +105,7 @@ export function BattlefieldView({
         setProjectedMoveDestination((current) =>
           current?.x === next?.x && current?.z === next?.z ? current : next,
         ),
+      onRoutePreviewTelemetry: setRoutePreviewTelemetry,
     })
       .then((created) => {
         if (!active) {
@@ -103,6 +117,7 @@ export function BattlefieldView({
         created.setObservation(observationRef.current);
         created.setSelection(selectedGroupRef.current, selectedEntityRef.current);
         created.setMoveDestination(moveDestinationRef.current);
+        created.setRoutePreview(routePreviewRef.current);
         setReady(true);
       })
       .catch((failure: unknown) => {
@@ -160,6 +175,19 @@ export function BattlefieldView({
         {projectedMoveDestination
           ? `Move destination at X ${projectedMoveDestination.x}, Z ${projectedMoveDestination.z}`
           : 'No move destination rendered'}
+      </output>
+      <output
+        className="shieldwall-battlefield__route-preview"
+        aria-hidden="true"
+        data-route-preview-scene
+        data-kind={routePreviewTelemetry?.kind}
+        data-waypoint-count={routePreviewTelemetry?.waypointCount}
+        data-endpoint-x={routePreviewTelemetry?.endpoint.x}
+        data-endpoint-z={routePreviewTelemetry?.endpoint.z}
+      >
+        {routePreviewTelemetry
+          ? `${routePreviewTelemetry.kind} route with ${routePreviewTelemetry.waypointCount} waypoints to X ${routePreviewTelemetry.endpoint.x}, Z ${routePreviewTelemetry.endpoint.z}`
+          : 'No route preview rendered'}
       </output>
       {error && (
         <p className="shieldwall-battlefield__error" role="alert">

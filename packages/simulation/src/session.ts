@@ -45,6 +45,9 @@ import {
   segmentsWithinDistance,
   staticSweepIsClear,
   type Segment,
+  type SpatialQueryDiagnostics,
+  type StaticSpatialQueries,
+  type StaticSpatialFactory,
 } from './spatial.js';
 
 export const LEGACY_SESSION_BUILD = 'm1-command-intent-v1';
@@ -52,11 +55,13 @@ export const MOVEMENT_SESSION_BUILD = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_SESSION_BUILD = 'm1-adaptive-movement-v1';
 export const DYNAMIC_GROUPS_SESSION_BUILD = 'm1-dynamic-groups-v1';
 export const FORMATION_ORDERS_SESSION_BUILD = 'm1-formation-orders-v1';
+export const RAPIER_SPATIAL_SESSION_BUILD = 'm1-rapier-spatial-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
 export const DYNAMIC_GROUPS_RULESET_ID = 'm1-dynamic-groups-v1';
 export const FORMATION_ORDERS_RULESET_ID = 'm1-formation-orders-v1';
+export const RAPIER_SPATIAL_RULESET_ID = 'm1-rapier-spatial-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -71,6 +76,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return DYNAMIC_GROUPS_SESSION_BUILD;
     case FORMATION_ORDERS_RULESET_ID:
       return FORMATION_ORDERS_SESSION_BUILD;
+    case RAPIER_SPATIAL_RULESET_ID:
+      return RAPIER_SPATIAL_SESSION_BUILD;
   }
 }
 
@@ -137,7 +144,11 @@ function cacheKey(factionId: Identifier, commandId: Identifier): string {
 const GROUP_CREATION_PREFIXES = ['detachment-0-', 'detachment-1-'] as const;
 
 function supportsDynamicGroups(rulesetId: string): boolean {
-  return rulesetId === DYNAMIC_GROUPS_RULESET_ID || rulesetId === FORMATION_ORDERS_RULESET_ID;
+  return (
+    rulesetId === DYNAMIC_GROUPS_RULESET_ID ||
+    rulesetId === FORMATION_ORDERS_RULESET_ID ||
+    rulesetId === RAPIER_SPATIAL_RULESET_ID
+  );
 }
 
 function formationGeometry(members: readonly LivingEntity[]) {
@@ -209,6 +220,8 @@ export class BattleSession {
   private readonly adaptiveMovementEnabled: boolean;
   private readonly dynamicGroupsEnabled: boolean;
   private readonly formationOrdersEnabled: boolean;
+  private readonly staticQueries?: StaticSpatialQueries;
+  private disposed = false;
   private readonly groups = new Map<Identifier, GroupState>();
   private readonly usedGroupIds = new Set<Identifier>();
   private readonly submissions = new Map<string, CachedSubmission>();
@@ -217,14 +230,16 @@ export class BattleSession {
   private currentTick: Tick = 0;
   private nextSequence: Tick = 0;
 
-  constructor(battleId: string, value: unknown) {
+  constructor(battleId: string, value: unknown, spatialFactory?: StaticSpatialFactory) {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
     validateScenarioReferences(parsed);
     this.scenario = clone(parsed);
     this.movementEnabled = this.scenario.rulesetId !== LEGACY_RULESET_ID;
     this.dynamicGroupsEnabled = supportsDynamicGroups(this.scenario.rulesetId);
-    this.formationOrdersEnabled = this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID;
+    this.formationOrdersEnabled =
+      this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID ||
+      this.scenario.rulesetId === RAPIER_SPATIAL_RULESET_ID;
     this.adaptiveMovementEnabled =
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
@@ -237,6 +252,29 @@ export class BattleSession {
       );
       this.usedGroupIds.add(group.groupId);
     }
+    if (this.scenario.rulesetId === RAPIER_SPATIAL_RULESET_ID) {
+      if (!spatialFactory)
+        invalidScenario('The Rapier spatial ruleset requires an initialized spatial factory.');
+      this.staticQueries = spatialFactory(
+        this.scenario.arenaBoundsMeters,
+        this.scenario.obstacles ?? [],
+      );
+    }
+  }
+
+  /** Headless diagnostics; query counts are excluded from faction observations and replay. */
+  spatialDiagnostics(): SpatialQueryDiagnostics | undefined {
+    return this.staticQueries?.diagnostics();
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.staticQueries?.dispose();
+  }
+
+  private assertRunning(): void {
+    if (this.disposed) throw new Error('Battle session has been disposed.');
   }
 
   private makeGroupState(
@@ -273,6 +311,7 @@ export class BattleSession {
   }
 
   submit(boundFactionId: string, value: unknown): CommandOutcome {
+    this.assertRunning();
     const authority = parseIdentifier(boundFactionId);
     const command = parseCommand(value);
     const canonicalCommand = canonicalJson(command);
@@ -312,6 +351,7 @@ export class BattleSession {
   }
 
   advanceTicks(count: number): readonly CommandOutcome[] {
+    this.assertRunning();
     if (
       !Number.isSafeInteger(count) ||
       count < 0 ||
@@ -808,6 +848,14 @@ export class BattleSession {
     };
   }
 
+  private staticMovementSweepIsClear(sweep: Segment): boolean {
+    // Keep the conservative route clearance policy as well as the actual capsule sweep.
+    return (
+      staticSweepIsClear(sweep, this.scenario.arenaBoundsMeters, this.scenario.obstacles ?? []) &&
+      (this.staticQueries?.sweepIsClear(sweep) ?? true)
+    );
+  }
+
   private advanceReformation(
     group: GroupState,
     startPositions: ReadonlyMap<Identifier, GroundPointMeters>,
@@ -828,7 +876,7 @@ export class BattleSession {
       (sweep) =>
         !accepted.has(sweep.id) &&
         distanceSquared(sweep.from, sweep.to) <= maximumStep ** 2 &&
-        staticSweepIsClear(sweep, this.scenario.arenaBoundsMeters, this.scenario.obstacles ?? []),
+        this.staticMovementSweepIsClear(sweep),
     );
     const internallySafe = simultaneousSweepsAreSeparated(sweeps);
     if (!staticSafe || !internallySafe) {
@@ -896,7 +944,7 @@ export class BattleSession {
             const sweep = { from, to };
             if (
               distanceSquared(from, to) > (GROUP_SPEED_METERS_PER_SECOND / TICK_HZ + 1e-9) ** 2 ||
-              !staticSweepIsClear(sweep, arena, obstacles) ||
+              !this.staticMovementSweepIsClear(sweep) ||
               !sweepClearOfWarriors(sweep, new Set([entityId]), startPositions, accepted)
             )
               return false;
@@ -934,9 +982,7 @@ export class BattleSession {
           z: candidateCentroid.z + group.offsets[index].z,
         },
       }));
-      const staticSafe = sweeps.every((sweep) =>
-        staticSweepIsClear(sweep, this.scenario.arenaBoundsMeters, this.scenario.obstacles ?? []),
-      );
+      const staticSafe = sweeps.every((sweep) => this.staticMovementSweepIsClear(sweep));
       if (!staticSafe) {
         group.route = [];
         group.movement = {

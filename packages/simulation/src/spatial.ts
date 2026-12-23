@@ -13,6 +13,24 @@ export interface Segment {
   readonly to: GroundPointMeters;
 }
 
+/** Authoritative static geometry queries owned by one initialized battle session. */
+export interface SpatialQueryDiagnostics {
+  readonly backend: 'rapier';
+  readonly shapeCasts: number;
+  readonly overlapChecks: number;
+}
+
+export interface StaticSpatialQueries {
+  sweepIsClear(sweep: Segment): boolean;
+  diagnostics(): SpatialQueryDiagnostics;
+  dispose(): void;
+}
+
+export type StaticSpatialFactory = (
+  arena: ArenaBoundsMeters,
+  obstacles: readonly ArenaObstacle[],
+) => StaticSpatialQueries;
+
 /** Validate a proposed character sweep against the flat arena and static geometry. */
 export function staticSweepIsClear(
   sweep: Segment,

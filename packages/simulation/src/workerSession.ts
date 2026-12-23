@@ -12,6 +12,7 @@ import {
 } from '../../contracts/src/index.js';
 import { FixedTickScheduler, type ClockPulse } from './clock.js';
 import { BattleSession } from './session.js';
+import type { StaticSpatialFactory } from './spatial.js';
 
 const EMPTY_PULSE: ClockPulse = {
   steps: 0,
@@ -42,7 +43,15 @@ function recoverRequestId(input: unknown): string | null {
 export class WorkerSession {
   private active: ActiveBattle | undefined;
 
-  constructor(private readonly send: (response: WorkerResponse) => void) {}
+  constructor(
+    private readonly send: (response: WorkerResponse) => void,
+    private readonly spatialFactory?: StaticSpatialFactory,
+  ) {}
+
+  dispose(): void {
+    this.active?.session.dispose();
+    this.active = undefined;
+  }
 
   receive(input: unknown, nowMs: number): void {
     let request: WorkerRequest;
@@ -130,7 +139,7 @@ export class WorkerSession {
     }
 
     try {
-      const session = new BattleSession(payload.battleId, payload.scenario);
+      const session = new BattleSession(payload.battleId, payload.scenario, this.spatialFactory);
       const active: ActiveBattle = {
         session,
         clock: new FixedTickScheduler(nowMs, payload.initialRate),
@@ -142,7 +151,11 @@ export class WorkerSession {
       this.active = active;
       this.respond(requestId, { kind: 'ready', observation, clock: this.clockStatus(active) });
     } catch (error) {
-      this.sendError(requestId, 'invalid-scenario', error);
+      this.sendError(
+        requestId,
+        error instanceof ContractError ? 'invalid-scenario' : 'internal-error',
+        error,
+      );
     }
   }
 

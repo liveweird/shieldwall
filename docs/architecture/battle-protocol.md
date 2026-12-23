@@ -1,10 +1,10 @@
 # Battle protocol and simulation clock
 
-Status: version 1, command, flat and adaptive movement, dynamic groups and formation-order sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
+Status: version 1, command, flat and adaptive movement, dynamic groups, formation orders and static Rapier collision sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
 
 ## Boundary and ownership
 
-The authoritative `BattleSession` owns the tick, roster, group revisions, pending orders, command outcomes and movement. `WorkerSession` adapts the same session for browser messages and owns a wall-clock scheduler. Headless tools advance the same session by explicit tick counts. The tactical renderer consumes faction observations and submits orders through the worker. The Ford rendering and Rapier experiments remain separate feasibility fixtures.
+The authoritative `BattleSession` owns the tick, roster, group revisions, pending orders, command outcomes and movement. `WorkerSession` adapts the same session for browser messages and owns a wall-clock scheduler. Headless tools advance the same session by explicit tick counts. The tactical renderer consumes faction observations and submits orders through the worker. The Ford rendering and earlier physics benchmarks remain separate feasibility fixtures. The current tactical ruleset shares a static Rapier adapter between Worker and headless execution.
 
 JSON Schema 2020-12 is the source of truth for scenarios, commands, outcomes, observations, worker messages and replay files. `json-schema-to-typescript` generates the public TypeScript shapes. Ajv validates unknown input at the boundary with strict validation and no coercion or removal of fields. Semantic validation belongs in the session, because it requires scenario and group state. Invalid schema versions and unknown properties are rejected. Regenerate types in a container and verify the checked-in output in CI. [JSON Schema 2020-12](https://json-schema.org/draft/2020-12), [Ajv schema support](https://ajv.js.org/json-schema), [TypeScript generator](https://github.com/bcherny/json-schema-to-typescript).
 
@@ -84,11 +84,17 @@ When a rigid route exists and the members occupy their preferred offsets, the ad
 
 An occupied rigid route can switch to individual movement after 30 stalled ticks. Individual feeder and exit movement can try bounded lateral detours around nearby external blockers. A shared passage queues warriors until occupied space clears. Detour evaluation is limited to one recovery search per simulation tick across all groups, and repeated attempts against unchanged blockers are bounded. Movement retries remain subject to normal swept collision checks. General head-on traffic resolution, large or dense formations in insufficient assembly space, automatic formation rotation and further navigation improvements remain open.
 
-The optional movement `phase` reports `compressing`, `traversing` or `reforming` during an adaptive passage. It remains optional for legacy and rigid movement and is cleared on hold or arrival. Blocked movement requires a reason. Static `no-route` blockage has no phase, and `occupied` blockage may retain its phase. Occupied blockage describes a group that has stopped progressing, while a group with members still progressing reports movement. Status, reason and phase changes update `changedTick`. Internal paths and the identities of occupying warriors are private simulation state. A future route preview must respect the faction observation boundary.
+The optional movement `phase` reports `compressing`, `traversing` or `reforming` during an adaptive passage. It remains optional for legacy and rigid movement and is cleared on hold or arrival. Blocked movement requires a reason. Static `no-route` blockage has no phase, and `occupied` blockage may retain its phase. Occupied blockage describes a group that has stopped progressing, while a group with members still progressing reports movement. Status, reason and phase changes update `changedTick`. Internal paths and the identities of occupying warriors are private simulation state.
 
-The tactical destination marker represents an accepted pending move or the currently installed move of the selected friendly group. It has no navigation or collision authority and does not expose a path calculated from hidden characters.
+The tactical destination marker represents an accepted pending move or the currently installed move of the selected friendly group. The route preview estimates a rigid formation-width route from current friendly positions and observed static terrain, and may fall back to a single-file centerline. The draft can be previewed while paused. The estimate does not use contact data, other groups, or private routes and can differ from actual occupied-space movement and reformation. It has no navigation or collision authority.
 
-Terrain elevation, water and integration with Rapier remain scheduled for subsequent work.
+## Static spatial adapter
+
+The `m1-rapier-spatial-v1` ruleset inherits formation orders, dynamic groups and adaptive movement. The session requires an explicitly supplied static spatial factory. Both browser Worker and headless entry points initialize the same Rapier WebAssembly runtime and supply the same adapter. The initialized session owns a static collision world with fixed cuboids matching arena obstacle footprints and heights. The world is freed when the session is disposed. Earlier rulesets retain their original analytical collision behavior and replay identities.
+
+For movement and synchronized reformation, each candidate warrior step must satisfy the existing conservative planar swept-disc clearance rule and pass a Rapier continuous upright capsule cast with endpoint-overlap checks. The capsule uses the provisional 0.32 m radius and 1.8 m height. Zero displacement uses an intersection query. The route graph and the dynamic relative swept-disc separation policy remain analytical. Movement casts are limited to the actual per-tick displacement, up to 0.06 m, and the planar clearance includes the existing 0.05 m safety distance from obstacles. The adapter exposes privileged query counters for headless diagnostics, excluded from observations and replay traces.
+
+The geometry is currently flat ground with immutable rectangular solids. Elevation, water, dynamic structure removal, more complex obstacle geometry and species-specific shapes remain planned.
 
 ## Worker protocol and observation
 

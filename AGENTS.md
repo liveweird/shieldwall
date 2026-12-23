@@ -16,6 +16,7 @@ Follow the owner's global development and delegation workflow.
 - [Adaptive movement checkpoint](docs/development/m1-adaptive-movement-checkpoint.md) records single-file passage, reformation and occupied-path recovery.
 - [Dynamic groups checkpoint](docs/development/m1-dynamic-groups-checkpoint.md) records atomic regrouping, revision invalidation and destination markers.
 - [Formation orders checkpoint](docs/development/m1-formation-orders-checkpoint.md) records explicit formation widths, facing and synchronized reformation.
+- [Spatial movement checkpoint](docs/development/m1-spatial-checkpoint.md) records Rapier capsule queries, observation-safe terrain previews and authoritative tick measurements.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 
