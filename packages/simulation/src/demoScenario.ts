@@ -1,4 +1,10 @@
-import { TICK_HZ, type LivingEntity, type Scenario } from '../../contracts/src/index.js';
+import {
+  TICK_HZ,
+  type CharacterCondition,
+  type EquipmentLoadout,
+  type LivingEntity,
+  type Scenario,
+} from '../../contracts/src/index.js';
 
 function warrior(
   entityId: string,
@@ -67,6 +73,67 @@ export function createTacticalScenario(): Scenario {
         heightMeters: 1.1,
       },
     ],
+  };
+}
+
+const CONDITION_LOADOUTS: readonly EquipmentLoadout[] = [
+  { weaponProfileId: 'norse-spear', shieldProfileId: 'norse-round-shield' },
+  { weaponProfileId: 'norse-spear', shieldProfileId: 'norse-round-shield' },
+  { weaponProfileId: 'norse-sword', shieldProfileId: 'norse-round-shield' },
+  { weaponProfileId: 'norse-axe', shieldProfileId: 'norse-round-shield' },
+];
+
+function conditionFor(entity: LivingEntity, factionIndex: number): CharacterCondition {
+  if (entity.factionId !== 'reed' || factionIndex < 8) return { stamina: 1, wounds: [] };
+  const reserveStamina = [0.58, 0.72, 0.46, 0.64];
+  if (factionIndex === 8) {
+    return {
+      stamina: reserveStamina[0],
+      wounds: [
+        {
+          woundId: 'reed-9-left-leg-cut',
+          region: 'left-leg',
+          kind: 'cut',
+          severity: 0.55,
+        },
+      ],
+    };
+  }
+  if (factionIndex === 9) {
+    return {
+      stamina: reserveStamina[1],
+      wounds: [
+        {
+          woundId: 'reed-10-right-arm-blunt',
+          region: 'right-arm',
+          kind: 'blunt',
+          severity: 0.35,
+        },
+      ],
+    };
+  }
+  return { stamina: reserveStamina[factionIndex - 8], wounds: [] };
+}
+
+/** A fresh 12v12 drill for equipment load, fatigue, rest and persistent wounds. */
+export function createConditionScenario(): Scenario {
+  const scenario = createTacticalScenario();
+  const factionIndexes = new Map<string, number>();
+  return {
+    ...scenario,
+    scenarioId: 'condition-drill-12v12',
+    rulesetId: 'm2-condition-v1',
+    seed: 12_211,
+    entities: scenario.entities.map((entity) => {
+      const factionIndex = factionIndexes.get(entity.factionId) ?? 0;
+      factionIndexes.set(entity.factionId, factionIndex + 1);
+      return {
+        ...entity,
+        equipment: { ...CONDITION_LOADOUTS[factionIndex % CONDITION_LOADOUTS.length] },
+        condition: conditionFor(entity, factionIndex),
+      };
+    }),
+    groups: scenario.groups.map((group) => ({ ...group, memberIds: [...group.memberIds] })),
   };
 }
 

@@ -24,10 +24,12 @@ import type {
   ArenaBoundsMeters,
   ArenaObstacle,
   EnemyContact,
+  EquipmentLoadout,
   FactionObservation,
   GroundPointMeters,
   LivingEntity,
 } from '../../packages/contracts/src/index.js';
+import { getShieldProfile, getWeaponProfile } from '../../packages/simulation/src/equipment.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 
@@ -44,6 +46,7 @@ interface BattlefieldCallbacks {
 
 export interface ProjectedOwnEntity {
   entityId: string;
+  weaponKind: 'spear' | 'sword' | 'axe';
   xRatio: number;
   yRatio: number;
   cameraPosition: { x: number; y: number; z: number };
@@ -60,6 +63,8 @@ interface Figure {
   animations: AnimationGroup[];
   skeletons: Skeleton[];
   own: boolean;
+  equipmentKey: string;
+  equipmentNodes: Node[];
   lastPosition: Vector3;
   lastTick: number;
   activeClip: string | null;
@@ -89,6 +94,19 @@ function sourceName(name: string): string {
 
 function descendants(nodes: readonly Node[]): Node[] {
   return nodes.flatMap((node) => [node, ...node.getDescendants(false)]);
+}
+
+function visibleEquipment(equipment: EquipmentLoadout | undefined): {
+  key: string;
+  nodes: ReadonlySet<string>;
+} {
+  const weapon = equipment ? getWeaponProfile(equipment.weaponProfileId) : undefined;
+  const shield = equipment ? getShieldProfile(equipment.shieldProfileId) : undefined;
+  const weaponNode = weapon ? `${weapon.kind[0].toUpperCase()}${weapon.kind.slice(1)}` : 'Spear';
+  return {
+    key: `${weaponNode}|${shield ? 'Shield' : equipment ? 'NoShield' : 'Shield'}`,
+    nodes: new Set(['Body', weaponNode, ...(shield || !equipment ? ['Shield'] : [])]),
+  };
 }
 
 export class BattlefieldScene {
@@ -592,7 +610,11 @@ export class BattlefieldScene {
     }
   }
 
-  private createFigure(entityId: string, own: boolean): Figure {
+  private createFigure(
+    entityId: string,
+    own: boolean,
+    equipment: EquipmentLoadout | undefined,
+  ): Figure {
     const container = own ? this.ownContainer : this.enemyContainer;
     const instance = container.instantiateModelsToScene(
       (name) => `${own ? 'own' : 'contact'}-${entityId}-${name}`,
@@ -600,23 +622,27 @@ export class BattlefieldScene {
     );
     const root = new TransformNode(`figure-${entityId}`, this.scene);
     for (const node of instance.rootNodes) node.parent = root;
-    const equipment = new Set(['Body', 'Shield', 'Spear']);
-    for (const node of descendants(instance.rootNodes)) {
+    const equipmentNodes = descendants(instance.rootNodes).filter((node) =>
+      ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'].includes(sourceName(node.name)),
+    );
+    const visible = visibleEquipment(equipment);
+    for (const node of equipmentNodes) {
       const name = sourceName(node.name);
-      if (['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'].includes(name))
-        node.setEnabled(equipment.has(name));
+      node.setEnabled(visible.nodes.has(name));
     }
     const meshes = root.getChildMeshes(false);
     for (const mesh of meshes) {
       mesh.isPickable = own;
       mesh.metadata = own ? { ownEntityId: entityId } : null;
-      if (mesh.isEnabled()) this.shadows.addShadowCaster(mesh, false);
+      if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
     }
     const figure = {
       root,
       animations: instance.animationGroups,
       skeletons: instance.skeletons,
       own,
+      equipmentKey: visible.key,
+      equipmentNodes,
       lastPosition: new Vector3(Number.NaN, Number.NaN, Number.NaN),
       lastTick: -1,
       activeClip: null,
@@ -625,12 +651,24 @@ export class BattlefieldScene {
     return figure;
   }
 
+  private updateFigureEquipment(figure: Figure, equipment: EquipmentLoadout | undefined): void {
+    const visible = visibleEquipment(equipment);
+    if (figure.equipmentKey === visible.key) return;
+    const meshes = figure.root.getChildMeshes(false);
+    for (const mesh of meshes) this.shadows.removeShadowCaster(mesh, false);
+    for (const node of figure.equipmentNodes)
+      node.setEnabled(visible.nodes.has(sourceName(node.name)));
+    for (const mesh of meshes) if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
+    figure.equipmentKey = visible.key;
+  }
+
   private updateOwnFigure(entity: LivingEntity): void {
     let figure = this.figures.get(entity.entityId);
     if (!figure || !figure.own) {
       if (figure) this.disposeFigure(figure);
-      figure = this.createFigure(entity.entityId, true);
+      figure = this.createFigure(entity.entityId, true, entity.equipment);
     }
+    this.updateFigureEquipment(figure, entity.equipment);
     figure.root.position.set(
       entity.positionMeters.x,
       entity.positionMeters.y,
@@ -645,8 +683,9 @@ export class BattlefieldScene {
     let figure = this.figures.get(contact.entityId);
     if (!figure || figure.own) {
       if (figure) this.disposeFigure(figure);
-      figure = this.createFigure(contact.entityId, false);
+      figure = this.createFigure(contact.entityId, false, contact.equipment);
     }
+    this.updateFigureEquipment(figure, contact.equipment);
     figure.root.position.set(
       contact.positionMeters.x,
       contact.positionMeters.y,
@@ -802,6 +841,7 @@ export class BattlefieldScene {
       );
       this.callbacks.onProjectedOwnEntity({
         entityId: entity.entityId,
+        weaponKind: getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
         xRatio: projected.x / width,
         yRatio: projected.y / height,
         cameraPosition: {

@@ -93,6 +93,7 @@ export function BattlefieldView({
       onProjectedOwnEntity: (next) =>
         setProjectedOwnEntity((current) =>
           current?.entityId === next?.entityId &&
+          current?.weaponKind === next?.weaponKind &&
           current?.xRatio === next?.xRatio &&
           current?.yRatio === next?.yRatio &&
           current?.cameraPosition.x === next?.cameraPosition.x &&
@@ -156,6 +157,7 @@ export function BattlefieldView({
         className="shieldwall-battlefield__projection"
         aria-hidden="true"
         data-entity-id={projectedOwnEntity?.entityId}
+        data-weapon-kind={projectedOwnEntity?.weaponKind}
         data-x-ratio={projectedOwnEntity?.xRatio}
         data-y-ratio={projectedOwnEntity?.yRatio}
         data-camera-x={projectedOwnEntity?.cameraPosition.x}
@@ -163,7 +165,7 @@ export function BattlefieldView({
         data-camera-z={projectedOwnEntity?.cameraPosition.z}
       >
         {projectedOwnEntity
-          ? `${projectedOwnEntity.entityId} at ${(projectedOwnEntity.xRatio * 100).toFixed(1)}%, ${(projectedOwnEntity.yRatio * 100).toFixed(1)}%`
+          ? `${projectedOwnEntity.entityId} with ${projectedOwnEntity.weaponKind} at ${(projectedOwnEntity.xRatio * 100).toFixed(1)}%, ${(projectedOwnEntity.yRatio * 100).toFixed(1)}%`
           : 'No own warrior projected'}
       </output>
       <output

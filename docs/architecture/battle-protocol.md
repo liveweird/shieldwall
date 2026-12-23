@@ -1,6 +1,6 @@
 # Battle protocol and simulation clock
 
-Status: version 1, command, flat and adaptive movement, dynamic groups, formation orders, static Rapier collision and friendly traffic sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
+Status: version 1, command, flat and adaptive movement, dynamic groups, formation orders, static Rapier collision, friendly traffic and equipment/condition sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
 
 ## Boundary and ownership
 
@@ -105,6 +105,14 @@ The session recognizes provisional rectangular shared-route openings up to 4 m w
 The reservation is private and keyed to the installed move orders and group identities. Hold, replacement and structural changes remove stale reservations when they execute. The unaffected yielding group replans from actual positions. Planning uses static geometry and friendly positions and intents. Opposing factions do not coordinate this way. Hidden enemies can block actual movement through the authoritative collision policy. The terrain-only route preview remains independent of reservations. The previous six rulesets retain their original behaviors and replay identities.
 
 Complex traffic across interacting openings, groups that meet after losing their alignment, alternative assembly space and higher-order route costs remain scheduled for navigation qualification (S18a).
+
+## Equipment and character condition
+
+The `m2-condition-v1` ruleset inherits Rapier, crowd movement, regrouping and formation orders. The `LivingEntity` contract adds optional `equipment` and `condition` fields for compatibility with prior rulesets. The new ruleset requires both fields and validates profile references against the immutable initial equipment catalogue, including unique wound identifiers per entity. Earlier rulesets reject these fields and retain their historical replay behavior. Catalogue records conform to the `EquipmentCatalog` schema and semantic physical dimension checks. See [initial equipment and condition design](../design/equipment-and-condition.md) for sources and provisional parameters.
+
+The condition includes bounded normalized stamina and persistent wound records (identifier, body region, kind and severity). A tick executes commands, derives each movement allowance from the start-of-movement condition, then executes movement. Rigid translation and traffic staging use the minimum member allowance. Synchronized reformation uses common fractional progress based on each member's stage distance and current allowance; acceptance commits the entire step. Adaptive movement uses each member's limit for travel and recovery proposals. All existing collision checks continue to apply. Once movement resolves, each warrior's stamina changes exactly once using actual accepted distance or time spent stationary. Wounds persist across stationary ticks. The initial right-handed weapon and left-hand shield convention determines localized handling impairment. Rest changes stamina without healing wounds.
+
+Regrouping changes group membership and installed movement, preserving the existing entity loadout and wound state. Friendly observations include exact condition and equipment. Visible enemy contacts include their observed equipment without the authoritative condition. Hidden contacts remain absent under the current hidden policy. The UI derives readiness from friendly data, with movement and handling effects determined by the same domain model used by the session. Condition progression follows battle ticks, independent of render and wall-clock rates. Melee wound generation, bleeding and incapacity are subsequent combat work.
 
 ## Worker protocol and observation
 

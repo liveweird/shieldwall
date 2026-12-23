@@ -33,9 +33,12 @@ import {
   createFormationPlan,
   createFormationPlanFromOffsets,
   nextFormationStep,
+  formationTempo,
   type FormationPlan,
 } from './formation.js';
 import { GROUP_SPEED_METERS_PER_SECOND, planFormationRoute, stepToward } from './movement.js';
+import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
+import { resolveEquipment } from './equipment.js';
 import {
   CHARACTER_RADIUS_METERS,
   STATIC_SAFETY_METERS,
@@ -64,6 +67,7 @@ export const DYNAMIC_GROUPS_SESSION_BUILD = 'm1-dynamic-groups-v1';
 export const FORMATION_ORDERS_SESSION_BUILD = 'm1-formation-orders-v1';
 export const RAPIER_SPATIAL_SESSION_BUILD = 'm1-rapier-spatial-v1';
 export const CROWD_MOVEMENT_SESSION_BUILD = 'm1-crowd-movement-v1';
+export const CHARACTER_CONDITION_SESSION_BUILD = 'm2-condition-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -71,6 +75,7 @@ export const DYNAMIC_GROUPS_RULESET_ID = 'm1-dynamic-groups-v1';
 export const FORMATION_ORDERS_RULESET_ID = 'm1-formation-orders-v1';
 export const RAPIER_SPATIAL_RULESET_ID = 'm1-rapier-spatial-v1';
 export const CROWD_MOVEMENT_RULESET_ID = 'm1-crowd-movement-v1';
+export const CHARACTER_CONDITION_RULESET_ID = 'm2-condition-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -89,6 +94,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return RAPIER_SPATIAL_SESSION_BUILD;
     case CROWD_MOVEMENT_RULESET_ID:
       return CROWD_MOVEMENT_SESSION_BUILD;
+    case CHARACTER_CONDITION_RULESET_ID:
+      return CHARACTER_CONDITION_SESSION_BUILD;
   }
 }
 
@@ -169,7 +176,11 @@ function cacheKey(factionId: Identifier, commandId: Identifier): string {
 const GROUP_CREATION_PREFIXES = ['detachment-0-', 'detachment-1-'] as const;
 
 export function usesRapierSpatialQueries(rulesetId: string): boolean {
-  return rulesetId === RAPIER_SPATIAL_RULESET_ID || rulesetId === CROWD_MOVEMENT_RULESET_ID;
+  return (
+    rulesetId === RAPIER_SPATIAL_RULESET_ID ||
+    rulesetId === CROWD_MOVEMENT_RULESET_ID ||
+    rulesetId === CHARACTER_CONDITION_RULESET_ID
+  );
 }
 
 function supportsDynamicGroups(rulesetId: string): boolean {
@@ -250,6 +261,7 @@ export class BattleSession {
   private readonly dynamicGroupsEnabled: boolean;
   private readonly formationOrdersEnabled: boolean;
   private readonly crowdMovementEnabled: boolean;
+  private readonly characterConditionEnabled: boolean;
   private readonly narrowGates: readonly NarrowGate[];
   private readonly trafficReservations: TrafficReservation[] = [];
   private readonly staticQueries?: StaticSpatialQueries;
@@ -272,7 +284,9 @@ export class BattleSession {
     this.formationOrdersEnabled =
       this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID ||
       usesRapierSpatialQueries(this.scenario.rulesetId);
-    this.crowdMovementEnabled = this.scenario.rulesetId === CROWD_MOVEMENT_RULESET_ID;
+    this.characterConditionEnabled = this.scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID;
+    this.crowdMovementEnabled =
+      this.scenario.rulesetId === CROWD_MOVEMENT_RULESET_ID || this.characterConditionEnabled;
     this.narrowGates = this.crowdMovementEnabled
       ? findNarrowGates(this.scenario.obstacles ?? [])
       : [];
@@ -445,6 +459,9 @@ export class BattleSession {
               visibility: 'visible' as const,
               positionMeters: clone(entity.positionMeters),
               ...(this.movementEnabled ? { facingRadians: entity.facingRadians } : {}),
+              ...(this.characterConditionEnabled && entity.equipment
+                ? { equipment: clone(entity.equipment) }
+                : {}),
             }))
         : [];
 
@@ -899,10 +916,14 @@ export class BattleSession {
     group: GroupState,
     startPositions: ReadonlyMap<Identifier, GroundPointMeters>,
     accepted: Map<Identifier, Segment>,
+    maximumStepMeters: (entityId: Identifier) => number,
   ): void {
     const plan = group.reformation;
     if (!plan) return;
-    const positions = nextFormationStep(plan);
+    const tickFraction = this.characterConditionEnabled
+      ? formationTempo(plan, group.memberIds.map(maximumStepMeters))
+      : 1;
+    const positions = nextFormationStep(plan, tickFraction);
     if (!positions) return;
     const memberIds = new Set(group.memberIds);
     const sweeps = group.memberIds.map((id, index) => ({
@@ -910,11 +931,10 @@ export class BattleSession {
       from: startPositions.get(id)!,
       to: positions[index],
     }));
-    const maximumStep = GROUP_SPEED_METERS_PER_SECOND / TICK_HZ + 1e-9;
     const staticSafe = sweeps.every(
       (sweep) =>
         !accepted.has(sweep.id) &&
-        distanceSquared(sweep.from, sweep.to) <= maximumStep ** 2 &&
+        distanceSquared(sweep.from, sweep.to) <= (maximumStepMeters(sweep.id) + 1e-9) ** 2 &&
         this.staticMovementSweepIsClear(sweep),
     );
     const internallySafe = simultaneousSweepsAreSeparated(sweeps);
@@ -937,7 +957,7 @@ export class BattleSession {
     group.centroid = formationGeometry(
       group.memberIds.map((id) => this.entityById.get(id)!),
     ).centroid;
-    if (acceptFormationStep(plan)) {
+    if (acceptFormationStep(plan, tickFraction)) {
       group.reformation = undefined;
       this.faceFormation(group);
       this.updateMovement(group, { status: 'arrived' });
@@ -1159,6 +1179,20 @@ export class BattleSession {
       ]),
     );
     const accepted = new Map<Identifier, Segment>();
+    const movementLimits = new Map<Identifier, number>();
+    if (this.characterConditionEnabled) {
+      for (const entity of this.entities) {
+        movementLimits.set(
+          entity.entityId,
+          characterReadiness(entity.equipment!, entity.condition!).movementSpeedMetersPerSecond /
+            TICK_HZ,
+        );
+      }
+    }
+    const maximumStep = (entityId: Identifier): number =>
+      movementLimits.get(entityId) ?? GROUP_SPEED_METERS_PER_SECOND / TICK_HZ;
+    const groupMaximumStep = (group: GroupState): number =>
+      Math.min(...group.memberIds.map(maximumStep));
     let recoveryAvailable = true;
     const tryRecovery = () => {
       if (!recoveryAvailable) return false;
@@ -1183,7 +1217,7 @@ export class BattleSession {
         continue;
       }
       if (group.reformation) {
-        this.advanceReformation(group, startPositions, accepted);
+        this.advanceReformation(group, startPositions, accepted, maximumStep);
         continue;
       }
       if (group.activeOrder.kind !== 'move' || group.movement?.reason === 'no-route') continue;
@@ -1193,12 +1227,13 @@ export class BattleSession {
           arena,
           obstacles,
           tryRecovery,
+          maximumStepMeters: maximumStep,
           tryMove: (entityId, to) => {
             if (!group.memberIds.includes(entityId) || accepted.has(entityId)) return false;
             const from = startPositions.get(entityId)!;
             const sweep = { from, to };
             if (
-              distanceSquared(from, to) > (GROUP_SPEED_METERS_PER_SECOND / TICK_HZ + 1e-9) ** 2 ||
+              distanceSquared(from, to) > (maximumStep(entityId) + 1e-9) ** 2 ||
               !this.staticMovementSweepIsClear(sweep) ||
               !sweepClearOfWarriors(sweep, new Set([entityId]), startPositions, accepted)
             )
@@ -1223,11 +1258,7 @@ export class BattleSession {
         continue;
       }
       if (group.route.length === 0) continue;
-      const candidateCentroid = stepToward(
-        group.centroid,
-        group.route[0],
-        GROUP_SPEED_METERS_PER_SECOND / TICK_HZ,
-      );
+      const candidateCentroid = stepToward(group.centroid, group.route[0], groupMaximumStep(group));
       const memberIds = new Set(group.memberIds);
       const sweeps = group.memberIds.map((memberId, index) => ({
         memberId,
@@ -1307,6 +1338,19 @@ export class BattleSession {
         };
       }
     }
+    if (this.characterConditionEnabled) {
+      for (const entity of this.entities) {
+        const sweep = accepted.get(entity.entityId);
+        const travelled = sweep
+          ? Math.hypot(sweep.to.x - sweep.from.x, sweep.to.z - sweep.from.z)
+          : 0;
+        entity.condition = advanceCharacterCondition(
+          entity.condition!,
+          entity.equipment!,
+          travelled,
+        );
+      }
+    }
   }
 
   private updateOutcome(entry: CachedSubmission, outcome: CommandOutcome): void {
@@ -1333,7 +1377,7 @@ export class BattleSession {
 
 function validateScenarioReferences(scenario: Scenario): void {
   if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
-    invalidScenario('Expected a supported M1 rulesetId.');
+    invalidScenario('Expected a supported battle rulesetId.');
   const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
   const bounds = scenario.arenaBoundsMeters;
   if (!(bounds.minX < bounds.maxX) || !(bounds.minZ < bounds.maxZ)) {
@@ -1358,6 +1402,19 @@ function validateScenarioReferences(scenario: Scenario): void {
       invalidScenario(`Entity ${entity.entityId} references an unknown faction.`);
     if (entity.speciesId !== 'human')
       invalidScenario(`Entity ${entity.entityId} must use the initial human profile.`);
+    if (scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID) {
+      if (!entity.equipment || !entity.condition || !resolveEquipment(entity.equipment))
+        invalidScenario(
+          `Entity ${entity.entityId} requires known equipment and initial character condition.`,
+        );
+      const woundIds = new Set(entity.condition.wounds.map((wound) => wound.woundId));
+      if (woundIds.size !== entity.condition.wounds.length)
+        invalidScenario(`Entity ${entity.entityId} has duplicate wound IDs.`);
+    } else if (entity.equipment !== undefined || entity.condition !== undefined) {
+      invalidScenario(
+        `Entity ${entity.entityId} condition and equipment require the character condition ruleset.`,
+      );
+    }
     if (
       entity.positionMeters.x - (movementEnabled ? CHARACTER_RADIUS_METERS : 0) < bounds.minX ||
       entity.positionMeters.x + (movementEnabled ? CHARACTER_RADIUS_METERS : 0) > bounds.maxX ||

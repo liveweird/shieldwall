@@ -59,6 +59,7 @@ export interface PassageContext {
   readonly positions: ReadonlyMap<string, GroundPointMeters>;
   readonly arena: ArenaBoundsMeters;
   readonly obstacles: readonly ArenaObstacle[];
+  maximumStepMeters?(entityId: string): number;
   tryMove(entityId: string, to: GroundPointMeters): boolean;
   tryRecovery(): boolean;
 }
@@ -437,7 +438,11 @@ function recoveryCandidate(
         continue;
       const firstStep = {
         from: position,
-        to: stepToward(position, candidate, MAXIMUM_STEP_METERS),
+        to: stepToward(
+          position,
+          candidate,
+          context.maximumStepMeters?.(member.entityId) ?? MAXIMUM_STEP_METERS,
+        ),
       };
       if (
         blockers.some((blocker) =>
@@ -582,7 +587,11 @@ export function advancePassage(
       }
     }
 
-    const candidate = stepToward(position, target, MAXIMUM_STEP_METERS);
+    const candidate = stepToward(
+      position,
+      target,
+      context.maximumStepMeters?.(member.entityId) ?? MAXIMUM_STEP_METERS,
+    );
     if (context.tryMove(member.entityId, candidate)) {
       member.acceptedPosition = candidate;
       moved ||= !exactPoint(position, candidate);

@@ -27,6 +27,9 @@
     },
     {
       "$ref": "#/$defs/HeadlessRun"
+    },
+    {
+      "$ref": "#/$defs/EquipmentCatalog"
     }
   ],
   "$defs": {
@@ -98,6 +101,183 @@
     "Capability": {
       "enum": ["group-movement"]
     },
+    "EquipmentLoadout": {
+      "type": "object",
+      "required": ["weaponProfileId", "shieldProfileId"],
+      "additionalProperties": false,
+      "properties": {
+        "weaponProfileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "shieldProfileId": {
+          "$ref": "#/$defs/Identifier"
+        }
+      }
+    },
+    "WoundRegion": {
+      "enum": ["head", "torso", "left-arm", "right-arm", "left-leg", "right-leg"]
+    },
+    "WoundKind": {
+      "enum": ["cut", "puncture", "blunt", "burn"]
+    },
+    "Wound": {
+      "type": "object",
+      "required": ["woundId", "region", "kind", "severity"],
+      "additionalProperties": false,
+      "properties": {
+        "woundId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "region": {
+          "$ref": "#/$defs/WoundRegion"
+        },
+        "kind": {
+          "$ref": "#/$defs/WoundKind"
+        },
+        "severity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "CharacterCondition": {
+      "type": "object",
+      "required": ["stamina", "wounds"],
+      "additionalProperties": false,
+      "properties": {
+        "stamina": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "wounds": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Wound"
+          }
+        }
+      }
+    },
+    "MeleeWeaponProfile": {
+      "type": "object",
+      "required": [
+        "profileId",
+        "label",
+        "kind",
+        "lengthMeters",
+        "massKilograms",
+        "reachMeters",
+        "headLengthMeters",
+        "hands"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "profileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kind": {
+          "enum": ["spear", "sword", "axe"]
+        },
+        "lengthMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5
+        },
+        "massKilograms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10
+        },
+        "reachMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5
+        },
+        "headLengthMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5
+        },
+        "hands": {
+          "const": 1
+        }
+      }
+    },
+    "ShieldProfile": {
+      "type": "object",
+      "required": [
+        "profileId",
+        "label",
+        "kind",
+        "diameterMeters",
+        "massKilograms",
+        "boardThicknessMeters",
+        "grip"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "profileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kind": {
+          "const": "round-shield"
+        },
+        "diameterMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 2
+        },
+        "massKilograms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 15
+        },
+        "boardThicknessMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.1
+        },
+        "grip": {
+          "const": "center-grip"
+        }
+      }
+    },
+    "EquipmentCatalog": {
+      "type": "object",
+      "required": ["weapons", "shields"],
+      "additionalProperties": false,
+      "properties": {
+        "weapons": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/MeleeWeaponProfile"
+          }
+        },
+        "shields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ShieldProfile"
+          }
+        }
+      }
+    },
     "LivingEntity": {
       "type": "object",
       "required": [
@@ -131,7 +311,9 @@
         },
         "facingRadians": {
           "$ref": "#/$defs/FacingRadians"
-        }
+        },
+        "equipment": { "$ref": "#/$defs/EquipmentLoadout" },
+        "condition": { "$ref": "#/$defs/CharacterCondition" }
       }
     },
     "GroupDefinition": {
@@ -538,7 +720,8 @@
         },
         "facingRadians": {
           "$ref": "#/$defs/FacingRadians"
-        }
+        },
+        "equipment": { "$ref": "#/$defs/EquipmentLoadout" }
       }
     },
     "FactionObservation": {

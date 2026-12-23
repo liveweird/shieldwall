@@ -227,6 +227,10 @@
   display: grid;
   grid-template-columns: 1fr;
   gap: 0.75rem;
+  max-height: clamp(29rem, calc(100dvh - 180px), 56rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
 }
 
 .command-preview__panel {
@@ -288,6 +292,56 @@
 .command-preview__group-detail dd {
   margin: 0.25rem 0 0;
   font-variant-numeric: tabular-nums;
+}
+
+.command-preview__inspect {
+  margin-top: 1rem;
+}
+
+.command-preview__warrior {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #536054;
+}
+
+.command-preview__warrior h3 {
+  margin: 0;
+  color: #d3b77b;
+  font:
+    500 1rem/1.2 Georgia,
+    'Times New Roman',
+    serif;
+}
+
+.command-preview__warrior-detail {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+}
+
+.command-preview__warrior-detail div:first-child,
+.command-preview__warrior-detail .command-preview__wounds {
+  grid-column: 1 / -1;
+}
+
+.command-preview__warrior-detail dt {
+  color: #a9b5a8;
+  font-size: 0.6875rem;
+}
+
+.command-preview__warrior-detail dd {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.command-preview__wounds ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1rem;
+  color: #e8d4a0;
 }
 
 .command-preview__coordinates {
@@ -537,6 +591,8 @@
 
   .command-preview__workspace {
     grid-template-columns: 1fr 1fr;
+    max-height: none;
+    overflow: visible;
   }
 
   .command-preview__telemetry {
@@ -595,11 +651,14 @@
   }
 
   .command-preview__coordinates,
-  .command-preview__group-detail {
+  .command-preview__group-detail,
+  .command-preview__warrior-detail {
     grid-template-columns: 1fr;
   }
 
-  .command-preview__group-detail div:last-child {
+  .command-preview__group-detail div:last-child,
+  .command-preview__warrior-detail div:first-child,
+  .command-preview__warrior-detail .command-preview__wounds {
     grid-column: auto;
   }
 

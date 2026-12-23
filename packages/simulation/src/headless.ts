@@ -14,6 +14,7 @@ import {
   createDemoScenario,
   createTacticalScenario,
   createTrafficScenario,
+  createConditionScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
@@ -285,7 +286,57 @@ function trafficExampleRun(): HeadlessRun {
   };
 }
 
+function conditionExampleRun(): HeadlessRun {
+  const scenario = createConditionScenario();
+  const battleId = 'condition-battle';
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      {
+        receivedTick: 0,
+        groupId: 'reed-line',
+        commandId: 'advance-line',
+        order: { kind: 'move', destinationMeters: { x: -7, z: -14 } } as const,
+      },
+      {
+        receivedTick: 0,
+        groupId: 'reed-reserve',
+        commandId: 'advance-reserve',
+        order: { kind: 'move', destinationMeters: { x: -5, z: 20 } } as const,
+      },
+      {
+        receivedTick: 250,
+        groupId: 'reed-reserve',
+        commandId: 'rest-reserve',
+        order: { kind: 'hold' } as const,
+      },
+    ].map(({ receivedTick, groupId, commandId, order }) => ({
+      receivedTick,
+      boundFactionId: 'reed',
+      command: {
+        schemaVersion: 1,
+        battleId,
+        commandId,
+        issuerFactionId: 'reed',
+        groupId,
+        groupRevision: 1,
+        order,
+      },
+    })),
+    finalTick: 500,
+  };
+}
+
 async function main(): Promise<void> {
+  if (process.argv[2] === '--condition') {
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(conditionExampleRun(), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
   if (process.argv[2] === '--traffic') {
     await initializeRapier();
     process.stdout.write(

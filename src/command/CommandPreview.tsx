@@ -14,10 +14,12 @@ import {
   type WorkerRequestPayload,
 } from '../../packages/contracts/src/index.js';
 import {
-  createAdaptiveTacticalScenario,
   createChokepointScenario,
+  createConditionScenario,
   createTrafficScenario,
 } from '../../packages/simulation/src/demoScenario.js';
+import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
+import { getShieldProfile, getWeaponProfile } from '../../packages/simulation/src/equipment.js';
 import { calculateRoutePreview, type RoutePreview } from './routePreview.js';
 import './command.css';
 
@@ -173,6 +175,14 @@ function displayDegrees(degrees: number): string {
 
 function describeFiles(filesPerRank: number): string {
   return `${filesPerRank} ${filesPerRank === 1 ? 'file' : 'files'}`;
+}
+
+function displayPercent(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}
+
+function displayWoundPart(value: string): string {
+  return value.replaceAll('-', ' ');
 }
 
 export function CommandPreview() {
@@ -370,16 +380,16 @@ export function CommandPreview() {
       setStatus('error');
     };
 
+    const scenario = isTrafficArena
+      ? createTrafficScenario()
+      : isChokepointArena
+        ? createChokepointScenario()
+        : createConditionScenario();
     send({
       kind: 'initialize',
       battleId,
       scenario: {
-        ...(isTrafficArena
-          ? createTrafficScenario()
-          : isChokepointArena
-            ? createChokepointScenario()
-            : createAdaptiveTacticalScenario()),
-        rulesetId: 'm1-crowd-movement-v1',
+        ...scenario,
         contactPolicy,
       },
       playerFactionId: 'reed',
@@ -422,6 +432,36 @@ export function CommandPreview() {
     observation?.ownEntities.filter((entity) =>
       selectedGroup?.memberIds.includes(entity.entityId),
     ) ?? [];
+  const conditionedMembers = selectedMembers.filter(
+    (entity) => entity.equipment !== undefined && entity.condition !== undefined,
+  );
+  const groupReadiness =
+    conditionedMembers.length === selectedMembers.length && conditionedMembers.length > 0
+      ? {
+          averageStamina:
+            conditionedMembers.reduce((sum, entity) => sum + entity.condition!.stamina, 0) /
+            conditionedMembers.length,
+          woundedCount: conditionedMembers.filter((entity) => entity.condition!.wounds.length > 0)
+            .length,
+          pace: Math.min(
+            ...conditionedMembers.map(
+              (entity) =>
+                characterReadiness(entity.equipment!, entity.condition!)
+                  .movementSpeedMetersPerSecond,
+            ),
+          ),
+        }
+      : null;
+  const selectedReadiness =
+    selectedEntity?.equipment && selectedEntity.condition
+      ? characterReadiness(selectedEntity.equipment, selectedEntity.condition)
+      : null;
+  const selectedWeapon = selectedEntity?.equipment
+    ? getWeaponProfile(selectedEntity.equipment.weaponProfileId)
+    : undefined;
+  const selectedShield = selectedEntity?.equipment
+    ? getShieldProfile(selectedEntity.equipment.shieldProfileId)
+    : undefined;
   const groupPosition =
     selectedMembers.length > 0
       ? {
@@ -719,7 +759,7 @@ export function CommandPreview() {
                 <strong>Chokepoint training arena</strong> · 12 versus 12
               </>
             ) : (
-              'Training skirmish · 12 versus 12'
+              'Condition drill · 12 versus 12'
             )}
           </p>
         </div>
@@ -798,7 +838,7 @@ export function CommandPreview() {
               ? 'Traffic tactical arena'
               : isChokepointArena
                 ? 'Chokepoint tactical arena'
-                : 'Tactical arena'
+                : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -886,9 +926,122 @@ export function CommandPreview() {
                     </dd>
                   </div>
                 )}
+                {groupReadiness && (
+                  <>
+                    <div>
+                      <dt>Average stamina</dt>
+                      <dd>{displayPercent(groupReadiness.averageStamina)}</dd>
+                    </div>
+                    <div>
+                      <dt>Wounded</dt>
+                      <dd>{groupReadiness.woundedCount}</dd>
+                    </div>
+                    <div>
+                      <dt>Pace</dt>
+                      <dd>{groupReadiness.pace.toFixed(2)} m/s</dd>
+                    </div>
+                  </>
+                )}
               </dl>
             ) : (
               <p className="command-preview__empty">No authoritative group frame yet.</p>
+            )}
+
+            {selectedGroup && (
+              <label className="command-preview__inspect" htmlFor="inspect-warrior">
+                Inspect warrior
+                <select
+                  id="inspect-warrior"
+                  value={selectedEntityId ?? ''}
+                  onChange={(event) => {
+                    if (event.target.value) chooseEntity(event.target.value);
+                    else {
+                      selectedEntityIdRef.current = null;
+                      setSelectedEntityId(null);
+                    }
+                  }}
+                >
+                  <option value="">Choose a member…</option>
+                  {selectedMembers.map((entity) => (
+                    <option key={entity.entityId} value={entity.entityId}>
+                      {entity.entityId}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {selectedEntity?.condition && selectedEntity.equipment && (
+              <section className="command-preview__warrior" aria-labelledby="warrior-title">
+                <h3 id="warrior-title">Warrior readiness</h3>
+                <dl className="command-preview__warrior-detail">
+                  <div>
+                    <dt>Weapon</dt>
+                    <dd>
+                      {selectedWeapon?.label ?? selectedEntity.equipment?.weaponProfileId ?? '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Shield</dt>
+                    <dd>
+                      {selectedShield?.label ?? selectedEntity.equipment?.shieldProfileId ?? '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Stamina</dt>
+                    <dd>
+                      {selectedEntity.condition
+                        ? displayPercent(selectedEntity.condition.stamina)
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Movement readiness</dt>
+                    <dd>
+                      {selectedReadiness
+                        ? `${selectedReadiness.movementSpeedMetersPerSecond.toFixed(2)} m/s`
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Weapon control</dt>
+                    <dd>
+                      {selectedReadiness ? displayPercent(selectedReadiness.weaponControl) : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Shield control</dt>
+                    <dd>
+                      {selectedReadiness ? displayPercent(selectedReadiness.shieldControl) : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Weapon + shield mass</dt>
+                    <dd>
+                      {selectedReadiness
+                        ? `${selectedReadiness.totalMassKilograms.toFixed(2)} kg`
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div className="command-preview__wounds">
+                    <dt>Wounds</dt>
+                    <dd>
+                      {selectedEntity.condition?.wounds.length ? (
+                        <ul>
+                          {selectedEntity.condition.wounds.map((wound) => (
+                            <li key={wound.woundId}>
+                              {displayWoundPart(wound.region)} · {displayWoundPart(wound.kind)} ·{' '}
+                              {displayPercent(wound.severity)} severity
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        'None'
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
             )}
           </section>
 
@@ -1135,7 +1288,7 @@ export function CommandPreview() {
                 ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
                 : isChokepointArena
                   ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                  : 'Right-click a point on the arena or enter coordinates to move the selected group. Orders may be prepared while paused.'}
+                  : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

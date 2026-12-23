@@ -89,11 +89,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
 
 ## M2 — first battle
 
-- [ ] **S11 — Equipment and character condition**
+- [x] **S11 — Equipment and character condition**
   - Scope: initial ruleset and schemas, physical equipment, stamina and wound state, visible readiness.
   - Acceptance: validated spear/shield, axe/sword/shield profiles and provisional evidence ranges. Movement consumes stamina; rest recovers it. Wounds persist and affect appropriate capabilities.
   - Verify: unit/property transition tests, scenario data validation, rendered readiness change.
   - Dependencies: S07.
+  - Evidence: strict catalog and loadout contracts, historically grounded representative Norse spear, sword, axe and round-shield profiles, normalized individual stamina with load-dependent expenditure and stationary recovery, persistent localized wounds and derived movement/weapon/shield readiness. All movement modes honor individual per-tick budgets. Verified condition conservation across regrouping, equal-tick Worker/replay, observation restrictions, a 200-warrior condition-aware benchmark and normal browser readiness and equipment inspection. See the [S11 checkpoint](../docs/development/m2-condition-checkpoint.md) and [historical equipment and condition design](../docs/design/equipment-and-condition.md).
 
 - [ ] **S12 — Melee duel**
   - Scope: reach/arc, wind-up and recovery, body/shield zones, injury resolution, attack presentation.

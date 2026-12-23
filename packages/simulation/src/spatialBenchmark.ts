@@ -1,8 +1,15 @@
 import { initializeRapier } from './rapier.js';
 import { createRapierSpatialQueries } from './rapierSpatial.js';
-import { BattleSession, CROWD_MOVEMENT_RULESET_ID, RAPIER_SPATIAL_RULESET_ID } from './session.js';
+import {
+  BattleSession,
+  CHARACTER_CONDITION_RULESET_ID,
+  CROWD_MOVEMENT_RULESET_ID,
+  RAPIER_SPATIAL_RULESET_ID,
+} from './session.js';
 import type { Scenario } from '../../contracts/src/index.js';
 await initializeRapier();
+const conditionEnabled = process.argv.includes('--condition');
+const ticksPerRun = conditionEnabled ? 300 : 200;
 const entities: Scenario['entities'] = [];
 const groups: Scenario['groups'] = [];
 for (const faction of ['blue', 'red']) {
@@ -15,6 +22,15 @@ for (const faction of ['blue', 'red']) {
       capabilities: ['group-movement'],
       positionMeters: { x: faction === 'blue' ? -20 : 20, y: 0, z: -37.125 + index * 0.75 },
       facingRadians: faction === 'blue' ? Math.PI / 2 : Math.PI * 1.5,
+      ...(conditionEnabled
+        ? {
+            equipment: {
+              weaponProfileId: ['norse-spear', 'norse-sword', 'norse-axe'][index % 3],
+              shieldProfileId: 'norse-round-shield',
+            },
+            condition: { stamina: 1, wounds: [] },
+          }
+        : {}),
     });
     groups.push({ groupId: `${entityId}-group`, factionId: faction, memberIds: [entityId] });
   }
@@ -22,9 +38,11 @@ for (const faction of ['blue', 'red']) {
 const scenario: Scenario = {
   schemaVersion: 1,
   scenarioId: 'population-rapier',
-  rulesetId: process.argv.includes('--crowd')
-    ? CROWD_MOVEMENT_RULESET_ID
-    : RAPIER_SPATIAL_RULESET_ID,
+  rulesetId: conditionEnabled
+    ? CHARACTER_CONDITION_RULESET_ID
+    : process.argv.includes('--crowd')
+      ? CROWD_MOVEMENT_RULESET_ID
+      : RAPIER_SPATIAL_RULESET_ID,
   seed: 200,
   tickHz: 30,
   arenaBoundsMeters: { minX: -30, maxX: 30, minZ: -40, maxZ: 40 },
@@ -68,7 +86,7 @@ for (let run = 0; run < 4; run++) {
         },
       });
     }
-    for (let tick = 0; tick < 200; tick++) {
+    for (let tick = 0; tick < ticksPerRun; tick++) {
       const start = performance.now();
       session.advanceTicks(1);
       const elapsed = performance.now() - start;
@@ -105,6 +123,7 @@ console.log(
     fixture: '200 independent groups, 12m clear lanes, central static wall',
     runs: 3,
     warmupRuns: 1,
+    ticksPerRun,
     samples: samples.length,
     meanMs: samples.reduce((a, b) => a + b, 0) / samples.length,
     p50Ms: samples[Math.ceil(samples.length * 0.5) - 1],

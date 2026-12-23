@@ -11,10 +11,13 @@ export type BattleProtocol =
   | WorkerRequest
   | WorkerResponse
   | ReplayTrace
-  | HeadlessRun;
+  | HeadlessRun
+  | EquipmentCatalog;
 export type Identifier = string;
 export type Capability = 'group-movement';
 export type FacingRadians = number;
+export type WoundRegion = 'head' | 'torso' | 'left-arm' | 'right-arm' | 'left-leg' | 'right-leg';
+export type WoundKind = 'cut' | 'puncture' | 'blunt' | 'burn';
 export type CommandOrder =
   | GroupOrder
   | {
@@ -189,11 +192,30 @@ export interface LivingEntity {
   capabilities: Capability[];
   positionMeters: PositionMeters;
   facingRadians: FacingRadians;
+  equipment?: EquipmentLoadout;
+  condition?: CharacterCondition;
 }
 export interface PositionMeters {
   x: number;
   y: number;
   z: number;
+}
+export interface EquipmentLoadout {
+  weaponProfileId: Identifier;
+  shieldProfileId: Identifier;
+}
+export interface CharacterCondition {
+  stamina: number;
+  /**
+   * @maxItems 32
+   */
+  wounds: Wound[];
+}
+export interface Wound {
+  woundId: Identifier;
+  region: WoundRegion;
+  kind: WoundKind;
+  severity: number;
 }
 export interface GroupDefinition {
   groupId: Identifier;
@@ -260,6 +282,7 @@ export interface EnemyContact {
   visibility: 'visible' | 'last-seen';
   positionMeters: PositionMeters;
   facingRadians?: FacingRadians;
+  equipment?: EquipmentLoadout;
 }
 export interface WorkerRequest {
   schemaVersion: 1;
@@ -313,4 +336,35 @@ export interface HeadlessCommand {
   receivedTick: Tick;
   boundFactionId: Identifier;
   command: Command;
+}
+export interface EquipmentCatalog {
+  /**
+   * @minItems 1
+   * @maxItems 100
+   */
+  weapons: MeleeWeaponProfile[];
+  /**
+   * @minItems 1
+   * @maxItems 100
+   */
+  shields: ShieldProfile[];
+}
+export interface MeleeWeaponProfile {
+  profileId: Identifier;
+  label: string;
+  kind: 'spear' | 'sword' | 'axe';
+  lengthMeters: number;
+  massKilograms: number;
+  reachMeters: number;
+  headLengthMeters: number;
+  hands: 1;
+}
+export interface ShieldProfile {
+  profileId: Identifier;
+  label: string;
+  kind: 'round-shield';
+  diameterMeters: number;
+  massKilograms: number;
+  boardThicknessMeters: number;
+  grip: 'center-grip';
 }

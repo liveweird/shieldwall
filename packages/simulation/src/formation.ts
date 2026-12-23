@@ -314,11 +314,27 @@ export function createFormationPlanFromOffsets(
   return buildPlan(members, destinationCentroid, offsets, arena, obstacles);
 }
 
+/** Limit common interpolation progress by each member's remaining travel allowance. */
+export function formationTempo(plan: FormationPlan, stepLimitsMeters: readonly number[]): number {
+  const stage = plan.stages[plan.stageIndex];
+  if (!stage) return 1;
+  let tempo = 1;
+  for (let index = 0; index < stage.from.length; index += 1) {
+    const pathLength = distance(stage.from[index], stage.to[index]);
+    if (pathLength > 0)
+      tempo = Math.min(tempo, (stepLimitsMeters[index] * stage.ticks) / pathLength);
+  }
+  return tempo;
+}
+
 /** Return the next synchronized candidate positions without advancing plan state. */
-export function nextFormationStep(plan: FormationPlan): readonly GroundPointMeters[] | undefined {
+export function nextFormationStep(
+  plan: FormationPlan,
+  tickFraction = 1,
+): readonly GroundPointMeters[] | undefined {
   const stage = plan.stages[plan.stageIndex];
   if (stage === undefined) return undefined;
-  const nextTick = plan.acceptedTicks + 1;
+  const nextTick = plan.acceptedTicks + tickFraction;
   if (nextTick >= stage.ticks) return stage.to.map((point) => ({ ...point }));
   const progress = nextTick / stage.ticks;
   return stage.from.map((point, index) => ({
@@ -328,10 +344,10 @@ export function nextFormationStep(plan: FormationPlan): readonly GroundPointMete
 }
 
 /** Commit one previously returned candidate and report whether the plan is complete. */
-export function acceptFormationStep(plan: FormationPlan): boolean {
+export function acceptFormationStep(plan: FormationPlan, tickFraction = 1): boolean {
   const stage = plan.stages[plan.stageIndex];
   if (stage === undefined) return true;
-  plan.acceptedTicks += 1;
+  plan.acceptedTicks += tickFraction;
   if (plan.acceptedTicks >= stage.ticks) {
     plan.stageIndex += 1;
     plan.acceptedTicks = 0;

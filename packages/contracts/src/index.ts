@@ -4,6 +4,7 @@ import type {
   Command,
   CommandOutcome,
   FactionObservation,
+  EquipmentCatalog,
   HeadlessRun,
   Identifier,
   ReplayTrace,
@@ -37,6 +38,7 @@ function validator<T>(name: string): ValidateFunction<T> {
 }
 
 const scenarioValidator = validator<Scenario>('Scenario');
+const equipmentCatalogValidator = validator<EquipmentCatalog>('EquipmentCatalog');
 const commandValidator = validator<Command>('Command');
 const outcomeValidator = validator<CommandOutcome>('CommandOutcome');
 const observationValidator = validator<FactionObservation>('FactionObservation');
@@ -67,6 +69,8 @@ function parse<T>(validate: ValidateFunction<T>, value: unknown, versioned = tru
   );
 }
 
+export const parseEquipmentCatalog = (value: unknown): EquipmentCatalog =>
+  parse(equipmentCatalogValidator, value, false);
 export const parseScenario = (value: unknown): Scenario => parse(scenarioValidator, value);
 export const parseCommand = (value: unknown): Command => parse(commandValidator, value);
 export const parseCommandOutcome = (value: unknown): CommandOutcome =>
