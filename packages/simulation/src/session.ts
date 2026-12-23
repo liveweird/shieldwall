@@ -8,6 +8,8 @@ import {
   type Command,
   type CommandOutcome,
   type FactionObservation,
+  type GroundPointMeters,
+  type GroupMovementState,
   type GroupOrder,
   type Identifier,
   type LivingEntity,
@@ -17,8 +19,23 @@ import {
   type Tick,
   type TraceCommand,
 } from '../../contracts/src/index.js';
+import { GROUP_SPEED_METERS_PER_SECOND, planFormationRoute, stepToward } from './movement.js';
+import {
+  CHARACTER_RADIUS_METERS,
+  STATIC_SAFETY_METERS,
+  distanceSquared,
+  expandForFormation,
+  pointInside,
+  segmentEntersBounds,
+  segmentsWithinDistance,
+  type Segment,
+} from './spatial.js';
 
-export const SESSION_BUILD = 'm1-command-intent-v1';
+export const LEGACY_SESSION_BUILD = 'm1-command-intent-v1';
+export const MOVEMENT_SESSION_BUILD = 'm1-flat-movement-v1';
+export const LEGACY_RULESET_ID = 'm1-command-v1';
+export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
+export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 interface GroupState {
   readonly groupId: Identifier;
@@ -26,6 +43,10 @@ interface GroupState {
   readonly memberIds: Identifier[];
   revision: number;
   activeOrder: GroupOrder;
+  readonly offsets: GroundPointMeters[];
+  centroid: GroundPointMeters;
+  movement?: GroupMovementState;
+  route: GroundPointMeters[];
 }
 
 interface CachedSubmission {
@@ -66,6 +87,18 @@ function cacheKey(factionId: Identifier, commandId: Identifier): string {
   return `${factionId}\u0000${commandId}`;
 }
 
+function formationGeometry(members: readonly LivingEntity[]) {
+  const centroid = {
+    x: members.reduce((sum, member) => sum + member.positionMeters.x, 0) / members.length,
+    z: members.reduce((sum, member) => sum + member.positionMeters.z, 0) / members.length,
+  };
+  const offsets = members.map((member) => ({
+    x: member.positionMeters.x - centroid.x,
+    z: member.positionMeters.z - centroid.z,
+  }));
+  return { centroid, offsets };
+}
+
 function rejected(
   commandId: Identifier,
   tick: Tick,
@@ -80,15 +113,14 @@ function rejected(
   };
 }
 
-/**
- * Authoritative deterministic S07 battle state. Commands install order intent;
- * this milestone intentionally performs no locomotion or physics integration.
- */
+/** Authoritative fixed-tick battle state. The ruleset selects intent-only or flat movement behavior. */
 export class BattleSession {
   readonly battleId: Identifier;
   private readonly scenario: Scenario;
   private readonly factionIds: Set<Identifier>;
   private readonly entities: LivingEntity[];
+  private readonly entityById = new Map<Identifier, LivingEntity>();
+  private readonly movementEnabled: boolean;
   private readonly groups = new Map<Identifier, GroupState>();
   private readonly submissions = new Map<string, CachedSubmission>();
   private readonly pending: PendingCommand[] = [];
@@ -101,15 +133,23 @@ export class BattleSession {
     const parsed = parseScenario(value);
     validateScenarioReferences(parsed);
     this.scenario = clone(parsed);
+    this.movementEnabled = this.scenario.rulesetId === MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
+    for (const entity of this.entities) this.entityById.set(entity.entityId, entity);
     for (const group of this.scenario.groups) {
+      const members = group.memberIds.map((memberId) => this.entityById.get(memberId)!);
+      const { centroid, offsets } = formationGeometry(members);
       this.groups.set(group.groupId, {
         groupId: group.groupId,
         factionId: group.factionId,
         memberIds: clone(group.memberIds),
         revision: 1,
         activeOrder: { kind: 'hold' },
+        centroid,
+        offsets,
+        movement: this.movementEnabled ? { status: 'holding', changedTick: 0 } : undefined,
+        route: [],
       });
     }
   }
@@ -171,6 +211,7 @@ export class BattleSession {
     for (let step = 0; step < count; step += 1) {
       this.currentTick += 1;
       terminalOutcomes.push(...this.executeCurrentTick());
+      if (this.movementEnabled) this.advanceMovement();
     }
     return clone(terminalOutcomes);
   }
@@ -199,6 +240,7 @@ export class BattleSession {
         revision: group.revision,
         memberIds: clone(group.memberIds),
         activeOrder: clone(group.activeOrder),
+        ...(group.movement === undefined ? {} : { movement: clone(group.movement) }),
       }));
     const enemyContacts =
       this.scenario.contactPolicy === 'all-visible-sandbox'
@@ -209,6 +251,7 @@ export class BattleSession {
               observedTick: this.currentTick,
               visibility: 'visible' as const,
               positionMeters: clone(entity.positionMeters),
+              ...(this.movementEnabled ? { facingRadians: entity.facingRadians } : {}),
             }))
         : [];
 
@@ -222,6 +265,12 @@ export class BattleSession {
       ownEntities,
       ownGroups,
       enemyContacts,
+      ...(this.movementEnabled
+        ? {
+            arenaBoundsMeters: clone(this.scenario.arenaBoundsMeters),
+            obstacles: clone(this.scenario.obstacles ?? []),
+          }
+        : {}),
     });
   }
 
@@ -229,12 +278,17 @@ export class BattleSession {
     return clone({
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
-      build: SESSION_BUILD,
+      build: this.movementEnabled ? MOVEMENT_SESSION_BUILD : LEGACY_SESSION_BUILD,
       rulesetId: this.scenario.rulesetId,
       seed: this.scenario.seed,
       initialScenario: this.scenario,
       commands: this.traceCommands,
       finalTick: this.currentTick,
+      ...(this.movementEnabled
+        ? {
+            finalObservations: this.scenario.factionIds.map((factionId) => this.observe(factionId)),
+          }
+        : {}),
     });
   }
 
@@ -321,6 +375,7 @@ export class BattleSession {
         continue;
       }
       group.activeOrder = clone(entry.command.order);
+      if (this.movementEnabled) this.installMovementOrder(group, entry.command);
       const outcome: CommandOutcome = {
         schemaVersion: SCHEMA_VERSION,
         commandId: entry.command.commandId,
@@ -333,6 +388,159 @@ export class BattleSession {
       terminalOutcomes.push(outcome);
     }
     return terminalOutcomes;
+  }
+
+  private installMovementOrder(group: GroupState, command: Command): void {
+    if (command.order.kind === 'hold') {
+      group.route = [];
+      group.movement = {
+        status: 'holding',
+        changedTick: this.currentTick,
+        commandId: command.commandId,
+      };
+      return;
+    }
+    const route = planFormationRoute(
+      group.centroid,
+      command.order.destinationMeters,
+      group.offsets,
+      this.scenario.arenaBoundsMeters,
+      this.scenario.obstacles ?? [],
+    );
+    group.route = route ?? [];
+    group.movement = route
+      ? {
+          status: route.length === 0 ? 'arrived' : 'moving',
+          changedTick: this.currentTick,
+          commandId: command.commandId,
+        }
+      : {
+          status: 'blocked',
+          changedTick: this.currentTick,
+          commandId: command.commandId,
+          reason: 'no-route',
+        };
+  }
+
+  private advanceMovement(): void {
+    const startPositions = new Map(
+      this.entities.map((entity) => [
+        entity.entityId,
+        { x: entity.positionMeters.x, z: entity.positionMeters.z },
+      ]),
+    );
+    const accepted = new Map<Identifier, Segment>();
+    const orderedGroups = [...this.groups.values()].sort((left, right) =>
+      left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
+    );
+    for (const group of orderedGroups) {
+      if (
+        group.activeOrder.kind !== 'move' ||
+        group.movement?.reason === 'no-route' ||
+        group.route.length === 0
+      )
+        continue;
+      const candidateCentroid = stepToward(
+        group.centroid,
+        group.route[0],
+        GROUP_SPEED_METERS_PER_SECOND / TICK_HZ,
+      );
+      const memberIds = new Set(group.memberIds);
+      const sweeps = group.memberIds.map((memberId, index) => ({
+        memberId,
+        from: startPositions.get(memberId)!,
+        to: {
+          x: candidateCentroid.x + group.offsets[index].x,
+          z: candidateCentroid.z + group.offsets[index].z,
+        },
+      }));
+      const staticMargin = CHARACTER_RADIUS_METERS + STATIC_SAFETY_METERS;
+      const staticSafe = sweeps.every(
+        (sweep) =>
+          pointInside(
+            {
+              minX: this.scenario.arenaBoundsMeters.minX + CHARACTER_RADIUS_METERS,
+              maxX: this.scenario.arenaBoundsMeters.maxX - CHARACTER_RADIUS_METERS,
+              minZ: this.scenario.arenaBoundsMeters.minZ + CHARACTER_RADIUS_METERS,
+              maxZ: this.scenario.arenaBoundsMeters.maxZ - CHARACTER_RADIUS_METERS,
+            },
+            sweep.to,
+          ) &&
+          (this.scenario.obstacles ?? []).every((obstacle) => {
+            const bounds = obstacle.boundsMeters;
+            return !segmentEntersBounds(sweep, {
+              minX: bounds.minX - staticMargin,
+              maxX: bounds.maxX + staticMargin,
+              minZ: bounds.minZ - staticMargin,
+              maxZ: bounds.maxZ + staticMargin,
+            });
+          }),
+      );
+      if (!staticSafe) {
+        group.route = [];
+        group.movement = {
+          status: 'blocked',
+          changedTick: this.currentTick,
+          commandId: group.movement?.commandId,
+          reason: 'no-route',
+        };
+        continue;
+      }
+      let occupied = false;
+      for (const sweep of sweeps) {
+        for (const entity of this.entities) {
+          if (memberIds.has(entity.entityId)) continue;
+          const start = startPositions.get(entity.entityId)!;
+          if (
+            segmentsWithinDistance(sweep, { from: start, to: start }, CHARACTER_RADIUS_METERS * 2)
+          ) {
+            occupied = true;
+            break;
+          }
+          const otherSweep = accepted.get(entity.entityId);
+          if (
+            otherSweep &&
+            segmentsWithinDistance(sweep, otherSweep, CHARACTER_RADIUS_METERS * 2)
+          ) {
+            occupied = true;
+            break;
+          }
+        }
+        if (occupied) break;
+      }
+      if (occupied) {
+        if (group.movement?.status !== 'blocked' || group.movement.reason !== 'occupied') {
+          group.movement = {
+            status: 'blocked',
+            changedTick: this.currentTick,
+            commandId: group.movement?.commandId,
+            reason: 'occupied',
+          };
+        }
+        continue;
+      }
+      const dx = candidateCentroid.x - group.centroid.x;
+      const dz = candidateCentroid.z - group.centroid.z;
+      const moved = dx !== 0 || dz !== 0;
+      const rawFacing = Math.atan2(dx, dz);
+      const facing = rawFacing < 0 ? rawFacing + Math.PI * 2 : rawFacing;
+      for (const sweep of sweeps) {
+        const entity = this.entityById.get(sweep.memberId)!;
+        entity.positionMeters = { x: sweep.to.x, y: 0, z: sweep.to.z };
+        if (moved) entity.facingRadians = facing;
+        accepted.set(sweep.memberId, sweep);
+      }
+      group.centroid = candidateCentroid;
+      if (distanceSquared(candidateCentroid, group.route[0]) <= 1e-16) group.route.shift();
+      const nextStatus = group.route.length === 0 ? 'arrived' : 'moving';
+      if (group.movement?.status !== nextStatus) {
+        group.movement = {
+          status: nextStatus,
+          changedTick: this.currentTick,
+          commandId: group.movement?.commandId,
+        };
+      }
+    }
   }
 
   private updateOutcome(entry: CachedSubmission, outcome: CommandOutcome): void {
@@ -358,11 +566,18 @@ export class BattleSession {
 }
 
 function validateScenarioReferences(scenario: Scenario): void {
-  if (scenario.rulesetId !== 'm1-command-v1')
-    invalidScenario('Expected rulesetId "m1-command-v1".');
+  if (scenario.rulesetId !== LEGACY_RULESET_ID && scenario.rulesetId !== MOVEMENT_RULESET_ID)
+    invalidScenario('Expected a supported M1 rulesetId.');
+  const movementEnabled = scenario.rulesetId === MOVEMENT_RULESET_ID;
   const bounds = scenario.arenaBoundsMeters;
   if (!(bounds.minX < bounds.maxX) || !(bounds.minZ < bounds.maxZ)) {
     invalidScenario('Arena minimum bounds must be less than maximum bounds.');
+  }
+  if (
+    movementEnabled &&
+    Object.values(bounds).some((coordinate) => Math.abs(coordinate) > 10_000)
+  ) {
+    invalidScenario('Flat movement arena coordinates must be within 10,000 metres of the origin.');
   }
 
   const factions = new Set(scenario.factionIds);
@@ -378,12 +593,63 @@ function validateScenarioReferences(scenario: Scenario): void {
     if (entity.speciesId !== 'human')
       invalidScenario(`Entity ${entity.entityId} must use the initial human profile.`);
     if (
-      entity.positionMeters.x < bounds.minX ||
-      entity.positionMeters.x > bounds.maxX ||
-      entity.positionMeters.z < bounds.minZ ||
-      entity.positionMeters.z > bounds.maxZ
+      entity.positionMeters.x - (movementEnabled ? CHARACTER_RADIUS_METERS : 0) < bounds.minX ||
+      entity.positionMeters.x + (movementEnabled ? CHARACTER_RADIUS_METERS : 0) > bounds.maxX ||
+      entity.positionMeters.z - (movementEnabled ? CHARACTER_RADIUS_METERS : 0) < bounds.minZ ||
+      entity.positionMeters.z + (movementEnabled ? CHARACTER_RADIUS_METERS : 0) > bounds.maxZ
     ) {
       invalidScenario(`Entity ${entity.entityId} is outside the arena.`);
+    }
+    if (movementEnabled && entity.positionMeters.y !== 0)
+      invalidScenario(`Entity ${entity.entityId} must start on the flat arena plane.`);
+    if (movementEnabled) {
+      for (const other of entities.values()) {
+        if (
+          other.entityId !== entity.entityId &&
+          distanceSquared(entity.positionMeters, other.positionMeters) <
+            (CHARACTER_RADIUS_METERS * 2) ** 2
+        )
+          invalidScenario(`Entity ${entity.entityId} overlaps another initial character.`);
+      }
+    }
+  }
+
+  if (!movementEnabled && scenario.obstacles !== undefined)
+    invalidScenario('Legacy command scenarios cannot define movement obstacles.');
+  const obstacleIds = new Set<Identifier>();
+  for (const obstacle of scenario.obstacles ?? []) {
+    if (obstacleIds.has(obstacle.obstacleId))
+      invalidScenario(`Duplicate obstacleId ${JSON.stringify(obstacle.obstacleId)}.`);
+    obstacleIds.add(obstacle.obstacleId);
+    const obstacleBounds = obstacle.boundsMeters;
+    if (
+      !(obstacleBounds.minX < obstacleBounds.maxX) ||
+      !(obstacleBounds.minZ < obstacleBounds.maxZ)
+    )
+      invalidScenario(`Obstacle ${obstacle.obstacleId} has invalid bounds.`);
+    if (
+      obstacleBounds.minX < bounds.minX ||
+      obstacleBounds.maxX > bounds.maxX ||
+      obstacleBounds.minZ < bounds.minZ ||
+      obstacleBounds.maxZ > bounds.maxZ
+    )
+      invalidScenario(`Obstacle ${obstacle.obstacleId} is outside the arena.`);
+    for (const entity of scenario.entities) {
+      const nearestX = Math.max(
+        obstacleBounds.minX,
+        Math.min(entity.positionMeters.x, obstacleBounds.maxX),
+      );
+      const nearestZ = Math.max(
+        obstacleBounds.minZ,
+        Math.min(entity.positionMeters.z, obstacleBounds.maxZ),
+      );
+      if (
+        (entity.positionMeters.x - nearestX) ** 2 + (entity.positionMeters.z - nearestZ) ** 2 <
+        (CHARACTER_RADIUS_METERS + STATIC_SAFETY_METERS) ** 2
+      )
+        invalidScenario(
+          `Entity ${entity.entityId} lacks starting clearance from obstacle ${obstacle.obstacleId}.`,
+        );
     }
   }
 
@@ -404,6 +670,18 @@ function validateScenarioReferences(scenario: Scenario): void {
         invalidScenario(`Entity ${memberId} lacks the group-movement capability.`);
       }
       membership.set(memberId, (membership.get(memberId) ?? 0) + 1);
+    }
+    if (movementEnabled) {
+      const { centroid, offsets } = formationGeometry(
+        group.memberIds.map((memberId) => entities.get(memberId)!),
+      );
+      for (const obstacle of scenario.obstacles ?? []) {
+        if (pointInside(expandForFormation(obstacle.boundsMeters, offsets), centroid)) {
+          invalidScenario(
+            `Group ${group.groupId} starts inside the exclusion footprint of obstacle ${obstacle.obstacleId}.`,
+          );
+        }
+      }
     }
   }
   for (const entity of scenario.entities) {

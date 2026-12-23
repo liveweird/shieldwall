@@ -44,13 +44,8 @@ export default tseslint.config(
     },
   },
   {
-    files: [
-      'packages/contracts/src/**/*.ts',
-      'packages/simulation/src/clock.ts',
-      'packages/simulation/src/demoScenario.ts',
-      'packages/simulation/src/session.ts',
-      'packages/simulation/src/workerSession.ts',
-    ],
+    files: ['packages/contracts/src/**/*.ts', 'packages/simulation/src/**/*.ts'],
+    ignores: ['packages/simulation/src/headless.ts', 'packages/simulation/src/replay.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

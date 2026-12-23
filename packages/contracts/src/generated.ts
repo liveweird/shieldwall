@@ -140,6 +140,10 @@ export interface Scenario {
    */
   groups: GroupDefinition[];
   contactPolicy: 'hidden' | 'all-visible-sandbox';
+  /**
+   * @maxItems 20
+   */
+  obstacles?: ArenaObstacle[];
 }
 export interface ArenaBoundsMeters {
   minX: number;
@@ -169,6 +173,11 @@ export interface GroupDefinition {
    */
   memberIds: Identifier[];
 }
+export interface ArenaObstacle {
+  obstacleId: Identifier;
+  boundsMeters: ArenaBoundsMeters;
+  heightMeters: number;
+}
 export interface Command {
   schemaVersion: 1;
   commandId: Identifier;
@@ -192,6 +201,11 @@ export interface FactionObservation {
   ownGroups: ObservedGroup[];
   enemyContacts: EnemyContact[];
   battleId: Identifier;
+  arenaBoundsMeters?: ArenaBoundsMeters;
+  /**
+   * @maxItems 20
+   */
+  obstacles?: ArenaObstacle[];
 }
 export interface ObservedGroup {
   groupId: Identifier;
@@ -201,12 +215,20 @@ export interface ObservedGroup {
    */
   memberIds: Identifier[];
   activeOrder: GroupOrder;
+  movement?: GroupMovementState;
+}
+export interface GroupMovementState {
+  status: 'holding' | 'moving' | 'arrived' | 'blocked';
+  changedTick: Tick;
+  commandId?: Identifier;
+  reason?: 'no-route' | 'occupied';
 }
 export interface EnemyContact {
   entityId: Identifier;
   observedTick: Tick;
   visibility: 'visible' | 'last-seen';
   positionMeters: PositionMeters;
+  facingRadians?: FacingRadians;
 }
 export interface WorkerRequest {
   schemaVersion: 1;
@@ -237,6 +259,11 @@ export interface ReplayTrace {
   initialScenario: Scenario;
   commands: TraceCommand[];
   finalTick: Tick;
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  finalObservations?: FactionObservation[];
 }
 export interface TraceCommand {
   receivedTick: Tick;

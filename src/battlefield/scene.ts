@@ -1,0 +1,625 @@
+import {
+  ArcRotateCamera,
+  AssetContainer,
+  Color3,
+  Color4,
+  DirectionalLight,
+  HemisphericLight,
+  Mesh,
+  MeshBuilder,
+  Node,
+  Scene,
+  SceneLoader,
+  ShadowGenerator,
+  StandardMaterial,
+  TransformNode,
+  Vector3,
+  Viewport,
+  Matrix,
+  VertexBuffer,
+  type AnimationGroup,
+  type Skeleton,
+} from '@babylonjs/core';
+import type {
+  ArenaBoundsMeters,
+  ArenaObstacle,
+  EnemyContact,
+  FactionObservation,
+  GroundPointMeters,
+  LivingEntity,
+} from '../../packages/contracts/src/index.js';
+import { createGraphicsEngine } from '../graphics/engine.js';
+
+export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
+
+interface BattlefieldCallbacks {
+  onSelectEntity(entityId: string): void;
+  onMove(destination: GroundPointMeters): void;
+  onProjectedOwnEntity(projection: ProjectedOwnEntity | null): void;
+  onVisibleCount(count: number): void;
+}
+
+export interface ProjectedOwnEntity {
+  entityId: string;
+  xRatio: number;
+  yRatio: number;
+  cameraPosition: { x: number; y: number; z: number };
+}
+
+interface Figure {
+  root: TransformNode;
+  animations: AnimationGroup[];
+  skeletons: Skeleton[];
+  own: boolean;
+  lastPosition: Vector3;
+  lastTick: number;
+  activeClip: string | null;
+}
+
+const FALLBACK_BOUNDS: ArenaBoundsMeters = { minX: -40, maxX: 40, minZ: -30, maxZ: 30 };
+const DRAG_THRESHOLD_PIXELS = 6;
+
+function material(scene: Scene, name: string, color: Color3): StandardMaterial {
+  const value = new StandardMaterial(name, scene);
+  value.diffuseColor = color;
+  value.specularColor = new Color3(0.06, 0.06, 0.06);
+  value.roughness = 0.9;
+  return value;
+}
+
+function boundsKey(bounds: ArenaBoundsMeters, obstacles: readonly ArenaObstacle[]): string {
+  return JSON.stringify([bounds, obstacles]);
+}
+
+function sourceName(name: string): string {
+  const separator = Math.max(name.lastIndexOf('-'), name.lastIndexOf('.'));
+  return separator < 0 ? name : name.slice(separator + 1);
+}
+
+function descendants(nodes: readonly Node[]): Node[] {
+  return nodes.flatMap((node) => [node, ...node.getDescendants(false)]);
+}
+
+export class BattlefieldScene {
+  private readonly engine: import('@babylonjs/core').AbstractEngine;
+  private readonly scene: Scene;
+  private readonly camera: ArcRotateCamera;
+  private readonly ownContainer: AssetContainer;
+  private readonly enemyContainer: AssetContainer;
+  private readonly figures = new Map<string, Figure>();
+  private readonly lastSeen = new Map<string, Mesh>();
+  private readonly selectionRings = new Map<string, Mesh>();
+  private readonly arenaRoot: TransformNode;
+  private readonly selectedMaterial: StandardMaterial;
+  private readonly groupMaterial: StandardMaterial;
+  private readonly shadows: ShadowGenerator;
+  private readonly resizeObserver: ResizeObserver;
+  private observation: FactionObservation | null = null;
+  private selectedGroupId = '';
+  private selectedEntityId: string | null = null;
+  private terrain: Mesh | null = null;
+  private currentArenaKey = '';
+  private disposed = false;
+  private pointerDown: { x: number; y: number; button: number } | null = null;
+  private projectionPending = false;
+
+  private constructor(
+    private readonly canvas: HTMLCanvasElement,
+    ownContainer: AssetContainer,
+    enemyContainer: AssetContainer,
+    private readonly callbacks: BattlefieldCallbacks,
+  ) {
+    this.engine = ownContainer.scene.getEngine();
+    this.scene = ownContainer.scene;
+    this.ownContainer = ownContainer;
+    this.enemyContainer = enemyContainer;
+    this.scene.clearColor = new Color4(0.54, 0.66, 0.71, 1);
+
+    this.camera = new ArcRotateCamera(
+      'battlefield-camera',
+      -Math.PI / 2,
+      0.82,
+      72,
+      Vector3.Zero(),
+      this.scene,
+    );
+    this.camera.lowerBetaLimit = 0.18;
+    this.camera.upperBetaLimit = 1.38;
+    this.camera.lowerRadiusLimit = 5;
+    this.camera.upperRadiusLimit = 180;
+    this.camera.wheelDeltaPercentage = 0.012;
+    this.camera.panningSensibility = 75;
+    this.camera.panningAxis = new Vector3(1, 0, 1);
+    this.scene.collisionsEnabled = true;
+    this.camera.checkCollisions = true;
+    this.camera.collisionRadius = new Vector3(0.25, 0.25, 0.25);
+    this.camera.attachControl(canvas, false);
+    this.camera.onViewMatrixChangedObservable.add(() => this.queueProjection());
+
+    const ambient = new HemisphericLight('battlefield-sky', new Vector3(0, 1, 0), this.scene);
+    ambient.intensity = 0.72;
+    ambient.groundColor = new Color3(0.25, 0.28, 0.22);
+    const sun = new DirectionalLight('battlefield-sun', new Vector3(-0.45, -1, 0.35), this.scene);
+    sun.intensity = 0.86;
+    sun.position = new Vector3(36, 80, -28);
+    this.shadows = new ShadowGenerator(1024, sun);
+    this.shadows.usePercentageCloserFiltering = true;
+    this.shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+    this.shadows.bias = 0.0015;
+    this.shadows.normalBias = 0.025;
+    this.shadows.setDarkness(0.32);
+
+    this.arenaRoot = new TransformNode('arena-root', this.scene);
+    this.selectedMaterial = material(this.scene, 'selected-ring', new Color3(1, 0.79, 0.12));
+    this.selectedMaterial.emissiveColor = new Color3(0.65, 0.38, 0.02);
+    this.groupMaterial = material(this.scene, 'group-ring', new Color3(0.32, 0.77, 1));
+    this.groupMaterial.emissiveColor = new Color3(0.04, 0.26, 0.5);
+
+    this.installPointerControls();
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(this.canvas);
+    this.engine.runRenderLoop(() => this.scene.render());
+  }
+
+  static async create(
+    canvas: HTMLCanvasElement,
+    callbacks: BattlefieldCallbacks,
+  ): Promise<BattlefieldScene> {
+    const preference =
+      new URLSearchParams(window.location.search).get('renderer') === 'webgl' ? 'webgl' : 'auto';
+    const { engine } = await createGraphicsEngine(canvas, preference);
+    const scene = new Scene(engine);
+    scene.useRightHandedSystem = true;
+    try {
+      await import('@babylonjs/loaders/glTF');
+      const [own, enemy] = await Promise.all([
+        SceneLoader.LoadAssetContainerAsync('/assets/', 'warrior-reed-high.glb', scene),
+        SceneLoader.LoadAssetContainerAsync('/assets/', 'warrior-hill-high.glb', scene),
+      ]);
+      const battlefield = new BattlefieldScene(canvas, own, enemy, callbacks);
+      battlefield.resize();
+      return battlefield;
+    } catch (error) {
+      scene.dispose();
+      engine.dispose();
+      throw error;
+    }
+  }
+
+  setObservation(observation: FactionObservation | null): void {
+    if (this.disposed) return;
+    this.observation = observation;
+    const bounds = observation?.arenaBoundsMeters ?? FALLBACK_BOUNDS;
+    const obstacles = observation?.obstacles ?? [];
+    this.updateArena(bounds, obstacles);
+
+    const expectedFigures = new Set<string>();
+    const expectedLastSeen = new Set<string>();
+    for (const entity of observation?.ownEntities ?? []) {
+      expectedFigures.add(entity.entityId);
+      this.updateOwnFigure(entity);
+    }
+    for (const contact of observation?.enemyContacts ?? []) {
+      if (contact.visibility === 'visible') {
+        expectedFigures.add(contact.entityId);
+        this.updateEnemyFigure(contact);
+      } else {
+        expectedLastSeen.add(contact.entityId);
+        this.updateLastSeen(contact);
+      }
+    }
+    for (const [entityId, figure] of this.figures) {
+      if (!expectedFigures.has(entityId)) {
+        this.disposeFigure(figure);
+        this.figures.delete(entityId);
+      }
+    }
+    for (const [entityId, marker] of this.lastSeen) {
+      if (!expectedLastSeen.has(entityId)) {
+        marker.dispose(false, true);
+        this.lastSeen.delete(entityId);
+      }
+    }
+    this.updateSelectionRings();
+    this.queueProjection();
+  }
+
+  setSelection(groupId: string, entityId: string | null): void {
+    this.selectedGroupId = groupId;
+    this.selectedEntityId = entityId;
+    this.updateSelectionRings();
+    this.queueProjection();
+  }
+
+  setCameraPreset(preset: BattlefieldCameraPreset): void {
+    this.camera.movement.resetZoomVelocity();
+    this.camera.movement.resetRotationVelocity();
+    this.camera.movement.resetPanVelocity();
+    const bounds = this.observation?.arenaBoundsMeters ?? FALLBACK_BOUNDS;
+    let target = new Vector3((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2);
+    if (preset === 'overview') {
+      this.camera.setTarget(target);
+      this.camera.radius = Math.max(
+        50,
+        Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) * 1.05,
+      );
+      this.camera.beta = 0.72;
+      this.queueProjection();
+      return;
+    }
+    const group = this.observation?.ownGroups.find(
+      (candidate) => candidate.groupId === this.selectedGroupId,
+    );
+    const members = group
+      ? this.observation?.ownEntities.filter((entity) => group.memberIds.includes(entity.entityId))
+      : [];
+    if (members?.length) {
+      target = members
+        .reduce(
+          (sum, entity) =>
+            sum.addInPlaceFromFloats(entity.positionMeters.x, 0, entity.positionMeters.z),
+          Vector3.Zero(),
+        )
+        .scale(1 / members.length);
+    }
+    if (preset === 'close' && this.selectedEntityId) {
+      const selected = this.observation?.ownEntities.find(
+        (entity) => entity.entityId === this.selectedEntityId,
+      );
+      if (selected)
+        target.set(
+          selected.positionMeters.x,
+          selected.positionMeters.y + 0.9,
+          selected.positionMeters.z,
+        );
+    } else if (preset === 'close') {
+      target.y = 0.9;
+    }
+    this.camera.setTarget(target);
+    const formationRadius =
+      members?.reduce(
+        (radius, entity) =>
+          Math.max(
+            radius,
+            Math.hypot(entity.positionMeters.x - target.x, entity.positionMeters.z - target.z),
+          ),
+        0,
+      ) ?? 0;
+    this.camera.radius =
+      preset === 'focus' ? Math.min(180, Math.max(24, formationRadius * 3.2)) : 9;
+    this.camera.beta = preset === 'focus' ? 0.96 : 1.17;
+    this.queueProjection();
+  }
+
+  resize(): void {
+    this.engine.resize();
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.resizeObserver.disconnect();
+    window.removeEventListener('resize', this.resizeHandler);
+    this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+    this.canvas.removeEventListener('pointerup', this.pointerUpHandler);
+    this.canvas.removeEventListener('contextmenu', this.contextMenuHandler);
+    for (const figure of this.figures.values()) this.disposeFigure(figure);
+    this.figures.clear();
+    this.ownContainer.dispose();
+    this.enemyContainer.dispose();
+    this.shadows.dispose();
+    this.scene.dispose();
+    this.engine.dispose();
+  }
+
+  private readonly resizeHandler = () => this.resize();
+  private readonly contextMenuHandler = (event: Event) => event.preventDefault();
+  private readonly pointerDownHandler = (event: PointerEvent) => {
+    this.pointerDown = { x: event.clientX, y: event.clientY, button: event.button };
+  };
+  private readonly pointerUpHandler = (event: PointerEvent) => {
+    const down = this.pointerDown;
+    this.pointerDown = null;
+    if (!down || down.button !== event.button) return;
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAG_THRESHOLD_PIXELS) return;
+    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY);
+    if (!pick?.hit || !pick.pickedMesh) return;
+    if (event.button === 0) {
+      const entityId = pick.pickedMesh.metadata?.ownEntityId as string | undefined;
+      if (entityId) this.callbacks.onSelectEntity(entityId);
+    } else if (event.button === 2 && pick.pickedMesh === this.terrain && pick.pickedPoint) {
+      this.callbacks.onMove({ x: pick.pickedPoint.x, z: pick.pickedPoint.z });
+    }
+  };
+
+  private installPointerControls(): void {
+    window.addEventListener('resize', this.resizeHandler);
+    this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
+    this.canvas.addEventListener('pointerup', this.pointerUpHandler);
+    this.canvas.addEventListener('contextmenu', this.contextMenuHandler);
+  }
+
+  private updateArena(bounds: ArenaBoundsMeters, obstacles: readonly ArenaObstacle[]): void {
+    const key = boundsKey(bounds, obstacles);
+    if (key === this.currentArenaKey) return;
+    this.currentArenaKey = key;
+    for (const child of this.arenaRoot.getChildren()) {
+      if (child instanceof Mesh) this.shadows.removeShadowCaster(child, false);
+      child.dispose(false, true);
+    }
+    const width = bounds.maxX - bounds.minX;
+    const depth = bounds.maxZ - bounds.minZ;
+    const centerX = (bounds.minX + bounds.maxX) / 2;
+    const centerZ = (bounds.minZ + bounds.maxZ) / 2;
+    const surroundings = MeshBuilder.CreateGround(
+      'arena-surroundings',
+      { width: width + 42, height: depth + 42 },
+      this.scene,
+    );
+    surroundings.position.set(centerX, -0.035, centerZ);
+    surroundings.material = material(this.scene, 'surrounding-grass', new Color3(0.17, 0.23, 0.13));
+    surroundings.parent = this.arenaRoot;
+    surroundings.isPickable = false;
+    surroundings.checkCollisions = true;
+    surroundings.receiveShadows = true;
+    const ground = MeshBuilder.CreateGround(
+      'training-ground',
+      { width, height: depth, subdivisions: 32 },
+      this.scene,
+    );
+    ground.position.set(centerX, 0, centerZ);
+    ground.material = material(this.scene, 'training-grass', new Color3(0.25, 0.33, 0.17));
+    const positions = ground.getVerticesData(VertexBuffer.PositionKind);
+    if (positions) {
+      const colors = new Float32Array((positions.length / 3) * 4);
+      for (let vertex = 0; vertex < positions.length / 3; vertex += 1) {
+        const x = positions[vertex * 3];
+        const z = positions[vertex * 3 + 2];
+        const shade =
+          0.9 + 0.06 * Math.sin(x * 0.39 + z * 0.61) + 0.04 * Math.cos(x * 1.27 - z * 0.83);
+        colors.set([shade, shade, shade * 0.97, 1], vertex * 4);
+      }
+      ground.setVerticesData(VertexBuffer.ColorKind, colors, false, 4);
+    }
+    ground.parent = this.arenaRoot;
+    ground.isPickable = true;
+    ground.checkCollisions = true;
+    ground.receiveShadows = true;
+    this.terrain = ground;
+
+    for (const obstacle of obstacles) {
+      const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
+      const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
+      const rock = MeshBuilder.CreateBox(
+        `obstacle-${obstacle.obstacleId}`,
+        { width: obstacleWidth, depth: obstacleDepth, height: obstacle.heightMeters },
+        this.scene,
+      );
+      rock.position.set(
+        (obstacle.boundsMeters.minX + obstacle.boundsMeters.maxX) / 2,
+        obstacle.heightMeters / 2,
+        (obstacle.boundsMeters.minZ + obstacle.boundsMeters.maxZ) / 2,
+      );
+      rock.material = material(
+        this.scene,
+        `stone-${obstacle.obstacleId}`,
+        new Color3(0.35, 0.34, 0.31),
+      );
+      rock.parent = this.arenaRoot;
+      rock.isPickable = true;
+      rock.checkCollisions = true;
+      rock.receiveShadows = true;
+      this.shadows.addShadowCaster(rock, false);
+    }
+  }
+
+  private createFigure(entityId: string, own: boolean): Figure {
+    const container = own ? this.ownContainer : this.enemyContainer;
+    const instance = container.instantiateModelsToScene(
+      (name) => `${own ? 'own' : 'contact'}-${entityId}-${name}`,
+      false,
+    );
+    const root = new TransformNode(`figure-${entityId}`, this.scene);
+    for (const node of instance.rootNodes) node.parent = root;
+    const equipment = new Set(['Body', 'Shield', 'Spear']);
+    for (const node of descendants(instance.rootNodes)) {
+      const name = sourceName(node.name);
+      if (['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'].includes(name))
+        node.setEnabled(equipment.has(name));
+    }
+    const meshes = root.getChildMeshes(false);
+    for (const mesh of meshes) {
+      mesh.isPickable = own;
+      mesh.metadata = own ? { ownEntityId: entityId } : null;
+      if (mesh.isEnabled()) this.shadows.addShadowCaster(mesh, false);
+    }
+    const figure = {
+      root,
+      animations: instance.animationGroups,
+      skeletons: instance.skeletons,
+      own,
+      lastPosition: new Vector3(Number.NaN, Number.NaN, Number.NaN),
+      lastTick: -1,
+      activeClip: null,
+    };
+    this.figures.set(entityId, figure);
+    return figure;
+  }
+
+  private updateOwnFigure(entity: LivingEntity): void {
+    let figure = this.figures.get(entity.entityId);
+    if (!figure || !figure.own) {
+      if (figure) this.disposeFigure(figure);
+      figure = this.createFigure(entity.entityId, true);
+    }
+    figure.root.position.set(
+      entity.positionMeters.x,
+      entity.positionMeters.y,
+      entity.positionMeters.z,
+    );
+    figure.root.rotation.y = entity.facingRadians;
+    this.seekObservedAnimation(figure, entity.positionMeters, this.observation?.tick ?? 0);
+    this.removeLastSeen(entity.entityId);
+  }
+
+  private updateEnemyFigure(contact: EnemyContact): void {
+    let figure = this.figures.get(contact.entityId);
+    if (!figure || figure.own) {
+      if (figure) this.disposeFigure(figure);
+      figure = this.createFigure(contact.entityId, false);
+    }
+    figure.root.position.set(
+      contact.positionMeters.x,
+      contact.positionMeters.y,
+      contact.positionMeters.z,
+    );
+    figure.root.rotation.y = contact.facingRadians ?? 0;
+    this.seekObservedAnimation(figure, contact.positionMeters, contact.observedTick);
+    this.removeLastSeen(contact.entityId);
+  }
+
+  private updateLastSeen(contact: EnemyContact): void {
+    const visibleFigure = this.figures.get(contact.entityId);
+    if (visibleFigure) {
+      this.disposeFigure(visibleFigure);
+      this.figures.delete(contact.entityId);
+    }
+    let marker = this.lastSeen.get(contact.entityId);
+    if (!marker) {
+      marker = MeshBuilder.CreateTorus(
+        `last-seen-${contact.entityId}`,
+        { diameter: 1.35, thickness: 0.13, tessellation: 24 },
+        this.scene,
+      );
+      marker.material = material(
+        this.scene,
+        `last-seen-material-${contact.entityId}`,
+        new Color3(0.68, 0.2, 0.16),
+      );
+      marker.visibility = 0.65;
+      marker.isPickable = false;
+      this.lastSeen.set(contact.entityId, marker);
+    }
+    marker.position.set(contact.positionMeters.x, 0.04, contact.positionMeters.z);
+  }
+
+  private removeLastSeen(entityId: string): void {
+    const marker = this.lastSeen.get(entityId);
+    marker?.dispose(false, true);
+    this.lastSeen.delete(entityId);
+  }
+
+  private disposeFigure(figure: Figure): void {
+    for (const mesh of figure.root.getChildMeshes(false))
+      this.shadows.removeShadowCaster(mesh, false);
+    for (const animation of figure.animations) animation.dispose();
+    for (const skeleton of figure.skeletons) skeleton.dispose();
+    figure.root.dispose(false, false);
+  }
+
+  private seekObservedAnimation(
+    figure: Figure,
+    position: { x: number; y: number; z: number },
+    tick: number,
+  ): void {
+    const next = new Vector3(position.x, position.y, position.z);
+    if (tick === figure.lastTick && Vector3.DistanceSquared(next, figure.lastPosition) <= 0.0001)
+      return;
+    const moved =
+      figure.lastTick >= 0 &&
+      tick > figure.lastTick &&
+      Vector3.DistanceSquared(next, figure.lastPosition) > 0.0001;
+    const clip = moved ? 'March' : 'Idle';
+    const animation = figure.animations.find((group) => sourceName(group.name) === clip);
+    if (animation) {
+      if (figure.activeClip !== clip) {
+        const previous = figure.animations.find(
+          (group) => sourceName(group.name) === figure.activeClip,
+        );
+        previous?.stop();
+        animation.start(true, 1);
+        animation.pause();
+        figure.activeClip = clip;
+      }
+      const durationSeconds = moved ? 1 : 2.4;
+      const progress = ((tick / 30) % durationSeconds) / durationSeconds;
+      animation.goToFrame(animation.from + progress * Math.max(1, animation.to - animation.from));
+    }
+    figure.lastPosition.copyFrom(next);
+    figure.lastTick = tick;
+  }
+
+  private updateSelectionRings(): void {
+    const selectedMembers = new Set(
+      this.observation?.ownGroups.find((group) => group.groupId === this.selectedGroupId)
+        ?.memberIds ?? [],
+    );
+    const expected = new Set<string>();
+    for (const entity of this.observation?.ownEntities ?? []) {
+      const isSelected = entity.entityId === this.selectedEntityId;
+      if (!isSelected && !selectedMembers.has(entity.entityId)) continue;
+      expected.add(entity.entityId);
+      let ring = this.selectionRings.get(entity.entityId);
+      if (!ring) {
+        ring = MeshBuilder.CreateTorus(
+          `selection-${entity.entityId}`,
+          { diameter: 1.45, thickness: 0.09, tessellation: 24 },
+          this.scene,
+        );
+        ring.isPickable = false;
+        this.selectionRings.set(entity.entityId, ring);
+      }
+      ring.position.set(entity.positionMeters.x, 0.055, entity.positionMeters.z);
+      ring.material = isSelected ? this.selectedMaterial : this.groupMaterial;
+    }
+    for (const [entityId, ring] of this.selectionRings) {
+      if (!expected.has(entityId)) {
+        ring.dispose(false, false);
+        this.selectionRings.delete(entityId);
+      }
+    }
+  }
+
+  private queueProjection(): void {
+    if (this.projectionPending) return;
+    this.projectionPending = true;
+    this.scene.onAfterRenderObservable.addOnce(() => {
+      this.projectionPending = false;
+      this.callbacks.onVisibleCount(this.figures.size);
+      const group = this.observation?.ownGroups.find(
+        (candidate) => candidate.groupId === this.selectedGroupId,
+      );
+      const entity = this.observation?.ownEntities.find(
+        (candidate) =>
+          candidate.entityId === this.selectedEntityId ||
+          (this.selectedEntityId === null && group?.memberIds.includes(candidate.entityId)),
+      );
+      if (!entity) {
+        this.callbacks.onProjectedOwnEntity(null);
+        return;
+      }
+      const width = this.engine.getRenderWidth();
+      const height = this.engine.getRenderHeight();
+      const projected = Vector3.Project(
+        new Vector3(
+          entity.positionMeters.x,
+          entity.positionMeters.y + 1.15,
+          entity.positionMeters.z,
+        ),
+        Matrix.IdentityReadOnly,
+        this.scene.getTransformMatrix(),
+        new Viewport(0, 0, width, height),
+      );
+      this.callbacks.onProjectedOwnEntity({
+        entityId: entity.entityId,
+        xRatio: projected.x / width,
+        yRatio: projected.y / height,
+        cameraPosition: {
+          x: this.camera.position.x,
+          y: this.camera.position.y,
+          z: this.camera.position.z,
+        },
+      });
+    });
+  }
+}

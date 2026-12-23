@@ -1,0 +1,85 @@
+.shieldwall-battlefield {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid rgb(180 190 166 / 35%);
+  border-radius: 0.75rem;
+  background: #172019;
+}
+
+.shieldwall-battlefield canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+.shieldwall-battlefield canvas:focus-visible {
+  outline: 3px solid #f3cf69;
+  outline-offset: -3px;
+}
+
+.shieldwall-battlefield__camera-controls {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.shieldwall-battlefield__camera-controls button {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid rgb(245 231 184 / 55%);
+  border-radius: 0.35rem;
+  color: #fff8df;
+  background: rgb(25 31 26 / 88%);
+  cursor: pointer;
+}
+
+.shieldwall-battlefield__camera-controls button:hover,
+.shieldwall-battlefield__camera-controls button:focus-visible {
+  border-color: #f3cf69;
+  background: #344435;
+}
+
+.shieldwall-battlefield__camera-controls button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.shieldwall-battlefield__status {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.35rem;
+  color: #fff8df;
+  background: rgb(25 31 26 / 78%);
+}
+
+.shieldwall-battlefield__projection {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.shieldwall-battlefield__error {
+  position: absolute;
+  inset: auto 0.75rem 0.75rem;
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: 0.35rem;
+  color: #fff;
+  background: rgb(112 24 24 / 92%);
+}

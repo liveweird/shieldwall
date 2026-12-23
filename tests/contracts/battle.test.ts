@@ -141,4 +141,57 @@ describe('versioned battle contracts', () => {
       }),
     ).toThrow(ContractError);
   });
+
+  it('accepts additive arena geometry and movement observations while preserving legacy scenarios', () => {
+    const obstacle = {
+      obstacleId: 'stone-wall',
+      boundsMeters: { minX: -1, maxX: 1, minZ: -3, maxZ: 3 },
+      heightMeters: 1.2,
+    };
+    const tacticalScenario = {
+      ...scenario,
+      rulesetId: 'm1-flat-movement-v1',
+      obstacles: [obstacle],
+    };
+    expect(parseScenario(tacticalScenario)).toEqual(tacticalScenario);
+    expect(parseScenario(scenario)).not.toHaveProperty('obstacles');
+    expect(() =>
+      parseScenario({ ...tacticalScenario, obstacles: [{ ...obstacle, heightMeters: 0 }] }),
+    ).toThrow(ContractError);
+    const observation = {
+      schemaVersion: 1,
+      battleId: 'battle-1',
+      scenarioId: scenario.scenarioId,
+      factionId: 'reed',
+      tick: 20,
+      tickHz: 30,
+      arenaBoundsMeters: scenario.arenaBoundsMeters,
+      obstacles: [obstacle],
+      ownEntities: [scenario.entities[0]],
+      ownGroups: [
+        {
+          groupId: 'reed-line',
+          revision: 1,
+          memberIds: ['reed-1'],
+          activeOrder: command.order,
+          movement: {
+            status: 'blocked',
+            changedTick: 15,
+            commandId: command.commandId,
+            reason: 'occupied',
+          },
+        },
+      ],
+      enemyContacts: [],
+    };
+    expect(parseFactionObservation(observation)).toEqual(observation);
+    expect(() =>
+      parseFactionObservation({
+        ...observation,
+        ownGroups: [
+          { ...observation.ownGroups[0], movement: { status: 'teleporting', changedTick: 15 } },
+        ],
+      }),
+    ).toThrow(ContractError);
+  });
 });

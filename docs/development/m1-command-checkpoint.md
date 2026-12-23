@@ -21,7 +21,7 @@ The current tests compare identical tick-stamped commands at 1×, 2× and 4× ag
 - Exact dependency versions and frozen pnpm lockfile with pinned development, Playwright and non-root static runtime images.
 - Containerized Prettier, ESLint, dependency deduplication check, generated type drift, asset validation, strict TypeScript, Vitest and Vite production build.
 - Browser-neutral import rules for the contracts and core simulation. Node-only diagnostics and replay use their own entry points.
-- GitHub Actions verification and browser jobs for pushes and pull requests targeting `master`, with read-only repository permissions, pinned official action revisions, retained browser failure artifacts and static production HTTP smoke assertions. The equivalent local jobs and production smoke have been exercised. Hosted execution remains pending the first push.
+- GitHub Actions verification and browser jobs for pushes and pull requests targeting `master`, with read-only repository permissions, pinned official action revisions, retained browser failure artifacts and static production HTTP smoke assertions. The equivalent local jobs and production smoke have been exercised. The [first hosted run](https://github.com/liveweird/shieldwall/actions/runs/51429555452) on commit `3331aac` completed successfully, and GitHub reports `master` as the default branch.
 - The command preview and original 3D prototype load as separate entry chunks. The production build still reports the large Babylon rendering chunk. The command UI and Worker are substantially smaller and load independently.
 
 ## Verification

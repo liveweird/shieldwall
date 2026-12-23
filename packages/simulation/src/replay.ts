@@ -1,7 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { ContractError, parseReplayTrace, type ReplayTrace } from '../../contracts/src/index.js';
-import { BattleSession, SESSION_BUILD } from './session.js';
+import {
+  BattleSession,
+  LEGACY_RULESET_ID,
+  LEGACY_SESSION_BUILD,
+  MOVEMENT_RULESET_ID,
+  MOVEMENT_SESSION_BUILD,
+} from './session.js';
 
 export const MAX_HEADLESS_TICKS = 1_000_000;
 
@@ -31,13 +37,30 @@ export function replayTrace(value: unknown): BattleSession {
 }
 
 function validateTraceSemantics(trace: ReplayTrace): void {
+  const expectedBuild =
+    trace.initialScenario.rulesetId === MOVEMENT_RULESET_ID
+      ? MOVEMENT_SESSION_BUILD
+      : trace.initialScenario.rulesetId === LEGACY_RULESET_ID
+        ? LEGACY_SESSION_BUILD
+        : undefined;
   if (
-    trace.build !== SESSION_BUILD ||
+    expectedBuild === undefined ||
+    trace.build !== expectedBuild ||
     trace.rulesetId !== trace.initialScenario.rulesetId ||
     trace.seed !== trace.initialScenario.seed
   ) {
     throw new ContractError('invalid-payload', [
       'Trace metadata does not match the supported simulation or scenario.',
+    ]);
+  }
+  const finalObservations = (trace as ReplayTrace & { finalObservations?: unknown })
+    .finalObservations;
+  if (
+    (expectedBuild === MOVEMENT_SESSION_BUILD && finalObservations === undefined) ||
+    (expectedBuild === LEGACY_SESSION_BUILD && finalObservations !== undefined)
+  ) {
+    throw new ContractError('invalid-payload', [
+      'Trace final observations do not match the supported ruleset.',
     ]);
   }
   if (trace.finalTick > MAX_HEADLESS_TICKS) {

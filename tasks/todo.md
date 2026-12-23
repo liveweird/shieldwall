@@ -46,7 +46,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Acceptance: one command runs typecheck, lint, formatting, unit tests and build. GitHub Actions runs the same containerized checks against changes targeting `master`. Add the test-runner and report conventions, pinned tools and AGENTS.md.
   - Verify: clean-checkout build and smoke using documented commands.
   - Dependencies: provisional M0 stack decision (recorded in ADR 001), with pending hardware/art qualification tracked separately.
-  - Evidence: pinned containerized formatting, lint, dependency, generated contract, asset, type, tests and build gates. GitHub Actions workflow targets `master`, runs the local container commands and retains browser failure artifacts. Separate static production image and development/format services. Hosted workflow execution awaits a remote push.
+  - Evidence: pinned containerized formatting, lint, dependency, generated contract, asset, type, tests and build gates. GitHub Actions workflow targets `master`, runs the local container commands and retains browser failure artifacts. Separate static production image and development/format services. The [first hosted CI run](https://github.com/liveweird/shieldwall/actions/runs/51429555452) passed on `master`.
 
 - [x] **S06 — Core simulation contracts**
   - Scope: `packages/contracts`, command and observation schema/examples, docs, initial contract tests.
@@ -62,18 +62,19 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S06.
   - Evidence: authoritative 30 Hz `BattleSession`, monotonic fixed-tick scheduler, pause and 1×/2×/4× rates, bounded catch-up, validated idempotent next-tick orders, terminal outcomes and deterministic headless replay. Actual browser Worker and headless state agree at equal ticks. Group intent is installed; physics-driven movement starts in S09. See [M1 checkpoint](../docs/development/m1-command-checkpoint.md).
 
-- [ ] **S08 — Camera, selection and time controls**
+- [x] **S08 — Camera, selection and time controls**
   - Scope: web application input, worker bridge, renderer, HUD and browser tests.
   - Acceptance: smooth pan/orbit/continuous zoom from full battlefield to nearby individual fighters. Keep selection stable, focus the map or selected warriors, avoid camera penetration and maintain order planning and camera control during pause. Player can set and observe time rate, return to 1× and see effective slowdown under overload. Browser behavior on visibility/background changes is explicit.
   - Verify: Playwright end-to-end zoom/focus, selection, orders, pause, resume and fast-forward with the normal worker. Verify stable selection and unchanged battle state during paused camera movement. Test command order independently of frame rate. Real-browser camera/input review.
   - Dependencies: S07.
-  - Progress: the browser command preview initializes a 12v12 session in a dedicated Worker, selects friendly groups by roster and issues paused or live move/hold intent with lifecycle feedback and clock controls. Connect the existing continuous 3D camera, observed entity rendering and battlefield selection in this task.
+  - Evidence: the authoritative 12v12 Worker drives the 3D arena, with observed warriors, roster and mesh selection, right-click move orders, continuous camera controls, three camera presets, static camera collision, and active pause/time controls. Verified with the real browser and containerized browser tests. See the [M1 tactical checkpoint](../docs/development/m1-tactical-checkpoint.md).
 
 - [ ] **S09 — Group movement**
   - Scope: spatial adapter, group route/facing and individual movement systems, order previews.
   - Acceptance: a selected group travels to a valid destination, maintains or reforms spacing after obstacles and reports blocked paths. Address M0 crowd overlap, bottleneck stalls and recovery with measurable collision/separation and completion criteria. Collision/terrain affects actual movement.
   - Verify: engine-backed obstacle/chokepoint scenarios, generated movement invariants and an interactive group move.
   - Dependencies: S06, S07, S04.
+  - Progress: flat formation translation at fixed speed, deterministic routing around rectangular obstacles, swept collision and separation checks, arrival and blocked states with occupied-path retry, and reproducible movement traces. A 200-warrior independent clear-lane fixture tests completion and separation. Continue with bottleneck compression/reformation, dynamic path recovery, order previews and the spatial/physics adapter. See the [M1 tactical checkpoint](../docs/development/m1-tactical-checkpoint.md).
 
 - [ ] **S10 — Split/join and formation orders**
   - Scope: group lifecycle and formation contracts, domain implementation, HUD controls and tests.

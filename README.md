@@ -1,6 +1,6 @@
 # Shieldwall
 
-A historical real-time tactics sandbox under development. The project includes the M0 rendering and physics feasibility experiments and the first authoritative command engine for M1.
+A historical real-time tactics sandbox under development. The project includes a playable 12v12 movement sandbox, the authoritative M1 command engine and the earlier rendering and physics feasibility experiments.
 
 ## Run locally with containers
 
@@ -10,7 +10,7 @@ Prerequisite: an already-installed Docker-compatible container runtime with Comp
 docker compose up --build dev
 ```
 
-Open the [command engine preview](http://localhost:5173/?mode=command) to try the authoritative 30 Hz battle clock, pause, 1×/2×/4× simulation rates, group selection and order lifecycle in a 12v12 roster. Valid orders install group intent on the next advancing tick. Physical movement and integration with the tactical camera follow in M1.
+Open the [tactical sandbox](http://localhost:5173/?mode=command). Select a friendly warrior in the scene or a group in the roster. Right-click the ground to move the selected group, or enter destination coordinates. Drag with the left mouse button to orbit, drag with the right to pan, and scroll to zoom. Overlook, Focus group and Close inspection set camera views. Space toggles pause. The clock supports 1×/2×/4× rates and orders issued during pause execute on the next advancing tick. Groups travel at an engine-controlled speed, avoid the wall and report movement status. This training arena uses all-visible enemy contacts while perception is under development. The [hidden-contact fixture](http://localhost:5173/?mode=command&vision=hidden) demonstrates the observation boundary.
 
 Open the [3D rendering prototype](http://localhost:5173) to inspect 24, 80 and 200 animated figures, distance-dependent detail, camera presets, manual zoom/orbit/pan, animation playback and frame measurements. **Run benchmark** captures six comparable conditions at 24 and 200 combatants. The rendering demonstration and headless physics fixture are separate experiments.
 
@@ -66,6 +66,8 @@ docker compose run --rm -T tools \
   pnpm exec tsx packages/simulation/src/headless.ts --replay < battle-trace.json
 ```
 
+For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Replay its trace with the same `--replay` command.
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh
@@ -94,3 +96,4 @@ The dev service mounts source files read-only, exposing port 5173 only on loopba
 - [ADR 001 — Browser stack](docs/development/adr-001-browser-stack.md)
 - [Battle protocol and simulation clock](docs/architecture/battle-protocol.md)
 - [M1 command engine checkpoint](docs/development/m1-command-checkpoint.md)
+- [M1 tactical movement checkpoint](docs/development/m1-tactical-checkpoint.md)

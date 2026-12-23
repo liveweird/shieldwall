@@ -1,0 +1,111 @@
+import type { ArenaBoundsMeters, GroundPointMeters } from '../../contracts/src/index.js';
+
+export const CHARACTER_RADIUS_METERS = 0.32;
+export const STATIC_SAFETY_METERS = 0.05;
+const EPSILON = 1e-9;
+
+export interface Segment {
+  readonly from: GroundPointMeters;
+  readonly to: GroundPointMeters;
+}
+
+export function distanceSquared(a: GroundPointMeters, b: GroundPointMeters): number {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  return dx * dx + dz * dz;
+}
+
+export function distance(a: GroundPointMeters, b: GroundPointMeters): number {
+  return Math.sqrt(distanceSquared(a, b));
+}
+
+export function pointInside(bounds: ArenaBoundsMeters, point: GroundPointMeters): boolean {
+  return (
+    point.x >= bounds.minX - EPSILON &&
+    point.x <= bounds.maxX + EPSILON &&
+    point.z >= bounds.minZ - EPSILON &&
+    point.z <= bounds.maxZ + EPSILON
+  );
+}
+
+export function insetBounds(
+  bounds: ArenaBoundsMeters,
+  offsets: readonly GroundPointMeters[],
+  margin = CHARACTER_RADIUS_METERS,
+): ArenaBoundsMeters {
+  return {
+    minX: bounds.minX - Math.min(...offsets.map((offset) => offset.x)) + margin,
+    maxX: bounds.maxX - Math.max(...offsets.map((offset) => offset.x)) - margin,
+    minZ: bounds.minZ - Math.min(...offsets.map((offset) => offset.z)) + margin,
+    maxZ: bounds.maxZ - Math.max(...offsets.map((offset) => offset.z)) - margin,
+  };
+}
+
+export function expandForFormation(
+  bounds: ArenaBoundsMeters,
+  offsets: readonly GroundPointMeters[],
+  margin = CHARACTER_RADIUS_METERS + STATIC_SAFETY_METERS,
+): ArenaBoundsMeters {
+  return {
+    minX: bounds.minX - Math.max(...offsets.map((offset) => offset.x)) - margin,
+    maxX: bounds.maxX - Math.min(...offsets.map((offset) => offset.x)) + margin,
+    minZ: bounds.minZ - Math.max(...offsets.map((offset) => offset.z)) - margin,
+    maxZ: bounds.maxZ - Math.min(...offsets.map((offset) => offset.z)) + margin,
+  };
+}
+
+/** True only when a segment enters a rectangle's interior; touching an edge is allowed. */
+export function segmentEntersBounds(segment: Segment, bounds: ArenaBoundsMeters): boolean {
+  let enter = 0;
+  let exit = 1;
+  const dx = segment.to.x - segment.from.x;
+  const dz = segment.to.z - segment.from.z;
+  const slabs: readonly [number, number, number][] = [
+    [segment.from.x, dx, bounds.minX],
+    [-segment.from.x, -dx, -bounds.maxX],
+    [segment.from.z, dz, bounds.minZ],
+    [-segment.from.z, -dz, -bounds.maxZ],
+  ];
+  for (const [origin, delta, minimum] of slabs) {
+    if (Math.abs(delta) < EPSILON) {
+      if (origin < minimum - EPSILON) return false;
+      continue;
+    }
+    const crossing = (minimum - origin) / delta;
+    if (delta > 0) enter = Math.max(enter, crossing);
+    else exit = Math.min(exit, crossing);
+  }
+  if (enter > exit - EPSILON || exit < EPSILON || enter > 1 - EPSILON) return false;
+  const middle = Math.max(0, enter) + (Math.min(1, exit) - Math.max(0, enter)) / 2;
+  const x = segment.from.x + dx * middle;
+  const z = segment.from.z + dz * middle;
+  return (
+    x > bounds.minX + EPSILON &&
+    x < bounds.maxX - EPSILON &&
+    z > bounds.minZ + EPSILON &&
+    z < bounds.maxZ - EPSILON
+  );
+}
+
+export function segmentsWithinDistance(
+  first: Segment,
+  second: Segment,
+  minimumDistance: number,
+): boolean {
+  // Relative motion turns two simultaneous linear sweeps into point-to-segment distance.
+  const relativeStart = {
+    x: first.from.x - second.from.x,
+    z: first.from.z - second.from.z,
+  };
+  const relativeEnd = { x: first.to.x - second.to.x, z: first.to.z - second.to.z };
+  const vx = relativeEnd.x - relativeStart.x;
+  const vz = relativeEnd.z - relativeStart.z;
+  const denominator = vx * vx + vz * vz;
+  const t =
+    denominator === 0
+      ? 0
+      : Math.max(0, Math.min(1, -(relativeStart.x * vx + relativeStart.z * vz) / denominator));
+  const x = relativeStart.x + vx * t;
+  const z = relativeStart.z + vz * t;
+  return x * x + z * z < minimumDistance * minimumDistance - EPSILON;
+}

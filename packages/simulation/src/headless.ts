@@ -7,7 +7,7 @@ import {
   type HeadlessRun,
   type ReplayTrace,
 } from '../../contracts/src/index.js';
-import { createDemoScenario } from './demoScenario.js';
+import { createDemoScenario, createTacticalScenario } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import { BattleSession } from './session.js';
 
@@ -78,7 +78,48 @@ function exampleRun(): HeadlessRun {
   };
 }
 
+function tacticalExampleRun(): HeadlessRun {
+  return {
+    schemaVersion: 1,
+    battleId: 'tactical-battle',
+    scenario: createTacticalScenario(),
+    commands: [
+      {
+        receivedTick: 0,
+        boundFactionId: 'reed',
+        command: {
+          schemaVersion: 1,
+          battleId: 'tactical-battle',
+          commandId: 'route-around-wall',
+          issuerFactionId: 'reed',
+          groupId: 'reed-line',
+          groupRevision: 1,
+          order: { kind: 'move', destinationMeters: { x: -7, z: -6 } },
+        },
+      },
+      {
+        receivedTick: 0,
+        boundFactionId: 'reed',
+        command: {
+          schemaVersion: 1,
+          battleId: 'tactical-battle',
+          commandId: 'advance-reserve',
+          issuerFactionId: 'reed',
+          groupId: 'reed-reserve',
+          groupRevision: 1,
+          order: { kind: 'move', destinationMeters: { x: -5, z: 20 } },
+        },
+      },
+    ],
+    finalTick: 600,
+  };
+}
+
 async function main(): Promise<void> {
+  if (process.argv[2] === '--tactical') {
+    process.stdout.write(`${JSON.stringify(runHeadless(tacticalExampleRun()))}\n`);
+    return;
+  }
   const replayMode = process.argv[2] === '--replay';
   const inputPath = replayMode ? process.argv[3] : process.argv[2];
   const inputText = inputPath === undefined ? await readStdin() : await readFile(inputPath, 'utf8');

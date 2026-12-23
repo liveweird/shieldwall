@@ -46,3 +46,26 @@ export function createDemoScenario(): Scenario {
     contactPolicy: 'all-visible-sandbox',
   };
 }
+
+/** A fresh 12v12 flat-arena movement sandbox with a routable low wall. */
+export function createTacticalScenario(): Scenario {
+  const scenario = createDemoScenario();
+  return {
+    ...scenario,
+    scenarioId: 'tactical-12v12',
+    rulesetId: 'm1-flat-movement-v1',
+    entities: scenario.entities.map((entity) => ({
+      ...entity,
+      positionMeters: { ...entity.positionMeters },
+      facingRadians: entity.factionId === 'reed' ? Math.PI : 0,
+    })),
+    groups: scenario.groups.map((group) => ({ ...group, memberIds: [...group.memberIds] })),
+    obstacles: [
+      {
+        obstacleId: 'low-stone-wall',
+        boundsMeters: { minX: -5, maxX: 5, minZ: -3, maxZ: -1 },
+        heightMeters: 1.1,
+      },
+    ],
+  };
+}

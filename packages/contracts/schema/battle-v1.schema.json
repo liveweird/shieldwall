@@ -218,6 +218,13 @@
         },
         "contactPolicy": {
           "enum": ["hidden", "all-visible-sandbox"]
+        },
+        "obstacles": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/ArenaObstacle"
+          }
         }
       }
     },
@@ -446,6 +453,9 @@
         },
         "activeOrder": {
           "$ref": "#/$defs/GroupOrder"
+        },
+        "movement": {
+          "$ref": "#/$defs/GroupMovementState"
         }
       }
     },
@@ -465,6 +475,9 @@
         },
         "positionMeters": {
           "$ref": "#/$defs/PositionMeters"
+        },
+        "facingRadians": {
+          "$ref": "#/$defs/FacingRadians"
         }
       }
     },
@@ -518,6 +531,16 @@
         },
         "battleId": {
           "$ref": "#/$defs/Identifier"
+        },
+        "arenaBoundsMeters": {
+          "$ref": "#/$defs/ArenaBoundsMeters"
+        },
+        "obstacles": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/ArenaObstacle"
+          }
         }
       }
     },
@@ -813,6 +836,14 @@
         },
         "finalTick": {
           "$ref": "#/$defs/Tick"
+        },
+        "finalObservations": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/FactionObservation"
+          }
         }
       }
     },
@@ -854,6 +885,43 @@
         },
         "finalTick": {
           "$ref": "#/$defs/Tick"
+        }
+      }
+    },
+    "ArenaObstacle": {
+      "type": "object",
+      "required": ["obstacleId", "boundsMeters", "heightMeters"],
+      "additionalProperties": false,
+      "properties": {
+        "obstacleId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "boundsMeters": {
+          "$ref": "#/$defs/ArenaBoundsMeters"
+        },
+        "heightMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 20
+        }
+      }
+    },
+    "GroupMovementState": {
+      "type": "object",
+      "required": ["status", "changedTick"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": ["holding", "moving", "arrived", "blocked"]
+        },
+        "changedTick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "commandId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "reason": {
+          "enum": ["no-route", "occupied"]
         }
       }
     }
