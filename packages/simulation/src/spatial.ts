@@ -1,4 +1,8 @@
-import type { ArenaBoundsMeters, GroundPointMeters } from '../../contracts/src/index.js';
+import type {
+  ArenaBoundsMeters,
+  ArenaObstacle,
+  GroundPointMeters,
+} from '../../contracts/src/index.js';
 
 export const CHARACTER_RADIUS_METERS = 0.32;
 export const STATIC_SAFETY_METERS = 0.05;
@@ -7,6 +11,36 @@ const EPSILON = 1e-9;
 export interface Segment {
   readonly from: GroundPointMeters;
   readonly to: GroundPointMeters;
+}
+
+/** Validate a proposed character sweep against the flat arena and static geometry. */
+export function staticSweepIsClear(
+  sweep: Segment,
+  arena: ArenaBoundsMeters,
+  obstacles: readonly ArenaObstacle[],
+): boolean {
+  const radius = CHARACTER_RADIUS_METERS;
+  const margin = radius + STATIC_SAFETY_METERS;
+  return (
+    pointInside(
+      {
+        minX: arena.minX + radius,
+        maxX: arena.maxX - radius,
+        minZ: arena.minZ + radius,
+        maxZ: arena.maxZ - radius,
+      },
+      sweep.to,
+    ) &&
+    obstacles.every(
+      ({ boundsMeters: bounds }) =>
+        !segmentEntersBounds(sweep, {
+          minX: bounds.minX - margin,
+          maxX: bounds.maxX + margin,
+          minZ: bounds.minZ - margin,
+          maxZ: bounds.maxZ + margin,
+        }),
+    )
+  );
 }
 
 export function distanceSquared(a: GroundPointMeters, b: GroundPointMeters): number {

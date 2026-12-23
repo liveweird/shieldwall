@@ -7,7 +7,11 @@ import {
   type HeadlessRun,
   type ReplayTrace,
 } from '../../contracts/src/index.js';
-import { createDemoScenario, createTacticalScenario } from './demoScenario.js';
+import {
+  createChokepointScenario,
+  createDemoScenario,
+  createTacticalScenario,
+} from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import { BattleSession } from './session.js';
 
@@ -115,7 +119,35 @@ function tacticalExampleRun(): HeadlessRun {
   };
 }
 
+function chokepointExampleRun(): HeadlessRun {
+  return {
+    schemaVersion: 1,
+    battleId: 'chokepoint-battle',
+    scenario: createChokepointScenario(),
+    commands: [
+      {
+        receivedTick: 0,
+        boundFactionId: 'reed',
+        command: {
+          schemaVersion: 1,
+          battleId: 'chokepoint-battle',
+          commandId: 'move-through-chokepoint',
+          issuerFactionId: 'reed',
+          groupId: 'reed-line',
+          groupRevision: 1,
+          order: { kind: 'move', destinationMeters: { x: -7, z: -6 } },
+        },
+      },
+    ],
+    finalTick: 3_000,
+  };
+}
+
 async function main(): Promise<void> {
+  if (process.argv[2] === '--chokepoint') {
+    process.stdout.write(`${JSON.stringify(runHeadless(chokepointExampleRun()))}\n`);
+    return;
+  }
   if (process.argv[2] === '--tactical') {
     process.stdout.write(`${JSON.stringify(runHeadless(tacticalExampleRun()))}\n`);
     return;

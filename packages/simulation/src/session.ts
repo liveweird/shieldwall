@@ -19,6 +19,12 @@ import {
   type Tick,
   type TraceCommand,
 } from '../../contracts/src/index.js';
+import {
+  advancePassage,
+  createAdaptivePlan,
+  RECOVERY_AFTER_TICKS,
+  type AdaptivePlan,
+} from './adaptiveMovement.js';
 import { GROUP_SPEED_METERS_PER_SECOND, planFormationRoute, stepToward } from './movement.js';
 import {
   CHARACTER_RADIUS_METERS,
@@ -26,16 +32,29 @@ import {
   distanceSquared,
   expandForFormation,
   pointInside,
-  segmentEntersBounds,
   segmentsWithinDistance,
+  staticSweepIsClear,
   type Segment,
 } from './spatial.js';
 
 export const LEGACY_SESSION_BUILD = 'm1-command-intent-v1';
 export const MOVEMENT_SESSION_BUILD = 'm1-flat-movement-v1';
+export const ADAPTIVE_MOVEMENT_SESSION_BUILD = 'm1-adaptive-movement-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
+export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
+
+export function sessionBuildForRuleset(rulesetId: string): string | undefined {
+  switch (rulesetId) {
+    case LEGACY_RULESET_ID:
+      return LEGACY_SESSION_BUILD;
+    case MOVEMENT_RULESET_ID:
+      return MOVEMENT_SESSION_BUILD;
+    case ADAPTIVE_MOVEMENT_RULESET_ID:
+      return ADAPTIVE_MOVEMENT_SESSION_BUILD;
+  }
+}
 
 interface GroupState {
   readonly groupId: Identifier;
@@ -47,6 +66,8 @@ interface GroupState {
   centroid: GroundPointMeters;
   movement?: GroupMovementState;
   route: GroundPointMeters[];
+  passage?: Extract<AdaptivePlan, { kind: 'passage' }>;
+  nextRecoveryTick?: Tick;
 }
 
 interface CachedSubmission {
@@ -99,6 +120,28 @@ function formationGeometry(members: readonly LivingEntity[]) {
   return { centroid, offsets };
 }
 
+function normalizedTravelFacing(from: GroundPointMeters, to: GroundPointMeters): number {
+  const rawFacing = Math.atan2(to.x - from.x, to.z - from.z);
+  return rawFacing < 0 ? rawFacing + Math.PI * 2 : rawFacing;
+}
+
+function sweepClearOfWarriors(
+  sweep: Segment,
+  excludedIds: ReadonlySet<Identifier>,
+  starts: ReadonlyMap<Identifier, GroundPointMeters>,
+  accepted: ReadonlyMap<Identifier, Segment>,
+): boolean {
+  for (const [entityId, start] of starts) {
+    if (excludedIds.has(entityId)) continue;
+    if (segmentsWithinDistance(sweep, { from: start, to: start }, CHARACTER_RADIUS_METERS * 2))
+      return false;
+    const otherSweep = accepted.get(entityId);
+    if (otherSweep && segmentsWithinDistance(sweep, otherSweep, CHARACTER_RADIUS_METERS * 2))
+      return false;
+  }
+  return true;
+}
+
 function rejected(
   commandId: Identifier,
   tick: Tick,
@@ -133,7 +176,7 @@ export class BattleSession {
     const parsed = parseScenario(value);
     validateScenarioReferences(parsed);
     this.scenario = clone(parsed);
-    this.movementEnabled = this.scenario.rulesetId === MOVEMENT_RULESET_ID;
+    this.movementEnabled = this.scenario.rulesetId !== LEGACY_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
     for (const entity of this.entities) this.entityById.set(entity.entityId, entity);
@@ -278,7 +321,7 @@ export class BattleSession {
     return clone({
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
-      build: this.movementEnabled ? MOVEMENT_SESSION_BUILD : LEGACY_SESSION_BUILD,
+      build: sessionBuildForRuleset(this.scenario.rulesetId)!,
       rulesetId: this.scenario.rulesetId,
       seed: this.scenario.seed,
       initialScenario: this.scenario,
@@ -391,6 +434,8 @@ export class BattleSession {
   }
 
   private installMovementOrder(group: GroupState, command: Command): void {
+    group.passage = undefined;
+    group.nextRecoveryTick = undefined;
     if (command.order.kind === 'hold') {
       group.route = [];
       group.movement = {
@@ -398,6 +443,10 @@ export class BattleSession {
         changedTick: this.currentTick,
         commandId: command.commandId,
       };
+      return;
+    }
+    if (this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID) {
+      this.installAdaptiveOrder(group, command.order.destinationMeters, command.commandId);
       return;
     }
     const route = planFormationRoute(
@@ -422,6 +471,63 @@ export class BattleSession {
         };
   }
 
+  private adaptivePlan(group: GroupState, destination: GroundPointMeters, forcePassage = false) {
+    return createAdaptivePlan(
+      group.memberIds.map((entityId, index) => ({
+        entityId,
+        position: this.entityById.get(entityId)!.positionMeters,
+        offset: group.offsets[index],
+      })),
+      destination,
+      this.scenario.arenaBoundsMeters,
+      this.scenario.obstacles ?? [],
+      forcePassage,
+    );
+  }
+
+  private installAdaptiveOrder(
+    group: GroupState,
+    destination: GroundPointMeters,
+    commandId: Identifier,
+  ): void {
+    const plan = this.adaptivePlan(group, destination);
+    group.route = plan?.kind === 'rigid' ? plan.route : [];
+    group.passage = plan?.kind === 'passage' ? plan : undefined;
+    group.movement = !plan
+      ? {
+          status: 'blocked',
+          changedTick: this.currentTick,
+          commandId,
+          reason: 'no-route',
+        }
+      : {
+          status: plan.kind === 'rigid' && plan.route.length === 0 ? 'arrived' : 'moving',
+          changedTick: this.currentTick,
+          commandId,
+          ...(plan.kind === 'passage' ? { phase: 'compressing' as const } : {}),
+        };
+  }
+
+  private updateMovement(
+    group: GroupState,
+    progress: Pick<GroupMovementState, 'status' | 'reason' | 'phase'>,
+  ): void {
+    const previous = group.movement;
+    if (
+      previous?.status === progress.status &&
+      previous.reason === progress.reason &&
+      previous.phase === progress.phase
+    )
+      return;
+    group.movement = {
+      status: progress.status,
+      changedTick: this.currentTick,
+      commandId: previous?.commandId,
+      ...(progress.reason === undefined ? {} : { reason: progress.reason }),
+      ...(progress.phase === undefined ? {} : { phase: progress.phase }),
+    };
+  }
+
   private advanceMovement(): void {
     const startPositions = new Map(
       this.entities.map((entity) => [
@@ -430,16 +536,54 @@ export class BattleSession {
       ]),
     );
     const accepted = new Map<Identifier, Segment>();
+    let recoveryAvailable = true;
+    const tryRecovery = () => {
+      if (!recoveryAvailable) return false;
+      recoveryAvailable = false;
+      return true;
+    };
+    const arena = this.scenario.arenaBoundsMeters;
+    const obstacles = this.scenario.obstacles ?? [];
     const orderedGroups = [...this.groups.values()].sort((left, right) =>
       left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
     );
     for (const group of orderedGroups) {
-      if (
-        group.activeOrder.kind !== 'move' ||
-        group.movement?.reason === 'no-route' ||
-        group.route.length === 0
-      )
+      if (group.activeOrder.kind !== 'move' || group.movement?.reason === 'no-route') continue;
+      if (group.passage) {
+        const progress = advancePassage(group.passage, {
+          positions: startPositions,
+          arena,
+          obstacles,
+          tryRecovery,
+          tryMove: (entityId, to) => {
+            if (!group.memberIds.includes(entityId) || accepted.has(entityId)) return false;
+            const from = startPositions.get(entityId)!;
+            const sweep = { from, to };
+            if (
+              distanceSquared(from, to) > (GROUP_SPEED_METERS_PER_SECOND / TICK_HZ + 1e-9) ** 2 ||
+              !staticSweepIsClear(sweep, arena, obstacles) ||
+              !sweepClearOfWarriors(sweep, new Set([entityId]), startPositions, accepted)
+            )
+              return false;
+            const entity = this.entityById.get(entityId)!;
+            entity.positionMeters = { ...to, y: 0 };
+            if (from.x !== to.x || from.z !== to.z)
+              entity.facingRadians = normalizedTravelFacing(from, to);
+            accepted.set(entityId, sweep);
+            return true;
+          },
+        });
+        group.centroid = formationGeometry(
+          group.memberIds.map((id) => this.entityById.get(id)!),
+        ).centroid;
+        this.updateMovement(group, progress);
+        if (progress.status === 'arrived') {
+          group.passage = undefined;
+          group.centroid = { ...group.activeOrder.destinationMeters };
+        }
         continue;
+      }
+      if (group.route.length === 0) continue;
       const candidateCentroid = stepToward(
         group.centroid,
         group.route[0],
@@ -454,27 +598,8 @@ export class BattleSession {
           z: candidateCentroid.z + group.offsets[index].z,
         },
       }));
-      const staticMargin = CHARACTER_RADIUS_METERS + STATIC_SAFETY_METERS;
-      const staticSafe = sweeps.every(
-        (sweep) =>
-          pointInside(
-            {
-              minX: this.scenario.arenaBoundsMeters.minX + CHARACTER_RADIUS_METERS,
-              maxX: this.scenario.arenaBoundsMeters.maxX - CHARACTER_RADIUS_METERS,
-              minZ: this.scenario.arenaBoundsMeters.minZ + CHARACTER_RADIUS_METERS,
-              maxZ: this.scenario.arenaBoundsMeters.maxZ - CHARACTER_RADIUS_METERS,
-            },
-            sweep.to,
-          ) &&
-          (this.scenario.obstacles ?? []).every((obstacle) => {
-            const bounds = obstacle.boundsMeters;
-            return !segmentEntersBounds(sweep, {
-              minX: bounds.minX - staticMargin,
-              maxX: bounds.maxX + staticMargin,
-              minZ: bounds.minZ - staticMargin,
-              maxZ: bounds.maxZ + staticMargin,
-            });
-          }),
+      const staticSafe = sweeps.every((sweep) =>
+        staticSweepIsClear(sweep, this.scenario.arenaBoundsMeters, this.scenario.obstacles ?? []),
       );
       if (!staticSafe) {
         group.route = [];
@@ -486,28 +611,9 @@ export class BattleSession {
         };
         continue;
       }
-      let occupied = false;
-      for (const sweep of sweeps) {
-        for (const entity of this.entities) {
-          if (memberIds.has(entity.entityId)) continue;
-          const start = startPositions.get(entity.entityId)!;
-          if (
-            segmentsWithinDistance(sweep, { from: start, to: start }, CHARACTER_RADIUS_METERS * 2)
-          ) {
-            occupied = true;
-            break;
-          }
-          const otherSweep = accepted.get(entity.entityId);
-          if (
-            otherSweep &&
-            segmentsWithinDistance(sweep, otherSweep, CHARACTER_RADIUS_METERS * 2)
-          ) {
-            occupied = true;
-            break;
-          }
-        }
-        if (occupied) break;
-      }
+      const occupied = sweeps.some(
+        (sweep) => !sweepClearOfWarriors(sweep, memberIds, startPositions, accepted),
+      );
       if (occupied) {
         if (group.movement?.status !== 'blocked' || group.movement.reason !== 'occupied') {
           group.movement = {
@@ -517,13 +623,30 @@ export class BattleSession {
             reason: 'occupied',
           };
         }
+        if (
+          this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID &&
+          this.currentTick - group.movement.changedTick >= RECOVERY_AFTER_TICKS &&
+          this.currentTick >= (group.nextRecoveryTick ?? 0) &&
+          tryRecovery()
+        ) {
+          group.nextRecoveryTick = this.currentTick + RECOVERY_AFTER_TICKS;
+          const plan = this.adaptivePlan(group, group.activeOrder.destinationMeters, true);
+          if (plan?.kind === 'passage') {
+            group.route = [];
+            group.passage = plan;
+            this.updateMovement(group, {
+              status: 'blocked',
+              reason: 'occupied',
+              phase: 'compressing',
+            });
+          }
+        }
         continue;
       }
       const dx = candidateCentroid.x - group.centroid.x;
       const dz = candidateCentroid.z - group.centroid.z;
       const moved = dx !== 0 || dz !== 0;
-      const rawFacing = Math.atan2(dx, dz);
-      const facing = rawFacing < 0 ? rawFacing + Math.PI * 2 : rawFacing;
+      const facing = normalizedTravelFacing(group.centroid, candidateCentroid);
       for (const sweep of sweeps) {
         const entity = this.entityById.get(sweep.memberId)!;
         entity.positionMeters = { x: sweep.to.x, y: 0, z: sweep.to.z };
@@ -566,9 +689,9 @@ export class BattleSession {
 }
 
 function validateScenarioReferences(scenario: Scenario): void {
-  if (scenario.rulesetId !== LEGACY_RULESET_ID && scenario.rulesetId !== MOVEMENT_RULESET_ID)
+  if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
     invalidScenario('Expected a supported M1 rulesetId.');
-  const movementEnabled = scenario.rulesetId === MOVEMENT_RULESET_ID;
+  const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
   const bounds = scenario.arenaBoundsMeters;
   if (!(bounds.minX < bounds.maxX) || !(bounds.minZ < bounds.maxZ)) {
     invalidScenario('Arena minimum bounds must be less than maximum bounds.');

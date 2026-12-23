@@ -69,3 +69,43 @@ export function createTacticalScenario(): Scenario {
     ],
   };
 }
+
+/** The normal tactical sandbox using adaptive movement with unchanged geometry. */
+export function createAdaptiveTacticalScenario(): Scenario {
+  return {
+    ...createTacticalScenario(),
+    scenarioId: 'tactical-adaptive-12v12',
+    rulesetId: 'm1-adaptive-movement-v1',
+  };
+}
+
+/** A fresh 12v12 adaptive-movement fixture with a single-file chokepoint. */
+export function createChokepointScenario(): Scenario {
+  const scenario = createTacticalScenario();
+  return {
+    ...scenario,
+    scenarioId: 'chokepoint-12v12',
+    rulesetId: 'm1-adaptive-movement-v1',
+    seed: 12_109,
+    entities: scenario.entities.map((entity) => ({
+      ...entity,
+      positionMeters: {
+        ...entity.positionMeters,
+        z: entity.factionId === 'hill' ? -16 : entity.positionMeters.z,
+      },
+    })),
+    groups: scenario.groups.map((group) => ({ ...group, memberIds: [...group.memberIds] })),
+    obstacles: [
+      {
+        obstacleId: 'chokepoint-west-wall',
+        boundsMeters: { minX: -40, maxX: -7.95, minZ: -3, maxZ: -1 },
+        heightMeters: 1.8,
+      },
+      {
+        obstacleId: 'chokepoint-east-wall',
+        boundsMeters: { minX: -6.05, maxX: 40, minZ: -3, maxZ: -1 },
+        heightMeters: 1.8,
+      },
+    ],
+  };
+}

@@ -1,13 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { ContractError, parseReplayTrace, type ReplayTrace } from '../../contracts/src/index.js';
-import {
-  BattleSession,
-  LEGACY_RULESET_ID,
-  LEGACY_SESSION_BUILD,
-  MOVEMENT_RULESET_ID,
-  MOVEMENT_SESSION_BUILD,
-} from './session.js';
+import { BattleSession, LEGACY_SESSION_BUILD, sessionBuildForRuleset } from './session.js';
 
 export const MAX_HEADLESS_TICKS = 1_000_000;
 
@@ -37,12 +31,7 @@ export function replayTrace(value: unknown): BattleSession {
 }
 
 function validateTraceSemantics(trace: ReplayTrace): void {
-  const expectedBuild =
-    trace.initialScenario.rulesetId === MOVEMENT_RULESET_ID
-      ? MOVEMENT_SESSION_BUILD
-      : trace.initialScenario.rulesetId === LEGACY_RULESET_ID
-        ? LEGACY_SESSION_BUILD
-        : undefined;
+  const expectedBuild = sessionBuildForRuleset(trace.initialScenario.rulesetId);
   if (
     expectedBuild === undefined ||
     trace.build !== expectedBuild ||
@@ -56,7 +45,7 @@ function validateTraceSemantics(trace: ReplayTrace): void {
   const finalObservations = (trace as ReplayTrace & { finalObservations?: unknown })
     .finalObservations;
   if (
-    (expectedBuild === MOVEMENT_SESSION_BUILD && finalObservations === undefined) ||
+    (expectedBuild !== LEGACY_SESSION_BUILD && finalObservations === undefined) ||
     (expectedBuild === LEGACY_SESSION_BUILD && finalObservations !== undefined)
   ) {
     throw new ContractError('invalid-payload', [

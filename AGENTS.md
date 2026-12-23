@@ -13,6 +13,7 @@ Follow the owner's global development and delegation workflow.
 - [Battle protocol](docs/architecture/battle-protocol.md) specifies contract versions, units, ordering, idempotency, scheduling and observation boundaries.
 - [M1 checkpoint](docs/development/m1-command-checkpoint.md) records the first command preview and verification evidence.
 - [M1 tactical checkpoint](docs/development/m1-tactical-checkpoint.md) records the observation-driven 3D arena and flat formation movement.
+- [Adaptive movement checkpoint](docs/development/m1-adaptive-movement-checkpoint.md) records single-file passage, reformation and occupied-path recovery.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 
@@ -30,7 +31,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - `docker compose --profile format run --build --rm format` applies the configured formatter to the checkout.
 - `docker compose run --build --rm browser pnpm test:browser` runs the automated browser suite. The GitHub Actions workflow uses these same two container commands on `master` and retains browser failure artifacts.
 - Keep unit, property, schema, session, and integration tests under `tests/`. Use `tests/browser/` for the focused UI/Worker and rendering paths. Use fixed seeds and actual tick-stamped commands for reproducible simulation regressions.
-- `docker compose run --build --rm -T tools pnpm exec tsx packages/simulation/src/headless.ts < /dev/null` exports the built-in scenario trace. Use `--tactical` for the flat movement fixture and `--replay` to replay a trace supplied on standard input.
+- `docker compose run --build --rm -T tools pnpm exec tsx packages/simulation/src/headless.ts < /dev/null` exports the built-in scenario trace. Use `--tactical` for flat movement, `--chokepoint` for adaptive passage, and `--replay` to replay a trace supplied on standard input.
 - `docker compose run --build --rm tools pnpm benchmark:physics` runs the wide headless feasibility fixture. Add `--layout column` for the preordered column fixture.
 - `docker compose run --build --rm assets pnpm assets:generate` regenerates the owned GLBs in `public/assets`.
 - `docker compose up --build -d dev` starts the local preview on port 5173.

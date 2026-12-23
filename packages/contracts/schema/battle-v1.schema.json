@@ -922,8 +922,26 @@
         },
         "reason": {
           "enum": ["no-route", "occupied"]
+        },
+        "phase": {
+          "enum": ["compressing", "traversing", "reforming"]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "blocked" } } },
+          "then": { "required": ["reason"], "properties": { "reason": true } },
+          "else": { "properties": { "reason": false } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["holding", "arrived"] } } },
+          "then": { "properties": { "phase": false } }
+        },
+        {
+          "if": { "required": ["reason"], "properties": { "reason": { "const": "no-route" } } },
+          "then": { "properties": { "phase": false } }
+        }
+      ]
     }
   }
 }

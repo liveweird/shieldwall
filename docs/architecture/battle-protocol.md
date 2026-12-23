@@ -1,6 +1,6 @@
 # Battle protocol and simulation clock
 
-Status: version 1, command and flat movement sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
+Status: version 1, command, flat and adaptive movement sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
 
 ## Boundary and ownership
 
@@ -44,13 +44,23 @@ The latest valid pending order for a group supersedes its older pending order. I
 
 Idempotency keys are scoped to battle and bound faction. The `commandId` is supplied by the issuer and persists across retries of that intent. An identical payload returns the existing latest lifecycle outcome even after execution, ignoring object property order. A changed payload reusing a key returns `id-conflict` and preserves the original record. Shape errors raise `ContractError` outside the command lifecycle. Semantic rejections return typed outcomes and do not alter gameplay state. Replay diagnostics retain valid submission attempts and their final lifecycle outcomes.
 
-## Flat formation movement
+## Formation movement
 
 The `m1-flat-movement-v1` ruleset adds flat ground (Y = 0), arena boundaries and rectangular obstacles with stable IDs and visual heights. Initial arena coordinates are limited to ±10,000 m, with unique obstacle IDs, valid formation footprints, separated warriors and static clearance. The legacy `m1-command-v1` ruleset retains its original intent-only behavior.
 
 Each group moves its centroid at up to 1.8 m/s (0.06 m/tick) while preserving initial member offsets. Routes use a deterministic visibility graph over inflated obstacle bounds. Every proposed step checks individual swept discs of radius 0.32 m, arena bounds and static obstacle clearance (an additional 0.05 m). Groups are evaluated in stable ID order with separation checks against stationary and moving warriors. Unreachable destinations report `blocked` with `no-route`; occupied paths report `blocked` with `occupied` and retry on subsequent ticks. Replacing the order recalculates the route, and hold stops the group.
 
-Friendly group observations expose an optional `movement` with `holding`, `moving`, `arrived` or `blocked`, a `changedTick`, associated command ID and reason where applicable. These states distinguish accepted command execution from arrival. Formation compression, individual steering, dynamic detours, terrain elevation, water and integration with Rapier remain scheduled for subsequent work.
+Friendly group observations expose an optional `movement` with `holding`, `moving`, `arrived` or `blocked`, a `changedTick`, associated command ID and reason where applicable. These states distinguish accepted command execution from arrival.
+
+The `m1-adaptive-movement-v1` ruleset extends this flat geometry with an adaptive passage mode. The group preserves its original member offsets by identity, including across hold and replacement orders during passage. A destination still represents the desired formation centroid. Arrival requires each warrior to reach the original assigned slot at that destination. Movement uses the same fixed tick and per-warrior speed limit, including while feeding into a passage, crossing it and reforming at the far side.
+
+When a rigid route exists and the members occupy their preferred offsets, the adaptive planner uses it. Otherwise it can route individuals directly where static clearance allows, or admit warriors into a shared single-disc path in deterministic feeder-distance and ID order. A lateral fan-out and staged final approach provide room for individual reformation. Every accepted individual sweep checks all other warriors' tick-start positions and accepted sweeps, including groupmates. The 0.75 m entry spacing target and the 0.32 m collision radius are provisional.
+
+An occupied rigid route can switch to individual movement after 30 stalled ticks. Individual feeder and exit movement can try bounded lateral detours around nearby external blockers. A shared passage queues warriors until occupied space clears. Detour evaluation is limited to one recovery search per simulation tick across all groups, and repeated attempts against unchanged blockers are bounded. Movement retries remain subject to normal swept collision checks. General head-on traffic resolution, large or dense formations in insufficient assembly space, automatic formation rotation and further navigation improvements remain open.
+
+The optional movement `phase` reports `compressing`, `traversing` or `reforming` during an adaptive passage. It remains optional for legacy and rigid movement and is cleared on hold or arrival. Blocked movement requires a reason. Static `no-route` blockage has no phase, and `occupied` blockage may retain its phase. Occupied blockage describes a group that has stopped progressing, while a group with members still progressing reports movement. Status, reason and phase changes update `changedTick`. Internal paths and the identities of occupying warriors are private simulation state. A future route preview must respect the faction observation boundary.
+
+Terrain elevation, water and integration with Rapier remain scheduled for subsequent work.
 
 ## Worker protocol and observation
 

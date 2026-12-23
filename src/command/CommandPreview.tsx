@@ -11,7 +11,10 @@ import {
   type WorkerRequest,
   type WorkerRequestPayload,
 } from '../../packages/contracts/src/index.js';
-import { createTacticalScenario } from '../../packages/simulation/src/demoScenario.js';
+import {
+  createAdaptiveTacticalScenario,
+  createChokepointScenario,
+} from '../../packages/simulation/src/demoScenario.js';
 import './command.css';
 
 type ConnectionStatus = 'initializing' | 'ready' | 'error';
@@ -22,10 +25,18 @@ interface LifecycleEntry {
 }
 
 const rates: BattleRate[] = [0, 1, 2, 4];
-const contactPolicy =
-  new URLSearchParams(location.search).get('vision') === 'hidden'
-    ? 'hidden'
-    : 'all-visible-sandbox';
+const query = new URLSearchParams(location.search);
+const isChokepointArena = query.get('arena') === 'chokepoint';
+const contactPolicy = query.get('vision') === 'hidden' ? 'hidden' : 'all-visible-sandbox';
+function commandArenaHref(chokepoint: boolean): string {
+  const params = new URLSearchParams({ mode: 'command' });
+  if (chokepoint) params.set('arena', 'chokepoint');
+  for (const name of ['renderer', 'vision']) {
+    const value = query.get(name);
+    if (value !== null) params.set(name, value);
+  }
+  return `/?${params.toString()}`;
+}
 const BattlefieldView = lazy(() =>
   import('../battlefield').then(({ BattlefieldView }) => ({
     default: BattlefieldView,
@@ -180,7 +191,10 @@ export function CommandPreview() {
     send({
       kind: 'initialize',
       battleId,
-      scenario: { ...createTacticalScenario(), contactPolicy },
+      scenario: {
+        ...(isChokepointArena ? createChokepointScenario() : createAdaptiveTacticalScenario()),
+        contactPolicy,
+      },
       playerFactionId: 'reed',
       initialRate: 0,
     });
@@ -288,8 +302,19 @@ export function CommandPreview() {
           <a className="command-preview__back" href="/">
             ← Prototype preview
           </a>
+          <a className="command-preview__back" href={commandArenaHref(!isChokepointArena)}>
+            {isChokepointArena ? '← Tactical sandbox' : 'Chokepoint training →'}
+          </a>
           <h1>Command engine</h1>
-          <p>Training skirmish · 12 versus 12</p>
+          <p>
+            {isChokepointArena ? (
+              <>
+                <strong>Chokepoint training arena</strong> · 12 versus 12
+              </>
+            ) : (
+              'Training skirmish · 12 versus 12'
+            )}
+          </p>
         </div>
         <div className={`command-preview__connection is-${status}`} role="status">
           <span aria-hidden="true" />
@@ -359,7 +384,10 @@ export function CommandPreview() {
       </section>
 
       <div className="command-preview__tactical">
-        <section className="command-preview__arena" aria-label="Tactical arena">
+        <section
+          className="command-preview__arena"
+          aria-label={isChokepointArena ? 'Chokepoint tactical arena' : 'Tactical arena'}
+        >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
             <BattlefieldView
               observation={observation}
@@ -416,6 +444,10 @@ export function CommandPreview() {
                     {selectedGroup.movement?.reason &&
                       ` · ${selectedGroup.movement.reason.replace('-', ' ')}`}
                   </dd>
+                </div>
+                <div>
+                  <dt>Formation phase</dt>
+                  <dd>{selectedGroup.movement?.phase ?? '—'}</dd>
                 </div>
                 <div>
                   <dt>Group position</dt>
@@ -481,8 +513,9 @@ export function CommandPreview() {
             </form>
 
             <p className="command-preview__notice">
-              Right-click a point on the arena or enter coordinates to move the selected group.
-              Orders may be prepared while paused.
+              {isChokepointArena
+                ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                : 'Right-click a point on the arena or enter coordinates to move the selected group. Orders may be prepared while paused.'}
             </p>
           </section>
         </div>

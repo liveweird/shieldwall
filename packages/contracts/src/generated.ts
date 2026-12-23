@@ -65,6 +65,13 @@ export type RejectionCode =
   | 'issuer-mismatch'
   | 'wrong-battle'
   | 'unknown-faction';
+export type GroupMovementState = {
+  status: 'holding' | 'moving' | 'arrived' | 'blocked';
+  changedTick: Tick;
+  commandId?: Identifier;
+  reason?: 'no-route' | 'occupied';
+  phase?: 'compressing' | 'traversing' | 'reforming';
+};
 export type WorkerRequestPayload =
   | {
       kind: 'initialize';
@@ -216,12 +223,6 @@ export interface ObservedGroup {
   memberIds: Identifier[];
   activeOrder: GroupOrder;
   movement?: GroupMovementState;
-}
-export interface GroupMovementState {
-  status: 'holding' | 'moving' | 'arrived' | 'blocked';
-  changedTick: Tick;
-  commandId?: Identifier;
-  reason?: 'no-route' | 'occupied';
 }
 export interface EnemyContact {
   entityId: Identifier;

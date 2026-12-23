@@ -185,6 +185,41 @@ describe('versioned battle contracts', () => {
       enemyContacts: [],
     };
     expect(parseFactionObservation(observation)).toEqual(observation);
+    const traversing = {
+      ...observation,
+      ownGroups: [
+        {
+          ...observation.ownGroups[0],
+          movement: { status: 'moving', changedTick: 20, phase: 'traversing' },
+        },
+      ],
+    };
+    expect(parseFactionObservation(traversing)).toEqual(traversing);
+    for (const movement of [
+      { status: 'holding', changedTick: 20, phase: 'traversing' },
+      { status: 'arrived', changedTick: 20, phase: 'reforming' },
+      { status: 'moving', changedTick: 20, reason: 'occupied' },
+      { status: 'blocked', changedTick: 20 },
+      { status: 'blocked', changedTick: 20, reason: 'no-route', phase: 'compressing' },
+    ]) {
+      expect(() =>
+        parseFactionObservation({
+          ...observation,
+          ownGroups: [{ ...observation.ownGroups[0], movement }],
+        }),
+      ).toThrow(ContractError);
+    }
+    expect(() =>
+      parseFactionObservation({
+        ...traversing,
+        ownGroups: [
+          {
+            ...traversing.ownGroups[0],
+            movement: { ...traversing.ownGroups[0].movement, phase: 'teleporting' },
+          },
+        ],
+      }),
+    ).toThrow(ContractError);
     expect(() =>
       parseFactionObservation({
         ...observation,

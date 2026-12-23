@@ -12,6 +12,8 @@ docker compose up --build dev
 
 Open the [tactical sandbox](http://localhost:5173/?mode=command). Select a friendly warrior in the scene or a group in the roster. Right-click the ground to move the selected group, or enter destination coordinates. Drag with the left mouse button to orbit, drag with the right to pan, and scroll to zoom. Overlook, Focus group and Close inspection set camera views. Space toggles pause. The clock supports 1×/2×/4× rates and orders issued during pause execute on the next advancing tick. Groups travel at an engine-controlled speed, avoid the wall and report movement status. This training arena uses all-visible enemy contacts while perception is under development. The [hidden-contact fixture](http://localhost:5173/?mode=command&vision=hidden) demonstrates the observation boundary.
 
+Open the [chokepoint training arena](http://localhost:5173/?mode=command&arena=chokepoint) and order the Reed line to X −7, Z −6 to exercise formation compression, passage and reformation. Start at 4× to shorten the wait. The group HUD shows the formation phase during movement.
+
 Open the [3D rendering prototype](http://localhost:5173) to inspect 24, 80 and 200 animated figures, distance-dependent detail, camera presets, manual zoom/orbit/pan, animation playback and frame measurements. **Run benchmark** captures six comparable conditions at 24 and 200 combatants. The rendering demonstration and headless physics fixture are separate experiments.
 
 Build and run the static production preview using the non-root Nginx container:
@@ -66,7 +68,7 @@ docker compose run --rm -T tools \
   pnpm exec tsx packages/simulation/src/headless.ts --replay < battle-trace.json
 ```
 
-For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Replay its trace with the same `--replay` command.
+For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena. Replay either trace with the same `--replay` command.
 
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
@@ -97,3 +99,4 @@ The dev service mounts source files read-only, exposing port 5173 only on loopba
 - [Battle protocol and simulation clock](docs/architecture/battle-protocol.md)
 - [M1 command engine checkpoint](docs/development/m1-command-checkpoint.md)
 - [M1 tactical movement checkpoint](docs/development/m1-tactical-checkpoint.md)
+- [M1 adaptive movement checkpoint](docs/development/m1-adaptive-movement-checkpoint.md)
