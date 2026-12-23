@@ -1,8 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPrototypeScene } from './prototype/graphics';
 import type {
-  CameraView, FrameSample, Population, PrototypeScene, RendererPreference,
+  CameraView, FrameSample, Population, PrototypeScene, QualityProfile, RendererPreference,
 } from './prototype/contract';
+import {
+  acceptBenchmarkSample, benchmarkPhases, browserEnvironment, completedBenchmarkReport,
+  nextPhase, startBenchmarkRun, type BenchmarkRun,
+} from './prototype/benchmark';
+
+interface Settings {
+  population: Population;
+  paused: boolean;
+  speed: 1 | 2 | 4;
+  view: CameraView;
+  quality: QualityProfile;
+}
+
+interface ActiveBenchmark {
+  run: BenchmarkRun;
+  before: Settings;
+  timeoutId: number;
+}
+
 
 const populations: Population[] = [24, 80, 200];
 const speeds = [1, 2, 4] as const;
@@ -20,6 +39,9 @@ export function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<PrototypeScene | null>(null);
   const [renderer, setRenderer] = useState<RendererPreference>(() => new URLSearchParams(location.search).get('renderer') === 'webgl' ? 'webgl' : 'auto');
+  const [quality, setQuality] = useState<QualityProfile>(() =>
+    new URLSearchParams(location.search).get('quality') === 'procedural' ? 'procedural-baseline' : 'skinned-lod',
+  );
   const [population, setPopulation] = useState<Population>(24);
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState<1 | 2 | 4>(1);
@@ -28,8 +50,87 @@ export function App() {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [metrics, setMetrics] = useState<FrameSample | null>(null);
-  const settings = useRef({ population, paused, speed, view });
-  settings.current = { population, paused, speed, view };
+  const [benchmarkProgress, setBenchmarkProgress] = useState<number | null>(null);
+  const [benchmarkMessage, setBenchmarkMessage] = useState('');
+  const [benchmarkReport, setBenchmarkReport] = useState<ReturnType<typeof completedBenchmarkReport> | null>(null);
+  const activeBenchmark = useRef<ActiveBenchmark | null>(null);
+  const settings = useRef<Settings>({ population, paused, speed, view, quality });
+  settings.current = { population, paused, speed, view, quality };
+
+  function applySettings(value: Settings) {
+    settings.current = value;
+    setPopulation(value.population);
+    setPaused(value.paused);
+    setSpeed(value.speed);
+    setView(value.view);
+    setMetrics(null);
+    const currentScene = scene.current;
+    if (!currentScene) return;
+    currentScene.setPopulation(value.population);
+    currentScene.setPaused(value.paused);
+    currentScene.setSpeed(value.speed);
+    currentScene.setView(value.view);
+  }
+
+  function cancelBenchmark(message: string) {
+    const active = activeBenchmark.current;
+    if (!active) return;
+    activeBenchmark.current = null;
+    window.clearTimeout(active.timeoutId);
+    setBenchmarkProgress(null);
+    setBenchmarkMessage(message);
+    applySettings(active.before);
+  }
+
+  function armBenchmarkTimeout(active: ActiveBenchmark) {
+    window.clearTimeout(active.timeoutId);
+    active.timeoutId = window.setTimeout(
+      () => cancelBenchmark('Benchmark stopped because a phase did not produce a valid measurement.'),
+      60_000,
+    );
+  }
+
+  function beginBenchmark() {
+    if (!scene.current || activeBenchmark.current) return;
+    const before = { ...settings.current };
+    const run = startBenchmarkRun(before.quality, new Date().toISOString());
+    const phase = nextPhase(run);
+    if (!phase) return;
+    const active: ActiveBenchmark = { run, before, timeoutId: 0 };
+    activeBenchmark.current = active;
+    armBenchmarkTimeout(active);
+    setBenchmarkReport(null);
+    setBenchmarkProgress(0);
+    setBenchmarkMessage('');
+    applySettings({ ...before, population: phase.population, view: phase.view, paused: false, speed: 1 });
+  }
+
+  function handleBenchmarkSample(sample: FrameSample) {
+    const active = activeBenchmark.current;
+    if (!active) return;
+    let updated: BenchmarkRun;
+    try {
+      updated = acceptBenchmarkSample(active.run, sample);
+    } catch (failure) {
+      cancelBenchmark(failure instanceof Error ? failure.message : String(failure));
+      return;
+    }
+    if (updated === active.run) return;
+    active.run = updated;
+    const phase = nextPhase(updated);
+    if (!phase) {
+      activeBenchmark.current = null;
+      window.clearTimeout(active.timeoutId);
+      setBenchmarkReport(completedBenchmarkReport(updated));
+      setBenchmarkProgress(null);
+      setBenchmarkMessage('Six measurements captured.');
+      applySettings(active.before);
+      return;
+    }
+    armBenchmarkTimeout(active);
+    setBenchmarkProgress(updated.samples.length);
+    applySettings({ ...settings.current, population: phase.population, view: phase.view });
+  }
 
   useEffect(() => {
     const element = canvas.current;
@@ -40,16 +141,28 @@ export function App() {
     setMetrics(null);
     setError('');
 
-    const observer = new ResizeObserver(() => instance?.resize());
+    let previousSize: string | undefined;
+    const observer = new ResizeObserver(() => {
+      const size = `${element.clientWidth}x${element.clientHeight}`;
+      if (previousSize !== undefined && size !== previousSize) {
+        cancelBenchmark('Benchmark stopped because the viewport changed.');
+      }
+      previousSize = size;
+      instance?.resize();
+    });
     observer.observe(element);
 
     void createPrototypeScene(element, {
       renderer,
+      quality,
       population: settings.current.population,
       onMetrics: (sample) => {
         const current = settings.current;
-        if (active && sample.population === current.population && sample.view === current.view &&
-          sample.paused === current.paused && sample.speed === current.speed) setMetrics(sample);
+        if (active && sample.quality === current.quality && sample.population === current.population &&
+          sample.view === current.view && sample.paused === current.paused && sample.speed === current.speed) {
+          setMetrics(sample);
+          handleBenchmarkSample(sample);
+        }
       },
     }).then((created) => {
       if (!active) {
@@ -73,15 +186,17 @@ export function App() {
 
     return () => {
       active = false;
+      if (activeBenchmark.current) window.clearTimeout(activeBenchmark.current.timeoutId);
+      activeBenchmark.current = null;
       observer.disconnect();
       if (scene.current === instance) scene.current = null;
       instance?.dispose();
     };
-  }, [renderer, attempt]);
+  }, [renderer, quality, attempt]);
 
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
-      if (event.code !== 'Space' || event.repeat || status !== 'ready') return;
+      if (event.code !== 'Space' || event.repeat || status !== 'ready' || activeBenchmark.current) return;
       if (event.target instanceof HTMLElement &&
         ['BUTTON', 'SELECT', 'INPUT', 'TEXTAREA', 'A'].includes(event.target.tagName)) return;
       event.preventDefault();
@@ -90,6 +205,14 @@ export function App() {
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, [status]);
+
+  useEffect(() => {
+    const visibilityChanged = () => {
+      if (document.hidden) cancelBenchmark('Benchmark stopped because the tab was hidden.');
+    };
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return () => document.removeEventListener('visibilitychange', visibilityChanged);
+  }, []);
 
   useEffect(() => { setMetrics(null); scene.current?.setPaused(paused); }, [paused]);
 
@@ -118,24 +241,27 @@ export function App() {
     setMetrics(null);
   }
 
-  function saveMetrics() {
-    if (!metrics) return;
-    const record = {
-      fixture: 'ford-rendering-spike',
-      capturedAt: new Date().toISOString(),
-      userAgent: navigator.userAgent,
-      logicalProcessors: navigator.hardwareConcurrency,
-      devicePixelRatio: window.devicePixelRatio,
-      ...metrics,
-    };
+  function downloadJson(record: unknown, filename: string) {
     const blob = new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `shieldwall-${population}-${view}-metrics.json`;
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+
+  function saveMetrics() {
+    if (!metrics) return;
+    downloadJson({
+      fixture: 'ford-rendering-spike',
+      capturedAt: new Date().toISOString(),
+      ...browserEnvironment(),
+      ...metrics,
+    }, `shieldwall-${metrics.quality}-${metrics.population}-${metrics.view}-metrics.json`);
+  }
+
+  const benchmarking = benchmarkProgress !== null;
 
   const ready = status === 'ready';
 
@@ -159,15 +285,22 @@ export function App() {
         </div>
         <label className="renderer-select">
           <span className="sr-only">Renderer</span>
-          <select value={renderer} disabled={status === 'loading'} onChange={event => setRenderer(event.target.value as RendererPreference)}>
+          <select value={renderer} disabled={status === 'loading' || benchmarking} onChange={event => setRenderer(event.target.value as RendererPreference)}>
             <option value="auto">Auto renderer</option>
             <option value="webgl">WebGL 2</option>
+          </select>
+        </label>
+        <label className="renderer-select">
+          <span className="sr-only">Character model</span>
+          <select value={quality} disabled={status === 'loading' || benchmarking} onChange={event => setQuality(event.target.value as QualityProfile)}>
+            <option value="procedural-baseline">Procedural</option>
+            <option value="skinned-lod">Rigged GLB</option>
           </select>
         </label>
       </header>
 
       <section className="battlefield" aria-label="Interactive 3D battlefield">
-        <canvas key={`${renderer}-${attempt}`} ref={canvas} aria-label="Three-dimensional skirmish rendering demonstration" tabIndex={0} />
+        <canvas key={`${renderer}-${quality}-${attempt}`} className={benchmarking ? "benchmarking" : undefined} ref={canvas} aria-label="Three-dimensional skirmish rendering demonstration" tabIndex={0} />
 
         <div className="battle-overlay">
           <div className="force-banner allied">
@@ -196,8 +329,33 @@ export function App() {
             <div><dt>99th percentile</dt><dd>{number(metrics?.p99FrameTimeMs, 1)} ms</dd></div>
             <div><dt>Resolution</dt><dd>{metrics ? `${metrics.width} × ${metrics.height}` : '—'}</dd></div>
             <div><dt>Camera distance</dt><dd>{number(metrics?.cameraDistance, 1)} m</dd></div>
+            {metrics?.quality === 'skinned-lod' && <div><dt>High / low detail</dt><dd>{metrics.highDetailFigures} / {metrics.lowDetailFigures}</dd></div>}
           </dl>
-          <button type="button" className="capture" onClick={saveMetrics} disabled={!metrics}>Save measurement</button>
+          <button type="button" className="capture" onClick={saveMetrics} disabled={!metrics || benchmarking}>Save measurement</button>
+          <div className="benchmark-controls">
+            {benchmarking
+              ? <button type="button" className="capture" onClick={() => cancelBenchmark('Benchmark cancelled.')}>Cancel benchmark</button>
+              : <button type="button" className="capture" onClick={beginBenchmark} disabled={!ready || benchmarking}>Run benchmark</button>}
+            <div className="benchmark-status" aria-live="polite">
+              {benchmarking ? `Phase ${benchmarkProgress + 1} of ${benchmarkPhases.length}: ${population} figures · ${view}` : benchmarkMessage}
+            </div>
+            {benchmarkReport && (
+              <>
+                <table className="benchmark-table" aria-label="Benchmark results">
+                  <thead><tr><th>Figures</th><th>View</th><th>FPS</th><th>CPU ms</th></tr></thead>
+                  <tbody>
+                    {benchmarkReport.samples.map(sample => (
+                      <tr key={`${sample.population}-${sample.view}`}>
+                        <td>{sample.population}</td><td>{sample.view}</td>
+                        <td>{number(sample.fps, 1)}</td><td>{number(sample.cpuFrameTimeMs, 1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <button type="button" className="capture" onClick={() => downloadJson(benchmarkReport, `shieldwall-${benchmarkReport.quality}-benchmark.json`)}>Save benchmark report</button>
+              </>
+            )}
+          </div>
         </aside>
 
         {status !== 'ready' && (
@@ -210,6 +368,7 @@ export function App() {
                 <p>{error}</p>
                 <button onClick={() => setAttempt(value => value + 1)}>Retry</button>
                 {renderer !== 'webgl' && <button onClick={() => setRenderer('webgl')}>Try WebGL 2</button>}
+                {quality !== 'procedural-baseline' && <button onClick={() => setQuality('procedural-baseline')}>Try procedural models</button>}
               </div>
             )}
           </div>
@@ -218,7 +377,7 @@ export function App() {
       </section>
 
       <footer className="command-bar">
-        <fieldset disabled={!ready}>
+        <fieldset disabled={!ready || benchmarking}>
           <legend>Camera</legend>
           <div className="button-group">
             {views.map(item => (
@@ -226,7 +385,7 @@ export function App() {
             ))}
           </div>
         </fieldset>
-        <fieldset disabled={!ready}>
+        <fieldset disabled={!ready || benchmarking}>
           <legend>Combatants</legend>
           <div className="button-group numbers">
             {populations.map(value => (
@@ -234,7 +393,7 @@ export function App() {
             ))}
           </div>
         </fieldset>
-        <fieldset disabled={!ready}>
+        <fieldset disabled={!ready || benchmarking}>
           <legend>Animation speed</legend>
           <div className="button-group speed-group">
             <button type="button" aria-label={paused ? 'Resume' : 'Pause'} aria-pressed={paused} onClick={() => setPaused(value => !value)}>
@@ -245,7 +404,7 @@ export function App() {
             ))}
           </div>
         </fieldset>
-        <button className="reset" type="button" disabled={!ready} onClick={reset}>Reset demonstration</button>
+        <button className="reset" type="button" disabled={!ready || benchmarking} onClick={reset}>Reset demonstration</button>
       </footer>
     </main>
   );

@@ -1,4 +1,8 @@
+export type FormationLayout = 'wide' | 'column';
+
 export interface FormationBenchmarkOptions {
+  /** Wide compression baseline or preordered ford-column queue fixture. */
+  layout?: FormationLayout;
   /** Seed for initial placement and per-agent speed variation. */
   seed?: number;
   /** Number of kinematic agents. The feasibility target is 200. */

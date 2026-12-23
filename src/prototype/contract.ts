@@ -1,12 +1,15 @@
 export type RendererPreference = 'auto' | 'webgl';
-export type CameraView = 'overview' | 'tactical' | 'close';
+export type CameraView = 'overview' | 'tactical' | 'close' | 'sweep';
 export type Population = 24 | 80 | 200;
+export type QualityProfile = 'procedural-baseline' | 'skinned-lod';
 
 export interface FrameSample {
   backend: 'WebGPU' | 'WebGL 2';
   population: Population;
   activeFigures: number;
-  quality: 'procedural-baseline';
+  quality: QualityProfile;
+  highDetailFigures?: number;
+  lowDetailFigures?: number;
   view: CameraView;
   paused: boolean;
   speed: 1 | 2 | 4;
@@ -21,12 +24,17 @@ export interface FrameSample {
   gpuFrameTimeMs: number | null;
   cameraDistance: number;
   cameraGroundClearance: number;
+  minCameraDistance?: number;
+  maxCameraDistance?: number;
+  minCameraGroundClearance?: number;
+  maxHighDetailFigures?: number;
   width: number;
   height: number;
 }
 
 export interface PrototypeOptions {
   renderer: RendererPreference;
+  quality: QualityProfile;
   population: Population;
   onMetrics: (sample: FrameSample) => void;
 }

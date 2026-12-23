@@ -71,8 +71,8 @@ async function createEngine(
 /**
  * Creates the rendering-only M0 graphics demonstrator.
  *
- * All geometry, materials and animation are generated at runtime. There are no
- * external art assets or implied gameplay/simulation semantics in this scene.
+ * The procedural quality profile generates all geometry at runtime. The skinned
+ * profile imports the bounded M0 crowd fixture before rendering starts.
  */
 export async function createPrototypeScene(
   canvas: HTMLCanvasElement,
@@ -83,6 +83,7 @@ export async function createPrototypeScene(
 
   try {
     prototype = new GraphicsPrototypeScene(canvas, engine, backend, options);
+    await prototype.initialize();
     prototype.start();
     return prototype;
   } catch (error) {

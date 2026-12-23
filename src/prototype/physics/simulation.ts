@@ -6,6 +6,7 @@ import { runProjectileSweep } from './projectile.js';
 import type {
   FormationBenchmarkOptions,
   FormationBenchmarkReport,
+  FormationLayout,
   PhysicsBenchmarkOptions,
   PhysicsBenchmarkReport,
   TimingDistribution,
@@ -18,6 +19,9 @@ const IDENTITY = { x: 0, y: 0, z: 0, w: 1 } as const;
 interface Agent {
   x: number;
   z: number;
+  lane: number;
+  routeProgress: number;
+  finishProgress: number;
   stage: number;
   maxStage: number;
   speed: number;
@@ -32,6 +36,7 @@ interface NeighbourResult {
 }
 
 const defaults: Required<FormationBenchmarkOptions> = {
+  layout: 'wide',
   seed: 0x5eed_0004,
   agentCount: 200,
   ticks: 2_400,
@@ -62,6 +67,9 @@ function validateOptions(
   if (config.warmupTicks >= config.ticks) {
     throw new RangeError('warmupTicks must be less than ticks');
   }
+  if (config.layout !== 'wide' && config.layout !== 'column') {
+    throw new RangeError('layout must be wide or column');
+  }
   if (config.seed > 0xffff_ffff || config.agentCount > 1_000 ||
     config.ticks > 36_000 || config.tickRate > 240) {
     throw new RangeError('Fixture limits: uint32 seed, 1000 agents, 36000 ticks, 240 Hz');
@@ -79,19 +87,31 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function createAgents(count: number, seed: number): Agent[] {
+function formationColumns(count: number, layout: FormationLayout): number {
+  return layout === 'column'
+    ? Math.min(5, Math.ceil(Math.sqrt(count * 2)))
+    : Math.min(20, Math.ceil(Math.sqrt(count * 2)));
+}
+
+function createAgents(count: number, seed: number, layout: FormationLayout): Agent[] {
   const random = mulberry32(seed);
-  const columns = Math.min(20, Math.ceil(Math.sqrt(count * 2)));
+  const columns = formationColumns(count, layout);
   const rows = Math.ceil(count / columns);
 
   return Array.from({ length: count }, (_, index) => {
     const column = index % columns;
     const row = Math.floor(index / columns);
+    const xJitter = (random() - 0.5) * 0.04;
+    const zJitter = (random() - 0.5) * 0.04;
+    const rowSpacing = layout === 'column' ? 0.86 : 0.72;
+    const routeProgress = -row * rowSpacing + xJitter;
     return {
-      x: -18 - row * 0.72 + (random() - 0.5) * 0.04,
-      z:
-        (column - (columns - 1) / 2) * 0.72 +
-        (random() - 0.5) * 0.04,
+      x: -18 + routeProgress,
+      z: (column - (columns - 1) / 2) * (layout === 'column' ? 0.9 : 0.72) +
+        (layout === 'wide' ? zJitter : 0),
+      lane: column,
+      routeProgress,
+      finishProgress: routeLength(column, columns) + (rows - 1 - row) * rowSpacing,
       stage: 0,
       maxStage: 0,
       enteredFord: false,
@@ -100,27 +120,70 @@ function createAgents(count: number, seed: number): Agent[] {
   });
 }
 
-function targetFor(agentIndex: number, agentCount: number, stage: number) {
-  const broadColumns = Math.min(20, Math.ceil(Math.sqrt(agentCount * 2)));
+function wideTargetFor(agentIndex: number, agentCount: number, stage: number) {
+  const broadColumns = formationColumns(agentCount, 'wide');
   const broadColumn = agentIndex % broadColumns;
   const broadRow = Math.floor(agentIndex / broadColumns);
   const broadZ = (broadColumn - (broadColumns - 1) / 2) * 0.72;
-  // Preserve lateral order when narrowing a formation into fewer lanes.
   const obstacleLane = Math.min(7, Math.floor(broadColumn * 8 / broadColumns));
   const fordLane = Math.min(4, Math.floor(broadColumn * 5 / broadColumns));
-
   switch (stage) {
-    case 0:
-      return { x: -8, z: 6.8 + (obstacleLane - 3.5) * 0.72 };
-    case 1:
-      return { x: 0, z: 6.8 + (obstacleLane - 3.5) * 0.72 };
-    case 2:
-      return { x: 3.8, z: (fordLane - 2) * 0.72 };
-    case 3:
-      return { x: 9, z: (fordLane - 2) * 0.72 };
-    default:
-      return { x: 24 - broadRow * 0.76, z: broadZ };
+    case 0: return { x: -8, z: 6.8 + (obstacleLane - 3.5) * 0.72 };
+    case 1: return { x: 0, z: 6.8 + (obstacleLane - 3.5) * 0.72 };
+    case 2: return { x: 3.8, z: (fordLane - 2) * 0.72 };
+    case 3: return { x: 9, z: (fordLane - 2) * 0.72 };
+    default: return { x: 24 - broadRow * 0.76, z: broadZ };
   }
+}
+
+interface RoutePoint {
+  x: number;
+  z: number;
+}
+
+function routePoints(lane: number, columns: number): RoutePoint[] {
+  const laneZ = (lane - (columns - 1) / 2) * 0.9;
+  return [
+    { x: -18, z: laneZ },
+    { x: -8, z: laneZ + 9 },
+    { x: 0, z: laneZ + 9 * (3.8 / 11.8) },
+    { x: 3.8, z: laneZ },
+    { x: 9, z: laneZ },
+    { x: 12, z: laneZ },
+  ];
+}
+
+function routeLengths(lane: number, columns: number): number[] {
+  const points = routePoints(lane, columns);
+  const lengths = [0];
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1]!;
+    const point = points[index]!;
+    lengths.push(lengths[index - 1]! + Math.hypot(point.x - previous.x, point.z - previous.z));
+  }
+  return lengths;
+}
+
+function routeLength(lane: number, columns: number): number {
+  return routeLengths(lane, columns).at(-1)!;
+}
+
+function positionOnRoute(lane: number, columns: number, progress: number): RoutePoint {
+  const points = routePoints(lane, columns);
+  if (progress <= 0) return { x: points[0]!.x + progress, z: points[0]!.z };
+  const lengths = routeLengths(lane, columns);
+  for (let index = 1; index < points.length; index += 1) {
+    if (progress > lengths[index]!) continue;
+    const previous = points[index - 1]!;
+    const point = points[index]!;
+    const fraction = (progress - lengths[index - 1]!) /
+      (lengths[index]! - lengths[index - 1]!);
+    return {
+      x: previous.x + (point.x - previous.x) * fraction,
+      z: previous.z + (point.z - previous.z) * fraction,
+    };
+  }
+  return { x: points.at(-1)!.x + progress - lengths.at(-1)!, z: points.at(-1)!.z };
 }
 
 function collectNeighbours(agents: readonly Agent[]): NeighbourResult {
@@ -226,7 +289,7 @@ export async function runFormationBenchmark(
 ): Promise<FormationBenchmarkReport> {
   const config = validateOptions(options);
   const RAPIER = await initializeRapier();
-  const agents = createAgents(config.agentCount, config.seed);
+  const agents = createAgents(config.agentCount, config.seed, config.layout);
   const shape = new RAPIER.Ball(AGENT_RADIUS);
   const hash = createHash('sha256');
   const hashBuffer = Buffer.allocUnsafe(agents.length * 26);
@@ -291,7 +354,66 @@ export async function runFormationBenchmark(
       let movingAgents = 0;
       let stalledAgents = 0;
 
-      for (let index = 0; index < agents.length; index += 1) {
+      if (config.layout === 'column') {
+        const columns = formationColumns(agents.length, 'column');
+        const laneLeaderProgress = new Float64Array(columns);
+        laneLeaderProgress.fill(Number.POSITIVE_INFINITY);
+        const movementOrder = agents
+          .map((agent, index) => ({ index, progress: agent.routeProgress }))
+          .sort((left, right) => right.progress - left.progress || left.index - right.index);
+
+        for (const { index } of movementOrder) {
+          const agent = agents[index]!;
+          if (agent.stage >= 5) {
+            nextX[index] = agent.x;
+            nextZ[index] = agent.z;
+            laneLeaderProgress[agent.lane] = agent.routeProgress;
+            continue;
+          }
+          movingAgents += 1;
+          const unconstrained = Math.min(
+            agent.finishProgress,
+            agent.routeProgress + agent.speed * dt,
+          );
+          const queued = Math.min(
+            unconstrained,
+            laneLeaderProgress[agent.lane]! - 0.86,
+          );
+          const nextProgress = Math.max(agent.routeProgress, queued);
+          const target = positionOnRoute(agent.lane, columns, nextProgress);
+          let dx = target.x - agent.x;
+          let dz = target.z - agent.z;
+          shapeCasts += 1;
+          const hit = world.castShape(
+            { x: agent.x, y: AGENT_Y, z: agent.z }, IDENTITY,
+            { x: dx, y: 0, z: dz }, shape, 0.015, 1, true,
+          );
+          let acceptedProgress = nextProgress;
+          if (hit !== null) {
+            blockedCasts += 1;
+            const fraction = Math.max(0, hit.time_of_impact - 0.02);
+            acceptedProgress = agent.routeProgress +
+              (nextProgress - agent.routeProgress) * fraction;
+            const accepted = positionOnRoute(agent.lane, columns, acceptedProgress);
+            dx = accepted.x - agent.x;
+            dz = accepted.z - agent.z;
+          }
+          agent.routeProgress = acceptedProgress;
+          laneLeaderProgress[agent.lane] = acceptedProgress;
+          nextX[index] = agent.x + dx;
+          nextZ[index] = agent.z + dz;
+          if (Math.hypot(dx, dz) / dt < 0.25) stalledAgents += 1;
+
+          const lengths = routeLengths(agent.lane, columns);
+          let stage = 0;
+          for (let routeStage = 1; routeStage <= 4; routeStage += 1) {
+            if (acceptedProgress >= lengths[routeStage]!) stage = routeStage;
+          }
+          if (acceptedProgress >= agent.finishProgress - 1e-9) stage = 5;
+          agent.stage = stage;
+          agent.maxStage = Math.max(agent.maxStage, stage);
+        }
+      } else for (let index = 0; index < agents.length; index += 1) {
         const agent = agents[index]!;
         if (agent.stage >= 5) {
           nextX[index] = agent.x;
@@ -299,7 +421,7 @@ export async function runFormationBenchmark(
           continue;
         }
 
-        const target = targetFor(index, agents.length, agent.stage);
+        const target = wideTargetFor(index, agents.length, agent.stage);
         let toTargetX = target.x - agent.x;
         let toTargetZ = target.z - agent.z;
         const targetDistance = Math.hypot(toTargetX, toTargetZ);
@@ -311,7 +433,7 @@ export async function runFormationBenchmark(
             nextZ[index] = agent.z;
             continue;
           }
-          const nextTarget = targetFor(index, agents.length, agent.stage);
+          const nextTarget = wideTargetFor(index, agents.length, agent.stage);
           toTargetX = nextTarget.x - agent.x;
           toTargetZ = nextTarget.z - agent.z;
         }

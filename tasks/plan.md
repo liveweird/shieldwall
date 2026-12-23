@@ -1,6 +1,6 @@
 # Shieldwall — game and engineering plan
 
-Status: draft for review, December 2026.
+Status: living development plan, December 2026. The browser stack is provisionally accepted for M1 in [ADR 001](../docs/development/adr-001-browser-stack.md).
 
 This is the initial design for a solo-developed, noncommercial historical real-time tactics sandbox. The [feature register](features.md) preserves owner requirements and deferred ideas by stable identifier. The [implementation backlog](todo.md) tracks actionable work and [tactical AI design](../docs/design/ai.md) elaborates the proposed opponent. Development began with the M0 feasibility prototypes. See [initial implementation evidence](../docs/development/m0-feasibility.md). The platform and workflow decisions reflect the owner's preferences for macOS development, Windows play, single-player AI opponents, containerized tooling and an existing browser for interactive play and editing.
 
@@ -335,4 +335,4 @@ M0–M4 total is an exploratory 21–40+ focused work weeks, excluding large ass
 | Asset authoring dominates solo capacity | Simplified modular rig, distinctive period equipment, coherent material palette, early license audit, batch validation and reused terrain assets. |
 | Toolchain overhead | One container command per normal operation; small dependencies; no additional native tools without permission. |
 
-Confirm reference Mac and Windows hardware, stylized art/readability benchmark, preferred session length, exact initial historical place/period, and realistic allocation of development time during M0. The proposed historical and numeric parameters are provisional. M0 initial implementation has started. The [feasibility checkpoint](../docs/development/m0-feasibility.md) records measured prototype behavior and outstanding validation; production game performance and the final stack decision remain open.
+Confirm reference Windows hardware, stylized art/readability benchmark, preferred session length, exact initial historical place/period, and realistic allocation of development time. The proposed historical and numeric parameters are provisional. The Mac feasibility measurements support starting M1 with the selected browser stack. The [feasibility checkpoint](../docs/development/m0-feasibility.md) records measured prototype behavior and outstanding validation, including production game performance and Windows qualification.

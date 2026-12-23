@@ -4,7 +4,9 @@ import { pathToFileURL } from 'node:url';
 import { runPhysicsBenchmark } from './simulation.js';
 import type { PhysicsBenchmarkOptions } from './types.js';
 
-const numericArguments = new Map<string, keyof PhysicsBenchmarkOptions>([
+type NumericBenchmarkOption = Exclude<keyof PhysicsBenchmarkOptions, 'layout'>;
+
+const numericArguments = new Map<string, NumericBenchmarkOption>([
   ['agents', 'agentCount'],
   ['repeats', 'repeats'],
   ['seed', 'seed'],
@@ -21,13 +23,21 @@ export function parseBenchmarkArguments(args: readonly string[]): PhysicsBenchma
       throw new Error(
         'usage: tsx src/prototype/physics/benchmark.ts ' +
           '[--agents N] [--ticks N] [--tick-rate N] [--warmup-ticks N] ' +
-          '[--seed N] [--repeats N]',
+          '[--seed N] [--repeats N] [--layout wide|column]',
       );
     }
     if (!argument.startsWith('--')) throw new Error(`unexpected argument: ${argument}`);
 
     const equals = argument.indexOf('=');
     const name = argument.slice(2, equals === -1 ? undefined : equals);
+    if (name === 'layout') {
+      const rawLayout = equals === -1 ? args[++index] : argument.slice(equals + 1);
+      if (rawLayout !== 'wide' && rawLayout !== 'column') {
+        throw new Error('--layout must be wide or column');
+      }
+      options.layout = rawLayout;
+      continue;
+    }
     const property = numericArguments.get(name);
     if (property === undefined) throw new Error(`unknown option: --${name}`);
     const rawValue = equals === -1 ? args[++index] : argument.slice(equals + 1);

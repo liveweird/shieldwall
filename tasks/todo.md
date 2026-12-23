@@ -18,24 +18,25 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Acceptance: continuous orbit/pan/zoom between whole-arena overview and close inspection of a pair of warriors at an oblique angle. Validate scale, coherent art, recognizable roles and sides, readable contact and equipment, and camera clearance from terrain. Record asset provenance.
   - Verify: reference still images, playback capture, GLB validation, WebGPU and WebGL 2 boot on the Mac.
   - Dependencies: S01.
-  - Progress: original procedural thin-instance scene, articulated figures and working camera presets implemented and inspected in Firefox WebGPU. Representative imported skinned GLB, authored animations and LODs remain.
+  - Progress: original procedural and imported skinned characters, two faction variants, modular equipment, animation clips and two LODs implemented. All four GLBs pass Khronos validation with zero errors and warnings. Overview and close views inspected on Mac Firefox WebGPU and native WebGL 2. Art direction review, distant faction readability, foot placement and animation/contact refinement remain.
 
 - [ ] **S03 — Crowd rendering benchmark**
   - Scope: prototype scene, benchmark fixtures and report.
   - Acceptance: 200 visible independently animated combatants with weapons/shields, shadows and representative movement; record renderer, quality tier, CPU/GPU, resolution, memory and frame times. Capture a comparable smaller baseline.
   - Verify: timed whole-arena overview, close melee and continuous zoom sweep after warm-up. Inspect frame pacing, LOD transitions, unit/side recognition, movement and terrain readability, repeat on Windows when available.
   - Dependencies: S02.
-  - Progress: 24/80/200 procedural baseline, render metrics and report download implemented. Observed approximately 120 FPS on Mac WebGPU at 3024 × 1418; refresh-limited. Host WebGL 2, Windows, representative asset, sustained timed sweep and GPU/memory measurement remain.
+  - Progress: 24/80/200 procedural and imported skinned fixtures, render metrics and a repeatable six-phase benchmark at 24/200 implemented. On Mac WebGPU at 3024 × 1418, the final shared-pose configuration with individual distant shadows reached 51.7–52.7 FPS at 200, compared with direct independent rigs at 29–35 FPS. Native WebGL 2 successfully booted and rendered both views. The controlled 1080p target, shadow optimization, device-loss recovery, Windows and GPU/memory evidence remain open. See recorded benchmarks.
 
 - [x] **S04 — Headless physics and formation risk spike**
   - Scope: temporary simulation fixture, Rapier/spatial queries and group/individual movement prototype.
   - Acceptance: agents route around an obstacle and through a narrow ford, test high-speed projectile sweeps, profile dense 200-person movement. Compare same-seed repeated runs.
   - Verify: headless integration check with actual physics, record timing, overlap, congestion/recovery and outcomes.
   - Dependencies: S01. Independent of S02/S03.
-  - Evidence: 200-agent static Rapier collision fixture, projectile sweep and identical repeated trajectory checksums; 195/200 reached destination, 5 stalled and crowd overlap remains. Use these measured limitations to drive S09/S10. See M0 checkpoint.
+  - Evidence: 200-agent static Rapier collision fixture, projectile sweep and identical repeated trajectory checksums. The wide formation finishes with 195/200 and 5 stalled, while a separately preordered column fixture achieves 200/200 with zero overlap or static intersections. Formation compression and recovery remain explicit S09/S10 targets. See the M0 checkpoint and raw benchmark records.
 
 - [ ] **M0 gate — Stack decision**
   - Review S03 and S04, stylized tactical readability, simulation and Mac GPU performance and remaining Windows validation. Agree supported browser/backend and reference hardware. Commit the stack ADR and retain benchmark records, then remove or isolate disposable spike code.
+  - Decision: [ADR 001](../docs/development/adr-001-browser-stack.md) accepts the browser-native stack provisionally for M1 implementation. The remaining M0 evidence and target Windows qualification stay open in S02/S03 and S23.
   - If the browser fails the agreed gameplay, readability or performance bar after targeted optimization, review native engine alternatives and necessary container/GPU workflow with the owner before changing stack.
 
 ## M1 — command
@@ -44,7 +45,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Scope: workspace, development/test/release container workflows, CI, repository guidance and first ADR.
   - Acceptance: one command runs typecheck, lint, formatting, unit tests and build. GitHub Actions runs the same containerized checks against changes targeting `master`. Add the test-runner and report conventions, pinned tools and AGENTS.md.
   - Verify: clean-checkout build and smoke using documented commands.
-  - Dependencies: M0.
+  - Dependencies: provisional M0 stack decision (recorded in ADR 001), with pending hardware/art qualification tracked separately.
 
 - [ ] **S06 — Core simulation contracts**
   - Scope: `packages/contracts`, command and observation schema/examples, docs, initial contract tests.

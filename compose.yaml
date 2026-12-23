@@ -10,6 +10,7 @@ services:
     volumes:
       - ./src:/workspace/src:ro
       - ./index.html:/workspace/index.html:ro
+      - ./public:/workspace/public:ro
     init: true
     command: pnpm dev
 
@@ -20,8 +21,19 @@ services:
     volumes:
       - ./src:/workspace/src:ro
       - ./tests:/workspace/tests:ro
+      - ./public:/workspace/public:ro
     init: true
     command: pnpm verify
+
+  assets:
+    profiles: ["assets"]
+    build:
+      context: .
+      target: dev
+    volumes:
+      - ./public/assets:/workspace/public/assets
+    init: true
+    command: pnpm assets:generate
 
   browser:
     profiles: ["test"]

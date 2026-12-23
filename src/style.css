@@ -250,3 +250,28 @@ canvas {
   .button-group button { padding: 6px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+.masthead {
+  grid-template-columns: minmax(195px, 1fr) minmax(130px, 1.25fr) auto auto auto;
+}
+canvas.benchmarking { pointer-events: none; }
+.benchmark-controls { margin-top: 6px; border-top: 1px solid #536054; padding-top: 7px; }
+.benchmark-status { margin-top: 5px; color: var(--muted); line-height: 1.4; }
+.benchmark-status:empty { display: none; }
+.benchmark-controls .capture + .capture { margin-top: 5px; }
+@media (max-width: 900px) {
+  .masthead { grid-template-columns: minmax(160px, 1fr) auto auto auto; }
+}
+@media (max-width: 580px) {
+  .masthead { grid-template-columns: minmax(115px, 1fr) auto auto; gap: 7px; padding: 0 8px; }
+  .renderer-select select { min-width: 0; max-width: 105px; padding-inline: 5px; font-size: 10px; }
+  .brand-mark { display: none; }
+}
+.performance:has(.benchmark-table) { width: 252px; max-height: calc(100% - 36px); overflow-y: auto; }
+.benchmark-table { width: 100%; margin: 7px 0; border-collapse: collapse; font-size: 10px; font-variant-numeric: tabular-nums; }
+.benchmark-table th { color: var(--muted); font-weight: 400; text-align: left; }
+.benchmark-table th, .benchmark-table td { border-bottom: 1px solid #536054; padding: 4px 2px; }
+.benchmark-table th:nth-last-child(-n+2), .benchmark-table td:nth-last-child(-n+2) { text-align: right; }
+@media (max-width: 580px) {
+  .performance:has(.benchmark-table) { width: 205px; max-height: calc(100% - 100px); }
+}

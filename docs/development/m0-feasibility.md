@@ -75,3 +75,71 @@ This partial success is informative. Static collisions and repeated simulation a
 2. Run a fixed-duration camera sweep with 24/80/200 figures, capture actual CPU/GPU availability, memory where available and camera transitions on target hardware. Verify native browser WebGL 2 and context-switch/device-loss behavior, and obtain Windows evidence when the machine is available.
 3. Review the measurements and visual readability with the owner before recording the stack ADR. The browser stack remains the leading candidate based on preliminary evidence.
 4. Proceed to S05–S10 for the authoritative engine and command sandbox. Keep the 200-agent movement failures as regression targets.
+
+## Second checkpoint — imported rig and repeatable rendering benchmark
+
+S02 now has four original generated GLBs, a shared 20-joint skeleton, independent body/equipment nodes and Idle, March, Melee and Bow clips. The high detail variant has an embedded procedural texture and 3,016 triangles including all equipment; the low detail variant has 1,050 triangles and a simplified flat-material set. [Asset provenance and loader contract](../../public/assets/README.md).
+
+The new benchmark captures six phases at normal playback speed: overview, close combat and an eight-second continuous sweep at 24 and 200 figures. Each phase has a 1.5-second warm-up, then at least four seconds of stationary-camera samples or eight seconds of sweep. The report retains rendered population and high/low LOD counts, sample duration, CPU and optional GPU timings, camera extrema, and environment metadata. Backgrounding or resizing cancels the comparison.
+
+### Unbatched imported-rig baseline
+
+[Raw six-phase export](benchmarks/m0-skinned-webgpu-unbatched.json). Host Firefox 162, M5 Max, WebGPU, 3024 × 1418, 2026-12-23. This is the initial direct independent-skeleton approach, before shared low-detail batching. GPU span and browser memory hints were unavailable.
+
+| Figures | View | FPS | CPU submit/update mean (ms) | p95 frame interval (ms) | Max high-detail count |
+|---:|---|---:|---:|---:|---:|
+| 24 | overview | 120.0 | 3.02 | 9 | 0 |
+| 24 | close | 120.0 | 2.84 | 9 | 24 |
+| 24 | sweep | 119.7 | 3.35 | 9 | 24 |
+| 200 | overview | 29.2 | 34.18 | 38 | 0 |
+| 200 | close | 34.9 | 28.54 | 31 | 134 |
+| 200 | sweep | 29.7 | 33.54 | 38 | 132 |
+
+Compared with the procedural instance baseline, this demonstrates that independent skinned mesh and animation submission is the immediate rendering bottleneck for the intended battle scale. Sharing distant animation poses/instances and limiting the near-detail radius is the next optimization. Do not select the final engine stack based exclusively on the procedural baseline or the smaller 24-agent fixture.
+
+### Preordered column movement experiment
+
+The original wide-layout fixture remains the default. A separate `--layout column` fixture starts with five preordered lanes and uses deterministic front-to-back queue spacing along hand-authored routes with Rapier static shape sweeps. Both layouts were measured with 200 agents, seed 404, 2,400 ticks at 60 Hz and 60 warm-up ticks. Two repetitions of each produced identical trajectory fingerprints.
+
+| Measure | Wide layout | Preordered column |
+|---|---:|---:|
+| Agents reaching destination | 195/200 | 200/200 |
+| Stalled at end | 5 | 0 |
+| Peak overlap pairs | 576 | 0 |
+| Peak penetration | 0.588 m | 0 m |
+| Static intersections | 0 | 0 |
+| Mean measured tick | 0.355 ms | 0.402 ms |
+| p95 measured tick | 0.634 ms | 0.685 ms |
+
+[Wide fixture export](benchmarks/m0-physics-wide.json) · [Column fixture export](benchmarks/m0-physics-column.json). These measurements were captured in parallel containers and are indicative CPU measurements. The column experiment demonstrates safe passage for an already ordered column along a predefined clear route. It recorded zero blocked casts. The retained wide fixture exercises actual static collision response (2,646 blocked casts). Automatic compression of a broad formation into a column, recovery after route blockage, and re-forming on the far bank remain S09/S10 work.
+
+### Shared distant poses
+
+The optimized crowd uses hardware mesh instances for distant warriors, grouping them into at most 32 animated skeleton banks by faction, weapon role and one of four animation phases. High-detail characters use individual skeletons, with a 12 m activation and 16 m deactivation threshold. Both details use the same phase to reduce animation discontinuities during transitions.
+
+The first batched pass achieved 68.8, 72.7 and 73.0 FPS at 200 characters on the Mac at overview, close and sweep respectively. [Intermediate export](benchmarks/m0-skinned-webgpu-batched-pre-shadow.json). Manual inspection detected incomplete far-character shadow casting, so the final configuration additionally registers hardware instances as shadow casters. The intermediate measurements precede that change and phase alignment.
+
+Native Firefox WebGL 2 booted and rendered the 200-character overview and close views. The intermediate overview observation was about 88 FPS at 3024 × 1418. Both browser graphics backends are now demonstrated on the Mac. Windows, actual device-loss recovery and browser/device-specific memory and GPU timing remain unverified. Stylized art readability, especially distant faction colors, equipment silhouettes and foot contact, requires additional refinement and owner review.
+
+### Final batch and shadow configuration
+
+[Raw six-phase export](benchmarks/m0-skinned-webgpu-batched.json). Same Mac Firefox WebGPU and 3024 × 1418 canvas.
+
+| Figures | View | FPS | CPU submit/update mean (ms) | p95 frame interval (ms) | Max high-detail count |
+|---:|---|---:|---:|---:|---:|
+| 24 | overview | 120.0 | 3.16 | 9 | 0 |
+| 24 | close | 120.0 | 3.44 | 9 | 11 |
+| 24 | sweep | 120.0 | 3.60 | 9 | 12 |
+| 200 | overview | 51.7 | 19.22 | 22 | 0 |
+| 200 | close | 52.7 | 18.89 | 22 | 20 |
+| 200 | sweep | 51.7 | 19.19 | 23 | 30 |
+
+Full distant shadows have a measurable CPU cost. The final configuration improves overview CPU submit/update time by about 44% compared with the direct independent rigs and exceeds the provisional 30 FPS minimum at this resolution. It remains short of the desired 60 FPS target at the observed canvas size, and a controlled 1080p run is pending. Revisit shadow distance/budget, distant animation submission and memory retained after population shrink during production rendering work. The view and physics fixtures are still independent; no full battle performance claim is made.
+
+The [browser stack decision](adr-001-browser-stack.md) is provisional for M1, permitting the authoritative command sandbox to begin while remaining rendering and Windows qualification stays tracked.
+
+Second checkpoint verification:
+
+- `docker compose run --build --rm tools pnpm verify` passed all four GLB validations with zero errors/warnings, strict type checking, 10 headless tests and production build. The initial Babylon bundle remains approximately 7.56 MB minified (1.69 MB gzip), with a separate lazy glTF loader chunk. Size optimization remains open.
+- `docker compose run --build --rm browser pnpm test:browser` passed all three software-WebGL browser tests, including imported figure counts and changed battlefield pixels, camera/time controls, and a complete exported six-phase benchmark. Individual low-LOD skin deformation and pose continuity are not isolated by the screenshot tests.
+- Independent review findings on LOD phase alignment, benchmark sampling, asset skin/texture validation and retained collision coverage were addressed. Further art, performance and cross-platform qualification remains tracked in the backlog.

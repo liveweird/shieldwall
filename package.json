@@ -9,12 +9,15 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --exclude \"**/tests/browser/**\"",
     "build": "vite build",
-    "verify": "pnpm typecheck && pnpm test && pnpm build",
+    "verify": "pnpm assets:validate && pnpm typecheck && pnpm test && pnpm build",
     "benchmark:physics": "tsx src/prototype/physics/benchmark.ts",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "assets:generate": "node tools/assets/generate-warriors.mjs",
+    "assets:validate": "node tools/validate-assets.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "9.40.0",
+    "@babylonjs/loaders": "9.40.0",
     "@dimforge/rapier3d-compat": "0.21.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -24,6 +27,7 @@
     "@types/node": "24.10.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "gltf-validator": "2.0.0-dev.3.10",
     "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vite": "8.4.5",

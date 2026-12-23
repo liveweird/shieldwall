@@ -27,6 +27,7 @@ import type {
   PrototypeOptions,
   PrototypeScene,
 } from '../contract';
+import { SkinnedCrowd } from './skinnedCrowd';
 
 type Backend = FrameSample['backend'];
 type Faction = 'raven' | 'ember';
@@ -83,7 +84,8 @@ interface Agent {
 }
 
 const MAX_POPULATION = 200;
-const FRAME_SAMPLE_CAPACITY = 600;
+// Retain a full eight-second sweep even on unusually fast-refresh displays.
+const FRAME_SAMPLE_CAPACITY = 4_096;
 const METRICS_INTERVAL_MS = 1_000;
 const METRICS_WARMUP_MS = 1_500;
 const MIN_SAMPLE_DURATION_MS = 2_000;
@@ -115,6 +117,7 @@ const CAMERA_VIEWS: Readonly<Record<CameraView, readonly [number, number, number
   overview: [-Math.PI / 2, 0.69, 100, 0, 0, 0],
   tactical: [-Math.PI / 2, 1.12, 39, 0, 1.2, 0],
   close: [-1.12, 1.24, 9.5, 0, 1.35, -1.35],
+  sweep: [-Math.PI / 2, 0.69, 100, 0, 0, 0],
 };
 
 function makeMaterial(
@@ -264,10 +267,15 @@ export class GraphicsPrototypeScene implements PrototypeScene {
   private readonly camera: ArcRotateCamera;
   private readonly instrumentation: EngineInstrumentation;
   private readonly hostDocument: Document;
+  private readonly shadows: ShadowGenerator;
   private readonly agents: Agent[] = [];
   private readonly banks: RigBank[] = [];
   private readonly frameSamples = new Float32Array(FRAME_SAMPLE_CAPACITY);
   private readonly cpuSamples = new Float32Array(FRAME_SAMPLE_CAPACITY);
+  private readonly cameraDistanceSamples = new Float32Array(FRAME_SAMPLE_CAPACITY);
+  private readonly cameraClearanceSamples = new Float32Array(FRAME_SAMPLE_CAPACITY);
+  private readonly highDetailSamples = new Uint16Array(FRAME_SAMPLE_CAPACITY);
+  private skinnedCrowd: SkinnedCrowd | null = null;
   private population: Population;
   private paused = false;
   private view: CameraView = 'overview';
@@ -279,6 +287,7 @@ export class GraphicsPrototypeScene implements PrototypeScene {
   private frameSampleCursor = 0;
   private warmupUntil = 0;
   private sampleStartedAt = 0;
+  private sweepStartedAt = 0;
   private gpuCountAtReset = 0;
   private disposed = false;
 
@@ -295,6 +304,7 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     this.lastFrameAt = now;
     const animationDeltaMs = Math.min(250, wallDeltaMs);
     if (!this.paused) this.animationTime += (animationDeltaMs / 1_000) * this.speed;
+    this.updateSweepCamera(now);
     this.camera.target.x = Math.min(ARENA_HALF_WIDTH, Math.max(-ARENA_HALF_WIDTH, this.camera.target.x));
     this.camera.target.z = Math.min(ARENA_HALF_DEPTH, Math.max(-ARENA_HALF_DEPTH, this.camera.target.z));
     this.camera.target.y = Math.min(3.5, Math.max(0.8, this.camera.target.y));
@@ -321,13 +331,27 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     this.instrumentation = new EngineInstrumentation(engine);
     this.instrumentation.captureGPUFrameTime = true;
     this.camera = this.createCamera();
-    const shadows = this.createLighting();
+    this.shadows = this.createLighting();
     this.createTerrain();
     this.createScenery();
-    this.createAgents(shadows);
-    this.applyPopulation();
-    this.updateAgents(0);
     this.hostDocument.addEventListener('visibilitychange', this.handleVisibilityChange);
+  }
+
+  async initialize(): Promise<void> {
+    if (this.options.quality === 'skinned-lod') {
+      this.skinnedCrowd = await SkinnedCrowd.create(
+        this.scene,
+        this.camera,
+        this.shadows,
+        this.population,
+        terrainHeight,
+        WATER_LEVEL,
+      );
+    } else {
+      this.createAgents(this.shadows);
+      this.applyPopulation();
+      this.updateAgents(0);
+    }
   }
 
   start(): void {
@@ -339,7 +363,8 @@ export class GraphicsPrototypeScene implements PrototypeScene {
   setPopulation(population: Population): void {
     this.population = population;
     this.resetMetricsWindow();
-    this.applyPopulation();
+    if (this.skinnedCrowd) this.skinnedCrowd.setPopulation(population);
+    else this.applyPopulation();
     this.updateAgents(this.animationTime);
   }
 
@@ -388,6 +413,8 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     this.engine.stopRenderLoop(this.renderFrame);
     this.camera.detachControl();
     this.instrumentation.dispose();
+    this.skinnedCrowd?.dispose();
+    this.skinnedCrowd = null;
     this.scene.dispose();
     this.engine.dispose();
   }
@@ -654,6 +681,10 @@ export class GraphicsPrototypeScene implements PrototypeScene {
   }
 
   private updateAgents(time: number): void {
+    if (this.skinnedCrowd) {
+      this.skinnedCrowd.update(time);
+      return;
+    }
     for (let index = 0; index < this.population; index += 1) {
       const agent = this.agents[index];
       if (!agent) continue;
@@ -744,10 +775,16 @@ export class GraphicsPrototypeScene implements PrototypeScene {
   }
 
   private recordFrame(frameTimeMs: number, cpuTimeMs: number, now: number): void {
-    if (now < this.warmupUntil) return;
-    if (this.sampleStartedAt === 0) this.sampleStartedAt = now;
+    // Exclude the frame straddling warm-up. The retained interval begins at
+    // the previous callback, so benchmark duration covers only measured time.
+    if (now - frameTimeMs < this.warmupUntil) return;
+    if (this.sampleStartedAt === 0) this.sampleStartedAt = now - frameTimeMs;
     this.frameSamples[this.frameSampleCursor] = frameTimeMs;
     this.cpuSamples[this.frameSampleCursor] = cpuTimeMs;
+    this.cameraDistanceSamples[this.frameSampleCursor] = this.camera.radius;
+    this.cameraClearanceSamples[this.frameSampleCursor] = this.camera.position.y
+      - terrainHeight(this.camera.position.x, this.camera.position.z);
+    this.highDetailSamples[this.frameSampleCursor] = this.skinnedCrowd?.highDetailCount ?? 0;
     this.frameSampleCursor = (this.frameSampleCursor + 1) % FRAME_SAMPLE_CAPACITY;
     this.frameSampleCount = Math.min(FRAME_SAMPLE_CAPACITY, this.frameSampleCount + 1);
     if (now - this.lastMetricsAt < METRICS_INTERVAL_MS ||
@@ -761,6 +798,19 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     for (const sample of samples) total += sample;
     let cpuTotal = 0;
     for (const sample of this.cpuSamples.subarray(0, this.frameSampleCount)) cpuTotal += sample;
+    let minCameraDistance = Number.POSITIVE_INFINITY;
+    let maxCameraDistance = Number.NEGATIVE_INFINITY;
+    let minCameraGroundClearance = Number.POSITIVE_INFINITY;
+    let maxHighDetailFigures = 0;
+    for (let index = 0; index < this.frameSampleCount; index += 1) {
+      minCameraDistance = Math.min(minCameraDistance, this.cameraDistanceSamples[index] ?? minCameraDistance);
+      maxCameraDistance = Math.max(maxCameraDistance, this.cameraDistanceSamples[index] ?? maxCameraDistance);
+      minCameraGroundClearance = Math.min(
+        minCameraGroundClearance,
+        this.cameraClearanceSamples[index] ?? minCameraGroundClearance,
+      );
+      maxHighDetailFigures = Math.max(maxHighDetailFigures, this.highDetailSamples[index] ?? 0);
+    }
     const mean = total / samples.length;
     const gpuCounter = this.instrumentation.gpuFrameTimeCounter;
     const gpuFrameTimeMs = gpuCounter.count > this.gpuCountAtReset && gpuCounter.current > 0
@@ -769,8 +819,11 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     this.options.onMetrics({
       backend: this.backend,
       population: this.population,
-      activeFigures: this.banks.reduce((count, bank) => count + bank.activeCount, 0),
-      quality: 'procedural-baseline',
+      activeFigures: this.skinnedCrowd?.activeCount
+        ?? this.banks.reduce((count, bank) => count + bank.activeCount, 0),
+      quality: this.options.quality,
+      highDetailFigures: this.skinnedCrowd?.highDetailCount,
+      lowDetailFigures: this.skinnedCrowd?.lowDetailCount,
       view: this.view,
       paused: this.paused,
       speed: this.speed,
@@ -785,6 +838,10 @@ export class GraphicsPrototypeScene implements PrototypeScene {
       gpuFrameTimeMs,
       cameraDistance: this.camera.radius,
       cameraGroundClearance: this.camera.position.y - terrainHeight(this.camera.position.x, this.camera.position.z),
+      minCameraDistance,
+      maxCameraDistance,
+      minCameraGroundClearance,
+      maxHighDetailFigures: this.skinnedCrowd ? maxHighDetailFigures : undefined,
       width: this.engine.getRenderWidth(),
       height: this.engine.getRenderHeight(),
     });
@@ -795,7 +852,31 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     this.frameSampleCursor = 0;
     this.lastMetricsAt = performance.now();
     this.warmupUntil = this.lastMetricsAt + METRICS_WARMUP_MS;
+    if (this.view === 'sweep') this.sweepStartedAt = this.warmupUntil;
     this.sampleStartedAt = 0;
     this.gpuCountAtReset = this.instrumentation.gpuFrameTimeCounter.count;
+  }
+
+  private updateSweepCamera(now: number): void {
+    if (this.view !== 'sweep') return;
+    const elapsed = Math.max(0, now - this.sweepStartedAt);
+    const cycle = (elapsed % 8_000) / 8_000;
+    const triangular = cycle <= 0.5 ? cycle * 2 : (1 - cycle) * 2;
+    const blend = triangular * triangular * (3 - 2 * triangular);
+    const overview = CAMERA_VIEWS.overview;
+    const close = CAMERA_VIEWS.close;
+    const interpolate = (index: number): number => {
+      const from = overview[index] ?? 0;
+      return from + ((close[index] ?? 0) - from) * blend;
+    };
+    this.camera.setTarget(new Vector3(interpolate(3), interpolate(4), interpolate(5)));
+    this.camera.alpha = interpolate(0);
+    this.camera.beta = interpolate(1);
+    this.camera.radius = interpolate(2);
+    this.camera.inertialAlphaOffset = 0;
+    this.camera.inertialBetaOffset = 0;
+    this.camera.inertialRadiusOffset = 0;
+    this.camera.inertialPanningX = 0;
+    this.camera.inertialPanningY = 0;
   }
 }

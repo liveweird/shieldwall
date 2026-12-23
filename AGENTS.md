@@ -9,6 +9,7 @@ Follow the owner's global development and delegation workflow.
 - [Implementation backlog](tasks/todo.md) tracks pending and completed tasks, acceptance criteria and dependencies.
 - [Tactical AI design](docs/design/ai.md) describes the proposed CPU opponent.
 - [M0 feasibility evidence](docs/development/m0-feasibility.md) records the first prototype measurements.
+- [ADR 001](docs/development/adr-001-browser-stack.md) selects the browser stack provisionally for the command sandbox.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 
@@ -21,7 +22,8 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 
 ## Current verification
 
-- `docker compose run --build --rm tools pnpm verify` runs the headless suite, strict typecheck and build.
+- `docker compose run --build --rm tools pnpm verify` runs asset validation, strict typecheck, the headless suite and build.
 - `docker compose run --build --rm browser pnpm test:browser` runs the browser smoke test.
-- `docker compose run --build --rm tools pnpm benchmark:physics` runs the headless feasibility fixture.
+- `docker compose run --build --rm tools pnpm benchmark:physics` runs the wide headless feasibility fixture. Add `--layout column` for the preordered column fixture.
+- `docker compose run --build --rm assets pnpm assets:generate` regenerates the owned GLBs in `public/assets`.
 - `docker compose up --build -d dev` starts the local preview on port 5173.

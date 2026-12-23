@@ -3,6 +3,7 @@ export { runProjectileSweep } from './projectile.js';
 export type {
   FormationBenchmarkOptions,
   FormationBenchmarkReport,
+  FormationLayout,
   PhysicsBenchmarkOptions,
   PhysicsBenchmarkReport,
   ProjectileSweepResult,
