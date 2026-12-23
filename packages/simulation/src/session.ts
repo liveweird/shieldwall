@@ -7,6 +7,7 @@ import {
   parseScenario,
   type Command,
   type CommandOutcome,
+  type CommandOrder,
   type FactionObservation,
   type GroundPointMeters,
   type GroupMovementState,
@@ -15,6 +16,7 @@ import {
   type LivingEntity,
   type ObservedGroup,
   type ReplayTrace,
+  type RejectionCode,
   type Scenario,
   type Tick,
   type TraceCommand,
@@ -40,9 +42,11 @@ import {
 export const LEGACY_SESSION_BUILD = 'm1-command-intent-v1';
 export const MOVEMENT_SESSION_BUILD = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_SESSION_BUILD = 'm1-adaptive-movement-v1';
+export const DYNAMIC_GROUPS_SESSION_BUILD = 'm1-dynamic-groups-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
+export const DYNAMIC_GROUPS_RULESET_ID = 'm1-dynamic-groups-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -53,6 +57,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return MOVEMENT_SESSION_BUILD;
     case ADAPTIVE_MOVEMENT_RULESET_ID:
       return ADAPTIVE_MOVEMENT_SESSION_BUILD;
+    case DYNAMIC_GROUPS_RULESET_ID:
+      return DYNAMIC_GROUPS_SESSION_BUILD;
   }
 }
 
@@ -68,6 +74,12 @@ interface GroupState {
   route: GroundPointMeters[];
   passage?: Extract<AdaptivePlan, { kind: 'passage' }>;
   nextRecoveryTick?: Tick;
+}
+
+type RegroupOrder = Extract<CommandOrder, { kind: 'split' | 'merge' }>;
+
+function isRegroupOrder(order: CommandOrder): order is RegroupOrder {
+  return order.kind === 'split' || order.kind === 'merge';
 }
 
 interface CachedSubmission {
@@ -107,6 +119,8 @@ function canonicalJson(value: unknown): string {
 function cacheKey(factionId: Identifier, commandId: Identifier): string {
   return `${factionId}\u0000${commandId}`;
 }
+
+const GROUP_CREATION_PREFIXES = ['detachment-0-', 'detachment-1-'] as const;
 
 function formationGeometry(members: readonly LivingEntity[]) {
   const centroid = {
@@ -164,7 +178,10 @@ export class BattleSession {
   private readonly entities: LivingEntity[];
   private readonly entityById = new Map<Identifier, LivingEntity>();
   private readonly movementEnabled: boolean;
+  private readonly adaptiveMovementEnabled: boolean;
+  private readonly dynamicGroupsEnabled: boolean;
   private readonly groups = new Map<Identifier, GroupState>();
+  private readonly usedGroupIds = new Set<Identifier>();
   private readonly submissions = new Map<string, CachedSubmission>();
   private readonly pending: PendingCommand[] = [];
   private readonly traceCommands: TraceCommand[] = [];
@@ -177,24 +194,48 @@ export class BattleSession {
     validateScenarioReferences(parsed);
     this.scenario = clone(parsed);
     this.movementEnabled = this.scenario.rulesetId !== LEGACY_RULESET_ID;
+    this.dynamicGroupsEnabled = this.scenario.rulesetId === DYNAMIC_GROUPS_RULESET_ID;
+    this.adaptiveMovementEnabled =
+      this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
     for (const entity of this.entities) this.entityById.set(entity.entityId, entity);
     for (const group of this.scenario.groups) {
-      const members = group.memberIds.map((memberId) => this.entityById.get(memberId)!);
-      const { centroid, offsets } = formationGeometry(members);
-      this.groups.set(group.groupId, {
-        groupId: group.groupId,
-        factionId: group.factionId,
-        memberIds: clone(group.memberIds),
-        revision: 1,
-        activeOrder: { kind: 'hold' },
-        centroid,
-        offsets,
-        movement: this.movementEnabled ? { status: 'holding', changedTick: 0 } : undefined,
-        route: [],
-      });
+      this.groups.set(
+        group.groupId,
+        this.makeGroupState(group.groupId, group.factionId, group.memberIds, 1),
+      );
+      this.usedGroupIds.add(group.groupId);
     }
+  }
+
+  private makeGroupState(
+    groupId: Identifier,
+    factionId: Identifier,
+    memberIds: readonly Identifier[],
+    revision: number,
+    commandId?: Identifier,
+  ): GroupState {
+    const { centroid, offsets } = formationGeometry(
+      memberIds.map((id) => this.entityById.get(id)!),
+    );
+    return {
+      groupId,
+      factionId,
+      memberIds: [...memberIds],
+      revision,
+      activeOrder: { kind: 'hold' },
+      centroid,
+      offsets,
+      movement: this.movementEnabled
+        ? {
+            status: 'holding',
+            changedTick: this.currentTick,
+            ...(commandId === undefined ? {} : { commandId }),
+          }
+        : undefined,
+      route: [],
+    };
   }
 
   get tick(): Tick {
@@ -307,6 +348,11 @@ export class BattleSession {
       tickHz: TICK_HZ,
       ownEntities,
       ownGroups,
+      ...(this.dynamicGroupsEnabled
+        ? {
+            groupCreationPrefix: this.groupCreationPrefix(factionId),
+          }
+        : {}),
       enemyContacts,
       ...(this.movementEnabled
         ? {
@@ -336,21 +382,8 @@ export class BattleSession {
   }
 
   private validateCommand(boundFactionId: string, command: Command): CommandOutcome {
-    if (!this.factionIds.has(boundFactionId))
-      return rejected(command.commandId, this.currentTick, 'unknown-faction');
-    if (command.battleId !== this.battleId)
-      return rejected(command.commandId, this.currentTick, 'wrong-battle');
-    if (command.issuerFactionId !== boundFactionId)
-      return rejected(command.commandId, this.currentTick, 'issuer-mismatch');
-    const group = this.groups.get(command.groupId);
-    if (group === undefined || group.factionId !== boundFactionId) {
-      return rejected(command.commandId, this.currentTick, 'recipient-unavailable');
-    }
-    if (group.revision !== command.groupRevision)
-      return rejected(command.commandId, this.currentTick, 'stale-group');
-    if (command.order.kind === 'move' && !this.isInsideArena(command.order.destinationMeters)) {
-      return rejected(command.commandId, this.currentTick, 'outside-arena');
-    }
+    const reason = this.commandRejection(boundFactionId, command);
+    if (reason) return rejected(command.commandId, this.currentTick, reason);
     const sequence = this.nextSequence;
     this.nextSequence += 1;
     return {
@@ -361,6 +394,53 @@ export class BattleSession {
       executeTick: this.currentTick + 1,
       sequence,
     };
+  }
+
+  private commandRejection(
+    boundFactionId: Identifier,
+    command: Command,
+  ): RejectionCode | undefined {
+    if (!this.factionIds.has(boundFactionId)) return 'unknown-faction';
+    if (command.battleId !== this.battleId) return 'wrong-battle';
+    if (command.issuerFactionId !== boundFactionId) return 'issuer-mismatch';
+    const group = this.groups.get(command.groupId);
+    if (group === undefined || group.factionId !== boundFactionId) {
+      return 'recipient-unavailable';
+    }
+    if (group.revision !== command.groupRevision) return 'stale-group';
+    if (command.order.kind === 'move' && !this.isInsideArena(command.order.destinationMeters)) {
+      return 'outside-arena';
+    }
+    if (isRegroupOrder(command.order)) return this.regroupRejection(group, command.order);
+  }
+
+  private regroupRejection(group: GroupState, order: RegroupOrder): RejectionCode | undefined {
+    if (!this.dynamicGroupsEnabled) return 'unsupported-order';
+    if (group.revision >= Number.MAX_SAFE_INTEGER) return 'stale-group';
+    if (order.kind === 'split') {
+      if (
+        order.memberIds.length >= group.memberIds.length ||
+        !order.memberIds.every((id) => group.memberIds.includes(id))
+      )
+        return 'invalid-membership';
+      const prefix = this.groupCreationPrefix(group.factionId);
+      if (
+        !order.newGroupId.startsWith(prefix) ||
+        order.newGroupId.length === prefix.length ||
+        this.usedGroupIds.has(order.newGroupId)
+      )
+        return 'group-id-unavailable';
+      return undefined;
+    }
+    const source = this.groups.get(order.sourceGroupId);
+    if (source === undefined || source.factionId !== group.factionId)
+      return 'recipient-unavailable';
+    if (source.groupId === group.groupId) return 'invalid-membership';
+    if (source.revision !== order.sourceGroupRevision) return 'stale-group';
+  }
+
+  private groupCreationPrefix(factionId: Identifier): (typeof GROUP_CREATION_PREFIXES)[number] {
+    return GROUP_CREATION_PREFIXES[this.scenario.factionIds.indexOf(factionId)];
   }
 
   private isInsideArena(point: { x: number; z: number }): boolean {
@@ -402,8 +482,7 @@ export class BattleSession {
     for (const pending of due) {
       const entry = this.submissions.get(pending.cacheKey);
       if (entry?.outcome.status !== 'accepted') continue;
-      const group = this.groups.get(entry.command.groupId);
-      if (group === undefined || group.revision !== entry.command.groupRevision) {
+      if (this.commandRejection(entry.boundFactionId, entry.command)) {
         const outcome: CommandOutcome = {
           schemaVersion: SCHEMA_VERSION,
           commandId: entry.command.commandId,
@@ -417,8 +496,14 @@ export class BattleSession {
         terminalOutcomes.push(outcome);
         continue;
       }
-      group.activeOrder = clone(entry.command.order);
-      if (this.movementEnabled) this.installMovementOrder(group, entry.command);
+      const group = this.groups.get(entry.command.groupId)!;
+      const order = entry.command.order;
+      if (isRegroupOrder(order)) {
+        this.executeRegroup(group, order, entry.command.commandId);
+      } else {
+        group.activeOrder = clone(order);
+        if (this.movementEnabled) this.installMovementOrder(group, order, entry.command.commandId);
+      }
       const outcome: CommandOutcome = {
         schemaVersion: SCHEMA_VERSION,
         commandId: entry.command.commandId,
@@ -433,25 +518,61 @@ export class BattleSession {
     return terminalOutcomes;
   }
 
-  private installMovementOrder(group: GroupState, command: Command): void {
+  private executeRegroup(group: GroupState, order: RegroupOrder, commandId: Identifier): void {
+    if (order.kind === 'split') {
+      const detached = new Set(order.memberIds);
+      const retainedMembers = group.memberIds.filter((id) => !detached.has(id));
+      const detachedMembers = group.memberIds.filter((id) => detached.has(id));
+      const retained = this.makeGroupState(
+        group.groupId,
+        group.factionId,
+        retainedMembers,
+        group.revision + 1,
+        commandId,
+      );
+      const created = this.makeGroupState(
+        order.newGroupId,
+        group.factionId,
+        detachedMembers,
+        1,
+        commandId,
+      );
+      this.groups.set(retained.groupId, retained);
+      this.groups.set(created.groupId, created);
+      this.usedGroupIds.add(created.groupId);
+    } else {
+      const source = this.groups.get(order.sourceGroupId)!;
+      const merged = this.makeGroupState(
+        group.groupId,
+        group.factionId,
+        [...group.memberIds, ...source.memberIds],
+        group.revision + 1,
+        commandId,
+      );
+      this.groups.set(merged.groupId, merged);
+      this.groups.delete(source.groupId);
+    }
+  }
+
+  private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
     group.passage = undefined;
     group.nextRecoveryTick = undefined;
-    if (command.order.kind === 'hold') {
+    if (order.kind === 'hold') {
       group.route = [];
       group.movement = {
         status: 'holding',
         changedTick: this.currentTick,
-        commandId: command.commandId,
+        commandId,
       };
       return;
     }
-    if (this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID) {
-      this.installAdaptiveOrder(group, command.order.destinationMeters, command.commandId);
+    if (this.adaptiveMovementEnabled) {
+      this.installAdaptiveOrder(group, order.destinationMeters, commandId);
       return;
     }
     const route = planFormationRoute(
       group.centroid,
-      command.order.destinationMeters,
+      order.destinationMeters,
       group.offsets,
       this.scenario.arenaBoundsMeters,
       this.scenario.obstacles ?? [],
@@ -461,12 +582,12 @@ export class BattleSession {
       ? {
           status: route.length === 0 ? 'arrived' : 'moving',
           changedTick: this.currentTick,
-          commandId: command.commandId,
+          commandId,
         }
       : {
           status: 'blocked',
           changedTick: this.currentTick,
-          commandId: command.commandId,
+          commandId,
           reason: 'no-route',
         };
   }
@@ -624,7 +745,7 @@ export class BattleSession {
           };
         }
         if (
-          this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID &&
+          this.adaptiveMovementEnabled &&
           this.currentTick - group.movement.changedTick >= RECOVERY_AFTER_TICKS &&
           this.currentTick >= (group.nextRecoveryTick ?? 0) &&
           tryRecovery()
@@ -779,6 +900,12 @@ function validateScenarioReferences(scenario: Scenario): void {
   const groupIds = new Set<Identifier>();
   const membership = new Map<Identifier, number>();
   for (const group of scenario.groups) {
+    if (
+      scenario.rulesetId === DYNAMIC_GROUPS_RULESET_ID &&
+      GROUP_CREATION_PREFIXES.some((prefix) => group.groupId.startsWith(prefix))
+    ) {
+      invalidScenario(`Initial group ${group.groupId} uses a reserved detachment namespace.`);
+    }
     if (groupIds.has(group.groupId))
       invalidScenario(`Duplicate groupId ${JSON.stringify(group.groupId)}.`);
     groupIds.add(group.groupId);

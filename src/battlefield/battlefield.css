@@ -62,7 +62,8 @@
   background: rgb(25 31 26 / 78%);
 }
 
-.shieldwall-battlefield__projection {
+.shieldwall-battlefield__projection,
+.shieldwall-battlefield__destination {
   position: absolute;
   width: 1px;
   height: 1px;

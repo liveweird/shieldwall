@@ -36,6 +36,7 @@ interface BattlefieldCallbacks {
   onSelectEntity(entityId: string): void;
   onMove(destination: GroundPointMeters): void;
   onProjectedOwnEntity(projection: ProjectedOwnEntity | null): void;
+  onProjectedMoveDestination(destination: GroundPointMeters | null): void;
   onVisibleCount(count: number): void;
 }
 
@@ -92,6 +93,7 @@ export class BattlefieldScene {
   private readonly arenaRoot: TransformNode;
   private readonly selectedMaterial: StandardMaterial;
   private readonly groupMaterial: StandardMaterial;
+  private readonly destinationMarker: TransformNode;
   private readonly shadows: ShadowGenerator;
   private readonly resizeObserver: ResizeObserver;
   private observation: FactionObservation | null = null;
@@ -154,6 +156,7 @@ export class BattlefieldScene {
     this.selectedMaterial.emissiveColor = new Color3(0.65, 0.38, 0.02);
     this.groupMaterial = material(this.scene, 'group-ring', new Color3(0.32, 0.77, 1));
     this.groupMaterial.emissiveColor = new Color3(0.04, 0.26, 0.5);
+    this.destinationMarker = this.createDestinationMarker();
 
     this.installPointerControls();
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -228,6 +231,18 @@ export class BattlefieldScene {
     this.selectedGroupId = groupId;
     this.selectedEntityId = entityId;
     this.updateSelectionRings();
+    this.queueProjection();
+  }
+
+  setMoveDestination(destination: GroundPointMeters | null | undefined): void {
+    if (this.disposed) return;
+    if (!destination) {
+      this.destinationMarker.setEnabled(false);
+      this.callbacks.onProjectedMoveDestination(null);
+      return;
+    }
+    this.destinationMarker.position.set(destination.x, 0.045, destination.z);
+    this.destinationMarker.setEnabled(true);
     this.queueProjection();
   }
 
@@ -337,6 +352,43 @@ export class BattlefieldScene {
     this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
     this.canvas.addEventListener('pointerup', this.pointerUpHandler);
     this.canvas.addEventListener('contextmenu', this.contextMenuHandler);
+  }
+
+  private createDestinationMarker(): TransformNode {
+    const root = new TransformNode('move-destination', this.scene);
+    const markerMaterial = material(
+      this.scene,
+      'move-destination-material',
+      new Color3(1, 0.69, 0.08),
+    );
+    markerMaterial.emissiveColor = new Color3(0.72, 0.32, 0.01);
+    markerMaterial.backFaceCulling = false;
+
+    const ring = MeshBuilder.CreateTorus(
+      'move-destination-ring',
+      { diameter: 3.2, thickness: 0.18, tessellation: 32 },
+      this.scene,
+    );
+    const pole = MeshBuilder.CreateCylinder(
+      'move-destination-pole',
+      { height: 3.5, diameter: 0.12, tessellation: 12 },
+      this.scene,
+    );
+    pole.position.y = 1.75;
+    const flag = MeshBuilder.CreatePlane(
+      'move-destination-flag',
+      { width: 1.65, height: 0.85, sideOrientation: Mesh.DOUBLESIDE },
+      this.scene,
+    );
+    flag.position.set(0.83, 3.05, 0);
+    for (const mesh of [ring, pole, flag]) {
+      mesh.parent = root;
+      mesh.material = markerMaterial;
+      mesh.isPickable = false;
+      mesh.checkCollisions = false;
+    }
+    root.setEnabled(false);
+    return root;
   }
 
   private updateArena(bounds: ArenaBoundsMeters, obstacles: readonly ArenaObstacle[]): void {
@@ -585,6 +637,17 @@ export class BattlefieldScene {
     this.projectionPending = true;
     this.scene.onAfterRenderObservable.addOnce(() => {
       this.projectionPending = false;
+      if (this.destinationMarker.isEnabled()) {
+        const scale = Math.min(1.8, Math.max(0.8, this.camera.radius / 55));
+        this.destinationMarker.scaling.setAll(scale);
+        this.destinationMarker.rotation.y = this.camera.alpha + Math.PI / 2;
+        this.callbacks.onProjectedMoveDestination({
+          x: this.destinationMarker.position.x,
+          z: this.destinationMarker.position.z,
+        });
+      } else {
+        this.callbacks.onProjectedMoveDestination(null);
+      }
       this.callbacks.onVisibleCount(this.figures.size);
       const group = this.observation?.ownGroups.find(
         (candidate) => candidate.groupId === this.selectedGroupId,

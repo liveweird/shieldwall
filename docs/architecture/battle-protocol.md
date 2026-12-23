@@ -1,6 +1,6 @@
 # Battle protocol and simulation clock
 
-Status: version 1, command, flat and adaptive movement sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
+Status: version 1, command, flat and adaptive movement, and dynamic group sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
 
 ## Boundary and ownership
 
@@ -44,6 +44,20 @@ The latest valid pending order for a group supersedes its older pending order. I
 
 Idempotency keys are scoped to battle and bound faction. The `commandId` is supplied by the issuer and persists across retries of that intent. An identical payload returns the existing latest lifecycle outcome even after execution, ignoring object property order. A changed payload reusing a key returns `id-conflict` and preserves the original record. Shape errors raise `ContractError` outside the command lifecycle. Semantic rejections return typed outcomes and do not alter gameplay state. Replay diagnostics retain valid submission attempts and their final lifecycle outcomes.
 
+## Dynamic group membership
+
+The `m1-dynamic-groups-v1` ruleset accepts split and merge commands alongside move and hold. It uses adaptive movement from the preceding ruleset. Earlier rulesets reject regroup commands with `unsupported-order` and retain their prior replay behavior. `CommandOrder` includes structural commands, while a group's installed `activeOrder` remains a movement or hold order.
+
+The primary `groupId` and `groupRevision` in each command refer to the group whose identity is retained. A split order has `kind: "split"`, nonempty unique `memberIds` forming a proper subset of the primary group's current roster, and `newGroupId`. A merge order has `kind: "merge"`, `sourceGroupId` and `sourceGroupRevision` for a distinct group of the same faction. The source group is absorbed in its entirety.
+
+When a split or merge executes, the retained group's revision increments once. A newly created group begins at revision 1. The source group of a merge is removed. Member order remains stable when partitioning, and a merge appends the absorbed members in their existing order. The affected groups stop on the execution tick, preserve every individual's world state and identity, and record new formation offsets around their actual centroids. Each resulting group has a holding intent and movement state associated with the structural command. No warrior changes position as a direct consequence of regrouping.
+
+Commands reference the authoritative membership and revisions at submission time. Pending orders targeting the same primary group supersede earlier valid primary orders. A merge source is an additional validated reference and does not reserve the source group. At execution, commands are revalidated in acceptance sequence. An earlier structural command may remove a group, change its revision or claim a proposed ID, causing a later accepted order to be cancelled with `stale-group`. Orders already executed earlier in the same tick remain executed, with affected travel stopped by the structural command before movement advances. A new group can receive commands after its creation is observed.
+
+Dynamic group observations expose the faction's `groupCreationPrefix` (`detachment-0-` or `detachment-1-`, according to initial faction order). Clients append a nonempty identifier suffix and submit the full ID. Initial groups in the new ruleset cannot occupy either reserved namespace. Each faction can use its own namespace only. IDs are consumed on successful creation and cannot be reused after absorption. Unknown, opposing-faction and otherwise unavailable creation IDs share the `group-id-unavailable` rejection. Source and primary ownership checks preserve the existing `recipient-unavailable` semantics. This prevents creation requests probing hidden enemy group existence.
+
+Regrouping can produce a formation footprint that spans a static obstacle because regrouping itself has no physical motion. Later move planning still uses swept collision checks, and may report `blocked/no-route` if its adaptive route or assembly space is insufficient. Individual movement across arbitrary crowded or disconnected terrain remains planned.
+
 ## Formation movement
 
 The `m1-flat-movement-v1` ruleset adds flat ground (Y = 0), arena boundaries and rectangular obstacles with stable IDs and visual heights. Initial arena coordinates are limited to ±10,000 m, with unique obstacle IDs, valid formation footprints, separated warriors and static clearance. The legacy `m1-command-v1` ruleset retains its original intent-only behavior.
@@ -59,6 +73,8 @@ When a rigid route exists and the members occupy their preferred offsets, the ad
 An occupied rigid route can switch to individual movement after 30 stalled ticks. Individual feeder and exit movement can try bounded lateral detours around nearby external blockers. A shared passage queues warriors until occupied space clears. Detour evaluation is limited to one recovery search per simulation tick across all groups, and repeated attempts against unchanged blockers are bounded. Movement retries remain subject to normal swept collision checks. General head-on traffic resolution, large or dense formations in insufficient assembly space, automatic formation rotation and further navigation improvements remain open.
 
 The optional movement `phase` reports `compressing`, `traversing` or `reforming` during an adaptive passage. It remains optional for legacy and rigid movement and is cleared on hold or arrival. Blocked movement requires a reason. Static `no-route` blockage has no phase, and `occupied` blockage may retain its phase. Occupied blockage describes a group that has stopped progressing, while a group with members still progressing reports movement. Status, reason and phase changes update `changedTick`. Internal paths and the identities of occupying warriors are private simulation state. A future route preview must respect the faction observation boundary.
+
+The tactical destination marker represents an accepted pending move or the currently installed move of the selected friendly group. It has no navigation or collision authority and does not expose a path calculated from hidden characters.
 
 Terrain elevation, water and integration with Rapier remain scheduled for subsequent work.
 

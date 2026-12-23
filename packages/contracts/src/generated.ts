@@ -15,6 +15,22 @@ export type BattleProtocol =
 export type Identifier = string;
 export type Capability = 'group-movement';
 export type FacingRadians = number;
+export type CommandOrder =
+  | GroupOrder
+  | {
+      kind: 'split';
+      /**
+       * @minItems 1
+       * @maxItems 199
+       */
+      memberIds: Identifier[];
+      newGroupId: Identifier;
+    }
+  | {
+      kind: 'merge';
+      sourceGroupId: Identifier;
+      sourceGroupRevision: number;
+    };
 export type GroupOrder =
   | {
       kind: 'move';
@@ -64,7 +80,10 @@ export type RejectionCode =
   | 'id-conflict'
   | 'issuer-mismatch'
   | 'wrong-battle'
-  | 'unknown-faction';
+  | 'unknown-faction'
+  | 'unsupported-order'
+  | 'invalid-membership'
+  | 'group-id-unavailable';
 export type GroupMovementState = {
   status: 'holding' | 'moving' | 'arrived' | 'blocked';
   changedTick: Tick;
@@ -191,7 +210,7 @@ export interface Command {
   issuerFactionId: Identifier;
   groupId: Identifier;
   groupRevision: number;
-  order: GroupOrder;
+  order: CommandOrder;
   battleId: Identifier;
 }
 export interface GroundPointMeters {
@@ -206,6 +225,7 @@ export interface FactionObservation {
   tickHz: 30;
   ownEntities: LivingEntity[];
   ownGroups: ObservedGroup[];
+  groupCreationPrefix?: 'detachment-0-' | 'detachment-1-';
   enemyContacts: EnemyContact[];
   battleId: Identifier;
   arenaBoundsMeters?: ArenaBoundsMeters;

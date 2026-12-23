@@ -4,6 +4,7 @@ import {
   type BattleRate,
   type ClockStatus,
   type Command,
+  type CommandOrder,
   type CommandOutcome,
   type FactionObservation,
   type GroundPointMeters,
@@ -22,6 +23,15 @@ type ConnectionStatus = 'initializing' | 'ready' | 'error';
 interface LifecycleEntry {
   command: Command;
   outcome?: CommandOutcome;
+}
+
+function reservesSplitId(entry: LifecycleEntry): boolean {
+  return (
+    entry.command.order.kind === 'split' &&
+    (entry.outcome === undefined ||
+      entry.outcome.status === 'accepted' ||
+      entry.outcome.status === 'executed')
+  );
 }
 
 const rates: BattleRate[] = [0, 1, 2, 4];
@@ -48,6 +58,38 @@ function describeOrder(order: GroupOrder): string {
   return `Move to X ${order.destinationMeters.x}, Z ${order.destinationMeters.z}`;
 }
 
+function describeCommand(command: Command): string {
+  const target = `${command.groupId} r${command.groupRevision}`;
+  if (command.order.kind === 'split') {
+    return `Split ${command.order.memberIds.length} members from ${target} into ${command.order.newGroupId}`;
+  }
+  if (command.order.kind === 'merge') {
+    return `Merge ${command.order.sourceGroupId} r${command.order.sourceGroupRevision} into ${target}`;
+  }
+  return `${describeOrder(command.order)} · ${target}`;
+}
+
+function nextFriendlyGroupSuffix(
+  observation: FactionObservation | null,
+  lifecycles: readonly LifecycleEntry[],
+): string {
+  const prefix = observation?.groupCreationPrefix;
+  if (!prefix) return '';
+  const reserved = new Set(observation?.ownGroups.map((group) => group.groupId) ?? []);
+  for (const entry of lifecycles) {
+    if (reservesSplitId(entry) && entry.command.order.kind === 'split') {
+      reserved.add(entry.command.order.newGroupId);
+    }
+  }
+  for (let suffix = 1; suffix <= 9999; suffix += 1) {
+    const candidate = `group-${suffix}`;
+    if (!reserved.has(`${prefix}${candidate}`)) return candidate;
+  }
+  return '';
+}
+
+const identifierPattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
+
 function outcomeDetail(outcome: CommandOutcome): string {
   switch (outcome.status) {
     case 'accepted':
@@ -71,6 +113,8 @@ export function CommandPreview() {
   const battleIdRef = useRef('');
   const rateRef = useRef<BattleRate | null>(null);
   const resumeRateRef = useRef<Exclude<BattleRate, 0>>(1);
+  const selectedGroupIdRef = useRef('');
+  const selectedEntityIdRef = useRef<string | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('initializing');
   const [error, setError] = useState('');
   const [observation, setObservation] = useState<FactionObservation | null>(null);
@@ -81,6 +125,13 @@ export function CommandPreview() {
   const [destinationX, setDestinationX] = useState('0');
   const [destinationZ, setDestinationZ] = useState('0');
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
+  const [splitSelection, setSplitSelection] = useState<{
+    groupId: string;
+    groupRevision: number;
+    memberIds: string[];
+  } | null>(null);
+  const [newGroupSuffixInput, setNewGroupSuffixInput] = useState<string | null>(null);
+  const [mergeSourceGroupIdInput, setMergeSourceGroupIdInput] = useState('');
 
   function send(payload: WorkerRequestPayload) {
     const worker = workerRef.current;
@@ -111,14 +162,19 @@ export function CommandPreview() {
       setClock(nextClock);
       rateRef.current = nextClock.requestedRate;
       if (nextClock.requestedRate !== 0) resumeRateRef.current = nextClock.requestedRate;
-      setSelectedGroupId((current) =>
-        nextObservation.ownGroups.some((group) => group.groupId === current)
-          ? current
-          : (nextObservation.ownGroups[0]?.groupId ?? ''),
+      const selectedEntityGroup = nextObservation.ownGroups.find((group) =>
+        group.memberIds.includes(selectedEntityIdRef.current ?? ''),
       );
-      setSelectedEntityId((current) =>
-        nextObservation.ownEntities.some((entity) => entity.entityId === current) ? current : null,
-      );
+      const nextSelectedGroupId =
+        selectedEntityGroup?.groupId ??
+        (nextObservation.ownGroups.some((group) => group.groupId === selectedGroupIdRef.current)
+          ? selectedGroupIdRef.current
+          : (nextObservation.ownGroups[0]?.groupId ?? ''));
+      const nextSelectedEntityId = selectedEntityGroup ? selectedEntityIdRef.current : null;
+      selectedGroupIdRef.current = nextSelectedGroupId;
+      selectedEntityIdRef.current = nextSelectedEntityId;
+      setSelectedGroupId(nextSelectedGroupId);
+      setSelectedEntityId(nextSelectedEntityId);
       const nowMs = performance.now();
       if (nextClock.requestedRate === 0 || nextClock.suspended) {
         rateSample = null;
@@ -193,6 +249,7 @@ export function CommandPreview() {
       battleId,
       scenario: {
         ...(isChokepointArena ? createChokepointScenario() : createAdaptiveTacticalScenario()),
+        rulesetId: 'm1-dynamic-groups-v1',
         contactPolicy,
       },
       playerFactionId: 'reed',
@@ -228,7 +285,8 @@ export function CommandPreview() {
 
   const selectedGroup = observation?.ownGroups.find((group) => group.groupId === selectedGroupId);
   const selectedEntity = observation?.ownEntities.find(
-    (entity) => entity.entityId === selectedEntityId,
+    (entity) =>
+      entity.entityId === selectedEntityId && selectedGroup?.memberIds.includes(entity.entityId),
   );
   const selectedMembers =
     observation?.ownEntities.filter((entity) =>
@@ -245,8 +303,67 @@ export function CommandPreview() {
             selectedMembers.length,
         }
       : null;
+  const splitMemberIds =
+    selectedGroup &&
+    splitSelection?.groupId === selectedGroup.groupId &&
+    splitSelection.groupRevision === selectedGroup.revision
+      ? splitSelection.memberIds.filter((entityId) => selectedGroup.memberIds.includes(entityId))
+      : [];
+  const sourceGroups =
+    observation?.ownGroups.filter((group) => group.groupId !== selectedGroupId) ?? [];
+  const mergeSourceGroup =
+    sourceGroups.find((group) => group.groupId === mergeSourceGroupIdInput) ?? sourceGroups[0];
+  const mergeSourceGroupId = mergeSourceGroup?.groupId ?? '';
+  const groupCreationPrefix = observation?.groupCreationPrefix;
+  const newGroupSuffix = newGroupSuffixInput ?? nextFriendlyGroupSuffix(observation, lifecycles);
+  const normalizedNewGroupSuffix = newGroupSuffix.trim();
+  const newGroupId = groupCreationPrefix ? `${groupCreationPrefix}${normalizedNewGroupSuffix}` : '';
+  const newGroupIdError = !groupCreationPrefix
+    ? 'Waiting for the faction group namespace.'
+    : !identifierPattern.test(normalizedNewGroupSuffix)
+      ? 'Use letters, numbers, dots, underscores or hyphens; start with a letter or number.'
+      : newGroupId.length > 64
+        ? `Keep the name to ${64 - groupCreationPrefix.length} characters or fewer.`
+        : observation.ownGroups.some((group) => group.groupId === newGroupId) ||
+            lifecycles.some(
+              (entry) =>
+                reservesSplitId(entry) &&
+                entry.command.order.kind === 'split' &&
+                entry.command.order.newGroupId === newGroupId,
+            )
+          ? 'That group ID is already in use.'
+          : '';
+  const canSplit =
+    selectedGroup !== undefined &&
+    splitMemberIds.length > 0 &&
+    splitMemberIds.length < selectedGroup.memberIds.length &&
+    newGroupIdError === '';
+  const pendingStructuralCommand = lifecycles.find(
+    ({ command, outcome }) =>
+      outcome?.status === 'accepted' &&
+      (command.order.kind === 'split' || command.order.kind === 'merge') &&
+      (command.groupId === selectedGroupId ||
+        (command.order.kind === 'merge' && command.order.sourceGroupId === selectedGroupId)),
+  );
+  const pendingPrimaryCommand = lifecycles.find(
+    ({ command, outcome }) =>
+      outcome?.status === 'accepted' &&
+      command.groupId === selectedGroupId &&
+      command.groupRevision === selectedGroup?.revision,
+  );
+  const moveDestination =
+    pendingPrimaryCommand !== undefined
+      ? pendingPrimaryCommand.command.order.kind === 'move'
+        ? pendingPrimaryCommand.command.order.destinationMeters
+        : null
+      : selectedGroup?.activeOrder.kind === 'move' && selectedGroup.movement?.status !== 'arrived'
+        ? selectedGroup.activeOrder.destinationMeters
+        : null;
 
   function chooseGroup(groupId: string) {
+    selectedGroupIdRef.current = groupId;
+    selectedEntityIdRef.current = null;
+    setSplitSelection(null);
     setSelectedGroupId(groupId);
     setSelectedEntityId(null);
   }
@@ -256,12 +373,15 @@ export function CommandPreview() {
       candidate.memberIds.includes(entityId),
     );
     if (!group) return;
+    if (group.groupId !== selectedGroupIdRef.current) setSplitSelection(null);
+    selectedGroupIdRef.current = group.groupId;
+    selectedEntityIdRef.current = entityId;
     setSelectedGroupId(group.groupId);
     setSelectedEntityId(entityId);
   }
 
-  function submitOrder(order: GroupOrder) {
-    if (!selectedGroup || status !== 'ready') return;
+  function submitOrder(order: CommandOrder): Command | null {
+    if (!selectedGroup || status !== 'ready') return null;
     const command: Command = {
       schemaVersion: 1,
       commandId: `command-${crypto.randomUUID()}`,
@@ -271,8 +391,9 @@ export function CommandPreview() {
       order,
       battleId: battleIdRef.current,
     };
-    setLifecycles((current) => [{ command }, ...current].slice(0, 8));
+    setLifecycles((current) => [{ command }, ...current]);
     send({ kind: 'submit-command', command });
+    return command;
   }
 
   function issueMove(event: FormEvent<HTMLFormElement>) {
@@ -289,6 +410,48 @@ export function CommandPreview() {
     setDestinationX(String(x));
     setDestinationZ(String(z));
     submitOrder({ kind: 'move', destinationMeters: { x, z } });
+  }
+
+  function toggleSplitMember(entityId: string) {
+    if (!selectedGroup) return;
+    selectedEntityIdRef.current = entityId;
+    setSelectedEntityId(entityId);
+    setSplitSelection((current) => {
+      const currentMemberIds =
+        current?.groupId === selectedGroup.groupId &&
+        current.groupRevision === selectedGroup.revision
+          ? current.memberIds
+          : [];
+      return {
+        groupId: selectedGroup.groupId,
+        groupRevision: selectedGroup.revision,
+        memberIds: currentMemberIds.includes(entityId)
+          ? currentMemberIds.filter((candidate) => candidate !== entityId)
+          : [...currentMemberIds, entityId],
+      };
+    });
+  }
+
+  function issueSplit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canSplit) return;
+    const command = submitOrder({
+      kind: 'split',
+      memberIds: splitMemberIds,
+      newGroupId,
+    });
+    if (!command) return;
+    setSplitSelection(null);
+    setNewGroupSuffixInput(null);
+  }
+
+  function issueMerge() {
+    if (!mergeSourceGroup) return;
+    submitOrder({
+      kind: 'merge',
+      sourceGroupId: mergeSourceGroup.groupId,
+      sourceGroupRevision: mergeSourceGroup.revision,
+    });
   }
 
   const controlsDisabled = status !== 'ready' || !clock;
@@ -393,6 +556,7 @@ export function CommandPreview() {
               observation={observation}
               selectedGroupId={selectedGroupId}
               selectedEntityId={selectedEntityId}
+              moveDestination={moveDestination}
               onSelectEntity={chooseEntity}
               onMove={moveOnBattlefield}
             />
@@ -512,6 +676,92 @@ export function CommandPreview() {
               </div>
             </form>
 
+            <details className="command-preview__group-management">
+              <summary>Manage groups</summary>
+              <div className="command-preview__group-orders">
+                <form className="command-preview__group-order" onSubmit={issueSplit}>
+                  <fieldset disabled={!selectedGroup || status !== 'ready'}>
+                    <legend>Split selected group</legend>
+                    <p className="command-preview__field-help">
+                      Choose a proper subset. Warriors keep their exact positions.
+                    </p>
+                    <div className="command-preview__member-list">
+                      {selectedMembers.map((entity) => (
+                        <label key={entity.entityId}>
+                          <input
+                            type="checkbox"
+                            checked={splitMemberIds.includes(entity.entityId)}
+                            onChange={() => toggleSplitMember(entity.entityId)}
+                          />
+                          <span>{entity.entityId}</span>
+                          <small>{displayPoint(entity.positionMeters)}</small>
+                        </label>
+                      ))}
+                    </div>
+                    <label htmlFor="new-group-name">
+                      New group name
+                      <input
+                        id="new-group-name"
+                        type="text"
+                        maxLength={groupCreationPrefix ? 64 - groupCreationPrefix.length : 64}
+                        pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}"
+                        value={newGroupSuffix}
+                        aria-describedby="new-group-id-help"
+                        aria-invalid={newGroupIdError !== ''}
+                        disabled={!groupCreationPrefix}
+                        onChange={(event) => setNewGroupSuffixInput(event.target.value)}
+                      />
+                    </label>
+                    <p id="new-group-id-help" className="command-preview__field-help">
+                      {newGroupIdError ||
+                        `${splitMemberIds.length} of ${selectedGroup?.memberIds.length ?? 0} members selected · Full ID: ${newGroupId}`}
+                    </p>
+                    <button type="submit" disabled={!canSplit}>
+                      Split selected members
+                    </button>
+                  </fieldset>
+                </form>
+
+                <div className="command-preview__group-order">
+                  <fieldset disabled={!selectedGroup || status !== 'ready'}>
+                    <legend>Merge friendly group</legend>
+                    <p className="command-preview__field-help">
+                      The selected group is primary and absorbs the source group.
+                    </p>
+                    <label htmlFor="merge-source-group">
+                      Source group
+                      <select
+                        id="merge-source-group"
+                        value={mergeSourceGroupId}
+                        disabled={!mergeSourceGroup}
+                        onChange={(event) => setMergeSourceGroupIdInput(event.target.value)}
+                      >
+                        {!mergeSourceGroup && <option value="">No other friendly group</option>}
+                        {observation?.ownGroups
+                          .filter((group) => group.groupId !== selectedGroupId)
+                          .map((group) => (
+                            <option key={group.groupId} value={group.groupId}>
+                              {group.groupId} · revision {group.revision} · {group.memberIds.length}{' '}
+                              members
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <button type="button" disabled={!mergeSourceGroup} onClick={issueMerge}>
+                      Merge into selected group
+                    </button>
+                  </fieldset>
+                </div>
+              </div>
+
+              {pendingStructuralCommand?.outcome?.status === 'accepted' && (
+                <p className="command-preview__pending" role="status">
+                  Pending group change for tick {pendingStructuralCommand.outcome.executeTick}. The
+                  roster remains authoritative until execution.
+                </p>
+              )}
+            </details>
+
             <p className="command-preview__notice">
               {isChokepointArena
                 ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
@@ -530,14 +780,14 @@ export function CommandPreview() {
         </div>
         {lifecycles.length ? (
           <ol className="command-preview__lifecycles" aria-live="polite">
-            {lifecycles.map(({ command, outcome }) => (
+            {lifecycles.slice(0, 8).map(({ command, outcome }) => (
               <li key={command.commandId}>
                 <div>
                   <strong>{outcome?.status ?? 'submitted'}</strong>
                   <code>{command.commandId}</code>
                 </div>
                 <p>
-                  {describeOrder(command.order)} ·{' '}
+                  {describeCommand(command)} ·{' '}
                   {outcome ? outcomeDetail(outcome) : 'Awaiting worker response.'}
                 </p>
               </li>

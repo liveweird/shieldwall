@@ -11,6 +11,7 @@ export interface BattlefieldViewProps {
   observation: FactionObservation | null;
   selectedGroupId: string;
   selectedEntityId: string | null;
+  moveDestination?: GroundPointMeters | null;
   onSelectEntity(entityId: string): void;
   onMove(destination: GroundPointMeters): void;
 }
@@ -19,6 +20,7 @@ export function BattlefieldView({
   observation,
   selectedGroupId,
   selectedEntityId,
+  moveDestination = null,
   onSelectEntity,
   onMove,
 }: BattlefieldViewProps) {
@@ -27,12 +29,15 @@ export function BattlefieldView({
   const observationRef = useRef(observation);
   const selectedGroupRef = useRef(selectedGroupId);
   const selectedEntityRef = useRef(selectedEntityId);
+  const moveDestinationRef = useRef(moveDestination);
   const selectRef = useRef(onSelectEntity);
   const moveRef = useRef(onMove);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
   const [projectedOwnEntity, setProjectedOwnEntity] = useState<ProjectedOwnEntity | null>(null);
+  const [projectedMoveDestination, setProjectedMoveDestination] =
+    useState<GroundPointMeters | null>(null);
 
   useEffect(() => {
     observationRef.current = observation;
@@ -48,6 +53,11 @@ export function BattlefieldView({
     selectedEntityRef.current = selectedEntityId;
     sceneRef.current?.setSelection(selectedGroupRef.current, selectedEntityId);
   }, [selectedEntityId]);
+
+  useEffect(() => {
+    moveDestinationRef.current = moveDestination;
+    sceneRef.current?.setMoveDestination(moveDestination);
+  }, [moveDestination]);
 
   useEffect(() => {
     selectRef.current = onSelectEntity;
@@ -78,6 +88,10 @@ export function BattlefieldView({
             ? current
             : next,
         ),
+      onProjectedMoveDestination: (next) =>
+        setProjectedMoveDestination((current) =>
+          current?.x === next?.x && current?.z === next?.z ? current : next,
+        ),
     })
       .then((created) => {
         if (!active) {
@@ -88,6 +102,7 @@ export function BattlefieldView({
         sceneRef.current = created;
         created.setObservation(observationRef.current);
         created.setSelection(selectedGroupRef.current, selectedEntityRef.current);
+        created.setMoveDestination(moveDestinationRef.current);
         setReady(true);
       })
       .catch((failure: unknown) => {
@@ -135,6 +150,16 @@ export function BattlefieldView({
         {projectedOwnEntity
           ? `${projectedOwnEntity.entityId} at ${(projectedOwnEntity.xRatio * 100).toFixed(1)}%, ${(projectedOwnEntity.yRatio * 100).toFixed(1)}%`
           : 'No own warrior projected'}
+      </output>
+      <output
+        className="shieldwall-battlefield__destination"
+        aria-hidden="true"
+        data-x={projectedMoveDestination?.x}
+        data-z={projectedMoveDestination?.z}
+      >
+        {projectedMoveDestination
+          ? `Move destination at X ${projectedMoveDestination.x}, Z ${projectedMoveDestination.z}`
+          : 'No move destination rendered'}
       </output>
       {error && (
         <p className="shieldwall-battlefield__error" role="alert">

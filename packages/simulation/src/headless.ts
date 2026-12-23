@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import {
   ContractError,
   parseHeadlessRun,
+  type CommandOrder,
   type HeadlessRun,
   type ReplayTrace,
 } from '../../contracts/src/index.js';
@@ -13,7 +14,7 @@ import {
   createTacticalScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
-import { BattleSession } from './session.js';
+import { BattleSession, DYNAMIC_GROUPS_RULESET_ID } from './session.js';
 
 export function runHeadless(value: unknown): ReplayTrace {
   const input = parseHeadlessRun(value);
@@ -143,7 +144,69 @@ function chokepointExampleRun(): HeadlessRun {
   };
 }
 
+function regroupExampleRun(): HeadlessRun {
+  const battleId = 'regroup-battle';
+  const detachmentId = 'detachment-0-scouts';
+  const issue = (
+    receivedTick: number,
+    commandId: string,
+    groupId: string,
+    groupRevision: number,
+    order: CommandOrder,
+  ) => ({
+    receivedTick,
+    boundFactionId: 'reed',
+    command: {
+      schemaVersion: 1 as const,
+      battleId,
+      commandId,
+      issuerFactionId: 'reed',
+      groupId,
+      groupRevision,
+      order,
+    },
+  });
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario: {
+      ...createChokepointScenario(),
+      scenarioId: 'regroup-12v12',
+      rulesetId: DYNAMIC_GROUPS_RULESET_ID,
+    },
+    commands: [
+      issue(0, 'advance-line', 'reed-line', 1, {
+        kind: 'move',
+        destinationMeters: { x: -7, z: -6 },
+      }),
+      issue(0, 'detach-scouts', 'reed-reserve', 1, {
+        kind: 'split',
+        memberIds: ['reed-9', 'reed-10'],
+        newGroupId: detachmentId,
+      }),
+      issue(1, 'scouts-advance', detachmentId, 1, {
+        kind: 'move',
+        destinationMeters: { x: -7, z: 20 },
+      }),
+      issue(120, 'merge-scouts', 'reed-reserve', 2, {
+        kind: 'merge',
+        sourceGroupId: detachmentId,
+        sourceGroupRevision: 1,
+      }),
+      issue(120, 'stale-scout-order', detachmentId, 1, {
+        kind: 'move',
+        destinationMeters: { x: -7, z: 24 },
+      }),
+    ],
+    finalTick: 3_000,
+  };
+}
+
 async function main(): Promise<void> {
+  if (process.argv[2] === '--regroup') {
+    process.stdout.write(`${JSON.stringify(runHeadless(regroupExampleRun()))}\n`);
+    return;
+  }
   if (process.argv[2] === '--chokepoint') {
     process.stdout.write(`${JSON.stringify(runHeadless(chokepointExampleRun()))}\n`);
     return;

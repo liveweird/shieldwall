@@ -14,6 +14,8 @@ Open the [tactical sandbox](http://localhost:5173/?mode=command). Select a frien
 
 Open the [chokepoint training arena](http://localhost:5173/?mode=command&arena=chokepoint) and order the Reed line to X −7, Z −6 to exercise formation compression, passage and reformation. Start at 4× to shorten the wait. The group HUD shows the formation phase during movement.
 
+Both arenas support splitting and merging friendly groups. Open **Manage groups** under the order panel, select a subset of warriors and issue Split, or choose another friendly group and issue Merge. The affected groups hold once the next battle tick executes the order. The selected group's move destination is marked on the 3D terrain.
+
 Open the [3D rendering prototype](http://localhost:5173) to inspect 24, 80 and 200 animated figures, distance-dependent detail, camera presets, manual zoom/orbit/pan, animation playback and frame measurements. **Run benchmark** captures six comparable conditions at 24 and 200 combatants. The rendering demonstration and headless physics fixture are separate experiments.
 
 Build and run the static production preview using the non-root Nginx container:
@@ -68,7 +70,7 @@ docker compose run --rm -T tools \
   pnpm exec tsx packages/simulation/src/headless.ts --replay < battle-trace.json
 ```
 
-For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena. Replay either trace with the same `--replay` command.
+For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena and `--regroup` for a sequence of split, move, merge and stale-group cancellation commands. Replay any of these traces with the same `--replay` command.
 
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
@@ -100,3 +102,4 @@ The dev service mounts source files read-only, exposing port 5173 only on loopba
 - [M1 command engine checkpoint](docs/development/m1-command-checkpoint.md)
 - [M1 tactical movement checkpoint](docs/development/m1-tactical-checkpoint.md)
 - [M1 adaptive movement checkpoint](docs/development/m1-adaptive-movement-checkpoint.md)
+- [M1 dynamic groups checkpoint](docs/development/m1-dynamic-groups-checkpoint.md)

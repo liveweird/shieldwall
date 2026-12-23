@@ -142,6 +142,53 @@ describe('versioned battle contracts', () => {
     ).toThrow(ContractError);
   });
 
+  it('accepts versioned regroup commands and rejects malformed membership or source references', () => {
+    const split = {
+      ...command,
+      order: { kind: 'split', memberIds: ['reed-1'], newGroupId: 'detachment-0-scouts' },
+    };
+    const merge = {
+      ...command,
+      order: { kind: 'merge', sourceGroupId: 'reed-reserve', sourceGroupRevision: 1 },
+    };
+    expect(parseCommand(split)).toEqual(split);
+    expect(parseCommand(merge)).toEqual(merge);
+    for (const order of [
+      { ...split.order, memberIds: [] },
+      { ...split.order, memberIds: ['reed-1', 'reed-1'] },
+      { ...split.order, newGroupId: 'invalid id' },
+      { ...merge.order, sourceGroupRevision: 0 },
+      { kind: 'merge', sourceGroupId: 'reed-reserve' },
+      { ...merge.order, newGroupId: 'extra' },
+    ]) {
+      expect(() => parseCommand({ ...command, order })).toThrow(ContractError);
+    }
+    const observation = {
+      schemaVersion: 1,
+      battleId: 'battle-1',
+      scenarioId: scenario.scenarioId,
+      factionId: 'reed',
+      tick: 0,
+      tickHz: 30,
+      ownEntities: [scenario.entities[0]],
+      ownGroups: [
+        { groupId: 'reed-line', revision: 1, memberIds: ['reed-1'], activeOrder: { kind: 'hold' } },
+      ],
+      enemyContacts: [],
+      groupCreationPrefix: 'detachment-0-',
+    };
+    expect(parseFactionObservation(observation)).toEqual(observation);
+    expect(() => parseFactionObservation({ ...observation, groupCreationPrefix: 'red-' })).toThrow(
+      ContractError,
+    );
+    expect(() =>
+      parseFactionObservation({
+        ...observation,
+        ownGroups: [{ ...observation.ownGroups[0], activeOrder: split.order }],
+      }),
+    ).toThrow(ContractError);
+  });
+
   it('accepts additive arena geometry and movement observations while preserving legacy scenarios', () => {
     const obstacle = {
       obstacleId: 'stone-wall',
