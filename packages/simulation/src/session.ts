@@ -39,6 +39,7 @@ import {
 import { GROUP_SPEED_METERS_PER_SECOND, planFormationRoute, stepToward } from './movement.js';
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { resolveEquipment } from './equipment.js';
+import { MeleeCombat } from './melee.js';
 import {
   CHARACTER_RADIUS_METERS,
   STATIC_SAFETY_METERS,
@@ -68,6 +69,7 @@ export const FORMATION_ORDERS_SESSION_BUILD = 'm1-formation-orders-v1';
 export const RAPIER_SPATIAL_SESSION_BUILD = 'm1-rapier-spatial-v1';
 export const CROWD_MOVEMENT_SESSION_BUILD = 'm1-crowd-movement-v1';
 export const CHARACTER_CONDITION_SESSION_BUILD = 'm2-condition-v1';
+export const MELEE_SESSION_BUILD = 'm2-melee-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -76,6 +78,7 @@ export const FORMATION_ORDERS_RULESET_ID = 'm1-formation-orders-v1';
 export const RAPIER_SPATIAL_RULESET_ID = 'm1-rapier-spatial-v1';
 export const CROWD_MOVEMENT_RULESET_ID = 'm1-crowd-movement-v1';
 export const CHARACTER_CONDITION_RULESET_ID = 'm2-condition-v1';
+export const MELEE_RULESET_ID = 'm2-melee-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -96,6 +99,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return CROWD_MOVEMENT_SESSION_BUILD;
     case CHARACTER_CONDITION_RULESET_ID:
       return CHARACTER_CONDITION_SESSION_BUILD;
+    case MELEE_RULESET_ID:
+      return MELEE_SESSION_BUILD;
   }
 }
 
@@ -179,7 +184,8 @@ export function usesRapierSpatialQueries(rulesetId: string): boolean {
   return (
     rulesetId === RAPIER_SPATIAL_RULESET_ID ||
     rulesetId === CROWD_MOVEMENT_RULESET_ID ||
-    rulesetId === CHARACTER_CONDITION_RULESET_ID
+    rulesetId === CHARACTER_CONDITION_RULESET_ID ||
+    rulesetId === MELEE_RULESET_ID
   );
 }
 
@@ -262,6 +268,7 @@ export class BattleSession {
   private readonly formationOrdersEnabled: boolean;
   private readonly crowdMovementEnabled: boolean;
   private readonly characterConditionEnabled: boolean;
+  private readonly meleeCombat?: MeleeCombat;
   private readonly narrowGates: readonly NarrowGate[];
   private readonly trafficReservations: TrafficReservation[] = [];
   private readonly staticQueries?: StaticSpatialQueries;
@@ -284,7 +291,9 @@ export class BattleSession {
     this.formationOrdersEnabled =
       this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID ||
       usesRapierSpatialQueries(this.scenario.rulesetId);
-    this.characterConditionEnabled = this.scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID;
+    this.characterConditionEnabled =
+      this.scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID ||
+      this.scenario.rulesetId === MELEE_RULESET_ID;
     this.crowdMovementEnabled =
       this.scenario.rulesetId === CROWD_MOVEMENT_RULESET_ID || this.characterConditionEnabled;
     this.narrowGates = this.crowdMovementEnabled
@@ -294,12 +303,15 @@ export class BattleSession {
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
+    if (this.scenario.rulesetId === MELEE_RULESET_ID) {
+      this.meleeCombat = new MeleeCombat(this.scenario.seed);
+      this.meleeCombat.initialize(this.entities);
+    }
     for (const entity of this.entities) this.entityById.set(entity.entityId, entity);
     for (const group of this.scenario.groups) {
-      this.groups.set(
-        group.groupId,
-        this.makeGroupState(group.groupId, group.factionId, group.memberIds, 1),
-      );
+      const state = this.makeGroupState(group.groupId, group.factionId, group.memberIds, 1);
+      if (group.initialOrder?.kind === 'engage') state.activeOrder = { kind: 'engage' };
+      this.groups.set(group.groupId, state);
       this.usedGroupIds.add(group.groupId);
     }
     if (usesRapierSpatialQueries(this.scenario.rulesetId)) {
@@ -418,6 +430,7 @@ export class BattleSession {
       terminalOutcomes.push(...outcomes);
       if (this.movementEnabled)
         this.advanceMovement(outcomes.some((outcome) => outcome.status === 'executed'));
+      if (this.meleeCombat) this.advanceMelee();
     }
     return clone(terminalOutcomes);
   }
@@ -462,6 +475,9 @@ export class BattleSession {
               ...(this.characterConditionEnabled && entity.equipment
                 ? { equipment: clone(entity.equipment) }
                 : {}),
+              ...(this.meleeCombat && entity.meleeState
+                ? { meleeState: clone(entity.meleeState) }
+                : {}),
             }))
         : [];
 
@@ -480,6 +496,14 @@ export class BattleSession {
           }
         : {}),
       enemyContacts,
+      ...(this.meleeCombat
+        ? {
+            meleeEvents:
+              this.scenario.contactPolicy === 'all-visible-sandbox'
+                ? [...this.meleeCombat.recentEvents()]
+                : [],
+          }
+        : {}),
       ...(this.movementEnabled
         ? {
             arenaBoundsMeters: clone(this.scenario.arenaBoundsMeters),
@@ -537,6 +561,7 @@ export class BattleSession {
     if (command.order.kind === 'move' && !this.isInsideArena(command.order.destinationMeters)) {
       return 'outside-arena';
     }
+    if (command.order.kind === 'engage' && !this.meleeCombat) return 'unsupported-order';
     if (command.order.kind === 'form') {
       if (!this.formationOrdersEnabled) return 'unsupported-order';
       if (command.order.formation.filesPerRank > group.memberIds.length) return 'invalid-formation';
@@ -688,7 +713,7 @@ export class BattleSession {
     group.passage = undefined;
     group.reformation = undefined;
     group.nextRecoveryTick = undefined;
-    if (order.kind === 'hold') {
+    if (order.kind === 'hold' || order.kind === 'engage') {
       group.route = [];
       group.movement = {
         status: 'holding',
@@ -1182,6 +1207,7 @@ export class BattleSession {
     const movementLimits = new Map<Identifier, number>();
     if (this.characterConditionEnabled) {
       for (const entity of this.entities) {
+        if (entity.condition?.incapacitated) continue;
         movementLimits.set(
           entity.entityId,
           characterReadiness(entity.equipment!, entity.condition!).movementSpeedMetersPerSecond /
@@ -1344,11 +1370,64 @@ export class BattleSession {
         const travelled = sweep
           ? Math.hypot(sweep.to.x - sweep.from.x, sweep.to.z - sweep.from.z)
           : 0;
-        entity.condition = advanceCharacterCondition(
-          entity.condition!,
-          entity.equipment!,
-          travelled,
+        if (this.meleeCombat) {
+          const condition = entity.condition!;
+          if (condition.incapacitated) continue;
+          const activeStrike =
+            entity.meleeState?.phase === 'wind-up' || entity.meleeState?.phase === 'recovery';
+          if (travelled === 0 && activeStrike) continue;
+          entity.condition = {
+            ...condition,
+            stamina: advanceCharacterCondition(condition, entity.equipment!, travelled).stamina,
+          };
+        } else {
+          entity.condition = advanceCharacterCondition(
+            entity.condition!,
+            entity.equipment!,
+            travelled,
+          );
+        }
+      }
+    }
+  }
+
+  private engagedEntityIds(): ReadonlySet<string> {
+    return new Set(
+      [...this.groups.values()]
+        .filter((group) => group.activeOrder.kind === 'engage')
+        .flatMap((group) => group.memberIds),
+    );
+  }
+
+  private advanceMelee(): void {
+    this.meleeCombat!.advance(
+      this.currentTick,
+      this.entities,
+      this.engagedEntityIds(),
+      this.scenario.contactPolicy,
+      this.scenario.obstacles ?? [],
+      (incapacitatedIds) => {
+        this.removeIncapacitatedMembers(incapacitatedIds);
+        return this.engagedEntityIds();
+      },
+    );
+  }
+
+  private removeIncapacitatedMembers(incapacitatedIds: readonly string[]): void {
+    const incapacitated = new Set(incapacitatedIds);
+    for (const group of [...this.groups.values()]) {
+      const remaining = group.memberIds.filter((id) => !incapacitated.has(id));
+      if (remaining.length === group.memberIds.length) continue;
+      if (remaining.length === 0) {
+        this.groups.delete(group.groupId);
+      } else {
+        const survivors = this.makeGroupState(
+          group.groupId,
+          group.factionId,
+          remaining,
+          group.revision + 1,
         );
+        this.groups.set(group.groupId, survivors);
       }
     }
   }
@@ -1379,6 +1458,7 @@ function validateScenarioReferences(scenario: Scenario): void {
   if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
     invalidScenario('Expected a supported battle rulesetId.');
   const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
+  const meleeEnabled = scenario.rulesetId === MELEE_RULESET_ID;
   const bounds = scenario.arenaBoundsMeters;
   if (!(bounds.minX < bounds.maxX) || !(bounds.minZ < bounds.maxZ)) {
     invalidScenario('Arena minimum bounds must be less than maximum bounds.');
@@ -1402,11 +1482,29 @@ function validateScenarioReferences(scenario: Scenario): void {
       invalidScenario(`Entity ${entity.entityId} references an unknown faction.`);
     if (entity.speciesId !== 'human')
       invalidScenario(`Entity ${entity.entityId} must use the initial human profile.`);
-    if (scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID) {
+    if (entity.meleeState !== undefined)
+      invalidScenario(`Entity ${entity.entityId} melee state is derived by the battle session.`);
+    if (scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID || meleeEnabled) {
       if (!entity.equipment || !entity.condition || !resolveEquipment(entity.equipment))
         invalidScenario(
           `Entity ${entity.entityId} requires known equipment and initial character condition.`,
         );
+      if (entity.condition.wounds.length > 32)
+        invalidScenario(`Entity ${entity.entityId} has too many initial wounds.`);
+      if (meleeEnabled) {
+        if (
+          entity.condition.bloodLossFraction === undefined ||
+          entity.condition.incapacitated === undefined
+        )
+          invalidScenario(
+            `Entity ${entity.entityId} requires initial blood loss and incapacity state.`,
+          );
+      } else if (
+        entity.condition.bloodLossFraction !== undefined ||
+        entity.condition.incapacitated !== undefined
+      ) {
+        invalidScenario(`Entity ${entity.entityId} melee condition requires the melee ruleset.`);
+      }
       const woundIds = new Set(entity.condition.wounds.map((wound) => wound.woundId));
       if (woundIds.size !== entity.condition.wounds.length)
         invalidScenario(`Entity ${entity.entityId} has duplicate wound IDs.`);
@@ -1479,6 +1577,8 @@ function validateScenarioReferences(scenario: Scenario): void {
   const groupIds = new Set<Identifier>();
   const membership = new Map<Identifier, number>();
   for (const group of scenario.groups) {
+    if (group.initialOrder !== undefined && !meleeEnabled)
+      invalidScenario(`Group ${group.groupId} initial order requires the melee ruleset.`);
     if (
       supportsDynamicGroups(scenario.rulesetId) &&
       GROUP_CREATION_PREFIXES.some((prefix) => group.groupId.startsWith(prefix))
@@ -1498,6 +1598,8 @@ function validateScenarioReferences(scenario: Scenario): void {
       if (!entity.capabilities.includes('group-movement')) {
         invalidScenario(`Entity ${memberId} lacks the group-movement capability.`);
       }
+      if (entity.condition?.incapacitated)
+        invalidScenario(`Entity ${memberId} is incapacitated and cannot belong to a group.`);
       membership.set(memberId, (membership.get(memberId) ?? 0) + 1);
     }
     if (movementEnabled) {
@@ -1515,7 +1617,11 @@ function validateScenarioReferences(scenario: Scenario): void {
   }
   for (const entity of scenario.entities) {
     const count = membership.get(entity.entityId) ?? 0;
-    if (entity.capabilities.includes('group-movement') && count !== 1) {
+    if (
+      entity.capabilities.includes('group-movement') &&
+      !entity.condition?.incapacitated &&
+      count !== 1
+    ) {
       invalidScenario(`Entity ${entity.entityId} must belong to exactly one group.`);
     }
     if (!entity.capabilities.includes('group-movement') && count !== 0) {

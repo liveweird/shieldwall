@@ -28,6 +28,7 @@ import type {
   FactionObservation,
   GroundPointMeters,
   LivingEntity,
+  MeleeState,
 } from '../../packages/contracts/src/index.js';
 import { getShieldProfile, getWeaponProfile } from '../../packages/simulation/src/equipment.js';
 import type { RoutePreview } from '../command/routePreview.js';
@@ -117,6 +118,7 @@ export class BattlefieldScene {
   private readonly enemyContainer: AssetContainer;
   private readonly figures = new Map<string, Figure>();
   private readonly lastSeen = new Map<string, Mesh>();
+  private readonly impactMarkers = new Map<string, Mesh>();
   private readonly selectionRings = new Map<string, Mesh>();
   private readonly arenaRoot: TransformNode;
   private readonly selectedMaterial: StandardMaterial;
@@ -270,7 +272,40 @@ export class BattlefieldScene {
       }
     }
     this.updateSelectionRings();
+    this.updateImpactMarkers(observation);
     this.queueProjection();
+  }
+
+  private updateImpactMarkers(observation: FactionObservation | null): void {
+    const active = new Set<string>();
+    for (const event of observation?.meleeEvents ?? []) {
+      if (!event.contactPositionMeters || (observation?.tick ?? 0) - event.tick > 12) continue;
+      const key = `${event.tick}:${event.attackerId}`;
+      active.add(key);
+      if (this.impactMarkers.has(key)) continue;
+      const marker = MeshBuilder.CreateSphere(
+        `impact-${key}`,
+        { diameter: 0.13, segments: 8 },
+        this.scene,
+      );
+      marker.material = material(
+        this.scene,
+        `impact-material-${key}`,
+        event.result === 'hit' ? new Color3(0.9, 0.22, 0.14) : new Color3(0.95, 0.78, 0.3),
+      );
+      marker.position.copyFromFloats(
+        event.contactPositionMeters.x,
+        event.contactPositionMeters.y,
+        event.contactPositionMeters.z,
+      );
+      marker.isPickable = false;
+      this.impactMarkers.set(key, marker);
+    }
+    for (const [key, marker] of this.impactMarkers) {
+      if (active.has(key)) continue;
+      marker.dispose(false, true);
+      this.impactMarkers.delete(key);
+    }
   }
 
   setSelection(groupId: string, entityId: string | null): void {
@@ -364,6 +399,11 @@ export class BattlefieldScene {
     this.camera.radius =
       preset === 'focus' ? Math.min(180, Math.max(24, formationRadius * 3.2)) : 9;
     this.camera.beta = preset === 'focus' ? 0.96 : 1.17;
+    if (preset === 'close' && this.observation?.scenarioId === 'melee-duel') {
+      this.camera.alpha = 0.26;
+      this.camera.beta = 0.96;
+      this.camera.radius = 5.5;
+    }
     this.queueProjection();
   }
 
@@ -675,7 +715,12 @@ export class BattlefieldScene {
       entity.positionMeters.z,
     );
     figure.root.rotation.y = entity.facingRadians;
-    this.seekObservedAnimation(figure, entity.positionMeters, this.observation?.tick ?? 0);
+    this.seekObservedAnimation(
+      figure,
+      entity.positionMeters,
+      this.observation?.tick ?? 0,
+      entity.meleeState,
+    );
     this.removeLastSeen(entity.entityId);
   }
 
@@ -692,7 +737,12 @@ export class BattlefieldScene {
       contact.positionMeters.z,
     );
     figure.root.rotation.y = contact.facingRadians ?? 0;
-    this.seekObservedAnimation(figure, contact.positionMeters, contact.observedTick);
+    this.seekObservedAnimation(
+      figure,
+      contact.positionMeters,
+      contact.observedTick,
+      contact.meleeState,
+    );
     this.removeLastSeen(contact.entityId);
   }
 
@@ -739,15 +789,21 @@ export class BattlefieldScene {
     figure: Figure,
     position: { x: number; y: number; z: number },
     tick: number,
+    meleeState?: MeleeState,
   ): void {
     const next = new Vector3(position.x, position.y, position.z);
+    const incapacitated = meleeState?.phase === 'incapacitated';
+    const fallProgress = incapacitated ? Math.min(1, (tick - meleeState.phaseStartedTick) / 12) : 0;
+    figure.root.rotation.x = (-fallProgress * Math.PI) / 2;
+    figure.root.position.y = position.y + fallProgress * 0.32;
     if (tick === figure.lastTick && Vector3.DistanceSquared(next, figure.lastPosition) <= 0.0001)
       return;
     const moved =
       figure.lastTick >= 0 &&
       tick > figure.lastTick &&
       Vector3.DistanceSquared(next, figure.lastPosition) > 0.0001;
-    const clip = moved ? 'March' : 'Idle';
+    const striking = meleeState?.phase === 'wind-up' || meleeState?.phase === 'recovery';
+    const clip = striking ? 'Melee' : moved ? 'March' : 'Idle';
     const animation = figure.animations.find((group) => sourceName(group.name) === clip);
     if (animation) {
       if (figure.activeClip !== clip) {
@@ -760,7 +816,19 @@ export class BattlefieldScene {
         figure.activeClip = clip;
       }
       const durationSeconds = moved ? 1 : 2.4;
-      const progress = ((tick / 30) % durationSeconds) / durationSeconds;
+      let progress = incapacitated ? 0 : ((tick / 30) % durationSeconds) / durationSeconds;
+      if (striking) {
+        const phaseProgress = Math.min(
+          1,
+          Math.max(
+            0,
+            (tick - meleeState.phaseStartedTick) /
+              Math.max(1, meleeState.phaseEndsTick - meleeState.phaseStartedTick),
+          ),
+        );
+        progress =
+          meleeState.phase === 'wind-up' ? phaseProgress * 0.65 : 0.65 + phaseProgress * 0.35;
+      }
       animation.goToFrame(animation.from + progress * Math.max(1, animation.to - animation.from));
     }
     figure.lastPosition.copyFrom(next);

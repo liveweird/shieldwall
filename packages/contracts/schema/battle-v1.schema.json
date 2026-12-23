@@ -145,6 +145,15 @@
       "type": "object",
       "required": ["stamina", "wounds"],
       "additionalProperties": false,
+      "dependentRequired": {
+        "bloodLossFraction": ["incapacitated"],
+        "incapacitated": ["bloodLossFraction"]
+      },
+      "if": {
+        "required": ["bloodLossFraction"],
+        "properties": { "bloodLossFraction": { "type": "number" } }
+      },
+      "else": { "properties": { "wounds": { "type": "array", "maxItems": 32 } } },
       "properties": {
         "stamina": {
           "type": "number",
@@ -153,12 +162,14 @@
         },
         "wounds": {
           "type": "array",
-          "maxItems": 32,
+          "maxItems": 256,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/Wound"
           }
-        }
+        },
+        "bloodLossFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "incapacitated": { "type": "boolean" }
       }
     },
     "MeleeWeaponProfile": {
@@ -278,6 +289,74 @@
         }
       }
     },
+    "InitialGroupOrder": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["hold", "engage"]
+        }
+      }
+    },
+    "MeleeState": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["phase", "phaseStartedTick"],
+          "additionalProperties": false,
+          "properties": {
+            "phase": {
+              "enum": ["ready", "incapacitated"]
+            },
+            "phaseStartedTick": {
+              "$ref": "#/$defs/Tick"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["phase", "phaseStartedTick", "phaseEndsTick"],
+          "additionalProperties": false,
+          "properties": {
+            "phase": {
+              "enum": ["wind-up", "recovery"]
+            },
+            "phaseStartedTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "phaseEndsTick": {
+              "$ref": "#/$defs/Tick"
+            }
+          }
+        }
+      ]
+    },
+    "MeleeEvent": {
+      "type": "object",
+      "required": ["tick", "attackerId", "targetId", "result"],
+      "additionalProperties": false,
+      "properties": {
+        "tick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "attackerId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "targetId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "result": {
+          "enum": ["hit", "shield-block", "miss", "obstructed"]
+        },
+        "region": {
+          "$ref": "#/$defs/WoundRegion"
+        },
+        "contactPositionMeters": {
+          "$ref": "#/$defs/PositionMeters"
+        }
+      }
+    },
     "LivingEntity": {
       "type": "object",
       "required": [
@@ -313,7 +392,8 @@
           "$ref": "#/$defs/FacingRadians"
         },
         "equipment": { "$ref": "#/$defs/EquipmentLoadout" },
-        "condition": { "$ref": "#/$defs/CharacterCondition" }
+        "condition": { "$ref": "#/$defs/CharacterCondition" },
+        "meleeState": { "$ref": "#/$defs/MeleeState" }
       }
     },
     "GroupDefinition": {
@@ -335,7 +415,8 @@
           "items": {
             "$ref": "#/$defs/Identifier"
           }
-        }
+        },
+        "initialOrder": { "$ref": "#/$defs/InitialGroupOrder" }
       }
     },
     "Scenario": {
@@ -443,6 +524,12 @@
               "const": "hold"
             }
           }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": { "kind": { "const": "engage" } }
         },
         {
           "type": "object",
@@ -721,7 +808,8 @@
         "facingRadians": {
           "$ref": "#/$defs/FacingRadians"
         },
-        "equipment": { "$ref": "#/$defs/EquipmentLoadout" }
+        "equipment": { "$ref": "#/$defs/EquipmentLoadout" },
+        "meleeState": { "$ref": "#/$defs/MeleeState" }
       }
     },
     "FactionObservation": {
@@ -775,6 +863,11 @@
           "items": {
             "$ref": "#/$defs/EnemyContact"
           }
+        },
+        "meleeEvents": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/MeleeEvent" }
         },
         "battleId": {
           "$ref": "#/$defs/Identifier"

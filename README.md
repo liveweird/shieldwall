@@ -1,6 +1,6 @@
 # Shieldwall
 
-A historical real-time tactics sandbox under development. The project includes a playable 12v12 equipment and condition sandbox, the authoritative command engine, movement drills and earlier rendering and physics feasibility experiments.
+A historical real-time tactics sandbox under development. The project includes a playable melee duel, a 12v12 equipment and condition sandbox, the authoritative command engine, movement drills and earlier rendering and physics feasibility experiments.
 
 ## Run locally with containers
 
@@ -9,6 +9,8 @@ Prerequisite: an already-installed Docker-compatible container runtime with Comp
 ```sh
 docker compose up --build dev
 ```
+
+Open the [melee duel](http://localhost:5173/?mode=command&arena=duel), select the Reed warrior, choose **Close inspection**, issue **Engage nearby**, and resume. The Hill warrior starts with an engagement order. Watch the combat log, individual readiness and wounds as strikes resolve. Pause or accelerate the duel and use **Restart duel** for a fresh seeded fight.
 
 Open the [condition training sandbox](http://localhost:5173/?mode=command). The first M2 ruleset includes mixed spear, sword and axe loadouts, shields, individual stamina and persistent localized wounds. Select a group or inspect one of its members to see readiness. The Reed reserve starts partially fatigued with two authored injuries. Move the reserve and then hold to compare recovery and continued impairment. Select a friendly warrior in the scene or a group in the roster. Right-click the ground to move the selected group, or enter destination coordinates. Drag with the left mouse button to orbit, drag with the right to pan, and scroll to zoom. Overlook, Focus group and Close inspection set camera views. Space toggles pause. The clock supports 1×/2×/4× rates and orders issued during pause execute on the next advancing tick. Groups travel at an engine-controlled speed, avoid the wall and report movement status. This training arena uses all-visible enemy contacts while perception is under development. The [hidden-contact fixture](http://localhost:5173/?mode=command&vision=hidden) demonstrates the observation boundary.
 
@@ -74,7 +76,7 @@ docker compose run --rm -T tools \
   pnpm exec tsx packages/simulation/src/headless.ts --replay < battle-trace.json
 ```
 
-For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, `--traffic` for the two-formation exchange drill, or `--condition` for the movement and condition exercise. Replay any of these traces with the same `--replay` command.
+For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, `--traffic` for the two-formation exchange drill, `--condition` for the movement and condition exercise, or `--duel` for the melee fixture. Replay any of these traces with the same `--replay` command.
 
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
@@ -113,3 +115,5 @@ The dev service mounts source files read-only, exposing port 5173 only on loopba
 - [M1 crowd movement checkpoint](docs/development/m1-crowd-movement-checkpoint.md)
 - [M2 equipment and condition checkpoint](docs/development/m2-condition-checkpoint.md)
 - [Initial equipment and condition design](docs/design/equipment-and-condition.md)
+- [Initial melee design](docs/design/melee.md)
+- [M2 melee checkpoint](docs/development/m2-melee-checkpoint.md)

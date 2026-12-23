@@ -96,11 +96,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S07.
   - Evidence: strict catalog and loadout contracts, historically grounded representative Norse spear, sword, axe and round-shield profiles, normalized individual stamina with load-dependent expenditure and stationary recovery, persistent localized wounds and derived movement/weapon/shield readiness. All movement modes honor individual per-tick budgets. Verified condition conservation across regrouping, equal-tick Worker/replay, observation restrictions, a 200-warrior condition-aware benchmark and normal browser readiness and equipment inspection. See the [S11 checkpoint](../docs/development/m2-condition-checkpoint.md) and [historical equipment and condition design](../docs/design/equipment-and-condition.md).
 
-- [ ] **S12 — Melee duel**
+- [x] **S12 — Melee duel**
   - Scope: reach/arc, wind-up and recovery, body/shield zones, injury resolution, attack presentation.
   - Acceptance: eligible melee strikes reach through geometry, simultaneous impacts resolve without iteration-order bias, blocked/missed/connected attacks have visible feedback. Incapacitated warriors stop fighting.
   - Verify: mirrored duels, invariant tests across seeds, impact timing across render rates and simulation speeds, visual contact review.
   - Dependencies: S09, S11.
+  - Evidence: fixed-tick weapon phases, physical reach and facing, anatomical and shield contact, ally/static obstruction, simultaneous damage resolution, persistent wounds, blood loss and incapacity with command group revision changes. The seeded playable duel demonstrates hit, block and miss feedback, individual readiness and close camera inspection. See the [S12 checkpoint](../docs/development/m2-melee-checkpoint.md) and [melee design](../docs/design/melee.md).
 
 - [ ] **S13 — Shieldwall combat**
   - Scope: formation-specific stance and spacing, shield coverage, hold/engage/disengage behavior.

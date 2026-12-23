@@ -15,6 +15,7 @@ import {
   createTacticalScenario,
   createTrafficScenario,
   createConditionScenario,
+  createMeleeScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
@@ -330,6 +331,33 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--duel') {
+    await initializeRapier();
+    const battleId = 'melee-duel-battle';
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario: createMeleeScenario(),
+      commands: [
+        {
+          receivedTick: 0,
+          boundFactionId: 'reed',
+          command: {
+            schemaVersion: 1,
+            battleId,
+            commandId: 'engage-duelist',
+            issuerFactionId: 'reed',
+            groupId: 'reed-duelist',
+            groupRevision: 1,
+            order: { kind: 'engage' },
+          },
+        },
+      ],
+      finalTick: 1200,
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--condition') {
     await initializeRapier();
     process.stdout.write(

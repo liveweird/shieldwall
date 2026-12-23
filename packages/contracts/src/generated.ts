@@ -18,6 +18,17 @@ export type Capability = 'group-movement';
 export type FacingRadians = number;
 export type WoundRegion = 'head' | 'torso' | 'left-arm' | 'right-arm' | 'left-leg' | 'right-leg';
 export type WoundKind = 'cut' | 'puncture' | 'blunt' | 'burn';
+export type MeleeState =
+  | {
+      phase: 'ready' | 'incapacitated';
+      phaseStartedTick: Tick;
+    }
+  | {
+      phase: 'wind-up' | 'recovery';
+      phaseStartedTick: Tick;
+      phaseEndsTick: Tick;
+    };
+export type Tick = number;
 export type CommandOrder =
   | GroupOrder
   | {
@@ -41,6 +52,9 @@ export type GroupOrder =
     }
   | {
       kind: 'hold';
+    }
+  | {
+      kind: 'engage';
     }
   | {
       kind: 'form';
@@ -79,7 +93,6 @@ export type CommandOutcome =
       reason: RejectionCode;
       schemaVersion: 1;
     };
-export type Tick = number;
 export type RejectionCode =
   | 'recipient-unavailable'
   | 'stale-group'
@@ -194,6 +207,7 @@ export interface LivingEntity {
   facingRadians: FacingRadians;
   equipment?: EquipmentLoadout;
   condition?: CharacterCondition;
+  meleeState?: MeleeState;
 }
 export interface PositionMeters {
   x: number;
@@ -207,9 +221,11 @@ export interface EquipmentLoadout {
 export interface CharacterCondition {
   stamina: number;
   /**
-   * @maxItems 32
+   * @maxItems 256
    */
   wounds: Wound[];
+  bloodLossFraction?: number;
+  incapacitated?: boolean;
 }
 export interface Wound {
   woundId: Identifier;
@@ -225,6 +241,10 @@ export interface GroupDefinition {
    * @maxItems 200
    */
   memberIds: Identifier[];
+  initialOrder?: InitialGroupOrder;
+}
+export interface InitialGroupOrder {
+  kind: 'hold' | 'engage';
 }
 export interface ArenaObstacle {
   obstacleId: Identifier;
@@ -258,6 +278,10 @@ export interface FactionObservation {
   ownGroups: ObservedGroup[];
   groupCreationPrefix?: 'detachment-0-' | 'detachment-1-';
   enemyContacts: EnemyContact[];
+  /**
+   * @maxItems 64
+   */
+  meleeEvents?: MeleeEvent[];
   battleId: Identifier;
   arenaBoundsMeters?: ArenaBoundsMeters;
   /**
@@ -283,6 +307,15 @@ export interface EnemyContact {
   positionMeters: PositionMeters;
   facingRadians?: FacingRadians;
   equipment?: EquipmentLoadout;
+  meleeState?: MeleeState;
+}
+export interface MeleeEvent {
+  tick: Tick;
+  attackerId: Identifier;
+  targetId: Identifier;
+  result: 'hit' | 'shield-block' | 'miss' | 'obstructed';
+  region?: WoundRegion;
+  contactPositionMeters?: PositionMeters;
 }
 export interface WorkerRequest {
   schemaVersion: 1;

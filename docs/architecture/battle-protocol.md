@@ -1,6 +1,6 @@
 # Battle protocol and simulation clock
 
-Status: version 1, command, flat and adaptive movement, dynamic groups, formation orders, static Rapier collision, friendly traffic and equipment/condition sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
+Status: version 1, command, flat and adaptive movement, dynamic groups, formation orders, static Rapier collision, friendly traffic, equipment/condition and melee sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
 
 ## Boundary and ownership
 
@@ -112,7 +112,15 @@ The `m2-condition-v1` ruleset inherits Rapier, crowd movement, regrouping and fo
 
 The condition includes bounded normalized stamina and persistent wound records (identifier, body region, kind and severity). A tick executes commands, derives each movement allowance from the start-of-movement condition, then executes movement. Rigid translation and traffic staging use the minimum member allowance. Synchronized reformation uses common fractional progress based on each member's stage distance and current allowance; acceptance commits the entire step. Adaptive movement uses each member's limit for travel and recovery proposals. All existing collision checks continue to apply. Once movement resolves, each warrior's stamina changes exactly once using actual accepted distance or time spent stationary. Wounds persist across stationary ticks. The initial right-handed weapon and left-hand shield convention determines localized handling impairment. Rest changes stamina without healing wounds.
 
-Regrouping changes group membership and installed movement, preserving the existing entity loadout and wound state. Friendly observations include exact condition and equipment. Visible enemy contacts include their observed equipment without the authoritative condition. Hidden contacts remain absent under the current hidden policy. The UI derives readiness from friendly data, with movement and handling effects determined by the same domain model used by the session. Condition progression follows battle ticks, independent of render and wall-clock rates. Melee wound generation, bleeding and incapacity are subsequent combat work.
+Regrouping changes group membership and installed movement, preserving the existing entity loadout and wound state. Friendly observations include exact condition and equipment. Visible enemy contacts include their observed equipment without the authoritative condition. Hidden contacts remain absent under the current hidden policy. The UI derives readiness from friendly data, with movement and handling effects determined by the same domain model used by the session. Condition progression follows battle ticks, independent of render and wall-clock rates.
+
+## Melee combat
+
+`m2-melee-v1` adds `engage` to group orders and allows an authored initial hold or engage order. Prior rulesets reject the new intent. The new ruleset requires `bloodLossFraction` and `incapacitated` with the initial condition, and derives `meleeState` at initialization. The runtime condition supports an expanded persistent wound list; authored conditions retain the 32-wound limit. Incapacitated warriors are ineligible for command groups.
+
+Each advancing tick resolves accepted commands, movement and its stamina change, then combat. Combat evaluates existing bleeding and scheduled impacts, applies simultaneously resolved wounds and latches incapacity. Revisions of groups affected by incapacity advance, surviving members hold, and empty groups are removed from command ownership. Pending strikes belonging to survivors whose engagement was interrupted are cancelled, then eligible standing combatants can commit to their next attack. Entities remain in observations at their last position. Existing group authority, identity and replay requirements apply.
+
+Own entities include exact condition and observed melee phase. Visible enemy contacts may carry the phase without the opposing condition. The all-visible sandbox exposes up to 64 recent melee events with tick, actors, outcome and optional contact region and position. The hidden policy exposes neither opponents nor combat events and acquires no opposing targets. The renderer drives combat animation and transient contact markers from the observation. See the [melee design](../design/melee.md) for the provisional contact and injury model.
 
 ## Worker protocol and observation
 

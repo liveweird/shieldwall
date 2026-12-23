@@ -137,6 +137,41 @@ export function createConditionScenario(): Scenario {
   };
 }
 
+/** A close-range duel with an authored opponent engagement order. */
+export function createMeleeScenario(): Scenario {
+  return {
+    schemaVersion: 1,
+    scenarioId: 'melee-duel',
+    rulesetId: 'm2-melee-v1',
+    seed: 12_339,
+    tickHz: TICK_HZ,
+    arenaBoundsMeters: { minX: -12, maxX: 12, minZ: -12, maxZ: 12 },
+    factionIds: ['reed', 'hill'],
+    entities: [
+      {
+        ...warrior('reed-duelist-1', 'reed', 0, 0.55, Math.PI),
+        equipment: { ...CONDITION_LOADOUTS[0] },
+        condition: { stamina: 1, wounds: [], bloodLossFraction: 0, incapacitated: false },
+      },
+      {
+        ...warrior('hill-duelist-1', 'hill', 0, -0.55, 0),
+        equipment: { ...CONDITION_LOADOUTS[2] },
+        condition: { stamina: 1, wounds: [], bloodLossFraction: 0, incapacitated: false },
+      },
+    ],
+    groups: [
+      { groupId: 'reed-duelist', factionId: 'reed', memberIds: ['reed-duelist-1'] },
+      {
+        groupId: 'hill-duelist',
+        factionId: 'hill',
+        memberIds: ['hill-duelist-1'],
+        initialOrder: { kind: 'engage' },
+      },
+    ],
+    contactPolicy: 'all-visible-sandbox',
+  };
+}
+
 /** The normal tactical sandbox using adaptive movement with unchanged geometry. */
 export function createAdaptiveTacticalScenario(): Scenario {
   return {
