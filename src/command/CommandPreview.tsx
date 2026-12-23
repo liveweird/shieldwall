@@ -25,6 +25,13 @@ interface LifecycleEntry {
   outcome?: CommandOutcome;
 }
 
+interface FormationDraft {
+  groupId: string;
+  groupRevision: number;
+  filesPerRank: string;
+  facingDegrees: string;
+}
+
 function reservesSplitId(entry: LifecycleEntry): boolean {
   return (
     entry.command.order.kind === 'split' &&
@@ -55,6 +62,11 @@ const BattlefieldView = lazy(() =>
 
 function describeOrder(order: GroupOrder): string {
   if (order.kind === 'hold') return 'Holding position';
+  if (order.kind === 'form') {
+    return `Form ${describeFiles(order.formation.filesPerRank)} facing ${displayDegrees(
+      radiansToDegrees(order.formation.facingRadians),
+    )}`;
+  }
   return `Move to X ${order.destinationMeters.x}, Z ${order.destinationMeters.z}`;
 }
 
@@ -107,6 +119,26 @@ function displayPoint(point: GroundPointMeters): string {
   return `X ${point.x.toFixed(2)}, Z ${point.z.toFixed(2)} m`;
 }
 
+function normalizedDegrees(degrees: number): number {
+  return ((degrees % 360) + 360) % 360;
+}
+
+function radiansToDegrees(radians: number): number {
+  return normalizedDegrees((radians * 180) / Math.PI);
+}
+
+function roundedDegrees(degrees: number): number {
+  return (Math.round(normalizedDegrees(degrees) * 1000) / 1000) % 360;
+}
+
+function displayDegrees(degrees: number): string {
+  return `${roundedDegrees(degrees)}°`;
+}
+
+function describeFiles(filesPerRank: number): string {
+  return `${filesPerRank} ${filesPerRank === 1 ? 'file' : 'files'}`;
+}
+
 export function CommandPreview() {
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
@@ -132,6 +164,7 @@ export function CommandPreview() {
   } | null>(null);
   const [newGroupSuffixInput, setNewGroupSuffixInput] = useState<string | null>(null);
   const [mergeSourceGroupIdInput, setMergeSourceGroupIdInput] = useState('');
+  const [formationDraft, setFormationDraft] = useState<FormationDraft | null>(null);
 
   function send(payload: WorkerRequestPayload) {
     const worker = workerRef.current;
@@ -249,7 +282,7 @@ export function CommandPreview() {
       battleId,
       scenario: {
         ...(isChokepointArena ? createChokepointScenario() : createAdaptiveTacticalScenario()),
-        rulesetId: 'm1-dynamic-groups-v1',
+        rulesetId: 'm1-formation-orders-v1',
         contactPolicy,
       },
       playerFactionId: 'reed',
@@ -303,6 +336,40 @@ export function CommandPreview() {
             selectedMembers.length,
         }
       : null;
+  const observedFacingRadians =
+    selectedGroup?.formation?.facingRadians ??
+    selectedEntity?.facingRadians ??
+    selectedMembers[0]?.facingRadians ??
+    0;
+  const formationDefaults = {
+    filesPerRank: String(
+      Math.min(
+        selectedGroup?.memberIds.length ?? 1,
+        selectedGroup?.formation?.filesPerRank ?? selectedGroup?.memberIds.length ?? 1,
+      ),
+    ),
+    facingDegrees: String(roundedDegrees(radiansToDegrees(observedFacingRadians))),
+  };
+  const currentFormationDraft =
+    selectedGroup &&
+    formationDraft?.groupId === selectedGroup.groupId &&
+    formationDraft.groupRevision === selectedGroup.revision
+      ? formationDraft
+      : null;
+  const formationFilesInput = currentFormationDraft?.filesPerRank ?? formationDefaults.filesPerRank;
+  const formationFacingInput =
+    currentFormationDraft?.facingDegrees ?? formationDefaults.facingDegrees;
+  const formationFiles = Number(formationFilesInput);
+  const formationFacingDegrees = Number(formationFacingInput);
+  const formationInputValid =
+    selectedGroup !== undefined &&
+    Number.isInteger(formationFiles) &&
+    formationFiles >= 1 &&
+    formationFiles <= selectedGroup.memberIds.length &&
+    formationFacingInput.trim() !== '' &&
+    Number.isFinite(formationFacingDegrees) &&
+    formationFacingDegrees >= 0 &&
+    formationFacingDegrees <= 360;
   const splitMemberIds =
     selectedGroup &&
     splitSelection?.groupId === selectedGroup.groupId &&
@@ -451,6 +518,31 @@ export function CommandPreview() {
       kind: 'merge',
       sourceGroupId: mergeSourceGroup.groupId,
       sourceGroupRevision: mergeSourceGroup.revision,
+    });
+  }
+
+  function updateFormationDraft(
+    update: Partial<Pick<FormationDraft, 'filesPerRank' | 'facingDegrees'>>,
+  ) {
+    if (!selectedGroup) return;
+    setFormationDraft({
+      groupId: selectedGroup.groupId,
+      groupRevision: selectedGroup.revision,
+      filesPerRank: formationFilesInput,
+      facingDegrees: formationFacingInput,
+      ...update,
+    });
+  }
+
+  function issueFormation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!formationInputValid) return;
+    submitOrder({
+      kind: 'form',
+      formation: {
+        filesPerRank: formationFiles,
+        facingRadians: ((formationFacingDegrees * Math.PI) / 180) % (2 * Math.PI),
+      },
     });
   }
 
@@ -614,6 +706,16 @@ export function CommandPreview() {
                   <dd>{selectedGroup.movement?.phase ?? '—'}</dd>
                 </div>
                 <div>
+                  <dt>Preferred formation</dt>
+                  <dd>
+                    {selectedGroup.formation
+                      ? `${describeFiles(selectedGroup.formation.filesPerRank)} · facing ${displayDegrees(
+                          radiansToDegrees(selectedGroup.formation.facingRadians),
+                        )}`
+                      : '—'}
+                  </dd>
+                </div>
+                <div>
                   <dt>Group position</dt>
                   <dd>{groupPosition ? displayPoint(groupPosition) : '—'}</dd>
                 </div>
@@ -675,6 +777,73 @@ export function CommandPreview() {
                 </button>
               </div>
             </form>
+
+            <details className="command-preview__formation">
+              <summary>Formation</summary>
+              <form className="command-preview__formation-form" onSubmit={issueFormation}>
+                <p className="command-preview__field-help">
+                  Facing uses degrees: 0° points toward +Z and 90° toward +X. Positions remain
+                  authoritative until the order executes.
+                </p>
+                <div className="command-preview__formation-presets" aria-label="Formation presets">
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || status !== 'ready'}
+                    onClick={() => updateFormationDraft({ filesPerRank: '1' })}
+                  >
+                    Column
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || status !== 'ready'}
+                    onClick={() =>
+                      updateFormationDraft({
+                        filesPerRank: String(selectedGroup?.memberIds.length ?? 1),
+                      })
+                    }
+                  >
+                    Line
+                  </button>
+                </div>
+                <div className="command-preview__coordinates">
+                  <label htmlFor="formation-files">
+                    Files per rank
+                    <input
+                      id="formation-files"
+                      type="number"
+                      min="1"
+                      max={selectedGroup?.memberIds.length ?? 1}
+                      step="1"
+                      required
+                      value={formationFilesInput}
+                      disabled={!selectedGroup || status !== 'ready'}
+                      onChange={(event) =>
+                        updateFormationDraft({ filesPerRank: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label htmlFor="formation-facing">
+                    Facing (degrees)
+                    <input
+                      id="formation-facing"
+                      type="number"
+                      min="0"
+                      max="360"
+                      step="any"
+                      required
+                      value={formationFacingInput}
+                      disabled={!selectedGroup || status !== 'ready'}
+                      onChange={(event) =>
+                        updateFormationDraft({ facingDegrees: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+                <button type="submit" disabled={!formationInputValid || status !== 'ready'}>
+                  Form formation
+                </button>
+              </form>
+            </details>
 
             <details className="command-preview__group-management">
               <summary>Manage groups</summary>

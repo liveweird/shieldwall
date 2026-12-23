@@ -14,7 +14,11 @@ import {
   createTacticalScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
-import { BattleSession, DYNAMIC_GROUPS_RULESET_ID } from './session.js';
+import {
+  BattleSession,
+  DYNAMIC_GROUPS_RULESET_ID,
+  FORMATION_ORDERS_RULESET_ID,
+} from './session.js';
 
 export function runHeadless(value: unknown): ReplayTrace {
   const input = parseHeadlessRun(value);
@@ -144,10 +148,8 @@ function chokepointExampleRun(): HeadlessRun {
   };
 }
 
-function regroupExampleRun(): HeadlessRun {
-  const battleId = 'regroup-battle';
-  const detachmentId = 'detachment-0-scouts';
-  const issue = (
+function trainingCommander(battleId: string) {
+  return (
     receivedTick: number,
     commandId: string,
     groupId: string,
@@ -166,6 +168,12 @@ function regroupExampleRun(): HeadlessRun {
       order,
     },
   });
+}
+
+function regroupExampleRun(): HeadlessRun {
+  const battleId = 'regroup-battle';
+  const detachmentId = 'detachment-0-scouts';
+  const issue = trainingCommander(battleId);
   return {
     schemaVersion: 1,
     battleId,
@@ -202,7 +210,48 @@ function regroupExampleRun(): HeadlessRun {
   };
 }
 
+function formationExampleRun(): HeadlessRun {
+  const battleId = 'formation-battle';
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario: {
+      ...createChokepointScenario(),
+      scenarioId: 'formation-12v12',
+      rulesetId: FORMATION_ORDERS_RULESET_ID,
+    },
+    commands: [
+      issue(0, 'form-column', 'reed-line', 1, {
+        kind: 'form',
+        formation: { filesPerRank: 1, facingRadians: Math.PI },
+      }),
+      issue(180, 'advance-column', 'reed-line', 1, {
+        kind: 'move',
+        destinationMeters: { x: -7, z: -9 },
+      }),
+      issue(520, 'form-line', 'reed-line', 1, {
+        kind: 'form',
+        formation: { filesPerRank: 8, facingRadians: Math.PI },
+      }),
+      issue(720, 'face-east', 'reed-line', 1, {
+        kind: 'form',
+        formation: { filesPerRank: 8, facingRadians: Math.PI / 2 },
+      }),
+      issue(920, 'form-three-files', 'reed-line', 1, {
+        kind: 'form',
+        formation: { filesPerRank: 3, facingRadians: Math.PI / 4 },
+      }),
+    ],
+    finalTick: 1_400,
+  };
+}
+
 async function main(): Promise<void> {
+  if (process.argv[2] === '--formation') {
+    process.stdout.write(`${JSON.stringify(runHeadless(formationExampleRun()))}\n`);
+    return;
+  }
   if (process.argv[2] === '--regroup') {
     process.stdout.write(`${JSON.stringify(runHeadless(regroupExampleRun()))}\n`);
     return;

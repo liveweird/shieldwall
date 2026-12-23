@@ -1,6 +1,6 @@
 # Battle protocol and simulation clock
 
-Status: version 1, command, flat and adaptive movement, and dynamic group sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
+Status: version 1, command, flat and adaptive movement, dynamic groups and formation-order sandbox. See the [schema](../../packages/contracts/schema/battle-v1.schema.json) and [generated TypeScript types](../../packages/contracts/src/generated.ts).
 
 ## Boundary and ownership
 
@@ -46,7 +46,7 @@ Idempotency keys are scoped to battle and bound faction. The `commandId` is supp
 
 ## Dynamic group membership
 
-The `m1-dynamic-groups-v1` ruleset accepts split and merge commands alongside move and hold. It uses adaptive movement from the preceding ruleset. Earlier rulesets reject regroup commands with `unsupported-order` and retain their prior replay behavior. `CommandOrder` includes structural commands, while a group's installed `activeOrder` remains a movement or hold order.
+The `m1-dynamic-groups-v1` ruleset accepts split and merge commands alongside move and hold. It uses adaptive movement from the preceding ruleset. Earlier rulesets reject regroup commands with `unsupported-order` and retain their prior replay behavior. `CommandOrder` includes structural commands, while the group's installed `activeOrder` describes the ongoing movement, hold or formation intent supported by its ruleset.
 
 The primary `groupId` and `groupRevision` in each command refer to the group whose identity is retained. A split order has `kind: "split"`, nonempty unique `memberIds` forming a proper subset of the primary group's current roster, and `newGroupId`. A merge order has `kind: "merge"`, `sourceGroupId` and `sourceGroupRevision` for a distinct group of the same faction. The source group is absorbed in its entirety.
 
@@ -57,6 +57,18 @@ Commands reference the authoritative membership and revisions at submission time
 Dynamic group observations expose the faction's `groupCreationPrefix` (`detachment-0-` or `detachment-1-`, according to initial faction order). Clients append a nonempty identifier suffix and submit the full ID. Initial groups in the new ruleset cannot occupy either reserved namespace. Each faction can use its own namespace only. IDs are consumed on successful creation and cannot be reused after absorption. Unknown, opposing-faction and otherwise unavailable creation IDs share the `group-id-unavailable` rejection. Source and primary ownership checks preserve the existing `recipient-unavailable` semantics. This prevents creation requests probing hidden enemy group existence.
 
 Regrouping can produce a formation footprint that spans a static obstacle because regrouping itself has no physical motion. Later move planning still uses swept collision checks, and may report `blocked/no-route` if its adaptive route or assembly space is insufficient. Individual movement across arbitrary crowded or disconnected terrain remains planned.
+
+## Explicit formation orders
+
+The `m1-formation-orders-v1` ruleset adds `form` while retaining the dynamic-group and adaptive movement behaviors. Earlier rulesets reject formation commands with `unsupported-order`. A form order specifies `formation.filesPerRank` (an integer from one through the group's current member count) and `formation.facingRadians` (the established right-handed facing convention). A single file creates a column and the full member count creates one line. Intermediate file counts create multiple ranks. Wider-than-roster requests receive `invalid-formation`.
+
+At execution, a formation order stops the previous travel plan and captures the actual group centroid. The planner uses one-metre center-to-center spacing (provisional), centers incomplete ranks and subtracts the mean of all occupied slots to preserve the centroid. It rotates those slots using the desired forward and lateral vectors. A deterministic minimum squared-distance assignment matches warriors to slots. The original member order and group revision remain intact.
+
+The planner first checks synchronized straight-line interpolation between current positions and assigned slots. If groupmate separation is insufficient, it can attempt one bounded radial expansion followed by interpolation. Each phase is validated against static geometry and simultaneous relative swept-disc separation. Every step uses the existing 30 Hz clock and maximum 1.8 m/s speed for an individual. The session accepts all proposals for a tick atomically after checking static clearance, same-group relative sweeps and the positions and accepted sweeps of other warriors. If an external warrior occupies the required space the group waits, reports occupied blockage, and retries without partial movement.
+
+`ObservedGroup.formation` records the installed preferred formation specification. `activeOrder` identifies the requested form and movement reports `reforming` during the change. The group reaches `arrived` only after all assigned slots are filled, at which point each warrior faces the requested direction. Subsequent travel preserves preferred offsets and restores the preferred facing on arrival. Hold stops the active change and retains the installed preference. A replacement move can reform toward the same assigned offsets from actual positions, including when a prior form was interrupted. Split and merge recapture actual offsets and clear explicit formation preferences for the resulting groups.
+
+If the bounded planner cannot find a collision-safe formation change in the available space, the order executes with `blocked/no-route`, retains the previous preferred formation and leaves the current positions in place. The player can issue a different width, facing or move order. Complex obstacle-aware formation rearrangement remains part of S09.
 
 ## Formation movement
 

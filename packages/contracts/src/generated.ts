@@ -38,6 +38,10 @@ export type GroupOrder =
     }
   | {
       kind: 'hold';
+    }
+  | {
+      kind: 'form';
+      formation: FormationSpec;
     };
 export type CommandOutcome =
   | {
@@ -83,7 +87,8 @@ export type RejectionCode =
   | 'unknown-faction'
   | 'unsupported-order'
   | 'invalid-membership'
-  | 'group-id-unavailable';
+  | 'group-id-unavailable'
+  | 'invalid-formation';
 export type GroupMovementState = {
   status: 'holding' | 'moving' | 'arrived' | 'blocked';
   changedTick: Tick;
@@ -217,6 +222,10 @@ export interface GroundPointMeters {
   x: number;
   z: number;
 }
+export interface FormationSpec {
+  filesPerRank: number;
+  facingRadians: FacingRadians;
+}
 export interface FactionObservation {
   schemaVersion: 1;
   scenarioId: Identifier;
@@ -243,6 +252,7 @@ export interface ObservedGroup {
   memberIds: Identifier[];
   activeOrder: GroupOrder;
   movement?: GroupMovementState;
+  formation?: FormationSpec;
 }
 export interface EnemyContact {
   entityId: Identifier;

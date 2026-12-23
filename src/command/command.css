@@ -311,11 +311,13 @@
   margin-top: 0.75rem;
 }
 
+.command-preview__formation,
 .command-preview__group-management {
   margin-top: 1rem;
   border-top: 1px solid #536054;
 }
 
+.command-preview__formation summary,
 .command-preview__group-management summary {
   padding: 0.75rem 0;
   color: #d3b77b;
@@ -323,13 +325,31 @@
   font-weight: 650;
 }
 
+.command-preview__formation summary:hover,
 .command-preview__group-management summary:hover {
   color: #e8d4a0;
 }
 
+.command-preview__formation summary:focus-visible,
 .command-preview__group-management summary:focus-visible {
   outline: 2px solid #f0cd83;
   outline-offset: 3px;
+}
+
+.command-preview__formation-form {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.command-preview__formation-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.375rem;
+}
+
+.command-preview__formation-form > button {
+  width: 100%;
 }
 
 .command-preview__group-order fieldset {

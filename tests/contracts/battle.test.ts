@@ -189,6 +189,28 @@ describe('versioned battle contracts', () => {
     ).toThrow(ContractError);
   });
 
+  it('accepts explicit formation orders and validates files per rank and facing', () => {
+    const form = {
+      ...command,
+      order: { kind: 'form', formation: { filesPerRank: 4, facingRadians: Math.PI / 2 } },
+    };
+    expect(parseCommand(form)).toEqual(form);
+    for (const formation of [
+      { filesPerRank: 0, facingRadians: 0 },
+      { filesPerRank: 201, facingRadians: 0 },
+      { filesPerRank: 1.5, facingRadians: 0 },
+      { filesPerRank: 1, facingRadians: -1 },
+      { filesPerRank: 1, facingRadians: 2 * Math.PI },
+      { filesPerRank: 1, facingRadians: NaN },
+      { filesPerRank: 1, facingRadians: 0, unknown: true },
+    ])
+      expect(() => parseCommand({ ...form, order: { kind: 'form', formation } })).toThrow(
+        ContractError,
+      );
+
+    expect(() => parseCommand({ ...form, order: { kind: 'form' } })).toThrow(ContractError);
+  });
+
   it('accepts additive arena geometry and movement observations while preserving legacy scenarios', () => {
     const obstacle = {
       obstacleId: 'stone-wall',

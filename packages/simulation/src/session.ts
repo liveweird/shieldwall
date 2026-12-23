@@ -9,6 +9,7 @@ import {
   type CommandOutcome,
   type CommandOrder,
   type FactionObservation,
+  type FormationSpec,
   type GroundPointMeters,
   type GroupMovementState,
   type GroupOrder,
@@ -27,6 +28,13 @@ import {
   RECOVERY_AFTER_TICKS,
   type AdaptivePlan,
 } from './adaptiveMovement.js';
+import {
+  acceptFormationStep,
+  createFormationPlan,
+  createFormationPlanFromOffsets,
+  nextFormationStep,
+  type FormationPlan,
+} from './formation.js';
 import { GROUP_SPEED_METERS_PER_SECOND, planFormationRoute, stepToward } from './movement.js';
 import {
   CHARACTER_RADIUS_METERS,
@@ -43,10 +51,12 @@ export const LEGACY_SESSION_BUILD = 'm1-command-intent-v1';
 export const MOVEMENT_SESSION_BUILD = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_SESSION_BUILD = 'm1-adaptive-movement-v1';
 export const DYNAMIC_GROUPS_SESSION_BUILD = 'm1-dynamic-groups-v1';
+export const FORMATION_ORDERS_SESSION_BUILD = 'm1-formation-orders-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
 export const DYNAMIC_GROUPS_RULESET_ID = 'm1-dynamic-groups-v1';
+export const FORMATION_ORDERS_RULESET_ID = 'm1-formation-orders-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -59,6 +69,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return ADAPTIVE_MOVEMENT_SESSION_BUILD;
     case DYNAMIC_GROUPS_RULESET_ID:
       return DYNAMIC_GROUPS_SESSION_BUILD;
+    case FORMATION_ORDERS_RULESET_ID:
+      return FORMATION_ORDERS_SESSION_BUILD;
   }
 }
 
@@ -68,11 +80,13 @@ interface GroupState {
   readonly memberIds: Identifier[];
   revision: number;
   activeOrder: GroupOrder;
-  readonly offsets: GroundPointMeters[];
+  offsets: GroundPointMeters[];
+  formation?: FormationSpec;
   centroid: GroundPointMeters;
   movement?: GroupMovementState;
   route: GroundPointMeters[];
   passage?: Extract<AdaptivePlan, { kind: 'passage' }>;
+  reformation?: FormationPlan;
   nextRecoveryTick?: Tick;
 }
 
@@ -122,6 +136,10 @@ function cacheKey(factionId: Identifier, commandId: Identifier): string {
 
 const GROUP_CREATION_PREFIXES = ['detachment-0-', 'detachment-1-'] as const;
 
+function supportsDynamicGroups(rulesetId: string): boolean {
+  return rulesetId === DYNAMIC_GROUPS_RULESET_ID || rulesetId === FORMATION_ORDERS_RULESET_ID;
+}
+
 function formationGeometry(members: readonly LivingEntity[]) {
   const centroid = {
     x: members.reduce((sum, member) => sum + member.positionMeters.x, 0) / members.length,
@@ -156,6 +174,16 @@ function sweepClearOfWarriors(
   return true;
 }
 
+function simultaneousSweepsAreSeparated(sweeps: readonly Segment[]): boolean {
+  for (let left = 0; left < sweeps.length; left++) {
+    for (let right = left + 1; right < sweeps.length; right++) {
+      if (segmentsWithinDistance(sweeps[left], sweeps[right], CHARACTER_RADIUS_METERS * 2))
+        return false;
+    }
+  }
+  return true;
+}
+
 function rejected(
   commandId: Identifier,
   tick: Tick,
@@ -180,6 +208,7 @@ export class BattleSession {
   private readonly movementEnabled: boolean;
   private readonly adaptiveMovementEnabled: boolean;
   private readonly dynamicGroupsEnabled: boolean;
+  private readonly formationOrdersEnabled: boolean;
   private readonly groups = new Map<Identifier, GroupState>();
   private readonly usedGroupIds = new Set<Identifier>();
   private readonly submissions = new Map<string, CachedSubmission>();
@@ -194,7 +223,8 @@ export class BattleSession {
     validateScenarioReferences(parsed);
     this.scenario = clone(parsed);
     this.movementEnabled = this.scenario.rulesetId !== LEGACY_RULESET_ID;
-    this.dynamicGroupsEnabled = this.scenario.rulesetId === DYNAMIC_GROUPS_RULESET_ID;
+    this.dynamicGroupsEnabled = supportsDynamicGroups(this.scenario.rulesetId);
+    this.formationOrdersEnabled = this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID;
     this.adaptiveMovementEnabled =
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
@@ -325,6 +355,7 @@ export class BattleSession {
         memberIds: clone(group.memberIds),
         activeOrder: clone(group.activeOrder),
         ...(group.movement === undefined ? {} : { movement: clone(group.movement) }),
+        ...(group.formation === undefined ? {} : { formation: clone(group.formation) }),
       }));
     const enemyContacts =
       this.scenario.contactPolicy === 'all-visible-sandbox'
@@ -410,6 +441,10 @@ export class BattleSession {
     if (group.revision !== command.groupRevision) return 'stale-group';
     if (command.order.kind === 'move' && !this.isInsideArena(command.order.destinationMeters)) {
       return 'outside-arena';
+    }
+    if (command.order.kind === 'form') {
+      if (!this.formationOrdersEnabled) return 'unsupported-order';
+      if (command.order.formation.filesPerRank > group.memberIds.length) return 'invalid-formation';
     }
     if (isRegroupOrder(command.order)) return this.regroupRejection(group, command.order);
   }
@@ -556,6 +591,7 @@ export class BattleSession {
 
   private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
     group.passage = undefined;
+    group.reformation = undefined;
     group.nextRecoveryTick = undefined;
     if (order.kind === 'hold') {
       group.route = [];
@@ -564,6 +600,10 @@ export class BattleSession {
         changedTick: this.currentTick,
         commandId,
       };
+      return;
+    }
+    if (order.kind === 'form') {
+      this.installFormationOrder(group, order.formation, commandId);
       return;
     }
     if (this.adaptiveMovementEnabled) {
@@ -592,6 +632,52 @@ export class BattleSession {
         };
   }
 
+  private installFormationOrder(
+    group: GroupState,
+    formation: FormationSpec,
+    commandId: Identifier,
+  ): void {
+    group.route = [];
+    const members = group.memberIds.map((id) => this.entityById.get(id)!);
+    group.centroid = formationGeometry(members).centroid;
+    const plan = createFormationPlan(
+      members.map((member) => ({ entityId: member.entityId, position: member.positionMeters })),
+      group.centroid,
+      formation,
+      this.scenario.arenaBoundsMeters,
+      this.scenario.obstacles ?? [],
+    );
+    if (!plan) {
+      group.movement = {
+        status: 'blocked',
+        reason: 'no-route',
+        changedTick: this.currentTick,
+        commandId,
+      };
+      return;
+    }
+    group.offsets = plan.offsets;
+    group.formation = clone(formation);
+    if (nextFormationStep(plan) === undefined) {
+      group.movement = { status: 'arrived', changedTick: this.currentTick, commandId };
+      this.faceFormation(group);
+      return;
+    }
+    group.reformation = plan;
+    group.movement = {
+      status: 'moving',
+      phase: 'reforming',
+      changedTick: this.currentTick,
+      commandId,
+    };
+  }
+
+  private faceFormation(group: GroupState): void {
+    if (!group.formation) return;
+    for (const id of group.memberIds)
+      this.entityById.get(id)!.facingRadians = group.formation.facingRadians;
+  }
+
   private adaptivePlan(group: GroupState, destination: GroundPointMeters, forcePassage = false) {
     return createAdaptivePlan(
       group.memberIds.map((entityId, index) => ({
@@ -611,6 +697,8 @@ export class BattleSession {
     destination: GroundPointMeters,
     commandId: Identifier,
   ): void {
+    if (group.formation && this.installInterruptedFormationMove(group, destination, commandId))
+      return;
     const plan = this.adaptivePlan(group, destination);
     group.route = plan?.kind === 'rigid' ? plan.route : [];
     group.passage = plan?.kind === 'passage' ? plan : undefined;
@@ -627,6 +715,77 @@ export class BattleSession {
           commandId,
           ...(plan.kind === 'passage' ? { phase: 'compressing' as const } : {}),
         };
+    if (group.movement.status === 'arrived') this.faceFormation(group);
+  }
+
+  private installInterruptedFormationMove(
+    group: GroupState,
+    destination: GroundPointMeters,
+    commandId: Identifier,
+  ): boolean {
+    const members = group.memberIds.map((entityId) => ({
+      entityId,
+      position: this.entityById.get(entityId)!.positionMeters,
+    }));
+    const aligned = members.every(
+      (member, index) =>
+        distanceSquared(member.position, {
+          x: group.centroid.x + group.offsets[index].x,
+          z: group.centroid.z + group.offsets[index].z,
+        }) <= 1e-18,
+    );
+    if (aligned) return false;
+    const arena = this.scenario.arenaBoundsMeters;
+    const obstacles = this.scenario.obstacles ?? [];
+    const plan = createFormationPlanFromOffsets(
+      members,
+      destination,
+      group.offsets,
+      arena,
+      obstacles,
+    );
+    if (plan) {
+      group.route = [];
+      if (nextFormationStep(plan)) {
+        group.reformation = plan;
+        group.movement = {
+          status: 'moving',
+          phase: 'reforming',
+          changedTick: this.currentTick,
+          commandId,
+        };
+      } else {
+        group.movement = { status: 'arrived', changedTick: this.currentTick, commandId };
+        this.faceFormation(group);
+      }
+      return true;
+    }
+    const directStaticClear = members.every((member, index) =>
+      staticSweepIsClear(
+        {
+          from: member.position,
+          to: {
+            x: destination.x + group.offsets[index].x,
+            z: destination.z + group.offsets[index].z,
+          },
+        },
+        arena,
+        obstacles,
+      ),
+    );
+    // When the direct paths are statically clear but the synchronized motion is unsafe,
+    // independent movement could create an internal deadlock. Wait for a replacement order.
+    if (directStaticClear) {
+      group.route = [];
+      group.movement = {
+        status: 'blocked',
+        reason: 'no-route',
+        changedTick: this.currentTick,
+        commandId,
+      };
+      return true;
+    }
+    return false;
   }
 
   private updateMovement(
@@ -649,6 +808,57 @@ export class BattleSession {
     };
   }
 
+  private advanceReformation(
+    group: GroupState,
+    startPositions: ReadonlyMap<Identifier, GroundPointMeters>,
+    accepted: Map<Identifier, Segment>,
+  ): void {
+    const plan = group.reformation;
+    if (!plan) return;
+    const positions = nextFormationStep(plan);
+    if (!positions) return;
+    const memberIds = new Set(group.memberIds);
+    const sweeps = group.memberIds.map((id, index) => ({
+      id,
+      from: startPositions.get(id)!,
+      to: positions[index],
+    }));
+    const maximumStep = GROUP_SPEED_METERS_PER_SECOND / TICK_HZ + 1e-9;
+    const staticSafe = sweeps.every(
+      (sweep) =>
+        !accepted.has(sweep.id) &&
+        distanceSquared(sweep.from, sweep.to) <= maximumStep ** 2 &&
+        staticSweepIsClear(sweep, this.scenario.arenaBoundsMeters, this.scenario.obstacles ?? []),
+    );
+    const internallySafe = simultaneousSweepsAreSeparated(sweeps);
+    if (!staticSafe || !internallySafe) {
+      group.reformation = undefined;
+      this.updateMovement(group, { status: 'blocked', reason: 'no-route' });
+      return;
+    }
+    if (sweeps.some((sweep) => !sweepClearOfWarriors(sweep, memberIds, startPositions, accepted))) {
+      this.updateMovement(group, { status: 'blocked', reason: 'occupied', phase: 'reforming' });
+      return;
+    }
+    for (const sweep of sweeps) {
+      const entity = this.entityById.get(sweep.id)!;
+      entity.positionMeters = { x: sweep.to.x, y: 0, z: sweep.to.z };
+      if (sweep.from.x !== sweep.to.x || sweep.from.z !== sweep.to.z)
+        entity.facingRadians = normalizedTravelFacing(sweep.from, sweep.to);
+      accepted.set(sweep.id, sweep);
+    }
+    group.centroid = formationGeometry(
+      group.memberIds.map((id) => this.entityById.get(id)!),
+    ).centroid;
+    if (acceptFormationStep(plan)) {
+      group.reformation = undefined;
+      this.faceFormation(group);
+      this.updateMovement(group, { status: 'arrived' });
+    } else {
+      this.updateMovement(group, { status: 'moving', phase: 'reforming' });
+    }
+  }
+
   private advanceMovement(): void {
     const startPositions = new Map(
       this.entities.map((entity) => [
@@ -669,6 +879,10 @@ export class BattleSession {
       left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
     );
     for (const group of orderedGroups) {
+      if (group.reformation) {
+        this.advanceReformation(group, startPositions, accepted);
+        continue;
+      }
       if (group.activeOrder.kind !== 'move' || group.movement?.reason === 'no-route') continue;
       if (group.passage) {
         const progress = advancePassage(group.passage, {
@@ -701,6 +915,7 @@ export class BattleSession {
         if (progress.status === 'arrived') {
           group.passage = undefined;
           group.centroid = { ...group.activeOrder.destinationMeters };
+          this.faceFormation(group);
         }
         continue;
       }
@@ -777,6 +992,7 @@ export class BattleSession {
       group.centroid = candidateCentroid;
       if (distanceSquared(candidateCentroid, group.route[0]) <= 1e-16) group.route.shift();
       const nextStatus = group.route.length === 0 ? 'arrived' : 'moving';
+      if (nextStatus === 'arrived') this.faceFormation(group);
       if (group.movement?.status !== nextStatus) {
         group.movement = {
           status: nextStatus,
@@ -901,7 +1117,7 @@ function validateScenarioReferences(scenario: Scenario): void {
   const membership = new Map<Identifier, number>();
   for (const group of scenario.groups) {
     if (
-      scenario.rulesetId === DYNAMIC_GROUPS_RULESET_ID &&
+      supportsDynamicGroups(scenario.rulesetId) &&
       GROUP_CREATION_PREFIXES.some((prefix) => group.groupId.startsWith(prefix))
     ) {
       invalidScenario(`Initial group ${group.groupId} uses a reserved detachment namespace.`);

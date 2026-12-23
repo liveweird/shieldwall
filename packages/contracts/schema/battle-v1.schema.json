@@ -228,6 +228,15 @@
         }
       }
     },
+    "FormationSpec": {
+      "type": "object",
+      "required": ["filesPerRank", "facingRadians"],
+      "additionalProperties": false,
+      "properties": {
+        "filesPerRank": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" }
+      }
+    },
     "GroupOrder": {
       "oneOf": [
         {
@@ -251,6 +260,15 @@
             "kind": {
               "const": "hold"
             }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "formation"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "form" },
+            "formation": { "$ref": "#/$defs/FormationSpec" }
           }
         }
       ]
@@ -339,7 +357,8 @@
         "unknown-faction",
         "unsupported-order",
         "invalid-membership",
-        "group-id-unavailable"
+        "group-id-unavailable",
+        "invalid-formation"
       ]
     },
     "CommandOutcome": {
@@ -494,6 +513,9 @@
         },
         "movement": {
           "$ref": "#/$defs/GroupMovementState"
+        },
+        "formation": {
+          "$ref": "#/$defs/FormationSpec"
         }
       }
     },

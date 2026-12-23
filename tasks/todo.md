@@ -76,15 +76,16 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S06, S07, S04.
   - Progress: flat formation translation at fixed speed, deterministic routing around rectangular obstacles, swept collision and separation checks, arrival and blocked states with occupied-path retry, and reproducible movement traces. Adaptive single-file compression and original-slot reformation now work in the chokepoint arena, including a sixteen-warrior two-rank formation in a 200-warrior roster. Open-ground occupied-path detours and waiting for a blocked passage to clear are implemented. The earlier 200-warrior independent clear-lane fixture tests completion and separation. Selected-group destination markers provide the first visual order preview. Continue with general crowd negotiation, more complex terrain and routes, observation-safe path previews and the spatial/physics adapter. See the [M1 tactical checkpoint](../docs/development/m1-tactical-checkpoint.md) and [adaptive movement checkpoint](../docs/development/m1-adaptive-movement-checkpoint.md).
 
-- [ ] **S10 — Split/join and formation orders**
+- [x] **S10 — Split/join and formation orders**
   - Scope: group lifecycle and formation contracts, domain implementation, HUD controls and tests.
   - Acceptance: split and merge selected same-side individuals atomically, maintain stable character identity and state. Stale group orders are explicitly invalidated. Form line/column and change facing/width.
   - Verify: property tests across generated regroup sequences, UI split/join and movement through a bottleneck.
   - Dependencies: S08, S09.
-  - Progress: atomic split and merge commands, current-tick membership/revision validation and next-tick execution, non-reusable group identity, stopped affected movement and regenerated preferred offsets without altering warrior state, and friendly group-management UI. Continue with manual formation orders, width and facing changes, and movement through more complex regrouped formations. See the [dynamic groups checkpoint](../docs/development/m1-dynamic-groups-checkpoint.md).
+  - Evidence: atomic split and merge commands, current-tick membership/revision validation and next-tick execution, non-reusable group identity, stopped affected movement and regenerated preferred offsets without altering warrior state, and friendly group-management UI. Explicit line, column, custom files per rank and facing orders use deterministic slot assignment and synchronized swept character movement. Verified physical reformation, occupied retry, interrupted orders, 100-warrior formation, explicit column travel through the chokepoint, replay and browser controls. See the [dynamic groups checkpoint](../docs/development/m1-dynamic-groups-checkpoint.md) and [formation orders checkpoint](../docs/development/m1-formation-orders-checkpoint.md). Complex obstacle-aware formation movement remains in S09.
 
 - [ ] **M1 gate — Command sandbox**
   - 12 vs 12 in a basic arena, camera, pause, speed controls, orders and dynamic groups all work via normal play. Benchmark accelerated travel and compare equal-tick outcomes at supported rates. Reproduce a seeded scenario headlessly and review all contract and container checks.
+  - Progress: the two interactive training arenas exercise these controls and explicit formations; recorded traces cover movement, passage, dynamic groups and formation orders. Complete remaining S09 navigation/preview and spatial-adapter work and review the integrated gate.
 
 ## M2 — first battle
 
