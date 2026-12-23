@@ -1,0 +1,33 @@
+name: shieldwall
+
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./src:/workspace/src:ro
+      - ./index.html:/workspace/index.html:ro
+    init: true
+    command: pnpm dev
+
+  tools:
+    build:
+      context: .
+      target: dev
+    volumes:
+      - ./src:/workspace/src:ro
+      - ./tests:/workspace/tests:ro
+    init: true
+    command: pnpm verify
+
+  browser:
+    profiles: ["test"]
+    build:
+      context: .
+      target: browser
+    init: true
+    shm_size: 1gb
+    command: pnpm test:browser

@@ -1,0 +1,80 @@
+# Shieldwall — tactical AI design
+
+Status: proposed. The first AI milestone is M2 (S15), with full perception, environmental responses and ranged tactics integrated during M3. Later extensions are tracked in the [feature register](../../tasks/features.md) and [implementation backlog](../../tasks/todo.md).
+
+## Goals
+
+The CPU opponent should play like a plausible commander of a small early medieval force. It must coordinate groups, exploit terrain and opportunities, use leaders and reserves, value its warriors' lives and occasionally make imperfect decisions based on incomplete information. Individual fighters retain agency and condition-dependent reactions on both sides.
+
+AI must issue normal tactical orders through the same command interface that the player uses. It receives faction observations, including last-seen contacts and later uncertain heard contacts. Its reasoning cannot consult unobserved enemy state or use a different physics model. The authoritative simulation determines whether an order can be executed and how the individuals respond.
+
+## Approach
+
+Use hierarchical, deterministic, authored decision-making in the simulation's TypeScript package.
+
+| Layer | Responsibility | Technique |
+|---|---|---|
+| Commander | Pursue scenario objectives, assign roles, choose an overall tactical plan, commit reserves, reassess and withdraw | Small set of tactical objectives and utility-scored plans |
+| Group leader | Coordinate orders, formation, local maneuver, protection, engagement, spacing, rallying and disengagement | Utility-scored feasible actions with task lifecycle and commitment |
+| Individual warrior | Carry out intent, choose targets, maintain local spacing, attack or defend, respond to exhaustion, wounds and fear | Composed state machines, priority rules and local steering |
+| Spatial systems | Route selection, obstacle avoidance, formation placement, line of sight and contact | Shared navigation, physics queries and simulation rules |
+
+A utility system evaluates feasible choices using normalized factors and weights. Examples include tactical opportunity, objective progress, friendly support, fatigue, cohesion, anticipated travel time, terrain, enemy uncertainty, ammunition and expected danger. The action with the highest suitable score becomes an order. Use minimum commitments and switching margins to keep groups from alternating between equally attractive actions every tick. A threat or major order outcome may justify reassessment.
+
+The individual layer handles locomotion, attack cycles, retreat and other concurrent concerns using a small number of explicitly owned state machines. Condition affects which behaviors remain possible. A warrior advancing in a shieldwall can maintain spacing, prepare a weapon and accumulate fatigue at the same time. Define authority and arbitration between survival, current orders and local combat in the shared domain.
+
+Candidate actions should be small and inspectable. Keep tactical action selection in project code. Use established navigation/physics libraries behind spatial interfaces, as planned, for geometric operations. Start with a simple rule/utility implementation and introduce a dedicated behavior-tree or planning library only if maintaining the actual behavior becomes difficult. Deep learning, reinforcement learning and runtime LLMs are not required for this first opponent. They may be evaluated with headless scenarios if a concrete later need emerges.
+
+## Example decision flow
+
+The AI commander has a spear shieldwall, bowmen and a small reserve. Its objective is to hold a ford.
+
+1. Observe the ford, known terrain, friendly state and visible hostile movement.
+2. Assign the shieldwall to deny the crossing and bowmen to a protected position.
+3. Consider alternatives for the reserve, such as reinforcement, flank protection or preserving it for withdrawal.
+4. Score feasible alternatives based on opportunity and risk. Commit to one for a meaningful time.
+5. Issue explicit commands. Individuals execute them inside the shared engine rules.
+6. Reassess upon crossing, casualties, significant loss of cohesion, emergence of another threat, leader loss or command failure.
+7. Withdraw or rally as appropriate when holding the objective is no longer viable.
+
+A tired shieldwall with depleted ammunition support and poor cohesion may assign a higher value to orderly withdrawal. A well-supported force with a visible exposed enemy flank may choose a maneuver. The result remains contingent on actual terrain, time, perception and individual condition.
+
+## State, perception and orders
+
+- Maintain a faction knowledge view with observed entity/formation estimates, timestamps, uncertainty and known terrain. Last-seen positions age. Heard contacts are uncertain and become available when acoustic perception is implemented.
+- Use only the filtered observation contract for opponent decisions, including route selection where hidden obstacles or enemy presence would influence planning. The simulation enforces actual collision and traversability when an order is attempted.
+- Tactical plans can use group roles such as front line, missiles, mobile reserve and flank guard. Assign dynamically using capability, training, condition and opportunity. Split and join through validated player-equivalent commands.
+- Use clear objectives and task start/progress/success/failure states. Handle blocked routes, lost targets, exhausted ammunition, ineffective attacks, casualty losses and changes of group membership.
+- Keep a configurable commitment interval, plan-change cost and emergency overrides. De-escalate or withdraw when the situation requires it. Noncombatants, animals and transported passengers obtain only applicable decisions/actions.
+- Leader experience may improve reaction and coordination within historically grounded rules. Once delayed communication is enabled, commanders and subordinate leaders operate through the same voice/messenger constraints as the player, with knowledge and orders localized as the communication model permits.
+
+## Timing, performance and reproducibility
+
+Run decisions on simulation time. Initially evaluate higher-level plans about once per in-world second, group decisions several times per in-world second, and individual reactions/locomotion according to their normal simulation cadence. Treat these rates as benchmarkable starting points. Event-driven reevaluation can respond to important changes with a deterministic order.
+
+Spread nonurgent work over ticks and use local spatial indices, cached known-terrain path costs and bounded candidate scoring. Benchmark the 200-combatant scenario at normal and accelerated speed. Keep deterministic tie-breaks and seed-controlled variation. The same seed, observations and commands at equal simulation ticks should produce the same AI outcomes within a supported build.
+
+## Difficulty and variation
+
+Tune tactical competence through decision horizon/candidate set, coordination and reaction delays, willingness to commit reserves, sensible uncertainty and doctrine parameters. Difficulty should still respect the same movement, visibility, ammunition, morale, injury and command-delivery rules. Distinguish human character skill/training from the opponent's decision policy.
+
+Add variation between commanders through historically plausible tactical preferences, scenario objectives and seeded choices within similarly scored alternatives. The player should be able to understand the enemy's broad intent based on what they observe. Detailed decision trace data belongs in development diagnostics.
+
+## Incremental delivery
+
+1. **S15, M2:** basic commander objective and group roles, hold/advance/engage/disengage/withdraw plans and shared individual behavior, complete battle outcome against a CPU opponent.
+2. **S16–S19b, M3:** adapt to ranged weapons, ammunition, real observations, cover, flanks, terrain/water, weather, fire and destruction; verify AI cannot exploit hidden information.
+3. **M4:** tune reserves, flank and screening behavior, morale response and graduated difficulty against representative scenarios; record headless metrics and observed play quality.
+4. **M5:** extend feasible decisions for mounts, draft transport and dogs, with the individual and group constraints from their profiles.
+5. **Later:** add doctrine tailored to new cultures, uncertain auditory intelligence, voice/messenger command delivery, watercraft and campaign objectives.
+
+## Verification
+
+- Unit/property tests check feasible-action filtering, score monotonicity where justified, tie-breaking, commitment, priority arbitration and valid state transitions.
+- Contract tests check that AI produces the same legal order types as the player and only receives allowed observations.
+- Integration tests exercise actual routes, perception, hidden enemies, failed orders, ammunition exhaustion, morale changes, leader loss, and blocked or destroyed terrain.
+- Scenario fixtures cover holding a ford, defending ranged troops, identifying a flank, keeping a reserve, avoiding fire, retreating under pressure and recovering cohesion.
+- Same-world paired tests change exclusively an unobserved enemy fact. The AI must behave identically until observations or actual effects differ.
+- Headless seeded tournaments over scenarios and variants measure objective completion, casualties, ammunition use, runaway decision oscillation, blocked orders, fight duration and fairness. Avoid calibrating exclusively for win rate.
+- Decision traces record the tick, observed inputs, feasible alternatives, score breakdown, chosen action, commitment and eventual command outcome. Use them for tuning and reproducible regression failures.
+- Verify equal-tick decision outcomes at pause/normal/accelerated speeds and measure planning cost during 200-combatant stress runs.

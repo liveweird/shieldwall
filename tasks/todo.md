@@ -1,0 +1,254 @@
+# Shieldwall — initial implementation backlog
+
+Draft backlog for [the game and engineering plan](plan.md). The [feature register](features.md) maps all owner-proposed features to tasks and milestones. Initial implementation is underway. Checked tasks have completed their specified feasibility work; the M0 gate is still open. See [M0 checkpoint and evidence](../docs/development/m0-feasibility.md).
+
+Start by validating feasibility using a narrow stylized 3D prototype with readable units, convincing physics and meaningful performance measurements. Each task is an independently verifiable increment. When implementing a multi-system task, create smaller tickets for its constituent slices. Update this backlog as evidence changes the plan.
+
+## M0 — feasibility
+
+- [x] **S01 — Minimal container toolchain**
+  - Scope: `Dockerfile`, `compose.yaml`, initial workspace manifests, developer commands and README.
+  - Acceptance: build on the available Mac container runtime, run a minimal TypeScript check and serve a page to the existing browser. Dependencies and artifacts stay within the workspace or containers. Record runtime architecture and pinned versions.
+  - Verify: clean-volume container build, browser page load, containerized test smoke.
+  - Dependencies: none.
+  - Evidence: pinned arm64 Node/pnpm images build, development site loads in Firefox, strict typecheck and containerized headless/Playwright checks pass. No host dependency installation.
+
+- [ ] **S02 — Representative art and camera spike**
+  - Scope: temporary prototype scene, one licensed/owned shared character rig, distinct spear/shield, melee and archer silhouettes, stylized ground, foliage, light and camera.
+  - Acceptance: continuous orbit/pan/zoom between whole-arena overview and close inspection of a pair of warriors at an oblique angle. Validate scale, coherent art, recognizable roles and sides, readable contact and equipment, and camera clearance from terrain. Record asset provenance.
+  - Verify: reference still images, playback capture, GLB validation, WebGPU and WebGL 2 boot on the Mac.
+  - Dependencies: S01.
+  - Progress: original procedural thin-instance scene, articulated figures and working camera presets implemented and inspected in Firefox WebGPU. Representative imported skinned GLB, authored animations and LODs remain.
+
+- [ ] **S03 — Crowd rendering benchmark**
+  - Scope: prototype scene, benchmark fixtures and report.
+  - Acceptance: 200 visible independently animated combatants with weapons/shields, shadows and representative movement; record renderer, quality tier, CPU/GPU, resolution, memory and frame times. Capture a comparable smaller baseline.
+  - Verify: timed whole-arena overview, close melee and continuous zoom sweep after warm-up. Inspect frame pacing, LOD transitions, unit/side recognition, movement and terrain readability, repeat on Windows when available.
+  - Dependencies: S02.
+  - Progress: 24/80/200 procedural baseline, render metrics and report download implemented. Observed approximately 120 FPS on Mac WebGPU at 3024 × 1418; refresh-limited. Host WebGL 2, Windows, representative asset, sustained timed sweep and GPU/memory measurement remain.
+
+- [x] **S04 — Headless physics and formation risk spike**
+  - Scope: temporary simulation fixture, Rapier/spatial queries and group/individual movement prototype.
+  - Acceptance: agents route around an obstacle and through a narrow ford, test high-speed projectile sweeps, profile dense 200-person movement. Compare same-seed repeated runs.
+  - Verify: headless integration check with actual physics, record timing, overlap, congestion/recovery and outcomes.
+  - Dependencies: S01. Independent of S02/S03.
+  - Evidence: 200-agent static Rapier collision fixture, projectile sweep and identical repeated trajectory checksums; 195/200 reached destination, 5 stalled and crowd overlap remains. Use these measured limitations to drive S09/S10. See M0 checkpoint.
+
+- [ ] **M0 gate — Stack decision**
+  - Review S03 and S04, stylized tactical readability, simulation and Mac GPU performance and remaining Windows validation. Agree supported browser/backend and reference hardware. Commit the stack ADR and retain benchmark records, then remove or isolate disposable spike code.
+  - If the browser fails the agreed gameplay, readability or performance bar after targeted optimization, review native engine alternatives and necessary container/GPU workflow with the owner before changing stack.
+
+## M1 — command
+
+- [ ] **S05 — Reproducible project and CI baseline**
+  - Scope: workspace, development/test/release container workflows, CI, repository guidance and first ADR.
+  - Acceptance: one command runs typecheck, lint, formatting, unit tests and build. GitHub Actions runs the same containerized checks against changes targeting `master`. Add the test-runner and report conventions, pinned tools and AGENTS.md.
+  - Verify: clean-checkout build and smoke using documented commands.
+  - Dependencies: M0.
+
+- [ ] **S06 — Core simulation contracts**
+  - Scope: `packages/contracts`, command and observation schema/examples, docs, initial contract tests.
+  - Acceptance: explicit units, fixed tick, adjustable time-rate and stable entity identity semantics. Define accepted/executed/cancelled/rejected outcomes and schema versioning. Keep species and applicable capabilities compatible with future non-human entities. Invalid payloads and references have documented behavior.
+  - Verify: schema validation, generated-type drift and valid/invalid boundary fixtures.
+  - Dependencies: S05.
+
+- [ ] **S07 — Battle clock and headless runner**
+  - Scope: authoritative simulation clock and rate scheduler, roster/world state, command ingress, worker/Node shared entry point and tests.
+  - Acceptance: seeded reproducibility within the same supported build, ordered command processing, rejected-command atomicity, fixed ticks and idempotent submission. Support pause, normal speed, faster rates (initially 2×/4× candidates) and rate changes without altering the fixed step. Headless runs can advance explicit tick counts and produce a machine-readable trace.
+  - Verify: unit/property scenarios covering duplicate and invalid commands, pause/no catch-up, rate transitions, background suspension, capped overload behavior, and identical tick-stamped outcomes across rates and repeated seeded runs.
+  - Dependencies: S06.
+
+- [ ] **S08 — Camera, selection and time controls**
+  - Scope: web application input, worker bridge, renderer, HUD and browser tests.
+  - Acceptance: smooth pan/orbit/continuous zoom from full battlefield to nearby individual fighters. Keep selection stable, focus the map or selected warriors, avoid camera penetration and maintain order planning and camera control during pause. Player can set and observe time rate, return to 1× and see effective slowdown under overload. Browser behavior on visibility/background changes is explicit.
+  - Verify: Playwright end-to-end zoom/focus, selection, orders, pause, resume and fast-forward with the normal worker. Verify stable selection and unchanged battle state during paused camera movement. Test command order independently of frame rate. Real-browser camera/input review.
+  - Dependencies: S07.
+
+- [ ] **S09 — Group movement**
+  - Scope: spatial adapter, group route/facing and individual movement systems, order previews.
+  - Acceptance: a selected group travels to a valid destination, maintains or reforms spacing after obstacles and reports blocked paths. Address M0 crowd overlap, bottleneck stalls and recovery with measurable collision/separation and completion criteria. Collision/terrain affects actual movement.
+  - Verify: engine-backed obstacle/chokepoint scenarios, generated movement invariants and an interactive group move.
+  - Dependencies: S06, S07, S04.
+
+- [ ] **S10 — Split/join and formation orders**
+  - Scope: group lifecycle and formation contracts, domain implementation, HUD controls and tests.
+  - Acceptance: split and merge selected same-side individuals atomically, maintain stable character identity and state. Stale group orders are explicitly invalidated. Form line/column and change facing/width.
+  - Verify: property tests across generated regroup sequences, UI split/join and movement through a bottleneck.
+  - Dependencies: S08, S09.
+
+- [ ] **M1 gate — Command sandbox**
+  - 12 vs 12 in a basic arena, camera, pause, speed controls, orders and dynamic groups all work via normal play. Benchmark accelerated travel and compare equal-tick outcomes at supported rates. Reproduce a seeded scenario headlessly and review all contract and container checks.
+
+## M2 — first battle
+
+- [ ] **S11 — Equipment and character condition**
+  - Scope: initial ruleset and schemas, physical equipment, stamina and wound state, visible readiness.
+  - Acceptance: validated spear/shield, axe/sword/shield profiles and provisional evidence ranges. Movement consumes stamina; rest recovers it. Wounds persist and affect appropriate capabilities.
+  - Verify: unit/property transition tests, scenario data validation, rendered readiness change.
+  - Dependencies: S07.
+
+- [ ] **S12 — Melee duel**
+  - Scope: reach/arc, wind-up and recovery, body/shield zones, injury resolution, attack presentation.
+  - Acceptance: eligible melee strikes reach through geometry, simultaneous impacts resolve without iteration-order bias, blocked/missed/connected attacks have visible feedback. Incapacitated warriors stop fighting.
+  - Verify: mirrored duels, invariant tests across seeds, impact timing across render rates and simulation speeds, visual contact review.
+  - Dependencies: S09, S11.
+
+- [ ] **S13 — Shieldwall combat**
+  - Scope: formation-specific stance and spacing, shield coverage, hold/engage/disengage behavior.
+  - Acceptance: shieldwall moves and reforms with credible limits; frontal coverage depends on physical positions and stance. Gaps/flanks and withdrawal have observable tactical consequences.
+  - Verify: small groups and matched frontal/flanking trials with real spatial adapters. Inspect movement and animation.
+  - Dependencies: S10, S12.
+
+- [ ] **S14 — Leadership and morale**
+  - Scope: character leadership expertise, proximity/condition, cohesion/fear, rout/withdrawal and rally.
+  - Acceptance: experienced leaders improve formation response and recovery. Threat/casualty/leader-loss situations affect individuals and nearby groups. Routing characters seek safety and may recover under defined conditions.
+  - Verify: controlled comparisons with and without leaders, loss of a leader, chain panic, recovery and no instant reset through regrouping.
+  - Dependencies: S11, S13.
+
+- [ ] **S15 — AI opponent and first battle outcome**
+  - Scope: commander goal and group utility decision logic, individual behavior from shared domain rules, initial observation contract, victory/defeat and restart. See [AI design](../docs/design/ai.md).
+  - Acceptance: AI selects feasible tactical plans and group orders, holds/advances/engages/withdraws using shared commands, retains commitments until goals or conditions change, and respects faction observations. Battles reach defined outcomes through retreat/incapacity or scenario goals. A player can complete/restart a seeded fight.
+  - Verify: headless complete battles with legal commands, utility scoring, action commitment and deterministic same-observation decisions. Normal rendered match, inspect AI decision traces.
+  - Dependencies: S13, S14.
+
+- [ ] **M2 gate — First battle**
+  - Play a full 12 versus 12 and a larger 40 versus 40 match. Verify credibility of movement, wounds, fatigue, leadership, morale and AI. Review scenario distributions and revise the roadmap from the practical result.
+
+## M3 — battlefield
+
+- [ ] **S16 — Ranged weapon lifecycle**
+  - Scope: bow/quiver rules and command, aim and release, projectile physics, contact resolution, animation feedback.
+  - Acceptance: finite ammunition, timed draw/release/recovery, range and directional dispersion, swept flight and terrain/body/shield interception. Friendly interception follows the agreed rule.
+  - Verify: ammunition exactly-once and exhaustion tests, geometry hits and occlusion, range/dispersion distributions, arrow presentation.
+  - Dependencies: S11, S12.
+
+- [ ] **S17 — Perception and intelligence**
+  - Scope: spatial visibility, faction observations, last-seen contacts, visibility-aware AI and UI/audio. Design the observation contract to accommodate later acoustic contacts.
+  - Acceptance: friendly eye-height observations reveal opponents; cover and facing/range occlude. Lost contacts are timestamped, targeting and feedback follow visibility rules, AI uses faction observations. Camera position, rotation, zoom and foliage fading cannot reveal unobserved enemies or update last-seen records.
+  - Verify: hidden target tests through AI and rendered selection, obstacle/occlusion fixtures, minimap/audio/shadow/effect review. Test camera sweep from overview to near ground, around a ridge and through forest, including active pause; no hidden entity or targeting leak.
+  - Dependencies: S09, S15. Can proceed alongside S16 with shared contract coordination.
+
+- [ ] **S18 — Meaningful terrain**
+  - Scope: terrain metadata, collision/navigation, surface/slope/water-depth modifiers, terrain display. Support capability-dependent traversability and cost in the spatial contract.
+  - Acceptance: steepness and difficult footing affect route and speed; authored water depth controls infantry wading limits, speed and stamina, with impassable depths rejected. Visual ford geometry matches authoritative water geometry, and vegetation and terrain afford concealment where configured.
+  - Verify: matched terrain traversals, water-depth boundary and fatigue comparisons, blocked passage checks, perception integration and a playable ford scenario.
+  - Dependencies: S09, S17.
+
+- [ ] **S19 — Weather and night**
+  - Scope: validated environmental presets, condition modifiers, lighting/fog/rain and later snow.
+  - Acceptance: environment affects gameplay through declared inputs to movement, stamina, aiming and perception. The visual representation communicates the conditions. Active pause freezes simulation weather progression; faster rates accelerate it in the same game-time proportion.
+  - Verify: controlled wet/dry, light/dark and clear/fog seed comparisons, visual capture and no hidden info exposure.
+  - Dependencies: S16, S17, S18.
+
+- [ ] **S19a — Fire and heat exposure**
+  - Scope: validated combustible material/fuel and ignition data, spatial fire propagation and smoke, heat/burn injury, danger-related morale and movement behavior and visual effects.
+  - Acceptance: scenario-authored fire spreads and extinguishes according to fuel, separation, weather and moisture; heat injures exposed warriors, known danger changes decisions and may trigger panic. Smoke/firelight affect authoritative perception.
+  - Verify: seeded propagation, fuel depletion, weather and exposure comparisons, fear/avoidance tests, observation leakage and equal-tick pause/speed invariants.
+  - Dependencies: S11, S14, S17–S19.
+
+- [ ] **S19b — Burning and destroyed structures**
+  - Scope: combustible timber structure data and condition, bounded structural destruction states, spatial and rendering integration.
+  - Acceptance: fire damages and can destroy a structure; resulting cover, collision geometry, visibility and traversability update consistently. AI and formation routing respond to altered paths and observed danger.
+  - Verify: intact/burning/destroyed scenario, navigation and line-of-sight regression, matching visible geometry, no duplicate damage, deterministic outcome across simulation rates.
+  - Dependencies: S19a, S09, S17, S18.
+
+- [ ] **M3 gate — Battlefield**
+  - Run the open terrain and ford scenarios with ranged weapons, weather, perception and realistic terrain interactions, plus a burning-structure scenario. Verify seeded AI play, friendly-fire behavior, injury/panic, destruction, speed invariance and victory conditions.
+
+## M4 — sandbox and polish
+
+- [ ] **S20 — Scenario builder**
+  - Scope: web scenario setup, roster and map selection, environmental controls, seeds, local import/export.
+  - Acceptance: owner can create, load, validate, play, export and restart custom configurations. Invalid or incompatible files produce actionable errors.
+  - Verify: schema/semantic validation, round-trip property tests and browser end-to-end custom scenario workflow.
+  - Dependencies: M3.
+
+- [ ] **S21 — Historical asset kit and arenas**
+  - Scope: shared stylized character rig and distinctive modular gear, period- and region-specific research, optimized cohesive visual materials, arena data.
+  - Acceptance: three distinct tactical environments, coherent style and physical scale/rig/lighting, recognizable unit and leader silhouettes, historically documented equipment and terminology, optimized assets with provenance. Visible terrain, gear and their collision representation agree.
+  - Verify: asset validation and reference images, playable maps and collision/nav geometry correspondence, visual review.
+  - Dependencies: M2, M3; research and asset experiments can start during S01–S04.
+
+- [ ] **S22 — Animation, audio and feedback polish**
+  - Scope: locomotion/combat transitions, hit/fall animation, spatial sound and tactical readability.
+  - Acceptance: motion communicates intent, condition and formation changes at overview and close-combat zoom. Near inspection shows coherent weapon, shield and foot contacts, smooth LOD transitions, and appropriate HUD detail. Sound and effects respect visibility; player can understand why orders fail and fights resolve.
+  - Verify: reference playthroughs and animation/contact review, browser regression, reduced-effects configuration.
+  - Dependencies: S19, S21.
+
+- [ ] **S23 — Qualification and release**
+  - Scope: performance fixture, calibration suite and AI tactical tuning, content/contract validation, browser production build, development and play documentation.
+  - Acceptance: 100 versus 100 complete skirmishes with agreed frame/tick budgets on reference hardware, seed-based replay diagnostics, stable restart and memory, all critical checks pass. Production container serves a verified build.
+  - Verify: real Mac and Windows browser test, whole-battle and close-combat frame budgets, measured fast-forward rates, time-speed invariance, continuous zoom and fog-of-war regression, cross-platform result comparison, long-running headless and rendered battles, CPU opponent scenario matrix and same-observation fairness checks, unit/terrain readability, coherent style and historical simulation/content review, clean-container release.
+  - Dependencies: S20–S22.
+
+- [ ] **M4 gate — First sandbox release**
+  - Three arenas, initial Norse-inspired roster, custom scenarios, single-player AI, full tactical loop, active pause and adjustable battle speed. Verify stable release artifact, documentation, resolved high-priority defects and accepted quality evidence.
+
+## M5 — Animals and transport (proposed follow-on)
+
+Plan this milestone after the infantry sandbox has established movement, combat and spatial contracts. Validate the historical period-specific roles and performance requirements during design.
+
+- [ ] **S24 — Animal profiles and independent behavior**
+  - Scope: validated species profiles, horse/dog body, movement, condition, perception, fear, training and command eligibility.
+  - Acceptance: animals have stable individual identity and species-aware physical capabilities. Free horses and dogs move, perceive, become injured and react to hazards with independent condition.
+  - Verify: profile validation, species movement/collision and terrain checks, injury and fear transitions, fog-of-war and time invariance.
+  - Dependencies: M4. Core identity and command contracts originate in S06–S07.
+
+- [ ] **S25 — Horses, mounting and mounted combat**
+  - Scope: mount/dismount contracts, association state, mounted locomotion, charge/weapon contact, rider/horse rendering.
+  - Acceptance: only eligible individuals establish an exclusive mount relationship, horse and rider have separate condition and hit geometry, mounted motion accounts for load and gait; casualty or panic resolves attachment and command ownership consistently.
+  - Verify: generated mount/dismount and regroup sequences, charge/contact, terrain and obstacle trials, rider or horse loss, animation and replay.
+  - Dependencies: S24.
+
+- [ ] **S26 — Horse-drawn carts and carriages**
+  - Scope: physical vehicle and load data, harness attachment, coupled steering and vehicle/cargo condition.
+  - Acceptance: attached horses pull, turn and stop the vehicle according to traction, terrain, load and stamina. Attachment states exclude conflicting commands, loss/injury of horse or destruction of vehicle reconciles control, cargo, collision and pathing.
+  - Verify: valid/invalid harness transitions, loaded and unloaded route trials, slope and width, attachment loss and collision/visibility update, equal-tick outcomes at varying speeds.
+  - Dependencies: S25.
+
+- [ ] **S27 — War dog commands and combat**
+  - Scope: handler association, follow/hold/release/recall orders, attack profiles, species behavior and rendering.
+  - Acceptance: handlers command trained dogs within the agreed rules. Dogs detect, pursue and attack observable threats and respond to fear, injury, stamina or handler loss. Attack contacts use authoritative gameplay geometry and injury resolution.
+  - Verify: command legality, detection/targeting, attack and recall, injury and rout, handler-loss scenario, no hidden target leak and animation review.
+  - Dependencies: S24; can proceed independently of S25–S26 once shared contracts are stable.
+
+- [ ] **M5 gate — Combined skirmishes**
+  - Qualify mounted and dismounted warriors, horses drawing carts/carriages and dog-supported units in representative scenarios. Review historical role evidence, handling usability, mixed-population performance (humans, animals and vehicles), close and overview visual readability, and regression tests.
+
+## Later milestones
+
+- [ ] **L01 — Advanced water traversal: mounted crossings**
+  - Scope: species- and load-dependent depth limits, currents and footing, mounted route eligibility, mixed-group navigation and crossing previews.
+  - Acceptance: infantry detours from depths beyond its wading capability; appropriate mounted warriors can cross where the mount's load, condition, depth and other physical constraints allow. Deep water remains inaccessible to unsupported movement types. Mixed groups receive an explicit blocked route or can deliberately split.
+  - Verify: boundary depths, shallow wading fatigue, mounted vs on-foot eligibility, mixed-group routing, current/footing impact and equal-tick outcomes across speeds.
+  - Dependencies: S18, S24, S25; draft vehicle eligibility may be extended with S26.
+- [ ] **L02 — Water transport: boats and ferries**
+  - Scope: vessel profiles, shoreline access, water movement/collision, boarding and passenger/cargo associations, capacity, transport orders.
+  - Acceptance: eligible units board at supported shore locations within capacity, cross deep water via suitable vessel, and disembark onto traversable terrain. No duplicated passengers, cargo or conflicting movement authority.
+  - Verify: capacity and occupancy invariants, boarding and disembark limits, vessel route and collision, unavailable transport, damage/loss behavior and fog/time invariance.
+  - Dependencies: advanced water traversal and association/transport contracts from M5.
+- [ ] **L03 — Additional animal species**
+  - Scope: camels, elephants and other species appropriate to the culture, period and region.
+  - Acceptance: validated profiles and historically supported roles with species-specific size, locomotion, load, fear, condition and command behavior.
+  - Verify: profile, collision, movement, role and mixed-entity combat scenarios.
+  - Dependencies: M5.
+- [ ] **L04 — Additional cultures, arenas and tactical doctrines**
+  - Scope: Slavs, Byzantines, Moors, Arabs, Franks and Normans, sequenced by region and period. Expand historical units, weapons, armor, titles, maps, tactics and plausible commander behavior.
+  - Acceptance: content and tactics have period-specific evidence and appropriate capabilities, are distinguishable in the interface and follow common engine rules.
+  - Verify: ruleset/content validation, faction-specific assets/scenarios and matched AI doctrine comparisons.
+  - Dependencies: M4; dependent animal content uses M5/L03 as appropriate.
+- [ ] **L05 — Optional sensing overlays and acoustic perception**
+  - Scope: directional sight and hearing coverage for selected friendly warriors/groups, acoustic propagation and uncertain heard contacts, togglable tactical overlay UI.
+  - Acceptance: visualize terrain/obstacle-, orientation- and weather-dependent sight and estimated hearing for a chosen sound class. Distinct unit/group overlays remain useful at different zoom levels and obey fog of war. Heard contacts expose only simulated detection information.
+  - Verify: facing and rear/peripheral response, occlusion and attenuation around terrain and obstacles, sound strength and environmental masking, group coverage, active pause and camera sweeps, hidden-enemy/unknown-obstacle leak regressions.
+  - Dependencies: S17–S19 and stable camera/observation contracts.
+- [ ] **L06 — Optional commander character and delayed orders**
+  - Scope: commander position, voice-based order range, localized orders, messengers, delivery and recipient lifecycle.
+  - Acceptance: commander can give direct orders within effective voice conditions or send a messenger to a distant group. Messengers require actual travel and may be intercepted or killed, causing a failed delivery. Explicit pending/delivered/failed states and group-regroup policy. CPU opponent uses the same constraints if enabled.
+  - Verify: audible/intelligible range, terrain/weather effects, delayed delivery and cancellation, messenger interception/death, leader loss, stale recipients, pause and speed invariance.
+  - Dependencies: S06–S10, S14, S17–S19 and L05 acoustic rules.
+- [ ] **L07 — Campaign**
+  - Scope: persistent strategic progression and linked skirmishes, with design and historical setting to be specified after the sandbox.
+  - Acceptance: agreed campaign scenario sequence uses the qualified battle simulation and preserves the relevant outcomes between battles.
+  - Verify: versioned campaign state, scenario transitions, battle outcome integration, save compatibility and end-to-end progression.
+  - Dependencies: M4 and any culture or communication features selected for the campaign.

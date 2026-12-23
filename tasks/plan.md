@@ -1,0 +1,338 @@
+# Shieldwall — game and engineering plan
+
+Status: draft for review, December 2026.
+
+This is the initial design for a solo-developed, noncommercial historical real-time tactics sandbox. The [feature register](features.md) preserves owner requirements and deferred ideas by stable identifier. The [implementation backlog](todo.md) tracks actionable work and [tactical AI design](../docs/design/ai.md) elaborates the proposed opponent. Development began with the M0 feasibility prototypes. See [initial implementation evidence](../docs/development/m0-feasibility.md). The platform and workflow decisions reflect the owner's preferences for macOS development, Windows play, single-player AI opponents, containerized tooling and an existing browser for interactive play and editing.
+
+## 1. Game vision
+
+Command a small force of early medieval warriors in a physically credible battlefield. A battle is decided by positioning, formation cohesion, discipline, exhaustion, wounds, leadership, limited ammunition and knowledge of the enemy. The player has a freely movable and rotatable perspective camera with continuous zoom from a whole-battle strategic overview down to near one-on-one combat, a responsive tactical interface, active pause and adjustable battle speed.
+
+Each warrior is an individual. The simulation also anticipates individual animals and physical vehicles, each with persistent identity and relevant capabilities. Groups are mutable command arrangements over individuals, with orders and formations. Players can detach archers from a mixed group, combine two lines and assign experienced leaders according to tactical needs. Warriors act on their orders within the limits of their condition and willingness to take risks.
+
+The experience should reward observing terrain, protecting flanks, preserving reserves, controlling distance and deciding when to withdraw. Realism is primarily a simulation and historical-content requirement. The battlefield uses coherent stylized 3D graphics with easily distinguishable warriors, equipment and environmental features. The player should be able to understand why a formation breaks, a shot misses or an order cannot be followed.
+
+### Initial scope
+
+- Pick a narrow Norse-inspired setting within 700–1200, provisionally around 900–950 CE. Use opposing warbands with distinct equipment and colors.
+- Begin with spear-and-shield fighters, axe or sword-and-shield fighters, archers and experienced leaders. Equipment, training and condition determine capabilities. Leaders are individuals with expertise.
+- Start at 12 versus 12 for gameplay iteration, expand to 40 versus 40 and qualify up to 100 versus 100.
+- Three candidate arenas: open coastal grassland, a stream ford with mud and slopes, and a wooded ridge. Reuse an art kit with different tactical geometry.
+- Scenarios: meet and force an opposing warband to retreat, defend the ford, and ambush or escape across the wooded area. Offer scenario setup, player-controlled roster selection, AI opponents, victory/defeat and restart with a chosen seed.
+- Real-time combat with active pause and adjustable speed, move/face, hold, advance, attack or engage, disengage, rally, fire at will/hold fire, and split/join. Line, shieldwall, loose and column formations are proposed.
+- Terrain and weather affect movement, visibility and combat. The initial ford uses basic depth-aware wading; advanced mounted crossings and boat/ferry transport are follow-on features. Begin with dry daylight, then add dark, foggy and wet conditions, with snow after the baseline is calibrated. Fire is an environmental hazard that can injure warriors, affect morale, spread through combustible material and damage or destroy structures.
+- Tactical UI exposes orders and observable readiness, casualties, ammunition, morale/cohesion and last-seen contacts. Include a diagnostic view of causes for development and tuning.
+
+Campaigns, additional cultures, multiplayer, naval battles, sieges and detailed strategic systems belong to later releases. Horses (mounts and draft animals) and trained attack dogs are the first planned animal types, in a follow-on to the infantry sandbox. Camels, elephants and other species can be introduced with suitable cultures and historical settings. Optional visual and acoustic perception overlays, and delayed command delivery via voice and messengers, are later expansions. The sandbox excludes base construction, building, production and resource harvesting. The setting is grounded in historical human capabilities, with no spells, supernatural powers or magical healing. The planned cultural expansions explicitly include Slavs, Byzantines, Moors, Arabs, Franks and Normans, with historically and geographically appropriate units and titles. Myth 2: Soulblighter and Dawn of War are genre references; Total War provides tactical-selection and ordering inspiration.
+
+### Realism and the play experience
+
+Use real-world units, credible ranges and distributions, individually modeled consequences and explainable behavior. Model uncertainty explicitly. For example, an injured arm affects weapon handling, an exhausted warrior slows down, and a leader can help maintain order but cannot guarantee obedience. A retreat can be a rational response. Active pause helps the player manage tactical complexity. Faster battle speeds shorten the wait during long maneuvers while in-world travel time and combat physics remain the same.
+
+Research data by period and region using archaeological publications, museum collections, historical scholarship and documented experimental reconstructions. Record sources, assumptions, plausible ranges and confidence for weapon properties, protection, movement, stamina, injury, projectile accuracy and formation practice. A historically uncertain value is a hypothesis to calibrate. Avoid assigning uniform ranks or stereotyped equipment across a five-century period. Establish faction-specific terminology during content research, including appropriate roles corresponding to sergeants, captains, generals and other leaders where documented for the specific culture and period.
+
+## 2. Platform and stack
+
+### Recommendation
+
+Build the first prototype as a browser-native 3D game. Modern graphics APIs and a population of 200 make browser rendering a credible approach. The chosen stylized art direction makes the browser approach particularly promising. The initial benchmark will verify tactical readability, animation feedback and simulation/rendering performance on the intended machines.
+
+| Area | Proposed choice |
+|---|---|
+| Client | Desktop Chrome/Chromium on macOS and Windows as first supported targets, add Edge/Safari/Firefox after validation |
+| 3D | Babylon.js, WebGPU preferred, WebGL 2 fallback with explicit quality tiers |
+| UI | TypeScript, React for menus, tactical HUD and scenario editing, Babylon for 3D selection and world indicators |
+| Build | Vite, strict TypeScript, Node.js 24 LTS as initial baseline, pnpm with a frozen lockfile |
+| Physics | Rapier 3D WebAssembly, using geometry queries, swept collisions and controlled character movement in the simulation. Profile before adopting optional physics features |
+| Navigation | Baked walkability/navmesh, candidate Recast/Detour-compatible tooling, group routing and individual steering. Validate the library before adopting it |
+| Simulation | Engine-independent TypeScript, fixed ticks, adjustable simulation clock and seeded randomness, runnable both in Node and in a browser Web Worker |
+| Contracts | JSON Schema 2020-12, generated TypeScript boundary types, Ajv runtime validation, explicit semantic rules and version identifiers |
+| Assets | glTF 2.0 / GLB, authored or licensed stylized materials, skeletal animations, Blender batch exports in a tooling container, glTF validation and texture compression |
+| Sound | Web Audio with spatial cues based on the player's observations, licensed or original sound assets |
+| Persistence | Versioned local scenario files and replay/export files, browser IndexedDB for local preferences and saved scenarios |
+| Tests | Vitest, fast-check, Playwright, testing-library for UI, performance fixtures and hardware capture |
+| Delivery | OCI images, Compose, GitHub Actions, static production client served by a small HTTP container |
+
+Pin exact compatible versions and image digests during the feasibility and bootstrap work. Node 24 is a supported LTS line. JSON Schema 2020-12 is a suitable interchange contract for our scenario and command formats. [Node release schedule](https://nodejs.org/en/about/previous-releases), [JSON Schema specification](https://json-schema.org/draft/2020-12).
+
+Babylon maintains WebGPU and WebGL support. Its PBR rendering, cascaded directional shadows and glTF skinning provide a practical foundation for historical outdoor games. Rapier offers 3D collision queries and WebAssembly bindings. These capabilities still need to be benchmarked with our content. [Babylon WebGPU](https://doc.babylonjs.com/setup/support/webGPU), [cascaded shadows](https://doc.babylonjs.com/features/featuresDeepDive/lights/shadows_csm), [glTF skinning](https://doc.babylonjs.com/features/featuresDeepDive/importers/glTF/glTFSkinning/), [Rapier](https://rapier.rs/docs/).
+
+### Alternatives and decision gate
+
+| Option | Assessment for Shieldwall |
+|---|---|
+| Babylon.js / WebGPU | Best match for the requested workflow and browser-based play. Greater responsibility for terrain, animation and content tooling. |
+| Unreal Engine 5 / C++ | Alternative with mature world editing, animation, lighting and physics tools, useful if the browser implementation proves inadequate for our gameplay or art requirements. Heavy builds, different rendering support across Mac and Windows, and more complicated strict container workflow. |
+| Godot 4 / Forward+ | Viable cross-platform open-source native engine with headless workflows and advanced desktop rendering. More integrated editor and game-specific tooling than the browser approach. |
+| Unity / C# / HDRP | Viable native option with substantial game tooling and an established high-definition renderer. Requires an editor, compatible licensing and GPU-host setup. |
+
+Epic's container support remains in beta, and its own GPU-accelerated Linux runtime images target NVIDIA. macOS rendering support also has qualifications for Nanite and hardware ray tracing. Godot supports modern APIs including Metal in Forward+, and headless workflows. Unity HDRP supports modern graphics APIs on desktop platforms. [Epic containers](https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-containers-in-unreal-engine), [Epic macOS requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine), [Godot renderers](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html), [Godot headless](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_dedicated_servers.html), [Unity HDRP requirements](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.0/manual/System-Requirements.html).
+
+Before committing to the browser stack, make a representative scene with a shared rig, two or three distinct equipment silhouettes and readable stylized terrain, then scale to 200 visible warriors with moving, attacking and falling animations, lighting, vegetation, projectiles and shadows. Exercise a continuous camera sweep between the whole battlefield and adjacent individual fighters, including selection, terrain avoidance, animation and LOD transitions. Exercise picking, formation navigation, WebGPU, WebGL 2, Rapier and a headless version of the simulation. Assess unit recognition, terrain readability, contact feedback and performance on the Mac and, when available, target Windows hardware. Revisit the native candidates and required setup with the owner only if the browser implementation cannot meet the agreed gameplay, readability or performance goals after targeted optimization. Preserve research, source glTF/Blender assets, scenario formats and gameplay contracts even if the rendering stack changes.
+
+### Container workflow
+
+Every development dependency, dev server, compiler, asset processor, linter, test runner and automated browser lives in a container. The existing OS browser is explicitly permitted for interactive game rendering and web-based scenario editing, using its host GPU. It connects to a local container-hosted server. A browser running inside a headless Linux test container does not establish real Mac or Windows GPU performance.
+
+- Use the existing container runtime subject to a smoke test. Build multi-architecture images for arm64 development and amd64 CI. Pin images and package versions.
+- Mount source as worktree and keep dependency, build, shader and asset caches in controlled volumes. Run as an unprivileged user, keep secrets out of images and commits, and bind local services to loopback by default.
+- Put development, testing, asset export and production static serving in appropriate Compose services or profiles. Use a single command interface for routine tasks. Avoid perpetual services for one-shot jobs.
+- Keep asset authoring in browser-based tools and use containerized batch conversion initially. If a standalone GUI asset editor becomes necessary, evaluate a GPU-enabled Linux container streamed to the browser. Any local standalone installation requires approval.
+- Test WebGPU capability and device-loss behavior. Use a secure context, e.g. localhost for development and HTTPS for remote access. Offer a WebGL 2 quality tier where validated. Report renderer and GPU options in diagnostics.
+- Pin Playwright and its image together. Use real browser traces in CI and dedicated GPU runs for visual and performance sign-off. [Playwright Docker](https://playwright.dev/docs/docker), [WebGPU availability and security](https://developer.mozilla.org/en-US/docs/Web/API/WebGPU_API).
+
+The single-player application runs the simulation in the browser. The static server serves code and assets. Multiplayer, accounts, remote databases and infrastructure services can be considered if a later game mode requires them.
+
+## 3. Software architecture
+
+One authoritative world simulation owns individuals, their species and physical capabilities, groups, time, orders, locations, equipment, injuries, environmental conditions, hazard and structure state, and battle outcome. Future animal handling, rider/mount and vehicle/harness relationships also belong to the simulation. The simulation runs identically through its ordinary entry point from the browser worker and headless scenario runner. It interacts with physics and spatial adapters through small typed interfaces.
+
+```mermaid
+flowchart TD
+    UI[React HUD and input] -->|Orders| API[Versioned command interface]
+    AI[Tactical AI] -->|Orders| API
+    API --> SIM[Authoritative battle simulation]
+    DATA[Validated scenarios and rulesets] --> SIM
+    SIM <--> SP[Terrain, navigation and physics adapters]
+    SIM --> OBS[Faction observations]
+    OBS --> AI
+    OBS --> UI
+    OBS --> RENDER[Babylon 3D renderer and audio]
+    SIM --> REPLAY[Diagnostic event log and replay]
+    TEST[Headless scenario runner] --> API
+    TEST --> SIM
+```
+
+The AI and UI consume faction-filtered observations. The worker holds authoritative simulation state; the main thread renders immutable observations and interpolates transforms. The renderer cannot decide combat outcomes or move authoritative characters. Start with ordinary worker messages and introduce transferable typed arrays for high-frequency snapshots if measured overhead warrants it. The simulation package can have pure rule functions and data-oriented collections, with a spatial index for local queries. An ECS framework, custom engine and additional languages can be reconsidered with profiling evidence.
+
+### Core rules
+
+- Simulation time is integer ticks with a fixed step, initially 30 Hz for evaluation. One in-world second always contains the same number of ticks. Swept queries or substeps handle fast contacts. Rendering targets 60 Hz with interpolation.
+- Own the battle clock in the simulation engine. A time controller supports active pause (0×), normal speed (1×), fast-forward (provisionally 2× and 4×), and optionally slow motion (0.5×). Choose higher supported speeds based on measured hardware capacity. The player can change speed during play, with a persistent speed indicator and quick return to normal speed.
+- The scheduler converts elapsed monotonic wall time to a fixed number of simulation steps at the selected rate. At higher speeds, execute more fixed-length ticks per real second. Physics step size, AI/perception sampling cadence in game time, weapon timing, reload, injury/bleeding, stamina, morale, weather, fire spread, structure damage and command delivery remain governed by the same simulation timeline. All durations use ticks or in-world seconds. Camera movement, menus and input responsiveness use real time; animation and battle effects follow simulation time.
+- Pausing stops every gameplay tick while the camera, selection and order planning remain interactive. Planned orders execute in documented order at the next advancing tick. Record accepted command tick and sequence, keeping replay independent of wall-clock speed. Resume must discard paused wall time and switching rate must never add a surprise interval.
+- Cap catch-up work, throttle effective acceleration when overloaded and expose achieved speed or an overload indicator. Preserve fixed tick size and chronological resolution, never skip gameplay ticks. Define behavior for background tabs and system suspension so returning cannot suddenly fast-forward the battle. Headless runs can advance a specified tick count directly, without wall-clock throttling.
+- Given the same scenario, seed and tick-stamped commands, outcomes at equal simulation time must agree across supported speed settings and render rates within the same supported build. Include speed transitions, pauses, overload, projectiles in flight, wounds, recovery, fire and future command delivery in the regression suite.
+- Stable entity and group identifiers are never silently reused. An individually commandable combatant belongs to exactly one command group. Future mounted, harnessed and handler-directed animals retain independent identities and condition with explicitly defined command ownership for their current role. Associations may constrain movement and control, while remaining distinct from group membership. Atomic regrouping conserves individuals, equipment, wounds, cooldowns and morale. Splits inherit orders and joins choose the resulting order and leadership. Pending orders referencing stale group versions receive an explicit rejection or cancellation.
+- Player and AI orders share validation and execution. Distinguish accepted, scheduled, executed, cancelled and rejected states. Make duplicated submissions idempotent and invalid commands atomic. Separate issuance from delivery so future voice/messenger rules can fit without changing every order implementation. The optional player commander character can issue immediate orders to groups within effective voice range and send a physical messenger for other groups. Delivery takes time and can fail if a messenger is intercepted or killed. Apply the same communication rules to the opponent when enabled.
+- Use explicit SI units and coordinate conventions across modules (proposed right-handed, Y-up, metres, seconds, radians). Declare order precedence, update phases, randomness and snapshot compatibility in contracts. Resolve simultaneous impacts from a common phase snapshot.
+- Record seed, ruleset/content identifiers, command stream and periodic checksums for repeatable scenarios. Target same-build seeded repeatability first. Cross-browser and cross-platform bitwise equality require validation, including all math and physics initialization. [Rapier determinism conditions](https://www.rapier.rs/docs/user_guides/javascript/determinism/).
+
+### Gameplay systems
+
+| System | Proposed model |
+|---|---|
+| Living entity | Identity, species, species-appropriate body/physical capabilities, equipment, training, skill, condition, position/facing, behavior and command relationships. Distinct from rendered skin or mesh. Model the initial human rules now and introduce additional species-specific capabilities as the supported animal types arrive. |
+| Orders and group movement | Group planner chooses route, facing, spacing and formation slots. Individuals accelerate, turn, avoid obstruction and reform locally. Formation goals may compress or spread at obstacles, with visible commands and reasons for blocked routes. |
+| Shieldwall and melee | Physical spacing and shield arcs, weapon reach, angle, readiness, wind-up, contact and recovery. Nearby members maintain a line when able. A flank, uneven terrain or a loss of cohesion exposes gaps. Resolve gameplay hits with geometry and simulation-timed phases synchronized with animations. |
+| Ranged combat | Finite carried ammunition, draw/reload/release timing, dispersion sampled at release based on skill and conditions, initial velocity and gravity, terrain/shield/body intersections. Friendly interception is proposed and will be validated. |
+| Injury and stamina | Location and severity of wounds, impairments, bleeding and incapacity. Exertion, load, footing and recovery govern sustainable effort. Rest restores stamina, while serious wounds persist through the battle. |
+| Morale and leadership | Local threat, casualties, fatigue, cohesion, friendly support and leader proximity/condition affect willingness to fight. Distinct steady, shaken, withdrawal and rout behavior with time/hysteresis. Experience helps communication, recovery and formation reform. |
+| Perception | Eye-height line of sight, facing/range, occlusion, light and weather. Friendly observations are shared for the initial command model. Last-seen information has a timestamp. Camera height, position, tilt, zoom, occlusion handling and picking cannot expand faction knowledge. Hidden targets must also be hidden from audio, shadows, cursor targeting, effects and minimap as appropriate. |
+| Terrain and weather | Terrain height, slope, traversability, surface, cover and water surface elevation/depth are consistent with visible assets. Mud, wading, rain, snow, fog and darkness change physically relevant variables. Use data-driven presets and calibrate interactions. Navigation must evaluate traversability and cost against the moving entity's capabilities, including future mounts and watercraft. |
+| Fire and structures | Authoritative combustion, fuel availability, spread, smoke, heat exposure, burn injuries, damaged/destroyed structures and local morale effects. Terrain, moisture, weather and obstacles affect propagation; update collision, navigation and perception consistently when a structure changes. Fire-aware individuals and AI can avoid danger and retreat using the same mechanics. |
+| AI | Hierarchical authored decision-making. A commander selects tactical goals and utility-scored plans; group leaders score feasible actions and maintain commitments; individuals execute through shared state machines and local steering. AI uses the same perception, orders and physical constraints as the player. [Tactical AI design](../docs/design/ai.md). |
+
+Use controlled collision shapes for living characters and shield/weapon/projectile queries. Cosmetic rigid-body or ragdoll effects may be budgeted separately. Reproduce tactical outcomes independently of shader, animation quality and frame rate. A full-force rigid-body simulation of every active limb is a poor starting cost for this scale. Use measured foot placement, animation transitions and contact presentation to make motion convincing.
+
+### Environmental hazards and destructible structures
+
+Model fire as a spatial, time-dependent gameplay hazard. Begin with a bounded scenario containing a combustible timber building, vegetation or other placed fuel, and a scenario-authored ignition source. Use a documented spatial grid or fuel adjacency model, based on simulation geometry and resource budgets. Spread, burning and extinguishment follow fixed simulation time and validated ruleset parameters such as available fuel, material, moisture, weather, wind and separation. Profile hazard update cadence; keep it consistent in simulation time at every speed.
+
+- Warriors exposed to flame or accumulated heat can suffer burn injuries, impairment or incapacitation through the existing injury system. Threat proximity, smoke, perceived danger and casualties can increase fear and cause withdrawal or panic. Movement AI assesses visible, heard or otherwise known danger and can choose safer paths.
+- Combustible structures have material, fuel and condition. Transition through intact, damaged, burning and destroyed states as appropriate. Destruction may create rubble or remove cover and open or obstruct a route. Commit changes to authoritative collision, traversability, line of sight and rendered state together. Use bounded, predefined structural damage/destruction states initially; additional structural physics can be added once justified by gameplay.
+- Smoke and firelight affect detection, cover and night visibility according to the simulated hazard. Weather can alter the hazard's behavior. Flame, smoke, debris, sound and lighting consume the same faction-filtered observations as other effects. A hidden fire may be observed through actual detectable smoke, glow or sound under the applicable perception rules.
+- Record hazard damage, ignition, spread, structural failure and fear events for replay and diagnostics. Validate deterministic resolution for the same inputs, no repeated injury from a duplicated event, and extinguished or exhausted fuel behavior. Use matched tests for exposure, obstacle separation, rain/moisture and wind, panic thresholds, navigation/visibility updates and time-speed invariance.
+
+### Water depth and crossings
+
+Represent water bodies through authoritative terrain geometry, water-surface elevation and depth, with flow/current and bottom/shoreline properties available as the model evolves. Derive local depth in metres from the surface and bed elevations. The same geometry drives navigation and visuals.
+
+| Condition | Traversal rule |
+|---|---|
+| Shallow water | On-foot warriors can wade if the footing is safe. Speed decreases and stamina expenditure increases with depth, load, current and footing. Formations may compress or lose cohesion. |
+| Deeper, mount-crossable water | Where a foot warrior's safe wading capability is exceeded, a suitable horse and rider may cross if the mount's own depth, current, load, condition and footing limits allow it. Other animals or horse-drawn vehicles have their own capabilities. |
+| Deep water | Travel between banks requires a suitable boat, ferry or bridge when the available units cannot wade safely. Plan a route to a suitable embarkation point and respect the transport's constraints. |
+
+Set traversal limits as species/locomotion capability and equipment/load parameters calibrated during research rather than a universal depth cutoff. Path planning, locomotion, and AI use the same physical eligibility and cost rules. A mixed group recognizes incompatible crossings, and the player can choose to detour, deliberately split the group or arrange transport. A preview should communicate known impassable terrain and traversal costs under the faction's information constraints.
+
+The first ford needs authored bathymetry, basic wading penalties and blocking depths for infantry. Advanced mounted crossings depend on horse mechanics. Boat/ferry support later introduces explicit embark/disembark/transport relationships, occupancy and mass/cargo capacity, shoreline access, vessel movement/collision and risk from water current or conditions. Passengers retain identity, injury, equipment and group relationships, and cannot move simultaneously as independent ground units while aboard. Depth-dependent eligibility and costs should remain consistent during time scaling and changing environmental conditions. Swimming, emergency immersion, dynamic water levels and more complex current or vessel physics can be assessed as later features.
+
+Test shallow, intermediate and deep crossings, boundary depths, fatigue and travel-time comparisons, mixed group navigation, mounted eligibility, boarding/capacity, unsafe shore access, and collision/rendering agreement. Verify no unit enters unsupported depth through a group order or speed change.
+
+### Animals, mounted combat and draft transport (follow-on milestone)
+
+Introduce animals as individually simulated living entities. Horses, trained attack dogs and subsequent species have their own physical dimensions, collision/locomotion, perception, stamina, injury, fear, training and decision behavior. Reuse shared simulation concepts where their meaning fits. Species-specific values, gaits, locomotion constraints, anatomy, senses, instincts and available actions come from validated profiles and behavior implementations. Human ranks, weapons and formations apply to appropriate entities and capabilities.
+
+The first animal content is horses and war dogs, followed by culturally and historically appropriate camels, elephants or other species. Research use of animals (including attack-dog training and roles), tack, loads and equipment according to the particular period and culture before assigning combatant types or treating a use as historically established.
+
+**Horses and riding**
+
+- Horses can be led, mounted, ridden and dismounted. Horse and rider retain separate identities, equipment, condition and injury outcomes. Mounting/dismounting is timed and validates proximity, availability and eligibility; association changes are atomic.
+- Movement while mounted uses the horse's locomotion, load, gait, turning radius, acceleration, footing and stamina. The rider's representation follows the mount. Mounted striking and ranged use, when historically appropriate, have appropriate reach, timing, stability and weapon limitations.
+- A frightened, wounded or exhausted horse may change gait, hesitate, refuse, bolt or become incapacitated. A rider may fall or be forced to dismount, including when a mount is injured. If a rider is incapacitated, the horse has its own subsequent behavior. Mount and rider can be separately affected by attacks and hazards.
+- Cavalry has realistic spacing, mass, momentum, contact geometry and terrain limitations. Formation and navigation account for larger footprints; a charge against a prepared opponent carries credible risk.
+
+**Draft transport**
+
+- Horses may pull carts and carriages. Treat each vehicle as a physical entity with its own mass, dimensions, cargo/load, condition, capacity and wheel/path constraints.
+- Validate attachment and detachment, compatible harness capacity, available animals and roles. Movement/turning uses a constrained hitch/vehicle model, accounting for load, traction, slope, fatigue, obstacles and braking.
+- A rider, harnessed animal and vehicle cannot each be assigned conflicting movement commands. A harnessed animal becoming incapacitated or detached changes the vehicle's mobility safely. Cargo and equipment remain accounted for after destruction, loss, regrouping or detachment.
+- Vehicles can be obstacles, objectives or transport during a skirmish when appropriate. Include their collision, structure/damage and visibility state in the authoritative world.
+
+**War dogs**
+
+- Dogs are trained animals, with handler/affiliation, independent identity and condition. Allow handlers to hold, follow, release toward a perceived threat or area, and attempt recall with capability-appropriate orders. Detection may include species-specific sight and hearing later.
+- Dogs use their own movement, acceleration, close-combat reach and attack behavior, with injury, fatigue, fear and retreat. Training and handler proximity affect responsiveness and control. Aggression is contextual; wounded, frightened or separated dogs can disengage or ignore commands according to the modeled behavior.
+- Dog attacks affect targets via the same contact and injury model with relevant attack profiles. Human and animal AI share the faction-observation restrictions.
+
+**Integration and testing**
+
+Include stable references for species identity and living entities and represent mount, harness and handler associations explicitly. Model time-scaled transitions, ownership and association invariants so losing a rider/handler/animal never duplicates entities, commands, cargo or equipment. Use the existing spatial, condition, environmental danger and observation contracts. Avoid multiple authoritative position sources for coupled entities. Test occupancy, invalid mount/harness transitions, casualties, movement with load and terrain, dog release/recall including lost handler, and species-specific combat/perception under fog of war, weather and fire. Confirm identical equal-tick outcomes across battle speeds and graphical detail settings. Re-establish population/frame/tick budgets using scenes with both mounted and unmounted combatants, animals and vehicles before committing to a new scale target.
+
+### Contracts and data
+
+- Machine-readable schemas for scenario, roster/equipment, ruleset, hazard and structure configuration, time controls, commands and command outcomes, observation envelopes and replay headers. Validate external input once at appropriate boundaries; validate references, physical ranges, finite quantities, same-side membership and other domain semantics in the authoritative simulation.
+- Each command has a version, unique identifier, issuer, recipient, ordering information and a discriminated payload. Error codes cover stale identity, unknown target, invalid parameters, prohibited action and other documented states.
+- Define examples, invalid fixtures, invariants, generated types and compatibility expectations before implementing a feature that affects an interface. Contract changes and dependent implementation/tests land together.
+- Version schemas and rulesets. Early unsupported versions receive a clear rejection. Design explicit migrations once saved user content must survive format changes.
+- Scenario manifests specify spawn points, sides, terrain (including water geometry/surface elevation and depth representation) and environmental settings. Culture profiles specify terminology, equipment and animal availability, training and character visuals. Future species profiles specify physical attributes, supported roles, locomotion, condition and behavior capabilities. The shared domain applies physics and behavior. Small authored data sets replace hard-coded faction-specific behavior.
+- Future HTTP APIs, if needed, can use OpenAPI 3.1 or later compatible standard. Worker messaging and local file interchange currently need typed, versioned message schemas.
+
+### Proposed repository layout
+
+```text
+apps/game/                  Browser application, worker entry, input and HUD
+packages/contracts/         Schemas, generated types and boundary validation
+packages/simulation/        State, clock, orders, movement, combat and AI
+packages/spatial/           Navigation and Rapier adapters
+data/                      Rulesets, scenario manifests and content metadata
+assets/                    Source and game assets, with license/provenance
+tools/                     Headless simulation, validation and asset tasks
+tests/                     Integration, scenario, browser and benchmark fixtures
+docs/
+  design/                  Game mechanics and research notes
+  architecture/            Module boundaries, contracts and diagrams
+  adr/                     Short architecture decision records
+  development/             Runbook, tests, asset pipeline and contribution guide
+tasks/                     This plan and actionable backlog
+AGENTS.md                  Repository-specific constraints and working instructions
+```
+
+Use a small workspace and dependency direction checks. Keep internal code close to its domain, with single ownership of mutable state. Apply SRP and dependency inversion at real boundaries, avoid duplicate rules and keep abstractions proportionate to demonstrated needs.
+
+## 4. Camera, visual direction and content
+
+### Continuous tactical camera
+
+The player can move seamlessly through three useful viewing distances using the same interactive camera.
+
+| Viewing distance | Purpose | Presentation |
+|---|---|---|
+| Strategic overview | Survey an arena, plan maneuvers and coordinate multiple groups | Entire battle area in view, clear formation footprints, group markers, terrain and known enemy positions |
+| Group-level tactical view | Direct a shieldwall, manage flanks, select groups or individual warriors and examine local terrain | Readable silhouettes, ranks, weapons, facing and formation gaps |
+| Close combat view | Inspect two opposing warriors and their immediate surroundings, observe timing, shield blocks, weapon reach, wounds and movement | Low oblique perspective, detailed individual animation and equipment, minimal unobtrusive UI |
+
+Use smooth continuous zoom, inverted/adjustable input preferences during usability tuning, pan and orbit controls, and a camera focus that follows the cursor or selected friendly character as appropriate. Provide a quick framing action for the map and for the selected character/group. Adjust pan speed to the current zoom, limit camera height and terrain penetration, and keep selection and issued commands consistent through transitions. The camera remains fully controllable during active pause. Close inspection is observational and does not change the game into direct character control.
+
+Establish near and far limits using the actual first arena and character scale. At the far limit the whole arena and its tactical markers must fit; at the near limit two engaged warriors and their weapons must be clearly readable. Tune intermediate distances and pitch for control rather than picking a fixed isometric angle. Keep zoom continuous without loading a separate scene or changing simulation state.
+
+Fog of war is determined exclusively by the simulation's faction observations, including last-seen data. Moving the camera over a ridge, lowering it behind opposing lines, rotating it or zooming into forest cover cannot reveal unobserved enemies, their current movements, equipment, shadows, combat effects or targeting information. Camera-specific terrain/vegetation fading may improve sightlines to known entities while preserving the authoritative visibility mask. Use the same observation restrictions for map markers, tooltips, audio and effects at every viewing distance. Test zoom and camera movement during pause with obscured enemies.
+
+### Optional perception overlays (later milestone)
+
+Provide separately togglable sight and hearing overlays for selected friendly individuals and groups, usable at any camera distance including active pause. Where useful, display combined coverage for a selected formation while retaining the ability to inspect one warrior.
+
+- **Sight:** show the effective field of view projected onto the battlefield, including directional field of view, eye/head orientation, posture, terrain elevation, vegetation, obstacles, light and weather. Distinguish reliable detection from weaker or peripheral coverage where the model supports it.
+- **Hearing:** show estimated directional detection coverage for a specified class of sound (for example footsteps, clashing weapons or a shouted order). Model source loudness, receiver orientation, distance attenuation, obstruction and background masking from weather and battle noise. Hearing can extend beyond visual occlusion; obstacles may attenuate rather than entirely block sound. Coverage is an estimate because detectability depends on the sound source and conditions.
+- **Heard contacts:** when a warrior detects a sound without seeing its source, report an approximate contact/bearing and confidence or age according to the simulated observation. A sound alone does not grant visual identification, a precise enemy position or an attackable target.
+- **Visibility:** derive both overlays from authoritative perception data and the selected faction's knowledge. Show unobtrusive, distinct shaded contours with clear legends and update them as warriors turn, move or conditions change. Combine appropriate areas for a group without drawing hundreds of individual cones simultaneously. Preserve uncertainty and avoid revealing enemies or unknown obstacles through overlay shapes, sound markers, audio or hover details.
+
+The core perception contract should anticipate typed visual observations and later acoustic observations. Implement actual hearing/detection rules before presenting acoustic coverage. Test side/rear orientation, hill and wall occlusion, open paths, different sound levels, weather masking, group union, zoom and pause, and information leakage when opponents remain unobserved. Reuse this acoustic propagation model when evaluating shouted-command delivery in a later milestone, with separate rules for recognition and command intelligibility.
+
+### Art direction
+
+Aim for a polished, original stylized 3D look. The Settlers, Age of Empires and Northgard are references for the intended degree of character simplification, cohesive art direction and readability from a tactical camera. Use clear silhouettes, simplified geometry, consistent materials and color, attractive lighting, and readable animation. The historical authenticity target applies to unit types, equipment, proportions relevant to combat, weather, terrain and physical behavior.
+
+Build a small representative stylized asset set early. Use one shared human rig, modular period equipment, spear/shield, axe or sword/shield, bow/quiver, walk/run/turn and combat animations, hit and fall reactions, two terrain materials, rocks and vegetation. Give spear fighters, sword/axe fighters, archers and leaders identifiable silhouettes, equipment and visual cues. Use distinct side markings with shape, pattern or optional UI indicators as well as color, including under fog and at broad tactical zoom. Keep character meshes and materials suitable for batching. Maintain consistency between visible equipment, shield coverage, weapon reach, collision dimensions and simulated terrain.
+
+Use mesh and animation LOD, shared materials, instancing for vegetation, capped shadow distance, texture compression, animation budgets and pooled effects. Prioritize clear attack, defense, fatigue, wound and rout animations, with readable close-up foot placement, equipment articulation and weapon/shield contacts. Use smooth distance-dependent mesh, animation and marker transitions, and evaluate baked or shared animations for distant crowds. Preserve the authoritative simulation and faction observations across every detail level. Babylon supports texture-baked animations for instancing, with limitations around blending that matter to melee motion. [Babylon animation batching](https://doc.babylonjs.com/features/featuresDeepDive/animation/baked_texture_animations/).
+
+Retain editable asset sources as well as validated runtime GLB. Track source, license, author, attribution, permitted use, scale/rig and version. Validate geometry, texture sizes, animation clips and collision/nav metadata. Use an asset strategy and large-file storage after measuring repository size and agreeing the hosting workflow. [Khronos glTF validator](https://github.com/KhronosGroup/glTF-Validator).
+
+## 5. Quality, engineering and observability
+
+### Verification pyramid
+
+| Layer | What to exercise | Execution |
+|---|---|---|
+| Unit/property | Tick and time-scale invariance, ordering, invalid command atomicity, regrouping conservation, wounds, reload, stamina, morale, projectile math, fire/structure state transitions, invariants across generated cases | Every change, fast and headless |
+| Contract/content | Valid/invalid messages and assets, generated type drift, schema and version compatibility, references and units | Every change |
+| Integration | Real Rapier collisions and sweeps, nav/terrain and LoS, structural destruction updates, AI observations, worker round-trip and typed commands | Every change |
+| Scenario simulation | Seeded duel, shieldwall vs flank, ford, archery, panic/rout, leader loss, fire and destruction cases, 200-character stress cases and parameter distributions | Focused cases per change, larger sweeps scheduled |
+| Browser UI/E2E | Start scenario, selection and orders, pause/resume and speed controls, split/join, hidden enemy behavior, victory/defeat and restart | Containerized Playwright; small suite on each change |
+| Real GPU/playtest | Animation/contact feel from close-up, style consistency and unit/terrain readability at every zoom, smooth camera and LOD transitions, weather, GPU frame time, memory, frame pacing, responsiveness | On reference Mac/Windows hardware at milestone gates |
+
+Use generated sequences for split/join and command validation. Freeze random seeds for reproductions and keep separate held-out seeds for calibration. Prefer stable semantic assertions to brittle frame-exact screenshot comparisons, and compare visual reference captures on controlled hardware. Coverage reports should identify untargeted high-risk logic. Add targeted mutation/fuzz tests after baseline coverage exposes where they would help.
+
+Run statistical trials to compare casualties, fight duration, arrows expended, exhaustion, routing frequency and cohesion recovery across plausible parameter ranges. Keep calibration metrics, historical evidence and game feel in view. Avoid treating a single seeded outcome or a universal win rate as proof of historical accuracy.
+
+### Provisional budgets
+
+Validate against identified reference hardware before making commitments.
+
+- 200 combatants, complete skirmish simulation, multiple groups, projectiles and active terrain.
+- Render target 60 FPS at 1080p on reference hardware. Minimum acceptable tier provisionally 30 FPS with clear tactical readability and coherent visual quality. Record p50/p95/p99 frame times and slow frames after a defined warm-up at whole-arena scale, close combat and during repeated zoom sweeps.
+- 30 Hz simulation tick with target p95 below 10 ms and p99 below the 33.3 ms interval on the reference machine. Profile AI, perception, physics, hazards and pathfinding individually. Measure achieved fast-forward rates: 2× requires 60 ticks per wall-clock second and 4× requires 120, or about 8.3 ms per step on average before scheduling overhead. Target sustainable 2× at the intended battle scale and qualify 4× by measurement. Verify graceful slowdown under overload.
+- Target headless 200-character simulation reproducibility and faster-than-real-time execution. Test 1-minute and longer battles, memory trends across restart cycles, asset-loading times, and input-to-response latency.
+- Report browser version, rendering backend, resolution, quality tier, CPU/GPU, fixture and seed with every baseline. Real device measurements are distinct from CI software rendering.
+
+Debug overlays show paths, formation slots, line of sight, attack reach, command lifecycle, condition, morale causes, physics bounds and tick performance. Structured diagnostic events and seed/command replay make failures reproducible. Profile before changing the implementation language or introducing parallel subsystem complexity. Keep gameplay math and state under test when optimizing.
+
+### Continuous integration and delivery
+
+- Use GitHub repository `liveweird/shieldwall` with `master` as the default branch. Branch-based incremental changes, focused commits and documented decisions. Review substantive changes independently, per the owner's agent workflow.
+- On change: container build, dependency lock validation, strict type check, formatting, lint, dependency-boundary check, unit/property/contract/integration tests, selected scenario tests, browser smoke tests and production build. Publish test and failure artifacts.
+- Scheduled or milestone: full scenario matrix, dependency/security/license review, asset validation, browser matrix, recorded performance runs, packaging and manual tactical playtest.
+- Pin dependencies and CI actions. Review upgrades deliberately. Keep third-party licenses and asset provenance auditable. Scan dependency and image vulnerabilities, with agreed severity/exception policy.
+- Maintain one reproducible developer entry point, e.g. `docker compose run --rm tools pnpm verify`, and the same checks in CI. Use container logs, exit codes, test reports and small fixtures for agent-friendly diagnostics.
+- Update the mechanic spec and interface tests together when behavior changes. Review acceptance evidence and trade-offs before declaring a task done. All artifacts, caches and installs should follow the container boundary.
+
+### Definition of done
+
+Every increment meets its acceptance criteria via the normal game path, handles invalid/edge cases, passes applicable existing and new checks, preserves interface compatibility or documents the change, and updates relevant documentation. The build remains reproducible. New assets have verified provenance and validated imports. Substantive behavioral changes receive an independent review and any performance-sensitive changes include comparable measurements.
+
+Keep a short root README and AGENTS.md as navigation, Markdown designs and ADRs with explicit proposed/accepted/superseded status, generated contract types, and a versioned set of test scenarios. Update the [feature register](features.md) and linked tasks whenever an idea is added or revised, preserving stable identifiers and deferred features. Ruleset research notes include citations and confidence. The backlog is the entry point for implementation work.
+
+## 6. Roadmap
+
+The detailed initial work queue is in [todo.md](todo.md). The milestones below cover the initial infantry sandbox, with horses, draft vehicles and dogs planned as a follow-on milestone in the backlog. Each milestone ends with a playable or reproducible artifact.
+
+| Milestone | Outcome | Gate | Rough focused effort |
+|---|---|---|---|
+| M0 — feasibility | Representative browser-rendered tactical scene and 200-character measurements; minimal headless simulation/physics fixture | Stylized unit recognition, supported hardware and measured simulation/rendering capacity agreed, stack decision recorded | 1–3 weeks |
+| M1 — command | Containerized project, camera, selection, grouped movement, dynamic groups, active pause, speed controls and headless runner | 12 vs 12 controllable; split/join and time-control regressions pass | 3–5 weeks |
+| M2 — first battle | Melee, formations, stamina, injuries, leaders and morale, simple AI and result | One arena, complete 12–40 per side battle, disengagement and morale-driven resolution | 5–9 weeks |
+| M3 — battlefield | Ranged weapons, physically consistent perception, terrain, weather and fire hazards | Meaningful cover/flanking, no observation leaks, limited arrows, weather effects and a burning/destroyed structure scenario | 6–11 weeks |
+| M4 — sandbox and polish | Custom scenario setup, three arenas, period-correct asset kit, sound, tactical AI tuning and 100 vs 100 qualification | Complete repeatable skirmishes, reference GPU and visual sign-off, regression suite and runnable release | 6–12+ weeks |
+| M5 — animals and transport | Horses, mounted combat, draft carts/carriages and war dogs | Combined skirmishes, valid associations, species-aware behavior and mixed-population performance | Estimate after M4 |
+| Later milestones | Advanced water/boats, additional species and cultures, optional perception overlays, voice/messenger commands and campaign | Individually scheduled and validated by backlog task | Estimate when scoped |
+
+M0–M4 total is an exploratory 21–40+ focused work weeks, excluding large asset-production surprises, platform fallback, major redesign or a campaign. Even at full-time effort this is a multi-month project. Part-time work can extend the polished sandbox to a year or longer. Refine estimates after the first working battle. Choose simulation depth by playtest and verify the stylized asset and motion benchmark early. Simplified character art should reduce the content burden; refine estimates after the first asset kit.
+
+## 7. Main risks and decisions
+
+| Risk | Early experiment / response |
+|---|---|
+| Browser rendering ceiling and driver compatibility | Measure a representative 200-character tactical scene. Choose backend and quality tiers based on simulation performance, responsiveness and visual readability. |
+| Formation congestion or unrealistic movement | Opposing crossings, U-turns, steep slopes and a narrow ford; inspect compression, oscillation, collisions, recovery and cost. |
+| Animation and combat disagree | Duel with contact events at several render rates; tune timing, poses and collision representation. |
+| Fire and structure changes invalidate spatial state | Seeded fire scenario with route/cover changes, smoke, injuries and panic. Validate world-state and collision/visibility updates as one operation. |
+| Accelerated time overloads the scheduler | Verify equal-tick outcomes across speeds, measure achieved acceleration, and keep UI responsive under load. |
+| Emergent fatigue/morale behavior oscillates | Seeded casualty/fatigue/leader-loss/withdrawal scenarios; examine state transitions and distributions. |
+| Fog of war leaks enemy information | Hidden AI and player targeting, audio, shadows, projectile tracks and minimap tests, including last-seen snapshots. |
+| Historical claims exceed the evidence | Source-based data with uncertainty ranges, comparative simulation and playtests. |
+| Asset authoring dominates solo capacity | Simplified modular rig, distinctive period equipment, coherent material palette, early license audit, batch validation and reused terrain assets. |
+| Toolchain overhead | One container command per normal operation; small dependencies; no additional native tools without permission. |
+
+Confirm reference Mac and Windows hardware, stylized art/readability benchmark, preferred session length, exact initial historical place/period, and realistic allocation of development time during M0. The proposed historical and numeric parameters are provisional. M0 initial implementation has started. The [feasibility checkpoint](../docs/development/m0-feasibility.md) records measured prototype behavior and outstanding validation; production game performance and the final stack decision remain open.

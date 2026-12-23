@@ -1,0 +1,32 @@
+{
+  "name": "shieldwall",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --exclude \"**/tests/browser/**\"",
+    "build": "vite build",
+    "verify": "pnpm typecheck && pnpm test && pnpm build",
+    "benchmark:physics": "tsx src/prototype/physics/benchmark.ts",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@babylonjs/core": "9.40.0",
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.10.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

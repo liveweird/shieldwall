@@ -1,0 +1,88 @@
+# Shieldwall — feature register
+
+Status: living inventory of project ideas and requirements. Last updated December 2026.
+
+This file preserves the complete set of owner-stated gameplay, presentation and engineering ideas captured during planning. IDs remain stable. [Plan](plan.md) contains the detailed design and [backlog](todo.md) contains implementation tasks and verification criteria. The [AI design](../docs/design/ai.md) elaborates the proposed opponent architecture. Entries marked later remain part of the roadmap, with implementation details and sequencing subject to review. Milestone and task references are the source for implementation status.
+
+## Game, historical setting and tactical control
+
+| ID | Idea / requirement | Planned delivery |
+|---|---|---|
+| SW-001 | Indie, solo-developed, noncommercial real-time tactics game named Shieldwall, inspired in genre by Myth 2: Soulblighter and Dawn of War. Focus on combat without bases, construction, production or resource harvesting. | Project principles, M0–M4 |
+| SW-002 | Historically grounded setting within 700–1200 CE, initially Vikings/Norse warbands. Distinct unit types, equipment and weapons supported by period- and region-specific research. | S11, S21 |
+| SW-003 | Additional cultures and locations, including Slavs, Byzantines, Moors, Arabs, Franks and Normans, with appropriate period-specific terminology, weapons, armor, units, tactics and environments. | L04 |
+| SW-004 | Sandbox first, with several attractive arenas, an initial roster and skirmish scenarios against AI. Custom scenario setup. Campaign later. | S15, S20, S21, S23; L07 |
+| SW-005 | Battles at small-group skirmish scale, up to approximately 100 combatants per side. Test 12v12 and 40v40 as intermediate populations. | S03, S04, S15, S23 |
+| SW-006 | Active pause, with camera movement, selection and order planning during pause. | S06–S08 |
+| SW-007 | Engine-level adjustable time rate, including acceleration across large spaces; provisional 2× and 4× and optional slow motion. Physics, AI and gameplay timers use the same fixed-step clock at every speed. | S06–S08, S23 |
+| SW-008 | Total War-inspired selection, movement and tactical orders in a slightly isometric/elevated 3D view. | S08–S10 |
+| SW-009 | Units are virtual, mutable command groups. Split and join them according to current tactical needs with independent, persistent warriors. | S06–S10 |
+| SW-010 | Credible formations and tactics, especially shieldwalls, including spacing, facing, flanks, changing formations and maintaining cohesion. | S09, S10, S13, S14 |
+| SW-011 | Leaders with faction-specific roles/titles, improving formation change speed, cohesion, morale and resistance to panic when with their groups. Leadership expertise belongs to individual characters. | S14, S21, L04 |
+| SW-012 | Optional player-character commander with immediate voice-range orders; more distant groups may require messengers. Communication takes time and a messenger can be intercepted or killed before delivery. | L06 |
+
+## Realism and combat systems
+
+| ID | Idea / requirement | Planned delivery |
+|---|---|---|
+| SW-013 | Real-world movement, speeds, acceleration, physical collision, equipment and weapon properties. | S04, S09, S11, S12 |
+| SW-014 | Realistic weapon reach, melee timing, ranged effective range and aiming accuracy, ballistics, finite ammunition and real draw/reload times. | S11, S12, S16 |
+| SW-015 | Characters value their lives and take proportionate risks. They can hesitate, refuse, disengage, retreat, panic or rout. Death and injury have tactical consequences. | S12–S15 |
+| SW-016 | Stamina, sustained exertion, fatigue, load and rest. | S11, S14, S18, S19 |
+| SW-017 | Morale, casualties, leader influence, fear, cohesion, rally and formation breaking. | S13–S15 |
+| SW-018 | Realistic wounds, persistent injury, impairments, bleeding and incapacity. Historical human capabilities, with no magical healing or supernatural powers/spells. | S11, S12; game-design principles |
+| SW-019 | Terrain influences movement and combat via surface, steepness, mud, vegetation, water and obstacles. | S09, S18 |
+| SW-020 | Weather and environmental conditions, including night, fog, rain and snow, influence movement, stamina, targeting and perception. | S19 |
+| SW-021 | Shallow water is wadeable at reduced speed and greater fatigue, subject to depth, footing, load and conditions. | S18 |
+| SW-022 | Deeper water may be passable by a suitable mounted warrior when foot units cannot cross; deeper still needs a boat/ferry or suitable crossing. | L01, L02 |
+| SW-023 | Fire causes physical damage/injuries, affects fear and can cause panic and withdrawal. Spread, weather, smoke and firelight interact with the simulation. | S19a |
+| SW-024 | Fire can destroy structures, changing physical obstacles, navigation and visibility on the battlefield. | S19b |
+
+## Camera, visuals, UI and awareness
+
+| ID | Idea / requirement | Planned delivery |
+|---|---|---|
+| SW-025 | Visually appealing, coherent stylized 3D graphics. References for level of simplification and tactical readability include The Settlers, Age of Empires and Northgard. Distinguishable characters, leaders, weapons and sides. | S02, S03, S21, S22 |
+| SW-026 | Smooth, freely movable, rotatable and tiltable camera, continuously zoomable from whole-battle strategic overview down to near one-on-one combat. | S02, S03, S08, S22, S23 |
+| SW-027 | Readable terrain, lighting, weather, equipment and character motion at overview and close combat. Gameplay physics and historical content drive realism; graphics use stylized simplification. | S02, S03, S21, S22 |
+| SW-028 | Realistic fog of war determined by what actual characters can perceive. Direction, line of sight, terrain, obstacles and conditions govern detection; cameras and all zoom levels respect observation limits. | S17–S19, S23 |
+| SW-029 | Optional player-facing sight-range overlay for a selected character or group, showing direction and terrain/obstacle/condition-limited coverage. | L05 |
+| SW-030 | Optional player-facing hearing-range overlay for individuals/groups, accounting for orientation, sound type and volume, terrain/obstacles and context. Sound detection can provide uncertain information. | L05 |
+
+## Animals and vehicles
+
+| ID | Idea / requirement | Planned delivery |
+|---|---|---|
+| SW-031 | Independent animal entities with physical, perception, condition and behavior characteristics appropriate to the species. | S06, S24 |
+| SW-032 | Rideable horses, mounted movement/combat, separate rider and mount state, fatigue, wounds and fear. | S25 |
+| SW-033 | Horses can pull carts and carriages. Physical mass, load, traction and attachment affect transport. | S26 |
+| SW-034 | Aggressive trained war dogs that can attack the opposing party, with handlers, species-specific attacks, condition and behavior. | S27 |
+| SW-035 | Additional animal types later, especially camels and elephants, where appropriate to period and culture. | L03 |
+
+## CPU opponent and extensibility
+
+| ID | Idea / requirement | Planned delivery |
+|---|---|---|
+| SW-036 | Interesting single-player CPU opponent. Proposed hybrid architecture uses commander goals, utility-scored group tactics, individual state machines and shared spatial services. [AI design](../docs/design/ai.md). | S15, S17–S19b, S23, L04 |
+| SW-037 | CPU obeys the same physical rules, perception limits, commands, morale, stamina, wounds and ammunition as the player. Tactics can adapt to evolving conditions, animals and transport as features arrive. | S06, S14–S19b, S23, M5 |
+| SW-038 | Future campaign builds on complete skirmish gameplay and additional cultures/scenarios. | L07 |
+
+## Technology and quality
+
+| ID | Idea / requirement | Planned delivery |
+|---|---|---|
+| SW-039 | Modern game and development stack; browser-native game preferred, macOS for development/testing and Windows for play. Confirm capabilities by prototype. | S01–S04, M0, S23 |
+| SW-040 | Strictly containerized toolchain, automated tests and build infrastructure, with explicit exception for the existing host browser rendering the game and browser-based editing. Standalone local installations require the owner's approval. | S01, S05, S23 |
+| SW-041 | Modern development workflow, GitHub repository and master default branch, reproducible builds, pinned tools/containers, CI and suitable independent review. | S05, S23 |
+| SW-042 | Modern quality controls, test pyramid, unit/property/contract/integration tests, headless scenarios, browser tests, performance profiling and real-device playtests. | S03–S07, all feature tasks and gates |
+| SW-043 | Healthy software design, DRY, SRP, SOLID, dependency boundaries and authoritative simulation, with abstractions sized to actual need. | S05–S07, review throughout |
+| SW-044 | Contract-first APIs using appropriate modern standards, versioned data/messages, validation, generated types and compatibility checks. | S06–S07, all feature contracts |
+| SW-045 | Documentation understandable to both humans and agents, including historical source evidence, mechanics, architecture, decisions, contracts and development workflow. | Every milestone, S05, S21, S23 |
+| SW-046 | Preserve all owner-proposed ideas in a durable feature register and development backlog. | This file, repository AGENTS.md |
+
+## Maintenance
+
+- Record new owner ideas with the next stable SW identifier and a delivery milestone or later backlog ID. Record changes to an existing idea under its existing ID.
+- Update the detailed plan and relevant task or add a new task for each actionable feature. Keep requirements visible when they move to a later milestone.
+- Distinguish owner requirements and requested future ideas from proposed defaults such as exact periods, numeric performance targets, provisional speed presets, arena selections and the specific AI strategy. Confirm major decisions at the relevant milestone.
+- When a feature is completed, record evidence through its linked implementation task and milestone acceptance criteria. The register remains a record of the feature even after completion.
