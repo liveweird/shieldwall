@@ -13,6 +13,7 @@ import {
   createChokepointScenario,
   createDemoScenario,
   createTacticalScenario,
+  createTrafficScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
@@ -20,6 +21,7 @@ import {
   DYNAMIC_GROUPS_RULESET_ID,
   FORMATION_ORDERS_RULESET_ID,
   RAPIER_SPATIAL_RULESET_ID,
+  usesRapierSpatialQueries,
 } from './session.js';
 import { initializeRapier } from './rapier.js';
 import { createRapierSpatialQueries } from './rapierSpatial.js';
@@ -256,7 +258,41 @@ function formationExampleRun(): HeadlessRun {
   };
 }
 
+function trafficExampleRun(): HeadlessRun {
+  const scenario = createTrafficScenario();
+  const battleId = 'traffic-battle';
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      { groupId: 'reed-line', z: -9 },
+      { groupId: 'reed-reserve', z: 8 },
+    ].map(({ groupId, z }) => ({
+      receivedTick: 0,
+      boundFactionId: 'reed',
+      command: {
+        schemaVersion: 1,
+        battleId,
+        commandId: `exchange-${groupId}`,
+        issuerFactionId: 'reed',
+        groupId,
+        groupRevision: 1,
+        order: { kind: 'move', destinationMeters: { x: -7, z } },
+      },
+    })),
+    finalTick: 1600,
+  };
+}
+
 async function main(): Promise<void> {
+  if (process.argv[2] === '--traffic') {
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(trafficExampleRun(), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
   if (process.argv[2] === '--spatial') {
     await initializeRapier();
     const formationRun = formationExampleRun();
@@ -296,9 +332,10 @@ async function main(): Promise<void> {
   const scenario = replayMode
     ? parseReplayTrace(input).initialScenario
     : parseHeadlessRun(input).scenario;
-  if (scenario.rulesetId === RAPIER_SPATIAL_RULESET_ID) await initializeRapier();
-  const spatialFactory =
-    scenario.rulesetId === RAPIER_SPATIAL_RULESET_ID ? createRapierSpatialQueries : undefined;
+  if (usesRapierSpatialQueries(scenario.rulesetId)) await initializeRapier();
+  const spatialFactory = usesRapierSpatialQueries(scenario.rulesetId)
+    ? createRapierSpatialQueries
+    : undefined;
   let trace: ReplayTrace;
   if (replayMode) {
     const session = replayTrace(input, spatialFactory);

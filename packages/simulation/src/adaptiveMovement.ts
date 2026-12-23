@@ -15,6 +15,7 @@ import {
 
 const MAXIMUM_STEP_METERS = GROUP_SPEED_METERS_PER_SECOND / TICK_HZ;
 const PASSAGE_SPACING_METERS = 0.75;
+const DENSE_FEEDER_LEAD_METERS = PASSAGE_SPACING_METERS;
 const EXIT_LEAD_METERS = 1.8;
 const FINAL_APPROACH_LANE_METERS = 0.75;
 export const RECOVERY_AFTER_TICKS = 30;
@@ -38,6 +39,7 @@ interface AdaptiveMember {
   recoveryBlockers?: readonly GroundPointMeters[];
   recoverySide: -1 | 1;
   recoveryWaypoint?: GroundPointMeters;
+  recoveryRoute?: GroundPointMeters[];
   acceptedPosition?: GroundPointMeters;
 }
 
@@ -47,6 +49,7 @@ interface PassagePlan {
   readonly spineRoute: readonly GroundPointMeters[];
   readonly members: AdaptiveMember[];
   readonly memberIds: ReadonlySet<string>;
+  readonly retreatRecoveryEnabled: boolean;
 }
 
 export type AdaptivePlan =
@@ -140,6 +143,32 @@ function routeBeforeDestination(
   return [];
 }
 
+/** Split a route after advancing a fixed distance from its start. */
+function routeAfterStart(
+  start: GroundPointMeters,
+  route: readonly GroundPointMeters[],
+  lead: number,
+): { start: GroundPointMeters; route: GroundPointMeters[] } {
+  let previous = start;
+  let remaining = lead;
+  for (let index = 0; index < route.length; index += 1) {
+    const point = route[index];
+    const segmentLength = distance(previous, point);
+    if (remaining < segmentLength) {
+      const ratio = remaining / segmentLength;
+      const advanced = {
+        x: previous.x + (point.x - previous.x) * ratio,
+        z: previous.z + (point.z - previous.z) * ratio,
+      };
+      return { start: advanced, route: [point, ...route.slice(index + 1)] };
+    }
+    if (remaining === segmentLength) return { start: point, route: route.slice(index + 1) };
+    remaining -= segmentLength;
+    previous = point;
+  }
+  return { start: route.at(-1) ?? start, route: [] };
+}
+
 /**
  * Plan either the existing rigid translation or a deterministic single-file passage.
  * Passage state is intentionally mutable and belongs to one active movement order.
@@ -150,6 +179,7 @@ export function createAdaptivePlan(
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
   forcePassage = false,
+  densePassageEnabled = false,
 ): AdaptivePlan | undefined {
   if (members.length === 0) return undefined;
 
@@ -191,18 +221,25 @@ export function createAdaptivePlan(
       spineRoute: [],
       members: independentMembers,
       memberIds: new Set(members.map((member) => member.entityId)),
+      retreatRecoveryEnabled: densePassageEnabled,
     };
   }
 
-  const spineStart = averageFormationOrigin(members);
-  const routeToDestination = planFormationRoute(
-    spineStart,
+  const formationStart = averageFormationOrigin(members);
+  const initialRoute = planFormationRoute(
+    formationStart,
     destination,
     DISC_OFFSET,
     arena,
     obstacles,
   );
-  if (routeToDestination === undefined) return undefined;
+  if (initialRoute === undefined) return undefined;
+
+  const denseSpine = densePassageEnabled
+    ? routeAfterStart(formationStart, initialRoute, DENSE_FEEDER_LEAD_METERS)
+    : { start: formationStart, route: initialRoute };
+  const spineStart = denseSpine.start;
+  const routeToDestination = denseSpine.route;
 
   const spineRoute = routeBeforeDestination(spineStart, routeToDestination, EXIT_LEAD_METERS);
   const spineExit = spineRoute.at(-1) ?? spineStart;
@@ -273,9 +310,13 @@ export function createAdaptivePlan(
       },
     };
   };
-  const plannedMembers = members.map(
-    (member, index) => planMember(member, index, 1) ?? planMember(member, index, -1),
-  );
+  const plannedMembers = members.map((member, index) => {
+    const lateralOffset = member.offset.x * exitLateral.x + member.offset.z * exitLateral.z;
+    const preferredLane: 1 | -1 =
+      densePassageEnabled && lateralOffset !== 0 ? (lateralOffset < 0 ? -1 : 1) : 1;
+    const alternateLane: 1 | -1 = preferredLane === 1 ? -1 : 1;
+    return planMember(member, index, preferredLane) ?? planMember(member, index, alternateLane);
+  });
   if (plannedMembers.some((member) => member === undefined)) return undefined;
 
   const queue = plannedMembers as Array<NonNullable<(typeof plannedMembers)[number]>>;
@@ -291,6 +332,7 @@ export function createAdaptivePlan(
     spineRoute,
     members: queue.map(({ state }) => state),
     memberIds: new Set(members.map((member) => member.entityId)),
+    retreatRecoveryEnabled: densePassageEnabled,
   };
 }
 
@@ -414,6 +456,60 @@ function recoveryCandidate(
   return undefined;
 }
 
+/** When both immediate sidesteps are blocked, back out of the occupied wedge first. */
+function retreatRecoveryRoute(
+  member: AdaptiveMember,
+  position: GroundPointMeters,
+  target: GroundPointMeters,
+  context: PassageContext,
+  blockers: readonly GroundPointMeters[],
+): GroundPointMeters[] | undefined {
+  if (blockers.length === 0) return undefined;
+  const length = distance(position, target);
+  if (length <= 1e-9) return undefined;
+  const forward = { x: (target.x - position.x) / length, z: (target.z - position.z) / length };
+  const clear = (from: GroundPointMeters, to: GroundPointMeters) =>
+    staticSweepIsClear({ from, to }, context.arena, context.obstacles) &&
+    blockers.every(
+      (blocker) =>
+        !segmentsWithinDistance(
+          { from, to },
+          { from: blocker, to: blocker },
+          CHARACTER_RADIUS_METERS * 2,
+        ),
+    );
+  for (const retreatDistance of [0.6, 1, 1.4]) {
+    const retreat = {
+      x: position.x - forward.x * retreatDistance,
+      z: position.z - forward.z * retreatDistance,
+    };
+    if (!clear(position, retreat)) continue;
+    for (const side of [member.recoverySide, -member.recoverySide]) {
+      for (const lateralDistance of [1, 1.4, 1.8]) {
+        const lateral = {
+          x: retreat.x - forward.z * side * lateralDistance,
+          z: retreat.z + forward.x * side * lateralDistance,
+        };
+        if (!clear(retreat, lateral)) continue;
+        const route = planFormationRoute(
+          lateral,
+          target,
+          DISC_OFFSET,
+          context.arena,
+          context.obstacles,
+        );
+        if (
+          !route ||
+          !route.every((point, index) => clear(index === 0 ? lateral : route[index - 1], point))
+        )
+          continue;
+        return [retreat, lateral, ...route];
+      }
+    }
+  }
+  return undefined;
+}
+
 function blockersChanged(
   previous: readonly GroundPointMeters[] | undefined,
   current: readonly GroundPointMeters[],
@@ -447,10 +543,11 @@ export function advancePassage(
     }
 
     const position = memberPosition(member, context);
-    let target = member.recoveryWaypoint;
+    let target = member.recoveryRoute?.[0] ?? member.recoveryWaypoint;
     if (target !== undefined && exactPoint(position, target)) {
+      member.recoveryRoute?.shift();
       member.recoveryWaypoint = undefined;
-      target = undefined;
+      target = member.recoveryRoute?.[0];
     }
     target ??= targetWaypoint(member, plan, position);
     if (target === undefined) continue;
@@ -470,8 +567,17 @@ export function advancePassage(
         const candidate = recoveryCandidate(member, position, target, context, blockers);
         if (candidate !== undefined) {
           member.recoveryAttempts += 1;
+          member.recoveryRoute = undefined;
           member.recoveryWaypoint = candidate;
           target = candidate;
+        } else if (plan.retreatRecoveryEnabled) {
+          const route = retreatRecoveryRoute(member, position, target, context, blockers);
+          if (route) {
+            member.recoveryAttempts += 1;
+            member.recoveryWaypoint = undefined;
+            member.recoveryRoute = route;
+            target = route[0];
+          }
         }
       }
     }
@@ -482,8 +588,9 @@ export function advancePassage(
       moved ||= !exactPoint(position, candidate);
       member.stalledTicks = 0;
       member.nextRecoveryStall = RECOVERY_AFTER_TICKS;
-      if (exactPoint(candidate, target) && member.recoveryWaypoint !== undefined) {
+      if (exactPoint(candidate, target)) {
         member.recoveryWaypoint = undefined;
+        if (member.recoveryRoute?.length) member.recoveryRoute.shift();
       }
     } else {
       member.stalledTicks += 1;

@@ -109,3 +109,31 @@ export function createChokepointScenario(): Scenario {
     ],
   };
 }
+
+/** A 12v12 drill with two friendly formations approaching the same gate from opposite sides. */
+export function createTrafficScenario(): Scenario {
+  const scenario = createChokepointScenario();
+  const line = scenario.groups[0].memberIds;
+  const reserve = scenario.groups[1].memberIds;
+  return {
+    ...scenario,
+    scenarioId: 'traffic-12v12',
+    rulesetId: 'm1-crowd-movement-v1',
+    seed: 12_110,
+    entities: scenario.entities.map((entity) => {
+      const lineIndex = line.indexOf(entity.entityId);
+      if (lineIndex >= 0) {
+        return { ...entity, positionMeters: { x: -7 + (lineIndex - 3.5) * 0.85, y: 0, z: 8 } };
+      }
+      const reserveIndex = reserve.indexOf(entity.entityId);
+      if (reserveIndex >= 0) {
+        return {
+          ...entity,
+          positionMeters: { x: -7 + (reserveIndex - 1.5) * 0.85, y: 0, z: -9 },
+          facingRadians: 0,
+        };
+      }
+      return entity;
+    }),
+  };
+}

@@ -14,7 +14,9 @@ Open the [tactical sandbox](http://localhost:5173/?mode=command). Select a frien
 
 Open the [chokepoint training arena](http://localhost:5173/?mode=command&arena=chokepoint) and order the Reed line to X −7, Z −6 to exercise formation compression, passage and reformation. Start at 4× to shorten the wait. The group HUD shows the formation phase during movement.
 
-Both arenas support splitting and merging friendly groups. Open **Manage groups** under the order panel, select a subset of warriors and issue Split, or choose another friendly group and issue Merge. The affected groups hold once the next battle tick executes the order. The selected group's move destination is marked on the 3D terrain. Enter coordinates and choose **Preview route** to see a terrain-only estimate before issuing an order. Amber shows formation-width travel, cyan shows a single-file corridor, and an unreachable destination gets an explicit status. The estimate uses friendly observations and known static terrain.
+Open the [traffic training arena](http://localhost:5173/?mode=command&arena=traffic). While paused, move Reed line to X −7, Z −9 and Reed reserve to X −7, Z 8. Resume at 4× to see controlled friendly yielding and the two formations exchange sides through the gate.
+
+All training arenas support splitting and merging friendly groups. Open **Manage groups** under the order panel, select a subset of warriors and issue Split, or choose another friendly group and issue Merge. The affected groups hold once the next battle tick executes the order. The selected group's move destination is marked on the 3D terrain. Enter coordinates and choose **Preview route** to see a terrain-only estimate before issuing an order. Amber shows formation-width travel, cyan shows a single-file corridor, and an unreachable destination gets an explicit status. The estimate uses friendly observations and known static terrain.
 
 Open **Formation** to choose a line or column preset, set the number of files per rank and facing in degrees, then issue the formation order. Warriors physically reform around their current centroid. Facing 0° points along +Z and 90° along +X. The group shows its preferred formation and progress; subsequent movement retains the assigned formation where space permits.
 
@@ -72,7 +74,7 @@ docker compose run --rm -T tools \
   pnpm exec tsx packages/simulation/src/headless.ts --replay < battle-trace.json
 ```
 
-For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with the current Rapier-backed movement ruleset. Replay any of these traces with the same `--replay` command.
+For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, or `--traffic` for the current two-formation exchange drill. Replay any of these traces with the same `--replay` command.
 
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
@@ -84,7 +86,7 @@ docker compose run --build --rm -v "$PWD/packages/contracts/src:/workspace/packa
 Measure the authoritative 200-warrior movement engine, followed by the earlier physics prototypes for the broad formation and the preordered column:
 
 ```sh
-docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/spatialBenchmark.ts
+docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/spatialBenchmark.ts --crowd
 docker compose run --build --rm tools pnpm benchmark:physics
 docker compose run --build --rm tools pnpm benchmark:physics --layout column
 ```
@@ -108,3 +110,4 @@ The dev service mounts source files read-only, exposing port 5173 only on loopba
 - [M1 dynamic groups checkpoint](docs/development/m1-dynamic-groups-checkpoint.md)
 - [M1 formation orders checkpoint](docs/development/m1-formation-orders-checkpoint.md)
 - [M1 spatial movement and route preview checkpoint](docs/development/m1-spatial-checkpoint.md)
+- [M1 crowd movement checkpoint](docs/development/m1-crowd-movement-checkpoint.md)

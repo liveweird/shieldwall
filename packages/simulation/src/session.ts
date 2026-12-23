@@ -49,6 +49,13 @@ import {
   type StaticSpatialQueries,
   type StaticSpatialFactory,
 } from './spatial.js';
+import {
+  findNarrowGates,
+  gateDirection,
+  planTrafficYield,
+  type NarrowGate,
+  type TrafficGroup,
+} from './traffic.js';
 
 export const LEGACY_SESSION_BUILD = 'm1-command-intent-v1';
 export const MOVEMENT_SESSION_BUILD = 'm1-flat-movement-v1';
@@ -56,12 +63,14 @@ export const ADAPTIVE_MOVEMENT_SESSION_BUILD = 'm1-adaptive-movement-v1';
 export const DYNAMIC_GROUPS_SESSION_BUILD = 'm1-dynamic-groups-v1';
 export const FORMATION_ORDERS_SESSION_BUILD = 'm1-formation-orders-v1';
 export const RAPIER_SPATIAL_SESSION_BUILD = 'm1-rapier-spatial-v1';
+export const CROWD_MOVEMENT_SESSION_BUILD = 'm1-crowd-movement-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
 export const DYNAMIC_GROUPS_RULESET_ID = 'm1-dynamic-groups-v1';
 export const FORMATION_ORDERS_RULESET_ID = 'm1-formation-orders-v1';
 export const RAPIER_SPATIAL_RULESET_ID = 'm1-rapier-spatial-v1';
+export const CROWD_MOVEMENT_RULESET_ID = 'm1-crowd-movement-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -78,6 +87,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FORMATION_ORDERS_SESSION_BUILD;
     case RAPIER_SPATIAL_RULESET_ID:
       return RAPIER_SPATIAL_SESSION_BUILD;
+    case CROWD_MOVEMENT_RULESET_ID:
+      return CROWD_MOVEMENT_SESSION_BUILD;
   }
 }
 
@@ -96,6 +107,20 @@ interface GroupState {
   reformation?: FormationPlan;
   nextRecoveryTick?: Tick;
 }
+
+interface TrafficReservation {
+  readonly gate: NarrowGate;
+  readonly winner: GroupState;
+  readonly loser: GroupState;
+  readonly winnerCommandId: Identifier;
+  readonly loserCommandId: Identifier;
+  crossingStartedTick?: Tick;
+  resumeStartedTick?: Tick;
+  readonly waiters: Map<GroupState, Identifier | undefined>;
+}
+
+const TRAFFIC_RETRY_LIMIT_TICKS = 300;
+const MAXIMUM_TRAFFIC_STAGE_ATTEMPTS_PER_GATE = 4;
 
 type RegroupOrder = Extract<CommandOrder, { kind: 'split' | 'merge' }>;
 
@@ -143,11 +168,15 @@ function cacheKey(factionId: Identifier, commandId: Identifier): string {
 
 const GROUP_CREATION_PREFIXES = ['detachment-0-', 'detachment-1-'] as const;
 
+export function usesRapierSpatialQueries(rulesetId: string): boolean {
+  return rulesetId === RAPIER_SPATIAL_RULESET_ID || rulesetId === CROWD_MOVEMENT_RULESET_ID;
+}
+
 function supportsDynamicGroups(rulesetId: string): boolean {
   return (
     rulesetId === DYNAMIC_GROUPS_RULESET_ID ||
     rulesetId === FORMATION_ORDERS_RULESET_ID ||
-    rulesetId === RAPIER_SPATIAL_RULESET_ID
+    usesRapierSpatialQueries(rulesetId)
   );
 }
 
@@ -220,6 +249,9 @@ export class BattleSession {
   private readonly adaptiveMovementEnabled: boolean;
   private readonly dynamicGroupsEnabled: boolean;
   private readonly formationOrdersEnabled: boolean;
+  private readonly crowdMovementEnabled: boolean;
+  private readonly narrowGates: readonly NarrowGate[];
+  private readonly trafficReservations: TrafficReservation[] = [];
   private readonly staticQueries?: StaticSpatialQueries;
   private disposed = false;
   private readonly groups = new Map<Identifier, GroupState>();
@@ -239,7 +271,11 @@ export class BattleSession {
     this.dynamicGroupsEnabled = supportsDynamicGroups(this.scenario.rulesetId);
     this.formationOrdersEnabled =
       this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID ||
-      this.scenario.rulesetId === RAPIER_SPATIAL_RULESET_ID;
+      usesRapierSpatialQueries(this.scenario.rulesetId);
+    this.crowdMovementEnabled = this.scenario.rulesetId === CROWD_MOVEMENT_RULESET_ID;
+    this.narrowGates = this.crowdMovementEnabled
+      ? findNarrowGates(this.scenario.obstacles ?? [])
+      : [];
     this.adaptiveMovementEnabled =
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
@@ -252,7 +288,7 @@ export class BattleSession {
       );
       this.usedGroupIds.add(group.groupId);
     }
-    if (this.scenario.rulesetId === RAPIER_SPATIAL_RULESET_ID) {
+    if (usesRapierSpatialQueries(this.scenario.rulesetId)) {
       if (!spatialFactory)
         invalidScenario('The Rapier spatial ruleset requires an initialized spatial factory.');
       this.staticQueries = spatialFactory(
@@ -364,8 +400,10 @@ export class BattleSession {
     const terminalOutcomes: CommandOutcome[] = [];
     for (let step = 0; step < count; step += 1) {
       this.currentTick += 1;
-      terminalOutcomes.push(...this.executeCurrentTick());
-      if (this.movementEnabled) this.advanceMovement();
+      const outcomes = this.executeCurrentTick();
+      terminalOutcomes.push(...outcomes);
+      if (this.movementEnabled)
+        this.advanceMovement(outcomes.some((outcome) => outcome.status === 'executed'));
     }
     return clone(terminalOutcomes);
   }
@@ -729,6 +767,7 @@ export class BattleSession {
       this.scenario.arenaBoundsMeters,
       this.scenario.obstacles ?? [],
       forcePassage,
+      this.crowdMovementEnabled,
     );
   }
 
@@ -907,7 +946,212 @@ export class BattleSession {
     }
   }
 
-  private advanceMovement(): void {
+  private trafficIntent(group: GroupState): TrafficGroup | undefined {
+    if (
+      group.activeOrder.kind !== 'move' ||
+      group.reformation ||
+      group.movement?.status === 'arrived' ||
+      group.movement?.reason === 'no-route'
+    )
+      return undefined;
+    const route = planFormationRoute(
+      group.centroid,
+      group.activeOrder.destinationMeters,
+      [{ x: 0, z: 0 }],
+      this.scenario.arenaBoundsMeters,
+      this.scenario.obstacles ?? [],
+    );
+    if (!route) return undefined;
+    return {
+      groupId: group.groupId,
+      centroid: group.centroid,
+      destination: group.activeOrder.destinationMeters,
+      offsets: group.offsets,
+      memberIds: group.memberIds,
+      route,
+      aligned: group.memberIds.every(
+        (id, index) =>
+          distanceSquared(this.entityById.get(id)!.positionMeters, {
+            x: group.centroid.x + group.offsets[index].x,
+            z: group.centroid.z + group.offsets[index].z,
+          }) <= 1e-18,
+      ),
+    };
+  }
+
+  private installedMoveMatches(group: GroupState, commandId: Identifier | undefined): boolean {
+    return (
+      this.groups.get(group.groupId) === group &&
+      group.activeOrder.kind === 'move' &&
+      group.movement?.commandId === commandId
+    );
+  }
+
+  private resumeYieldingMove(reservation: TrafficReservation): void {
+    const { loser } = reservation;
+    if (loser.activeOrder.kind !== 'move') return;
+    loser.nextRecoveryTick = undefined;
+    this.installAdaptiveOrder(
+      loser,
+      loser.activeOrder.destinationMeters,
+      reservation.loserCommandId,
+    );
+  }
+
+  private releaseTrafficReservations(): void {
+    for (let index = this.trafficReservations.length - 1; index >= 0; index--) {
+      const reservation = this.trafficReservations[index];
+      const { winner, loser } = reservation;
+      const loserCurrent = this.installedMoveMatches(loser, reservation.loserCommandId);
+      const winnerCurrent = this.installedMoveMatches(winner, reservation.winnerCommandId);
+      const resuming = reservation.resumeStartedTick !== undefined;
+      const staging = !resuming && loser.route.length > 0;
+      if (!staging) reservation.crossingStartedTick ??= this.currentTick;
+      const progressingGroup = staging || resuming ? loser : winner;
+      const stalled =
+        progressingGroup.movement?.status === 'blocked' &&
+        this.currentTick -
+          Math.max(
+            progressingGroup.movement.changedTick,
+            reservation.resumeStartedTick ?? reservation.crossingStartedTick ?? 0,
+          ) >=
+          TRAFFIC_RETRY_LIMIT_TICKS;
+      const valid =
+        loserCurrent &&
+        (resuming || (winnerCurrent && winner.movement?.reason !== 'no-route')) &&
+        loser.movement?.reason !== 'no-route' &&
+        !stalled;
+      if (valid && !resuming && winner.movement?.status === 'arrived') {
+        // Keep the gate reserved until the yielding group also clears its original transit.
+        this.resumeYieldingMove(reservation);
+        reservation.resumeStartedTick = this.currentTick;
+        continue;
+      }
+      if (valid && (!resuming || loser.movement?.status !== 'arrived')) continue;
+      this.trafficReservations.splice(index, 1);
+      if (loserCurrent && !resuming) this.resumeYieldingMove(reservation);
+    }
+  }
+
+  private reserveTraffic(
+    orderedGroups: readonly GroupState[],
+    startPositions: ReadonlyMap<Identifier, GroundPointMeters>,
+  ): void {
+    if (this.narrowGates.length === 0) return;
+    const assigned = new Set(
+      this.trafficReservations.flatMap(({ winner, loser, resumeStartedTick }) =>
+        resumeStartedTick === undefined ? [winner, loser] : [loser],
+      ),
+    );
+    for (const factionId of this.factionIds) {
+      const candidates = orderedGroups
+        .filter((group) => group.factionId === factionId && !assigned.has(group))
+        .flatMap((group) => {
+          const intent = this.trafficIntent(group);
+          return intent ? [{ group, intent }] : [];
+        });
+      const friendlyPositions = new Map(
+        [...startPositions].filter(([id]) => this.entityById.get(id)!.factionId === factionId),
+      );
+      for (const gate of this.narrowGates) {
+        let reservation = this.trafficReservations.find(
+          (item) => item.gate.key === gate.key && item.winner.factionId === factionId,
+        );
+        const transits = candidates
+          .filter(({ group }) => !assigned.has(group))
+          .map((candidate) => ({ ...candidate, direction: gateDirection(candidate.intent, gate) }))
+          .filter(({ direction }) => direction !== 0);
+        if (!reservation) {
+          const occupants = orderedGroups.filter(
+            (group) =>
+              group.factionId === factionId &&
+              group.memberIds.some((id) => pointInside(gate.bounds, startPositions.get(id)!)),
+          );
+          let attempts = 0;
+          for (let first = 0; first < transits.length && !reservation; first++) {
+            for (let second = first + 1; second < transits.length && !reservation; second++) {
+              const a = transits[first];
+              const b = transits[second];
+              if (
+                a.direction === b.direction ||
+                occupants.some((occupant) => occupant !== a.group && occupant !== b.group)
+              )
+                continue;
+              if (attempts >= MAXIMUM_TRAFFIC_STAGE_ATTEMPTS_PER_GATE) break;
+              attempts++;
+              const plan = planTrafficYield(
+                a.intent,
+                b.intent,
+                [gate],
+                this.scenario.arenaBoundsMeters,
+                this.scenario.obstacles ?? [],
+                friendlyPositions,
+              );
+              if (!plan) continue;
+              const winner = a.group.groupId === plan.winnerId ? a.group : b.group;
+              const loser = a.group.groupId === plan.loserId ? a.group : b.group;
+              const winnerCommandId = winner.movement?.commandId;
+              const loserCommandId = loser.movement?.commandId;
+              if (!winnerCommandId || !loserCommandId) continue;
+              // A temporary translation uses the existing atomic rigid-formation movement path.
+              loser.route = plan.stageRoute;
+              loser.passage = undefined;
+              loser.nextRecoveryTick = undefined;
+              this.updateMovement(loser, { status: 'moving' });
+              reservation = {
+                gate: plan.gate,
+                winner,
+                loser,
+                winnerCommandId,
+                loserCommandId,
+                waiters: new Map(),
+              };
+              this.trafficReservations.push(reservation);
+              assigned.add(winner);
+              assigned.add(loser);
+            }
+            if (attempts >= MAXIMUM_TRAFFIC_STAGE_ATTEMPTS_PER_GATE) break;
+          }
+        }
+        if (!reservation) continue;
+        // Friendly orders that also approach the opening wait behind an existing reservation.
+        reservation.waiters.clear();
+        for (const { group } of transits) {
+          if (
+            assigned.has(group) ||
+            group.memberIds.some((id) => pointInside(gate.bounds, startPositions.get(id)!))
+          )
+            continue;
+          reservation.waiters.set(group, group.movement?.commandId);
+        }
+      }
+    }
+  }
+
+  private trafficWaitingGroups(): {
+    waiting: ReadonlySet<GroupState>;
+    yielding: ReadonlySet<GroupState>;
+  } {
+    const waiting = new Set<GroupState>();
+    const yielding = new Set<GroupState>();
+    const assigned = new Set(
+      this.trafficReservations.flatMap(({ winner, loser, resumeStartedTick }) =>
+        resumeStartedTick === undefined ? [winner, loser] : [loser],
+      ),
+    );
+    for (const reservation of this.trafficReservations) {
+      const { winner, loser } = reservation;
+      if (reservation.resumeStartedTick === undefined) {
+        yielding.add(loser);
+        waiting.add(loser.route.length > 0 ? winner : loser);
+      }
+      for (const [group, commandId] of reservation.waiters)
+        if (!assigned.has(group) && this.installedMoveMatches(group, commandId)) waiting.add(group);
+    }
+    return { waiting, yielding };
+  }
+
+  private advanceMovement(ordersExecuted: boolean): void {
     const startPositions = new Map(
       this.entities.map((entity) => [
         entity.entityId,
@@ -926,7 +1170,18 @@ export class BattleSession {
     const orderedGroups = [...this.groups.values()].sort((left, right) =>
       left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
     );
+    this.releaseTrafficReservations();
+    if (ordersExecuted) this.reserveTraffic(orderedGroups, startPositions);
+    const traffic = this.trafficWaitingGroups();
     for (const group of orderedGroups) {
+      if (traffic.waiting.has(group)) {
+        this.updateMovement(group, {
+          status: 'blocked',
+          reason: 'occupied',
+          phase: group.movement?.phase,
+        });
+        continue;
+      }
       if (group.reformation) {
         this.advanceReformation(group, startPositions, accepted);
         continue;
@@ -1007,6 +1262,7 @@ export class BattleSession {
         }
         if (
           this.adaptiveMovementEnabled &&
+          !traffic.yielding.has(group) &&
           this.currentTick - group.movement.changedTick >= RECOVERY_AFTER_TICKS &&
           this.currentTick >= (group.nextRecoveryTick ?? 0) &&
           tryRecovery()
@@ -1037,6 +1293,10 @@ export class BattleSession {
       }
       group.centroid = candidateCentroid;
       if (distanceSquared(candidateCentroid, group.route[0]) <= 1e-16) group.route.shift();
+      if (group.route.length === 0 && traffic.yielding.has(group)) {
+        this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        continue;
+      }
       const nextStatus = group.route.length === 0 ? 'arrived' : 'moving';
       if (nextStatus === 'arrived') this.faceFormation(group);
       if (group.movement?.status !== nextStatus) {

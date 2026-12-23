@@ -16,6 +16,7 @@ import {
 import {
   createAdaptiveTacticalScenario,
   createChokepointScenario,
+  createTrafficScenario,
 } from '../../packages/simulation/src/demoScenario.js';
 import { calculateRoutePreview, type RoutePreview } from './routePreview.js';
 import './command.css';
@@ -78,10 +79,11 @@ function reservesSplitId(entry: LifecycleEntry): boolean {
 const rates: BattleRate[] = [0, 1, 2, 4];
 const query = new URLSearchParams(location.search);
 const isChokepointArena = query.get('arena') === 'chokepoint';
+const isTrafficArena = query.get('arena') === 'traffic';
 const contactPolicy = query.get('vision') === 'hidden' ? 'hidden' : 'all-visible-sandbox';
-function commandArenaHref(chokepoint: boolean): string {
+function commandArenaHref(arena?: 'chokepoint' | 'traffic'): string {
   const params = new URLSearchParams({ mode: 'command' });
-  if (chokepoint) params.set('arena', 'chokepoint');
+  if (arena) params.set('arena', arena);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -372,8 +374,12 @@ export function CommandPreview() {
       kind: 'initialize',
       battleId,
       scenario: {
-        ...(isChokepointArena ? createChokepointScenario() : createAdaptiveTacticalScenario()),
-        rulesetId: 'm1-rapier-spatial-v1',
+        ...(isTrafficArena
+          ? createTrafficScenario()
+          : isChokepointArena
+            ? createChokepointScenario()
+            : createAdaptiveTacticalScenario()),
+        rulesetId: 'm1-crowd-movement-v1',
         contactPolicy,
       },
       playerFactionId: 'reed',
@@ -691,12 +697,24 @@ export function CommandPreview() {
           <a className="command-preview__back" href="/">
             ← Prototype preview
           </a>
-          <a className="command-preview__back" href={commandArenaHref(!isChokepointArena)}>
-            {isChokepointArena ? '← Tactical sandbox' : 'Chokepoint training →'}
+          <a
+            className="command-preview__back"
+            href={commandArenaHref(isChokepointArena || isTrafficArena ? undefined : 'chokepoint')}
+          >
+            {isChokepointArena || isTrafficArena ? '← Tactical sandbox' : 'Chokepoint training →'}
           </a>
+          {!isTrafficArena && (
+            <a className="command-preview__back" href={commandArenaHref('traffic')}>
+              Traffic training →
+            </a>
+          )}
           <h1>Command engine</h1>
           <p>
-            {isChokepointArena ? (
+            {isTrafficArena ? (
+              <>
+                <strong>Traffic training arena</strong> · 12 versus 12
+              </>
+            ) : isChokepointArena ? (
               <>
                 <strong>Chokepoint training arena</strong> · 12 versus 12
               </>
@@ -775,7 +793,13 @@ export function CommandPreview() {
       <div className="command-preview__tactical">
         <section
           className="command-preview__arena"
-          aria-label={isChokepointArena ? 'Chokepoint tactical arena' : 'Tactical arena'}
+          aria-label={
+            isTrafficArena
+              ? 'Traffic tactical arena'
+              : isChokepointArena
+                ? 'Chokepoint tactical arena'
+                : 'Tactical arena'
+          }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
             <BattlefieldView
@@ -1107,9 +1131,11 @@ export function CommandPreview() {
             </details>
 
             <p className="command-preview__notice">
-              {isChokepointArena
-                ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                : 'Right-click a point on the arena or enter coordinates to move the selected group. Orders may be prepared while paused.'}
+              {isTrafficArena
+                ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                : isChokepointArena
+                  ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                  : 'Right-click a point on the arena or enter coordinates to move the selected group. Orders may be prepared while paused.'}
             </p>
           </section>
         </div>

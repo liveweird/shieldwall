@@ -17,6 +17,7 @@ Follow the owner's global development and delegation workflow.
 - [Dynamic groups checkpoint](docs/development/m1-dynamic-groups-checkpoint.md) records atomic regrouping, revision invalidation and destination markers.
 - [Formation orders checkpoint](docs/development/m1-formation-orders-checkpoint.md) records explicit formation widths, facing and synchronized reformation.
 - [Spatial movement checkpoint](docs/development/m1-spatial-checkpoint.md) records Rapier capsule queries, observation-safe terrain previews and authoritative tick measurements.
+- [Crowd movement checkpoint](docs/development/m1-crowd-movement-checkpoint.md) records dense passage recovery, friendly gate reservations and the playable exchange drill.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 
@@ -34,7 +35,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - `docker compose --profile format run --build --rm format` applies the configured formatter to the checkout.
 - `docker compose run --build --rm browser pnpm test:browser` runs the automated browser suite. The GitHub Actions workflow uses these same two container commands on `master` and retains browser failure artifacts.
 - Keep unit, property, schema, session, and integration tests under `tests/`. Use `tests/browser/` for the focused UI/Worker and rendering paths. Use fixed seeds and actual tick-stamped commands for reproducible simulation regressions.
-- `docker compose run --build --rm -T tools pnpm exec tsx packages/simulation/src/headless.ts < /dev/null` exports the built-in scenario trace. Use `--tactical` for flat movement, `--chokepoint` for adaptive passage, `--regroup` for structural commands, `--formation` for explicit formation orders, and `--replay` to replay a trace supplied on standard input.
+- `docker compose run --build --rm -T tools pnpm exec tsx packages/simulation/src/headless.ts < /dev/null` exports the built-in scenario trace. Use `--tactical` for flat movement, `--chokepoint` for adaptive passage, `--regroup` for structural commands, `--formation` for explicit formation orders, `--spatial` for Rapier movement, `--traffic` for the friendly gate exchange, and `--replay` to replay a trace supplied on standard input.
 - `docker compose run --build --rm tools pnpm benchmark:physics` runs the wide headless feasibility fixture. Add `--layout column` for the preordered column fixture.
 - `docker compose run --build --rm assets pnpm assets:generate` regenerates the owned GLBs in `public/assets`.
 - `docker compose up --build -d dev` starts the local preview on port 5173.

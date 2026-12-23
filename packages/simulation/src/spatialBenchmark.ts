@@ -1,6 +1,6 @@
 import { initializeRapier } from './rapier.js';
 import { createRapierSpatialQueries } from './rapierSpatial.js';
-import { BattleSession, RAPIER_SPATIAL_RULESET_ID } from './session.js';
+import { BattleSession, CROWD_MOVEMENT_RULESET_ID, RAPIER_SPATIAL_RULESET_ID } from './session.js';
 import type { Scenario } from '../../contracts/src/index.js';
 await initializeRapier();
 const entities: Scenario['entities'] = [];
@@ -22,7 +22,9 @@ for (const faction of ['blue', 'red']) {
 const scenario: Scenario = {
   schemaVersion: 1,
   scenarioId: 'population-rapier',
-  rulesetId: RAPIER_SPATIAL_RULESET_ID,
+  rulesetId: process.argv.includes('--crowd')
+    ? CROWD_MOVEMENT_RULESET_ID
+    : RAPIER_SPATIAL_RULESET_ID,
   seed: 200,
   tickHz: 30,
   arenaBoundsMeters: { minX: -30, maxX: 30, minZ: -40, maxZ: 40 },
@@ -99,6 +101,7 @@ for (let run = 0; run < 4; run++) {
 samples.sort((a, b) => a - b);
 console.log(
   JSON.stringify({
+    rulesetId: scenario.rulesetId,
     fixture: '200 independent groups, 12m clear lanes, central static wall',
     runs: 3,
     warmupRuns: 1,
