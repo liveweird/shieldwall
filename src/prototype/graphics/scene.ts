@@ -113,7 +113,9 @@ const COMPONENTS: readonly ComponentKind[] = [
   'bowLower',
 ];
 
-const CAMERA_VIEWS: Readonly<Record<CameraView, readonly [number, number, number, number, number, number]>> = {
+const CAMERA_VIEWS: Readonly<
+  Record<CameraView, readonly [number, number, number, number, number, number]>
+> = {
   overview: [-Math.PI / 2, 0.69, 100, 0, 0, 0],
   tactical: [-Math.PI / 2, 1.12, 39, 0, 1.2, 0],
   close: [-1.12, 1.24, 9.5, 0, 1.35, -1.35],
@@ -169,7 +171,9 @@ class RigBank {
     readonly faction: Faction,
     readonly role: Role,
     readonly capacity: number,
-    materials: Readonly<Record<'cloth' | 'skin' | 'leather' | 'wood' | 'metal' | 'shield', StandardMaterial>>,
+    materials: Readonly<
+      Record<'cloth' | 'skin' | 'leather' | 'wood' | 'metal' | 'shield', StandardMaterial>
+    >,
     shadows: ShadowGenerator,
   ) {
     for (const kind of COMPONENTS) {
@@ -193,7 +197,8 @@ class RigBank {
   allocateSlot(): number {
     const slot = this.nextSlot;
     this.nextSlot += 1;
-    if (slot >= this.capacity) throw new Error(`Rig bank ${this.faction}/${this.role} exceeded capacity.`);
+    if (slot >= this.capacity)
+      throw new Error(`Rig bank ${this.faction}/${this.role} exceeded capacity.`);
     return slot;
   }
 
@@ -219,43 +224,86 @@ class RigBank {
 
   private createComponent(kind: ComponentKind): Mesh {
     if (kind === 'head') {
-      return MeshBuilder.CreateIcoSphere('head-source', { radius: 0.5, subdivisions: 1 }, this.scene);
+      return MeshBuilder.CreateIcoSphere(
+        'head-source',
+        { radius: 0.5, subdivisions: 1 },
+        this.scene,
+      );
     }
     if (kind === 'helmet') {
-      return MeshBuilder.CreateSphere('helmet-source', { diameter: 1, segments: 8, slice: 0.5 }, this.scene);
+      return MeshBuilder.CreateSphere(
+        'helmet-source',
+        { diameter: 1, segments: 8, slice: 0.5 },
+        this.scene,
+      );
     }
     if (kind === 'torso') {
-      return MeshBuilder.CreateCylinder('tunic-source', { height: 1, diameterTop: 1.07, diameterBottom: 0.85, tessellation: 8 }, this.scene);
+      return MeshBuilder.CreateCylinder(
+        'tunic-source',
+        { height: 1, diameterTop: 1.07, diameterBottom: 0.85, tessellation: 8 },
+        this.scene,
+      );
     }
     if (kind === 'skirt') {
-      return MeshBuilder.CreateCylinder('skirt-source', { height: 1, diameterTop: 0.8, diameterBottom: 1.1, tessellation: 8 }, this.scene);
+      return MeshBuilder.CreateCylinder(
+        'skirt-source',
+        { height: 1, diameterTop: 0.8, diameterBottom: 1.1, tessellation: 8 },
+        this.scene,
+      );
     }
     if (kind === 'shield') {
-      return MeshBuilder.CreateCylinder('shield-source', { height: 0.12, diameter: 1, tessellation: 16 }, this.scene);
+      return MeshBuilder.CreateCylinder(
+        'shield-source',
+        { height: 0.12, diameter: 1, tessellation: 16 },
+        this.scene,
+      );
     }
     if (kind === 'spearHead') {
-      return MeshBuilder.CreateCylinder('spear-head-source', { height: 1, diameterTop: 0, diameterBottom: 0.36, tessellation: 6 }, this.scene);
+      return MeshBuilder.CreateCylinder(
+        'spear-head-source',
+        { height: 1, diameterTop: 0, diameterBottom: 0.36, tessellation: 6 },
+        this.scene,
+      );
     }
     if (kind === 'axeHead') {
-      return MeshBuilder.CreateBox('axe-head-source', { width: 0.65, height: 0.55, depth: 0.12 }, this.scene);
+      return MeshBuilder.CreateBox(
+        'axe-head-source',
+        { width: 0.65, height: 0.55, depth: 0.12 },
+        this.scene,
+      );
     }
     if (kind === 'swordBlade') {
-      return MeshBuilder.CreateBox('blade-source', { width: 0.14, height: 1, depth: 0.055 }, this.scene);
+      return MeshBuilder.CreateBox(
+        'blade-source',
+        { width: 0.14, height: 1, depth: 0.055 },
+        this.scene,
+      );
     }
     if (kind === 'swordHilt') {
-      return MeshBuilder.CreateBox('hilt-source', { width: 0.65, height: 0.1, depth: 0.1 }, this.scene);
+      return MeshBuilder.CreateBox(
+        'hilt-source',
+        { width: 0.65, height: 0.1, depth: 0.1 },
+        this.scene,
+      );
     }
-    return MeshBuilder.CreateCylinder(`${kind}-source`, { height: 1, diameterTop: 0.96, diameterBottom: 0.78, tessellation: 8 }, this.scene);
+    return MeshBuilder.CreateCylinder(
+      `${kind}-source`,
+      { height: 1, diameterTop: 0.96, diameterBottom: 0.78, tessellation: 8 },
+      this.scene,
+    );
   }
 
   private materialFor(
     kind: ComponentKind,
-    materials: Readonly<Record<'cloth' | 'skin' | 'leather' | 'wood' | 'metal' | 'shield', StandardMaterial>>,
+    materials: Readonly<
+      Record<'cloth' | 'skin' | 'leather' | 'wood' | 'metal' | 'shield', StandardMaterial>
+    >,
   ): StandardMaterial {
     if (kind === 'head' || kind.startsWith('arm')) return materials.skin;
     if (kind === 'shield') return materials.shield;
     if (kind === 'helmet') return materials.metal;
-    if (kind.includes('Head') || kind.includes('Blade') || kind === 'swordHilt') return materials.metal;
+    if (kind.includes('Head') || kind.includes('Blade') || kind === 'swordHilt')
+      return materials.metal;
     if (kind.includes('Shaft') || kind.startsWith('bow')) return materials.wood;
     if (kind.startsWith('leg')) return materials.leather;
     return materials.cloth;
@@ -305,8 +353,14 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     const animationDeltaMs = Math.min(250, wallDeltaMs);
     if (!this.paused) this.animationTime += (animationDeltaMs / 1_000) * this.speed;
     this.updateSweepCamera(now);
-    this.camera.target.x = Math.min(ARENA_HALF_WIDTH, Math.max(-ARENA_HALF_WIDTH, this.camera.target.x));
-    this.camera.target.z = Math.min(ARENA_HALF_DEPTH, Math.max(-ARENA_HALF_DEPTH, this.camera.target.z));
+    this.camera.target.x = Math.min(
+      ARENA_HALF_WIDTH,
+      Math.max(-ARENA_HALF_WIDTH, this.camera.target.x),
+    );
+    this.camera.target.z = Math.min(
+      ARENA_HALF_DEPTH,
+      Math.max(-ARENA_HALF_DEPTH, this.camera.target.z),
+    );
     this.camera.target.y = Math.min(3.5, Math.max(0.8, this.camera.target.y));
     this.updateAgents(this.animationTime);
     this.scene.render();
@@ -420,7 +474,14 @@ export class GraphicsPrototypeScene implements PrototypeScene {
   }
 
   private createCamera(): ArcRotateCamera {
-    const camera = new ArcRotateCamera('tactical-camera', -Math.PI / 2, 0.93, 73, Vector3.Zero(), this.scene);
+    const camera = new ArcRotateCamera(
+      'tactical-camera',
+      -Math.PI / 2,
+      0.93,
+      73,
+      Vector3.Zero(),
+      this.scene,
+    );
     camera.attachControl(this.canvas, true);
     camera.lowerBetaLimit = 0.32;
     camera.upperBetaLimit = 1.35;
@@ -459,12 +520,16 @@ export class GraphicsPrototypeScene implements PrototypeScene {
   }
 
   private createTerrain(): void {
-    const ground = MeshBuilder.CreateGround('sculpted-arena', {
-      width: ARENA_HALF_WIDTH * 2,
-      height: ARENA_HALF_DEPTH * 2,
-      subdivisions: 72,
-      updatable: true,
-    }, this.scene);
+    const ground = MeshBuilder.CreateGround(
+      'sculpted-arena',
+      {
+        width: ARENA_HALF_WIDTH * 2,
+        height: ARENA_HALF_DEPTH * 2,
+        subdivisions: 72,
+        updatable: true,
+      },
+      this.scene,
+    );
     const positions = ground.getVerticesData(VertexBuffer.PositionKind);
     const indices = ground.getIndices();
     if (!positions || !indices) throw new Error('Babylon did not create terrain vertex data.');
@@ -481,15 +546,28 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     ground.receiveShadows = true;
     ground.isPickable = false;
 
-    const water = MeshBuilder.CreateGround('river', { width: 9.5, height: ARENA_HALF_DEPTH * 2.2, subdivisions: 1 }, this.scene);
+    const water = MeshBuilder.CreateGround(
+      'river',
+      { width: 9.5, height: ARENA_HALF_DEPTH * 2.2, subdivisions: 1 },
+      this.scene,
+    );
     water.position.y = WATER_LEVEL;
-    const waterMaterial = makeMaterial(this.scene, 'cold-river-water', new Color3(0.16, 0.34, 0.39), new Color3(0.42, 0.57, 0.59));
+    const waterMaterial = makeMaterial(
+      this.scene,
+      'cold-river-water',
+      new Color3(0.16, 0.34, 0.39),
+      new Color3(0.42, 0.57, 0.59),
+    );
     waterMaterial.alpha = 0.73;
     waterMaterial.backFaceCulling = false;
     water.material = waterMaterial;
     water.isPickable = false;
 
-    const ford = MeshBuilder.CreateBox('ford-stones', { width: 10.2, height: 0.16, depth: 5.4 }, this.scene);
+    const ford = MeshBuilder.CreateBox(
+      'ford-stones',
+      { width: 10.2, height: 0.16, depth: 5.4 },
+      this.scene,
+    );
     ford.position.set(0, WATER_LEVEL - 0.125, 0);
     ford.material = makeMaterial(this.scene, 'submerged-stone', new Color3(0.36, 0.38, 0.32));
     ford.receiveShadows = true;
@@ -497,7 +575,11 @@ export class GraphicsPrototypeScene implements PrototypeScene {
 
   private createScenery(): void {
     const rockMaterial = makeMaterial(this.scene, 'lichen-rock', new Color3(0.31, 0.32, 0.29));
-    const rock = MeshBuilder.CreateIcoSphere('rock-field', { radius: 1, subdivisions: 1 }, this.scene);
+    const rock = MeshBuilder.CreateIcoSphere(
+      'rock-field',
+      { radius: 1, subdivisions: 1 },
+      this.scene,
+    );
     rock.material = rockMaterial;
     const rockMatrices = new Float32Array(26 * 16);
     const matrix = new Matrix();
@@ -517,8 +599,16 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     rock.thinInstanceSetBuffer('matrix', rockMatrices, 16, true);
     rock.receiveShadows = true;
 
-    const trunk = MeshBuilder.CreateCylinder('pine-trunks', { height: 1, diameter: 1, tessellation: 7 }, this.scene);
-    const crown = MeshBuilder.CreateCylinder('pine-crowns', { height: 1, diameterTop: 0, diameterBottom: 1, tessellation: 7 }, this.scene);
+    const trunk = MeshBuilder.CreateCylinder(
+      'pine-trunks',
+      { height: 1, diameter: 1, tessellation: 7 },
+      this.scene,
+    );
+    const crown = MeshBuilder.CreateCylinder(
+      'pine-crowns',
+      { height: 1, diameterTop: 0, diameterBottom: 1, tessellation: 7 },
+      this.scene,
+    );
     trunk.material = makeMaterial(this.scene, 'pine-bark', new Color3(0.25, 0.18, 0.12));
     crown.material = makeMaterial(this.scene, 'pine-needles', new Color3(0.14, 0.27, 0.19));
     const trunkMatrices = new Float32Array(34 * 16);
@@ -545,7 +635,12 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     const skin = makeMaterial(this.scene, 'weathered-skin', new Color3(0.61, 0.43, 0.32));
     const leather = makeMaterial(this.scene, 'dark-leather', new Color3(0.18, 0.13, 0.1));
     const wood = makeMaterial(this.scene, 'ash-wood', new Color3(0.34, 0.22, 0.11));
-    const metal = makeMaterial(this.scene, 'iron', new Color3(0.48, 0.52, 0.51), new Color3(0.65, 0.68, 0.66));
+    const metal = makeMaterial(
+      this.scene,
+      'iron',
+      new Color3(0.48, 0.52, 0.51),
+      new Color3(0.65, 0.68, 0.66),
+    );
     const palettes = {
       raven: {
         cloth: makeMaterial(this.scene, 'raven-blue-wool', new Color3(0.15, 0.28, 0.37)),
@@ -568,12 +663,15 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     for (let id = 0; id < MAX_POPULATION; id += 1) {
       const faction: Faction = id % 2 === 0 ? 'raven' : 'ember';
       const sideIndex = Math.floor(id / 2);
-      const role: Role = sideIndex % 7 === 5 || sideIndex % 7 === 6
-        ? 'archer'
-        : sideIndex % 3 === 0
-          ? 'melee'
-          : 'spear';
-      const bank = this.banks.find((candidate) => candidate.faction === faction && candidate.role === role);
+      const role: Role =
+        sideIndex % 7 === 5 || sideIndex % 7 === 6
+          ? 'archer'
+          : sideIndex % 3 === 0
+            ? 'melee'
+            : 'spear';
+      const bank = this.banks.find(
+        (candidate) => candidate.faction === faction && candidate.role === role,
+      );
       if (!bank) throw new Error(`Missing rig bank for ${faction}/${role}.`);
       const slot = bank.allocateSlot();
       const column = sideIndex % 20;
@@ -615,19 +713,19 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     const shield = create('shield', armLeftJoint);
     const weaponRoot = create('weapon', armRightJoint);
 
-    setTransform(torso, [0, 1.40, 0], [0.74, 0.90, 0.48]);
-    setTransform(skirt, [0, 0.90, 0], [0.73, 0.74, 0.58]);
+    setTransform(torso, [0, 1.4, 0], [0.74, 0.9, 0.48]);
+    setTransform(skirt, [0, 0.9, 0], [0.73, 0.74, 0.58]);
     setTransform(head, [0, 1.98, 0], [0.44, 0.48, 0.43]);
-    setTransform(helmet, [0, 2.00, 0], [0.51, 0.47, 0.49]);
+    setTransform(helmet, [0, 2.0, 0], [0.51, 0.47, 0.49]);
     setTransform(armLeftJoint, [-0.35, 1.75, 0], [1, 1, 1]);
     setTransform(armRightJoint, [0.35, 1.75, 0], [1, 1, 1]);
-    setTransform(legLeftJoint, [-0.23, 0.80, 0], [1, 1, 1]);
-    setTransform(legRightJoint, [0.23, 0.80, 0], [1, 1, 1]);
+    setTransform(legLeftJoint, [-0.23, 0.8, 0], [1, 1, 1]);
+    setTransform(legRightJoint, [0.23, 0.8, 0], [1, 1, 1]);
     setTransform(armLeft, [0, -0.32, 0], [0.26, 0.72, 0.25]);
     setTransform(armRight, [0, -0.32, 0], [0.26, 0.72, 0.25]);
-    setTransform(legLeft, [0, -0.40, 0], [0.30, 0.80, 0.32]);
-    setTransform(legRight, [0, -0.40, 0], [0.30, 0.80, 0.32]);
-    setTransform(shield, [-0.13, -0.40, 0.23], [0.91, 0.55, 0.91], [Math.PI / 2, 0, 0]);
+    setTransform(legLeft, [0, -0.4, 0], [0.3, 0.8, 0.32]);
+    setTransform(legRight, [0, -0.4, 0], [0.3, 0.8, 0.32]);
+    setTransform(shield, [-0.13, -0.4, 0.23], [0.91, 0.55, 0.91], [Math.PI / 2, 0, 0]);
     setTransform(weaponRoot, [0, -0.66, 0], [1, 1, 1]);
 
     const equipment: Partial<Record<ComponentKind, TransformNode>> = {};
@@ -635,7 +733,7 @@ export class GraphicsPrototypeScene implements PrototypeScene {
       const shaft = create('spear-shaft', weaponRoot);
       const spearHead = create('spear-head', weaponRoot);
       setTransform(shaft, [0, 0.46, 0], [0.075, 2.55, 0.075]);
-      setTransform(spearHead, [0, 1.78, 0], [0.30, 0.35, 0.30]);
+      setTransform(spearHead, [0, 1.78, 0], [0.3, 0.35, 0.3]);
       equipment.spearShaft = shaft;
       equipment.spearHead = spearHead;
     } else if (role === 'melee') {
@@ -669,7 +767,24 @@ export class GraphicsPrototypeScene implements PrototypeScene {
       equipment.bowLower = bowLower;
     }
 
-    return { root, torso, skirt, head, helmet, armLeftJoint, armRightJoint, legLeftJoint, legRightJoint, armLeft, armRight, legLeft, legRight, shield, weaponRoot, equipment };
+    return {
+      root,
+      torso,
+      skirt,
+      head,
+      helmet,
+      armLeftJoint,
+      armRightJoint,
+      legLeftJoint,
+      legRightJoint,
+      armLeft,
+      armRight,
+      legLeft,
+      legRight,
+      shield,
+      weaponRoot,
+      equipment,
+    };
   }
 
   private applyPopulation(): void {
@@ -695,14 +810,26 @@ export class GraphicsPrototypeScene implements PrototypeScene {
   }
 
   private poseAgent(agent: Agent, time: number): void {
-    const { root, torso, head, helmet, armLeftJoint: armLeft, armRightJoint: armRight, legLeftJoint: legLeft, legRightJoint: legRight, shield, weaponRoot } = agent.rig;
+    const {
+      root,
+      torso,
+      head,
+      helmet,
+      armLeftJoint: armLeft,
+      armRightJoint: armRight,
+      legLeftJoint: legLeft,
+      legRightJoint: legRight,
+      shield,
+      weaponRoot,
+    } = agent.rig;
     const side = agent.faction === 'raven' ? -1 : 1;
     const centeredColumn = agent.column - 9.5;
     const isFrontPair = agent.rank === 0 && Math.abs(centeredColumn) < 1.1;
     const wave = time * 2.1 + agent.phase;
     const march = Math.sin(wave);
     const attackCycle = Math.max(0, Math.sin(time * 1.45 + agent.phase * 0.47));
-    const lineX = side * (isFrontPair ? 1.65 : 6.2 + agent.rank * 3.25 + (agent.role === 'archer' ? 4.2 : 0));
+    const lineX =
+      side * (isFrontPair ? 1.65 : 6.2 + agent.rank * 3.25 + (agent.role === 'archer' ? 4.2 : 0));
     const pressure = isFrontPair ? attackCycle * 0.55 : Math.sin(time * 0.42 + agent.phase) * 0.32;
     const x = lineX - side * pressure;
     const z = centeredColumn * 2.75 + Math.sin(agent.rank * 1.7 + agent.phase) * 0.18;
@@ -770,7 +897,11 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     }
   }
 
-  private writeNode(agent: Agent, kind: ComponentKind, node: Nullable<TransformNode> | undefined): void {
+  private writeNode(
+    agent: Agent,
+    kind: ComponentKind,
+    node: Nullable<TransformNode> | undefined,
+  ): void {
     if (node) agent.bank.write(kind, agent.slot, node.computeWorldMatrix(true));
   }
 
@@ -782,14 +913,17 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     this.frameSamples[this.frameSampleCursor] = frameTimeMs;
     this.cpuSamples[this.frameSampleCursor] = cpuTimeMs;
     this.cameraDistanceSamples[this.frameSampleCursor] = this.camera.radius;
-    this.cameraClearanceSamples[this.frameSampleCursor] = this.camera.position.y
-      - terrainHeight(this.camera.position.x, this.camera.position.z);
+    this.cameraClearanceSamples[this.frameSampleCursor] =
+      this.camera.position.y - terrainHeight(this.camera.position.x, this.camera.position.z);
     this.highDetailSamples[this.frameSampleCursor] = this.skinnedCrowd?.highDetailCount ?? 0;
     this.frameSampleCursor = (this.frameSampleCursor + 1) % FRAME_SAMPLE_CAPACITY;
     this.frameSampleCount = Math.min(FRAME_SAMPLE_CAPACITY, this.frameSampleCount + 1);
-    if (now - this.lastMetricsAt < METRICS_INTERVAL_MS ||
+    if (
+      now - this.lastMetricsAt < METRICS_INTERVAL_MS ||
       now - this.sampleStartedAt < MIN_SAMPLE_DURATION_MS ||
-      this.frameSampleCount < 2) return;
+      this.frameSampleCount < 2
+    )
+      return;
     this.lastMetricsAt = now;
 
     const samples = Array.from(this.frameSamples.subarray(0, this.frameSampleCount));
@@ -803,8 +937,14 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     let minCameraGroundClearance = Number.POSITIVE_INFINITY;
     let maxHighDetailFigures = 0;
     for (let index = 0; index < this.frameSampleCount; index += 1) {
-      minCameraDistance = Math.min(minCameraDistance, this.cameraDistanceSamples[index] ?? minCameraDistance);
-      maxCameraDistance = Math.max(maxCameraDistance, this.cameraDistanceSamples[index] ?? maxCameraDistance);
+      minCameraDistance = Math.min(
+        minCameraDistance,
+        this.cameraDistanceSamples[index] ?? minCameraDistance,
+      );
+      maxCameraDistance = Math.max(
+        maxCameraDistance,
+        this.cameraDistanceSamples[index] ?? maxCameraDistance,
+      );
       minCameraGroundClearance = Math.min(
         minCameraGroundClearance,
         this.cameraClearanceSamples[index] ?? minCameraGroundClearance,
@@ -813,14 +953,16 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     }
     const mean = total / samples.length;
     const gpuCounter = this.instrumentation.gpuFrameTimeCounter;
-    const gpuFrameTimeMs = gpuCounter.count > this.gpuCountAtReset && gpuCounter.current > 0
-      ? gpuCounter.current / 1_000_000
-      : null;
+    const gpuFrameTimeMs =
+      gpuCounter.count > this.gpuCountAtReset && gpuCounter.current > 0
+        ? gpuCounter.current / 1_000_000
+        : null;
     this.options.onMetrics({
       backend: this.backend,
       population: this.population,
-      activeFigures: this.skinnedCrowd?.activeCount
-        ?? this.banks.reduce((count, bank) => count + bank.activeCount, 0),
+      activeFigures:
+        this.skinnedCrowd?.activeCount ??
+        this.banks.reduce((count, bank) => count + bank.activeCount, 0),
       quality: this.options.quality,
       highDetailFigures: this.skinnedCrowd?.highDetailCount,
       lowDetailFigures: this.skinnedCrowd?.lowDetailCount,
@@ -837,7 +979,8 @@ export class GraphicsPrototypeScene implements PrototypeScene {
       cpuFrameTimeMs: cpuTotal / samples.length,
       gpuFrameTimeMs,
       cameraDistance: this.camera.radius,
-      cameraGroundClearance: this.camera.position.y - terrainHeight(this.camera.position.x, this.camera.position.z),
+      cameraGroundClearance:
+        this.camera.position.y - terrainHeight(this.camera.position.x, this.camera.position.z),
       minCameraDistance,
       maxCameraDistance,
       minCameraGroundClearance,

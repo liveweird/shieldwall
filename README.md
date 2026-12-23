@@ -1,6 +1,6 @@
 # Shieldwall
 
-A historical real-time tactics sandbox under development. The first implementation milestone is a browser-rendering and headless simulation feasibility prototype.
+A historical real-time tactics sandbox under development. The project includes the M0 rendering and physics feasibility experiments and the first authoritative command engine for M1.
 
 ## Run locally with containers
 
@@ -10,7 +10,17 @@ Prerequisite: an already-installed Docker-compatible container runtime with Comp
 docker compose up --build dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173) in your existing browser. The prototype offers 24, 80 and 200 animated figures, imported rigged GLBs with distance-dependent detail (default), a procedural baseline, camera presets, manual zoom/orbit/pan, animation pause and playback speed, and frame measurements. Use **Save measurement** to export a single sample or **Run benchmark** to capture overview, close and continuous-sweep measurements at 24 and 200 combatants. The rendering demonstration and headless physics fixture are separate experiments.
+Open the [command engine preview](http://localhost:5173/?mode=command) to try the authoritative 30 Hz battle clock, pause, 1×/2×/4× simulation rates, group selection and order lifecycle in a 12v12 roster. Valid orders install group intent on the next advancing tick. Physical movement and integration with the tactical camera follow in M1.
+
+Open the [3D rendering prototype](http://localhost:5173) to inspect 24, 80 and 200 animated figures, distance-dependent detail, camera presets, manual zoom/orbit/pan, animation playback and frame measurements. **Run benchmark** captures six comparable conditions at 24 and 200 combatants. The rendering demonstration and headless physics fixture are separate experiments.
+
+Build and run the static production preview using the non-root Nginx container:
+
+```sh
+docker compose --profile preview up --build preview
+```
+
+Open [http://localhost:4173](http://localhost:4173). The production image serves compiled assets without the development toolchain.
 
 ## Character assets
 
@@ -23,7 +33,9 @@ docker compose run --build --rm tools pnpm assets:validate
 
 [Asset provenance and loader contract](public/assets/README.md).
 
-Run asset validation, type checking, headless tests and production build:
+## Verification
+
+Run the same formatting, lint, dependency, generated contract, asset, type, headless test and production build checks used by GitHub Actions:
 
 ```sh
 docker compose run --build --rm tools pnpm verify
@@ -33,6 +45,32 @@ Run the automated browser smoke test inside the pinned Playwright image:
 
 ```sh
 docker compose run --build --rm browser pnpm test:browser
+```
+
+Both jobs run on changes targeting `master`. Local failures are reported in the container output. CI retains browser failure screenshots and traces as artifacts for seven days.
+
+Apply the project formatter in a one-shot container with the checkout mounted for editing:
+
+```sh
+docker compose --profile format run --build --rm format
+```
+
+## Headless command engine
+
+Run the built-in scenario and replay the resulting trace:
+
+```sh
+docker compose run --build --rm -T tools \
+  pnpm exec tsx packages/simulation/src/headless.ts < /dev/null > battle-trace.json
+docker compose run --rm -T tools \
+  pnpm exec tsx packages/simulation/src/headless.ts --replay < battle-trace.json
+```
+
+The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
+
+```sh
+docker compose run --build --rm -v "$PWD/packages/contracts/src:/workspace/packages/contracts/src" \
+  tools pnpm contracts:generate
 ```
 
 Run the physics benchmarks for the broad formation and the preordered column:
@@ -54,3 +92,5 @@ The dev service mounts source files read-only, exposing port 5173 only on loopba
 - [CPU opponent design](docs/design/ai.md)
 - [M0 feasibility evidence](docs/development/m0-feasibility.md)
 - [ADR 001 — Browser stack](docs/development/adr-001-browser-stack.md)
+- [Battle protocol and simulation clock](docs/architecture/battle-protocol.md)
+- [M1 command engine checkpoint](docs/development/m1-command-checkpoint.md)

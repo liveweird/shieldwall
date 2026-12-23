@@ -6,8 +6,9 @@ services:
       context: .
       target: dev
     ports:
-      - "127.0.0.1:5173:5173"
+      - '127.0.0.1:5173:5173'
     volumes:
+      - ./packages:/workspace/packages:ro
       - ./src:/workspace/src:ro
       - ./index.html:/workspace/index.html:ro
       - ./public:/workspace/public:ro
@@ -19,14 +20,26 @@ services:
       context: .
       target: dev
     volumes:
+      - ./packages:/workspace/packages:ro
       - ./src:/workspace/src:ro
       - ./tests:/workspace/tests:ro
       - ./public:/workspace/public:ro
     init: true
     command: pnpm verify
 
+  format:
+    profiles: ['format']
+    build:
+      context: .
+      target: dev
+    working_dir: /project
+    volumes:
+      - ./:/project
+    init: true
+    command: /workspace/node_modules/.bin/prettier --write --ignore-unknown .
+
   assets:
-    profiles: ["assets"]
+    profiles: ['assets']
     build:
       context: .
       target: dev
@@ -36,10 +49,19 @@ services:
     command: pnpm assets:generate
 
   browser:
-    profiles: ["test"]
+    profiles: ['test']
     build:
       context: .
       target: browser
     init: true
     shm_size: 1gb
     command: pnpm test:browser
+
+  preview:
+    profiles: ['preview']
+    build:
+      context: .
+      target: production
+    ports:
+      - '127.0.0.1:4173:8080'
+    init: true

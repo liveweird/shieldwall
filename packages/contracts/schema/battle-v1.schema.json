@@ -1,0 +1,861 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shieldwall.local/schemas/battle-v1.schema.json",
+  "title": "BattleProtocol",
+  "description": "Shieldwall version 1 local simulation messages and scenario data.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Scenario"
+    },
+    {
+      "$ref": "#/$defs/Command"
+    },
+    {
+      "$ref": "#/$defs/CommandOutcome"
+    },
+    {
+      "$ref": "#/$defs/FactionObservation"
+    },
+    {
+      "$ref": "#/$defs/WorkerRequest"
+    },
+    {
+      "$ref": "#/$defs/WorkerResponse"
+    },
+    {
+      "$ref": "#/$defs/ReplayTrace"
+    },
+    {
+      "$ref": "#/$defs/HeadlessRun"
+    }
+  ],
+  "$defs": {
+    "Identifier": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"
+    },
+    "Tick": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "BattleRate": {
+      "enum": [0, 1, 2, 4]
+    },
+    "FacingRadians": {
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMaximum": 6.283185307179586
+    },
+    "PositionMeters": {
+      "type": "object",
+      "required": ["x", "y", "z"],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        }
+      }
+    },
+    "GroundPointMeters": {
+      "type": "object",
+      "required": ["x", "z"],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        }
+      }
+    },
+    "ArenaBoundsMeters": {
+      "type": "object",
+      "required": ["minX", "maxX", "minZ", "maxZ"],
+      "additionalProperties": false,
+      "properties": {
+        "minX": {
+          "type": "number"
+        },
+        "maxX": {
+          "type": "number"
+        },
+        "minZ": {
+          "type": "number"
+        },
+        "maxZ": {
+          "type": "number"
+        }
+      }
+    },
+    "Capability": {
+      "enum": ["group-movement"]
+    },
+    "LivingEntity": {
+      "type": "object",
+      "required": [
+        "entityId",
+        "factionId",
+        "speciesId",
+        "capabilities",
+        "positionMeters",
+        "facingRadians"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "factionId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "speciesId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Capability"
+          }
+        },
+        "positionMeters": {
+          "$ref": "#/$defs/PositionMeters"
+        },
+        "facingRadians": {
+          "$ref": "#/$defs/FacingRadians"
+        }
+      }
+    },
+    "GroupDefinition": {
+      "type": "object",
+      "required": ["groupId", "factionId", "memberIds"],
+      "additionalProperties": false,
+      "properties": {
+        "groupId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "factionId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "memberIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          }
+        }
+      }
+    },
+    "Scenario": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "scenarioId",
+        "rulesetId",
+        "seed",
+        "tickHz",
+        "arenaBoundsMeters",
+        "factionIds",
+        "entities",
+        "groups",
+        "contactPolicy"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "scenarioId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "rulesetId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "tickHz": {
+          "const": 30
+        },
+        "arenaBoundsMeters": {
+          "$ref": "#/$defs/ArenaBoundsMeters"
+        },
+        "factionIds": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          }
+        },
+        "entities": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/LivingEntity"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/GroupDefinition"
+          }
+        },
+        "contactPolicy": {
+          "enum": ["hidden", "all-visible-sandbox"]
+        }
+      }
+    },
+    "GroupOrder": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "destinationMeters"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "move"
+            },
+            "destinationMeters": {
+              "$ref": "#/$defs/GroundPointMeters"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "hold"
+            }
+          }
+        }
+      ]
+    },
+    "Command": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "battleId",
+        "commandId",
+        "issuerFactionId",
+        "groupId",
+        "groupRevision",
+        "order"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "commandId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "issuerFactionId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "groupId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "groupRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "order": {
+          "$ref": "#/$defs/GroupOrder"
+        },
+        "battleId": {
+          "$ref": "#/$defs/Identifier"
+        }
+      }
+    },
+    "RejectionCode": {
+      "enum": [
+        "recipient-unavailable",
+        "stale-group",
+        "outside-arena",
+        "id-conflict",
+        "issuer-mismatch",
+        "wrong-battle",
+        "unknown-faction"
+      ]
+    },
+    "CommandOutcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "schemaVersion",
+            "commandId",
+            "status",
+            "acceptedTick",
+            "executeTick",
+            "sequence"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "commandId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "status": {
+              "const": "accepted"
+            },
+            "acceptedTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "executeTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "sequence": {
+              "$ref": "#/$defs/Tick"
+            },
+            "schemaVersion": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schemaVersion",
+            "commandId",
+            "status",
+            "acceptedTick",
+            "executeTick",
+            "sequence"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "commandId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "status": {
+              "const": "executed"
+            },
+            "acceptedTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "executeTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "sequence": {
+              "$ref": "#/$defs/Tick"
+            },
+            "schemaVersion": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "schemaVersion",
+            "commandId",
+            "status",
+            "acceptedTick",
+            "cancelledTick",
+            "sequence",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "commandId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "status": {
+              "const": "cancelled"
+            },
+            "acceptedTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "cancelledTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "sequence": {
+              "$ref": "#/$defs/Tick"
+            },
+            "reason": {
+              "enum": ["superseded", "stale-group"]
+            },
+            "schemaVersion": {
+              "const": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["schemaVersion", "commandId", "status", "rejectedTick", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "commandId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "status": {
+              "const": "rejected"
+            },
+            "rejectedTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "reason": {
+              "$ref": "#/$defs/RejectionCode"
+            },
+            "schemaVersion": {
+              "const": 1
+            }
+          }
+        }
+      ]
+    },
+    "ObservedGroup": {
+      "type": "object",
+      "required": ["groupId", "revision", "memberIds", "activeOrder"],
+      "additionalProperties": false,
+      "properties": {
+        "groupId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "memberIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          }
+        },
+        "activeOrder": {
+          "$ref": "#/$defs/GroupOrder"
+        }
+      }
+    },
+    "EnemyContact": {
+      "type": "object",
+      "required": ["entityId", "observedTick", "visibility", "positionMeters"],
+      "additionalProperties": false,
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "observedTick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "visibility": {
+          "enum": ["visible", "last-seen"]
+        },
+        "positionMeters": {
+          "$ref": "#/$defs/PositionMeters"
+        }
+      }
+    },
+    "FactionObservation": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "battleId",
+        "scenarioId",
+        "factionId",
+        "tick",
+        "tickHz",
+        "ownEntities",
+        "ownGroups",
+        "enemyContacts"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "scenarioId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "factionId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "tick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "tickHz": {
+          "const": 30
+        },
+        "ownEntities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LivingEntity"
+          }
+        },
+        "ownGroups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObservedGroup"
+          }
+        },
+        "enemyContacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EnemyContact"
+          }
+        },
+        "battleId": {
+          "$ref": "#/$defs/Identifier"
+        }
+      }
+    },
+    "ClockStatus": {
+      "type": "object",
+      "required": [
+        "requestedRate",
+        "suspended",
+        "steps",
+        "elapsedWallMicroseconds",
+        "overloaded",
+        "discontinuity"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "requestedRate": {
+          "$ref": "#/$defs/BattleRate"
+        },
+        "suspended": {
+          "type": "boolean"
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "elapsedWallMicroseconds": {
+          "$ref": "#/$defs/Tick"
+        },
+        "overloaded": {
+          "type": "boolean"
+        },
+        "discontinuity": {
+          "type": "boolean"
+        }
+      }
+    },
+    "WorkerRequestPayload": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "battleId", "scenario", "playerFactionId", "initialRate"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "initialize"
+            },
+            "battleId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "scenario": {
+              "$ref": "#/$defs/Scenario"
+            },
+            "playerFactionId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "initialRate": {
+              "$ref": "#/$defs/BattleRate"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "command"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "submit-command"
+            },
+            "command": {
+              "$ref": "#/$defs/Command"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "rate"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "set-rate"
+            },
+            "rate": {
+              "$ref": "#/$defs/BattleRate"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "suspended"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "set-suspended"
+            },
+            "suspended": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "observe"
+            }
+          }
+        }
+      ]
+    },
+    "WorkerRequest": {
+      "type": "object",
+      "required": ["schemaVersion", "messageKind", "requestId", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "messageKind": {
+          "const": "request"
+        },
+        "requestId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "payload": {
+          "$ref": "#/$defs/WorkerRequestPayload"
+        }
+      }
+    },
+    "WorkerErrorCode": {
+      "enum": [
+        "invalid-payload",
+        "unsupported-version",
+        "not-initialized",
+        "already-initialized",
+        "invalid-scenario",
+        "invalid-faction",
+        "internal-error"
+      ]
+    },
+    "WorkerResponsePayload": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "observation", "clock"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "ready"
+            },
+            "observation": {
+              "$ref": "#/$defs/FactionObservation"
+            },
+            "clock": {
+              "$ref": "#/$defs/ClockStatus"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "outcome"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "command-outcome"
+            },
+            "outcome": {
+              "$ref": "#/$defs/CommandOutcome"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "observation", "clock"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "frame"
+            },
+            "observation": {
+              "$ref": "#/$defs/FactionObservation"
+            },
+            "clock": {
+              "$ref": "#/$defs/ClockStatus"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "code", "message"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "code": {
+              "$ref": "#/$defs/WorkerErrorCode"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "WorkerResponse": {
+      "type": "object",
+      "required": ["schemaVersion", "messageKind", "requestId", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "messageKind": {
+          "const": "response"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "payload": {
+          "$ref": "#/$defs/WorkerResponsePayload"
+        }
+      }
+    },
+    "TraceCommand": {
+      "type": "object",
+      "required": ["receivedTick", "boundFactionId", "command", "outcome"],
+      "additionalProperties": false,
+      "properties": {
+        "receivedTick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "boundFactionId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "command": {
+          "$ref": "#/$defs/Command"
+        },
+        "outcome": {
+          "$ref": "#/$defs/CommandOutcome"
+        }
+      }
+    },
+    "ReplayTrace": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "battleId",
+        "build",
+        "rulesetId",
+        "seed",
+        "initialScenario",
+        "commands",
+        "finalTick"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "battleId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "build": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "rulesetId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "initialScenario": {
+          "$ref": "#/$defs/Scenario"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TraceCommand"
+          }
+        },
+        "finalTick": {
+          "$ref": "#/$defs/Tick"
+        }
+      }
+    },
+    "HeadlessCommand": {
+      "type": "object",
+      "required": ["receivedTick", "boundFactionId", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "receivedTick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "boundFactionId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "command": {
+          "$ref": "#/$defs/Command"
+        }
+      }
+    },
+    "HeadlessRun": {
+      "type": "object",
+      "required": ["schemaVersion", "battleId", "scenario", "finalTick"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "battleId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "scenario": {
+          "$ref": "#/$defs/Scenario"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HeadlessCommand"
+          }
+        },
+        "finalTick": {
+          "$ref": "#/$defs/Tick"
+        }
+      }
+    }
+  }
+}

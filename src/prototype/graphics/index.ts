@@ -59,8 +59,8 @@ async function createEngine(
   } catch (error) {
     if (failedWebGpuAttempt) {
       throw new Error(
-        'WebGPU initialization failed and this canvas could not be reused for WebGL 2. '
-          + 'Retry with renderer "webgl" on a freshly mounted canvas.',
+        'WebGPU initialization failed and this canvas could not be reused for WebGL 2. ' +
+          'Retry with renderer "webgl" on a freshly mounted canvas.',
         { cause: error },
       );
     }

@@ -41,29 +41,33 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
 
 ## M1 — command
 
-- [ ] **S05 — Reproducible project and CI baseline**
+- [x] **S05 — Reproducible project and CI baseline**
   - Scope: workspace, development/test/release container workflows, CI, repository guidance and first ADR.
   - Acceptance: one command runs typecheck, lint, formatting, unit tests and build. GitHub Actions runs the same containerized checks against changes targeting `master`. Add the test-runner and report conventions, pinned tools and AGENTS.md.
   - Verify: clean-checkout build and smoke using documented commands.
   - Dependencies: provisional M0 stack decision (recorded in ADR 001), with pending hardware/art qualification tracked separately.
+  - Evidence: pinned containerized formatting, lint, dependency, generated contract, asset, type, tests and build gates. GitHub Actions workflow targets `master`, runs the local container commands and retains browser failure artifacts. Separate static production image and development/format services. Hosted workflow execution awaits a remote push.
 
-- [ ] **S06 — Core simulation contracts**
+- [x] **S06 — Core simulation contracts**
   - Scope: `packages/contracts`, command and observation schema/examples, docs, initial contract tests.
   - Acceptance: explicit units, fixed tick, adjustable time-rate and stable entity identity semantics. Define accepted/executed/cancelled/rejected outcomes and schema versioning. Keep species and applicable capabilities compatible with future non-human entities. Invalid payloads and references have documented behavior.
   - Verify: schema validation, generated-type drift and valid/invalid boundary fixtures.
   - Dependencies: S05.
+  - Evidence: [version 1 battle protocol](../docs/architecture/battle-protocol.md), JSON Schema 2020-12 and checked-in generated types, Ajv runtime validation, scenario references, faction observations, worker messages, headless run/replay schemas and boundary tests.
 
-- [ ] **S07 — Battle clock and headless runner**
+- [x] **S07 — Battle clock and headless runner**
   - Scope: authoritative simulation clock and rate scheduler, roster/world state, command ingress, worker/Node shared entry point and tests.
   - Acceptance: seeded reproducibility within the same supported build, ordered command processing, rejected-command atomicity, fixed ticks and idempotent submission. Support pause, normal speed, faster rates (initially 2×/4× candidates) and rate changes without altering the fixed step. Headless runs can advance explicit tick counts and produce a machine-readable trace.
   - Verify: unit/property scenarios covering duplicate and invalid commands, pause/no catch-up, rate transitions, background suspension, capped overload behavior, and identical tick-stamped outcomes across rates and repeated seeded runs.
   - Dependencies: S06.
+  - Evidence: authoritative 30 Hz `BattleSession`, monotonic fixed-tick scheduler, pause and 1×/2×/4× rates, bounded catch-up, validated idempotent next-tick orders, terminal outcomes and deterministic headless replay. Actual browser Worker and headless state agree at equal ticks. Group intent is installed; physics-driven movement starts in S09. See [M1 checkpoint](../docs/development/m1-command-checkpoint.md).
 
 - [ ] **S08 — Camera, selection and time controls**
   - Scope: web application input, worker bridge, renderer, HUD and browser tests.
   - Acceptance: smooth pan/orbit/continuous zoom from full battlefield to nearby individual fighters. Keep selection stable, focus the map or selected warriors, avoid camera penetration and maintain order planning and camera control during pause. Player can set and observe time rate, return to 1× and see effective slowdown under overload. Browser behavior on visibility/background changes is explicit.
   - Verify: Playwright end-to-end zoom/focus, selection, orders, pause, resume and fast-forward with the normal worker. Verify stable selection and unchanged battle state during paused camera movement. Test command order independently of frame rate. Real-browser camera/input review.
   - Dependencies: S07.
+  - Progress: the browser command preview initializes a 12v12 session in a dedicated Worker, selects friendly groups by roster and issues paused or live move/hold intent with lifecycle feedback and clock controls. Connect the existing continuous 3D camera, observed entity rendering and battlefield selection in this task.
 
 - [ ] **S09 — Group movement**
   - Scope: spatial adapter, group route/facing and individual movement systems, order previews.

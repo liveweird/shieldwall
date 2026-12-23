@@ -10,6 +10,8 @@ Follow the owner's global development and delegation workflow.
 - [Tactical AI design](docs/design/ai.md) describes the proposed CPU opponent.
 - [M0 feasibility evidence](docs/development/m0-feasibility.md) records the first prototype measurements.
 - [ADR 001](docs/development/adr-001-browser-stack.md) selects the browser stack provisionally for the command sandbox.
+- [Battle protocol](docs/architecture/battle-protocol.md) specifies contract versions, units, ordering, idempotency, scheduling and observation boundaries.
+- [M1 checkpoint](docs/development/m1-command-checkpoint.md) records the first command preview and verification evidence.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 
@@ -18,12 +20,17 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - The default Git branch is `master`. GitHub repository: `liveweird/shieldwall`.
 - Use containers for dependencies, compilation, development servers, asset processing and automated tests. The owner's existing browser is permitted for interactive game rendering and browser-based editing. Obtain explicit approval before installing additional standalone native software.
 - Build vertical slices with contract-first APIs and an authoritative simulation. Keep game time, physics, condition, ownership and observation rules consistent. Maintain targeted tests, independent review for substantive changes, and readable documentation.
+- Edit `packages/contracts/schema/battle-v1.schema.json` before changing the versioned boundary. Regenerate `packages/contracts/src/generated.ts` with the containerized command in the README. Keep core session and clock modules platform-independent. UI and AI consume faction observations. Node-only diagnostics and replay stay behind their own entry points.
 - Initial target is the single-player skirmish sandbox. Follow the milestone dependencies and keep deferred features in the backlog until scheduled.
 
 ## Current verification
 
-- `docker compose run --build --rm tools pnpm verify` runs asset validation, strict typecheck, the headless suite and build.
-- `docker compose run --build --rm browser pnpm test:browser` runs the browser smoke test.
+- `docker compose run --build --rm tools pnpm verify` runs format, lint, dependency lock, schema drift, asset validation, strict typecheck, the headless suite and build.
+- `docker compose --profile format run --build --rm format` applies the configured formatter to the checkout.
+- `docker compose run --build --rm browser pnpm test:browser` runs the automated browser suite. The GitHub Actions workflow uses these same two container commands on `master` and retains browser failure artifacts.
+- Keep unit, property, schema, session, and integration tests under `tests/`. Use `tests/browser/` for the focused UI/Worker and rendering paths. Use fixed seeds and actual tick-stamped commands for reproducible simulation regressions.
+- `docker compose run --build --rm -T tools pnpm exec tsx packages/simulation/src/headless.ts < /dev/null` exports the built-in scenario trace. Add `--replay` to replay a trace supplied on standard input.
 - `docker compose run --build --rm tools pnpm benchmark:physics` runs the wide headless feasibility fixture. Add `--layout column` for the preordered column fixture.
 - `docker compose run --build --rm assets pnpm assets:generate` regenerates the owned GLBs in `public/assets`.
 - `docker compose up --build -d dev` starts the local preview on port 5173.
+- `docker compose --profile preview up --build preview` serves the production bundle at port 4173.

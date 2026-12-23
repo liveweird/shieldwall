@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Run containerized verification
+        run: docker compose run --build --rm tools pnpm verify
+
+      - name: Build and verify static production preview
+        run: |
+          docker compose --profile preview up --build -d preview
+          docker compose --profile preview exec -T preview sh -ec '
+            for attempt in 1 2 3 4 5; do
+              if wget -qO /dev/null "http://127.0.0.1:8080/?mode=command"; then break; fi
+              sleep 1
+            done
+            wget -qO- "http://127.0.0.1:8080/?mode=command" | grep -q "Shieldwall"
+            set -- /usr/share/nginx/html/assets/simulation.worker-*.js
+            test -s "$1"
+            wget -qO /dev/null "http://127.0.0.1:8080/assets/${1##*/}"
+            wget -qO /dev/null "http://127.0.0.1:8080/assets/warrior-reed-high.glb"
+          '
+
+      - name: Stop production preview
+        if: always()
+        run: docker compose --profile preview stop preview
+
+  browser:
+    name: Browser smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Run containerized browser smoke test
+        run: docker compose run --build --name shieldwall-browser-ci browser pnpm test:browser
+
+      - name: Export browser failure artifacts
+        if: failure()
+        run: |
+          if docker inspect shieldwall-browser-ci >/dev/null 2>&1; then
+            mkdir -p test-results
+            docker cp shieldwall-browser-ci:/workspace/test-results/. test-results
+          fi
+
+      - name: Upload browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: browser-failure-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Remove browser test container
+        if: always()
+        run: docker rm --force shieldwall-browser-ci 2>/dev/null || true

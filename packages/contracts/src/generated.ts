@@ -1,0 +1,258 @@
+// Generated from battle-v1.schema.json. Run pnpm contracts:generate. Do not edit.
+
+/**
+ * Shieldwall version 1 local simulation messages and scenario data.
+ */
+export type BattleProtocol =
+  | Scenario
+  | Command
+  | CommandOutcome
+  | FactionObservation
+  | WorkerRequest
+  | WorkerResponse
+  | ReplayTrace
+  | HeadlessRun;
+export type Identifier = string;
+export type Capability = 'group-movement';
+export type FacingRadians = number;
+export type GroupOrder =
+  | {
+      kind: 'move';
+      destinationMeters: GroundPointMeters;
+    }
+  | {
+      kind: 'hold';
+    };
+export type CommandOutcome =
+  | {
+      commandId: Identifier;
+      status: 'accepted';
+      acceptedTick: Tick;
+      executeTick: Tick;
+      sequence: Tick;
+      schemaVersion: 1;
+    }
+  | {
+      commandId: Identifier;
+      status: 'executed';
+      acceptedTick: Tick;
+      executeTick: Tick;
+      sequence: Tick;
+      schemaVersion: 1;
+    }
+  | {
+      commandId: Identifier;
+      status: 'cancelled';
+      acceptedTick: Tick;
+      cancelledTick: Tick;
+      sequence: Tick;
+      reason: 'superseded' | 'stale-group';
+      schemaVersion: 1;
+    }
+  | {
+      commandId: Identifier;
+      status: 'rejected';
+      rejectedTick: Tick;
+      reason: RejectionCode;
+      schemaVersion: 1;
+    };
+export type Tick = number;
+export type RejectionCode =
+  | 'recipient-unavailable'
+  | 'stale-group'
+  | 'outside-arena'
+  | 'id-conflict'
+  | 'issuer-mismatch'
+  | 'wrong-battle'
+  | 'unknown-faction';
+export type WorkerRequestPayload =
+  | {
+      kind: 'initialize';
+      battleId: Identifier;
+      scenario: Scenario;
+      playerFactionId: Identifier;
+      initialRate: BattleRate;
+    }
+  | {
+      kind: 'submit-command';
+      command: Command;
+    }
+  | {
+      kind: 'set-rate';
+      rate: BattleRate;
+    }
+  | {
+      kind: 'set-suspended';
+      suspended: boolean;
+    }
+  | {
+      kind: 'observe';
+    };
+export type BattleRate = 0 | 1 | 2 | 4;
+export type WorkerResponsePayload =
+  | {
+      kind: 'ready';
+      observation: FactionObservation;
+      clock: ClockStatus;
+    }
+  | {
+      kind: 'command-outcome';
+      outcome: CommandOutcome;
+    }
+  | {
+      kind: 'frame';
+      observation: FactionObservation;
+      clock: ClockStatus;
+    }
+  | {
+      kind: 'error';
+      code: WorkerErrorCode;
+      message: string;
+    };
+export type WorkerErrorCode =
+  | 'invalid-payload'
+  | 'unsupported-version'
+  | 'not-initialized'
+  | 'already-initialized'
+  | 'invalid-scenario'
+  | 'invalid-faction'
+  | 'internal-error';
+
+export interface Scenario {
+  schemaVersion: 1;
+  scenarioId: Identifier;
+  rulesetId: Identifier;
+  seed: number;
+  tickHz: 30;
+  arenaBoundsMeters: ArenaBoundsMeters;
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  factionIds: Identifier[];
+  /**
+   * @minItems 2
+   * @maxItems 200
+   */
+  entities: LivingEntity[];
+  /**
+   * @maxItems 200
+   */
+  groups: GroupDefinition[];
+  contactPolicy: 'hidden' | 'all-visible-sandbox';
+}
+export interface ArenaBoundsMeters {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+export interface LivingEntity {
+  entityId: Identifier;
+  factionId: Identifier;
+  speciesId: Identifier;
+  capabilities: Capability[];
+  positionMeters: PositionMeters;
+  facingRadians: FacingRadians;
+}
+export interface PositionMeters {
+  x: number;
+  y: number;
+  z: number;
+}
+export interface GroupDefinition {
+  groupId: Identifier;
+  factionId: Identifier;
+  /**
+   * @minItems 1
+   * @maxItems 200
+   */
+  memberIds: Identifier[];
+}
+export interface Command {
+  schemaVersion: 1;
+  commandId: Identifier;
+  issuerFactionId: Identifier;
+  groupId: Identifier;
+  groupRevision: number;
+  order: GroupOrder;
+  battleId: Identifier;
+}
+export interface GroundPointMeters {
+  x: number;
+  z: number;
+}
+export interface FactionObservation {
+  schemaVersion: 1;
+  scenarioId: Identifier;
+  factionId: Identifier;
+  tick: Tick;
+  tickHz: 30;
+  ownEntities: LivingEntity[];
+  ownGroups: ObservedGroup[];
+  enemyContacts: EnemyContact[];
+  battleId: Identifier;
+}
+export interface ObservedGroup {
+  groupId: Identifier;
+  revision: number;
+  /**
+   * @minItems 1
+   */
+  memberIds: Identifier[];
+  activeOrder: GroupOrder;
+}
+export interface EnemyContact {
+  entityId: Identifier;
+  observedTick: Tick;
+  visibility: 'visible' | 'last-seen';
+  positionMeters: PositionMeters;
+}
+export interface WorkerRequest {
+  schemaVersion: 1;
+  messageKind: 'request';
+  requestId: Identifier;
+  payload: WorkerRequestPayload;
+}
+export interface WorkerResponse {
+  schemaVersion: 1;
+  messageKind: 'response';
+  requestId: Identifier | null;
+  payload: WorkerResponsePayload;
+}
+export interface ClockStatus {
+  requestedRate: BattleRate;
+  suspended: boolean;
+  steps: number;
+  elapsedWallMicroseconds: Tick;
+  overloaded: boolean;
+  discontinuity: boolean;
+}
+export interface ReplayTrace {
+  schemaVersion: 1;
+  battleId: Identifier;
+  build: Identifier;
+  rulesetId: Identifier;
+  seed: number;
+  initialScenario: Scenario;
+  commands: TraceCommand[];
+  finalTick: Tick;
+}
+export interface TraceCommand {
+  receivedTick: Tick;
+  boundFactionId: Identifier;
+  command: Command;
+  outcome: CommandOutcome;
+}
+export interface HeadlessRun {
+  schemaVersion: 1;
+  battleId: Identifier;
+  scenario: Scenario;
+  commands?: HeadlessCommand[];
+  finalTick: Tick;
+}
+export interface HeadlessCommand {
+  receivedTick: Tick;
+  boundFactionId: Identifier;
+  command: Command;
+}

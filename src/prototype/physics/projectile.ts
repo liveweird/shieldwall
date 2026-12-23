@@ -10,9 +10,7 @@ export async function runProjectileSweep(): Promise<ProjectileSweepResult> {
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
 
   try {
-    world.createCollider(
-      RAPIER.ColliderDesc.cuboid(0.1, 1.5, 2).setTranslation(0, 1.5, 0),
-    );
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.1, 1.5, 2).setTranslation(0, 1.5, 0));
     // Populate Rapier's broad-phase index before querying the static scene.
     world.step();
 
@@ -37,8 +35,7 @@ export async function runProjectileSweep(): Promise<ProjectileSweepResult> {
       stepSeconds,
       travelMeters,
       timeOfImpact: hit?.time_of_impact ?? null,
-      impactDistanceMeters:
-        hit === null ? null : hit.time_of_impact * travelMeters,
+      impactDistanceMeters: hit === null ? null : hit.time_of_impact * travelMeters,
     };
   } finally {
     world.free();

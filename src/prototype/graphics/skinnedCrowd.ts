@@ -188,11 +188,18 @@ export class SkinnedCrowd {
       if (!agent) continue;
       this.placeAgent(agent, time);
       const distance = Vector3.Distance(this.camera.position, agent.high.root.position);
-      const nextDetail = agent.detail === 'high'
-        ? (distance > LOD_FAR_DISTANCE ? 'low' : 'high')
-        : agent.detail === 'low'
-          ? (distance < LOD_NEAR_DISTANCE ? 'high' : 'low')
-          : (distance <= (LOD_NEAR_DISTANCE + LOD_FAR_DISTANCE) / 2 ? 'high' : 'low');
+      const nextDetail =
+        agent.detail === 'high'
+          ? distance > LOD_FAR_DISTANCE
+            ? 'low'
+            : 'high'
+          : agent.detail === 'low'
+            ? distance < LOD_NEAR_DISTANCE
+              ? 'high'
+              : 'low'
+            : distance <= (LOD_NEAR_DISTANCE + LOD_FAR_DISTANCE) / 2
+              ? 'high'
+              : 'low';
       this.activate(agent, nextDetail, time);
       if (nextDetail === 'high') this.seekHigh(agent, time);
     }
@@ -217,7 +224,11 @@ export class SkinnedCrowd {
     for (const faction of ['raven', 'ember'] as const) {
       for (const detail of ['high', 'low'] as const) {
         const fileName = ASSET_URLS[faction][detail];
-        const container = await SceneLoader.LoadAssetContainerAsync('/assets/', fileName, this.scene);
+        const container = await SceneLoader.LoadAssetContainerAsync(
+          '/assets/',
+          fileName,
+          this.scene,
+        );
         this.containers.set(`${faction}-${detail}`, container);
         this.validateContainer(container, fileName);
       }
@@ -225,15 +236,20 @@ export class SkinnedCrowd {
   }
 
   private validateContainer(container: AssetContainer, fileName: string): void {
-    const nodeNames = new Set([...container.transformNodes, ...container.meshes].map((node) => node.name));
+    const nodeNames = new Set(
+      [...container.transformNodes, ...container.meshes].map((node) => node.name),
+    );
     const clipNames = new Set(container.animationGroups.map((group) => group.name));
     for (const name of EXPECTED_NODES) {
-      if (!nodeNames.has(name)) throw new Error(`${fileName} is missing the required ${name} node.`);
+      if (!nodeNames.has(name))
+        throw new Error(`${fileName} is missing the required ${name} node.`);
     }
     for (const name of EXPECTED_CLIPS) {
-      if (!clipNames.has(name)) throw new Error(`${fileName} is missing the required ${name} animation clip.`);
+      if (!clipNames.has(name))
+        throw new Error(`${fileName} is missing the required ${name} animation clip.`);
     }
-    if (container.skeletons.length === 0) throw new Error(`${fileName} does not contain a skinned skeleton.`);
+    if (container.skeletons.length === 0)
+      throw new Error(`${fileName} does not contain a skinned skeleton.`);
   }
 
   private ensurePopulation(population: Population): void {
@@ -244,11 +260,12 @@ export class SkinnedCrowd {
   private createAgent(id: number): CrowdAgent {
     const faction: Faction = id % 2 === 0 ? 'raven' : 'ember';
     const sideIndex = Math.floor(id / 2);
-    const role: Role = sideIndex % 7 === 5 || sideIndex % 7 === 6
-      ? 'archer'
-      : sideIndex % 3 === 0
-        ? 'melee'
-        : 'spear';
+    const role: Role =
+      sideIndex % 7 === 5 || sideIndex % 7 === 6
+        ? 'archer'
+        : sideIndex % 3 === 0
+          ? 'melee'
+          : 'spear';
     const phase = (sideIndex * 1.618 + (faction === 'raven' ? 0 : 0.7)) % (Math.PI * 2);
     const phaseBucket = Math.floor((phase / (Math.PI * 2)) * LOW_POSE_BUCKETS);
     const weapon = role === 'melee' ? (Math.floor(id / 2) % 2 === 0 ? 'axe' : 'sword') : role;
@@ -263,10 +280,15 @@ export class SkinnedCrowd {
       throw error;
     }
     const agent: CrowdAgent = {
-      id, faction, role, phase,
+      id,
+      faction,
+      role,
+      phase,
       rank: Math.floor(sideIndex / 20),
       column: sideIndex % 20,
-      high, lowRoot, lowBank,
+      high,
+      lowRoot,
+      lowBank,
       detail: null,
     };
     lowBank.members.push(agent);
@@ -308,23 +330,32 @@ export class SkinnedCrowd {
     const root = new TransformNode(`${label}-fixture-root`, this.scene);
     try {
       for (const node of instance.rootNodes) node.parent = root;
-      if (instance.skeletons.length === 0) throw new Error(`${label} did not instantiate an independent skeleton.`);
+      if (instance.skeletons.length === 0)
+        throw new Error(`${label} did not instantiate an independent skeleton.`);
       const nodes = descendants(instance.rootNodes);
       const equipment = enabledEquipment(role, id);
       for (const node of nodes) {
         const name = sourceName(node.name);
-        if ((EXPECTED_NODES as readonly string[]).includes(name)) node.setEnabled(equipment.has(name));
+        if ((EXPECTED_NODES as readonly string[]).includes(name))
+          node.setEnabled(equipment.has(name));
       }
       for (const mesh of root.getChildMeshes(false)) {
         mesh.isPickable = false;
         this.shadows.addShadowCaster(mesh);
       }
       const clipName = requiredAnimation(role);
-      const animation = instance.animationGroups.find((group) => sourceName(group.name) === clipName);
+      const animation = instance.animationGroups.find(
+        (group) => sourceName(group.name) === clipName,
+      );
       if (!animation) throw new Error(`${label} did not instantiate the ${clipName} clip.`);
       for (const group of instance.animationGroups) group.stop();
       root.setEnabled(false);
-      return { root, animation, animationGroups: instance.animationGroups, skeletons: instance.skeletons };
+      return {
+        root,
+        animation,
+        animationGroups: instance.animationGroups,
+        skeletons: instance.skeletons,
+      };
     } catch (error) {
       for (const group of instance.animationGroups) group.dispose();
       for (const skeleton of instance.skeletons) skeleton.dispose();
@@ -370,7 +401,8 @@ export class SkinnedCrowd {
     const centeredColumn = agent.column - 9.5;
     const isFrontPair = agent.rank === 0 && Math.abs(centeredColumn) < 1.1;
     const attackCycle = Math.max(0, Math.sin(time * 1.45 + agent.phase * 0.47));
-    const lineX = side * (isFrontPair ? 1.65 : 6.2 + agent.rank * 3.25 + (agent.role === 'archer' ? 4.2 : 0));
+    const lineX =
+      side * (isFrontPair ? 1.65 : 6.2 + agent.rank * 3.25 + (agent.role === 'archer' ? 4.2 : 0));
     const pressure = isFrontPair ? attackCycle * 0.55 : Math.sin(time * 0.42 + agent.phase) * 0.32;
     const x = lineX - side * pressure;
     const z = centeredColumn * 2.75 + Math.sin(agent.rank * 1.7 + agent.phase) * 0.18;

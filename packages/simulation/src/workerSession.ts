@@ -1,0 +1,185 @@
+import {
+  ContractError,
+  parseIdentifier,
+  parseWorkerRequest,
+  SCHEMA_VERSION,
+  type ClockStatus,
+  type CommandOutcome,
+  type WorkerErrorCode,
+  type WorkerRequest,
+  type WorkerResponse,
+  type WorkerResponsePayload,
+} from '../../contracts/src/index.js';
+import { FixedTickScheduler, type ClockPulse } from './clock.js';
+import { BattleSession } from './session.js';
+
+const EMPTY_PULSE: ClockPulse = {
+  steps: 0,
+  elapsedWallMicroseconds: 0,
+  overloaded: false,
+  discontinuity: false,
+};
+
+interface ActiveBattle {
+  session: BattleSession;
+  clock: FixedTickScheduler;
+  playerFactionId: string;
+  lastPulse: ClockPulse;
+  knownOutcomes: Map<string, CommandOutcome['status']>;
+}
+
+function recoverRequestId(input: unknown): string | null {
+  if (!input || typeof input !== 'object' || !('requestId' in input)) return null;
+  try {
+    return parseIdentifier(input.requestId);
+  } catch {
+    return null;
+  }
+}
+
+/** Local worker protocol adapter. Its session owns gameplay; the clock only
+ * determines how many consecutive ticks the session is asked to execute. */
+export class WorkerSession {
+  private active: ActiveBattle | undefined;
+
+  constructor(private readonly send: (response: WorkerResponse) => void) {}
+
+  receive(input: unknown, nowMs: number): void {
+    let request: WorkerRequest;
+    try {
+      request = parseWorkerRequest(input);
+    } catch (error) {
+      const code = error instanceof ContractError ? error.code : 'invalid-payload';
+      this.sendError(recoverRequestId(input), code, error);
+      return;
+    }
+
+    const { payload, requestId } = request;
+    if (payload.kind === 'initialize') {
+      this.initialize(requestId, payload, nowMs);
+      return;
+    }
+
+    const active = this.active;
+    if (!active) {
+      this.sendError(requestId, 'not-initialized', 'Initialize the battle first.');
+      return;
+    }
+
+    try {
+      switch (payload.kind) {
+        case 'submit-command': {
+          const outcome = active.session.submit(active.playerFactionId, payload.command);
+          this.respond(requestId, { kind: 'command-outcome', outcome });
+          this.publishTerminalOutcomes(active);
+          return;
+        }
+        case 'set-rate':
+          active.clock.setRate(payload.rate, nowMs);
+          active.lastPulse = EMPTY_PULSE;
+          break;
+        case 'set-suspended':
+          active.clock.setSuspended(payload.suspended, nowMs);
+          active.lastPulse = EMPTY_PULSE;
+          break;
+        case 'observe':
+          break;
+      }
+      this.publishFrame(active, requestId);
+    } catch (error) {
+      const code = error instanceof ContractError ? error.code : 'internal-error';
+      this.sendError(requestId, code, error);
+    }
+  }
+
+  pulse(nowMs: number): void {
+    const active = this.active;
+    if (!active) return;
+    const previous = active.lastPulse;
+    const pulse = active.clock.pulse(nowMs);
+    active.lastPulse = pulse;
+    if (pulse.steps > 0) {
+      const outcomes = active.session.advanceTicks(pulse.steps);
+      if (outcomes.length > 0) this.publishTerminalOutcomes(active);
+    }
+    if (
+      pulse.steps > 0 ||
+      pulse.overloaded !== previous.overloaded ||
+      pulse.discontinuity !== previous.discontinuity
+    ) {
+      this.publishFrame(active, null);
+    }
+  }
+
+  private initialize(
+    requestId: string,
+    payload: Extract<WorkerRequest['payload'], { kind: 'initialize' }>,
+    nowMs: number,
+  ): void {
+    if (this.active) {
+      this.sendError(requestId, 'already-initialized', 'This worker already owns a battle.');
+      return;
+    }
+    if (!payload.scenario.factionIds.includes(payload.playerFactionId)) {
+      this.sendError(
+        requestId,
+        'invalid-faction',
+        'The player faction is absent from the scenario.',
+      );
+      return;
+    }
+
+    try {
+      const session = new BattleSession(payload.battleId, payload.scenario);
+      const active: ActiveBattle = {
+        session,
+        clock: new FixedTickScheduler(nowMs, payload.initialRate),
+        playerFactionId: payload.playerFactionId,
+        lastPulse: EMPTY_PULSE,
+        knownOutcomes: new Map(),
+      };
+      const observation = session.observe(active.playerFactionId);
+      this.active = active;
+      this.respond(requestId, { kind: 'ready', observation, clock: this.clockStatus(active) });
+    } catch (error) {
+      this.sendError(requestId, 'invalid-scenario', error);
+    }
+  }
+
+  private publishTerminalOutcomes(active: ActiveBattle): void {
+    // Only the player faction's records leave the worker. Compare lifecycle
+    // status so a retry never produces another terminal notification.
+    for (const outcome of active.session.commandOutcomes(active.playerFactionId)) {
+      const previous = active.knownOutcomes.get(outcome.commandId);
+      if (previous === 'accepted' && outcome.status !== 'accepted') {
+        this.respond(null, { kind: 'command-outcome', outcome });
+      }
+      active.knownOutcomes.set(outcome.commandId, outcome.status);
+    }
+  }
+
+  private clockStatus(active: ActiveBattle): ClockStatus {
+    return {
+      requestedRate: active.clock.requestedRate,
+      suspended: active.clock.isSuspended,
+      ...active.lastPulse,
+    };
+  }
+
+  private publishFrame(active: ActiveBattle, requestId: string | null): void {
+    this.respond(requestId, {
+      kind: 'frame',
+      observation: active.session.observe(active.playerFactionId),
+      clock: this.clockStatus(active),
+    });
+  }
+
+  private sendError(requestId: string | null, code: WorkerErrorCode, error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    this.respond(requestId, { kind: 'error', code, message });
+  }
+
+  private respond(requestId: string | null, payload: WorkerResponsePayload): void {
+    this.send({ schemaVersion: SCHEMA_VERSION, messageKind: 'response', requestId, payload });
+  }
+}

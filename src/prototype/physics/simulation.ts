@@ -44,9 +44,7 @@ const defaults: Required<FormationBenchmarkOptions> = {
   warmupTicks: 60,
 };
 
-function validateOptions(
-  options: FormationBenchmarkOptions,
-): Required<FormationBenchmarkOptions> {
+function validateOptions(options: FormationBenchmarkOptions): Required<FormationBenchmarkOptions> {
   const config = { ...defaults, ...options };
   const integerFields = [
     ['seed', config.seed],
@@ -70,8 +68,12 @@ function validateOptions(
   if (config.layout !== 'wide' && config.layout !== 'column') {
     throw new RangeError('layout must be wide or column');
   }
-  if (config.seed > 0xffff_ffff || config.agentCount > 1_000 ||
-    config.ticks > 36_000 || config.tickRate > 240) {
+  if (
+    config.seed > 0xffff_ffff ||
+    config.agentCount > 1_000 ||
+    config.ticks > 36_000 ||
+    config.tickRate > 240
+  ) {
     throw new RangeError('Fixture limits: uint32 seed, 1000 agents, 36000 ticks, 240 Hz');
   }
   return config;
@@ -107,7 +109,8 @@ function createAgents(count: number, seed: number, layout: FormationLayout): Age
     const routeProgress = -row * rowSpacing + xJitter;
     return {
       x: -18 + routeProgress,
-      z: (column - (columns - 1) / 2) * (layout === 'column' ? 0.9 : 0.72) +
+      z:
+        (column - (columns - 1) / 2) * (layout === 'column' ? 0.9 : 0.72) +
         (layout === 'wide' ? zJitter : 0),
       lane: column,
       routeProgress,
@@ -125,14 +128,19 @@ function wideTargetFor(agentIndex: number, agentCount: number, stage: number) {
   const broadColumn = agentIndex % broadColumns;
   const broadRow = Math.floor(agentIndex / broadColumns);
   const broadZ = (broadColumn - (broadColumns - 1) / 2) * 0.72;
-  const obstacleLane = Math.min(7, Math.floor(broadColumn * 8 / broadColumns));
-  const fordLane = Math.min(4, Math.floor(broadColumn * 5 / broadColumns));
+  const obstacleLane = Math.min(7, Math.floor((broadColumn * 8) / broadColumns));
+  const fordLane = Math.min(4, Math.floor((broadColumn * 5) / broadColumns));
   switch (stage) {
-    case 0: return { x: -8, z: 6.8 + (obstacleLane - 3.5) * 0.72 };
-    case 1: return { x: 0, z: 6.8 + (obstacleLane - 3.5) * 0.72 };
-    case 2: return { x: 3.8, z: (fordLane - 2) * 0.72 };
-    case 3: return { x: 9, z: (fordLane - 2) * 0.72 };
-    default: return { x: 24 - broadRow * 0.76, z: broadZ };
+    case 0:
+      return { x: -8, z: 6.8 + (obstacleLane - 3.5) * 0.72 };
+    case 1:
+      return { x: 0, z: 6.8 + (obstacleLane - 3.5) * 0.72 };
+    case 2:
+      return { x: 3.8, z: (fordLane - 2) * 0.72 };
+    case 3:
+      return { x: 9, z: (fordLane - 2) * 0.72 };
+    default:
+      return { x: 24 - broadRow * 0.76, z: broadZ };
   }
 }
 
@@ -176,8 +184,7 @@ function positionOnRoute(lane: number, columns: number, progress: number): Route
     if (progress > lengths[index]!) continue;
     const previous = points[index - 1]!;
     const point = points[index]!;
-    const fraction = (progress - lengths[index - 1]!) /
-      (lengths[index]! - lengths[index - 1]!);
+    const fraction = (progress - lengths[index - 1]!) / (lengths[index]! - lengths[index - 1]!);
     return {
       x: previous.x + (point.x - previous.x) * fraction,
       z: previous.z + (point.z - previous.z) * fraction,
@@ -316,25 +323,26 @@ export async function runFormationBenchmark(
 
   try {
     // Central obstacle: the shared route must pass around its +Z side.
-    world.createCollider(
-      RAPIER.ColliderDesc.cuboid(1.5, 1, 3.2).setTranslation(-5, 1, 0),
-    );
+    world.createCollider(RAPIER.ColliderDesc.cuboid(1.5, 1, 3.2).setTranslation(-5, 1, 0));
     // River banks leave a 4.4 m ford. They are physical blockers, not route metadata.
-    world.createCollider(
-      RAPIER.ColliderDesc.cuboid(1.25, 1, 4.9).setTranslation(6.5, 1, -7.1),
-    );
-    world.createCollider(
-      RAPIER.ColliderDesc.cuboid(1.25, 1, 4.9).setTranslation(6.5, 1, 7.1),
-    );
+    world.createCollider(RAPIER.ColliderDesc.cuboid(1.25, 1, 4.9).setTranslation(6.5, 1, -7.1));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(1.25, 1, 4.9).setTranslation(6.5, 1, 7.1));
     // Populate Rapier's broad-phase index before querying the static scene.
     world.timestep = dt;
     world.step();
 
     function crossesObstacle(startX: number, z: number, distance: number): boolean {
-      return world.castShape(
-        { x: startX, y: AGENT_Y, z }, IDENTITY, { x: distance, y: 0, z: 0 },
-        shape, 0, 1, true,
-      ) !== null;
+      return (
+        world.castShape(
+          { x: startX, y: AGENT_Y, z },
+          IDENTITY,
+          { x: distance, y: 0, z: 0 },
+          shape,
+          0,
+          1,
+          true,
+        ) !== null
+      );
     }
     const fixtures = {
       centralObstacleBlocked: crossesObstacle(-9, 0, 9),
@@ -375,25 +383,27 @@ export async function runFormationBenchmark(
             agent.finishProgress,
             agent.routeProgress + agent.speed * dt,
           );
-          const queued = Math.min(
-            unconstrained,
-            laneLeaderProgress[agent.lane]! - 0.86,
-          );
+          const queued = Math.min(unconstrained, laneLeaderProgress[agent.lane]! - 0.86);
           const nextProgress = Math.max(agent.routeProgress, queued);
           const target = positionOnRoute(agent.lane, columns, nextProgress);
           let dx = target.x - agent.x;
           let dz = target.z - agent.z;
           shapeCasts += 1;
           const hit = world.castShape(
-            { x: agent.x, y: AGENT_Y, z: agent.z }, IDENTITY,
-            { x: dx, y: 0, z: dz }, shape, 0.015, 1, true,
+            { x: agent.x, y: AGENT_Y, z: agent.z },
+            IDENTITY,
+            { x: dx, y: 0, z: dz },
+            shape,
+            0.015,
+            1,
+            true,
           );
           let acceptedProgress = nextProgress;
           if (hit !== null) {
             blockedCasts += 1;
             const fraction = Math.max(0, hit.time_of_impact - 0.02);
-            acceptedProgress = agent.routeProgress +
-              (nextProgress - agent.routeProgress) * fraction;
+            acceptedProgress =
+              agent.routeProgress + (nextProgress - agent.routeProgress) * fraction;
             const accepted = positionOnRoute(agent.lane, columns, acceptedProgress);
             dx = accepted.x - agent.x;
             dz = accepted.z - agent.z;
@@ -413,94 +423,102 @@ export async function runFormationBenchmark(
           agent.stage = stage;
           agent.maxStage = Math.max(agent.maxStage, stage);
         }
-      } else for (let index = 0; index < agents.length; index += 1) {
-        const agent = agents[index]!;
-        if (agent.stage >= 5) {
-          nextX[index] = agent.x;
-          nextZ[index] = agent.z;
-          continue;
-        }
-
-        const target = wideTargetFor(index, agents.length, agent.stage);
-        let toTargetX = target.x - agent.x;
-        let toTargetZ = target.z - agent.z;
-        const targetDistance = Math.hypot(toTargetX, toTargetZ);
-        if (targetDistance < 0.32) {
-          agent.stage += 1;
-          agent.maxStage = Math.max(agent.maxStage, agent.stage);
+      } else
+        for (let index = 0; index < agents.length; index += 1) {
+          const agent = agents[index]!;
           if (agent.stage >= 5) {
             nextX[index] = agent.x;
             nextZ[index] = agent.z;
             continue;
           }
-          const nextTarget = wideTargetFor(index, agents.length, agent.stage);
-          toTargetX = nextTarget.x - agent.x;
-          toTargetZ = nextTarget.z - agent.z;
-        }
 
-        const goalLength = Math.hypot(toTargetX, toTargetZ) || 1;
-        const desiredSpeed = Math.min(agent.speed, goalLength * 4);
-        let velocityX = (toTargetX / goalLength) * desiredSpeed;
-        let velocityZ = (toTargetZ / goalLength) * desiredSpeed;
-        velocityX += neighbours.separationX[index]! * 3;
-        velocityZ += neighbours.separationZ[index]! * 3;
-        const velocityLength = Math.hypot(velocityX, velocityZ) || 1;
-        const limitedSpeed = Math.min(agent.speed, velocityLength);
-        const dx = (velocityX / velocityLength) * limitedSpeed * dt;
-        const dz = (velocityZ / velocityLength) * limitedSpeed * dt;
+          const target = wideTargetFor(index, agents.length, agent.stage);
+          let toTargetX = target.x - agent.x;
+          let toTargetZ = target.z - agent.z;
+          const targetDistance = Math.hypot(toTargetX, toTargetZ);
+          if (targetDistance < 0.32) {
+            agent.stage += 1;
+            agent.maxStage = Math.max(agent.maxStage, agent.stage);
+            if (agent.stage >= 5) {
+              nextX[index] = agent.x;
+              nextZ[index] = agent.z;
+              continue;
+            }
+            const nextTarget = wideTargetFor(index, agents.length, agent.stage);
+            toTargetX = nextTarget.x - agent.x;
+            toTargetZ = nextTarget.z - agent.z;
+          }
 
-        shapeCasts += 1;
-        const hit = world.castShape(
-          { x: agent.x, y: AGENT_Y, z: agent.z },
-          IDENTITY,
-          { x: dx, y: 0, z: dz },
-          shape,
-          0.015,
-          1,
-          true,
-        );
-        let movementFraction =
-          hit === null ? 1 : Math.max(0, hit.time_of_impact - 0.02);
-        let resolvedX = dx * movementFraction;
-        let resolvedZ = dz * movementFraction;
-        if (hit !== null) {
-          blockedCasts += 1;
-          // If forward motion meets a bank, try each planar axis instead of
-          // remaining wedged against the same surface.
-          for (const [slideX, slideZ] of [[dx, 0], [0, dz]] as const) {
-            if (Math.hypot(slideX, slideZ) < 1e-8) continue;
-            shapeCasts += 1;
-            const slideHit = world.castShape(
-              { x: agent.x, y: AGENT_Y, z: agent.z },
-              IDENTITY,
-              { x: slideX, y: 0, z: slideZ },
-              shape,
-              0.015,
-              1,
-              true,
-            );
-            if (slideHit !== null) blockedCasts += 1;
-            movementFraction = slideHit === null ? 1 : Math.max(0, slideHit.time_of_impact - 0.02);
-            const candidateX = slideX * movementFraction;
-            const candidateZ = slideZ * movementFraction;
-            if (Math.hypot(candidateX, candidateZ) > Math.hypot(resolvedX, resolvedZ)) {
-              resolvedX = candidateX;
-              resolvedZ = candidateZ;
+          const goalLength = Math.hypot(toTargetX, toTargetZ) || 1;
+          const desiredSpeed = Math.min(agent.speed, goalLength * 4);
+          let velocityX = (toTargetX / goalLength) * desiredSpeed;
+          let velocityZ = (toTargetZ / goalLength) * desiredSpeed;
+          velocityX += neighbours.separationX[index]! * 3;
+          velocityZ += neighbours.separationZ[index]! * 3;
+          const velocityLength = Math.hypot(velocityX, velocityZ) || 1;
+          const limitedSpeed = Math.min(agent.speed, velocityLength);
+          const dx = (velocityX / velocityLength) * limitedSpeed * dt;
+          const dz = (velocityZ / velocityLength) * limitedSpeed * dt;
+
+          shapeCasts += 1;
+          const hit = world.castShape(
+            { x: agent.x, y: AGENT_Y, z: agent.z },
+            IDENTITY,
+            { x: dx, y: 0, z: dz },
+            shape,
+            0.015,
+            1,
+            true,
+          );
+          let movementFraction = hit === null ? 1 : Math.max(0, hit.time_of_impact - 0.02);
+          let resolvedX = dx * movementFraction;
+          let resolvedZ = dz * movementFraction;
+          if (hit !== null) {
+            blockedCasts += 1;
+            // If forward motion meets a bank, try each planar axis instead of
+            // remaining wedged against the same surface.
+            for (const [slideX, slideZ] of [
+              [dx, 0],
+              [0, dz],
+            ] as const) {
+              if (Math.hypot(slideX, slideZ) < 1e-8) continue;
+              shapeCasts += 1;
+              const slideHit = world.castShape(
+                { x: agent.x, y: AGENT_Y, z: agent.z },
+                IDENTITY,
+                { x: slideX, y: 0, z: slideZ },
+                shape,
+                0.015,
+                1,
+                true,
+              );
+              if (slideHit !== null) blockedCasts += 1;
+              movementFraction =
+                slideHit === null ? 1 : Math.max(0, slideHit.time_of_impact - 0.02);
+              const candidateX = slideX * movementFraction;
+              const candidateZ = slideZ * movementFraction;
+              if (Math.hypot(candidateX, candidateZ) > Math.hypot(resolvedX, resolvedZ)) {
+                resolvedX = candidateX;
+                resolvedZ = candidateZ;
+              }
             }
           }
+          nextX[index] = agent.x + resolvedX;
+          nextZ[index] = agent.z + resolvedZ;
+          movingAgents += 1;
+          if (Math.hypot(resolvedX, resolvedZ) / dt < 0.25) stalledAgents += 1;
         }
-        nextX[index] = agent.x + resolvedX;
-        nextZ[index] = agent.z + resolvedZ;
-        movingAgents += 1;
-        if (Math.hypot(resolvedX, resolvedZ) / dt < 0.25) stalledAgents += 1;
-      }
 
       for (let index = 0; index < agents.length; index += 1) {
         const agent = agents[index]!;
         agent.x = nextX[index]!;
         agent.z = nextZ[index]!;
-        if (agent.stage >= 3 && agent.x >= 5.25 && agent.x <= 7.75 &&
-          Math.abs(agent.z) <= 2.2 - AGENT_RADIUS) {
+        if (
+          agent.stage >= 3 &&
+          agent.x >= 5.25 &&
+          agent.x <= 7.75 &&
+          Math.abs(agent.z) <= 2.2 - AGENT_RADIUS
+        ) {
           agent.enteredFord = true;
         }
         if (world.intersectionWithShape({ x: agent.x, y: AGENT_Y, z: agent.z }, IDENTITY, shape)) {
@@ -537,8 +555,7 @@ export async function runFormationBenchmark(
     const clearedObstacle = agents.filter((agent) => agent.maxStage >= 2).length;
     const enteredFord = agents.filter((agent) => agent.enteredFord).length;
     const clearedFord = agents.filter((agent) => agent.enteredFord && agent.maxStage >= 4).length;
-    const meanProgress =
-      agents.reduce((sum, agent) => sum + agent.maxStage / 5, 0) / agents.length;
+    const meanProgress = agents.reduce((sum, agent) => sum + agent.maxStage / 5, 0) / agents.length;
     const deterministicValues = [
       overlapPairTicks,
       peakOverlapPairs,

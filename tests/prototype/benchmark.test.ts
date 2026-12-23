@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acceptBenchmarkSample, benchmarkPhases, nextPhase, startBenchmarkRun,
+  acceptBenchmarkSample,
+  benchmarkPhases,
+  nextPhase,
+  startBenchmarkRun,
 } from '../../src/prototype/benchmark';
 import type { FrameSample } from '../../src/prototype/contract';
 
@@ -61,20 +64,36 @@ describe('rendering benchmark phase acceptance', () => {
 
   it('rejects invalid crowd counts or changing resolution and backend', () => {
     const run = startBenchmarkRun('skinned-lod', '2026-12-23T00:00:00Z');
-    expect(() => acceptBenchmarkSample(run, sampleFor(0, { activeFigures: 23 }))).toThrow('active figure');
-    expect(() => acceptBenchmarkSample(run, sampleFor(0, { highDetailFigures: 23 }))).toThrow('detail counts');
+    expect(() => acceptBenchmarkSample(run, sampleFor(0, { activeFigures: 23 }))).toThrow(
+      'active figure',
+    );
+    expect(() => acceptBenchmarkSample(run, sampleFor(0, { highDetailFigures: 23 }))).toThrow(
+      'detail counts',
+    );
     const next = acceptBenchmarkSample(run, sampleFor(0));
-    expect(() => acceptBenchmarkSample(next, sampleFor(1, { width: 1280 }))).toThrow('resolution changed');
-    expect(() => acceptBenchmarkSample(next, sampleFor(1, { backend: 'WebGL 2' }))).toThrow('Renderer');
+    expect(() => acceptBenchmarkSample(next, sampleFor(1, { width: 1280 }))).toThrow(
+      'resolution changed',
+    );
+    expect(() => acceptBenchmarkSample(next, sampleFor(1, { backend: 'WebGL 2' }))).toThrow(
+      'Renderer',
+    );
   });
 
   it('rejects incomplete or obstructed camera sweeps and missing high-detail activation', () => {
     let run = startBenchmarkRun('skinned-lod', '2026-12-23T00:00:00Z');
     run = acceptBenchmarkSample(run, sampleFor(0));
     run = acceptBenchmarkSample(run, sampleFor(1));
-    expect(() => acceptBenchmarkSample(run, sampleFor(2, { minCameraDistance: 20 }))).toThrow('camera range');
-    expect(() => acceptBenchmarkSample(run, sampleFor(2, { maxCameraDistance: 80 }))).toThrow('camera range');
-    expect(() => acceptBenchmarkSample(run, sampleFor(2, { minCameraGroundClearance: 0 }))).toThrow('terrain clearance');
-    expect(() => acceptBenchmarkSample(run, sampleFor(2, { maxHighDetailFigures: 0 }))).toThrow('high-detail rig');
+    expect(() => acceptBenchmarkSample(run, sampleFor(2, { minCameraDistance: 20 }))).toThrow(
+      'camera range',
+    );
+    expect(() => acceptBenchmarkSample(run, sampleFor(2, { maxCameraDistance: 80 }))).toThrow(
+      'camera range',
+    );
+    expect(() => acceptBenchmarkSample(run, sampleFor(2, { minCameraGroundClearance: 0 }))).toThrow(
+      'terrain clearance',
+    );
+    expect(() => acceptBenchmarkSample(run, sampleFor(2, { maxHighDetailFigures: 0 }))).toThrow(
+      'high-detail rig',
+    );
   });
 });

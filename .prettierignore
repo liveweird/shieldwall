@@ -1,0 +1,12 @@
+AGENTS.md
+README.md
+docs/
+tasks/
+coverage/
+dist/
+node_modules/
+playwright-report/
+packages/contracts/src/generated.ts
+pnpm-lock.yaml
+public/assets/
+test-results/

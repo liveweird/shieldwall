@@ -1,11 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPrototypeScene } from './prototype/graphics';
 import type {
-  CameraView, FrameSample, Population, PrototypeScene, QualityProfile, RendererPreference,
+  CameraView,
+  FrameSample,
+  Population,
+  PrototypeScene,
+  QualityProfile,
+  RendererPreference,
 } from './prototype/contract';
 import {
-  acceptBenchmarkSample, benchmarkPhases, browserEnvironment, completedBenchmarkReport,
-  nextPhase, startBenchmarkRun, type BenchmarkRun,
+  acceptBenchmarkSample,
+  benchmarkPhases,
+  browserEnvironment,
+  completedBenchmarkReport,
+  nextPhase,
+  startBenchmarkRun,
+  type BenchmarkRun,
 } from './prototype/benchmark';
 
 interface Settings {
@@ -22,7 +32,6 @@ interface ActiveBenchmark {
   timeoutId: number;
 }
 
-
 const populations: Population[] = [24, 80, 200];
 const speeds = [1, 2, 4] as const;
 const views: { id: CameraView; label: string }[] = [
@@ -38,9 +47,13 @@ function number(value: number | undefined, digits = 0): string {
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<PrototypeScene | null>(null);
-  const [renderer, setRenderer] = useState<RendererPreference>(() => new URLSearchParams(location.search).get('renderer') === 'webgl' ? 'webgl' : 'auto');
+  const [renderer, setRenderer] = useState<RendererPreference>(() =>
+    new URLSearchParams(location.search).get('renderer') === 'webgl' ? 'webgl' : 'auto',
+  );
   const [quality, setQuality] = useState<QualityProfile>(() =>
-    new URLSearchParams(location.search).get('quality') === 'procedural' ? 'procedural-baseline' : 'skinned-lod',
+    new URLSearchParams(location.search).get('quality') === 'procedural'
+      ? 'procedural-baseline'
+      : 'skinned-lod',
   );
   const [population, setPopulation] = useState<Population>(24);
   const [paused, setPaused] = useState(false);
@@ -52,7 +65,9 @@ export function App() {
   const [metrics, setMetrics] = useState<FrameSample | null>(null);
   const [benchmarkProgress, setBenchmarkProgress] = useState<number | null>(null);
   const [benchmarkMessage, setBenchmarkMessage] = useState('');
-  const [benchmarkReport, setBenchmarkReport] = useState<ReturnType<typeof completedBenchmarkReport> | null>(null);
+  const [benchmarkReport, setBenchmarkReport] = useState<ReturnType<
+    typeof completedBenchmarkReport
+  > | null>(null);
   const activeBenchmark = useRef<ActiveBenchmark | null>(null);
   const settings = useRef<Settings>({ population, paused, speed, view, quality });
   settings.current = { population, paused, speed, view, quality };
@@ -85,7 +100,8 @@ export function App() {
   function armBenchmarkTimeout(active: ActiveBenchmark) {
     window.clearTimeout(active.timeoutId);
     active.timeoutId = window.setTimeout(
-      () => cancelBenchmark('Benchmark stopped because a phase did not produce a valid measurement.'),
+      () =>
+        cancelBenchmark('Benchmark stopped because a phase did not produce a valid measurement.'),
       60_000,
     );
   }
@@ -102,7 +118,13 @@ export function App() {
     setBenchmarkReport(null);
     setBenchmarkProgress(0);
     setBenchmarkMessage('');
-    applySettings({ ...before, population: phase.population, view: phase.view, paused: false, speed: 1 });
+    applySettings({
+      ...before,
+      population: phase.population,
+      view: phase.view,
+      paused: false,
+      speed: 1,
+    });
   }
 
   function handleBenchmarkSample(sample: FrameSample) {
@@ -158,31 +180,39 @@ export function App() {
       population: settings.current.population,
       onMetrics: (sample) => {
         const current = settings.current;
-        if (active && sample.quality === current.quality && sample.population === current.population &&
-          sample.view === current.view && sample.paused === current.paused && sample.speed === current.speed) {
+        if (
+          active &&
+          sample.quality === current.quality &&
+          sample.population === current.population &&
+          sample.view === current.view &&
+          sample.paused === current.paused &&
+          sample.speed === current.speed
+        ) {
           setMetrics(sample);
           handleBenchmarkSample(sample);
         }
       },
-    }).then((created) => {
-      if (!active) {
-        created.dispose();
-        return;
-      }
-      instance = created;
-      scene.current = created;
-      const current = settings.current;
-      created.setPopulation(current.population);
-      created.setPaused(current.paused);
-      created.setSpeed(current.speed);
-      created.setView(current.view);
-      created.resize();
-      setStatus('ready');
-    }).catch((failure: unknown) => {
-      if (!active) return;
-      setError(failure instanceof Error ? failure.message : String(failure));
-      setStatus('error');
-    });
+    })
+      .then((created) => {
+        if (!active) {
+          created.dispose();
+          return;
+        }
+        instance = created;
+        scene.current = created;
+        const current = settings.current;
+        created.setPopulation(current.population);
+        created.setPaused(current.paused);
+        created.setSpeed(current.speed);
+        created.setView(current.view);
+        created.resize();
+        setStatus('ready');
+      })
+      .catch((failure: unknown) => {
+        if (!active) return;
+        setError(failure instanceof Error ? failure.message : String(failure));
+        setStatus('error');
+      });
 
     return () => {
       active = false;
@@ -196,11 +226,15 @@ export function App() {
 
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
-      if (event.code !== 'Space' || event.repeat || status !== 'ready' || activeBenchmark.current) return;
-      if (event.target instanceof HTMLElement &&
-        ['BUTTON', 'SELECT', 'INPUT', 'TEXTAREA', 'A'].includes(event.target.tagName)) return;
+      if (event.code !== 'Space' || event.repeat || status !== 'ready' || activeBenchmark.current)
+        return;
+      if (
+        event.target instanceof HTMLElement &&
+        ['BUTTON', 'SELECT', 'INPUT', 'TEXTAREA', 'A'].includes(event.target.tagName)
+      )
+        return;
       event.preventDefault();
-      setPaused(previous => !previous);
+      setPaused((previous) => !previous);
     }
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
@@ -214,7 +248,10 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', visibilityChanged);
   }, []);
 
-  useEffect(() => { setMetrics(null); scene.current?.setPaused(paused); }, [paused]);
+  useEffect(() => {
+    setMetrics(null);
+    scene.current?.setPaused(paused);
+  }, [paused]);
 
   function changePopulation(value: Population) {
     setPopulation(value);
@@ -253,12 +290,15 @@ export function App() {
 
   function saveMetrics() {
     if (!metrics) return;
-    downloadJson({
-      fixture: 'ford-rendering-spike',
-      capturedAt: new Date().toISOString(),
-      ...browserEnvironment(),
-      ...metrics,
-    }, `shieldwall-${metrics.quality}-${metrics.population}-${metrics.view}-metrics.json`);
+    downloadJson(
+      {
+        fixture: 'ford-rendering-spike',
+        capturedAt: new Date().toISOString(),
+        ...browserEnvironment(),
+        ...metrics,
+      },
+      `shieldwall-${metrics.quality}-${metrics.population}-${metrics.view}-metrics.json`,
+    );
   }
 
   const benchmarking = benchmarkProgress !== null;
@@ -269,10 +309,17 @@ export function App() {
     <main className="game-shell">
       <header className="masthead">
         <div className="identity">
-          <span className="brand-mark" aria-hidden="true"><i /></span>
+          <span className="brand-mark" aria-hidden="true">
+            <i />
+          </span>
           <div>
             <h1>Shieldwall</h1>
-            <span className="subtitle">Battlefield prototype</span>
+            <span className="subtitle">
+              Battlefield prototype ·{' '}
+              <a className="prototype-link" href="/?mode=command">
+                Command engine
+              </a>
+            </span>
           </div>
         </div>
         <div className="map-title">
@@ -281,18 +328,34 @@ export function App() {
         </div>
         <div className="status">
           <span className={`status-dot ${paused || !ready ? 'muted' : ''}`} />
-          <span>{status === 'loading' ? 'Loading' : status === 'error' ? 'Unavailable' : paused ? 'Paused' : 'Running'}</span>
+          <span>
+            {status === 'loading'
+              ? 'Loading'
+              : status === 'error'
+                ? 'Unavailable'
+                : paused
+                  ? 'Paused'
+                  : 'Running'}
+          </span>
         </div>
         <label className="renderer-select">
           <span className="sr-only">Renderer</span>
-          <select value={renderer} disabled={status === 'loading' || benchmarking} onChange={event => setRenderer(event.target.value as RendererPreference)}>
+          <select
+            value={renderer}
+            disabled={status === 'loading' || benchmarking}
+            onChange={(event) => setRenderer(event.target.value as RendererPreference)}
+          >
             <option value="auto">Auto renderer</option>
             <option value="webgl">WebGL 2</option>
           </select>
         </label>
         <label className="renderer-select">
           <span className="sr-only">Character model</span>
-          <select value={quality} disabled={status === 'loading' || benchmarking} onChange={event => setQuality(event.target.value as QualityProfile)}>
+          <select
+            value={quality}
+            disabled={status === 'loading' || benchmarking}
+            onChange={(event) => setQuality(event.target.value as QualityProfile)}
+          >
             <option value="procedural-baseline">Procedural</option>
             <option value="skinned-lod">Rigged GLB</option>
           </select>
@@ -300,16 +363,28 @@ export function App() {
       </header>
 
       <section className="battlefield" aria-label="Interactive 3D battlefield">
-        <canvas key={`${renderer}-${quality}-${attempt}`} className={benchmarking ? "benchmarking" : undefined} ref={canvas} aria-label="Three-dimensional skirmish rendering demonstration" tabIndex={0} />
+        <canvas
+          key={`${renderer}-${quality}-${attempt}`}
+          className={benchmarking ? 'benchmarking' : undefined}
+          ref={canvas}
+          aria-label="Three-dimensional skirmish rendering demonstration"
+          tabIndex={0}
+        />
 
         <div className="battle-overlay">
           <div className="force-banner allied">
             <span className="faction-mark" aria-hidden="true" />
-            <div><small>Reed warband</small><strong>{population / 2}</strong></div>
+            <div>
+              <small>Reed warband</small>
+              <strong>{population / 2}</strong>
+            </div>
           </div>
           <div className="force-banner opposing">
             <span className="faction-mark" aria-hidden="true" />
-            <div><small>Hill warband</small><strong>{population / 2}</strong></div>
+            <div>
+              <small>Hill warband</small>
+              <strong>{population / 2}</strong>
+            </div>
           </div>
         </div>
 
@@ -319,40 +394,115 @@ export function App() {
             <span className="backend">{metrics?.backend ?? '—'}</span>
           </div>
           <div className="primary-metric">
-            <strong>{number(metrics?.fps)}</strong><span>fps</span>
-            <div><b>{number(metrics?.frameTimeMs, 1)} ms</b><small>Frame interval</small></div>
+            <strong>{number(metrics?.fps)}</strong>
+            <span>fps</span>
+            <div>
+              <b>{number(metrics?.frameTimeMs, 1)} ms</b>
+              <small>Frame interval</small>
+            </div>
           </div>
           <dl>
-            <div><dt>CPU submit/update</dt><dd>{number(metrics?.cpuFrameTimeMs, 1)} ms</dd></div>
-            <div><dt>GPU span (latest)</dt><dd>{metrics?.gpuFrameTimeMs == null ? '—' : `${number(metrics.gpuFrameTimeMs, 1)} ms`}</dd></div>
-            <div><dt>95th percentile</dt><dd>{number(metrics?.p95FrameTimeMs, 1)} ms</dd></div>
-            <div><dt>99th percentile</dt><dd>{number(metrics?.p99FrameTimeMs, 1)} ms</dd></div>
-            <div><dt>Resolution</dt><dd>{metrics ? `${metrics.width} × ${metrics.height}` : '—'}</dd></div>
-            <div><dt>Camera distance</dt><dd>{number(metrics?.cameraDistance, 1)} m</dd></div>
-            {metrics?.quality === 'skinned-lod' && <div><dt>High / low detail</dt><dd>{metrics.highDetailFigures} / {metrics.lowDetailFigures}</dd></div>}
+            <div>
+              <dt>CPU submit/update</dt>
+              <dd>{number(metrics?.cpuFrameTimeMs, 1)} ms</dd>
+            </div>
+            <div>
+              <dt>GPU span (latest)</dt>
+              <dd>
+                {metrics?.gpuFrameTimeMs == null ? '—' : `${number(metrics.gpuFrameTimeMs, 1)} ms`}
+              </dd>
+            </div>
+            <div>
+              <dt>95th percentile</dt>
+              <dd>{number(metrics?.p95FrameTimeMs, 1)} ms</dd>
+            </div>
+            <div>
+              <dt>99th percentile</dt>
+              <dd>{number(metrics?.p99FrameTimeMs, 1)} ms</dd>
+            </div>
+            <div>
+              <dt>Resolution</dt>
+              <dd>{metrics ? `${metrics.width} × ${metrics.height}` : '—'}</dd>
+            </div>
+            <div>
+              <dt>Camera distance</dt>
+              <dd>{number(metrics?.cameraDistance, 1)} m</dd>
+            </div>
+            {metrics?.quality === 'skinned-lod' && (
+              <div>
+                <dt>High / low detail</dt>
+                <dd>
+                  {metrics.highDetailFigures} / {metrics.lowDetailFigures}
+                </dd>
+              </div>
+            )}
           </dl>
-          <button type="button" className="capture" onClick={saveMetrics} disabled={!metrics || benchmarking}>Save measurement</button>
+          <button
+            type="button"
+            className="capture"
+            onClick={saveMetrics}
+            disabled={!metrics || benchmarking}
+          >
+            Save measurement
+          </button>
           <div className="benchmark-controls">
-            {benchmarking
-              ? <button type="button" className="capture" onClick={() => cancelBenchmark('Benchmark cancelled.')}>Cancel benchmark</button>
-              : <button type="button" className="capture" onClick={beginBenchmark} disabled={!ready || benchmarking}>Run benchmark</button>}
+            {benchmarking ? (
+              <button
+                type="button"
+                className="capture"
+                onClick={() => cancelBenchmark('Benchmark cancelled.')}
+              >
+                Cancel benchmark
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="capture"
+                onClick={beginBenchmark}
+                disabled={!ready || benchmarking}
+              >
+                Run benchmark
+              </button>
+            )}
             <div className="benchmark-status" aria-live="polite">
-              {benchmarking ? `Phase ${benchmarkProgress + 1} of ${benchmarkPhases.length}: ${population} figures · ${view}` : benchmarkMessage}
+              {benchmarking
+                ? `Phase ${benchmarkProgress + 1} of ${benchmarkPhases.length}: ${population} figures · ${view}`
+                : benchmarkMessage}
             </div>
             {benchmarkReport && (
               <>
                 <table className="benchmark-table" aria-label="Benchmark results">
-                  <thead><tr><th>Figures</th><th>View</th><th>FPS</th><th>CPU ms</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>Figures</th>
+                      <th>View</th>
+                      <th>FPS</th>
+                      <th>CPU ms</th>
+                    </tr>
+                  </thead>
                   <tbody>
-                    {benchmarkReport.samples.map(sample => (
+                    {benchmarkReport.samples.map((sample) => (
                       <tr key={`${sample.population}-${sample.view}`}>
-                        <td>{sample.population}</td><td>{sample.view}</td>
-                        <td>{number(sample.fps, 1)}</td><td>{number(sample.cpuFrameTimeMs, 1)}</td>
+                        <td>{sample.population}</td>
+                        <td>{sample.view}</td>
+                        <td>{number(sample.fps, 1)}</td>
+                        <td>{number(sample.cpuFrameTimeMs, 1)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <button type="button" className="capture" onClick={() => downloadJson(benchmarkReport, `shieldwall-${benchmarkReport.quality}-benchmark.json`)}>Save benchmark report</button>
+                <button
+                  type="button"
+                  className="capture"
+                  onClick={() =>
+                    downloadJson(
+                      benchmarkReport,
+                      `shieldwall-${benchmarkReport.quality}-benchmark.json`,
+                    )
+                  }
+                >
+                  Save benchmark report
+                </button>
               </>
             )}
           </div>
@@ -361,50 +511,86 @@ export function App() {
         {status !== 'ready' && (
           <div className="loading-shade">
             {status === 'loading' ? (
-              <div role="status"><span className="spinner" /><h2>Preparing the battlefield</h2></div>
+              <div role="status">
+                <span className="spinner" />
+                <h2>Preparing the battlefield</h2>
+              </div>
             ) : (
               <div role="alert">
                 <h2>Renderer unavailable</h2>
                 <p>{error}</p>
-                <button onClick={() => setAttempt(value => value + 1)}>Retry</button>
-                {renderer !== 'webgl' && <button onClick={() => setRenderer('webgl')}>Try WebGL 2</button>}
-                {quality !== 'procedural-baseline' && <button onClick={() => setQuality('procedural-baseline')}>Try procedural models</button>}
+                <button onClick={() => setAttempt((value) => value + 1)}>Retry</button>
+                {renderer !== 'webgl' && (
+                  <button onClick={() => setRenderer('webgl')}>Try WebGL 2</button>
+                )}
+                {quality !== 'procedural-baseline' && (
+                  <button onClick={() => setQuality('procedural-baseline')}>
+                    Try procedural models
+                  </button>
+                )}
               </div>
             )}
           </div>
         )}
-        <div className="camera-hints">Drag to orbit <span>·</span> Right drag to pan <span>·</span> Scroll to zoom</div>
+        <div className="camera-hints">
+          Drag to orbit <span>·</span> Right drag to pan <span>·</span> Scroll to zoom
+        </div>
       </section>
 
       <footer className="command-bar">
         <fieldset disabled={!ready || benchmarking}>
           <legend>Camera</legend>
           <div className="button-group">
-            {views.map(item => (
-              <button key={item.id} aria-pressed={view === item.id} onClick={() => changeView(item.id)}>{item.label}</button>
+            {views.map((item) => (
+              <button
+                key={item.id}
+                aria-pressed={view === item.id}
+                onClick={() => changeView(item.id)}
+              >
+                {item.label}
+              </button>
             ))}
           </div>
         </fieldset>
         <fieldset disabled={!ready || benchmarking}>
           <legend>Combatants</legend>
           <div className="button-group numbers">
-            {populations.map(value => (
-              <button key={value} aria-pressed={population === value} onClick={() => changePopulation(value)}>{value}</button>
+            {populations.map((value) => (
+              <button
+                key={value}
+                aria-pressed={population === value}
+                onClick={() => changePopulation(value)}
+              >
+                {value}
+              </button>
             ))}
           </div>
         </fieldset>
         <fieldset disabled={!ready || benchmarking}>
           <legend>Animation speed</legend>
           <div className="button-group speed-group">
-            <button type="button" aria-label={paused ? 'Resume' : 'Pause'} aria-pressed={paused} onClick={() => setPaused(value => !value)}>
+            <button
+              type="button"
+              aria-label={paused ? 'Resume' : 'Pause'}
+              aria-pressed={paused}
+              onClick={() => setPaused((value) => !value)}
+            >
               <span aria-hidden="true">{paused ? '▶' : 'Ⅱ'}</span>
             </button>
-            {speeds.map(value => (
-              <button key={value} aria-pressed={!paused && speed === value} onClick={() => changeSpeed(value)}>{value}×</button>
+            {speeds.map((value) => (
+              <button
+                key={value}
+                aria-pressed={!paused && speed === value}
+                onClick={() => changeSpeed(value)}
+              >
+                {value}×
+              </button>
             ))}
           </div>
         </fieldset>
-        <button className="reset" type="button" disabled={!ready || benchmarking} onClick={reset}>Reset demonstration</button>
+        <button className="reset" type="button" disabled={!ready || benchmarking} onClick={reset}>
+          Reset demonstration
+        </button>
       </footer>
     </main>
   );
