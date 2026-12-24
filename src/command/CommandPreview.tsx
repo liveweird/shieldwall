@@ -10,6 +10,8 @@ import {
   type GroundPointMeters,
   type GroupOrder,
   type ObservedGroup,
+  type SandboxConfiguration,
+  type Scenario,
   type WorkerRequest,
   type WorkerRequestPayload,
 } from '../../packages/contracts/src/index.js';
@@ -47,6 +49,11 @@ import {
   STRUCTURE_PRESETS,
   type StructurePreset,
 } from '../../packages/simulation/src/structureScenario.js';
+import {
+  createSandboxScenario,
+  SANDBOX_ARENAS,
+  SANDBOX_CONDITIONS,
+} from '../../packages/simulation/src/sandboxScenario.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
 import {
@@ -56,6 +63,7 @@ import {
   getWeaponProfile,
 } from '../../packages/simulation/src/equipment.js';
 import { calculateRoutePreview, type RoutePreview } from './routePreview.js';
+import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/storage.js';
 import './command.css';
 
 type ConnectionStatus = 'initializing' | 'ready' | 'error';
@@ -134,6 +142,7 @@ const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
+const isCustomArena = query.get('arena') === 'custom';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
   ? (requestedWeather as WeatherPreset)
@@ -155,7 +164,8 @@ const hasTerrain =
   isWeatherArena ||
   isWeatherFordArena ||
   isFireArena ||
-  isStructuresArena;
+  isStructuresArena ||
+  isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
@@ -181,6 +191,7 @@ const commandArenas = [
   'weather-ford',
   'fire',
   'structures',
+  'custom',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -384,7 +395,51 @@ function leadershipTitle(role: string | undefined): string {
   return 'Leader';
 }
 
+type CustomBattle = { configuration: SandboxConfiguration; scenario: Scenario };
+
+function loadCustomBattle(): CustomBattle | { errors: readonly string[] } | null {
+  if (!isCustomArena) return null;
+  try {
+    const configuration = readActiveSandbox();
+    if (!configuration)
+      return {
+        errors: ['Choose Play battle in Scenario setup to start a custom battle in this tab.'],
+      };
+    return { configuration, scenario: createSandboxScenario(configuration) };
+  } catch (error) {
+    return { errors: sandboxErrorDetails(error) };
+  }
+}
+
 export function CommandPreview() {
+  const [customBattle] = useState(loadCustomBattle);
+  if (customBattle && 'errors' in customBattle) {
+    return (
+      <main className="command-preview">
+        <header className="command-preview__header">
+          <div>
+            <h1>Custom battle unavailable</h1>
+            <a className="command-preview__back" href={sandboxHref('setup')}>
+              Open Scenario setup
+            </a>
+          </div>
+        </header>
+        <div className="command-preview__error" role="alert">
+          <p>Return to Scenario setup to edit or import a valid setup.</p>
+          <ul>
+            {customBattle.errors.map((error, index) => (
+              <li key={index}>{error}</li>
+            ))}
+          </ul>
+        </div>
+      </main>
+    );
+  }
+  return <CommandBattle customBattle={customBattle} />;
+}
+
+function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) {
+  const customConfiguration = customBattle?.configuration;
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
   const battleIdRef = useRef('');
@@ -433,7 +488,7 @@ export function CommandPreview() {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = 'Shieldwall — Training skirmish';
+    document.title = `Shieldwall — ${customConfiguration?.name ?? 'Training skirmish'}`;
     const worker = new Worker(new URL('../simulation.worker.ts', import.meta.url), {
       type: 'module',
     });
@@ -603,7 +658,7 @@ export function CommandPreview() {
       setStatus('error');
     };
 
-    const scenario = createCommandScenario();
+    const scenario = customBattle?.scenario ?? createCommandScenario();
     send({
       kind: 'initialize',
       battleId,
@@ -640,7 +695,7 @@ export function CommandPreview() {
       worker.terminate();
       document.title = previousTitle;
     };
-  }, []);
+  }, [customBattle, customConfiguration]);
 
   const selectedGroup = observation?.ownGroups.find((group) => group.groupId === selectedGroupId);
   const selectedEntity = observation?.ownEntities.find(
@@ -1000,6 +1055,14 @@ export function CommandPreview() {
           <a className="command-preview__back" href="/">
             ← Prototype preview
           </a>
+          <a className="command-preview__back" href={sandboxHref('setup')}>
+            {isCustomArena ? 'Edit scenario' : 'Scenario setup →'}
+          </a>
+          {isCustomArena && (
+            <a className="command-preview__back" href={commandArenaHref('custom')}>
+              Restart scenario
+            </a>
+          )}
           <a
             className="command-preview__back"
             href={commandArenaHref(
@@ -1064,18 +1127,25 @@ export function CommandPreview() {
             {isStructuresArena ? 'Restart Timber Gate' : 'Timber Gate →'}
           </a>
           <h1>
-            {isSkirmishArena ||
-            isRangedSkirmish ||
-            isPerceptionSkirmish ||
-            isFordArena ||
-            isWeatherPresentation ||
-            isFireArena ||
-            isStructuresArena
-              ? 'Shieldwall'
-              : 'Command engine'}
+            {customConfiguration?.name ??
+              (isSkirmishArena ||
+              isRangedSkirmish ||
+              isPerceptionSkirmish ||
+              isFordArena ||
+              isWeatherPresentation ||
+              isFireArena ||
+              isStructuresArena
+                ? 'Shieldwall'
+                : 'Command engine')}
           </h1>
           <p>
-            {isStructuresArena ? (
+            {customConfiguration ? (
+              <>
+                {SANDBOX_ARENAS.find(({ id }) => id === customConfiguration.arenaId)?.label} ·{' '}
+                {SANDBOX_CONDITIONS.find(({ id }) => id === customConfiguration.conditions)?.label}{' '}
+                · Seed {customConfiguration.seed}
+              </>
+            ) : isStructuresArena ? (
               `Timber Gate · ${structurePreset === 'dry' ? 'Dry timber' : 'Saturated timber'}`
             ) : isFireArena ? (
               `Ember Meadow · ${firePreset === 'dry' ? 'Dry wind' : firePreset === 'wet' ? 'Steady rain' : 'Moonlit fire'}`
@@ -1335,25 +1405,27 @@ export function CommandPreview() {
         <section
           className="command-preview__arena"
           aria-label={
-            isStructuresArena
-              ? 'Timber Gate tactical arena'
-              : isFireArena
-                ? 'Fire tactical arena'
-                : supportsRanged
-                  ? 'Ranged tactical arena'
-                  : isSkirmishArena
-                    ? 'Skirmish tactical arena'
-                    : isMoraleArena
-                      ? 'Morale tactical arena'
-                      : isShieldwallArena
-                        ? 'Shieldwall tactical arena'
-                        : isDuelArena
-                          ? 'Melee duel tactical arena'
-                          : isTrafficArena
-                            ? 'Traffic tactical arena'
-                            : isChokepointArena
-                              ? 'Chokepoint tactical arena'
-                              : 'Condition drill tactical arena'
+            isCustomArena
+              ? 'Custom tactical arena'
+              : isStructuresArena
+                ? 'Timber Gate tactical arena'
+                : isFireArena
+                  ? 'Fire tactical arena'
+                  : supportsRanged
+                    ? 'Ranged tactical arena'
+                    : isSkirmishArena
+                      ? 'Skirmish tactical arena'
+                      : isMoraleArena
+                        ? 'Morale tactical arena'
+                        : isShieldwallArena
+                          ? 'Shieldwall tactical arena'
+                          : isDuelArena
+                            ? 'Melee duel tactical arena'
+                            : isTrafficArena
+                              ? 'Traffic tactical arena'
+                              : isChokepointArena
+                                ? 'Chokepoint tactical arena'
+                                : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -1369,7 +1441,7 @@ export function CommandPreview() {
           </Suspense>
         </section>
         <div className="command-preview__workspace">
-          {(isWeatherPresentation || isFireArena || isStructuresArena) && (
+          {(isWeatherPresentation || isFireArena || isStructuresArena || isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
               <div className="command-preview__panel-heading">
                 <h2 id="conditions-title">Observed conditions</h2>
@@ -1412,7 +1484,7 @@ export function CommandPreview() {
                     <dt>Ground</dt>
                     <dd>{displayPercent(environment.groundWetnessFraction)} wet</dd>
                   </div>
-                  {(isFireArena || isStructuresArena) && (
+                  {(isFireArena || isStructuresArena || observation?.fireEffects !== undefined) && (
                     <>
                       <div>
                         <dt>Observed fire</dt>
@@ -1436,7 +1508,7 @@ export function CommandPreview() {
               )}
             </section>
           )}
-          {isStructuresArena && (
+          {(isStructuresArena || observedGate !== undefined) && (
             <section
               className="command-preview__panel command-preview__structure-status"
               aria-labelledby="structure-status-title"
@@ -1478,10 +1550,12 @@ export function CommandPreview() {
               ) : (
                 <p>Waiting for a faction observation of the gate.</p>
               )}
-              <p className="command-preview__structure-guidance">
-                Reed crossing begins at X −0.5, Z 10. Preview X −0.5, Z −9 to inspect the known
-                passage before and after the gate falls.
-              </p>
+              {isStructuresArena && (
+                <p className="command-preview__structure-guidance">
+                  Reed crossing begins at X −0.5, Z 10. Preview X −0.5, Z −9 to inspect the known
+                  passage before and after the gate falls.
+                </p>
+              )}
             </section>
           )}
           {isFireArena && (
@@ -2311,33 +2385,35 @@ export function CommandPreview() {
             </details>
 
             <p className="command-preview__notice">
-              {isTerrainTrafficArena
-                ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
-                : isFordArena
-                  ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
-                  : isTerrainSightArena
-                    ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
-                    : isPerceptionDrill
-                      ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
-                      : isPerceptionSkirmish
-                        ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
-                        : isRangedDrill
-                          ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                          : isRangedSkirmish
-                            ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                            : isSkirmishArena
-                              ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                              : isMoraleArena
-                                ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                                : isShieldwallArena
-                                  ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                                  : isDuelArena
-                                    ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                                    : isTrafficArena
-                                      ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                                      : isChokepointArena
-                                        ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                        : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+              {isCustomArena
+                ? 'Select a Reed group to issue orders. Hill is controlled by the CPU.'
+                : isTerrainTrafficArena
+                  ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
+                  : isFordArena
+                    ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
+                    : isTerrainSightArena
+                      ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
+                      : isPerceptionDrill
+                        ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                        : isPerceptionSkirmish
+                          ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                          : isRangedDrill
+                            ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                            : isRangedSkirmish
+                              ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                              : isSkirmishArena
+                                ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                                : isMoraleArena
+                                  ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                                  : isShieldwallArena
+                                    ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                                    : isDuelArena
+                                      ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                                      : isTrafficArena
+                                        ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                        : isChokepointArena
+                                          ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                          : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

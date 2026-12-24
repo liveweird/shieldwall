@@ -29,6 +29,7 @@ import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTra
 import { createWeatherFordScenario, createWeatherScenario } from './weatherScenario.js';
 import { createFireScenario } from './fireScenario.js';
 import { createStructureScenario } from './structureScenario.js';
+import { createSandboxScenario } from './sandboxScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -343,6 +344,20 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--sandbox-settings') {
+    const path = process.argv[3];
+    const settings = path === undefined ? await readStdin() : await readFile(path, 'utf8');
+    const scenario = createSandboxScenario(JSON.parse(settings));
+    await initializeRapier();
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId: `${scenario.scenarioId}-battle`,
+      scenario,
+      finalTick: scenario.skirmish!.timeLimitTicks,
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--structures' || process.argv[2] === '--structures-wet') {
     await initializeRapier();
     const preset = process.argv[2] === '--structures-wet' ? 'wet' : 'dry';

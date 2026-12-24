@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shieldwall.local/schemas/sandbox-v1.schema.json",
+  "title": "SandboxConfiguration",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "name",
+    "arenaId",
+    "conditions",
+    "seed",
+    "timeLimitSeconds",
+    "forces"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "\\S" },
+    "arenaId": { "$ref": "#/$defs/SandboxArenaId" },
+    "conditions": { "$ref": "#/$defs/SandboxConditions" },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "timeLimitSeconds": { "type": "integer", "minimum": 60, "maximum": 240 },
+    "forces": {
+      "type": "object",
+      "required": ["reed", "hill"],
+      "additionalProperties": false,
+      "properties": {
+        "reed": { "$ref": "#/$defs/SandboxForce" },
+        "hill": { "$ref": "#/$defs/SandboxForce" }
+      }
+    }
+  },
+  "$defs": {
+    "SandboxArenaId": { "enum": ["open-meadow", "reedwater-ford", "timber-gate"] },
+    "SandboxConditions": {
+      "enum": ["daylight", "passing-front", "heavy-rain", "fog", "moonlight"]
+    },
+    "SandboxForce": {
+      "type": "object",
+      "required": ["spearmen", "axemen", "bowmen", "leader"],
+      "additionalProperties": false,
+      "properties": {
+        "spearmen": { "$ref": "#/$defs/SandboxRosterCount" },
+        "axemen": { "$ref": "#/$defs/SandboxRosterCount" },
+        "bowmen": { "$ref": "#/$defs/SandboxRosterCount" },
+        "leader": { "enum": ["retinue-leader", "hersir", "none"] }
+      }
+    },
+    "SandboxRosterCount": { "type": "integer", "minimum": 0, "maximum": 100 }
+  }
+}

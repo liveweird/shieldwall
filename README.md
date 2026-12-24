@@ -10,6 +10,8 @@ Prerequisite: an already-installed Docker-compatible container runtime with Comp
 docker compose up --build dev
 ```
 
+Open the [scenario builder](http://localhost:5173/?mode=setup) to set up a custom skirmish against the Hill CPU. Select the arena, weather, both rosters, seed and battle duration, then play, restart or exchange setups as local JSON files. See the [scenario builder checkpoint](docs/development/m4-sandbox-checkpoint.md) for a sample Moonlit Ford setup.
+
 Open the [archery drill](http://localhost:5173/?mode=command&arena=ranged) to switch from sidearm and shield to a two-handed bow, draw and shoot finite arrows. The [mixed bow/melee battle](http://localhost:5173/?mode=command&arena=ranged-skirmish) lets both factions use the same ranged rules. Select Reed reserve and issue **Shoot visible targets**, then inspect an archer to see its actual ammunition and weapon phase. Arrows already released travel through physical space even if their shooter changes orders.
 
 The [sight drill](http://localhost:5173/?mode=command&arena=perception) starts with archers hidden from Hill's line by a tall screen. Move the archers around cover to X 13, Z 6 and form facing 180°. Visible contacts appear from the warriors' sightlines. Turn away to examine last-seen markers and their observation ticks. The [fog skirmish](http://localhost:5173/?mode=command&arena=perception-skirmish) uses the same perception rules for both factions, including the CPU.

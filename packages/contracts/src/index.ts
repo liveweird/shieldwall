@@ -1,5 +1,6 @@
 import Ajv2020, { type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
 import schema from '../schema/battle-v1.schema.json';
+import sandboxSchema from '../schema/sandbox-v1.schema.json';
 import type {
   Command,
   CommandOutcome,
@@ -12,8 +13,10 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from './generated.js';
+import type { SandboxConfiguration, SandboxForce } from './sandboxGenerated.js';
 
 export type * from './generated.js';
+export type * from './sandboxGenerated.js';
 
 export const SCHEMA_VERSION = 1 satisfies Scenario['schemaVersion'];
 export const TICK_HZ = 30 satisfies Scenario['tickHz'];
@@ -32,6 +35,7 @@ export class ContractError extends Error {
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, ownProperties: true });
 ajv.addSchema(schema);
+ajv.addSchema(sandboxSchema);
 
 function validator<T>(name: string): ValidateFunction<T> {
   return ajv.compile<T>({ $ref: `${schema.$id}#/$defs/${name}` });
@@ -47,6 +51,7 @@ const requestValidator = validator<WorkerRequest>('WorkerRequest');
 const responseValidator = validator<WorkerResponse>('WorkerResponse');
 const replayValidator = validator<ReplayTrace>('ReplayTrace');
 const headlessValidator = validator<HeadlessRun>('HeadlessRun');
+const sandboxValidator = ajv.getSchema<SandboxConfiguration>(sandboxSchema.$id)!;
 
 function describeError(error: ErrorObject): string {
   return `${error.instancePath || '/'} ${error.message ?? error.keyword}`;
@@ -84,3 +89,23 @@ export const parseWorkerResponse = (value: unknown): WorkerResponse =>
   parse(responseValidator, value);
 export const parseReplayTrace = (value: unknown): ReplayTrace => parse(replayValidator, value);
 export const parseHeadlessRun = (value: unknown): HeadlessRun => parse(headlessValidator, value);
+
+export function sandboxForceTotal({ spearmen, axemen, bowmen }: SandboxForce): number {
+  return spearmen + axemen + bowmen;
+}
+
+export function parseSandboxConfiguration(value: unknown): SandboxConfiguration {
+  const configuration = parse(sandboxValidator, value);
+  const errors: string[] = [];
+  for (const [name, force] of [
+    ['Reed', configuration.forces.reed],
+    ['Hill', configuration.forces.hill],
+  ] as const) {
+    const total = sandboxForceTotal(force);
+    if (total < 1 || total > 100) {
+      errors.push(`${name} must field between 1 and 100 warriors. The current total is ${total}.`);
+    }
+  }
+  if (errors.length) throw new ContractError('invalid-payload', errors);
+  return configuration;
+}

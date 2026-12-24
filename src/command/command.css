@@ -106,6 +106,12 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
+  min-width: 0;
+}
+
+.command-preview__header h1 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .command-preview__back {

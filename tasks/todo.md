@@ -185,11 +185,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
 
 ## M4 — sandbox and polish
 
-- [ ] **S20 — Scenario builder**
+- [x] **S20 — Scenario builder**
   - Scope: web scenario setup, roster and map selection, environmental controls, seeds, local import/export.
   - Acceptance: owner can create, load, validate, play, export and restart custom configurations. Invalid or incompatible files produce actionable errors.
   - Verify: schema/semantic validation, round-trip property tests and browser end-to-end custom scenario workflow.
   - Dependencies: M3.
+  - Evidence: browser setup at `?mode=setup`, three arenas, five environment presets, validated rosters up to 100 per side and portable JSON. The [S20 checkpoint](../docs/development/m4-sandbox-checkpoint.md) includes an importable Moonlit Ford setup and its exact replay.
 
 - [ ] **S21 — Historical asset kit and arenas**
   - Scope: shared stylized character rig and distinctive modular gear, period- and region-specific research, optimized cohesive visual materials, arena data.

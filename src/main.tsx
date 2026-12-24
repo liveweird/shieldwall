@@ -5,14 +5,21 @@ import './style.css';
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing application root');
 
-const commandMode = new URLSearchParams(location.search).get('mode') === 'command';
-const Preview = commandMode
-  ? lazy(() =>
-      import('./command/CommandPreview').then(({ CommandPreview }) => ({
-        default: CommandPreview,
-      })),
-    )
-  : lazy(() => import('./App').then(({ App }) => ({ default: App })));
+const mode = new URLSearchParams(location.search).get('mode');
+const Preview =
+  mode === 'command'
+    ? lazy(() =>
+        import('./command/CommandPreview').then(({ CommandPreview }) => ({
+          default: CommandPreview,
+        })),
+      )
+    : mode === 'setup'
+      ? lazy(() =>
+          import('./sandbox/SandboxBuilder').then(({ SandboxBuilder }) => ({
+            default: SandboxBuilder,
+          })),
+        )
+      : lazy(() => import('./App').then(({ App }) => ({ default: App })));
 
 createRoot(root).render(
   <Suspense fallback={<p role="status">Preparing Shieldwall…</p>}>

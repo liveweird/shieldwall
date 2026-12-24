@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "Moonlit Ford",
+  "arenaId": "reedwater-ford",
+  "conditions": "moonlight",
+  "seed": 420301,
+  "timeLimitSeconds": 90,
+  "forces": {
+    "reed": { "spearmen": 9, "axemen": 3, "bowmen": 4, "leader": "retinue-leader" },
+    "hill": { "spearmen": 8, "axemen": 4, "bowmen": 6, "leader": "hersir" }
+  }
+}

@@ -220,3 +220,7 @@ Equal-tick tests compare complete faction observations under headless and schedu
 `m3-structures-v1` extends `m3-fire-v1` with `Scenario.structures`. Each entry references an authored solid and a distinct neighboring timber fuel patch. Its integrity duration specifies how many game seconds of full flame it can withstand. Earlier rulesets reject the structure entries and retain their replay identities.
 
 A faction observation includes remembered `structures` with the original obstacle geometry, visible condition and the tick of the last sighting. The existing `obstacles` field gives that faction's current route-planning solids. It removes a destroyed footprint once a conscious warrior can see the cleared ground. Faction observations carry neither the linked fuel identifier nor a global collapse timestamp. Navigation previews and the CPU use the faction's geometry, while accepted physical steps, projectiles, heat screening and sight use the actual geometry.
+
+## Custom skirmish setup
+
+The [sandbox setup schema](../../packages/contracts/schema/sandbox-v1.schema.json) defines portable version 1 setup files. Each file names an arena, environment, seed, duration and two rosters. Both rosters must contain between one and 100 warriors. The setup parser validates JSON types and totals, then the scenario factory derives complete terrain, groups, grounded positions, equipment and CPU control. A browser match sends the resulting `Scenario` through the usual Worker initialization contract. Headless `--sandbox-settings` accepts the same setup document.
