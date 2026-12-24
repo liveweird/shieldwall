@@ -83,6 +83,7 @@ test('scouts around cover and preserves last seen contacts across camera movemen
   await expect(visuals).toHaveAttribute('data-enemy-shadow-casters', '0');
   await expect(visuals).toHaveAttribute('data-pickable-contacts', '0');
   await pause.click();
+  await expect(pause).toHaveAttribute('aria-pressed', 'true');
   const pausedTick = await tick.textContent();
   const remembered = await sightList.allTextContents();
   await sweepCamera(page);
