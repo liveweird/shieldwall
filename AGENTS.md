@@ -36,6 +36,8 @@ Follow the owner's global development and delegation workflow.
 - [M3 terrain traffic checkpoint](docs/development/m3-terrain-traffic-checkpoint.md) records coordinated movement through multiple gates and the population-cap workload.
 - [Weather design](docs/design/weather.md) describes the fixed-tick ambient timeline and its simulation inputs.
 - [M3 weather checkpoint](docs/development/m3-weather-checkpoint.md) records the meadow, weather ford, replay and 200-warrior stress evidence.
+- [Fire design](docs/design/fire.md) covers tick-driven fuel, smoke, exposure and faction observation.
+- [M3 fire checkpoint](docs/development/m3-fire-checkpoint.md) records the Ember Meadow drills and the scale workload.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 
@@ -58,6 +60,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - `docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/rangedBenchmark.ts` measures simultaneous volleys at 24/80/200 warriors and the fixed-seed ranged accuracy stations.
 - `docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/perceptionBenchmark.ts` measures sight frames, faction memory, full ticks and observation serialization at 24/80/200 warriors with open and covered bow volleys.
 - `docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/terrainBenchmark.ts` measures the terrain CPU ford, 80/200-warrior marches and 200-warrior volley. Pass one workload name to isolate it. Pass `weather-200` for the wet march and rainy volley.
+- Pass `--fire`, `--fire-wet` or `--fire-night` to the headless runner to export the Ember Meadow drills. Pass `fire-200` to the terrain benchmark to measure a 200-warrior volley with and without active fire.
 - `docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/terrainTrafficBenchmark.ts` measures two interacting gate exchanges and concurrent wing traffic with 200 warriors.
 - `docker compose run --build --rm tools pnpm benchmark:physics` runs the wide headless feasibility fixture. Add `--layout column` for the preordered column fixture.
 - `docker compose run --build --rm assets pnpm assets:generate` regenerates the owned GLBs in `public/assets`.

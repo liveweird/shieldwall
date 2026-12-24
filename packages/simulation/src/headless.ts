@@ -27,6 +27,7 @@ import {
 import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
 import { createWeatherFordScenario, createWeatherScenario } from './weatherScenario.js';
+import { createFireScenario } from './fireScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -341,6 +342,28 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (
+    process.argv[2] === '--fire' ||
+    process.argv[2] === '--fire-wet' ||
+    process.argv[2] === '--fire-night'
+  ) {
+    await initializeRapier();
+    const preset =
+      process.argv[2] === '--fire-wet'
+        ? 'wet'
+        : process.argv[2] === '--fire-night'
+          ? 'night'
+          : 'dry';
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId: `fire-${preset}-battle`,
+      scenario: createFireScenario(preset),
+      finalTick: 1_100,
+      commands: [],
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--weather' || process.argv[2] === '--weather-ford') {
     await initializeRapier();
     const ford = process.argv[2] === '--weather-ford';

@@ -53,6 +53,7 @@ export type RangedState =
       phaseStartedTick: Tick;
       phaseEndsTick: Tick;
     };
+export type FireMaterialId = 'grass' | 'brush' | 'timber';
 export type CommandOrder =
   | GroupOrder
   | {
@@ -290,6 +291,7 @@ export interface Scenario {
   skirmish?: SkirmishSpec;
   terrain?: Terrain;
   environment?: EnvironmentDefinition;
+  fire?: FireDefinition;
   /**
    * @maxItems 20
    */
@@ -428,6 +430,26 @@ export interface EnvironmentForcing {
     z: number;
   };
 }
+export interface FireDefinition {
+  /**
+   * @minItems 1
+   * @maxItems 64
+   */
+  patches: FirePatchDefinition[];
+}
+export interface FirePatchDefinition {
+  patchId: Identifier;
+  positionMeters: GroundPointMeters;
+  radiusMeters: number;
+  materialId: FireMaterialId;
+  initialFuelFraction: number;
+  initialMoistureFraction: number;
+  ignitionTick?: Tick;
+}
+export interface GroundPointMeters {
+  x: number;
+  z: number;
+}
 export interface ArenaObstacle {
   obstacleId: Identifier;
   boundsMeters: ArenaBoundsMeters;
@@ -442,10 +464,6 @@ export interface Command {
   groupRevision: number;
   order: CommandOrder;
   battleId: Identifier;
-}
-export interface GroundPointMeters {
-  x: number;
-  z: number;
 }
 export interface FactionObservation {
   schemaVersion: 1;
@@ -467,6 +485,10 @@ export interface FactionObservation {
   arenaBoundsMeters?: ArenaBoundsMeters;
   terrain?: Terrain;
   environment?: ObservedEnvironment;
+  /**
+   * @maxItems 128
+   */
+  fireEffects?: ObservedFireEffect[];
   /**
    * @maxItems 20
    */
@@ -522,6 +544,16 @@ export interface ObservedEnvironment {
   forcing: EnvironmentForcing;
   groundWetnessFraction: number;
   ambientSightRangeMeters: number;
+}
+export interface ObservedFireEffect {
+  effectId: Identifier;
+  kind: 'flame' | 'smoke';
+  positionMeters: PositionMeters;
+  radiusMeters: number;
+  heightMeters: number;
+  strengthFraction: number;
+  firstObservedTick: Tick;
+  observedTick: Tick;
 }
 export interface VelocityMetersPerSecond {
   x: number;

@@ -53,6 +53,7 @@ import {
   createVisualFrame,
   PerceptionMemory,
   TerrainSightCache,
+  type DynamicSightConditions,
   type VisibilityGeometry,
   type VisualFrame,
 } from './perception.js';
@@ -61,12 +62,22 @@ import {
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
   WEATHER_RULESET_ID,
+  FIRE_RULESET_ID,
+  supportsFireRuleset,
   supportsPerceptionRuleset,
   supportsTerrainRuleset,
   supportsTerrainTrafficRuleset,
   supportsWeatherRuleset,
 } from './rulesets.js';
 import { EnvironmentSystem, weatherDispersionScale } from './environment.js';
+import { FireSystem } from './fire.js';
+import { evaluateFireExposure } from './fireExposure.js';
+import {
+  FireObservationProjection,
+  fireSightConditions,
+  fireSightSources,
+  type FireSightSource,
+} from './fireVision.js';
 import { TerrainModel, type TerrainSweep } from './terrain.js';
 import { TerrainNavigation, type TerrainNavigationDiagnostics } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
@@ -124,6 +135,7 @@ export const PERCEPTION_SESSION_BUILD = 'm3-perception-v1';
 export const TERRAIN_SESSION_BUILD = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
+export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -142,6 +154,7 @@ export {
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
   WEATHER_RULESET_ID,
+  FIRE_RULESET_ID,
 };
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
@@ -181,6 +194,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_TRAFFIC_SESSION_BUILD;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
+    case FIRE_RULESET_ID:
+      return FIRE_SESSION_BUILD;
   }
 }
 
@@ -397,6 +412,11 @@ export class BattleSession {
   private readonly terrainSightCache?: TerrainSightCache;
   private readonly terrainSweeps = new WeakMap<Segment, TerrainSweep>();
   private readonly environment?: EnvironmentSystem;
+  private readonly fire?: FireSystem;
+  private readonly fireProjection?: FireObservationProjection;
+  private fireSources: readonly FireSightSource[] = [];
+  private fireSight?: DynamicSightConditions;
+  private fireThreats?: ReadonlyMap<Identifier, GroundPointMeters>;
   private groundWetness = 0;
   private readonly visibilityGeometry?: VisibilityGeometry;
   private readonly perceptionMemory?: PerceptionMemory;
@@ -433,6 +453,10 @@ export class BattleSession {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
     this.terrainTrafficEnabled = supportsTerrainTrafficRuleset(parsed.rulesetId);
+    if (supportsFireRuleset(parsed.rulesetId) !== (parsed.fire !== undefined))
+      invalidScenario(
+        'The fire ruleset requires authored fire patches and earlier rulesets reject them.',
+      );
     if (supportsWeatherRuleset(parsed.rulesetId) !== (parsed.environment !== undefined))
       invalidScenario(
         'The weather ruleset requires an environment timeline and earlier rulesets reject it.',
@@ -500,10 +524,27 @@ export class BattleSession {
       this.perceptionMemory = new PerceptionMemory();
       this.observationProjection = new ObservationProjection();
     }
+    if (parsed.fire) {
+      try {
+        this.fire = new FireSystem(
+          parsed.fire,
+          this.terrain!,
+          this.scenario.obstacles ?? [],
+          parsed.seed,
+          parsed.skirmish!.timeLimitTicks,
+          this.environment!.current,
+        );
+      } catch (error) {
+        invalidScenario(error instanceof Error ? error.message : 'Fire data is invalid.');
+      }
+      this.fireProjection = new FireObservationProjection();
+      this.updateFireSight();
+    }
     if (this.scenario.rulesetId === MELEE_RULESET_ID || this.shieldwallEnabled) {
       this.meleeCombat = new MeleeCombat(
         this.scenario.seed,
         this.observationProjection ? (event) => this.currentMeleeEvents.push(event) : undefined,
+        this.fire !== undefined,
       );
       this.meleeCombat.initialize(this.entities);
     }
@@ -695,6 +736,10 @@ export class BattleSession {
         this.environment.advance(this.currentTick);
         this.updateTerrainWetness();
       }
+      if (this.fire) {
+        this.fire.advance(this.currentTick, this.environment!.current);
+        this.updateFireSight();
+      }
       const outcomes = this.executeCurrentTick();
       terminalOutcomes.push(...outcomes);
       const ordersExecuted = outcomes.some((outcome) => outcome.status === 'executed');
@@ -855,6 +900,7 @@ export class BattleSession {
           }
         : {}),
       ...(this.environment ? { environment: this.environment.current } : {}),
+      ...(this.fireProjection ? { fireEffects: [...this.fireProjection.observe(factionId)] } : {}),
     });
   }
 
@@ -2275,7 +2321,7 @@ export class BattleSession {
       if (!routingIds.has(id)) this.routingPlans.delete(id);
     let remainingReplans = ROUTING_REPLAN_BUDGET;
     for (const entity of routers) {
-      const threat = this.nearestRoutingThreat(entity);
+      const threat = this.fireThreats?.get(entity.entityId) ?? this.nearestRoutingThreat(entity);
       if (!threat && !this.perceptionFrame) {
         this.routingPlans.delete(entity.entityId);
         continue;
@@ -2407,6 +2453,16 @@ export class BattleSession {
       this.visibilityGeometry,
       this.terrainSightCache,
       this.environment?.current.ambientSightRangeMeters,
+      this.fireSight,
+    );
+  }
+
+  private updateFireSight(): void {
+    this.fireSources = fireSightSources(this.fire!.current);
+    this.fireSight = fireSightConditions(
+      this.fireSources,
+      this.environment!.current,
+      this.visibilityGeometry!,
     );
   }
 
@@ -2416,6 +2472,7 @@ export class BattleSession {
     this.perceptionFrame = frame;
     this.perceptionMemory!.capture(frame, this.entities);
     this.observationProjection!.publishProjectiles(frame, this.projectiles!.observe());
+    this.fireProjection?.capture(frame, this.fireSources, this.factionIds);
   }
 
   /** One combat snapshot and damage commit for melee and independent arrow flight. */
@@ -2433,6 +2490,17 @@ export class BattleSession {
     melee.prepareTick(tick, this.entities, this.engagedEntityIds());
     const actionSight = this.makePerceptionFrame();
     if (actionSight) this.perceptionMemory!.capture(actionSight, this.entities);
+    const fireExposure = this.fire
+      ? evaluateFireExposure(
+          this.fire.current,
+          this.fireSources,
+          this.entities,
+          startPositions,
+          obstacles,
+          actionSight!,
+        )
+      : undefined;
+    this.fireThreats = fireExposure?.threats;
     const releases = ranged.resolveDueReleases(
       tick,
       this.entities,
@@ -2471,6 +2539,7 @@ export class BattleSession {
     for (const id of melee.damage.applyImpacts(tick, this.entities, [
       ...meleeDamage,
       ...arrowDamage,
+      ...(fireExposure?.burns ?? []),
     ]))
       casualties.add(id);
     const incapacitatedIds = [...casualties].sort();
@@ -2483,6 +2552,7 @@ export class BattleSession {
       this.scenario.contactPolicy,
       { ids: incapacitatedIds, previousGroups, previousLeaders },
       actionSight,
+      fireExposure?.pressure,
     );
     this.refreshMoraleProjection();
     this.reconcileMovementParticipants();

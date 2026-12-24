@@ -37,6 +37,11 @@ import {
   WEATHER_PRESETS,
   type WeatherPreset,
 } from '../../packages/simulation/src/weatherScenario.js';
+import {
+  createFireScenario,
+  FIRE_PRESETS,
+  type FirePreset,
+} from '../../packages/simulation/src/fireScenario.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
 import {
@@ -122,16 +127,22 @@ const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
+const isFireArena = query.get('arena') === 'fire';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
   ? (requestedWeather as WeatherPreset)
   : 'front';
+const requestedFire = query.get('fire');
+const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
+  ? (requestedFire as FirePreset)
+  : 'dry';
 const hasTerrain =
   isFordArena ||
   isTerrainSightArena ||
   isTerrainTrafficArena ||
   isWeatherArena ||
-  isWeatherFordArena;
+  isWeatherFordArena ||
+  isFireArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
@@ -155,6 +166,7 @@ const commandArenas = [
   'terrain-traffic',
   'weather',
   'weather-ford',
+  'fire',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -163,11 +175,13 @@ function commandArenaHref(
   arena?: CommandArena,
   size: 12 | 40 = 12,
   selectedWeather: WeatherPreset = weatherPreset,
+  selectedFire: FirePreset = firePreset,
 ): string {
   const params = new URLSearchParams({ mode: 'command' });
   if (arena) params.set('arena', arena);
   if (arena === 'skirmish' && size === 40) params.set('size', '40');
   if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
+  if (arena === 'fire') params.set('fire', selectedFire);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -176,6 +190,8 @@ function commandArenaHref(
 }
 function createCommandScenario() {
   switch (currentArena) {
+    case 'fire':
+      return createFireScenario(firePreset);
     case 'weather':
       return createWeatherScenario(weatherPreset);
     case 'weather-ford':
@@ -1020,17 +1036,23 @@ export function CommandPreview() {
           <a className="command-preview__back" href={commandArenaHref('weather-ford')}>
             {isWeatherFordArena ? 'Restart weather ford' : 'Weather ford →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('fire')}>
+            {isFireArena ? 'Restart Ember Meadow' : 'Ember Meadow →'}
+          </a>
           <h1>
             {isSkirmishArena ||
             isRangedSkirmish ||
             isPerceptionSkirmish ||
             isFordArena ||
-            isWeatherPresentation
+            isWeatherPresentation ||
+            isFireArena
               ? 'Shieldwall'
               : 'Command engine'}
           </h1>
           <p>
-            {isWeatherFordArena ? (
+            {isFireArena ? (
+              `Ember Meadow · ${firePreset === 'dry' ? 'Dry wind' : firePreset === 'wet' ? 'Steady rain' : 'Moonlit fire'}`
+            ) : isWeatherFordArena ? (
               'Reedwater Ford · Weather observation'
             ) : isWeatherArena ? (
               'Weather field · Stationary sight line'
@@ -1100,6 +1122,36 @@ export function CommandPreview() {
             </select>
           </label>
           <span>Changing the setting restarts this fixed battlefield.</span>
+        </section>
+      )}
+
+      {isFireArena && (
+        <section
+          className="command-preview__weather-bar command-preview__fire-bar"
+          aria-label="Fire controls"
+        >
+          <label htmlFor="fire-setting">
+            Fire conditions
+            <select
+              id="fire-setting"
+              value={firePreset}
+              onChange={(event) =>
+                window.location.assign(
+                  commandArenaHref(
+                    'fire',
+                    skirmishSize,
+                    weatherPreset,
+                    event.target.value as FirePreset,
+                  ),
+                )
+              }
+            >
+              <option value="dry">Dry meadow</option>
+              <option value="wet">Steady rain</option>
+              <option value="night">Moonlit meadow</option>
+            </select>
+          </label>
+          <span>Changing conditions restarts Ember Meadow with the selected preset.</span>
         </section>
       )}
 
@@ -1226,21 +1278,23 @@ export function CommandPreview() {
         <section
           className="command-preview__arena"
           aria-label={
-            supportsRanged
-              ? 'Ranged tactical arena'
-              : isSkirmishArena
-                ? 'Skirmish tactical arena'
-                : isMoraleArena
-                  ? 'Morale tactical arena'
-                  : isShieldwallArena
-                    ? 'Shieldwall tactical arena'
-                    : isDuelArena
-                      ? 'Melee duel tactical arena'
-                      : isTrafficArena
-                        ? 'Traffic tactical arena'
-                        : isChokepointArena
-                          ? 'Chokepoint tactical arena'
-                          : 'Condition drill tactical arena'
+            isFireArena
+              ? 'Fire tactical arena'
+              : supportsRanged
+                ? 'Ranged tactical arena'
+                : isSkirmishArena
+                  ? 'Skirmish tactical arena'
+                  : isMoraleArena
+                    ? 'Morale tactical arena'
+                    : isShieldwallArena
+                      ? 'Shieldwall tactical arena'
+                      : isDuelArena
+                        ? 'Melee duel tactical arena'
+                        : isTrafficArena
+                          ? 'Traffic tactical arena'
+                          : isChokepointArena
+                            ? 'Chokepoint tactical arena'
+                            : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -1256,7 +1310,7 @@ export function CommandPreview() {
           </Suspense>
         </section>
         <div className="command-preview__workspace">
-          {isWeatherPresentation && (
+          {(isWeatherPresentation || isFireArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
               <div className="command-preview__panel-heading">
                 <h2 id="conditions-title">Observed conditions</h2>
@@ -1299,10 +1353,77 @@ export function CommandPreview() {
                     <dt>Ground</dt>
                     <dd>{displayPercent(environment.groundWetnessFraction)} wet</dd>
                   </div>
+                  {isFireArena && (
+                    <>
+                      <div>
+                        <dt>Observed fire</dt>
+                        <dd>{observation?.fireEffects?.length ?? 0} visible effects</dd>
+                      </div>
+                      <div>
+                        <dt>Flame / smoke</dt>
+                        <dd>
+                          {observation?.fireEffects?.filter(({ kind }) => kind === 'flame')
+                            .length ?? 0}
+                          {' / '}
+                          {observation?.fireEffects?.filter(({ kind }) => kind === 'smoke')
+                            .length ?? 0}
+                        </dd>
+                      </div>
+                    </>
+                  )}
                 </dl>
               ) : (
                 <p>Waiting for observed conditions.</p>
               )}
+            </section>
+          )}
+          {isFireArena && (
+            <section
+              className="command-preview__panel command-preview__fire-status"
+              aria-labelledby="fire-status-title"
+            >
+              <div className="command-preview__panel-heading">
+                <h2 id="fire-status-title">Fire line</h2>
+                <span>Observed only</span>
+              </div>
+              <dl className="command-preview__conditions">
+                <div>
+                  <dt>Burn injuries</dt>
+                  <dd>
+                    {observation?.ownEntities.reduce(
+                      (count, entity) =>
+                        count +
+                        (entity.condition?.wounds.some(({ kind }) => kind === 'burn') ? 1 : 0),
+                      0,
+                    ) ?? 0}{' '}
+                    Reed warriors
+                  </dd>
+                </div>
+                <div>
+                  <dt>Shaken / routing</dt>
+                  <dd>
+                    {observation?.ownEntities.filter(
+                      ({ moraleState }) =>
+                        moraleState?.status === 'shaken' || moraleState?.status === 'routing',
+                    ).length ?? 0}
+                  </dd>
+                </div>
+              </dl>
+              <p className="command-preview__fire-guidance">
+                Withdraw Reed archers to X 0, Z 17 before the flame front takes hold, or hold and
+                observe how panic spreads through the line.
+              </p>
+              <button
+                type="button"
+                disabled={!observation?.ownGroups.some(({ groupId }) => groupId === 'reed-archers')}
+                onClick={() => {
+                  chooseGroup('reed-archers');
+                  setDestinationX('0');
+                  setDestinationZ('17');
+                }}
+              >
+                Prepare archer withdrawal
+              </button>
             </section>
           )}
           {supportsPerception && (

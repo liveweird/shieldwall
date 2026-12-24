@@ -43,6 +43,7 @@ import {
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { createTerrainMeshes } from './terrainMesh.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
+import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 
@@ -59,6 +60,7 @@ interface BattlefieldCallbacks {
   onTerrainVisual(telemetry: TerrainVisualTelemetry | null): void;
   onProjectileVisual(telemetry: ProjectileVisualTelemetry): void;
   onWeatherVisual(telemetry: WeatherVisualTelemetry | null): void;
+  onFireVisual(telemetry: FireVisualTelemetry): void;
 }
 
 export interface ProjectedOwnEntity {
@@ -191,6 +193,7 @@ export class BattlefieldScene {
   private readonly singleFileRouteMaterial: StandardMaterial;
   private readonly shadows: ShadowGenerator;
   private readonly weather: WeatherEffects;
+  private readonly fire: FireEffects;
   private readonly resizeObserver: ResizeObserver;
   private observation: FactionObservation | null = null;
   private selectedGroupId = '';
@@ -203,6 +206,14 @@ export class BattlefieldScene {
   private vegetationMeshes: readonly Mesh[] = [];
   private terrainVisual: TerrainVisualTelemetry | null = null;
   private weatherVisual: WeatherVisualTelemetry | null = null;
+  private fireVisual: FireVisualTelemetry = {
+    effects: 0,
+    flames: 0,
+    smoke: 0,
+    meshes: 0,
+    warmLights: 0,
+    phase: 0,
+  };
   private currentArenaKey = '';
   private disposed = false;
   private pointerDown: { x: number; y: number; button: number } | null = null;
@@ -253,8 +264,10 @@ export class BattlefieldScene {
     this.shadows.normalBias = 0.025;
     this.shadows.setDarkness(0.32);
     this.weather = new WeatherEffects(this.scene, ambient, sun);
+    this.fire = new FireEffects(this.scene);
     this.camera.onViewMatrixChangedObservable.add(() => {
       this.weatherVisual = this.weather.adaptToCamera(this.cameraClearanceMeters());
+      this.fireVisual = this.fire.adaptToCamera(this.camera.radius);
       this.queueProjection();
     });
 
@@ -333,6 +346,7 @@ export class BattlefieldScene {
       bounds,
       this.cameraClearanceMeters(),
     );
+    this.fireVisual = this.fire.update(observation?.fireEffects ?? [], effectTick);
 
     const expectedFigures = new Set<string>();
     const expectedLastSeen = new Set<string>();
@@ -607,6 +621,7 @@ export class BattlefieldScene {
     this.ownContainer.dispose();
     this.enemyContainer.dispose();
     this.weather.dispose();
+    this.fire.dispose();
     this.shadows.dispose();
     this.scene.dispose();
     this.engine.dispose();
@@ -1288,6 +1303,7 @@ export class BattlefieldScene {
       this.projectionPending = false;
       this.callbacks.onTerrainVisual(this.terrainVisual);
       this.callbacks.onWeatherVisual(this.weatherVisual);
+      this.callbacks.onFireVisual(this.fireVisual);
       if (this.vegetationMeshes.length) {
         const opacity = this.camera.radius < 13 ? 0.48 : 1;
         for (const mesh of this.vegetationMeshes) mesh.visibility = opacity;

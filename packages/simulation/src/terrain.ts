@@ -16,6 +16,8 @@ const MIN_SPACING_METERS = 0.5;
 const MIN_ELEVATION_METERS = -20;
 const MAX_ELEVATION_METERS = 40;
 const MAX_CELLS_PER_AXIS = 64;
+const HEIGHT_TILE_CELLS = 8;
+const HEIGHT_TILE_CLEARANCE_METERS = 1e-6;
 const MIN_SPEED_FACTOR = 0.05;
 const LIMIT_STEP_REFINEMENT_ITERATIONS = 12;
 const WET_SURFACE_SPEED_REDUCTIONS: Readonly<Record<TerrainCell['surface'], number>> = {
@@ -73,6 +75,11 @@ interface TerrainTriangle {
   readonly gradientMagnitude: number;
   readonly maximumWaterDepthMeters: number;
   readonly waterSurfaceMeters?: number;
+}
+
+interface HeightTile {
+  readonly bounds: ArenaBoundsMeters;
+  readonly maximumHeightMeters: number;
 }
 
 function finiteInRange(value: number, minimum: number, maximum: number): boolean {
@@ -299,6 +306,7 @@ export class TerrainModel {
   readonly spacingZ: number;
   private readonly triangles: readonly TerrainTriangle[];
   private readonly maximumHeightMeters: number;
+  private readonly heightTiles: readonly HeightTile[];
   private readonly lowestWaterSurfaceMeters: number | undefined;
   private readonly highestWaterSurfaceMeters: number | undefined;
   private readonly waterBounds: Readonly<ArenaBoundsMeters> | undefined;
@@ -380,6 +388,7 @@ export class TerrainModel {
     this.spacingX = spacingX;
     this.spacingZ = spacingZ;
     this.maximumHeightMeters = Math.max(...this.terrain.heightsMeters);
+    this.heightTiles = this.buildHeightTiles();
     this.triangles = this.buildTriangles();
     let lowestWaterSurfaceMeters: number | undefined;
     let highestWaterSurfaceMeters: number | undefined;
@@ -704,6 +713,7 @@ export class TerrainModel {
   firstGroundContact(segment: Segment3): GeometryContact | undefined {
     if (Math.min(segment.from.y, segment.to.y) > this.maximumHeightMeters + EPSILON)
       return undefined;
+    if (this.heightTiles.length > 1 && !this.mayReachGround(segment)) return undefined;
     const fractions = this.surfaceFractions(segment);
     for (let index = 0; index + 1 < fractions.length; index += 1) {
       const start = fractions[index];
@@ -856,6 +866,46 @@ export class TerrainModel {
       }
     }
     return triangles;
+  }
+
+  /** A ray above each intersected tile cannot meet the piecewise-planar ground. */
+  private mayReachGround(segment: Segment3): boolean {
+    const minimumY = Math.min(segment.from.y, segment.to.y);
+    for (const tile of this.heightTiles) {
+      const ceiling = tile.maximumHeightMeters + HEIGHT_TILE_CLEARANCE_METERS;
+      if (minimumY > ceiling) break;
+      const clip = clipToBounds(segment, tile.bounds);
+      if (!clip) continue;
+      const lower = segment.from.y < segment.to.y ? clip.enter : clip.exit;
+      if (interpolate(segment.from.y, segment.to.y, lower) <= ceiling) return true;
+    }
+    return false;
+  }
+
+  private buildHeightTiles(): HeightTile[] {
+    const tiles: HeightTile[] = [];
+    for (let z = 0; z < this.cellsZ; z += HEIGHT_TILE_CELLS) {
+      const endZ = Math.min(z + HEIGHT_TILE_CELLS, this.cellsZ);
+      for (let x = 0; x < this.cellsX; x += HEIGHT_TILE_CELLS) {
+        const endX = Math.min(x + HEIGHT_TILE_CELLS, this.cellsX);
+        let maximumHeightMeters = -Infinity;
+        for (let row = z; row <= endZ; row += 1) {
+          for (let column = x; column <= endX; column += 1) {
+            maximumHeightMeters = Math.max(maximumHeightMeters, this.height(column, row));
+          }
+        }
+        tiles.push({
+          bounds: {
+            minX: this.bounds.minX + x * this.spacingX,
+            maxX: this.bounds.minX + endX * this.spacingX,
+            minZ: this.bounds.minZ + z * this.spacingZ,
+            maxZ: this.bounds.minZ + endZ * this.spacingZ,
+          },
+          maximumHeightMeters,
+        });
+      }
+    }
+    return tiles.sort((a, b) => b.maximumHeightMeters - a.maximumHeightMeters);
   }
 
   private locate(point: GroundPointMeters): CellLocation | undefined {

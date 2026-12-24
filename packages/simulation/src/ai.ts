@@ -10,6 +10,7 @@ import type {
   FormationSpec,
   GroundPointMeters,
   LivingEntity,
+  ObservedFireEffect,
   ObservedGroup,
 } from '../../contracts/src/index.js';
 import { getWeaponProfile } from './equipment.js';
@@ -26,11 +27,16 @@ import {
 } from './meleeGeometry.js';
 import { meleeProfile } from './meleeProfiles.js';
 import { planFormationRoute } from './movement.js';
-import { CHARACTER_RADIUS_METERS, type MovementPlanningQueries } from './spatial.js';
+import {
+  CHARACTER_RADIUS_METERS,
+  segmentsWithinDistance,
+  type MovementPlanningQueries,
+} from './spatial.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
 import {
   canSeeContact,
   createBattleVisibilityGeometry,
+  type DynamicSightConditions,
   type VisibilityGeometry,
 } from './perception.js';
 import { supportsPerceptionRuleset, supportsTerrainTrafficRuleset } from './rulesets.js';
@@ -38,6 +44,7 @@ import { TerrainModel } from './terrain.js';
 import { TerrainNavigation } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
 import { findNarrowGates } from './traffic.js';
+import { observedFireSightConditions } from './fireVision.js';
 
 const GROUP_EVALUATION_INTERVAL = 10;
 const COMMANDER_EVALUATION_INTERVAL = 30;
@@ -105,6 +112,8 @@ interface KnownMap {
   readonly terrain?: TerrainModel;
   readonly sight?: VisibilityGeometry;
   readonly ambientSightRangeMeters?: number;
+  readonly dynamicSight?: DynamicSightConditions;
+  readonly flames?: readonly ObservedFireEffect[];
 }
 
 interface KnownTerrain {
@@ -323,23 +332,114 @@ function translatedOffsets(metrics: GroupMetrics): GroundPointMeters[] {
   }));
 }
 
+function formationRoute(
+  observation: FactionObservation,
+  metrics: GroupMetrics,
+  destination: GroundPointMeters,
+  planning?: MovementPlanningQueries,
+): GroundPointMeters[] | undefined {
+  if (!observation.arenaBoundsMeters || metrics.members.length === 0) return undefined;
+  return planFormationRoute(
+    metrics.centroid,
+    destination,
+    translatedOffsets(metrics),
+    observation.arenaBoundsMeters,
+    observation.obstacles ?? [],
+    planning,
+  );
+}
+
 function routeExists(
   observation: FactionObservation,
   metrics: GroupMetrics,
   destination: GroundPointMeters,
   planning?: MovementPlanningQueries,
 ): boolean {
-  if (!observation.arenaBoundsMeters || metrics.members.length === 0) return false;
-  return (
-    planFormationRoute(
-      metrics.centroid,
-      destination,
-      translatedOffsets(metrics),
-      observation.arenaBoundsMeters,
-      observation.obstacles ?? [],
-      planning,
-    ) !== undefined
+  return formationRoute(observation, metrics, destination, planning) !== undefined;
+}
+
+function routeEscapesFire(
+  start: GroundPointMeters,
+  route: readonly GroundPointMeters[],
+  flames: readonly ObservedFireEffect[],
+  formationRadius: number,
+): boolean {
+  const end = route.at(-1) ?? start;
+  return flames.every((flame) => {
+    const center = flame.positionMeters;
+    const radius = flame.radiusMeters + formationRadius + 1.2;
+    if (horizontalDistance(end, center) <= radius) return false;
+    const points = [start, ...route];
+    return route.every((to, index) => {
+      const from = points[index];
+      const downhillToFlame =
+        (from.x - center.x) * (to.x - from.x) + (from.z - center.z) * (to.z - from.z);
+      if (horizontalDistance(from, center) <= radius && downhillToFlame >= 0) return true;
+      return !segmentsWithinDistance({ from, to }, { from: center, to: center }, radius);
+    });
+  });
+}
+
+function fireSafetyChoice(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  metrics: GroupMetrics,
+  map: KnownMap,
+): readonly Candidate[] | undefined {
+  if (!map.flames?.length || !metrics.members.length) return undefined;
+  const start = metrics.centroid;
+  const formationRadius = Math.max(
+    ...metrics.members.map((member) => horizontalDistance(start, member.positionMeters)),
   );
+  const moving =
+    group.activeOrder.kind === 'move' && group.movement?.status !== 'arrived'
+      ? group.activeOrder
+      : undefined;
+  const threat = map.flames.find((flame) => {
+    const center = flame.positionMeters;
+    const radius = flame.radiusMeters + formationRadius + 1.8;
+    return (
+      horizontalDistance(start, center) <= radius ||
+      (moving !== undefined &&
+        segmentsWithinDistance(
+          { from: start, to: moving.destinationMeters },
+          { from: center, to: center },
+          radius,
+        ))
+    );
+  });
+  if (!threat) return undefined;
+  const hold: Candidate = { action: 'hold', order: { kind: 'hold' }, feasible: true, score: 0.6 };
+  const safe = (target: GroundPointMeters) => {
+    const route = formationRoute(observation, metrics, target, map.planning);
+    return route !== undefined && routeEscapesFire(start, route, map.flames!, formationRadius);
+  };
+  if (moving && safe(moving.destinationMeters))
+    return [hold, { action: 'withdraw', order: moving, feasible: true, score: 1 }];
+  const away =
+    horizontalDistance(start, threat.positionMeters) < 0.01
+      ? (metrics.members[0].facingRadians + Math.PI) % (2 * Math.PI)
+      : facingToward(threat.positionMeters, start);
+  for (const distance of [8, 11, 5]) {
+    for (const offset of [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2]) {
+      const bearing = away + offset;
+      const destinationMeters = quantizedPoint({
+        x: start.x + Math.sin(bearing) * distance,
+        z: start.z + Math.cos(bearing) * distance,
+      });
+      if (safe(destinationMeters))
+        return [
+          hold,
+          {
+            action: 'withdraw',
+            order: { kind: 'move', destinationMeters },
+            feasible: true,
+            score: 1,
+          },
+        ];
+    }
+  }
+  return [hold, { action: 'withdraw', feasible: false, score: 0 }];
 }
 
 function advanceOrder(
@@ -534,7 +634,7 @@ function rangedOpportunity(
       archer.positionMeters,
       geometry
         ? visible.filter((contact) =>
-            canSeeContact(archer, contact, geometry, map.ambientSightRangeMeters),
+            canSeeContact(archer, contact, geometry, map.ambientSightRangeMeters, map.dynamicSight),
           )
         : visible,
     );
@@ -628,7 +728,8 @@ function candidateSet(
     visible.some(
       (contact) =>
         inMeleeReach(member, contact) &&
-        (!geometry || canSeeContact(member, contact, geometry, map.ambientSightRangeMeters)),
+        (!geometry ||
+          canSeeContact(member, contact, geometry, map.ambientSightRangeMeters, map.dynamicSight)),
     ),
   ).length;
   const stopped = group.movement?.status !== 'moving';
@@ -842,13 +943,24 @@ export function decideAi(
       : undefined;
   if (observation.environment)
     fallbackNavigation?.setGroundWetness(observation.environment.groundWetnessFraction);
+  const sight = supportsPerceptionRuleset(observation.rulesetId)
+    ? createBattleVisibilityGeometry(obstacles, terrain)
+    : undefined;
   const map: KnownMap = {
     terrain,
     planning: terrain ? (knownTerrain?.navigation ?? fallbackNavigation) : undefined,
-    sight: supportsPerceptionRuleset(observation.rulesetId)
-      ? createBattleVisibilityGeometry(obstacles, terrain)
-      : undefined,
+    sight,
     ambientSightRangeMeters: observation.environment?.ambientSightRangeMeters,
+    ...(observation.fireEffects && observation.environment && sight
+      ? {
+          dynamicSight: observedFireSightConditions(
+            observation.fireEffects,
+            observation.environment,
+            sight,
+          ),
+          flames: observation.fireEffects.filter(({ kind }) => kind === 'flame'),
+        }
+      : {}),
   };
   const groups = [...observation.ownGroups].sort((left, right) =>
     compareIdentifiers(left.groupId, right.groupId),
@@ -889,6 +1001,19 @@ export function decideAi(
     const old = previousByGroup.get(group.groupId);
     const initialInvalidation = invalidationReason(group, old, visible, failed);
     const value = metricByGroup.get(group.groupId)!;
+    const fireChoice = fireSafetyChoice(observation, group, value, map);
+    if (fireChoice) {
+      evaluations.push({
+        group,
+        previous: old,
+        candidate: chooseCandidate(fireChoice),
+        candidates: fireChoice,
+        reason: 'nearby observed fire',
+        plan: 'withdraw',
+        invalidated: old?.action !== 'withdraw',
+      });
+      continue;
+    }
     const safetyOverride = value.pressureRetreat;
     if (!scheduled && !initialInvalidation && !safetyOverride && !planChanged) continue;
     const isReserve = frontline !== undefined && group.groupId !== frontline.groupId;

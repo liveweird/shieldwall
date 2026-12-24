@@ -11,6 +11,7 @@ import {
   type TerrainVisualTelemetry,
 } from './scene.js';
 import type { WeatherVisualTelemetry } from './weatherEffects.js';
+import type { FireVisualTelemetry } from './fireEffects.js';
 import './battlefield.css';
 
 export interface BattlefieldViewProps {
@@ -59,6 +60,14 @@ export function BattlefieldView({
   );
   const [terrainVisual, setTerrainVisual] = useState<TerrainVisualTelemetry | null>(null);
   const [weatherVisual, setWeatherVisual] = useState<WeatherVisualTelemetry | null>(null);
+  const [fireVisual, setFireVisual] = useState<FireVisualTelemetry>({
+    effects: 0,
+    flames: 0,
+    smoke: 0,
+    meshes: 0,
+    warmLights: 0,
+    phase: 0,
+  });
 
   useEffect(() => {
     observationRef.current = observation;
@@ -105,6 +114,7 @@ export function BattlefieldView({
       onVisibleCount: setVisibleCount,
       onTerrainVisual: setTerrainVisual,
       onWeatherVisual: setWeatherVisual,
+      onFireVisual: setFireVisual,
       onContactVisual: (next) =>
         setContactVisual((current) =>
           current.lastSeen === next.lastSeen &&
@@ -207,6 +217,13 @@ export function BattlefieldView({
         data-rain-streaks={weatherVisual?.rainStreaks}
         data-rain-phase={weatherVisual?.rainPhase}
         data-moonlit={weatherVisual?.moonlit}
+        data-fire-effects={fireVisual.effects}
+        data-fire-flames={fireVisual.flames}
+        data-fire-smoke={fireVisual.smoke}
+        data-fire-meshes={fireVisual.meshes}
+        data-fire-warm-lights={fireVisual.warmLights}
+        data-fire-phase={fireVisual.phase}
+        data-fire-observed-tick={fireVisual.latestObservedTick}
       >
         {ready ? `Visible warriors: ${visibleCount}` : 'Preparing battlefield'}
       </p>

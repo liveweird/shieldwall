@@ -190,6 +190,14 @@ Static gate topology is derived from public obstacle geometry. Terrain route pla
 
 The session advances weather once before due orders and keeps that snapshot for the rest of the tick. Both faction views, terrain movement, route planning, sight and arrow release use consistent conditions. The sight cache retains static ray results and evaluates the ambient range as a separate broad-phase condition. The footing cost cache refreshes at shared effective-wetness boundaries. Reading observations, pausing and camera movement do not advance weather. The environment remains at its last active tick after the battle resolves. See the [weather design](../design/weather.md) for formulas and bounds.
 
+## Environmental fire
+
+`m3-fire-v1` inherits ambient weather and requires `Scenario.fire`. Authored patches contain a stable ID, grounded map position, radius and material profile, initial fuel and moisture fractions, and an optional ignition tick. A scenario can contain up to 64 bounded patches. Earlier rulesets reject the new field and retain their original observation shapes.
+
+Fire advances once per active battle tick after ambient weather. Propagation reads the previous patch snapshot and commits simultaneously. Private fuel and heat state drive movement exposure, burn injury, morale and smoke geometry. Environmental damage has no attacker identity. A warrior's fire injuries accumulate in one reserved persistent burn entry. The shared damage phase reconciles fire, melee and projectile injuries before movement participation and battle outcome advance.
+
+`FactionObservation.fireEffects` contains perceived flame and smoke geometry, normalized strength, a faction-local effect identifier and first/current sighting ticks. Raw fire patch IDs, fuel, moisture and ignition schedules stay private. Effects disappear from the observation when sight is lost. An observable fragment of smoke can appear without revealing the location of its hidden emitter. Smoke and firelight enter the same personal sight checks used for enemies, effects, projectiles and targeting. The CPU reasons about fire only from its observation. See the [fire design](../design/fire.md).
+
 ## Worker protocol and observation
 
 Each worker request carries schema version, request ID and discriminated payload. Initialize once with a scenario, battle ID, player faction and initial rate. Subsequent payloads submit commands, change rate, set suspension or request the current observation. Responses echo the request ID where available. Unsolicited frames and terminal command notifications have a null request ID. Invalid messages yield a typed error response. Scheduling controls apply immediately and are independent of gameplay ticks.

@@ -1020,6 +1020,7 @@
         "skirmish": { "$ref": "#/$defs/SkirmishSpec" },
         "terrain": { "$ref": "#/$defs/Terrain" },
         "environment": { "$ref": "#/$defs/EnvironmentDefinition" },
+        "fire": { "$ref": "#/$defs/FireDefinition" },
         "obstacles": {
           "type": "array",
           "maxItems": 20,
@@ -1480,6 +1481,11 @@
         },
         "terrain": { "$ref": "#/$defs/Terrain" },
         "environment": { "$ref": "#/$defs/ObservedEnvironment" },
+        "fireEffects": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/ObservedFireEffect" }
+        },
         "obstacles": {
           "type": "array",
           "maxItems": 20,
@@ -1873,6 +1879,111 @@
           "type": "number",
           "minimum": -20,
           "maximum": 40
+        }
+      }
+    },
+    "FireMaterialId": {
+      "enum": ["grass", "brush", "timber"]
+    },
+    "FirePatchDefinition": {
+      "type": "object",
+      "required": [
+        "patchId",
+        "positionMeters",
+        "radiusMeters",
+        "materialId",
+        "initialFuelFraction",
+        "initialMoistureFraction"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "patchId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "positionMeters": {
+          "$ref": "#/$defs/GroundPointMeters"
+        },
+        "radiusMeters": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 6
+        },
+        "materialId": {
+          "$ref": "#/$defs/FireMaterialId"
+        },
+        "initialFuelFraction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "initialMoistureFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "ignitionTick": {
+          "$ref": "#/$defs/Tick"
+        }
+      }
+    },
+    "FireDefinition": {
+      "type": "object",
+      "required": ["patches"],
+      "additionalProperties": false,
+      "properties": {
+        "patches": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/FirePatchDefinition"
+          }
+        }
+      }
+    },
+    "ObservedFireEffect": {
+      "type": "object",
+      "required": [
+        "effectId",
+        "kind",
+        "positionMeters",
+        "radiusMeters",
+        "heightMeters",
+        "strengthFraction",
+        "firstObservedTick",
+        "observedTick"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "effectId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "kind": {
+          "enum": ["flame", "smoke"]
+        },
+        "positionMeters": {
+          "$ref": "#/$defs/PositionMeters"
+        },
+        "radiusMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 18
+        },
+        "heightMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 18
+        },
+        "strengthFraction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "firstObservedTick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "observedTick": {
+          "$ref": "#/$defs/Tick"
         }
       }
     },

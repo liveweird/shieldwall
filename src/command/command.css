@@ -36,6 +36,34 @@
   font-size: 0.75rem;
 }
 
+.command-preview__fire-bar {
+  border-bottom-color: #7d6548;
+  background: linear-gradient(90deg, rgb(91 49 29 / 18%), transparent 48%);
+}
+
+.command-preview__fire-status {
+  border-color: #735942;
+  background: #302d28;
+}
+
+.command-preview__fire-status .command-preview__conditions dd {
+  color: #efbd78;
+}
+
+.command-preview__fire-guidance {
+  margin: 1rem 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid #c47e43;
+  color: #d7c6a9;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.command-preview__fire-status > button {
+  width: 100%;
+  border-color: #8d6848;
+}
+
 .command-preview__header {
   display: flex;
   align-items: flex-end;

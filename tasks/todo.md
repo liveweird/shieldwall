@@ -165,11 +165,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S16, S17, S18.
   - Evidence: fixed-tick ambient timeline, daylight and moonlight, rain accumulation and drying, wet footing, weather-scaled dispersion, and sight-limited storm front. The meadow and CPU ford have deterministic replays. See the [weather checkpoint](../docs/development/m3-weather-checkpoint.md). L09 retains snow and winter footing.
 
-- [ ] **S19a — Fire and heat exposure**
+- [x] **S19a — Fire and heat exposure**
   - Scope: validated combustible material/fuel and ignition data, spatial fire propagation and smoke, heat/burn injury, danger-related morale and movement behavior and visual effects.
   - Acceptance: scenario-authored fire spreads and extinguishes according to fuel, separation, weather and moisture; heat injures exposed warriors, known danger changes decisions and may trigger panic. Smoke/firelight affect authoritative perception.
   - Verify: seeded propagation, fuel depletion, weather and exposure comparisons, fear/avoidance tests, observation leakage and equal-tick pause/speed invariants.
   - Dependencies: S11, S14, S17–S19.
+  - Evidence: fixed-tick fuel and wind-driven smoke, terrain-screened heat, persistent burns, fire-induced panic and observation-bound CPU withdrawals. Ember Meadow has dry, wet and night traces, browser coverage and a paired 200-warrior workload. See the [S19a checkpoint](../docs/development/m3-fire-checkpoint.md) and [fire design](../docs/design/fire.md).
 
 - [ ] **S19b — Burning and destroyed structures**
   - Scope: combustible timber structure data and condition, bounded structural destruction states, spatial and rendering integration.

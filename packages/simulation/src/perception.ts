@@ -18,6 +18,12 @@ export interface VisibilityGeometry {
   blocksVision(from: PositionMeters, to: PositionMeters): boolean;
 }
 
+/** Local, immutable sight conditions layered onto the known terrain geometry. */
+export interface DynamicSightConditions {
+  sightRangeAt(subject: PositionMeters, ambientRangeMeters: number): number;
+  blocksVision(from: PositionMeters, to: PositionMeters, ignoredVolumeId?: string): boolean;
+}
+
 export interface VisualFrame {
   readonly tick: number;
   canSeeEntity(observerId: string, subjectId: string): boolean;
@@ -25,7 +31,8 @@ export interface VisualFrame {
   contactsFor(observerId: string): readonly EnemyContact[];
   /** Detached, deeply immutable snapshots of the visible union. */
   contactsForFaction(factionId: string): readonly EnemyContact[];
-  factionSeesPoint(factionId: string, point: PositionMeters): boolean;
+  observerSeesPoint(observerId: string, point: PositionMeters, ignoredVolumeId?: string): boolean;
+  factionSeesPoint(factionId: string, point: PositionMeters, ignoredVolumeId?: string): boolean;
   factionSeesEntity(factionId: string, subjectId: string): boolean;
 }
 
@@ -51,7 +58,8 @@ interface FrameEntity extends SightObserver, SightSubject {
 interface SightPairEntry {
   readonly subjectPosition: string;
   readonly fallen: boolean;
-  readonly clear: boolean;
+  clear?: boolean;
+  openRays?: number;
 }
 
 /** Reuse exact terrain ray results while the two sampled poses and geometry are unchanged. */
@@ -67,9 +75,12 @@ export class TerrainSightCache {
     subject: FrameEntity,
     geometry: VisibilityGeometry,
     sightRangeMeters: number,
+    dynamicSight?: DynamicSightConditions,
   ): boolean {
     if (!observer.conscious || observer.entityId === subject.entityId) return false;
-    if (!withinSightBroadPhase(observer, subject.positionMeters, sightRangeMeters)) return false;
+    const range =
+      dynamicSight?.sightRangeAt(subject.positionMeters, sightRangeMeters) ?? sightRangeMeters;
+    if (!withinSightBroadPhase(observer, subject.positionMeters, range)) return false;
     if (this.geometry !== geometry) {
       this.geometry = geometry;
       this.byObserver.clear();
@@ -79,17 +90,25 @@ export class TerrainSightCache {
       observerCache = { position: observer.positionKey, subjects: new Map() };
       this.byObserver.set(observer.entityId, observerCache);
     }
-    const cached = observerCache.subjects.get(subject.entityId);
-    if (cached?.subjectPosition === subject.positionKey && cached.fallen === subject.fallen) {
+    let cached = observerCache.subjects.get(subject.entityId);
+    if (cached?.subjectPosition !== subject.positionKey || cached.fallen !== subject.fallen) {
+      cached = { subjectPosition: subject.positionKey, fallen: subject.fallen };
+      observerCache.subjects.set(subject.entityId, cached);
+    }
+    if (!dynamicSight) {
+      cached.clear ??= hasClearSightline(observer, subject, geometry);
       return cached.clear;
     }
-    const clear = hasClearSightline(observer, subject, geometry);
-    observerCache.subjects.set(subject.entityId, {
-      subjectPosition: subject.positionKey,
-      fallen: subject.fallen,
-      clear,
-    });
-    return clear;
+    const eye = eyePosition(observer);
+    const samples = subjectSamples(subject);
+    cached.openRays ??= samples.reduce(
+      (mask, sample, index) => (geometry.blocksVision(eye, sample) ? mask : mask | (1 << index)),
+      0,
+    );
+    const openRays = cached.openRays;
+    return samples.some(
+      (sample, index) => (openRays & (1 << index)) !== 0 && !dynamicSight.blocksVision(eye, sample),
+    );
   }
 }
 
@@ -134,23 +153,33 @@ function canSeeSubject(
   subject: SightSubject,
   geometry: VisibilityGeometry,
   sightRangeMeters: number,
+  dynamicSight?: DynamicSightConditions,
 ): boolean {
   if (!observer.conscious || observer.entityId === subject.entityId) return false;
-  if (!withinSightBroadPhase(observer, subject.positionMeters, sightRangeMeters)) return false;
-  return hasClearSightline(observer, subject, geometry);
+  const range =
+    dynamicSight?.sightRangeAt(subject.positionMeters, sightRangeMeters) ?? sightRangeMeters;
+  if (!withinSightBroadPhase(observer, subject.positionMeters, range)) return false;
+  return hasClearSightline(observer, subject, geometry, dynamicSight);
+}
+
+function eyePosition(observer: SightObserver): PositionMeters {
+  return {
+    x: observer.positionMeters.x,
+    y: observer.positionMeters.y + EYE_HEIGHT_METERS,
+    z: observer.positionMeters.z,
+  };
 }
 
 function hasClearSightline(
   observer: SightObserver,
   subject: SightSubject,
   geometry: VisibilityGeometry,
+  dynamicSight?: DynamicSightConditions,
 ): boolean {
-  const eye = {
-    x: observer.positionMeters.x,
-    y: observer.positionMeters.y + EYE_HEIGHT_METERS,
-    z: observer.positionMeters.z,
-  };
-  return subjectSamples(subject).some((sample) => !geometry.blocksVision(eye, sample));
+  const eye = eyePosition(observer);
+  return subjectSamples(subject).some(
+    (sample) => !geometry.blocksVision(eye, sample) && !dynamicSight?.blocksVision(eye, sample),
+  );
 }
 
 function canSeePoint(
@@ -158,15 +187,15 @@ function canSeePoint(
   point: PositionMeters,
   geometry: VisibilityGeometry,
   sightRangeMeters: number,
+  dynamicSight?: DynamicSightConditions,
+  ignoredVolumeId?: string,
 ): boolean {
-  if (!observer.conscious || !withinSightBroadPhase(observer, point, sightRangeMeters))
-    return false;
-  const eye = {
-    x: observer.positionMeters.x,
-    y: observer.positionMeters.y + EYE_HEIGHT_METERS,
-    z: observer.positionMeters.z,
-  };
-  return !geometry.blocksVision(eye, point);
+  const range = dynamicSight?.sightRangeAt(point, sightRangeMeters) ?? sightRangeMeters;
+  if (!observer.conscious || !withinSightBroadPhase(observer, point, range)) return false;
+  const eye = eyePosition(observer);
+  return (
+    !dynamicSight?.blocksVision(eye, point, ignoredVolumeId) && !geometry.blocksVision(eye, point)
+  );
 }
 
 function observerPose(entity: LivingEntity): SightObserver {
@@ -221,6 +250,7 @@ export function canSeeContact(
   contact: EnemyContact,
   geometry: VisibilityGeometry,
   sightRangeMeters = MAXIMUM_AMBIENT_SIGHT_METERS,
+  dynamicSight?: DynamicSightConditions,
 ): boolean {
   return canSeeSubject(
     observerPose(observer),
@@ -231,6 +261,7 @@ export function canSeeContact(
     },
     geometry,
     sightRangeMeters,
+    dynamicSight,
   );
 }
 
@@ -263,6 +294,7 @@ export function createVisualFrame(
   geometry: VisibilityGeometry,
   terrainCache?: TerrainSightCache,
   sightRangeMeters = MAXIMUM_AMBIENT_SIGHT_METERS,
+  dynamicSight?: DynamicSightConditions,
 ): VisualFrame {
   const snapshot: FrameEntity[] = entities
     .map((entity) => {
@@ -302,8 +334,8 @@ export function createVisualFrame(
     const cached = observerCache.get(subject.entityId);
     if (cached !== undefined) return cached;
     const visible = terrainCache
-      ? terrainCache.canSee(observer, subject, geometry, sightRangeMeters)
-      : canSeeSubject(observer, subject, geometry, sightRangeMeters);
+      ? terrainCache.canSee(observer, subject, geometry, sightRangeMeters, dynamicSight)
+      : canSeeSubject(observer, subject, geometry, sightRangeMeters, dynamicSight);
     observerCache.set(subject.entityId, visible);
     return visible;
   };
@@ -367,9 +399,16 @@ export function createVisualFrame(
     contactsForFaction(factionId) {
       return factionContacts(factionId);
     },
-    factionSeesPoint(factionId, point) {
+    observerSeesPoint(observerId, point, ignoredVolumeId) {
+      const observer = byId.get(observerId);
+      return (
+        observer !== undefined &&
+        canSeePoint(observer, point, geometry, sightRangeMeters, dynamicSight, ignoredVolumeId)
+      );
+    },
+    factionSeesPoint(factionId, point, ignoredVolumeId) {
       return (byFaction.get(factionId) ?? []).some((observer) =>
-        canSeePoint(observer, point, geometry, sightRangeMeters),
+        canSeePoint(observer, point, geometry, sightRangeMeters, dynamicSight, ignoredVolumeId),
       );
     },
     factionSeesEntity(factionId, subjectId) {

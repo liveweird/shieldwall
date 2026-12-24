@@ -31,6 +31,7 @@ const WOUND_SHOCK_PER_SEVERITY = 0.2;
 const CASUALTY_SHOCK = 0.08;
 const LEADER_CASUALTY_SHOCK = 0.2;
 const NEARBY_GROUP_CASUALTY_SHOCK = 0.04;
+const FIRE_FEAR_DRAIN_PER_TICK = 0.008;
 
 export interface MoraleGroupInput {
   readonly groupId: string;
@@ -251,6 +252,7 @@ export class MoraleSystem {
     contactPolicy: Scenario['contactPolicy'],
     casualties: CasualtyInput,
     sight?: VisualFrame,
+    firePressure?: ReadonlyMap<string, number>,
   ): void {
     if (!Number.isSafeInteger(tick) || tick <= this.lastTick) {
       throw new RangeError('Morale tick must be a strictly increasing safe integer.');
@@ -310,7 +312,9 @@ export class MoraleSystem {
       );
       const immediateShock =
         (woundShock.get(entity.entityId) ?? 0) + (casualtyShock.get(entity.entityId) ?? 0);
-      const danger = immediateShock > 0 || threatDrain > 0 || routingDrain > 0;
+      const fear = clamp(firePressure?.get(entity.entityId) ?? 0);
+      const fireDrain = fear * FIRE_FEAR_DRAIN_PER_TICK * (1 - 0.35 * influence - 0.2 * support);
+      const danger = immediateShock > 0 || threatDrain > 0 || routingDrain > 0 || fear > 0;
       const priorState = entity.moraleState ?? {
         status: inferredStatus(currentMorale),
         changedTick: tick,
@@ -319,6 +323,7 @@ export class MoraleSystem {
       };
       let safeTicks = danger ? 0 : (this.safeTicks.get(entity.entityId) ?? 0) + elapsedTicks;
       let morale = currentMorale - immediateShock - (threatDrain + routingDrain) * elapsedTicks;
+      if (fear > 0) morale -= fireDrain * elapsedTicks;
 
       if (!danger) {
         const conditionFactor = clamp(

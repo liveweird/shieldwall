@@ -17,16 +17,28 @@ const REGIONS = new Set<WoundRegion>([
 ]);
 const KINDS = new Set<WoundKind>(['cut', 'puncture', 'blunt', 'burn']);
 
-export interface DamageProposal {
-  readonly sourceKind: 'melee' | 'arrow';
+interface DamageProposalBase {
   readonly sourceId: string;
-  readonly attackerId: string;
   readonly targetId: string;
   readonly sequence: number;
   readonly region: WoundRegion;
-  readonly kind: WoundKind;
   readonly severity: number;
 }
+
+export type DamageProposal = DamageProposalBase &
+  (
+    | {
+        readonly sourceKind: 'melee' | 'arrow';
+        readonly attackerId: string;
+        readonly kind: WoundKind;
+      }
+    | {
+        readonly sourceKind: 'fire';
+        readonly attackerId?: never;
+        readonly kind: 'burn';
+        readonly region: 'torso';
+      }
+  );
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -89,7 +101,7 @@ function proposalFingerprint(proposal: DamageProposal): string {
 
 function compareProposals(a: DamageProposal, b: DamageProposal): number {
   return (
-    compareIdentifiers(a.attackerId, b.attackerId) ||
+    compareIdentifiers(a.attackerId ?? a.sourceId, b.attackerId ?? b.sourceId) ||
     compareIdentifiers(a.targetId, b.targetId) ||
     compareIdentifiers(a.sourceKind, b.sourceKind) ||
     compareIdentifiers(a.sourceId, b.sourceId) ||
@@ -102,11 +114,19 @@ function validateIdentifier(value: string, name: string): void {
 }
 
 function validateProposal(proposal: DamageProposal): void {
-  if (proposal.sourceKind !== 'melee' && proposal.sourceKind !== 'arrow') {
-    throw new RangeError('Damage source kind must be melee or arrow.');
-  }
   validateIdentifier(proposal.sourceId, 'Damage sourceId');
-  validateIdentifier(proposal.attackerId, 'Damage attackerId');
+  if (proposal.sourceKind === 'fire') {
+    if (
+      proposal.attackerId !== undefined ||
+      proposal.kind !== 'burn' ||
+      proposal.region !== 'torso'
+    )
+      throw new RangeError('Fire damage requires a torso burn without an attacker.');
+  } else {
+    if (proposal.sourceKind !== 'melee' && proposal.sourceKind !== 'arrow')
+      throw new RangeError('Damage source kind must be melee, arrow or fire.');
+    validateIdentifier(proposal.attackerId, 'Damage attackerId');
+  }
   validateIdentifier(proposal.targetId, 'Damage targetId');
   if (!Number.isSafeInteger(proposal.sequence) || proposal.sequence < 0) {
     throw new RangeError('Damage sequence must be a non-negative safe integer.');
@@ -139,14 +159,19 @@ function uniqueWoundId(
 export class CombatDamage {
   private readonly lastConditionTick = new Map<string, number>();
   private readonly committed = new Map<string, string>();
+  private readonly fireWounds = new Map<string, string>();
 
-  constructor(private readonly seed: number) {
+  constructor(
+    private readonly seed: number,
+    private readonly reserveFireWound = false,
+  ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Damage seed must be a safe integer.');
   }
 
   initialize(entities: readonly LivingEntity[]): void {
     this.lastConditionTick.clear();
     this.committed.clear();
+    this.fireWounds.clear();
     for (const entity of entities) this.lastConditionTick.set(entity.entityId, 0);
   }
 
@@ -188,7 +213,9 @@ export class CombatDamage {
     const pending = new Map<string, DamageProposal>();
     for (const proposal of proposals) {
       validateProposal(proposal);
-      if (!byId.has(proposal.attackerId)) {
+      if (proposal.sourceKind === 'fire' && !this.reserveFireWound)
+        throw new RangeError('Fire damage requires the fire ruleset.');
+      if (proposal.sourceKind !== 'fire' && !byId.has(proposal.attackerId)) {
         throw new RangeError(`Unknown damage attacker ${proposal.attackerId}.`);
       }
       const target = byId.get(proposal.targetId);
@@ -211,14 +238,24 @@ export class CombatDamage {
 
     const ordered = [...pending.values()].sort(compareProposals);
     const counts = new Map<string, number>();
+    const newFireWounds = new Set<string>();
     for (const proposal of ordered) {
       const target = byId.get(proposal.targetId)!;
       if (isIncapacitated(target.condition!)) continue;
+      if (proposal.sourceKind === 'fire') {
+        if (this.fireWounds.has(proposal.targetId) || newFireWounds.has(proposal.targetId))
+          continue;
+        newFireWounds.add(proposal.targetId);
+      }
       counts.set(proposal.targetId, (counts.get(proposal.targetId) ?? 0) + 1);
     }
     for (const [targetId, count] of counts) {
       const woundCount = byId.get(targetId)!.condition!.wounds.length;
-      if (woundCount + count > WOUND_LIMIT) {
+      const reserved =
+        this.reserveFireWound && !this.fireWounds.has(targetId) && !newFireWounds.has(targetId)
+          ? 1
+          : 0;
+      if (woundCount + count > WOUND_LIMIT - reserved) {
         throw new RangeError(`Damage wounds for ${targetId} exceed the authoritative limit.`);
       }
     }
@@ -242,8 +279,18 @@ export class CombatDamage {
       const condition = target.condition!;
       const ids = new Set(condition.wounds.map(({ woundId }) => woundId));
       for (const proposal of targetProposals) {
+        if (proposal.sourceKind === 'fire') {
+          const burn = condition.wounds.find(
+            ({ woundId }) => woundId === this.fireWounds.get(targetId),
+          );
+          if (burn) {
+            burn.severity = clamp(burn.severity + proposal.severity, 0, 1);
+            continue;
+          }
+        }
         const woundId = uniqueWoundId(ids, this.seed, proposal, tick);
         ids.add(woundId);
+        if (proposal.sourceKind === 'fire') this.fireWounds.set(targetId, woundId);
         condition.wounds.push({
           woundId,
           region: proposal.region,

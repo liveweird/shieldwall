@@ -15,7 +15,9 @@ function warrior(entityId: string, factionId: string): LivingEntity {
   };
 }
 
-function proposal(overrides: Partial<DamageProposal> = {}): DamageProposal {
+function proposal(
+  overrides: Partial<Extract<DamageProposal, { sourceKind: 'melee' | 'arrow' }>> = {},
+): DamageProposal {
   return {
     sourceKind: 'melee',
     sourceId: 'blue-1',
@@ -107,5 +109,61 @@ describe('S16 shared authoritative damage lifecycle', () => {
       damage.applyImpacts(3, entities, [proposal(), proposal({ severity: Number.NaN })]),
     ).toThrow(RangeError);
     expect(entities[1].condition!.wounds).toEqual([]);
+  });
+});
+
+describe('S19a environmental burn lifecycle', () => {
+  function burn(targetId: string, tick: number, severity: number): DamageProposal {
+    return {
+      sourceKind: 'fire',
+      sourceId: targetId,
+      targetId,
+      sequence: tick,
+      region: 'torso',
+      kind: 'burn',
+      severity,
+    };
+  }
+
+  it('accumulates one burn per exposed warrior without an attacker or duplicate wounds', () => {
+    const first = warrior('reed-1', 'reed');
+    const second = warrior('reed-2', 'reed');
+    const entities = [first, second];
+    const damage = new CombatDamage(99, true);
+    damage.initialize(entities);
+    const firstTick = [burn(first.entityId, 1, 0.2), burn(second.entityId, 1, 0.35)];
+    expect(damage.applyImpacts(1, entities, firstTick)).toEqual([]);
+    expect(damage.applyImpacts(1, entities, firstTick)).toEqual([]);
+    expect(first.condition!.wounds).toMatchObject([{ kind: 'burn', severity: 0.2 }]);
+    const woundId = first.condition!.wounds[0].woundId;
+    expect(damage.applyImpacts(2, entities, [burn(first.entityId, 2, 0.72)])).toEqual(['reed-1']);
+    expect(first.condition!.wounds).toMatchObject([{ woundId, kind: 'burn' }]);
+    expect(first.condition!.wounds[0].severity).toBeCloseTo(0.92);
+    expect(second.condition!.wounds).toMatchObject([{ kind: 'burn', severity: 0.35 }]);
+    damage.beginTick(3, entities);
+    expect(second.condition!.bloodLossFraction).toBe(0);
+  });
+
+  it('reserves one wound slot for burns and retains batch atomicity at capacity', () => {
+    const attacker = warrior('blue-1', 'blue');
+    const target = warrior('red-1', 'red');
+    target.condition!.wounds = Array.from({ length: 255 }, (_, index) => ({
+      woundId: `scratch-${index}`,
+      region: 'right-arm',
+      kind: 'blunt',
+      severity: 0.001,
+    }));
+    const entities = [attacker, target];
+    const damage = new CombatDamage(1, true);
+    damage.initialize(entities);
+    expect(() =>
+      damage.applyImpacts(1, entities, [proposal(), burn(target.entityId, 1, 0.05)]),
+    ).toThrow(/limit/);
+    expect(target.condition!.wounds).toHaveLength(255);
+    expect(damage.applyImpacts(1, entities, [burn(target.entityId, 1, 0.05)])).toEqual([]);
+    expect(damage.applyImpacts(2, entities, [burn(target.entityId, 2, 0.07)])).toEqual([]);
+    expect(target.condition!.wounds).toHaveLength(256);
+    expect(target.condition!.wounds.at(-1)?.kind).toBe('burn');
+    expect(target.condition!.wounds.at(-1)?.severity).toBeCloseTo(0.12);
   });
 });

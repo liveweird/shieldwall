@@ -102,9 +102,10 @@ export class MeleeCombat {
   constructor(
     private readonly seed: number,
     private readonly onEvent?: (event: MeleeEvent) => void,
+    reserveFireWound = false,
   ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Melee seed must be a safe integer.');
-    this.damage = new CombatDamage(seed);
+    this.damage = new CombatDamage(seed, reserveFireWound);
   }
 
   initialize(entities: LivingEntity[]): void {

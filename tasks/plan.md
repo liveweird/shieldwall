@@ -322,6 +322,8 @@ M0–M4 total is an exploratory 21–40+ focused work weeks, excluding large ass
 
 The M3 terrain slice now covers infantry wading and detours, weighted slope and footing, plus ridge and woodland concealment. The [terrain checkpoint](../docs/development/m3-terrain-checkpoint.md) records the playable arenas, deterministic replays and measured 200-warrior route and volley workloads. The [coordinated traffic checkpoint](../docs/development/m3-terrain-traffic-checkpoint.md) covers four-group handoffs through two offset gates and the population-cap navigation workload. The [weather checkpoint](../docs/development/m3-weather-checkpoint.md) records the first tick-driven rain and night, consistent fog-of-war, wet footing and a complete weather skirmish.
 
+Ember Meadow adds combustible fuel, wind-driven smoke, burn injuries and fire-induced panic. Players and CPU commanders use observed fire effects to inform movement. The [fire checkpoint](../docs/development/m3-fire-checkpoint.md) records the dry, heavy-rain and moonlit drills.
+
 ## 7. Main risks and decisions
 
 | Risk | Early experiment / response |

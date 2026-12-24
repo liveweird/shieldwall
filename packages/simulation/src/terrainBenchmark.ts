@@ -2,7 +2,7 @@ import type { CommandOrder, Scenario, Terrain } from '../../contracts/src/index.
 import { createPerceptionScenario } from './demoScenario.js';
 import { initializeRapier } from './rapier.js';
 import { createRapierSpatialQueries } from './rapierSpatial.js';
-import { TERRAIN_RULESET_ID, WEATHER_RULESET_ID } from './rulesets.js';
+import { FIRE_RULESET_ID, TERRAIN_RULESET_ID, WEATHER_RULESET_ID } from './rulesets.js';
 import { BattleSession } from './session.js';
 import { createFordScenario } from './terrainScenario.js';
 import { createWeatherDefinition } from './weatherScenario.js';
@@ -89,6 +89,36 @@ function weatherPopulation(moving: boolean): Scenario {
   };
 }
 
+function firePopulation(ignited: boolean): Scenario {
+  return {
+    ...population(100, false),
+    scenarioId: ignited ? 'fire-volley-100' : 'fire-volley-control-100',
+    rulesetId: FIRE_RULESET_ID,
+    environment: createWeatherDefinition('daylight'),
+    fire: {
+      patches: [-16, -3, 10, 23].flatMap((x, index) => [
+        {
+          patchId: `smoke-heap-${index}`,
+          positionMeters: { x, z: 7 },
+          radiusMeters: 2.4,
+          materialId: 'timber',
+          initialFuelFraction: 0.6,
+          initialMoistureFraction: 0.08,
+          ...(ignited ? { ignitionTick: 0 } : {}),
+        },
+        {
+          patchId: `smoke-brush-${index}`,
+          positionMeters: { x: x + 5, z: 9 },
+          radiusMeters: 1.6,
+          materialId: 'brush',
+          initialFuelFraction: 0.5,
+          initialMoistureFraction: 0.08,
+        },
+      ]),
+    },
+  };
+}
+
 function percentiles(samples: number[]) {
   samples.sort((a, b) => a - b);
   return {
@@ -108,6 +138,7 @@ function run(scenario: Scenario, selectedTicks: number, moving?: boolean) {
   const samples: number[] = [];
   const observationTimes: number[] = [];
   let peakArrows = 0;
+  let peakFireEffects = 0;
   let peakObservationBytes = 0;
   let lowestElevation = Number.POSITIVE_INFINITY;
   try {
@@ -150,6 +181,7 @@ function run(scenario: Scenario, selectedTicks: number, moving?: boolean) {
       observationTimes.push(performance.now() - observedAt);
       peakObservationBytes = Math.max(peakObservationBytes, bytes);
       peakArrows = Math.max(peakArrows, observation.projectiles!.length);
+      peakFireEffects = Math.max(peakFireEffects, observation.fireEffects?.length ?? 0);
       lowestElevation = Math.min(
         lowestElevation,
         ...observation.ownEntities.map(({ positionMeters }) => positionMeters.y),
@@ -176,6 +208,9 @@ function run(scenario: Scenario, selectedTicks: number, moving?: boolean) {
         .reduce((sum, entity) => sum + entity.condition!.stamina / scenario.entities.length, 0),
       navigation: battle.terrainDiagnostics(),
       ...(final[0].environment ? { environmentAtEnd: final[0].environment } : {}),
+      ...(scenario.fire
+        ? { peakFireEffects, authoredFuelPatches: scenario.fire.patches.length }
+        : {}),
     };
   } finally {
     battle.dispose();
@@ -191,12 +226,17 @@ const cases = [
 ];
 const requested = process.argv[2];
 const selected =
-  requested === 'weather-200'
+  requested === 'fire-200'
     ? [
-        { name: 'weather-march-200', measure: () => run(weatherPopulation(true), 640, true) },
-        { name: 'weather-volley-200', measure: () => run(weatherPopulation(false), 720, false) },
+        { name: 'fire-control-200', measure: () => run(firePopulation(false), 420, false) },
+        { name: 'fire-volley-200', measure: () => run(firePopulation(true), 420, false) },
       ]
-    : cases.filter(({ name }) => requested === undefined || requested === name);
+    : requested === 'weather-200'
+      ? [
+          { name: 'weather-march-200', measure: () => run(weatherPopulation(true), 640, true) },
+          { name: 'weather-volley-200', measure: () => run(weatherPopulation(false), 720, false) },
+        ]
+      : cases.filter(({ name }) => requested === undefined || requested === name);
 if (!selected.length) throw new RangeError(`Unknown terrain workload ${requested}.`);
 const workloads = selected.map(({ measure }) => measure());
 process.stdout.write(`${JSON.stringify({ workloads }, null, 2)}\n`);

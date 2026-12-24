@@ -87,6 +87,28 @@ describe('S18 authoritative terrain kernel', () => {
     ]);
   });
 
+  it('skips above-ground tiles without missing the exact first contact at a tile seam', () => {
+    const model = new TerrainModel(
+      { minX: 0, maxX: 16, minZ: 0, maxZ: 1 },
+      {
+        cellsX: 16,
+        cellsZ: 1,
+        heightsMeters: Array.from({ length: 34 }, (_, index) => (index % 17 === 8 ? 2 : 0)),
+        cells: Array.from({ length: 16 }, () => ({ surface: 'grass' })),
+      },
+    );
+    expect(
+      model.firstGroundContact({ from: { x: 1, y: 1, z: 0.5 }, to: { x: 6, y: 1, z: 0.5 } }),
+    ).toBeUndefined();
+    expect(
+      model.firstGroundContact({ from: { x: 1, y: 1, z: 0.5 }, to: { x: 15, y: 1, z: 0.5 } })
+        ?.position,
+    ).toEqual({ x: 7.5, y: 1, z: 0.5 });
+    expect(
+      model.firstGroundContact({ from: { x: 8, y: 3, z: 0.5 }, to: { x: 8, y: 1, z: 0.5 } }),
+    ).toEqual({ distanceFraction: 0.5, position: { x: 8, y: 2, z: 0.5 } });
+  });
+
   it('derives wet-only depth across a valid sloped shoreline', () => {
     const model = new TerrainModel(
       { minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
