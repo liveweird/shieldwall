@@ -84,7 +84,7 @@ export class WorkerSession {
           return;
         }
         case 'set-rate':
-          active.clock.setRate(payload.rate, nowMs);
+          active.clock.setRate(active.session.battleFinished ? 0 : payload.rate, nowMs);
           active.lastPulse = EMPTY_PULSE;
           break;
         case 'set-suspended':
@@ -106,10 +106,14 @@ export class WorkerSession {
     if (!active) return;
     const previous = active.lastPulse;
     const pulse = active.clock.pulse(nowMs);
-    active.lastPulse = pulse;
     if (pulse.steps > 0) {
-      const outcomes = active.session.advanceTicks(pulse.steps);
+      const before = active.session.tick;
+      const outcomes = active.session.advanceTicks(pulse.steps, true);
       if (outcomes.length > 0) this.publishTerminalOutcomes(active);
+      active.lastPulse = { ...pulse, steps: active.session.tick - before };
+      if (active.session.battleFinished) active.clock.setRate(0, nowMs);
+    } else {
+      active.lastPulse = pulse;
     }
     if (
       pulse.steps > 0 ||
@@ -135,6 +139,10 @@ export class WorkerSession {
         'invalid-faction',
         'The player faction is absent from the scenario.',
       );
+      return;
+    }
+    if (payload.scenario.skirmish?.aiFactionIds.includes(payload.playerFactionId)) {
+      this.sendError(requestId, 'invalid-faction', 'The player faction is controlled by the CPU.');
       return;
     }
 

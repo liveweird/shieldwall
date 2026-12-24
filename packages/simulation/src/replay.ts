@@ -1,7 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { ContractError, parseReplayTrace, type ReplayTrace } from '../../contracts/src/index.js';
-import { BattleSession, LEGACY_SESSION_BUILD, sessionBuildForRuleset } from './session.js';
+import {
+  BattleSession,
+  LEGACY_SESSION_BUILD,
+  SKIRMISH_SESSION_BUILD,
+  sessionBuildForRuleset,
+} from './session.js';
 import type { StaticSpatialFactory } from './spatial.js';
 
 export const MAX_HEADLESS_TICKS = 1_000_000;
@@ -18,7 +23,7 @@ export function replayTrace(value: unknown, spatialFactory?: StaticSpatialFactor
         ]);
       }
       session.advanceTicks(item.receivedTick - session.tick);
-      session.submit(item.boundFactionId, item.command);
+      if (item.origin !== 'ai') session.submit(item.boundFactionId, item.command);
     }
     if (trace.finalTick < session.tick) {
       throw new ContractError('invalid-payload', ['Trace finalTick precedes its command stream.']);
@@ -46,6 +51,15 @@ function validateTraceSemantics(trace: ReplayTrace): void {
   ) {
     throw new ContractError('invalid-payload', [
       'Trace metadata does not match the supported simulation or scenario.',
+    ]);
+  }
+  const skirmish = expectedBuild === SKIRMISH_SESSION_BUILD;
+  if (
+    skirmish !== (trace.aiDecisions !== undefined) ||
+    (!skirmish && trace.commands.some((item) => item.origin !== undefined))
+  ) {
+    throw new ContractError('invalid-payload', [
+      'Trace AI metadata does not match the supported ruleset.',
     ]);
   }
   const finalObservations = (trace as ReplayTrace & { finalObservations?: unknown })

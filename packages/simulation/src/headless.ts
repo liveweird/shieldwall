@@ -18,6 +18,7 @@ import {
   createMeleeScenario,
   createShieldwallScenario,
   createMoraleScenario,
+  createSkirmishScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
@@ -333,6 +334,23 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--skirmish' || process.argv[2] === '--skirmish-large') {
+    await initializeRapier();
+    const scenario = createSkirmishScenario(process.argv[2] === '--skirmish-large' ? 40 : 12);
+    const battleId = 'skirmish-battle';
+    const issue = trainingCommander(battleId);
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario,
+      finalTick: scenario.skirmish!.timeLimitTicks,
+      commands: scenario.groups
+        .filter((group) => group.factionId === 'reed')
+        .map((group) => issue(0, `engage-${group.groupId}`, group.groupId, 1, { kind: 'engage' })),
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--morale') {
     await initializeRapier();
     const battleId = 'morale-battle';

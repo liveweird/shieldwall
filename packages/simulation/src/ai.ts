@@ -1,0 +1,833 @@
+import type {
+  AiAction,
+  AiDecision,
+  AiPlan,
+  Command,
+  CommandOrder,
+  CommandOutcome,
+  EnemyContact,
+  FactionObservation,
+  FormationSpec,
+  GroundPointMeters,
+  LivingEntity,
+  ObservedGroup,
+} from '../../contracts/src/index.js';
+import { getWeaponProfile } from './equipment.js';
+import { createFormationPlan } from './formation.js';
+import { bodyWithinReach, handPosition, signedFacingDelta } from './meleeGeometry.js';
+import { meleeProfile } from './meleeProfiles.js';
+import { planFormationRoute } from './movement.js';
+import { CHARACTER_RADIUS_METERS } from './spatial.js';
+
+const GROUP_EVALUATION_INTERVAL = 10;
+const COMMANDER_EVALUATION_INTERVAL = 30;
+const COMMITMENT_TICKS = 90;
+const SWITCH_MARGIN = 0.15;
+const SAFETY_RADIUS_METERS = 7;
+const ACTIONS: readonly AiAction[] = ['hold', 'advance', 'engage', 'form', 'withdraw', 'rally'];
+
+interface GroupCommitment {
+  readonly groupId: string;
+  readonly revision: number;
+  readonly participants: string;
+  readonly action: AiAction;
+  readonly score: number;
+  readonly committedUntilTick: number;
+  readonly targetId?: string;
+  readonly lastOrder?: string;
+  readonly pendingCommandId?: string;
+}
+
+/** Bounded observation-derived memory. It deliberately contains no authoritative entities. */
+export interface AiCommanderState {
+  readonly battleId?: string;
+  readonly factionId?: string;
+  readonly lastDecisionTick?: number;
+  readonly plan?: AiPlan;
+  readonly reserveReleased: boolean;
+  readonly groups: readonly GroupCommitment[];
+}
+
+interface GroupMetrics {
+  readonly members: readonly LivingEntity[];
+  readonly centroid: GroundPointMeters;
+  readonly steadyFraction: number;
+  readonly meanMorale: number;
+  readonly meanStamina: number;
+  readonly damaged: boolean;
+  readonly nearestThreatDistance: number;
+  readonly pressureRetreat: boolean;
+  readonly recovered: boolean;
+}
+
+interface Candidate {
+  readonly action: AiAction;
+  readonly score: number;
+  readonly feasible: boolean;
+  readonly order?: CommandOrder;
+  readonly targetId?: string;
+}
+
+interface Evaluation {
+  readonly group: ObservedGroup;
+  readonly previous?: GroupCommitment;
+  readonly candidate: Candidate;
+  readonly candidates: readonly Candidate[];
+  readonly reason: string;
+  readonly plan: AiPlan;
+  readonly invalidated: boolean;
+}
+
+export function createAiCommanderState(): AiCommanderState {
+  return {
+    reserveReleased: false,
+    groups: [],
+  };
+}
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+function cleanScore(value: number): number {
+  return Math.round(clamp01(value) * 1_000_000) / 1_000_000;
+}
+
+function compareIdentifiers(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function compareId(left: { entityId: string }, right: { entityId: string }): number {
+  return compareIdentifiers(left.entityId, right.entityId);
+}
+
+function horizontalDistance(left: GroundPointMeters, right: GroundPointMeters): number {
+  return Math.hypot(left.x - right.x, left.z - right.z);
+}
+
+function quantizedPoint(point: GroundPointMeters): GroundPointMeters {
+  return {
+    x: Math.round(point.x * 100) / 100,
+    z: Math.round(point.z * 100) / 100,
+  };
+}
+
+function centroid(entities: readonly LivingEntity[]): GroundPointMeters {
+  if (entities.length === 0) return { x: 0, z: 0 };
+  return entities.reduce(
+    (point, entity) => ({
+      x: point.x + entity.positionMeters.x / entities.length,
+      z: point.z + entity.positionMeters.z / entities.length,
+    }),
+    { x: 0, z: 0 },
+  );
+}
+
+function participants(group: ObservedGroup): readonly string[] {
+  return [...(group.movementMemberIds ?? group.memberIds)].sort();
+}
+
+function groupMembers(
+  observation: FactionObservation,
+  group: ObservedGroup,
+): readonly LivingEntity[] {
+  const selected = new Set(participants(group));
+  return observation.ownEntities.filter((entity) => selected.has(entity.entityId)).sort(compareId);
+}
+
+function rosterMembers(
+  observation: FactionObservation,
+  group: ObservedGroup,
+): readonly LivingEntity[] {
+  const selected = new Set(group.memberIds);
+  return observation.ownEntities
+    .filter((entity) => selected.has(entity.entityId) && entity.condition?.incapacitated !== true)
+    .sort(compareId);
+}
+
+function metrics(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  contacts: readonly EnemyContact[],
+): GroupMetrics {
+  const members = groupMembers(observation, group);
+  const roster = rosterMembers(observation, group);
+  const center = centroid(members);
+  const count = Math.max(1, roster.length);
+  let steady = 0;
+  let morale = 0;
+  let stamina = 0;
+  let damaged = false;
+  const memberIds = new Set(roster.map(({ entityId }) => entityId));
+  for (const member of roster) {
+    if (member.moraleState?.status === undefined || member.moraleState.status === 'steady')
+      steady += 1;
+    morale += member.condition?.morale ?? 1;
+    stamina += member.condition?.stamina ?? 1;
+    damaged ||= (member.condition?.wounds.length ?? 0) > 0;
+  }
+  damaged ||=
+    observation.meleeEvents?.some(
+      (event) => memberIds.has(event.targetId) && event.result === 'hit',
+    ) ?? false;
+  const nearestThreatDistance = members.reduce(
+    (nearest, member) =>
+      contacts.reduce(
+        (memberNearest, contact) =>
+          Math.min(
+            memberNearest,
+            horizontalDistance(member.positionMeters, contact.positionMeters),
+          ),
+        nearest,
+      ),
+    Number.POSITIVE_INFINITY,
+  );
+  const steadyFraction = steady / count;
+  const meanMorale = morale / count;
+  const meanStamina = stamina / count;
+  return {
+    members,
+    centroid: center,
+    steadyFraction,
+    meanMorale,
+    meanStamina,
+    damaged,
+    nearestThreatDistance,
+    pressureRetreat:
+      nearestThreatDistance < SAFETY_RADIUS_METERS &&
+      (steadyFraction < 0.5 || meanMorale < 0.4 || meanStamina < 0.2),
+    recovered: steadyFraction >= 0.75 && meanMorale >= 0.65 && meanStamina >= 0.5,
+  };
+}
+
+function visibleContacts(observation: FactionObservation): readonly EnemyContact[] {
+  return observation.enemyContacts
+    .filter(
+      (contact) =>
+        contact.visibility === 'visible' && contact.meleeState?.phase !== 'incapacitated',
+    )
+    .sort(compareId);
+}
+
+function nearestContact(
+  point: GroundPointMeters,
+  contacts: readonly EnemyContact[],
+): EnemyContact | undefined {
+  return [...contacts].sort((left, right) => {
+    const difference =
+      horizontalDistance(point, left.positionMeters) -
+      horizontalDistance(point, right.positionMeters);
+    return Math.abs(difference) > 1e-9
+      ? difference
+      : compareIdentifiers(left.entityId, right.entityId);
+  })[0];
+}
+
+function tacticalTarget(
+  point: GroundPointMeters,
+  members: readonly LivingEntity[],
+  contacts: readonly EnemyContact[],
+  preferExposed: boolean,
+): EnemyContact | undefined {
+  if (contacts.length === 0) return undefined;
+  const nearest = nearestContact(point, contacts)!;
+  const exposed = preferExposed
+    ? contacts.filter(
+        (contact) => contact.shieldBraced !== true && contact.moraleStatus !== 'routing',
+      )
+    : [];
+  const exposedAnchor = nearestContact(point, exposed);
+  const useExposed =
+    exposedAnchor !== undefined &&
+    horizontalDistance(point, exposedAnchor.positionMeters) <=
+      horizontalDistance(point, nearest.positionMeters) + 6;
+  const anchor = useExposed ? exposedAnchor : nearest;
+  const targets = useExposed ? exposed : contacts;
+  const groupSpan = members.reduce(
+    (span, member) => Math.max(span, horizontalDistance(point, member.positionMeters) * 2),
+    0,
+  );
+  const clusterRadius = Math.min(12, Math.max(4, groupSpan));
+  const local = targets.filter(
+    (contact) => horizontalDistance(anchor.positionMeters, contact.positionMeters) <= clusterRadius,
+  );
+  const center = local.reduce(
+    (result, contact) => ({
+      x: result.x + contact.positionMeters.x / local.length,
+      z: result.z + contact.positionMeters.z / local.length,
+    }),
+    { x: 0, z: 0 },
+  );
+  return {
+    ...anchor,
+    positionMeters: { ...anchor.positionMeters, ...center },
+  };
+}
+
+function maximumReach(members: readonly LivingEntity[]): number {
+  let reach = 0.72;
+  for (const member of members) {
+    const profile = member.equipment && getWeaponProfile(member.equipment.weaponProfileId);
+    if (profile) reach = Math.max(reach, profile.reachMeters);
+  }
+  return reach;
+}
+
+function facingToward(from: GroundPointMeters, to: GroundPointMeters): number {
+  const raw = Math.atan2(to.x - from.x, to.z - from.z);
+  return raw < 0 ? raw + Math.PI * 2 : raw;
+}
+
+function angleDifference(left: number, right: number): number {
+  return Math.abs(Math.atan2(Math.sin(left - right), Math.cos(left - right)));
+}
+
+function translatedOffsets(metrics: GroupMetrics): GroundPointMeters[] {
+  return metrics.members.map((member) => ({
+    x: member.positionMeters.x - metrics.centroid.x,
+    z: member.positionMeters.z - metrics.centroid.z,
+  }));
+}
+
+function routeExists(
+  observation: FactionObservation,
+  metrics: GroupMetrics,
+  destination: GroundPointMeters,
+): boolean {
+  if (!observation.arenaBoundsMeters || metrics.members.length === 0) return false;
+  return (
+    planFormationRoute(
+      metrics.centroid,
+      destination,
+      translatedOffsets(metrics),
+      observation.arenaBoundsMeters,
+      observation.obstacles ?? [],
+    ) !== undefined
+  );
+}
+
+function advanceOrder(
+  observation: FactionObservation,
+  metrics: GroupMetrics,
+  target: EnemyContact,
+): CommandOrder | undefined {
+  const distance = horizontalDistance(metrics.centroid, target.positionMeters);
+  if (distance <= 1e-9) return undefined;
+  const standOff = Math.max(0.5, maximumReach(metrics.members) * 0.55);
+  const scale = Math.max(0, (distance - standOff) / distance);
+  const destination = quantizedPoint({
+    x: metrics.centroid.x + (target.positionMeters.x - metrics.centroid.x) * scale,
+    z: metrics.centroid.z + (target.positionMeters.z - metrics.centroid.z) * scale,
+  });
+  return routeExists(observation, metrics, destination)
+    ? { kind: 'move', destinationMeters: destination }
+    : undefined;
+}
+
+function withdrawalOrder(
+  observation: FactionObservation,
+  metrics: GroupMetrics,
+  contacts: readonly EnemyContact[],
+): CommandOrder | undefined {
+  const threat = nearestContact(metrics.centroid, contacts);
+  if (!threat || !observation.arenaBoundsMeters) return undefined;
+  const dx = metrics.centroid.x - threat.positionMeters.x;
+  const dz = metrics.centroid.z - threat.positionMeters.z;
+  const length = Math.max(1e-9, Math.hypot(dx, dz));
+  for (const retreatDistance of [8, 6, 4, 2]) {
+    const destination = quantizedPoint({
+      x: metrics.centroid.x + (dx / length) * retreatDistance,
+      z: metrics.centroid.z + (dz / length) * retreatDistance,
+    });
+    if (
+      horizontalDistance(destination, threat.positionMeters) >
+        horizontalDistance(metrics.centroid, threat.positionMeters) &&
+      routeExists(observation, metrics, destination)
+    ) {
+      return { kind: 'move', destinationMeters: destination, style: 'withdraw' };
+    }
+  }
+  return undefined;
+}
+
+function formationFor(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  metrics: GroupMetrics,
+  target: EnemyContact,
+): FormationSpec | undefined {
+  if (metrics.members.length < 2) return undefined;
+  const facingRadians = facingToward(metrics.centroid, target.positionMeters);
+  const filesPerRank = Math.min(group.formation?.filesPerRank ?? 4, metrics.members.length);
+  const spearCount = metrics.members.filter(
+    (member) =>
+      member.equipment && getWeaponProfile(member.equipment.weaponProfileId)?.kind === 'spear',
+  ).length;
+  const shieldwall =
+    group.formation?.stance === 'shieldwall' ||
+    (metrics.members.length >= 3 && spearCount >= Math.ceil(metrics.members.length / 2));
+  const desired: FormationSpec = {
+    filesPerRank,
+    facingRadians,
+    ...(shieldwall ? { stance: 'shieldwall' } : {}),
+  };
+  const current = group.formation;
+  const meaningful =
+    !current ||
+    current.filesPerRank !== desired.filesPerRank ||
+    current.stance !== desired.stance ||
+    angleDifference(current.facingRadians, desired.facingRadians) > 0.15;
+  if (!meaningful || !observation.arenaBoundsMeters) return undefined;
+  const feasible = createFormationPlan(
+    metrics.members.map((member) => ({
+      entityId: member.entityId,
+      position: member.positionMeters,
+    })),
+    metrics.centroid,
+    desired,
+    observation.arenaBoundsMeters,
+    observation.obstacles ?? [],
+  );
+  return feasible ? desired : undefined;
+}
+
+function inMeleeReach(member: LivingEntity, contact: EnemyContact): boolean {
+  const weapon = member.equipment && getWeaponProfile(member.equipment.weaponProfileId);
+  if (!weapon || (member.moraleState && member.moraleState.status !== 'steady')) return false;
+  const profile = meleeProfile(weapon);
+  const halfArc = member.shieldBraced
+    ? profile.strikeHalfArcRadians
+    : profile.acquisitionHalfArcRadians;
+  return (
+    Math.abs(signedFacingDelta(member, contact.positionMeters)) <= halfArc &&
+    bodyWithinReach(
+      handPosition(member, profile.handLateralOffsetMeters),
+      {
+        positionMeters: contact.positionMeters,
+        facingRadians: contact.facingRadians ?? 0,
+      },
+      weapon.reachMeters,
+    )
+  );
+}
+
+function candidateSet(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  groupMetrics: GroupMetrics,
+  target: EnemyContact | undefined,
+  isReserve: boolean,
+  reserveReleased: boolean,
+  plan: AiPlan,
+  visible: readonly EnemyContact[],
+): readonly Candidate[] {
+  const reach = maximumReach(groupMetrics.members);
+  const targetDistance = target
+    ? groupMetrics.members.reduce(
+        (nearest, member) =>
+          Math.min(nearest, horizontalDistance(member.positionMeters, target.positionMeters)),
+        Number.POSITIVE_INFINITY,
+      )
+    : Number.POSITIVE_INFINITY;
+  const advance = target ? advanceOrder(observation, groupMetrics, target) : undefined;
+  const withdrawal =
+    groupMetrics.pressureRetreat || plan === 'withdraw'
+      ? withdrawalOrder(observation, groupMetrics, visible)
+      : undefined;
+  const formation = target ? formationFor(observation, group, groupMetrics, target) : undefined;
+  const facingCorrection =
+    target !== undefined &&
+    groupMetrics.members.filter(
+      (member) =>
+        angleDifference(
+          member.facingRadians,
+          facingToward(member.positionMeters, target.positionMeters),
+        ) > 0.15,
+    ).length >= Math.max(1, Math.ceil(groupMetrics.members.length / 2));
+  const rally =
+    !groupMetrics.recovered && groupMetrics.nearestThreatDistance >= SAFETY_RADIUS_METERS;
+  const canAct = (!isReserve || reserveReleased) && plan === 'advance' && !rally;
+  const eligibleSteady = groupMetrics.members.filter((member) =>
+    visible.some((contact) => inMeleeReach(member, contact)),
+  ).length;
+  const stopped = group.movement?.status !== 'moving';
+  const engage =
+    canAct &&
+    target !== undefined &&
+    (eligibleSteady >= Math.max(1, Math.ceil(groupMetrics.members.length * 0.35)) ||
+      (eligibleSteady > 0 && stopped));
+  const scores: Record<AiAction, Candidate> = {
+    hold: {
+      action: 'hold',
+      feasible: true,
+      score: cleanScore(isReserve && !reserveReleased ? 0.82 : target ? 0.2 : 0.62),
+      order: { kind: 'hold' },
+    },
+    advance: {
+      action: 'advance',
+      feasible: canAct && target !== undefined && advance !== undefined && !engage,
+      score: cleanScore(0.7 + Math.min(0.12, groupMetrics.meanStamina * 0.12)),
+      order: advance,
+      targetId: target?.entityId,
+    },
+    engage: {
+      action: 'engage',
+      feasible: engage,
+      score: cleanScore(0.94 - (1 - groupMetrics.meanStamina) * 0.15),
+      order: { kind: 'engage' },
+      targetId: target?.entityId,
+    },
+    form: {
+      action: 'form',
+      feasible: canAct && formation !== undefined && !engage,
+      score: cleanScore(
+        facingCorrection && targetDistance <= reach + CHARACTER_RADIUS_METERS + 1
+          ? 0.9
+          : 0.68 + (group.cohesion ?? 0.5) * 0.06,
+      ),
+      order: formation ? { kind: 'form', formation } : undefined,
+      targetId: target?.entityId,
+    },
+    withdraw: {
+      action: 'withdraw',
+      feasible: (groupMetrics.pressureRetreat || plan === 'withdraw') && withdrawal !== undefined,
+      score: groupMetrics.pressureRetreat || plan === 'withdraw' ? 1 : 0.1,
+      order: withdrawal,
+      targetId: target?.entityId,
+    },
+    rally: {
+      action: 'rally',
+      feasible: rally,
+      score: 0.96,
+      order: { kind: 'rally' },
+    },
+  };
+  return ACTIONS.map((action) => scores[action]);
+}
+
+function chooseCandidate(candidates: readonly Candidate[]): Candidate {
+  return candidates.reduce((best, candidate) =>
+    candidate.feasible && candidate.score > best.score ? candidate : best,
+  );
+}
+
+function orderKey(order: CommandOrder | undefined): string | undefined {
+  if (order === undefined) return undefined;
+  if (order.kind === 'move') {
+    return JSON.stringify({
+      ...order,
+      destinationMeters: quantizedPoint(order.destinationMeters),
+    });
+  }
+  if (order.kind === 'form') {
+    return JSON.stringify({
+      ...order,
+      formation: {
+        ...order.formation,
+        facingRadians: Math.round(order.formation.facingRadians * 10_000) / 10_000,
+      },
+    });
+  }
+  return JSON.stringify(order);
+}
+
+function matchingOrder(group: ObservedGroup, order: CommandOrder): boolean {
+  if (
+    group.activeOrder.kind === 'move' &&
+    order.kind === 'move' &&
+    group.activeOrder.style === order.style
+  ) {
+    const tolerance = group.movement?.status === 'arrived' ? 0.15 : 0.75;
+    return (
+      horizontalDistance(group.activeOrder.destinationMeters, order.destinationMeters) <= tolerance
+    );
+  }
+  return orderKey(group.activeOrder) === orderKey(order);
+}
+
+function failedCommands(feedback: readonly CommandOutcome[]): ReadonlySet<string> {
+  return new Set(
+    feedback
+      .filter((outcome) => outcome.status === 'rejected' || outcome.status === 'cancelled')
+      .map(({ commandId }) => commandId),
+  );
+}
+
+function invalidationReason(
+  group: ObservedGroup,
+  previous: GroupCommitment | undefined,
+  visible: readonly EnemyContact[],
+  failed: ReadonlySet<string>,
+): string | undefined {
+  if (!previous) return 'new group';
+  if (previous.pendingCommandId && failed.has(previous.pendingCommandId)) return 'command failed';
+  if (previous.revision !== group.revision) return 'group changed revision';
+  if (previous.participants !== participants(group).join('\u0000'))
+    return 'group changed participation';
+  if (previous.targetId && !visible.some(({ entityId }) => entityId === previous.targetId))
+    return 'lost target';
+  if (group.movement?.status === 'arrived' && previous.action === 'advance')
+    return 'arrival observed';
+  return undefined;
+}
+
+function commanderPlan(
+  observation: FactionObservation,
+  previous: AiCommanderState,
+  severePressure: boolean,
+  needsRally: boolean,
+  allSafe: boolean,
+): AiPlan {
+  const scheduled =
+    observation.tick === 1 || (observation.tick - 1) % COMMANDER_EVALUATION_INTERVAL === 0;
+  if (severePressure) return 'withdraw';
+  if (!scheduled && previous.plan) return previous.plan;
+  const visible = visibleContacts(observation);
+  if (needsRally && allSafe) return 'rally';
+  if (visible.length > 0) return 'advance';
+  return 'hold';
+}
+
+function decisionReason(
+  action: AiAction,
+  invalidation: string | undefined,
+  isReserve: boolean,
+  reserveReleased: boolean,
+): string {
+  const prefix = invalidation ? `${invalidation}. ` : '';
+  if (action === 'withdraw') return `${prefix}pressure and condition require a safer anchor`;
+  if (action === 'rally') return `${prefix}recover morale and stamina in safety`;
+  if (action === 'engage') return `${prefix}visible target is in plausible weapon reach`;
+  if (action === 'advance') return `${prefix}close on visible target to weapon reach`;
+  if (action === 'form') return `${prefix}meaningful formation or facing correction`;
+  if (isReserve && !reserveReleased) return `${prefix}preserve reserve until contact or damage`;
+  return `${prefix}no higher-utility feasible action`;
+}
+
+export function decideAi(
+  observation: FactionObservation,
+  previous: AiCommanderState,
+  feedback: readonly CommandOutcome[],
+): {
+  state: AiCommanderState;
+  commands: readonly Command[];
+  decisions: readonly AiDecision[];
+} {
+  let prior = previous;
+  if (
+    (prior.battleId !== undefined && prior.battleId !== observation.battleId) ||
+    (prior.factionId !== undefined && prior.factionId !== observation.factionId)
+  ) {
+    prior = createAiCommanderState();
+  }
+  if (observation.battleOutcome && observation.battleOutcome.status !== 'ongoing') {
+    return { state: prior, commands: [], decisions: [] };
+  }
+  if (prior.lastDecisionTick === observation.tick) {
+    return { state: prior, commands: [], decisions: [] };
+  }
+
+  const groups = [...observation.ownGroups].sort((left, right) =>
+    compareIdentifiers(left.groupId, right.groupId),
+  );
+  const previousByGroup = new Map(prior.groups.map((group) => [group.groupId, group]));
+  const visible = visibleContacts(observation);
+  const failed = failedCommands(feedback);
+  const frontline = [...groups].sort(
+    (left, right) =>
+      participants(right).length - participants(left).length ||
+      compareIdentifiers(left.groupId, right.groupId),
+  )[0];
+  const metricByGroup = new Map(
+    groups.map((group) => [group.groupId, metrics(observation, group, visible)]),
+  );
+  const contactOrDamage = groups.some((group) => {
+    const value = metricByGroup.get(group.groupId)!;
+    return value.damaged || value.nearestThreatDistance < SAFETY_RADIUS_METERS;
+  });
+  const pressuredGroups = groups.filter(
+    (group) => metricByGroup.get(group.groupId)!.pressureRetreat,
+  ).length;
+  const severePressure =
+    pressuredGroups > 0 && (groups.length === 1 || pressuredGroups > groups.length / 2);
+  const localPressure = pressuredGroups > 0;
+  const reserveReleased = prior.reserveReleased || contactOrDamage || localPressure;
+  const needsRally = groups.some((group) => !metricByGroup.get(group.groupId)!.recovered);
+  const allSafe = groups.every(
+    (group) => metricByGroup.get(group.groupId)!.nearestThreatDistance >= SAFETY_RADIUS_METERS,
+  );
+  const plan = commanderPlan(observation, prior, severePressure, needsRally, allSafe);
+  const planChanged = plan !== prior.plan;
+  const scheduled =
+    observation.tick === 1 || (observation.tick - 1) % GROUP_EVALUATION_INTERVAL === 0;
+
+  const evaluations: Evaluation[] = [];
+  for (const group of groups) {
+    const old = previousByGroup.get(group.groupId);
+    const initialInvalidation = invalidationReason(group, old, visible, failed);
+    const value = metricByGroup.get(group.groupId)!;
+    const safetyOverride = value.pressureRetreat;
+    if (!scheduled && !initialInvalidation && !safetyOverride && !planChanged) continue;
+    const isReserve = frontline !== undefined && group.groupId !== frontline.groupId;
+    const target = tacticalTarget(
+      value.centroid,
+      value.members,
+      visible,
+      isReserve && reserveReleased,
+    );
+    const candidates = candidateSet(
+      observation,
+      group,
+      value,
+      target,
+      isReserve,
+      reserveReleased,
+      plan,
+      visible,
+    );
+    let selected = chooseCandidate(candidates);
+    const engageIneffective =
+      old?.action === 'engage' &&
+      !candidates.some(({ action, feasible }) => action === 'engage' && feasible);
+    const invalidation =
+      initialInvalidation ?? (engageIneffective ? 'engage has no eligible target' : undefined);
+    const activeMove = group.activeOrder.kind === 'move' ? group.activeOrder : undefined;
+    const hardMovementInvalidation =
+      invalidation === 'command failed' ||
+      invalidation === 'lost target' ||
+      invalidation === 'group changed participation';
+    const retainMovement =
+      old &&
+      activeMove &&
+      group.movement?.status === 'moving' &&
+      observation.tick < old.committedUntilTick &&
+      !hardMovementInvalidation &&
+      !(old.action === 'advance' && (safetyOverride || selected.action === 'engage')) &&
+      ((old.action === 'advance' && activeMove.style !== 'withdraw') ||
+        (old.action === 'withdraw' && activeMove.style === 'withdraw'));
+    const committed =
+      !retainMovement &&
+      old &&
+      !invalidation &&
+      !safetyOverride &&
+      !(isReserve && reserveReleased && old.action === 'hold') &&
+      observation.tick < old.committedUntilTick &&
+      selected.action !== old.action &&
+      selected.score < old.score + SWITCH_MARGIN;
+    if (committed) {
+      selected = candidates.find(({ action }) => action === old.action) ?? selected;
+      if (!selected.feasible) selected = chooseCandidate(candidates);
+    }
+    if (retainMovement) {
+      selected = {
+        action: old.action,
+        score: old.score,
+        feasible: true,
+        order: activeMove,
+        targetId: old.targetId,
+      };
+    }
+    evaluations.push({
+      group,
+      previous: old,
+      candidate: selected,
+      candidates: retainMovement
+        ? candidates.map((candidate) =>
+            candidate.action === selected.action ? selected : candidate,
+          )
+        : candidates,
+      reason: retainMovement
+        ? 'committed movement remains in progress'
+        : decisionReason(selected.action, invalidation, isReserve, reserveReleased),
+      plan,
+      invalidated: invalidation !== undefined,
+    });
+  }
+
+  const commands: Command[] = [];
+  const decisions: AiDecision[] = [];
+  const nextGroups = new Map<string, GroupCommitment>();
+  for (const group of groups) {
+    const old = previousByGroup.get(group.groupId);
+    if (old) nextGroups.set(group.groupId, old);
+  }
+  for (const evaluation of evaluations) {
+    const { candidate, group, previous: old } = evaluation;
+    const key = orderKey(candidate.order);
+    const failedPrevious = old?.pendingCommandId !== undefined && failed.has(old.pendingCommandId);
+    const previousOutcome = feedback.find((outcome) => outcome.commandId === old?.pendingCommandId);
+    const shouldCommand =
+      candidate.order !== undefined &&
+      !matchingOrder(group, candidate.order) &&
+      (key !== old?.lastOrder ||
+        failedPrevious ||
+        evaluation.invalidated ||
+        previousOutcome?.status === 'executed');
+    const commandId = shouldCommand ? `ai-${observation.tick}-${commands.length}` : undefined;
+    if (candidate.order && commandId) {
+      commands.push({
+        schemaVersion: 1,
+        commandId,
+        issuerFactionId: observation.factionId,
+        groupId: group.groupId,
+        groupRevision: group.revision,
+        order: candidate.order,
+        battleId: observation.battleId,
+      });
+    }
+    const committedUntilTick =
+      old &&
+      old.action === candidate.action &&
+      !evaluation.invalidated &&
+      observation.tick < old.committedUntilTick
+        ? old.committedUntilTick
+        : observation.tick + COMMITMENT_TICKS;
+    decisions.push({
+      tick: observation.tick,
+      factionId: observation.factionId,
+      groupId: group.groupId,
+      groupRevision: group.revision,
+      plan: evaluation.plan,
+      action: candidate.action,
+      score: candidate.score,
+      reason: evaluation.reason,
+      committedUntilTick,
+      candidates: evaluation.candidates.map(({ action, score, feasible }) => ({
+        action,
+        score,
+        feasible,
+      })),
+      ...(commandId ? { commandId } : {}),
+    });
+    nextGroups.set(group.groupId, {
+      groupId: group.groupId,
+      revision: group.revision,
+      participants: participants(group).join('\u0000'),
+      action: candidate.action,
+      score: candidate.score,
+      committedUntilTick,
+      ...(candidate.targetId ? { targetId: candidate.targetId } : {}),
+      ...(key ? { lastOrder: key } : old?.lastOrder ? { lastOrder: old.lastOrder } : {}),
+      ...(commandId
+        ? { pendingCommandId: commandId }
+        : old?.pendingCommandId && !failed.has(old.pendingCommandId)
+          ? { pendingCommandId: old.pendingCommandId }
+          : {}),
+    });
+  }
+
+  return {
+    state: {
+      battleId: observation.battleId,
+      factionId: observation.factionId,
+      lastDecisionTick: observation.tick,
+      plan,
+      reserveReleased,
+      groups: [...nextGroups.values()].sort((left, right) =>
+        compareIdentifiers(left.groupId, right.groupId),
+      ),
+    },
+    commands,
+    decisions,
+  };
+}

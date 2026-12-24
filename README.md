@@ -1,6 +1,6 @@
 # Shieldwall
 
-A historical real-time tactics sandbox under development. The project includes playable 12v12 morale and shieldwall drills, a melee duel, a 12v12 equipment and condition sandbox, the authoritative command engine, movement drills and earlier rendering and physics feasibility experiments.
+A historical real-time tactics sandbox under development. The project includes playable 12v12 and 40v40 skirmishes against a CPU commander, morale and shieldwall drills, a melee duel, a 12v12 equipment and condition sandbox, the authoritative command engine, movement drills and earlier rendering and physics feasibility experiments.
 
 ## Run locally with containers
 
@@ -9,6 +9,8 @@ Prerequisite: an already-installed Docker-compatible container runtime with Comp
 ```sh
 docker compose up --build dev
 ```
+
+Open the [12v12 skirmish](http://localhost:5173/?mode=command&arena=skirmish) or the [40v40 skirmish](http://localhost:5173/?mode=command&arena=skirmish&size=40) to play Reed against the Hill CPU commander. Orders use the existing group, movement, formation, engagement, withdrawal and rally controls. The battle begins paused. Keep your force combat-ready while breaking the opponent, or incapacitate the opposing force before the four-minute battle limit. The result stops the game clock; you can inspect the battlefield and restart the seeded battle.
 
 Open the [morale drill](http://localhost:5173/?mode=command&arena=morale) to inspect experienced leaders and individual morale. Withdraw the Reed line towards X 0, Z 6.5 and issue **Rally group** once safe. Observe routing warriors leaving and returning to the movement roster while ownership and condition remain persistent.
 
@@ -80,13 +82,19 @@ docker compose run --rm -T tools \
   pnpm exec tsx packages/simulation/src/headless.ts --replay < battle-trace.json
 ```
 
-For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, `--traffic` for the two-formation exchange drill, `--condition` for the movement and condition exercise, `--duel` for the melee fixture, `--shieldwall` for engagement, formation and withdrawal, or `--morale` for routing and rally. Replay any of these traces with the same `--replay` command.
+For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, `--traffic` for the two-formation exchange drill, `--condition` for the movement and condition exercise, `--duel` for the melee fixture, `--shieldwall` for engagement, formation and withdrawal, `--morale` for routing and rally, `--skirmish` for a 12v12 match and `--skirmish-large` for a 40v40 match. Replay any of these traces with the same `--replay` command.
 
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh
 docker compose run --build --rm -v "$PWD/packages/contracts/src:/workspace/packages/contracts/src" \
   tools pnpm contracts:generate
+```
+
+Measure complete skirmishes against the CPU using several fixed seeds and player strategies:
+
+```sh
+docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/skirmishBenchmark.ts
 ```
 
 Measure the authoritative 200-warrior movement engine, followed by the earlier physics prototypes for the broad formation and the preordered column:
@@ -125,3 +133,4 @@ The dev service mounts source files read-only, exposing port 5173 only on loopba
 - [M2 shieldwall checkpoint](docs/development/m2-shieldwall-checkpoint.md)
 - [Leadership and morale design](docs/design/leadership-morale.md)
 - [M2 morale checkpoint](docs/development/m2-morale-checkpoint.md)
+- [M2 AI skirmish checkpoint](docs/development/m2-ai-skirmish-checkpoint.md)

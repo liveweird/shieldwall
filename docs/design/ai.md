@@ -1,6 +1,6 @@
 # Shieldwall — tactical AI design
 
-Status: proposed. The first AI milestone is M2 (S15), with full perception, environmental responses and ranged tactics integrated during M3. Later extensions are tracked in the [feature register](../../tasks/features.md) and [implementation backlog](../../tasks/todo.md).
+Status: S15 baseline implemented. The first opponent uses authored utility decisions and the same command and simulation rules as the player. Perception, environmental responses and ranged tactics are integrated during M3. Later extensions are tracked in the [feature register](../../tasks/features.md) and [implementation backlog](../../tasks/todo.md).
 
 ## Goals
 
@@ -24,6 +24,16 @@ A utility system evaluates feasible choices using normalized factors and weights
 The individual layer handles locomotion, attack cycles, retreat and other concurrent concerns using a small number of explicitly owned state machines. Condition affects which behaviors remain possible. A warrior advancing in a shieldwall can maintain spacing, prepare a weapon and accumulate fatigue at the same time. Define authority and arbitration between survival, current orders and local combat in the shared domain.
 
 Candidate actions should be small and inspectable. Keep tactical action selection in project code. Use established navigation/physics libraries behind spatial interfaces, as planned, for geometric operations. Start with a simple rule/utility implementation and introduce a dedicated behavior-tree or planning library only if maintaining the actual behavior becomes difficult. Deep learning, reinforcement learning and runtime LLMs are not required for this first opponent. They may be evaluated with headless scenarios if a concrete later need emerges.
+
+## S15 implementation
+
+The commander consumes only a detached faction observation and bounded previous state and command feedback. The session evaluates it on tick 1 and every ten ticks thereafter. The overall plan is assessed every thirty ticks, with immediate local safety overrides at the next evaluation. Each group evaluates six actions: hold, advance, engage, form, withdraw and rally. Group actions have a ninety-tick commitment and a 0.15 score margin, except when the current action loses feasibility, an order fails, a target is lost, the group changes revision or participation, or local safety requires reassessment.
+
+The largest available group is the frontline. Other groups wait until friendly contact, damage or retreat pressure releases them. Each group selects a local cluster of visible conscious enemies. A released reserve may favor a nearby unbraced enemy if it is within six metres of the closest contact's distance. Approach, withdrawal and formation corrections check the known static route or formation geometry. Engagement checks each warrior's physical weapon reach and facing against visible enemy poses. The shared melee rules determine actual attacks, fatigue and impacts.
+
+A group's conscious roster contributes to mean morale, stamina and steady fraction, while the movement roster determines its spatial footprint. Pressure within seven metres can prompt withdrawal if fewer than half of its conscious members are steady, mean morale is below 0.4 or mean stamina is below 0.2. A safe group rallies until at least 75% of its conscious members are steady, mean morale reaches 0.65 and mean stamina reaches 0.5. Nearby threats and living routed opponents still affect safety. The session records up to 128 recent decisions with feasibility, normalized utility values, chosen action, commander plan, commitment tick and associated ordinary command ID.
+
+These thresholds and the objective's fifteen-second grace interval are provisional game calibration. The initial CPU uses local group approaches and opportunistic reserves. Coordinated flank routes, richer tactical objectives, terrain and environmental reaction, difficulty and large dense navigation remain scheduled for subsequent milestones. The [S15 checkpoint](../development/m2-ai-skirmish-checkpoint.md) records complete seeded results and performance.
 
 ## Example decision flow
 

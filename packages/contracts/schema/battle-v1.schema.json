@@ -442,6 +442,102 @@
         "initialFormation": { "$ref": "#/$defs/FormationSpec" }
       }
     },
+    "SkirmishSpec": {
+      "type": "object",
+      "required": ["aiFactionIds", "timeLimitTicks", "breakGraceTicks", "breakSteadyFraction"],
+      "additionalProperties": false,
+      "properties": {
+        "aiFactionIds": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Identifier" }
+        },
+        "timeLimitTicks": { "type": "integer", "minimum": 30, "maximum": 18000 },
+        "breakGraceTicks": { "type": "integer", "minimum": 1, "maximum": 1800 },
+        "breakSteadyFraction": { "type": "number", "minimum": 0, "maximum": 0.5 }
+      }
+    },
+    "BattleOutcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["status", "timeLimitTick"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "const": "ongoing" },
+            "timeLimitTick": { "$ref": "#/$defs/Tick" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["status", "timeLimitTick", "resolvedTick", "winnerFactionId", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "const": "victory" },
+            "timeLimitTick": { "$ref": "#/$defs/Tick" },
+            "resolvedTick": { "$ref": "#/$defs/Tick" },
+            "winnerFactionId": { "$ref": "#/$defs/Identifier" },
+            "reason": { "enum": ["opponent-broken", "opponent-incapacitated"] }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["status", "timeLimitTick", "resolvedTick", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "const": "draw" },
+            "timeLimitTick": { "$ref": "#/$defs/Tick" },
+            "resolvedTick": { "$ref": "#/$defs/Tick" },
+            "reason": { "enum": ["mutual-break", "mutual-incapacity", "time-limit"] }
+          }
+        }
+      ]
+    },
+    "AiAction": { "enum": ["hold", "advance", "engage", "form", "withdraw", "rally"] },
+    "AiPlan": { "enum": ["advance", "hold", "withdraw", "rally"] },
+    "AiDecision": {
+      "type": "object",
+      "required": [
+        "tick",
+        "factionId",
+        "groupId",
+        "groupRevision",
+        "plan",
+        "action",
+        "score",
+        "reason",
+        "committedUntilTick",
+        "candidates"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tick": { "$ref": "#/$defs/Tick" },
+        "factionId": { "$ref": "#/$defs/Identifier" },
+        "groupId": { "$ref": "#/$defs/Identifier" },
+        "groupRevision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "plan": { "$ref": "#/$defs/AiPlan" },
+        "action": { "$ref": "#/$defs/AiAction" },
+        "score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "committedUntilTick": { "$ref": "#/$defs/Tick" },
+        "candidates": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": ["action", "score", "feasible"],
+            "additionalProperties": false,
+            "properties": {
+              "action": { "$ref": "#/$defs/AiAction" },
+              "score": { "type": "number", "minimum": 0, "maximum": 1 },
+              "feasible": { "type": "boolean" }
+            }
+          }
+        },
+        "commandId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
     "Scenario": {
       "type": "object",
       "required": [
@@ -505,6 +601,7 @@
         "contactPolicy": {
           "enum": ["hidden", "all-visible-sandbox"]
         },
+        "skirmish": { "$ref": "#/$defs/SkirmishSpec" },
         "obstacles": {
           "type": "array",
           "maxItems": 20,
@@ -658,7 +755,9 @@
         "unsupported-order",
         "invalid-membership",
         "group-id-unavailable",
-        "invalid-formation"
+        "invalid-formation",
+        "battle-ended",
+        "ai-controlled-faction"
       ]
     },
     "CommandOutcome": {
@@ -756,7 +855,7 @@
               "$ref": "#/$defs/Tick"
             },
             "reason": {
-              "enum": ["superseded", "stale-group"]
+              "enum": ["superseded", "stale-group", "battle-ended"]
             },
             "schemaVersion": {
               "const": 1
@@ -910,6 +1009,7 @@
           "maxItems": 64,
           "items": { "$ref": "#/$defs/MeleeEvent" }
         },
+        "battleOutcome": { "$ref": "#/$defs/BattleOutcome" },
         "battleId": {
           "$ref": "#/$defs/Identifier"
         },
@@ -1172,7 +1272,8 @@
         },
         "outcome": {
           "$ref": "#/$defs/CommandOutcome"
-        }
+        },
+        "origin": { "const": "ai" }
       }
     },
     "ReplayTrace": {
@@ -1217,6 +1318,11 @@
         },
         "finalTick": {
           "$ref": "#/$defs/Tick"
+        },
+        "aiDecisions": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/AiDecision" }
         },
         "finalObservations": {
           "type": "array",

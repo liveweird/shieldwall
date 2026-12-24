@@ -5,6 +5,7 @@ import {
   parseCommand,
   parseIdentifier,
   parseScenario,
+  type AiDecision,
   type Command,
   type CommandOutcome,
   type CommandOrder,
@@ -40,6 +41,8 @@ import { GROUP_SPEED_METERS_PER_SECOND, planFormationRoute, stepToward } from '.
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
+import { SkirmishOutcome } from './battleOutcome.js';
+import { createAiCommanderState, decideAi, type AiCommanderState } from './ai.js';
 import { bracedShieldIds, SHIELDWALL_WITHDRAW_SPEED_FACTOR } from './shieldwall.js';
 import {
   canEngage,
@@ -83,6 +86,7 @@ export const CHARACTER_CONDITION_SESSION_BUILD = 'm2-condition-v1';
 export const MELEE_SESSION_BUILD = 'm2-melee-v1';
 export const SHIELDWALL_SESSION_BUILD = 'm2-shieldwall-v1';
 export const LEADERSHIP_MORALE_SESSION_BUILD = 'm2-leadership-morale-v1';
+export const SKIRMISH_SESSION_BUILD = 'm2-ai-skirmish-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -94,6 +98,7 @@ export const CHARACTER_CONDITION_RULESET_ID = 'm2-condition-v1';
 export const MELEE_RULESET_ID = 'm2-melee-v1';
 export const SHIELDWALL_RULESET_ID = 'm2-shieldwall-v1';
 export const LEADERSHIP_MORALE_RULESET_ID = 'm2-leadership-morale-v1';
+export const SKIRMISH_RULESET_ID = 'm2-ai-skirmish-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -120,6 +125,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return SHIELDWALL_SESSION_BUILD;
     case LEADERSHIP_MORALE_RULESET_ID:
       return LEADERSHIP_MORALE_SESSION_BUILD;
+    case SKIRMISH_RULESET_ID:
+      return SKIRMISH_SESSION_BUILD;
   }
 }
 
@@ -138,6 +145,11 @@ interface GroupState {
   passage?: Extract<AdaptivePlan, { kind: 'passage' }>;
   reformation?: FormationPlan;
   nextRecoveryTick?: Tick;
+}
+
+interface AiController {
+  state: AiCommanderState;
+  lastCommandByGroup: Map<string, string>;
 }
 
 interface TrafficReservation {
@@ -220,7 +232,8 @@ export function usesRapierSpatialQueries(rulesetId: string): boolean {
     rulesetId === CHARACTER_CONDITION_RULESET_ID ||
     rulesetId === MELEE_RULESET_ID ||
     rulesetId === SHIELDWALL_RULESET_ID ||
-    rulesetId === LEADERSHIP_MORALE_RULESET_ID
+    rulesetId === LEADERSHIP_MORALE_RULESET_ID ||
+    rulesetId === SKIRMISH_RULESET_ID
   );
 }
 
@@ -305,6 +318,9 @@ export class BattleSession {
   private readonly characterConditionEnabled: boolean;
   private readonly shieldwallEnabled: boolean;
   private readonly moraleSystem?: MoraleSystem;
+  private readonly skirmishOutcome?: SkirmishOutcome;
+  private readonly aiCommanders = new Map<string, AiController>();
+  private readonly aiDecisions: AiDecision[] = [];
   private moraleProjection?: MoraleProjection;
   private readonly routingPlans = new Map<string, RoutingPlan>();
   private trafficPlanningDirty = false;
@@ -331,7 +347,9 @@ export class BattleSession {
     this.formationOrdersEnabled =
       this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID ||
       usesRapierSpatialQueries(this.scenario.rulesetId);
-    const moraleEnabled = this.scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID;
+    const skirmishEnabled = this.scenario.rulesetId === SKIRMISH_RULESET_ID;
+    const moraleEnabled =
+      this.scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID || skirmishEnabled;
     this.shieldwallEnabled = this.scenario.rulesetId === SHIELDWALL_RULESET_ID || moraleEnabled;
     this.characterConditionEnabled =
       this.scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID ||
@@ -371,6 +389,16 @@ export class BattleSession {
     }
     this.refreshShieldBraces();
     this.refreshMoraleProjection();
+    if (skirmishEnabled) {
+      const spec = this.scenario.skirmish!;
+      this.skirmishOutcome = new SkirmishOutcome(this.scenario.factionIds, spec, this.entities);
+      for (const factionId of [...spec.aiFactionIds].sort()) {
+        this.aiCommanders.set(factionId, {
+          state: createAiCommanderState(),
+          lastCommandByGroup: new Map(),
+        });
+      }
+    }
     if (usesRapierSpatialQueries(this.scenario.rulesetId)) {
       if (!spatialFactory)
         invalidScenario('The Rapier spatial ruleset requires an initialized spatial factory.');
@@ -434,25 +462,41 @@ export class BattleSession {
     return this.currentTick;
   }
 
+  get battleFinished(): boolean {
+    return (
+      this.skirmishOutcome !== undefined && this.skirmishOutcome.current().status !== 'ongoing'
+    );
+  }
+
   submit(boundFactionId: string, value: unknown): CommandOutcome {
+    return this.submitCommand(boundFactionId, value);
+  }
+
+  private submitCommand(boundFactionId: string, value: unknown, origin?: 'ai'): CommandOutcome {
     this.assertRunning();
     const authority = parseIdentifier(boundFactionId);
     const command = parseCommand(value);
     const canonicalCommand = canonicalJson(command);
-    const key = cacheKey(authority, command.commandId);
+    const key = cacheKey(
+      authority,
+      origin === 'ai' ? `ai\u0000${command.commandId}` : command.commandId,
+    );
     const existing = this.submissions.get(key);
     if (existing !== undefined) {
       if (existing.canonicalCommand !== canonicalCommand) {
         const outcome = rejected(command.commandId, this.currentTick, 'id-conflict');
-        this.recordTrace(authority, command, outcome);
+        this.recordTrace(authority, command, outcome, origin);
         return clone(outcome);
       }
-      const traceIndex = this.recordTrace(authority, command, existing.outcome);
+      const traceIndex = this.recordTrace(authority, command, existing.outcome, origin);
       existing.traceIndexes.push(traceIndex);
       return clone(existing.outcome);
     }
 
-    const outcome = this.validateCommand(authority, command);
+    const outcome =
+      !origin && this.aiCommanders.has(authority)
+        ? rejected(command.commandId, this.currentTick, 'ai-controlled-faction')
+        : this.validateCommand(authority, command);
     const entry: CachedSubmission = {
       boundFactionId: authority,
       canonicalCommand,
@@ -461,7 +505,7 @@ export class BattleSession {
       traceIndexes: [],
     };
     this.submissions.set(key, entry);
-    entry.traceIndexes.push(this.recordTrace(authority, command, outcome));
+    entry.traceIndexes.push(this.recordTrace(authority, command, outcome, origin));
 
     if (outcome.status === 'accepted') {
       this.cancelSuperseded(command.groupId);
@@ -474,7 +518,7 @@ export class BattleSession {
     return clone(outcome);
   }
 
-  advanceTicks(count: number): readonly CommandOutcome[] {
+  advanceTicks(count: number, stopAtBattleEnd = false): readonly CommandOutcome[] {
     this.assertRunning();
     if (
       !Number.isSafeInteger(count) ||
@@ -487,15 +531,62 @@ export class BattleSession {
     }
     const terminalOutcomes: CommandOutcome[] = [];
     for (let step = 0; step < count; step += 1) {
+      if (stopAtBattleEnd && this.battleFinished) break;
       this.currentTick += 1;
+      if (this.battleFinished) continue;
       const outcomes = this.executeCurrentTick();
       terminalOutcomes.push(...outcomes);
       const ordersExecuted = outcomes.some((outcome) => outcome.status === 'executed');
       if (ordersExecuted) this.refreshMoraleProjection();
       if (this.movementEnabled) this.advanceMovement(ordersExecuted);
       if (this.meleeCombat) this.advanceMelee();
+      if (this.skirmishOutcome) this.advanceSkirmish(terminalOutcomes);
     }
     return clone(terminalOutcomes);
+  }
+
+  private advanceSkirmish(terminalOutcomes: CommandOutcome[]): void {
+    this.skirmishOutcome!.advance(this.currentTick, this.entities);
+    if (this.battleFinished) {
+      for (const pending of this.pending.splice(0)) {
+        const entry = this.submissions.get(pending.cacheKey);
+        if (entry?.outcome.status !== 'accepted') continue;
+        const outcome: CommandOutcome = {
+          schemaVersion: SCHEMA_VERSION,
+          commandId: entry.command.commandId,
+          status: 'cancelled',
+          acceptedTick: entry.outcome.acceptedTick,
+          cancelledTick: this.currentTick,
+          sequence: entry.outcome.sequence,
+          reason: 'battle-ended',
+        };
+        this.updateOutcome(entry, outcome);
+        terminalOutcomes.push(outcome);
+      }
+      return;
+    }
+    if ((this.currentTick - 1) % 10 !== 0) return;
+    for (const [factionId, controller] of this.aiCommanders) {
+      const observation = this.observe(factionId);
+      const activeGroupIds = new Set(observation.ownGroups.map((group) => group.groupId));
+      const feedback: CommandOutcome[] = [];
+      for (const [groupId, commandId] of controller.lastCommandByGroup) {
+        if (!activeGroupIds.has(groupId)) {
+          controller.lastCommandByGroup.delete(groupId);
+          continue;
+        }
+        const entry = this.submissions.get(cacheKey(factionId, `ai\u0000${commandId}`));
+        if (entry) feedback.push(clone(entry.outcome));
+      }
+      const decision = decideAi(observation, controller.state, feedback);
+      controller.state = decision.state;
+      for (const command of decision.commands) {
+        this.submitCommand(factionId, command, 'ai');
+        controller.lastCommandByGroup.set(command.groupId, command.commandId);
+      }
+      this.aiDecisions.push(...decision.decisions);
+      if (this.aiDecisions.length > 128) this.aiDecisions.splice(0, this.aiDecisions.length - 128);
+    }
   }
 
   commandOutcomes(factionId: string): readonly CommandOutcome[] {
@@ -572,6 +663,7 @@ export class BattleSession {
           }
         : {}),
       enemyContacts,
+      ...(this.skirmishOutcome ? { battleOutcome: this.skirmishOutcome.current() } : {}),
       ...(this.meleeCombat
         ? {
             meleeEvents:
@@ -599,6 +691,7 @@ export class BattleSession {
       initialScenario: this.scenario,
       commands: this.traceCommands,
       finalTick: this.currentTick,
+      ...(this.skirmishOutcome ? { aiDecisions: this.aiDecisions } : {}),
       ...(this.movementEnabled
         ? {
             finalObservations: this.scenario.factionIds.map((factionId) => this.observe(factionId)),
@@ -608,6 +701,7 @@ export class BattleSession {
   }
 
   private validateCommand(boundFactionId: string, command: Command): CommandOutcome {
+    if (this.battleFinished) return rejected(command.commandId, this.currentTick, 'battle-ended');
     const reason = this.commandRejection(boundFactionId, command);
     if (reason) return rejected(command.commandId, this.currentTick, reason);
     const sequence = this.nextSequence;
@@ -1760,12 +1854,17 @@ export class BattleSession {
       if (remaining.length === 0) {
         this.groups.delete(group.groupId);
       } else {
+        const keepStandingOrder =
+          this.skirmishOutcome !== undefined &&
+          (group.activeOrder.kind === 'engage' || group.activeOrder.kind === 'rally');
         const survivors = this.makeGroupState(
           group.groupId,
           group.factionId,
           remaining,
           group.revision + 1,
+          keepStandingOrder ? group.movement?.commandId : undefined,
         );
+        if (keepStandingOrder) survivors.activeOrder = clone(group.activeOrder);
         if (this.shieldwallEnabled && group.formation) {
           survivors.formation = {
             ...group.formation,
@@ -1788,13 +1887,19 @@ export class BattleSession {
     }
   }
 
-  private recordTrace(boundFactionId: string, command: Command, outcome: CommandOutcome): number {
+  private recordTrace(
+    boundFactionId: string,
+    command: Command,
+    outcome: CommandOutcome,
+    origin?: 'ai',
+  ): number {
     const index = this.traceCommands.length;
     this.traceCommands.push({
       receivedTick: this.currentTick,
       boundFactionId,
       command: clone(command),
       outcome: clone(outcome),
+      ...(origin ? { origin } : {}),
     });
     return index;
   }
@@ -1804,7 +1909,28 @@ function validateScenarioReferences(scenario: Scenario): void {
   if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
     invalidScenario('Expected a supported battle rulesetId.');
   const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
-  const moraleEnabled = scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID;
+  const skirmishEnabled = scenario.rulesetId === SKIRMISH_RULESET_ID;
+  if (skirmishEnabled !== (scenario.skirmish !== undefined))
+    invalidScenario(
+      'The skirmish ruleset requires skirmish objectives and earlier rulesets cannot define them.',
+    );
+  if (scenario.skirmish) {
+    const { aiFactionIds, timeLimitTicks, breakGraceTicks } = scenario.skirmish;
+    if (aiFactionIds.some((id) => !scenario.factionIds.includes(id)))
+      invalidScenario('Skirmish AI must reference a scenario faction.');
+    if (breakGraceTicks > timeLimitTicks)
+      invalidScenario('Skirmish break grace cannot exceed the time limit.');
+    for (const factionId of scenario.factionIds) {
+      if (
+        !scenario.entities.some(
+          (entity) =>
+            entity.factionId === factionId && entity.capabilities.includes('group-movement'),
+        )
+      )
+        invalidScenario(`Skirmish faction ${factionId} requires at least one combatant.`);
+    }
+  }
+  const moraleEnabled = scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID || skirmishEnabled;
   const shieldwallEnabled = scenario.rulesetId === SHIELDWALL_RULESET_ID || moraleEnabled;
   const meleeEnabled = scenario.rulesetId === MELEE_RULESET_ID || shieldwallEnabled;
   const bounds = scenario.arenaBoundsMeters;

@@ -263,6 +263,87 @@ export function createMoraleScenario(): Scenario {
   };
 }
 
+/** Symmetric starting armies for a seeded player-versus-CPU battle. */
+export function createSkirmishScenario(size: 12 | 40 = 12): Scenario {
+  const entities: Scenario['entities'] = [];
+  const groups: Scenario['groups'] = [];
+  const layouts =
+    size === 12
+      ? [
+          { label: 'wall', count: 8, x: 0, depth: 4 },
+          { label: 'reserve', count: 4, x: 6, depth: 8 },
+        ]
+      : [
+          { label: 'wall', count: 16, x: 0, depth: 5 },
+          { label: 'reserve', count: 12, x: 13, depth: 9 },
+          { label: 'wing', count: 12, x: -13, depth: 9 },
+        ];
+  for (const factionId of ['reed', 'hill']) {
+    const reed = factionId === 'reed';
+    const facingRadians = reed ? Math.PI : 0;
+    for (const { label, count, x, depth } of layouts) {
+      const wall = label === 'wall';
+      const memberIds = Array.from(
+        { length: count },
+        (_, index) => `${factionId}-${label}-${index + 1}`,
+      );
+      for (const [index, entityId] of memberIds.entries()) {
+        const leader = index === Math.floor(count / 2);
+        entities.push({
+          ...warrior(
+            entityId,
+            factionId,
+            x + (index - (count - 1) / 2) * (wall ? 0.75 : 1),
+            depth * (reed ? 1 : -1),
+            facingRadians,
+          ),
+          equipment: { ...CONDITION_LOADOUTS[wall ? 0 : 2 + (index % 2)] },
+          condition: {
+            stamina: 1,
+            morale: 0.85,
+            wounds: [],
+            bloodLossFraction: 0,
+            incapacitated: false,
+          },
+          leadershipExpertise: leader ? 0.8 : 0,
+          ...(leader ? { leadershipRoleId: 'norse-retinue-leader' } : {}),
+        });
+      }
+      groups.push({
+        groupId: `${factionId}-${label}`,
+        factionId,
+        memberIds,
+        initialFormation: {
+          filesPerRank: count,
+          facingRadians,
+          ...(wall ? { stance: 'shieldwall' } : {}),
+        },
+      });
+    }
+  }
+  return {
+    schemaVersion: 1,
+    scenarioId: `skirmish-${size}v${size}`,
+    rulesetId: 'm2-ai-skirmish-v1',
+    seed: size === 12 ? 12_616 : 12_615,
+    tickHz: TICK_HZ,
+    arenaBoundsMeters:
+      size === 12
+        ? { minX: -20, maxX: 20, minZ: -22, maxZ: 22 }
+        : { minX: -32, maxX: 32, minZ: -32, maxZ: 32 },
+    factionIds: ['reed', 'hill'],
+    entities,
+    groups,
+    contactPolicy: 'all-visible-sandbox',
+    skirmish: {
+      aiFactionIds: ['hill'],
+      timeLimitTicks: 7_200,
+      breakGraceTicks: 450,
+      breakSteadyFraction: 0.25,
+    },
+  };
+}
+
 /** The normal tactical sandbox using adaptive movement with unchanged geometry. */
 export function createAdaptiveTacticalScenario(): Scenario {
   return {

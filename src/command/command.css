@@ -681,3 +681,33 @@
     scroll-behavior: auto !important;
   }
 }
+
+.command-preview__outcome {
+  width: min(100rem, 100%);
+  margin: 0.65rem auto 0;
+  padding: 0.75rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid #827650;
+  background: #353c31;
+  color: #e8e4d7;
+}
+
+.command-preview__outcome span,
+.command-preview__outcome p {
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.command-preview__outcome.is-victory,
+.command-preview__outcome.is-draw {
+  border-color: #b7a16b;
+  background: #3c4534;
+}
+
+.command-preview__outcome.is-defeat {
+  border-color: #b27860;
+  background: #44352d;
+}

@@ -67,7 +67,9 @@ function segmentSphere(segment: Segment3, sphere: Sphere): GeometryContact | und
   return { distanceFraction: bounded, position: pointAt(segment, bounded) };
 }
 
-function bodySpheres(entity: LivingEntity): readonly Sphere[] {
+type BodyPose = Pick<LivingEntity, 'positionMeters' | 'facingRadians'>;
+
+function bodySpheres(entity: BodyPose): readonly Sphere[] {
   const { x, y, z } = entity.positionMeters;
   const rightX = Math.cos(entity.facingRadians);
   const rightZ = -Math.sin(entity.facingRadians);
@@ -104,7 +106,7 @@ export function bodyAimPoint(entity: LivingEntity, region: WoundRegion): Positio
 /** Broad-phase envelope followed by actual reach to any standing anatomical sphere. */
 export function bodyWithinReach(
   origin: PositionMeters,
-  entity: LivingEntity,
+  entity: BodyPose,
   reachMeters: number,
 ): boolean {
   // The furthest horizontal extent is an arm centre (0.33 m) plus its radius (0.18 m).

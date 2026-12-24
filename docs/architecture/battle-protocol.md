@@ -31,7 +31,7 @@ Example move intent against an existing friendly group:
 }
 ```
 
-The browser worker binds the player's faction when the battle is initialized. All subsequent requests are validated under that binding. Headless and future AI adapters supply the authorized faction to the same session ingress. Group availability errors are identical for unknown and enemy groups. A move requires an in-bounds finite destination. A hold requires only the group reference. Reachability is evaluated when the move executes under the movement ruleset.
+The browser worker binds the player's faction when the battle is initialized. All subsequent requests are validated under that binding. Headless and AI adapters supply the authorized faction to the same session ingress. Group availability errors are identical for unknown and enemy groups. A move requires an in-bounds finite destination. A hold requires only the group reference. Reachability is evaluated when the move executes under the movement ruleset.
 
 | Outcome | Meaning |
 |---|---|
@@ -139,6 +139,18 @@ A group retains `memberIds` as the command ownership roster. Its observed `movem
 Morale advances after simultaneous melee impacts and casualty reconciliation, before new attack acquisition. The session captures the pre-resolution membership and leaders so shocks are attributable once. Routing during the next movement tick uses singleton routes and shares the normal accepted-sweep, Rapier, speed and stamina checks. Threat inputs come from permitted opposing contacts. The hidden policy supplies none. Rally is a standing order that stops planned group movement and attack intent, improves safe recovery through nearby eligible leaders and leaves active flight to the character. It grants no immediate morale change or position reset.
 
 Friendly observations carry exact morale values, leadership data and participation. Visible opposing contacts may show `moraleStatus` alone. Existing time, replay, group ownership and faction observation requirements apply. See [leadership and morale design](../design/leadership-morale.md) for the provisional coefficients and role evidence.
+
+## Skirmish objectives and AI orders
+
+The `m2-ai-skirmish-v1` ruleset inherits morale and leadership and requires a scenario `skirmish` specification. It lists the AI-controlled factions, the time limit in ticks and the number of consecutive broken ticks required for defeat and the maximum fraction of the starting conscious force that can remain steady while broken. Both factions must have authored group-movement combatants. The authority binds player and AI factions separately and rejects external orders to CPU-controlled factions. AI orders use the ordinary command schema, validation, execution, revision and sequence rules. The internal AI command ID namespace is distinct from external submission attempts, which prevents a rejected external ID from consuming an AI identifier.
+
+On each tick the session applies due orders, advances movement, resolves melee and morale, then evaluates the battle objective. A force is broken when its conscious steady group-movement combatants fall to or below the authored fraction of its initial conscious combatants, rounded down to a whole warrior. Recovering above that threshold resets its accumulated break duration. Immediate incapacity takes priority over sustained break, then the time limit. Two fully incapacitated forces draw; one fully incapacitated force loses. A sustained broken force loses while its opponent remains above the break threshold. Both forces that remain broken for the grace interval draw. Other matches draw at the authored time limit. The resulting `battleOutcome` is exposed in both factions' observations and latched at the resolution tick.
+
+If the battle remains active, CPU decisions run on ticks 1, 11, 21 and so on. They consume the CPU faction's detached observation and bounded previous state and command feedback. AI submissions receive that tick and execute on the next tick. The headless replay regenerates AI orders from the same observation history and compares the recorded command stream. Trace command records identify generated orders with `origin: "ai"`. The trace also includes a ring of the latest 128 utility decisions; neither the ring nor the opposing command stream is published in faction observations. S15 traces require this ring and older rulesets retain their original trace shape.
+
+Once an outcome is latched, new player orders are rejected, cached submission retries retain their lifecycle outcomes, and gameplay remains frozen. Headless replay may advance the tick cursor into recorded post-resolution time. The Worker stops at the exact resolution tick, clears scheduler credit and sets the requested battle rate to zero. Restart creates a new session and reuses the authored scenario seed.
+
+The skirmish ruleset preserves standing engage and rally orders when casualties revise a surviving group. This allows remaining warriors to honor the current combat or recovery intent, subject to individual condition and morale. Travel and formation plans still invalidate on casualty revisions and require a new order. Earlier rulesets retain their original casualty behavior.
 
 ## Worker protocol and observation
 

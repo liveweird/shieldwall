@@ -89,7 +89,7 @@ export type CommandOutcome =
       acceptedTick: Tick;
       cancelledTick: Tick;
       sequence: Tick;
-      reason: 'superseded' | 'stale-group';
+      reason: 'superseded' | 'stale-group' | 'battle-ended';
       schemaVersion: 1;
     }
   | {
@@ -110,7 +110,9 @@ export type RejectionCode =
   | 'unsupported-order'
   | 'invalid-membership'
   | 'group-id-unavailable'
-  | 'invalid-formation';
+  | 'invalid-formation'
+  | 'battle-ended'
+  | 'ai-controlled-faction';
 export type GroupMovementState = {
   status: 'holding' | 'moving' | 'arrived' | 'blocked';
   changedTick: Tick;
@@ -118,6 +120,24 @@ export type GroupMovementState = {
   reason?: 'no-route' | 'occupied' | 'morale';
   phase?: 'compressing' | 'traversing' | 'reforming';
 };
+export type BattleOutcome =
+  | {
+      status: 'ongoing';
+      timeLimitTick: Tick;
+    }
+  | {
+      status: 'victory';
+      timeLimitTick: Tick;
+      resolvedTick: Tick;
+      winnerFactionId: Identifier;
+      reason: 'opponent-broken' | 'opponent-incapacitated';
+    }
+  | {
+      status: 'draw';
+      timeLimitTick: Tick;
+      resolvedTick: Tick;
+      reason: 'mutual-break' | 'mutual-incapacity' | 'time-limit';
+    };
 export type WorkerRequestPayload =
   | {
       kind: 'initialize';
@@ -170,6 +190,8 @@ export type WorkerErrorCode =
   | 'invalid-scenario'
   | 'invalid-faction'
   | 'internal-error';
+export type AiPlan = 'advance' | 'hold' | 'withdraw' | 'rally';
+export type AiAction = 'hold' | 'advance' | 'engage' | 'form' | 'withdraw' | 'rally';
 
 export interface Scenario {
   schemaVersion: 1;
@@ -193,6 +215,7 @@ export interface Scenario {
    */
   groups: GroupDefinition[];
   contactPolicy: 'hidden' | 'all-visible-sandbox';
+  skirmish?: SkirmishSpec;
   /**
    * @maxItems 20
    */
@@ -269,6 +292,15 @@ export interface FormationSpec {
   facingRadians: FacingRadians;
   stance?: 'shieldwall';
 }
+export interface SkirmishSpec {
+  /**
+   * @maxItems 2
+   */
+  aiFactionIds: Identifier[];
+  timeLimitTicks: number;
+  breakGraceTicks: number;
+  breakSteadyFraction: number;
+}
 export interface ArenaObstacle {
   obstacleId: Identifier;
   boundsMeters: ArenaBoundsMeters;
@@ -301,6 +333,7 @@ export interface FactionObservation {
    * @maxItems 64
    */
   meleeEvents?: MeleeEvent[];
+  battleOutcome?: BattleOutcome;
   battleId: Identifier;
   arenaBoundsMeters?: ArenaBoundsMeters;
   /**
@@ -374,6 +407,10 @@ export interface ReplayTrace {
   commands: TraceCommand[];
   finalTick: Tick;
   /**
+   * @maxItems 128
+   */
+  aiDecisions?: AiDecision[];
+  /**
    * @minItems 2
    * @maxItems 2
    */
@@ -384,6 +421,27 @@ export interface TraceCommand {
   boundFactionId: Identifier;
   command: Command;
   outcome: CommandOutcome;
+  origin?: 'ai';
+}
+export interface AiDecision {
+  tick: Tick;
+  factionId: Identifier;
+  groupId: Identifier;
+  groupRevision: number;
+  plan: AiPlan;
+  action: AiAction;
+  score: number;
+  reason: string;
+  committedUntilTick: Tick;
+  /**
+   * @maxItems 6
+   */
+  candidates: {
+    action: AiAction;
+    score: number;
+    feasible: boolean;
+  }[];
+  commandId?: Identifier;
 }
 export interface HeadlessRun {
   schemaVersion: 1;

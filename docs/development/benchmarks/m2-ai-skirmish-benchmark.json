@@ -1,0 +1,336 @@
+[
+  {
+    "size": 12,
+    "seed": 12615,
+    "strategy": "engage",
+    "outcome": {
+      "status": "draw",
+      "timeLimitTick": 7200,
+      "resolvedTick": 7200,
+      "reason": "time-limit"
+    },
+    "factions": [
+      {
+        "factionId": "reed",
+        "incapacitated": 0,
+        "wounds": 0,
+        "routing": 0,
+        "steady": 12,
+        "meanStamina": 0.9551666666666644
+      },
+      {
+        "factionId": "hill",
+        "incapacitated": 1,
+        "wounds": 5,
+        "routing": 1,
+        "steady": 9,
+        "meanStamina": 0.741891216099021
+      }
+    ],
+    "ordersByKind": {
+      "move": 6,
+      "engage": 6,
+      "withdraw": 34,
+      "rally": 6,
+      "hold": 3
+    },
+    "cpuFailedOrders": 0,
+    "meanTickMs": 0.2517626488888908,
+    "p95TickMs": 0.6790040000000772,
+    "p99TickMs": 2.4755989999998746,
+    "maxTickMs": 11.013236000000006
+  },
+  {
+    "size": 12,
+    "seed": 12616,
+    "strategy": "engage",
+    "outcome": {
+      "status": "victory",
+      "timeLimitTick": 7200,
+      "resolvedTick": 6808,
+      "winnerFactionId": "reed",
+      "reason": "opponent-broken"
+    },
+    "factions": [
+      {
+        "factionId": "reed",
+        "incapacitated": 0,
+        "wounds": 12,
+        "routing": 0,
+        "steady": 12,
+        "meanStamina": 0.917611111111109
+      },
+      {
+        "factionId": "hill",
+        "incapacitated": 7,
+        "wounds": 34,
+        "routing": 0,
+        "steady": 1,
+        "meanStamina": 0.9860385717181781
+      }
+    ],
+    "ordersByKind": {
+      "move": 8,
+      "engage": 4,
+      "withdraw": 26,
+      "rally": 6,
+      "hold": 2
+    },
+    "cpuFailedOrders": 0,
+    "meanTickMs": 0.20312921401292855,
+    "p95TickMs": 0.5207120000000032,
+    "p99TickMs": 2.0821799999998802,
+    "maxTickMs": 6.291747999999643
+  },
+  {
+    "size": 12,
+    "seed": 12617,
+    "strategy": "hold",
+    "outcome": {
+      "status": "victory",
+      "timeLimitTick": 7200,
+      "resolvedTick": 7082,
+      "winnerFactionId": "hill",
+      "reason": "opponent-broken"
+    },
+    "factions": [
+      {
+        "factionId": "reed",
+        "incapacitated": 3,
+        "wounds": 22,
+        "routing": 5,
+        "steady": 3,
+        "meanStamina": 0.996468032378486
+      },
+      {
+        "factionId": "hill",
+        "incapacitated": 0,
+        "wounds": 0,
+        "routing": 0,
+        "steady": 12,
+        "meanStamina": 0.3632904079747392
+      }
+    ],
+    "ordersByKind": {
+      "move": 12,
+      "engage": 7,
+      "withdraw": 33,
+      "rally": 6,
+      "hold": 3,
+      "form": 1
+    },
+    "cpuFailedOrders": 0,
+    "meanTickMs": 0.23417501680316477,
+    "p95TickMs": 0.5962540000000445,
+    "p99TickMs": 3.275144999999611,
+    "maxTickMs": 9.267307999999957
+  },
+  {
+    "size": 12,
+    "seed": 12615,
+    "strategy": "cpu-versus-cpu",
+    "outcome": {
+      "status": "victory",
+      "timeLimitTick": 7200,
+      "resolvedTick": 815,
+      "winnerFactionId": "reed",
+      "reason": "opponent-broken"
+    },
+    "factions": [
+      {
+        "factionId": "reed",
+        "incapacitated": 1,
+        "wounds": 12,
+        "routing": 1,
+        "steady": 6,
+        "meanStamina": 0.4324448431088598
+      },
+      {
+        "factionId": "hill",
+        "incapacitated": 4,
+        "wounds": 23,
+        "routing": 5,
+        "steady": 0,
+        "meanStamina": 0.5164361420140708
+      }
+    ],
+    "ordersByKind": {
+      "move": 12,
+      "engage": 4,
+      "withdraw": 8,
+      "rally": 1
+    },
+    "cpuFailedOrders": 0,
+    "meanTickMs": 0.26065357914111215,
+    "p95TickMs": 0.880630999999994,
+    "p99TickMs": 1.971429000000171,
+    "maxTickMs": 4.879863999999543
+  },
+  {
+    "size": 40,
+    "seed": 12615,
+    "strategy": "engage",
+    "outcome": {
+      "status": "victory",
+      "timeLimitTick": 7200,
+      "resolvedTick": 4859,
+      "winnerFactionId": "reed",
+      "reason": "opponent-broken"
+    },
+    "factions": [
+      {
+        "factionId": "reed",
+        "incapacitated": 6,
+        "wounds": 42,
+        "routing": 3,
+        "steady": 18,
+        "meanStamina": 0.9219199669942527
+      },
+      {
+        "factionId": "hill",
+        "incapacitated": 1,
+        "wounds": 28,
+        "routing": 14,
+        "steady": 8,
+        "meanStamina": 0.8251394688595871
+      }
+    ],
+    "ordersByKind": {
+      "move": 29,
+      "engage": 10,
+      "withdraw": 45,
+      "rally": 4,
+      "form": 3
+    },
+    "cpuFailedOrders": 0,
+    "meanTickMs": 0.7362175719283799,
+    "p95TickMs": 1.5864270000001852,
+    "p99TickMs": 2.3000560000000405,
+    "maxTickMs": 4.78773799999999
+  },
+  {
+    "size": 40,
+    "seed": 12616,
+    "strategy": "engage",
+    "outcome": {
+      "status": "victory",
+      "timeLimitTick": 7200,
+      "resolvedTick": 3632,
+      "winnerFactionId": "reed",
+      "reason": "opponent-broken"
+    },
+    "factions": [
+      {
+        "factionId": "reed",
+        "incapacitated": 2,
+        "wounds": 27,
+        "routing": 1,
+        "steady": 31,
+        "meanStamina": 0.9107109267601587
+      },
+      {
+        "factionId": "hill",
+        "incapacitated": 16,
+        "wounds": 94,
+        "routing": 15,
+        "steady": 6,
+        "meanStamina": 0.6913003031543434
+      }
+    ],
+    "ordersByKind": {
+      "move": 10,
+      "engage": 6,
+      "withdraw": 54,
+      "rally": 10,
+      "hold": 1
+    },
+    "cpuFailedOrders": 0,
+    "meanTickMs": 0.632545158314976,
+    "p95TickMs": 1.34675900000002,
+    "p99TickMs": 2.2147640000002866,
+    "maxTickMs": 7.5507569999990665
+  },
+  {
+    "size": 40,
+    "seed": 12617,
+    "strategy": "hold",
+    "outcome": {
+      "status": "victory",
+      "timeLimitTick": 7200,
+      "resolvedTick": 5494,
+      "winnerFactionId": "hill",
+      "reason": "opponent-broken"
+    },
+    "factions": [
+      {
+        "factionId": "reed",
+        "incapacitated": 9,
+        "wounds": 57,
+        "routing": 13,
+        "steady": 6,
+        "meanStamina": 0.998178903029203
+      },
+      {
+        "factionId": "hill",
+        "incapacitated": 0,
+        "wounds": 0,
+        "routing": 4,
+        "steady": 17,
+        "meanStamina": 0.7311641897117198
+      }
+    ],
+    "ordersByKind": {
+      "move": 35,
+      "engage": 15,
+      "withdraw": 33,
+      "rally": 6,
+      "hold": 2,
+      "form": 8
+    },
+    "cpuFailedOrders": 0,
+    "meanTickMs": 0.6235050921004662,
+    "p95TickMs": 1.415633999999045,
+    "p99TickMs": 1.9333459999998013,
+    "maxTickMs": 7.09067000000141
+  },
+  {
+    "size": 40,
+    "seed": 12615,
+    "strategy": "cpu-versus-cpu",
+    "outcome": {
+      "status": "draw",
+      "timeLimitTick": 7200,
+      "resolvedTick": 1794,
+      "reason": "mutual-break"
+    },
+    "factions": [
+      {
+        "factionId": "reed",
+        "incapacitated": 2,
+        "wounds": 27,
+        "routing": 23,
+        "steady": 8,
+        "meanStamina": 0.5215756924014963
+      },
+      {
+        "factionId": "hill",
+        "incapacitated": 3,
+        "wounds": 31,
+        "routing": 21,
+        "steady": 7,
+        "meanStamina": 0.5315468679048873
+      }
+    ],
+    "ordersByKind": {
+      "move": 15,
+      "engage": 6,
+      "withdraw": 57,
+      "rally": 6
+    },
+    "cpuFailedOrders": 0,
+    "meanTickMs": 0.7178281962095729,
+    "p95TickMs": 1.9614289999990433,
+    "p99TickMs": 2.4573490000002494,
+    "maxTickMs": 6.338623999999982
+  }
+]

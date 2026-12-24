@@ -117,14 +117,16 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S11, S13.
   - Evidence: character-owned leadership expertise and local support, persistent individual morale, once-only injury and local casualty/leader-loss shocks, cross-group panic and hysteretic recovery. Routers retain ownership while leaving ordered movement, follow checked independent escape routes, and can recover through nearby leadership and rally. Tests exercise leadership formation tempo, active attack cancellation, routing through obstacles, panic during passage and friendly traffic, regroup conservation, hidden scenarios and equal-tick Worker/replay. The playable 12v12 drill shows leader/routing markers and gradual rally; the 200-warrior workload was profiled. See the [S14 checkpoint](../docs/development/m2-morale-checkpoint.md) and [leadership and morale design](../docs/design/leadership-morale.md).
 
-- [ ] **S15 — AI opponent and first battle outcome**
+- [x] **S15 — AI opponent and first battle outcome**
   - Scope: commander goal and group utility decision logic, individual behavior from shared domain rules, initial observation contract, victory/defeat and restart. See [AI design](../docs/design/ai.md).
   - Acceptance: AI selects feasible tactical plans and group orders, holds/advances/engages/withdraws using shared commands, retains commitments until goals or conditions change, and respects faction observations. Battles reach defined outcomes through retreat/incapacity or scenario goals. A player can complete/restart a seeded fight.
   - Verify: headless complete battles with legal commands, utility scoring, action commitment and deterministic same-observation decisions. Normal rendered match, inspect AI decision traces.
   - Dependencies: S13, S14.
+  - Evidence: observation-only commander and local utility actions, reserve release, actual melee reach and known-route checks, committed orders, safe withdrawal/rally, command provenance and deterministic AI regeneration. Authored sustained morale-break, incapacity and time-limit objectives latch a result, stop the Worker at its exact tick and permit inspection and restart. See the [S15 checkpoint](../docs/development/m2-ai-skirmish-checkpoint.md) and [AI design](../docs/design/ai.md).
 
-- [ ] **M2 gate — First battle**
+- [x] **M2 gate — First battle**
   - Play a full 12 versus 12 and a larger 40 versus 40 match. Verify credibility of movement, wounds, fatigue, leadership, morale and AI. Review scenario distributions and revise the roadmap from the practical result.
+  - Evidence: both browser arenas run full battles against Hill with the ordinary command Worker and renderer, pause, inspect, resolve and restart. The eight-run seeded headless sample contains six victories and two draws, including CPU victories against passive Reed and player victories with engagement. Both populations incur persistent wounds and fatigue, and morale-breaking results resolve without requiring the entire opposing roster to be incapacitated. Further terrain, perception and tactical calibration remain on the M3/M4 roadmap. See the [checkpoint and seed matrix](../docs/development/m2-ai-skirmish-checkpoint.md).
 
 ## M3 — battlefield
 

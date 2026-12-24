@@ -415,7 +415,8 @@ export class BattlefieldScene {
     }
     if (
       this.observation?.scenarioId === 'shieldwall-12v12' ||
-      this.observation?.scenarioId === 'morale-12v12'
+      this.observation?.scenarioId === 'morale-12v12' ||
+      this.observation?.scenarioId.startsWith('skirmish-')
     ) {
       if (preset === 'focus') {
         this.camera.radius = Math.max(12, formationRadius * 5);
