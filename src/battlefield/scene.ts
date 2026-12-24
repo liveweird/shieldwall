@@ -29,6 +29,7 @@ import type {
   GroundPointMeters,
   LivingEntity,
   MeleeState,
+  MoraleStatus,
 } from '../../packages/contracts/src/index.js';
 import { getShieldProfile, getWeaponProfile } from '../../packages/simulation/src/equipment.js';
 import type { RoutePreview } from '../command/routePreview.js';
@@ -69,6 +70,8 @@ interface Figure {
   lastPosition: Vector3;
   lastTick: number;
   activeClip: string | null;
+  leaderMarker?: Mesh;
+  moraleMarker?: Mesh;
 }
 
 const FALLBACK_BOUNDS: ArenaBoundsMeters = { minX: -40, maxX: 40, minZ: -30, maxZ: 30 };
@@ -123,6 +126,8 @@ export class BattlefieldScene {
   private readonly arenaRoot: TransformNode;
   private readonly selectedMaterial: StandardMaterial;
   private readonly groupMaterial: StandardMaterial;
+  private readonly routingMaterial: StandardMaterial;
+  private readonly recoveryMaterial: StandardMaterial;
   private readonly destinationMarker: TransformNode;
   private readonly routeRoot: TransformNode;
   private readonly formationRouteMaterial: StandardMaterial;
@@ -191,6 +196,10 @@ export class BattlefieldScene {
     this.selectedMaterial.emissiveColor = new Color3(0.65, 0.38, 0.02);
     this.groupMaterial = material(this.scene, 'group-ring', new Color3(0.32, 0.77, 1));
     this.groupMaterial.emissiveColor = new Color3(0.04, 0.26, 0.5);
+    this.routingMaterial = material(this.scene, 'routing-marker', new Color3(0.96, 0.34, 0.12));
+    this.routingMaterial.emissiveColor = new Color3(0.5, 0.12, 0.04);
+    this.recoveryMaterial = material(this.scene, 'recovery-marker', new Color3(0.36, 0.8, 0.61));
+    this.recoveryMaterial.emissiveColor = new Color3(0.1, 0.3, 0.18);
     this.destinationMarker = this.createDestinationMarker();
     this.routeRoot = new TransformNode('route-preview', this.scene);
     this.formationRouteMaterial = material(
@@ -404,7 +413,10 @@ export class BattlefieldScene {
       this.camera.beta = 0.96;
       this.camera.radius = 5.5;
     }
-    if (this.observation?.scenarioId === 'shieldwall-12v12') {
+    if (
+      this.observation?.scenarioId === 'shieldwall-12v12' ||
+      this.observation?.scenarioId === 'morale-12v12'
+    ) {
       if (preset === 'focus') {
         this.camera.radius = Math.max(12, formationRadius * 5);
         this.camera.beta = 0.9;
@@ -731,6 +743,12 @@ export class BattlefieldScene {
       entity.meleeState,
       entity.shieldBraced,
     );
+    this.updateMoraleMarkers(
+      figure,
+      (entity.leadershipExpertise ?? 0) > 0,
+      entity.moraleState?.status,
+      entity.condition?.incapacitated === true,
+    );
     this.removeLastSeen(entity.entityId);
   }
 
@@ -754,7 +772,51 @@ export class BattlefieldScene {
       contact.meleeState,
       contact.shieldBraced,
     );
+    this.updateMoraleMarkers(
+      figure,
+      false,
+      contact.moraleStatus,
+      contact.meleeState?.phase === 'incapacitated',
+    );
     this.removeLastSeen(contact.entityId);
+  }
+
+  private updateMoraleMarkers(
+    figure: Figure,
+    leader: boolean,
+    status: MoraleStatus | undefined,
+    incapacitated: boolean,
+  ): void {
+    if (leader && !figure.leaderMarker) {
+      const marker = MeshBuilder.CreatePolyhedron(
+        'leader-marker',
+        { type: 1, size: 0.13 },
+        this.scene,
+      );
+      marker.parent = figure.root;
+      marker.position.y = 2.19;
+      marker.material = this.selectedMaterial;
+      marker.isPickable = false;
+      figure.leaderMarker = marker;
+    }
+    figure.leaderMarker?.setEnabled(leader && !incapacitated);
+    const showMorale = !incapacitated && (status === 'routing' || status === 'recovering');
+    if (showMorale && !figure.moraleMarker) {
+      const marker = MeshBuilder.CreateSphere(
+        'morale-marker',
+        { diameter: 0.19, segments: 8 },
+        this.scene,
+      );
+      marker.parent = figure.root;
+      marker.isPickable = false;
+      figure.moraleMarker = marker;
+    }
+    if (figure.moraleMarker) {
+      figure.moraleMarker.position.y = leader ? 2.42 : 2.16;
+      figure.moraleMarker.material =
+        status === 'routing' ? this.routingMaterial : this.recoveryMaterial;
+      figure.moraleMarker.setEnabled(showMorale);
+    }
   }
 
   private updateLastSeen(contact: EnemyContact): void {

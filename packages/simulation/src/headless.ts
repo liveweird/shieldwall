@@ -17,6 +17,7 @@ import {
   createConditionScenario,
   createMeleeScenario,
   createShieldwallScenario,
+  createMoraleScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
@@ -332,6 +333,39 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--morale') {
+    await initializeRapier();
+    const battleId = 'morale-battle';
+    const orders: { receivedTick: number; commandId: string; order: CommandOrder }[] = [
+      {
+        receivedTick: 0,
+        commandId: 'withdraw-line',
+        order: { kind: 'move', destinationMeters: { x: 0, z: 6.5 }, style: 'withdraw' },
+      },
+      { receivedTick: 270, commandId: 'rally-line', order: { kind: 'rally' } },
+    ];
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario: createMoraleScenario(),
+      finalTick: 900,
+      commands: orders.map(({ receivedTick, commandId, order }) => ({
+        receivedTick,
+        boundFactionId: 'reed',
+        command: {
+          schemaVersion: 1,
+          battleId,
+          commandId,
+          issuerFactionId: 'reed',
+          groupId: 'reed-wall',
+          groupRevision: 1,
+          order,
+        },
+      })),
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--shieldwall') {
     await initializeRapier();
     const battleId = 'shieldwall-battle';

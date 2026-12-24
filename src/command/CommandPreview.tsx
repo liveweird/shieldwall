@@ -17,6 +17,7 @@ import {
   createChokepointScenario,
   createConditionScenario,
   createMeleeScenario,
+  createMoraleScenario,
   createShieldwallScenario,
   createTrafficScenario,
 } from '../../packages/simulation/src/demoScenario.js';
@@ -87,9 +88,13 @@ const isChokepointArena = query.get('arena') === 'chokepoint';
 const isTrafficArena = query.get('arena') === 'traffic';
 const isDuelArena = query.get('arena') === 'duel';
 const isShieldwallArena = query.get('arena') === 'shieldwall';
-const isCombatArena = isDuelArena || isShieldwallArena;
+const isMoraleArena = query.get('arena') === 'morale';
+const supportsShieldwall = isShieldwallArena || isMoraleArena;
+const isCombatArena = isDuelArena || supportsShieldwall;
 const contactPolicy = query.get('vision') === 'hidden' ? 'hidden' : 'all-visible-sandbox';
-function commandArenaHref(arena?: 'chokepoint' | 'traffic' | 'duel' | 'shieldwall'): string {
+function commandArenaHref(
+  arena?: 'chokepoint' | 'traffic' | 'duel' | 'shieldwall' | 'morale',
+): string {
   const params = new URLSearchParams({ mode: 'command' });
   if (arena) params.set('arena', arena);
   for (const name of ['renderer', 'vision']) {
@@ -107,6 +112,7 @@ const BattlefieldView = lazy(() =>
 function describeOrder(order: GroupOrder): string {
   if (order.kind === 'hold') return 'Holding position';
   if (order.kind === 'engage') return 'Engaging nearby';
+  if (order.kind === 'rally') return 'Rallying';
   if (order.kind === 'form') {
     return `Form ${order.formation.stance === 'shieldwall' ? 'shieldwall · ' : ''}${describeFiles(order.formation.filesPerRank)} facing ${displayDegrees(
       radiansToDegrees(order.formation.facingRadians),
@@ -192,6 +198,12 @@ function displayWoundPart(value: string): string {
   return value.replaceAll('-', ' ');
 }
 
+function leadershipTitle(role: string | undefined): string {
+  if (role === 'norse-hersir') return 'Hersir';
+  if (role === 'norse-retinue-leader') return 'Retinue leader';
+  return 'Leader';
+}
+
 export function CommandPreview() {
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
@@ -250,6 +262,7 @@ export function CommandPreview() {
     let rateSample: { tick: number; timeMs: number; requestedRate: BattleRate } | null = null;
 
     const applySnapshot = (nextObservation: FactionObservation, nextClock: ClockStatus) => {
+      const previousObservation = observationRef.current;
       observationRef.current = nextObservation;
       setObservation(nextObservation);
       setClock(nextClock);
@@ -273,6 +286,15 @@ export function CommandPreview() {
         const previewedGroup = nextObservation.ownGroups.find(
           (group) => group.groupId === currentPreview.groupId,
         );
+        const previousGroup = previousObservation?.ownGroups.find(
+          (group) => group.groupId === currentPreview.groupId,
+        );
+        const movementRosterChanged =
+          previewedGroup?.movementMemberIds !== undefined &&
+          (previousGroup?.movementMemberIds?.length !== previewedGroup.movementMemberIds.length ||
+            previewedGroup.movementMemberIds.some(
+              (id, index) => previousGroup?.movementMemberIds?.[index] !== id,
+            ));
         const arrivedAtPreviewDestination =
           currentPreview.source === 'move' &&
           previewedGroup?.movement?.status === 'arrived' &&
@@ -281,6 +303,7 @@ export function CommandPreview() {
         if (
           nextSelectedGroupId !== currentPreview.groupId ||
           previewedGroup?.revision !== currentPreview.groupRevision ||
+          movementRosterChanged ||
           arrivedAtPreviewDestination
         ) {
           routePreviewRef.current = null;
@@ -387,15 +410,17 @@ export function CommandPreview() {
       setStatus('error');
     };
 
-    const scenario = isShieldwallArena
-      ? createShieldwallScenario()
-      : isDuelArena
-        ? createMeleeScenario()
-        : isTrafficArena
-          ? createTrafficScenario()
-          : isChokepointArena
-            ? createChokepointScenario()
-            : createConditionScenario();
+    const scenario = isMoraleArena
+      ? createMoraleScenario()
+      : isShieldwallArena
+        ? createShieldwallScenario()
+        : isDuelArena
+          ? createMeleeScenario()
+          : isTrafficArena
+            ? createTrafficScenario()
+            : isChokepointArena
+              ? createChokepointScenario()
+              : createConditionScenario();
     send({
       kind: 'initialize',
       battleId,
@@ -443,6 +468,12 @@ export function CommandPreview() {
     observation?.ownEntities.filter((entity) =>
       selectedGroup?.memberIds.includes(entity.entityId),
     ) ?? [];
+  const movementMembers = selectedMembers.filter((entity) =>
+    (selectedGroup?.movementMemberIds ?? selectedGroup?.memberIds)?.includes(entity.entityId),
+  );
+  const selectedLeader = selectedMembers.find(
+    (entity) => entity.entityId === selectedGroup?.leaderEntityId,
+  );
   const conditionedMembers = selectedMembers.filter(
     (entity) => entity.equipment !== undefined && entity.condition !== undefined,
   );
@@ -454,13 +485,15 @@ export function CommandPreview() {
             conditionedMembers.length,
           woundedCount: conditionedMembers.filter((entity) => entity.condition!.wounds.length > 0)
             .length,
-          pace: Math.min(
-            ...conditionedMembers.map(
-              (entity) =>
-                characterReadiness(entity.equipment!, entity.condition!)
-                  .movementSpeedMetersPerSecond,
-            ),
-          ),
+          pace: movementMembers.length
+            ? Math.min(
+                ...movementMembers.map(
+                  (entity) =>
+                    characterReadiness(entity.equipment!, entity.condition!)
+                      .movementSpeedMetersPerSecond,
+                ),
+              )
+            : null,
         }
       : null;
   const selectedReadiness =
@@ -474,14 +507,14 @@ export function CommandPreview() {
     ? getShieldProfile(selectedEntity.equipment.shieldProfileId)
     : undefined;
   const groupPosition =
-    selectedMembers.length > 0
+    movementMembers.length > 0
       ? {
           x:
-            selectedMembers.reduce((sum, entity) => sum + entity.positionMeters.x, 0) /
-            selectedMembers.length,
+            movementMembers.reduce((sum, entity) => sum + entity.positionMeters.x, 0) /
+            movementMembers.length,
           z:
-            selectedMembers.reduce((sum, entity) => sum + entity.positionMeters.z, 0) /
-            selectedMembers.length,
+            movementMembers.reduce((sum, entity) => sum + entity.positionMeters.z, 0) /
+            movementMembers.length,
         }
       : null;
   const observedFacingRadians =
@@ -773,9 +806,14 @@ export function CommandPreview() {
           <a className="command-preview__back" href={commandArenaHref('shieldwall')}>
             {isShieldwallArena ? 'Restart shieldwall drill' : 'Shieldwall drill →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('morale')}>
+            {isMoraleArena ? 'Restart morale drill' : 'Morale drill →'}
+          </a>
           <h1>Command engine</h1>
           <p>
-            {isShieldwallArena ? (
+            {isMoraleArena ? (
+              'Morale drill · 12 versus 12'
+            ) : isShieldwallArena ? (
               'Shieldwall drill · 12 versus 12'
             ) : isDuelArena ? (
               'Melee duel · 1 versus 1'
@@ -863,15 +901,17 @@ export function CommandPreview() {
         <section
           className="command-preview__arena"
           aria-label={
-            isShieldwallArena
-              ? 'Shieldwall tactical arena'
-              : isDuelArena
-                ? 'Melee duel tactical arena'
-                : isTrafficArena
-                  ? 'Traffic tactical arena'
-                  : isChokepointArena
-                    ? 'Chokepoint tactical arena'
-                    : 'Condition drill tactical arena'
+            isMoraleArena
+              ? 'Morale tactical arena'
+              : isShieldwallArena
+                ? 'Shieldwall tactical arena'
+                : isDuelArena
+                  ? 'Melee duel tactical arena'
+                  : isTrafficArena
+                    ? 'Traffic tactical arena'
+                    : isChokepointArena
+                      ? 'Chokepoint tactical arena'
+                      : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -892,7 +932,7 @@ export function CommandPreview() {
               <div className="command-preview__panel-heading">
                 <h2 id="melee-title">Combat log</h2>
               </div>
-              {isShieldwallArena && (
+              {supportsShieldwall && (
                 <p>
                   Braced shields (selected group):{' '}
                   {selectedMembers.filter((member) => member.shieldBraced).length} /{' '}
@@ -914,7 +954,25 @@ export function CommandPreview() {
                 >
                   Hold position
                 </button>
+                {isMoraleArena && (
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || status !== 'ready'}
+                    onClick={() => submitOrder({ kind: 'rally' })}
+                  >
+                    Rally group
+                  </button>
+                )}
               </div>
+              {isMoraleArena && (
+                <p>
+                  Reed routing:{' '}
+                  {observation?.ownEntities.filter(
+                    (entity) =>
+                      entity.moraleState?.status === 'routing' && !entity.condition?.incapacitated,
+                  ).length ?? 0}
+                </p>
+              )}
               <p>
                 Reed incapacitated:{' '}
                 {observation?.ownEntities.filter((entity) => entity.condition?.incapacitated)
@@ -991,6 +1049,28 @@ export function CommandPreview() {
                   <dt>Members</dt>
                   <dd>{selectedGroup.memberIds.length}</dd>
                 </div>
+                {selectedGroup.movementMemberIds !== undefined && (
+                  <>
+                    <div>
+                      <dt>Ordered members</dt>
+                      <dd>
+                        {selectedGroup.movementMemberIds.length} / {selectedGroup.memberIds.length}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Group leader</dt>
+                      <dd>
+                        {selectedLeader
+                          ? `${leadershipTitle(selectedLeader.leadershipRoleId)} · ${selectedLeader.entityId}`
+                          : 'None available'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Cohesion</dt>
+                      <dd>{displayPercent(selectedGroup.cohesion ?? 0)}</dd>
+                    </div>
+                  </>
+                )}
                 <div>
                   <dt>Revision</dt>
                   <dd>{selectedGroup.revision}</dd>
@@ -1045,7 +1125,11 @@ export function CommandPreview() {
                     </div>
                     <div>
                       <dt>Pace</dt>
-                      <dd>{groupReadiness.pace.toFixed(2)} m/s</dd>
+                      <dd>
+                        {groupReadiness.pace === null
+                          ? '—'
+                          : `${groupReadiness.pace.toFixed(2)} m/s`}
+                      </dd>
                     </div>
                   </>
                 )}
@@ -1103,6 +1187,35 @@ export function CommandPreview() {
                       <dt>Shield stance</dt>
                       <dd>{selectedEntity.shieldBraced ? 'Braced' : 'Free'}</dd>
                     </div>
+                  )}
+                  {selectedEntity.moraleState && selectedEntity.condition.morale !== undefined && (
+                    <>
+                      <div>
+                        <dt>Morale</dt>
+                        <dd>{displayPercent(selectedEntity.condition.morale)}</dd>
+                      </div>
+                      <div>
+                        <dt>Morale status</dt>
+                        <dd>{selectedEntity.moraleState.status}</dd>
+                      </div>
+                      <div>
+                        <dt>Leader influence</dt>
+                        <dd>{displayPercent(selectedEntity.moraleState.leaderInfluence)}</dd>
+                      </div>
+                      <div>
+                        <dt>Nearby support</dt>
+                        <dd>{displayPercent(selectedEntity.moraleState.support)}</dd>
+                      </div>
+                      {(selectedEntity.leadershipExpertise ?? 0) > 0 && (
+                        <div>
+                          <dt>Leadership</dt>
+                          <dd>
+                            {leadershipTitle(selectedEntity.leadershipRoleId)} ·{' '}
+                            {displayPercent(selectedEntity.leadershipExpertise!)}
+                          </dd>
+                        </div>
+                      )}
+                    </>
                   )}
                   <div>
                     <dt>Stamina</dt>
@@ -1222,7 +1335,7 @@ export function CommandPreview() {
                 <button type="submit" disabled={!selectedGroup || status !== 'ready'}>
                   Issue move
                 </button>
-                {isShieldwallArena && (
+                {supportsShieldwall && (
                   <button
                     type="button"
                     disabled={!selectedGroup || status !== 'ready'}
@@ -1306,7 +1419,7 @@ export function CommandPreview() {
                   >
                     Line
                   </button>
-                  {isShieldwallArena && (
+                  {supportsShieldwall && (
                     <button
                       type="button"
                       aria-pressed={formationStance === 'shieldwall'}
@@ -1449,15 +1562,17 @@ export function CommandPreview() {
             </details>
 
             <p className="command-preview__notice">
-              {isShieldwallArena
-                ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                : isDuelArena
-                  ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                  : isTrafficArena
-                    ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                    : isChokepointArena
-                      ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                      : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+              {isMoraleArena
+                ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                : isShieldwallArena
+                  ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                  : isDuelArena
+                    ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                    : isTrafficArena
+                      ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                      : isChokepointArena
+                        ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                        : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

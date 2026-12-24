@@ -130,6 +130,16 @@ The shieldwall planner uses a 0.75 m lateral spacing with the existing 1 m rank 
 
 A casualty changes an affected group's revision and interrupts engagement. The shieldwall ruleset retains the surviving group's preferred formation and bearing, with offsets rebuilt from actual positions. Explicit form orders close gaps through checked movement. Split and merge still clear formation preference. See the [shieldwall design](../design/shieldwall.md) for the provisional parameters and behavior.
 
+## Leadership and morale
+
+`m2-leadership-morale-v1` requires each authored entity's `leadershipExpertise` and initial `condition.morale`. Optional `leadershipRoleId` supplies historical presentation terminology. The runtime derives `moraleState` with status, transition tick, local leadership influence and companion support. Initial scenarios cannot author runtime morale state. Earlier rulesets reject the new initial data and `rally` order. The new ruleset preserves the previous build identities and observations when historic traces replay.
+
+A group retains `memberIds` as the command ownership roster. Its observed `movementMemberIds` lists the steady/shaken participants in ordered movement, and may be empty. Its `leaderEntityId` identifies the elected eligible leader and `cohesion` gives the derived coordination value. Routing and recovering characters retain ownership membership and exact identity. They are excluded from ordered movement, attack and bracing. Participation changes invalidate affected movement plans and traffic reservations, rebuild actual geometry, and replan the existing active intent without a structural revision change. A group with no movement participants reports `blocked / morale`. Actual casualties and split/merge commands retain their existing revision semantics.
+
+Morale advances after simultaneous melee impacts and casualty reconciliation, before new attack acquisition. The session captures the pre-resolution membership and leaders so shocks are attributable once. Routing during the next movement tick uses singleton routes and shares the normal accepted-sweep, Rapier, speed and stamina checks. Threat inputs come from permitted opposing contacts. The hidden policy supplies none. Rally is a standing order that stops planned group movement and attack intent, improves safe recovery through nearby eligible leaders and leaves active flight to the character. It grants no immediate morale change or position reset.
+
+Friendly observations carry exact morale values, leadership data and participation. Visible opposing contacts may show `moraleStatus` alone. Existing time, replay, group ownership and faction observation requirements apply. See [leadership and morale design](../design/leadership-morale.md) for the provisional coefficients and role evidence.
+
 ## Worker protocol and observation
 
 Each worker request carries schema version, request ID and discriminated payload. Initialize once with a scenario, battle ID, player faction and initial rate. Subsequent payloads submit commands, change rate, set suspension or request the current observation. Responses echo the request ID where available. Unsolicited frames and terminal command notifications have a null request ID. Invalid messages yield a typed error response. Scheduling controls apply immediately and are independent of gameplay ticks.

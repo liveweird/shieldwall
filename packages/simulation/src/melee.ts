@@ -175,6 +175,7 @@ export class MeleeCombat {
     contactPolicy: Scenario['contactPolicy'],
     obstacles: readonly ArenaObstacle[],
     reconcileEngagements?: (incapacitatedIds: readonly string[]) => ReadonlySet<string>,
+    afterImpacts?: (incapacitatedIds: readonly string[]) => ReadonlySet<string>,
   ): readonly string[] {
     if (!Number.isSafeInteger(tick) || tick < 0) throw new RangeError('Melee tick must be valid.');
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -267,10 +268,11 @@ export class MeleeCombat {
     }
 
     const incapacitatedIds = [...newlyIncapacitated].sort();
-    const currentEngagingIds =
+    const reconciledEngagingIds =
       incapacitatedIds.length && reconcileEngagements
         ? reconcileEngagements(incapacitatedIds)
         : engagingIds;
+    const currentEngagingIds = afterImpacts?.(incapacitatedIds) ?? reconciledEngagingIds;
     if (currentEngagingIds !== engagingIds) {
       for (const entity of sorted) {
         if (!currentEngagingIds.has(entity.entityId)) this.cancelWindUp(entity, tick);

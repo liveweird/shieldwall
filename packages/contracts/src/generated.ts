@@ -29,6 +29,8 @@ export type MeleeState =
       phaseEndsTick: Tick;
     };
 export type Tick = number;
+export type LeadershipRoleId = 'norse-retinue-leader' | 'norse-hersir';
+export type MoraleStatus = 'steady' | 'shaken' | 'routing' | 'recovering';
 export type CommandOrder =
   | GroupOrder
   | {
@@ -56,6 +58,9 @@ export type GroupOrder =
     }
   | {
       kind: 'engage';
+    }
+  | {
+      kind: 'rally';
     }
   | {
       kind: 'form';
@@ -110,7 +115,7 @@ export type GroupMovementState = {
   status: 'holding' | 'moving' | 'arrived' | 'blocked';
   changedTick: Tick;
   commandId?: Identifier;
-  reason?: 'no-route' | 'occupied';
+  reason?: 'no-route' | 'occupied' | 'morale';
   phase?: 'compressing' | 'traversing' | 'reforming';
 };
 export type WorkerRequestPayload =
@@ -210,6 +215,9 @@ export interface LivingEntity {
   condition?: CharacterCondition;
   meleeState?: MeleeState;
   shieldBraced?: boolean;
+  leadershipExpertise?: number;
+  leadershipRoleId?: LeadershipRoleId;
+  moraleState?: MoraleState;
 }
 export interface PositionMeters {
   x: number;
@@ -228,12 +236,19 @@ export interface CharacterCondition {
   wounds: Wound[];
   bloodLossFraction?: number;
   incapacitated?: boolean;
+  morale?: number;
 }
 export interface Wound {
   woundId: Identifier;
   region: WoundRegion;
   kind: WoundKind;
   severity: number;
+}
+export interface MoraleState {
+  status: MoraleStatus;
+  changedTick: Tick;
+  leaderInfluence: number;
+  support: number;
 }
 export interface GroupDefinition {
   groupId: Identifier;
@@ -303,6 +318,12 @@ export interface ObservedGroup {
   activeOrder: GroupOrder;
   movement?: GroupMovementState;
   formation?: FormationSpec;
+  leaderEntityId?: Identifier;
+  /**
+   * @maxItems 200
+   */
+  movementMemberIds?: Identifier[];
+  cohesion?: number;
 }
 export interface EnemyContact {
   entityId: Identifier;
@@ -313,6 +334,7 @@ export interface EnemyContact {
   equipment?: EquipmentLoadout;
   meleeState?: MeleeState;
   shieldBraced?: boolean;
+  moraleStatus?: MoraleStatus;
 }
 export interface MeleeEvent {
   tick: Tick;

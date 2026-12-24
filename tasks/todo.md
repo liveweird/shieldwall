@@ -110,11 +110,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S10, S12.
   - Evidence: stance-specific checked slots, a finite guarded shield disc and local neighbour interception, braced acquisition constrained to the weapon strike arc, half-pace withdrawal preserving actual bearings across rigid travel, reformation, adaptive passage and friendly gate coordination, and persistent casualty gaps with explicit reformation. Matched seeded frontal/flank trials demonstrate geometry-dependent outcomes. The 12v12 browser drill presents original standing, marching and attacking guard poses, formation controls and observed brace state. See the [S13 checkpoint](../docs/development/m2-shieldwall-checkpoint.md) and [shieldwall design](../docs/design/shieldwall.md).
 
-- [ ] **S14 — Leadership and morale**
+- [x] **S14 — Leadership and morale**
   - Scope: character leadership expertise, proximity/condition, cohesion/fear, rout/withdrawal and rally.
   - Acceptance: experienced leaders improve formation response and recovery. Threat/casualty/leader-loss situations affect individuals and nearby groups. Routing characters seek safety and may recover under defined conditions.
   - Verify: controlled comparisons with and without leaders, loss of a leader, chain panic, recovery and no instant reset through regrouping.
   - Dependencies: S11, S13.
+  - Evidence: character-owned leadership expertise and local support, persistent individual morale, once-only injury and local casualty/leader-loss shocks, cross-group panic and hysteretic recovery. Routers retain ownership while leaving ordered movement, follow checked independent escape routes, and can recover through nearby leadership and rally. Tests exercise leadership formation tempo, active attack cancellation, routing through obstacles, panic during passage and friendly traffic, regroup conservation, hidden scenarios and equal-tick Worker/replay. The playable 12v12 drill shows leader/routing markers and gradual rally; the 200-warrior workload was profiled. See the [S14 checkpoint](../docs/development/m2-morale-checkpoint.md) and [leadership and morale design](../docs/design/leadership-morale.md).
 
 - [ ] **S15 — AI opponent and first battle outcome**
   - Scope: commander goal and group utility decision logic, individual behavior from shared domain rules, initial observation contract, victory/defeat and restart. See [AI design](../docs/design/ai.md).

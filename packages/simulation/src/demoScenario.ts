@@ -231,6 +231,38 @@ export function createShieldwallScenario(): Scenario {
   };
 }
 
+/** A close engagement with character-owned leadership and a vulnerable warrior already routing. */
+export function createMoraleScenario(): Scenario {
+  const scenario = createShieldwallScenario();
+  return {
+    ...scenario,
+    scenarioId: 'morale-12v12',
+    rulesetId: 'm2-leadership-morale-v1',
+    seed: 12_514,
+    entities: scenario.entities.map((entity) => {
+      const leader =
+        entity.entityId === 'reed-wall-5' ||
+        entity.entityId === 'hill-wall-5' ||
+        entity.entityId === 'reed-reserve-2';
+      const hersir = entity.entityId === 'reed-reserve-2';
+      const router = entity.entityId === 'reed-wall-3';
+      const shaken = entity.entityId === 'reed-wall-4';
+      return {
+        ...entity,
+        leadershipExpertise: leader ? (hersir ? 0.9 : 0.8) : 0,
+        ...(leader
+          ? {
+              leadershipRoleId: hersir
+                ? ('norse-hersir' as const)
+                : ('norse-retinue-leader' as const),
+            }
+          : {}),
+        condition: { ...entity.condition!, morale: router ? 0.18 : shaken ? 0.28 : 0.8 },
+      };
+    }),
+  };
+}
+
 /** The normal tactical sandbox using adaptive movement with unchanged geometry. */
 export function createAdaptiveTacticalScenario(): Scenario {
   return {

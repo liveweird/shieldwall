@@ -17,7 +17,7 @@ function finitePoint(point: GroundPointMeters): boolean {
 }
 
 function selectedMembers(observation: FactionObservation, group: ObservedGroup) {
-  const memberIds = new Set(group.memberIds);
+  const memberIds = new Set(group.movementMemberIds ?? group.memberIds);
   return observation.ownEntities.filter((entity) => memberIds.has(entity.entityId));
 }
 
@@ -50,7 +50,7 @@ export function calculateRoutePreview(
   if (
     !finitePoint(destination) ||
     members.length === 0 ||
-    members.length !== group.memberIds.length
+    members.length !== (group.movementMemberIds ?? group.memberIds).length
   ) {
     return { kind: 'unreachable', points: [], destination: copiedDestination };
   }

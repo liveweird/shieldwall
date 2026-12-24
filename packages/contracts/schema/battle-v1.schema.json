@@ -169,7 +169,8 @@
           }
         },
         "bloodLossFraction": { "type": "number", "minimum": 0, "maximum": 1 },
-        "incapacitated": { "type": "boolean" }
+        "incapacitated": { "type": "boolean" },
+        "morale": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     },
     "MeleeWeaponProfile": {
@@ -357,6 +358,23 @@
         }
       }
     },
+    "MoraleStatus": {
+      "enum": ["steady", "shaken", "routing", "recovering"]
+    },
+    "MoraleState": {
+      "type": "object",
+      "required": ["status", "changedTick", "leaderInfluence", "support"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "$ref": "#/$defs/MoraleStatus" },
+        "changedTick": { "$ref": "#/$defs/Tick" },
+        "leaderInfluence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "support": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "LeadershipRoleId": {
+      "enum": ["norse-retinue-leader", "norse-hersir"]
+    },
     "LivingEntity": {
       "type": "object",
       "required": [
@@ -394,7 +412,10 @@
         "equipment": { "$ref": "#/$defs/EquipmentLoadout" },
         "condition": { "$ref": "#/$defs/CharacterCondition" },
         "meleeState": { "$ref": "#/$defs/MeleeState" },
-        "shieldBraced": { "type": "boolean" }
+        "shieldBraced": { "type": "boolean" },
+        "leadershipExpertise": { "type": "number", "minimum": 0, "maximum": 1 },
+        "leadershipRoleId": { "$ref": "#/$defs/LeadershipRoleId" },
+        "moraleState": { "$ref": "#/$defs/MoraleState" }
       }
     },
     "GroupDefinition": {
@@ -534,6 +555,12 @@
           "required": ["kind"],
           "additionalProperties": false,
           "properties": { "kind": { "const": "engage" } }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": { "kind": { "const": "rally" } }
         },
         {
           "type": "object",
@@ -789,7 +816,15 @@
         },
         "formation": {
           "$ref": "#/$defs/FormationSpec"
-        }
+        },
+        "leaderEntityId": { "$ref": "#/$defs/Identifier" },
+        "movementMemberIds": {
+          "type": "array",
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Identifier" }
+        },
+        "cohesion": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     },
     "EnemyContact": {
@@ -814,7 +849,8 @@
         },
         "equipment": { "$ref": "#/$defs/EquipmentLoadout" },
         "meleeState": { "$ref": "#/$defs/MeleeState" },
-        "shieldBraced": { "type": "boolean" }
+        "shieldBraced": { "type": "boolean" },
+        "moraleStatus": { "$ref": "#/$defs/MoraleStatus" }
       }
     },
     "FactionObservation": {
@@ -1266,7 +1302,7 @@
           "$ref": "#/$defs/Identifier"
         },
         "reason": {
-          "enum": ["no-route", "occupied"]
+          "enum": ["no-route", "occupied", "morale"]
         },
         "phase": {
           "enum": ["compressing", "traversing", "reforming"]
@@ -1283,7 +1319,10 @@
           "then": { "properties": { "phase": false } }
         },
         {
-          "if": { "required": ["reason"], "properties": { "reason": { "const": "no-route" } } },
+          "if": {
+            "required": ["reason"],
+            "properties": { "reason": { "enum": ["no-route", "morale"] } }
+          },
           "then": { "properties": { "phase": false } }
         }
       ]
