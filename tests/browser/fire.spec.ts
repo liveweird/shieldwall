@@ -82,10 +82,13 @@ test('dry Ember Meadow presents observed flame and freezes its phase with battle
     .toBeGreaterThan(0);
 
   const frozenTick = await metric(page, 'Battle tick').textContent();
-  const frozenPhase = await visual.getAttribute('data-fire-phase');
+  const frozenPhase = String(Number(frozenTick) % 120);
+  await expect(visual).toHaveAttribute('data-fire-observed-tick', frozenTick!);
+  await expect(visual).toHaveAttribute('data-fire-phase', frozenPhase);
   await moveCamera(page);
   await expect(metric(page, 'Battle tick')).toHaveText(frozenTick!);
-  await expect(visual).toHaveAttribute('data-fire-phase', frozenPhase!);
+  await expect(visual).toHaveAttribute('data-fire-observed-tick', frozenTick!);
+  await expect(visual).toHaveAttribute('data-fire-phase', frozenPhase);
   await expect(visual).toHaveAttribute('data-fire-flames', /^[1-9]\d*$/);
   await page.screenshot({ path: test.info().outputPath('fire-dry-paused.png') });
   await expect(page.getByRole('link', { name: 'Restart Ember Meadow' })).toHaveAttribute(
