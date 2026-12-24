@@ -179,7 +179,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S19a, S09, S17, S18.
   - Evidence: Timber Gate has dry and wet skirmishes, an authoritative collider rebuild, separate faction route knowledge and safe recovery of four queued formations. See the [S19b checkpoint](../docs/development/m3-structures-checkpoint.md) and [structures design](../docs/design/structures.md).
 
-- [ ] **M3 gate — Battlefield**
+- [x] **M3 gate — Battlefield**
   - Run the open terrain and ford scenarios with ranged weapons, weather, perception and realistic terrain interactions, plus a burning-structure scenario. Verify seeded AI play, friendly-fire behavior, injury/panic, destruction, speed invariance and victory conditions.
   - Evidence: [M3 battlefield gate](../docs/development/m3-battlefield-gate.md).
 

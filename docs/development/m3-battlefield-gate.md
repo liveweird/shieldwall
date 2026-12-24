@@ -12,3 +12,5 @@ The battlefield milestone combines physical arrows, directional sight, consequen
 The [perception checkpoint](m3-perception-checkpoint.md) covers faction-local contacts, shadows, picking and projectiles. The [terrain checkpoint](m3-terrain-checkpoint.md) records wading and real line-of-sight occlusion. The [weather](m3-weather-checkpoint.md), [fire](m3-fire-checkpoint.md) and [Timber Gate](m3-structures-checkpoint.md) checkpoints cover the matched environmental variants. Deterministic runs use the same commands and seeds at equal ticks, including active pause and 1×, 2× and 4× speed.
 
 Full-population workloads cover terrain traffic, wet marches, arrow volleys and rebuilding the world during a collapse. Some clear-weather volleys exceed the provisional 10 ms p95 target. Sustained fast-forward, the rendered 200-warrior workload and physical Mac and Windows browser qualification remain in S23.
+
+The container quality gate passed 421 headless tests and all 27 recordings re-exported exactly. The full browser sweep passed 32 cases. The final visible-collision correction was independently re-reviewed and passed both dedicated Timber Gate cases again.
