@@ -1,0 +1,1002 @@
+import type {
+  ArenaBoundsMeters,
+  GroundPointMeters,
+  PositionMeters,
+  Terrain,
+  TerrainCell,
+} from '../../contracts/src/index.js';
+import type { GeometryContact, Segment3 } from './meleeGeometry.js';
+import type { Segment } from './spatial.js';
+import type { TerrainTraversalProfile, TerrainVegetation } from './terrainProfiles.js';
+
+// Used in metres or normalized segment fractions according to context. This absorbs boundary
+// round-off without hiding authored centimetre-scale terrain features.
+const EPSILON = 1e-9;
+const MIN_SPACING_METERS = 0.5;
+const MIN_ELEVATION_METERS = -20;
+const MAX_ELEVATION_METERS = 40;
+const MAX_CELLS_PER_AXIS = 64;
+const MIN_SPEED_FACTOR = 0.05;
+const LIMIT_STEP_REFINEMENT_ITERATIONS = 12;
+const VALIDATED_PROFILES = new WeakSet<object>();
+const VEGETATION = {
+  scrub: { heightMeters: 1.2, opticalDepthPerMeter: 0.75 },
+  woodland: { heightMeters: 3.5, opticalDepthPerMeter: 0.42 },
+} as const;
+
+export interface TerrainSample {
+  readonly heightMeters: number;
+  readonly surface: TerrainCell['surface'];
+  readonly waterSurfaceMeters?: number;
+  readonly waterDepthMeters: number;
+  readonly gradientX: number;
+  readonly gradientZ: number;
+  readonly vegetation?: TerrainCell['vegetation'];
+}
+
+export interface TerrainSweep {
+  readonly traversable: boolean;
+  readonly speedFactor: number;
+  readonly groundDistanceMeters: number;
+  readonly effortDistanceMeters: number;
+  readonly travelCostMeters: number;
+}
+
+interface CellLocation {
+  readonly xIndex: number;
+  readonly zIndex: number;
+  readonly u: number;
+  readonly v: number;
+}
+
+interface ClippedInterval {
+  readonly enter: number;
+  readonly exit: number;
+}
+
+interface TerrainTriangle {
+  readonly vertices: readonly [PositionMeters, PositionMeters, PositionMeters];
+  readonly gradientX: number;
+  readonly gradientZ: number;
+  readonly gradientMagnitude: number;
+  readonly maximumWaterDepthMeters: number;
+  readonly waterSurfaceMeters?: number;
+}
+
+function finiteInRange(value: number, minimum: number, maximum: number): boolean {
+  return Number.isFinite(value) && value >= minimum && value <= maximum;
+}
+
+function interpolate(from: number, to: number, fraction: number): number {
+  return from + (to - from) * fraction;
+}
+
+function pointAt(segment: Segment3, fraction: number): PositionMeters {
+  return {
+    x: interpolate(segment.from.x, segment.to.x, fraction),
+    y: interpolate(segment.from.y, segment.to.y, fraction),
+    z: interpolate(segment.from.z, segment.to.z, fraction),
+  };
+}
+
+function groundPointAt(segment: Segment, fraction: number): GroundPointMeters {
+  return {
+    x: interpolate(segment.from.x, segment.to.x, fraction),
+    z: interpolate(segment.from.z, segment.to.z, fraction),
+  };
+}
+
+function sortAndDedupeFractions(fractions: number[]): void {
+  fractions.sort((left, right) => left - right);
+  let write = 1;
+  for (let read = 1; read < fractions.length; read += 1) {
+    if (fractions[read] - fractions[write - 1] > EPSILON) {
+      fractions[write] = fractions[read];
+      write += 1;
+    }
+  }
+  fractions.length = write;
+}
+
+function clipAxis(
+  origin: number,
+  direction: number,
+  minimum: number,
+  maximum: number,
+  interval: ClippedInterval,
+): ClippedInterval | undefined {
+  if (Math.abs(direction) <= EPSILON) {
+    return origin < minimum - EPSILON || origin > maximum + EPSILON ? undefined : interval;
+  }
+  const first = (minimum - origin) / direction;
+  const second = (maximum - origin) / direction;
+  const enter = Math.max(interval.enter, Math.min(first, second));
+  const exit = Math.min(interval.exit, Math.max(first, second));
+  return enter > exit + EPSILON ? undefined : { enter, exit };
+}
+
+function clipToBounds(segment: Segment, bounds: ArenaBoundsMeters): ClippedInterval | undefined {
+  const dx = segment.to.x - segment.from.x;
+  const dz = segment.to.z - segment.from.z;
+  let interval: ClippedInterval | undefined = { enter: 0, exit: 1 };
+  interval = clipAxis(segment.from.x, dx, bounds.minX, bounds.maxX, interval);
+  if (!interval) return undefined;
+  return clipAxis(segment.from.z, dz, bounds.minZ, bounds.maxZ, interval);
+}
+
+function segmentIntersectsRectangle(
+  segment: Segment,
+  minimumX: number,
+  maximumX: number,
+  minimumZ: number,
+  maximumZ: number,
+): boolean {
+  return (
+    clipToBounds(segment, {
+      minX: minimumX,
+      maxX: maximumX,
+      minZ: minimumZ,
+      maxZ: maximumZ,
+    }) !== undefined
+  );
+}
+
+function assertFactorRecord(
+  values: Readonly<Record<string, number>>,
+  names: readonly string[],
+  maximum: number | undefined,
+): void {
+  for (const name of names) {
+    const value = values[name];
+    if (!Number.isFinite(value) || value <= 0 || (maximum !== undefined && value > maximum)) {
+      throw new RangeError(`Terrain traversal factor ${name} is invalid.`);
+    }
+  }
+}
+
+function validateProfile(profile: TerrainTraversalProfile): void {
+  if (VALIDATED_PROFILES.has(profile)) return;
+  if (!Number.isFinite(profile.radiusMeters) || profile.radiusMeters < 0)
+    throw new RangeError('Terrain traversal radius must be finite and nonnegative.');
+  if (!Number.isFinite(profile.maxGradient) || profile.maxGradient < 0)
+    throw new RangeError('Terrain traversal gradient limit must be finite and nonnegative.');
+  if (!Number.isFinite(profile.maxWadingDepthMeters) || profile.maxWadingDepthMeters < 0)
+    throw new RangeError('Terrain traversal depth limit must be finite and nonnegative.');
+  assertFactorRecord(profile.surfaceSpeedFactors, ['grass', 'earth', 'mud', 'stone'], 1);
+  assertFactorRecord(profile.surfaceEffortFactors, ['grass', 'earth', 'mud', 'stone'], undefined);
+  assertFactorRecord(profile.vegetationSpeedFactors, ['none', 'scrub', 'woodland'], 1);
+  assertFactorRecord(profile.vegetationEffortFactors, ['none', 'scrub', 'woodland'], undefined);
+  for (const value of [
+    profile.waterSpeedPenaltyPerMeter,
+    profile.waterEffortPerMeter,
+    profile.uphillSpeedPenaltyPerGradient,
+    profile.downhillSpeedPenaltyPerGradient,
+    profile.uphillEffortPerGradient,
+    profile.downhillEffortPerGradient,
+  ]) {
+    if (!Number.isFinite(value) || value < 0)
+      throw new RangeError('Terrain traversal coefficients must be finite and nonnegative.');
+  }
+  VALIDATED_PROFILES.add(profile);
+}
+
+function cross(a: GroundPointMeters, b: GroundPointMeters, c: GroundPointMeters): number {
+  return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+}
+
+function convexHull(points: readonly GroundPointMeters[]): GroundPointMeters[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.z - b.z);
+  const unique = sorted.filter(
+    (point, index) =>
+      index === 0 || point.x !== sorted[index - 1].x || point.z !== sorted[index - 1].z,
+  );
+  if (unique.length <= 2) return unique;
+  const lower: GroundPointMeters[] = [];
+  for (const point of unique) {
+    while (lower.length >= 2 && cross(lower.at(-2)!, lower.at(-1)!, point) <= 0) lower.pop();
+    lower.push(point);
+  }
+  const upper: GroundPointMeters[] = [];
+  for (let index = unique.length - 1; index >= 0; index -= 1) {
+    const point = unique[index];
+    while (upper.length >= 2 && cross(upper.at(-2)!, upper.at(-1)!, point) <= 0) upper.pop();
+    upper.push(point);
+  }
+  lower.pop();
+  upper.pop();
+  return [...lower, ...upper];
+}
+
+function sweptSquare(segment: Segment, radius: number): GroundPointMeters[] {
+  // An axis-aligned square is deliberately conservative relative to the circular actor. The
+  // epsilon-sized form also gives zero-radius capability profiles stable boundary semantics.
+  const extent = Math.max(radius, EPSILON);
+  const corners = (point: GroundPointMeters): GroundPointMeters[] => [
+    { x: point.x - extent, z: point.z - extent },
+    { x: point.x + extent, z: point.z - extent },
+    { x: point.x + extent, z: point.z + extent },
+    { x: point.x - extent, z: point.z + extent },
+  ];
+  return convexHull([...corners(segment.from), ...corners(segment.to)]);
+}
+
+function lineIntersection(
+  from: GroundPointMeters,
+  to: GroundPointMeters,
+  fromSide: number,
+  toSide: number,
+): GroundPointMeters {
+  const denominator = fromSide - toSide;
+  const fraction = denominator === 0 ? 0 : fromSide / denominator;
+  return {
+    x: interpolate(from.x, to.x, fraction),
+    z: interpolate(from.z, to.z, fraction),
+  };
+}
+
+/** Clip a terrain triangle against the convex swept-square footprint. */
+function triangleFootprintIntersection(
+  triangle: TerrainTriangle,
+  footprint: readonly GroundPointMeters[],
+): GroundPointMeters[] {
+  let polygon: GroundPointMeters[] = triangle.vertices.map(({ x, z }) => ({ x, z }));
+  for (let edge = 0; edge < footprint.length && polygon.length > 0; edge += 1) {
+    const clipFrom = footprint[edge];
+    const clipTo = footprint[(edge + 1) % footprint.length];
+    const input = polygon;
+    polygon = [];
+    let previous = input.at(-1)!;
+    let previousSide = cross(clipFrom, clipTo, previous);
+    for (const current of input) {
+      const currentSide = cross(clipFrom, clipTo, current);
+      const previousInside = previousSide >= -EPSILON;
+      const currentInside = currentSide >= -EPSILON;
+      if (currentInside !== previousInside) {
+        polygon.push(
+          lineIntersection(previous, current, previousSide + EPSILON, currentSide + EPSILON),
+        );
+      }
+      if (currentInside) polygon.push(current);
+      previous = current;
+      previousSide = currentSide;
+    }
+  }
+  return polygon;
+}
+
+function triangleHeight(triangle: TerrainTriangle, point: GroundPointMeters): number {
+  const origin = triangle.vertices[0];
+  return (
+    origin.y + (point.x - origin.x) * triangle.gradientX + (point.z - origin.z) * triangle.gradientZ
+  );
+}
+
+/**
+ * Authoritative piecewise-planar terrain over a row-major node grid (X varies fastest).
+ * Every cell uses the fixed minX/minZ-to-maxX/maxZ diagonal. Water is cell-local and horizontal;
+ * a sloped cell may therefore cross continuously from dry bed to wet bed without being rejected.
+ * Hard traversal clips those triangles against the convex sweep of an axis-aligned actor square,
+ * which conservatively contains the circular actor without treating untouched cell area as occupied.
+ */
+export class TerrainModel {
+  readonly bounds: Readonly<ArenaBoundsMeters>;
+  readonly terrain: Readonly<Terrain>;
+  readonly cellsX: number;
+  readonly cellsZ: number;
+  readonly spacingX: number;
+  readonly spacingZ: number;
+  private readonly triangles: readonly TerrainTriangle[];
+  private readonly maximumHeightMeters: number;
+  private readonly lowestWaterSurfaceMeters: number | undefined;
+  private readonly highestWaterSurfaceMeters: number | undefined;
+  private readonly waterBounds: Readonly<ArenaBoundsMeters> | undefined;
+  private readonly vegetationBounds: Readonly<ArenaBoundsMeters> | undefined;
+  private readonly minimumVegetationGroundMeters: number | undefined;
+  private readonly maximumVegetationTopMeters: number | undefined;
+
+  constructor(bounds: ArenaBoundsMeters, terrain: Terrain) {
+    if (
+      !Number.isFinite(bounds.minX) ||
+      !Number.isFinite(bounds.maxX) ||
+      !Number.isFinite(bounds.minZ) ||
+      !Number.isFinite(bounds.maxZ) ||
+      bounds.maxX <= bounds.minX ||
+      bounds.maxZ <= bounds.minZ
+    ) {
+      throw new RangeError('Terrain bounds must be finite and have positive dimensions.');
+    }
+    if (
+      !Number.isSafeInteger(terrain.cellsX) ||
+      !Number.isSafeInteger(terrain.cellsZ) ||
+      terrain.cellsX < 1 ||
+      terrain.cellsX > MAX_CELLS_PER_AXIS ||
+      terrain.cellsZ < 1 ||
+      terrain.cellsZ > MAX_CELLS_PER_AXIS
+    ) {
+      throw new RangeError('Terrain dimensions must contain 1 to 64 cells per axis.');
+    }
+    const spacingX = (bounds.maxX - bounds.minX) / terrain.cellsX;
+    const spacingZ = (bounds.maxZ - bounds.minZ) / terrain.cellsZ;
+    if (
+      !Number.isFinite(spacingX) ||
+      !Number.isFinite(spacingZ) ||
+      spacingX < MIN_SPACING_METERS ||
+      spacingZ < MIN_SPACING_METERS
+    ) {
+      throw new RangeError('Terrain cell spacing must be at least 0.5 metres.');
+    }
+    const expectedHeights = (terrain.cellsX + 1) * (terrain.cellsZ + 1);
+    if (terrain.heightsMeters.length !== expectedHeights) {
+      throw new RangeError(`Terrain requires exactly ${expectedHeights} height nodes.`);
+    }
+    const expectedCells = terrain.cellsX * terrain.cellsZ;
+    if (terrain.cells.length !== expectedCells) {
+      throw new RangeError(`Terrain requires exactly ${expectedCells} cells.`);
+    }
+    if (
+      terrain.heightsMeters.some(
+        (height) => !finiteInRange(height, MIN_ELEVATION_METERS, MAX_ELEVATION_METERS),
+      )
+    ) {
+      throw new RangeError('Terrain height must be finite and between -20 and 40 metres.');
+    }
+    const surfaces: readonly TerrainCell['surface'][] = ['grass', 'earth', 'mud', 'stone'];
+    const vegetation: readonly NonNullable<TerrainCell['vegetation']>[] = ['scrub', 'woodland'];
+    for (const cell of terrain.cells) {
+      if (!surfaces.includes(cell.surface))
+        throw new RangeError('Terrain cell surface is invalid.');
+      if (
+        cell.waterSurfaceMeters !== undefined &&
+        !finiteInRange(cell.waterSurfaceMeters, MIN_ELEVATION_METERS, MAX_ELEVATION_METERS)
+      ) {
+        throw new RangeError('Terrain water surface must be finite and between -20 and 40 metres.');
+      }
+      if (cell.vegetation !== undefined && !vegetation.includes(cell.vegetation))
+        throw new RangeError('Terrain cell vegetation is invalid.');
+    }
+
+    const cells = terrain.cells.map((cell) => Object.freeze({ ...cell }));
+    this.bounds = Object.freeze({ ...bounds });
+    this.terrain = Object.freeze({
+      cellsX: terrain.cellsX,
+      cellsZ: terrain.cellsZ,
+      heightsMeters: Object.freeze([...terrain.heightsMeters]) as unknown as number[],
+      cells: Object.freeze(cells) as unknown as TerrainCell[],
+    });
+    this.cellsX = terrain.cellsX;
+    this.cellsZ = terrain.cellsZ;
+    this.spacingX = spacingX;
+    this.spacingZ = spacingZ;
+    this.maximumHeightMeters = Math.max(...this.terrain.heightsMeters);
+    this.triangles = this.buildTriangles();
+    let lowestWaterSurfaceMeters: number | undefined;
+    let highestWaterSurfaceMeters: number | undefined;
+    let waterBounds: ArenaBoundsMeters | undefined;
+    let vegetationBounds: ArenaBoundsMeters | undefined;
+    let minimumVegetationGroundMeters: number | undefined;
+    let maximumVegetationTopMeters: number | undefined;
+    for (let zIndex = 0; zIndex < this.cellsZ; zIndex += 1) {
+      for (let xIndex = 0; xIndex < this.cellsX; xIndex += 1) {
+        const cell = this.cell(xIndex, zIndex);
+        const minX = this.bounds.minX + xIndex * this.spacingX;
+        const minZ = this.bounds.minZ + zIndex * this.spacingZ;
+        const maxX = minX + this.spacingX;
+        const maxZ = minZ + this.spacingZ;
+        if (cell.waterSurfaceMeters !== undefined) {
+          lowestWaterSurfaceMeters =
+            lowestWaterSurfaceMeters === undefined
+              ? cell.waterSurfaceMeters
+              : Math.min(lowestWaterSurfaceMeters, cell.waterSurfaceMeters);
+          highestWaterSurfaceMeters =
+            highestWaterSurfaceMeters === undefined
+              ? cell.waterSurfaceMeters
+              : Math.max(highestWaterSurfaceMeters, cell.waterSurfaceMeters);
+          waterBounds = waterBounds
+            ? {
+                minX: Math.min(waterBounds.minX, minX),
+                maxX: Math.max(waterBounds.maxX, maxX),
+                minZ: Math.min(waterBounds.minZ, minZ),
+                maxZ: Math.max(waterBounds.maxZ, maxZ),
+              }
+            : { minX, maxX, minZ, maxZ };
+        }
+        if (!cell.vegetation) continue;
+        vegetationBounds = vegetationBounds
+          ? {
+              minX: Math.min(vegetationBounds.minX, minX),
+              maxX: Math.max(vegetationBounds.maxX, maxX),
+              minZ: Math.min(vegetationBounds.minZ, minZ),
+              maxZ: Math.max(vegetationBounds.maxZ, maxZ),
+            }
+          : { minX, maxX, minZ, maxZ };
+        const corners = this.cellCorners(xIndex, zIndex);
+        const minimumGround = Math.min(...corners.map(({ y }) => y));
+        const maximumTop =
+          Math.max(...corners.map(({ y }) => y)) + VEGETATION[cell.vegetation].heightMeters;
+        minimumVegetationGroundMeters =
+          minimumVegetationGroundMeters === undefined
+            ? minimumGround
+            : Math.min(minimumVegetationGroundMeters, minimumGround);
+        maximumVegetationTopMeters =
+          maximumVegetationTopMeters === undefined
+            ? maximumTop
+            : Math.max(maximumVegetationTopMeters, maximumTop);
+      }
+    }
+    this.lowestWaterSurfaceMeters = lowestWaterSurfaceMeters;
+    this.highestWaterSurfaceMeters = highestWaterSurfaceMeters;
+    this.waterBounds = waterBounds && Object.freeze(waterBounds);
+    this.vegetationBounds = vegetationBounds && Object.freeze(vegetationBounds);
+    this.minimumVegetationGroundMeters = minimumVegetationGroundMeters;
+    this.maximumVegetationTopMeters = maximumVegetationTopMeters;
+  }
+
+  sample(point: GroundPointMeters): TerrainSample | undefined {
+    const location = this.locate(point);
+    if (!location) return undefined;
+    const { xIndex, zIndex, u, v } = location;
+    const h00 = this.height(xIndex, zIndex);
+    const h10 = this.height(xIndex + 1, zIndex);
+    const h01 = this.height(xIndex, zIndex + 1);
+    const h11 = this.height(xIndex + 1, zIndex + 1);
+    let heightMeters: number;
+    let gradientX: number;
+    let gradientZ: number;
+    if (v <= u + EPSILON) {
+      heightMeters = h00 + u * (h10 - h00) + v * (h11 - h10);
+      gradientX = (h10 - h00) / this.spacingX;
+      gradientZ = (h11 - h10) / this.spacingZ;
+    } else {
+      heightMeters = h00 + u * (h11 - h01) + v * (h01 - h00);
+      gradientX = (h11 - h01) / this.spacingX;
+      gradientZ = (h01 - h00) / this.spacingZ;
+    }
+    const cell = this.cell(xIndex, zIndex);
+    return {
+      heightMeters,
+      surface: cell.surface,
+      ...(cell.waterSurfaceMeters === undefined
+        ? {}
+        : { waterSurfaceMeters: cell.waterSurfaceMeters }),
+      waterDepthMeters:
+        cell.waterSurfaceMeters === undefined
+          ? 0
+          : Math.max(0, cell.waterSurfaceMeters - heightMeters),
+      gradientX,
+      gradientZ,
+      ...(cell.vegetation === undefined ? {} : { vegetation: cell.vegetation }),
+    };
+  }
+
+  cellCorners(
+    xIndex: number,
+    zIndex: number,
+  ): readonly [PositionMeters, PositionMeters, PositionMeters, PositionMeters] {
+    this.assertCellIndex(xIndex, zIndex);
+    const minX = this.bounds.minX + xIndex * this.spacingX;
+    const minZ = this.bounds.minZ + zIndex * this.spacingZ;
+    const maxX = minX + this.spacingX;
+    const maxZ = minZ + this.spacingZ;
+    return [
+      { x: minX, y: this.height(xIndex, zIndex), z: minZ },
+      { x: maxX, y: this.height(xIndex + 1, zIndex), z: minZ },
+      { x: minX, y: this.height(xIndex, zIndex + 1), z: maxZ },
+      { x: maxX, y: this.height(xIndex + 1, zIndex + 1), z: maxZ },
+    ];
+  }
+
+  inspectSweep(segment: Segment, profile: TerrainTraversalProfile): TerrainSweep {
+    validateProfile(profile);
+    const radius = profile.radiusMeters;
+    const inset = {
+      minX: this.bounds.minX + radius,
+      maxX: this.bounds.maxX - radius,
+      minZ: this.bounds.minZ + radius,
+      maxZ: this.bounds.maxZ - radius,
+    };
+    let traversable =
+      inset.minX <= inset.maxX &&
+      inset.minZ <= inset.maxZ &&
+      this.pointInside(inset, segment.from) &&
+      this.pointInside(inset, segment.to);
+
+    let footprint: GroundPointMeters[] | undefined;
+    hardChecks: for (const [xIndex, zIndex] of this.footprintCells(segment, radius)) {
+      const firstTriangle = (zIndex * this.cellsX + xIndex) * 2;
+      for (
+        let triangleIndex = firstTriangle;
+        triangleIndex < firstTriangle + 2;
+        triangleIndex += 1
+      ) {
+        const triangle = this.triangles[triangleIndex];
+        const unsafeGrade = triangle.gradientMagnitude > profile.maxGradient + EPSILON;
+        const unsafeDepth =
+          triangle.maximumWaterDepthMeters > profile.maxWadingDepthMeters + EPSILON;
+        // Most authored triangles are wholly safe for infantry and need no polygon clipping.
+        if (!unsafeGrade && !unsafeDepth) continue;
+        footprint ??= sweptSquare(segment, radius);
+        const intersection = triangleFootprintIntersection(triangle, footprint);
+        if (intersection.length === 0) continue;
+        if (unsafeGrade) {
+          traversable = false;
+          break hardChecks;
+        }
+        const minimumTouchedHeight = Math.min(
+          ...intersection.map((point) => triangleHeight(triangle, point)),
+        );
+        const touchedDepth = Math.max(0, triangle.waterSurfaceMeters! - minimumTouchedHeight);
+        if (touchedDepth > profile.maxWadingDepthMeters + EPSILON) {
+          traversable = false;
+          break hardChecks;
+        }
+      }
+    }
+
+    const points = this.trySplitGroundSegment(segment);
+    if (!points) {
+      return {
+        traversable: false,
+        speedFactor: 0,
+        groundDistanceMeters: 0,
+        effortDistanceMeters: 0,
+        travelCostMeters: Number.POSITIVE_INFINITY,
+      };
+    }
+    let groundDistanceMeters = 0;
+    let effortDistanceMeters = 0;
+    let travelCostMeters = 0;
+    for (let index = 0; index + 1 < points.length; index += 1) {
+      const from = points[index];
+      const to = points[index + 1];
+      const horizontalDistance = Math.hypot(to.x - from.x, to.z - from.z);
+      const groundDistance = Math.hypot(horizontalDistance, to.y - from.y);
+      if (groundDistance <= EPSILON) continue;
+      const midpoint = { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 };
+      const sample = this.sample(midpoint)!;
+      const vegetation: TerrainVegetation = sample.vegetation ?? 'none';
+      const directionalGradient =
+        horizontalDistance <= EPSILON ? 0 : (to.y - from.y) / horizontalDistance;
+      const uphill = Math.max(0, directionalGradient);
+      const downhill = Math.max(0, -directionalGradient);
+      const waterSpeed = Math.max(
+        MIN_SPEED_FACTOR,
+        1 - sample.waterDepthMeters * profile.waterSpeedPenaltyPerMeter,
+      );
+      const gradeSpeed =
+        1 /
+        (1 +
+          uphill * profile.uphillSpeedPenaltyPerGradient +
+          downhill * profile.downhillSpeedPenaltyPerGradient);
+      const speed = Math.min(
+        1,
+        profile.surfaceSpeedFactors[sample.surface] *
+          profile.vegetationSpeedFactors[vegetation] *
+          waterSpeed *
+          gradeSpeed,
+      );
+      const effort =
+        profile.surfaceEffortFactors[sample.surface] *
+        profile.vegetationEffortFactors[vegetation] *
+        (1 + sample.waterDepthMeters * profile.waterEffortPerMeter) *
+        (1 +
+          uphill * profile.uphillEffortPerGradient +
+          downhill * profile.downhillEffortPerGradient);
+      groundDistanceMeters += groundDistance;
+      effortDistanceMeters += groundDistance * effort;
+      travelCostMeters += groundDistance / speed;
+    }
+    return {
+      traversable,
+      speedFactor:
+        groundDistanceMeters <= EPSILON ? 1 : Math.min(1, groundDistanceMeters / travelCostMeters),
+      groundDistanceMeters,
+      effortDistanceMeters,
+      travelCostMeters,
+    };
+  }
+
+  limitStep(
+    from: GroundPointMeters,
+    target: GroundPointMeters,
+    profile: TerrainTraversalProfile,
+    baseAllowance: number,
+  ): GroundPointMeters {
+    if (!Number.isFinite(baseAllowance) || baseAllowance < 0)
+      throw new RangeError('Terrain step allowance must be finite and nonnegative.');
+    if (baseAllowance === 0 || (from.x === target.x && from.z === target.z)) return { ...from };
+    const whole = this.inspectSweep({ from, to: target }, profile);
+    if (whole.traversable && whole.travelCostMeters <= baseAllowance + EPSILON)
+      return { ...target };
+    if (!this.sample(from)) return { ...from };
+
+    let low = 0;
+    let high = 1;
+    if (Number.isFinite(whole.travelCostMeters) && whole.travelCostMeters > EPSILON) {
+      const ratio = Math.min(1, baseAllowance / whole.travelCostMeters);
+      if (ratio > EPSILON) {
+        const candidate = groundPointAt({ from, to: target }, ratio);
+        const inspected = this.inspectSweep({ from, to: candidate }, profile);
+        const costTolerance = Math.max(EPSILON, baseAllowance * 1e-8);
+        if (inspected.traversable && inspected.travelCostMeters <= baseAllowance + costTolerance) {
+          // Constant local surface/depth/grade segments scale exactly by this ratio. Verifying the
+          // candidate also makes the fast path safe when the full segment ends at a later barrier.
+          if (Math.abs(inspected.travelCostMeters - baseAllowance) <= costTolerance)
+            return candidate;
+          low = ratio;
+        } else {
+          high = ratio;
+        }
+      }
+    }
+    if (low === 0) {
+      const start = this.inspectSweep({ from, to: from }, profile);
+      if (!start.traversable) return { ...from };
+    }
+    // The verified ratio brackets the useful interval in common cases. Twelve fixed refinements
+    // keep the fallback bounded while remaining conservative at a hard boundary.
+    for (let iteration = 0; iteration < LIMIT_STEP_REFINEMENT_ITERATIONS; iteration += 1) {
+      const middle = (low + high) / 2;
+      const candidate = groundPointAt({ from, to: target }, middle);
+      const inspected = this.inspectSweep({ from, to: candidate }, profile);
+      if (inspected.traversable && inspected.travelCostMeters <= baseAllowance + EPSILON)
+        low = middle;
+      else high = middle;
+    }
+    return groundPointAt({ from, to: target }, low);
+  }
+
+  splitGroundSegment(segment: Segment): PositionMeters[] {
+    const points = this.trySplitGroundSegment(segment);
+    if (!points) throw new RangeError('Ground segment endpoints must be inside terrain bounds.');
+    return points;
+  }
+
+  firstGroundContact(segment: Segment3): GeometryContact | undefined {
+    if (Math.min(segment.from.y, segment.to.y) > this.maximumHeightMeters + EPSILON)
+      return undefined;
+    const fractions = this.surfaceFractions(segment);
+    for (let index = 0; index + 1 < fractions.length; index += 1) {
+      const start = fractions[index];
+      const end = fractions[index + 1];
+      if (end - start <= EPSILON) continue;
+      const startPoint = pointAt(segment, start);
+      const endPoint = pointAt(segment, end);
+      const startGround = this.sample(startPoint)!.heightMeters;
+      const endGround = this.sample(endPoint)!.heightMeters;
+      const startOffset = startPoint.y - startGround;
+      const endOffset = endPoint.y - endGround;
+      if (startOffset <= EPSILON) {
+        return { distanceFraction: start, position: startPoint };
+      }
+      if (endOffset <= EPSILON) {
+        const denominator = startOffset - endOffset;
+        const local = denominator <= EPSILON ? 0 : startOffset / denominator;
+        const fraction = interpolate(start, end, local);
+        return { distanceFraction: fraction, position: pointAt(segment, fraction) };
+      }
+    }
+    return undefined;
+  }
+
+  firstWaterContact(segment: Segment3): GeometryContact | undefined {
+    if (
+      this.highestWaterSurfaceMeters === undefined ||
+      Math.min(segment.from.y, segment.to.y) > this.highestWaterSurfaceMeters + EPSILON ||
+      Math.max(segment.from.y, segment.to.y) < this.lowestWaterSurfaceMeters! - EPSILON ||
+      !clipToBounds(segment, this.waterBounds!)
+    ) {
+      return undefined;
+    }
+    const fractions = this.surfaceFractions(segment, this.waterBounds!);
+    for (let index = 0; index + 1 < fractions.length; index += 1) {
+      const start = fractions[index];
+      const end = fractions[index + 1];
+      if (end - start <= EPSILON) continue;
+      const midpoint = pointAt(segment, (start + end) / 2);
+      const waterSurface = this.sample(midpoint)?.waterSurfaceMeters;
+      if (waterSurface === undefined) continue;
+      const startY = interpolate(segment.from.y, segment.to.y, start) - waterSurface;
+      const endY = interpolate(segment.from.y, segment.to.y, end) - waterSurface;
+      if (Math.abs(startY) <= EPSILON && Math.abs(endY) <= EPSILON) {
+        const startPoint = pointAt(segment, start);
+        const endPoint = pointAt(segment, end);
+        const startDepth = waterSurface - this.sample(startPoint)!.heightMeters;
+        const endDepth = waterSurface - this.sample(endPoint)!.heightMeters;
+        if (startDepth >= -EPSILON) {
+          return { distanceFraction: start, position: startPoint };
+        }
+        if (endDepth >= -EPSILON) {
+          const local = startDepth / (startDepth - endDepth);
+          const fraction = interpolate(start, end, local);
+          return { distanceFraction: fraction, position: pointAt(segment, fraction) };
+        }
+        continue;
+      }
+      let fraction: number | undefined;
+      if (Math.abs(startY) <= EPSILON) fraction = start;
+      else if (Math.abs(endY) <= EPSILON) fraction = end;
+      else if (startY < 0 !== endY < 0) {
+        fraction = interpolate(start, end, startY / (startY - endY));
+      }
+      if (fraction === undefined) continue;
+      const position = pointAt(segment, fraction);
+      const sample = this.sample(position);
+      if (
+        sample?.waterSurfaceMeters !== undefined &&
+        sample.waterSurfaceMeters - sample.heightMeters >= -EPSILON
+      ) {
+        return { distanceFraction: fraction, position };
+      }
+    }
+    return undefined;
+  }
+
+  vegetationOpticalDepth(segment: Segment3): number {
+    if (
+      !this.vegetationBounds ||
+      Math.min(segment.from.y, segment.to.y) > this.maximumVegetationTopMeters! + EPSILON ||
+      Math.max(segment.from.y, segment.to.y) < this.minimumVegetationGroundMeters! - EPSILON ||
+      !clipToBounds(segment, this.vegetationBounds)
+    ) {
+      return 0;
+    }
+    const fractions = this.surfaceFractions(segment, this.vegetationBounds);
+    const segmentLength = Math.hypot(
+      segment.to.x - segment.from.x,
+      segment.to.y - segment.from.y,
+      segment.to.z - segment.from.z,
+    );
+    let opticalDepth = 0;
+    for (let index = 0; index + 1 < fractions.length; index += 1) {
+      const start = fractions[index];
+      const end = fractions[index + 1];
+      if (end - start <= EPSILON) continue;
+      const midpoint = pointAt(segment, (start + end) / 2);
+      const sample = this.sample(midpoint)!;
+      if (!sample.vegetation) continue;
+      const profile = VEGETATION[sample.vegetation];
+      const startPoint = pointAt(segment, start);
+      const endPoint = pointAt(segment, end);
+      const startRelative = startPoint.y - this.sample(startPoint)!.heightMeters;
+      const endRelative = endPoint.y - this.sample(endPoint)!.heightMeters;
+      const clipped = this.clipLinearRange(startRelative, endRelative, 0, profile.heightMeters);
+      if (!clipped) continue;
+      opticalDepth +=
+        segmentLength *
+        (end - start) *
+        (clipped.exit - clipped.enter) *
+        profile.opticalDepthPerMeter;
+    }
+    return opticalDepth;
+  }
+
+  private buildTriangles(): TerrainTriangle[] {
+    const triangles: TerrainTriangle[] = [];
+    for (let zIndex = 0; zIndex < this.cellsZ; zIndex += 1) {
+      for (let xIndex = 0; xIndex < this.cellsX; xIndex += 1) {
+        const [minimum, maximumX, maximumZ, maximum] = this.cellCorners(xIndex, zIndex);
+        const waterSurfaceMeters = this.cell(xIndex, zIndex).waterSurfaceMeters;
+        const create = (
+          vertices: readonly [PositionMeters, PositionMeters, PositionMeters],
+          gradientX: number,
+          gradientZ: number,
+        ): TerrainTriangle => ({
+          vertices,
+          gradientX,
+          gradientZ,
+          gradientMagnitude: Math.hypot(gradientX, gradientZ),
+          maximumWaterDepthMeters:
+            waterSurfaceMeters === undefined
+              ? 0
+              : Math.max(0, waterSurfaceMeters - Math.min(...vertices.map(({ y }) => y))),
+          ...(waterSurfaceMeters === undefined ? {} : { waterSurfaceMeters }),
+        });
+        triangles.push(
+          create(
+            [minimum, maximumX, maximum],
+            (maximumX.y - minimum.y) / this.spacingX,
+            (maximum.y - maximumX.y) / this.spacingZ,
+          ),
+          create(
+            [minimum, maximum, maximumZ],
+            (maximum.y - maximumZ.y) / this.spacingX,
+            (maximumZ.y - minimum.y) / this.spacingZ,
+          ),
+        );
+      }
+    }
+    return triangles;
+  }
+
+  private locate(point: GroundPointMeters): CellLocation | undefined {
+    if (
+      !Number.isFinite(point.x) ||
+      !Number.isFinite(point.z) ||
+      point.x < this.bounds.minX - EPSILON ||
+      point.x > this.bounds.maxX + EPSILON ||
+      point.z < this.bounds.minZ - EPSILON ||
+      point.z > this.bounds.maxZ + EPSILON
+    ) {
+      return undefined;
+    }
+    const boundedX = Math.min(this.bounds.maxX, Math.max(this.bounds.minX, point.x));
+    const boundedZ = Math.min(this.bounds.maxZ, Math.max(this.bounds.minZ, point.z));
+    const gridX = (boundedX - this.bounds.minX) / this.spacingX;
+    const gridZ = (boundedZ - this.bounds.minZ) / this.spacingZ;
+    const xIndex = Math.min(this.cellsX - 1, Math.floor(gridX));
+    const zIndex = Math.min(this.cellsZ - 1, Math.floor(gridZ));
+    return { xIndex, zIndex, u: gridX - xIndex, v: gridZ - zIndex };
+  }
+
+  private height(xIndex: number, zIndex: number): number {
+    return this.terrain.heightsMeters[zIndex * (this.cellsX + 1) + xIndex];
+  }
+
+  private cell(xIndex: number, zIndex: number): Readonly<TerrainCell> {
+    return this.terrain.cells[zIndex * this.cellsX + xIndex];
+  }
+
+  private assertCellIndex(xIndex: number, zIndex: number): void {
+    if (
+      !Number.isSafeInteger(xIndex) ||
+      !Number.isSafeInteger(zIndex) ||
+      xIndex < 0 ||
+      xIndex >= this.cellsX ||
+      zIndex < 0 ||
+      zIndex >= this.cellsZ
+    ) {
+      throw new RangeError('Terrain cell index is outside the grid.');
+    }
+  }
+
+  private pointInside(bounds: ArenaBoundsMeters, point: GroundPointMeters): boolean {
+    return (
+      point.x >= bounds.minX - EPSILON &&
+      point.x <= bounds.maxX + EPSILON &&
+      point.z >= bounds.minZ - EPSILON &&
+      point.z <= bounds.maxZ + EPSILON
+    );
+  }
+
+  private footprintCells(segment: Segment, radius: number): readonly (readonly [number, number])[] {
+    const minimumX = Math.max(
+      0,
+      Math.floor(
+        (Math.min(segment.from.x, segment.to.x) - radius - this.bounds.minX) / this.spacingX,
+      ),
+    );
+    const maximumX = Math.min(
+      this.cellsX - 1,
+      Math.floor(
+        (Math.max(segment.from.x, segment.to.x) + radius - this.bounds.minX) / this.spacingX,
+      ),
+    );
+    const minimumZ = Math.max(
+      0,
+      Math.floor(
+        (Math.min(segment.from.z, segment.to.z) - radius - this.bounds.minZ) / this.spacingZ,
+      ),
+    );
+    const maximumZ = Math.min(
+      this.cellsZ - 1,
+      Math.floor(
+        (Math.max(segment.from.z, segment.to.z) + radius - this.bounds.minZ) / this.spacingZ,
+      ),
+    );
+    const result: [number, number][] = [];
+    for (let zIndex = minimumZ; zIndex <= maximumZ; zIndex += 1) {
+      for (let xIndex = minimumX; xIndex <= maximumX; xIndex += 1) {
+        const cellMinX = this.bounds.minX + xIndex * this.spacingX;
+        const cellMinZ = this.bounds.minZ + zIndex * this.spacingZ;
+        if (
+          segmentIntersectsRectangle(
+            segment,
+            cellMinX - radius,
+            cellMinX + this.spacingX + radius,
+            cellMinZ - radius,
+            cellMinZ + this.spacingZ + radius,
+          )
+        ) {
+          result.push([xIndex, zIndex]);
+        }
+      }
+    }
+    return result;
+  }
+
+  private breakFractions(segment: Segment, enter: number, exit: number): number[] {
+    const fractions = [enter, exit];
+    const dx = segment.to.x - segment.from.x;
+    const dz = segment.to.z - segment.from.z;
+    const clippedFromX = interpolate(segment.from.x, segment.to.x, enter);
+    const clippedToX = interpolate(segment.from.x, segment.to.x, exit);
+    const clippedFromZ = interpolate(segment.from.z, segment.to.z, enter);
+    const clippedToZ = interpolate(segment.from.z, segment.to.z, exit);
+    if (Math.abs(dx) > EPSILON) {
+      const first = Math.max(
+        1,
+        Math.ceil((Math.min(clippedFromX, clippedToX) - this.bounds.minX) / this.spacingX),
+      );
+      const last = Math.min(
+        this.cellsX - 1,
+        Math.floor((Math.max(clippedFromX, clippedToX) - this.bounds.minX) / this.spacingX),
+      );
+      for (let index = first; index <= last; index += 1) {
+        const fraction = (this.bounds.minX + index * this.spacingX - segment.from.x) / dx;
+        if (fraction > enter + EPSILON && fraction < exit - EPSILON) fractions.push(fraction);
+      }
+    }
+    if (Math.abs(dz) > EPSILON) {
+      const first = Math.max(
+        1,
+        Math.ceil((Math.min(clippedFromZ, clippedToZ) - this.bounds.minZ) / this.spacingZ),
+      );
+      const last = Math.min(
+        this.cellsZ - 1,
+        Math.floor((Math.max(clippedFromZ, clippedToZ) - this.bounds.minZ) / this.spacingZ),
+      );
+      for (let index = first; index <= last; index += 1) {
+        const fraction = (this.bounds.minZ + index * this.spacingZ - segment.from.z) / dz;
+        if (fraction > enter + EPSILON && fraction < exit - EPSILON) fractions.push(fraction);
+      }
+    }
+
+    sortAndDedupeFractions(fractions);
+    const gridFractionCount = fractions.length;
+    const delta = dx / this.spacingX - dz / this.spacingZ;
+    if (Math.abs(delta) > EPSILON) {
+      for (let index = 0; index + 1 < gridFractionCount; index += 1) {
+        const intervalStart = fractions[index];
+        const intervalEnd = fractions[index + 1];
+        if (intervalEnd - intervalStart <= EPSILON) continue;
+        const midpoint = (intervalStart + intervalEnd) / 2;
+        const midpointX = interpolate(segment.from.x, segment.to.x, midpoint);
+        const midpointZ = interpolate(segment.from.z, segment.to.z, midpoint);
+        const xIndex = Math.min(
+          this.cellsX - 1,
+          Math.max(0, Math.floor((midpointX - this.bounds.minX) / this.spacingX)),
+        );
+        const zIndex = Math.min(
+          this.cellsZ - 1,
+          Math.max(0, Math.floor((midpointZ - this.bounds.minZ) / this.spacingZ)),
+        );
+        const cellMinX = this.bounds.minX + xIndex * this.spacingX;
+        const cellMinZ = this.bounds.minZ + zIndex * this.spacingZ;
+        const startSide =
+          (segment.from.x - cellMinX) / this.spacingX - (segment.from.z - cellMinZ) / this.spacingZ;
+        const diagonal = -startSide / delta;
+        if (diagonal > intervalStart + EPSILON && diagonal < intervalEnd - EPSILON) {
+          fractions.push(diagonal);
+        }
+      }
+    }
+    sortAndDedupeFractions(fractions);
+    return fractions;
+  }
+
+  private trySplitGroundSegment(segment: Segment): PositionMeters[] | undefined {
+    if (!this.sample(segment.from) || !this.sample(segment.to)) return undefined;
+    return this.breakFractions(segment, 0, 1).map((fraction) => {
+      const point = groundPointAt(segment, fraction);
+      return { ...point, y: this.sample(point)!.heightMeters };
+    });
+  }
+
+  private surfaceFractions(segment: Segment3, bounds: ArenaBoundsMeters = this.bounds): number[] {
+    const clipped = clipToBounds(segment, bounds);
+    if (!clipped) return [];
+    if (clipped.exit - clipped.enter <= EPSILON) return [];
+    return this.breakFractions(segment, clipped.enter, clipped.exit);
+  }
+
+  private clipLinearRange(
+    from: number,
+    to: number,
+    minimum: number,
+    maximum: number,
+  ): ClippedInterval | undefined {
+    let interval: ClippedInterval | undefined = { enter: 0, exit: 1 };
+    interval = clipAxis(from, to - from, minimum, maximum, interval);
+    return interval;
+  }
+}

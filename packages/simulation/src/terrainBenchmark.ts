@@ -1,0 +1,185 @@
+import type { CommandOrder, Scenario, Terrain } from '../../contracts/src/index.js';
+import { createPerceptionScenario } from './demoScenario.js';
+import { initializeRapier } from './rapier.js';
+import { createRapierSpatialQueries } from './rapierSpatial.js';
+import { TERRAIN_RULESET_ID } from './rulesets.js';
+import { BattleSession } from './session.js';
+import { createFordScenario } from './terrainScenario.js';
+
+function population(size: 40 | 100, moving: boolean): Scenario {
+  const base = createPerceptionScenario();
+  const territory = { minX: -56, maxX: 56, minZ: -30, maxZ: 30 };
+  const terrain: Terrain = { cellsX: 56, cellsZ: 30, heightsMeters: [], cells: [] };
+  for (let z = 0; z <= terrain.cellsZ; z += 1) {
+    const worldZ = territory.minZ + z * 2;
+    for (let x = 0; x <= terrain.cellsX; x += 1) {
+      const worldX = territory.minX + x * 2;
+      const channel = Math.max(0, Math.min(1, (6 - Math.abs(worldZ)) / 4));
+      const ridge = moving
+        ? 0
+        : 1.8 *
+          Math.max(0, 1 - Math.abs(worldX + 13) / 10) *
+          Math.max(0, 1 - Math.abs(worldZ - 10) / 4);
+      terrain.heightsMeters.push(Math.round((0.3 - channel * 0.7 + ridge) * 1000) / 1000);
+      if (x >= terrain.cellsX || z >= terrain.cellsZ) continue;
+      const cellZ = worldZ + 1;
+      terrain.cells.push(
+        Math.abs(cellZ) < 6
+          ? { surface: 'grass', waterSurfaceMeters: 0 }
+          : !moving && worldX > 12 && worldX < 24 && cellZ > -16 && cellZ < -7
+            ? { surface: 'earth', vegetation: 'woodland' }
+            : { surface: 'grass' },
+      );
+    }
+  }
+  const entities: Scenario['entities'] = [];
+  const groups: Scenario['groups'] = [];
+  const groupSize = 20;
+  const groupsPerFaction = size / groupSize;
+  for (const [factionIndex, factionId] of base.factionIds.entries()) {
+    const reed = factionIndex === 0;
+    const facingRadians = moving || reed ? Math.PI : 0;
+    for (let groupIndex = 0; groupIndex < groupsPerFaction; groupIndex += 1) {
+      const groupId = `${factionId}-group-${groupIndex}`;
+      const centerX = moving
+        ? (groupIndex + factionIndex * groupsPerFaction - (groupsPerFaction * 2 - 1) / 2) * 10
+        : (groupIndex - (groupsPerFaction - 1) / 2) * 10;
+      const memberIds: string[] = [];
+      for (let member = 0; member < groupSize; member += 1) {
+        const entity = structuredClone(base.entities[0]);
+        entity.entityId = `${groupId}-${member}`;
+        entity.factionId = factionId;
+        entity.positionMeters = {
+          x: centerX + (member % 5) - 2,
+          y: 0.3,
+          z: (moving || reed ? 1 : -1) * (18 + Math.floor(member / 5)),
+        };
+        entity.facingRadians = facingRadians;
+        entity.ammunition = { arrowsRemaining: 6 };
+        entities.push(entity);
+        memberIds.push(entity.entityId);
+      }
+      groups.push({
+        groupId,
+        factionId,
+        memberIds,
+        ...(!moving ? { initialOrder: { kind: 'shoot' } } : {}),
+      });
+    }
+  }
+  return {
+    ...base,
+    scenarioId: `terrain-${moving ? 'march' : 'volley'}-${size}`,
+    rulesetId: TERRAIN_RULESET_ID,
+    arenaBoundsMeters: territory,
+    terrain,
+    obstacles: [],
+    entities,
+    groups,
+  };
+}
+
+function percentiles(samples: number[]) {
+  samples.sort((a, b) => a - b);
+  return {
+    meanMs: samples.reduce((sum, value) => sum + value, 0) / samples.length,
+    p50Ms: samples[Math.ceil(samples.length * 0.5) - 1],
+    p95Ms: samples[Math.ceil(samples.length * 0.95) - 1],
+    p99Ms: samples[Math.ceil(samples.length * 0.99) - 1],
+    maxMs: samples.at(-1),
+  };
+}
+
+function run(scenario: Scenario, selectedTicks: number, moving?: boolean) {
+  const initialized = performance.now();
+  const battle = new BattleSession(scenario.scenarioId, scenario, createRapierSpatialQueries);
+  const initializationMs = performance.now() - initialized;
+  let firstTickMs = 0;
+  const samples: number[] = [];
+  const observationTimes: number[] = [];
+  let peakArrows = 0;
+  let peakObservationBytes = 0;
+  let lowestElevation = Number.POSITIVE_INFINITY;
+  try {
+    function submit(factionId: string, groupId: string, order: CommandOrder) {
+      battle.submit(factionId, {
+        schemaVersion: 1,
+        battleId: battle.battleId,
+        issuerFactionId: factionId,
+        groupId,
+        groupRevision: 1,
+        commandId: `order-${groupId}`,
+        order,
+      });
+    }
+    if (moving) {
+      for (const group of scenario.groups) {
+        const positions = scenario.entities.filter(({ entityId }) =>
+          group.memberIds.includes(entityId),
+        );
+        const x = positions.reduce(
+          (sum, entity) => sum + entity.positionMeters.x / positions.length,
+          0,
+        );
+        submit(group.factionId, group.groupId, { kind: 'move', destinationMeters: { x, z: -11 } });
+      }
+    } else if (moving === undefined) {
+      submit('reed', 'reed-wall', { kind: 'move', destinationMeters: { x: -8, z: -11 } });
+      submit('reed', 'reed-reserve', { kind: 'shoot' });
+    }
+    for (let tick = 1; tick <= selectedTicks; tick += 1) {
+      const started = performance.now();
+      battle.advanceTicks(1);
+      const elapsed = performance.now() - started;
+      samples.push(elapsed);
+      if (tick === 1) firstTickMs = elapsed;
+      if (tick % 4 !== 0) continue;
+      const observedAt = performance.now();
+      const observation = battle.observe('reed');
+      const bytes = Buffer.byteLength(JSON.stringify(observation), 'utf8');
+      observationTimes.push(performance.now() - observedAt);
+      peakObservationBytes = Math.max(peakObservationBytes, bytes);
+      peakArrows = Math.max(peakArrows, observation.projectiles!.length);
+      lowestElevation = Math.min(
+        lowestElevation,
+        ...observation.ownEntities.map(({ positionMeters }) => positionMeters.y),
+      );
+    }
+    const final = scenario.factionIds.map((id) => battle.observe(id));
+    return {
+      scenario: scenario.scenarioId,
+      warriors: scenario.entities.length,
+      ticks: samples.length,
+      initializationMs,
+      firstTickMs,
+      fullTick: percentiles(samples),
+      observationAndJson: percentiles(observationTimes),
+      peakObservationBytes,
+      peakVisibleArrows: peakArrows,
+      lowestObservedFriendlyElevationMeters: lowestElevation,
+      groupsArrived: final
+        .flatMap(({ ownGroups }) => ownGroups)
+        .filter(({ movement }) => movement?.status === 'arrived').length,
+      totalGroups: scenario.groups.length,
+      meanStamina: final
+        .flatMap(({ ownEntities }) => ownEntities)
+        .reduce((sum, entity) => sum + entity.condition!.stamina / scenario.entities.length, 0),
+      navigation: battle.terrainDiagnostics(),
+    };
+  } finally {
+    battle.dispose();
+  }
+}
+
+await initializeRapier();
+const cases = [
+  { name: 'ford', measure: () => run(createFordScenario(), 360) },
+  { name: 'march-80', measure: () => run(population(40, true), 520, true) },
+  { name: 'march-200', measure: () => run(population(100, true), 520, true) },
+  { name: 'volley-200', measure: () => run(population(100, false), 240, false) },
+];
+const requested = process.argv[2];
+const selected = cases.filter(({ name }) => requested === undefined || requested === name);
+if (!selected.length) throw new RangeError(`Unknown terrain workload ${requested}.`);
+const workloads = selected.map(({ measure }) => measure());
+process.stdout.write(`${JSON.stringify({ workloads }, null, 2)}\n`);

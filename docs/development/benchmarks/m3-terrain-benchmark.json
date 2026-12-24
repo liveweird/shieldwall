@@ -1,0 +1,132 @@
+{
+  "workloads": [
+    {
+      "scenario": "reedwater-ford",
+      "warriors": 24,
+      "ticks": 360,
+      "initializationMs": 53.772316000000046,
+      "firstTickMs": 50.23683699999998,
+      "fullTick": {
+        "meanMs": 2.0734194750000072,
+        "p50Ms": 1.2141739999999572,
+        "p95Ms": 6.909041000000002,
+        "p99Ms": 11.205274000000031,
+        "maxMs": 50.23683699999998
+      },
+      "observationAndJson": {
+        "meanMs": 0.5859876555555578,
+        "p50Ms": 0.5458360000000084,
+        "p95Ms": 0.6703789999999117,
+        "p99Ms": 1.922845000000052,
+        "maxMs": 1.922845000000052
+      },
+      "peakObservationBytes": 54507,
+      "peakVisibleArrows": 4,
+      "lowestObservedFriendlyElevationMeters": -0.41239989522875015,
+      "groupsArrived": 0,
+      "totalGroups": 4,
+      "meanStamina": 0.887903726638807,
+      "navigation": {
+        "routeCalls": 79,
+        "expandedNodes": 3366,
+        "cachedEdgeHits": 11539
+      }
+    },
+    {
+      "scenario": "terrain-march-40",
+      "warriors": 80,
+      "ticks": 520,
+      "initializationMs": 6.176410999999916,
+      "firstTickMs": 75.12585800000011,
+      "fullTick": {
+        "meanMs": 2.3248023769230772,
+        "p50Ms": 2.0318449999999757,
+        "p95Ms": 3.3189370000000054,
+        "p99Ms": 4.525858999999855,
+        "maxMs": 75.12585800000011
+      },
+      "observationAndJson": {
+        "meanMs": 1.0090546999999928,
+        "p50Ms": 0.9890479999999116,
+        "p95Ms": 1.1047560000001795,
+        "p99Ms": 1.4123839999999745,
+        "maxMs": 2.316680000000133
+      },
+      "peakObservationBytes": 107332,
+      "peakVisibleArrows": 0,
+      "lowestObservedFriendlyElevationMeters": -0.4,
+      "groupsArrived": 0,
+      "totalGroups": 4,
+      "meanStamina": 0.9060295445233592,
+      "navigation": {
+        "routeCalls": 4,
+        "expandedNodes": 240,
+        "cachedEdgeHits": 24
+      }
+    },
+    {
+      "scenario": "terrain-march-100",
+      "warriors": 200,
+      "ticks": 520,
+      "initializationMs": 9.664973999999802,
+      "firstTickMs": 175.29528100000016,
+      "fullTick": {
+        "meanMs": 6.4668732788461565,
+        "p50Ms": 5.929451999999856,
+        "p95Ms": 7.899045999999544,
+        "p99Ms": 8.609425999999985,
+        "maxMs": 175.29528100000016
+      },
+      "observationAndJson": {
+        "meanMs": 1.5510332230768864,
+        "p50Ms": 1.5297590000000127,
+        "p95Ms": 1.7326349999993909,
+        "p99Ms": 1.807760999999573,
+        "maxMs": 1.8112190000001647
+      },
+      "peakObservationBytes": 194482,
+      "peakVisibleArrows": 0,
+      "lowestObservedFriendlyElevationMeters": -0.4,
+      "groupsArrived": 0,
+      "totalGroups": 10,
+      "meanStamina": 0.9060295445233574,
+      "navigation": {
+        "routeCalls": 10,
+        "expandedNodes": 600,
+        "cachedEdgeHits": 72
+      }
+    },
+    {
+      "scenario": "terrain-volley-100",
+      "warriors": 200,
+      "ticks": 240,
+      "initializationMs": 97.8161170000003,
+      "firstTickMs": 4.530026999999791,
+      "fullTick": {
+        "meanMs": 6.014128575000029,
+        "p50Ms": 4.558319000000665,
+        "p95Ms": 8.66213500000049,
+        "p99Ms": 28.18749899999966,
+        "maxMs": 116.54035199999998
+      },
+      "observationAndJson": {
+        "meanMs": 1.5964650333334247,
+        "p50Ms": 1.6011760000001232,
+        "p95Ms": 1.8448439999992843,
+        "p99Ms": 1.85880300000008,
+        "maxMs": 1.85880300000008
+      },
+      "peakObservationBytes": 230647,
+      "peakVisibleArrows": 48,
+      "lowestObservedFriendlyElevationMeters": 0.3,
+      "groupsArrived": 0,
+      "totalGroups": 10,
+      "meanStamina": 0.8849900000000023,
+      "navigation": {
+        "routeCalls": 0,
+        "expandedNodes": 0,
+        "cachedEdgeHits": 0
+      }
+    }
+  ]
+}

@@ -18,7 +18,7 @@ A contact passes the inclusive horizontal range and facing test and has at least
 
 Warriors and shields retain their physical combat interception geometry. In this slice, static cover determines visual obstruction. Human silhouettes and shields can be considered as additional visual occluders in later calibration.
 
-The `VisibilityGeometry` interface accepts simulation-space endpoints and evaluates blocking. It is independent of route expansion and camera collision. Heightfield surfaces, vegetation volumes and changing smoke can extend this input while retaining the perception and observation model. S18 and S19 qualify actual slopes, foliage, weather and light.
+The `VisibilityGeometry` interface accepts simulation-space endpoints and evaluates blocking. It is independent of route expansion and camera collision. S18 composes actual heightfield surfaces and ground-relative vegetation volumes into this input. Exact pose-based ray caching uses the current geometry identity and retains facing tests for each frame. Weather, light and changing smoke will extend the same model. See the [terrain design](terrain.md).
 
 ## Simulation phases and memory
 

@@ -11,6 +11,7 @@ import {
   distanceSquared,
   segmentsWithinDistance,
   staticSweepIsClear,
+  type MovementPlanningQueries,
 } from './spatial.js';
 
 const MAXIMUM_STEP_METERS = GROUP_SPEED_METERS_PER_SECOND / TICK_HZ;
@@ -59,7 +60,9 @@ export interface PassageContext {
   readonly positions: ReadonlyMap<string, GroundPointMeters>;
   readonly arena: ArenaBoundsMeters;
   readonly obstacles: readonly ArenaObstacle[];
+  readonly planning?: MovementPlanningQueries;
   maximumStepMeters?(entityId: string): number;
+  proposeStep?(entityId: string, from: GroundPointMeters, to: GroundPointMeters): GroundPointMeters;
   tryMove(entityId: string, to: GroundPointMeters): boolean;
   tryRecovery(): boolean;
 }
@@ -181,6 +184,7 @@ export function createAdaptivePlan(
   obstacles: readonly ArenaObstacle[],
   forcePassage = false,
   densePassageEnabled = false,
+  planning?: MovementPlanningQueries,
 ): AdaptivePlan | undefined {
   if (members.length === 0) return undefined;
 
@@ -192,6 +196,7 @@ export function createAdaptivePlan(
       offsets,
       arena,
       obstacles,
+      planning,
     );
     if (rigidRoute !== undefined) return { kind: 'rigid', route: rigidRoute };
   }
@@ -201,7 +206,12 @@ export function createAdaptivePlan(
     z: destination.z + member.offset.z,
   }));
   const directIndependent = members.every((member, index) =>
-    staticSweepIsClear({ from: member.position, to: finalSlots[index] }, arena, obstacles),
+    staticSweepIsClear(
+      { from: member.position, to: finalSlots[index] },
+      arena,
+      obstacles,
+      planning,
+    ),
   );
   if (directIndependent) {
     const independentMembers: AdaptiveMember[] = members.map((member, index) => ({
@@ -233,6 +243,7 @@ export function createAdaptivePlan(
     DISC_OFFSET,
     arena,
     obstacles,
+    planning,
   );
   if (initialRoute === undefined) return undefined;
 
@@ -266,6 +277,7 @@ export function createAdaptivePlan(
       DISC_OFFSET,
       arena,
       obstacles,
+      planning,
     );
     const finalSlot = finalSlots[memberIndex];
     const lateralOffset = member.offset.x * exitLateral.x + member.offset.z * exitLateral.z;
@@ -283,9 +295,24 @@ export function createAdaptivePlan(
       DISC_OFFSET,
       arena,
       obstacles,
+      planning,
     );
-    const routeAlongLane = planFormationRoute(exitStaging, laneEnd, DISC_OFFSET, arena, obstacles);
-    const routeToSlot = planFormationRoute(laneEnd, finalSlot, DISC_OFFSET, arena, obstacles);
+    const routeAlongLane = planFormationRoute(
+      exitStaging,
+      laneEnd,
+      DISC_OFFSET,
+      arena,
+      obstacles,
+      planning,
+    );
+    const routeToSlot = planFormationRoute(
+      laneEnd,
+      finalSlot,
+      DISC_OFFSET,
+      arena,
+      obstacles,
+      planning,
+    );
     if (
       feederRoute === undefined ||
       routeToStaging === undefined ||
@@ -432,17 +459,18 @@ function recoveryCandidate(
       };
       const sweep = { from: position, to: candidate };
       if (
-        !staticSweepIsClear(sweep, context.arena, context.obstacles) ||
-        !staticSweepIsClear({ from: candidate, to: target }, context.arena, context.obstacles)
+        !staticSweepIsClear(sweep, context.arena, context.obstacles, context.planning) ||
+        !staticSweepIsClear(
+          { from: candidate, to: target },
+          context.arena,
+          context.obstacles,
+          context.planning,
+        )
       )
         continue;
       const firstStep = {
         from: position,
-        to: stepToward(
-          position,
-          candidate,
-          context.maximumStepMeters?.(member.entityId) ?? MAXIMUM_STEP_METERS,
-        ),
+        to: passageStep(context, member.entityId, position, candidate),
       };
       if (
         blockers.some((blocker) =>
@@ -474,7 +502,7 @@ function retreatRecoveryRoute(
   if (length <= 1e-9) return undefined;
   const forward = { x: (target.x - position.x) / length, z: (target.z - position.z) / length };
   const clear = (from: GroundPointMeters, to: GroundPointMeters) =>
-    staticSweepIsClear({ from, to }, context.arena, context.obstacles) &&
+    staticSweepIsClear({ from, to }, context.arena, context.obstacles, context.planning) &&
     blockers.every(
       (blocker) =>
         !segmentsWithinDistance(
@@ -502,6 +530,7 @@ function retreatRecoveryRoute(
           DISC_OFFSET,
           context.arena,
           context.obstacles,
+          context.planning,
         );
         if (
           !route ||
@@ -528,6 +557,18 @@ function passagePhase(plan: PassagePlan): PassageAdvanceResult['phase'] {
     return 'compressing';
   if (plan.members.some((member) => member.phase === 'spine')) return 'traversing';
   return 'reforming';
+}
+
+function passageStep(
+  context: PassageContext,
+  entityId: string,
+  from: GroundPointMeters,
+  to: GroundPointMeters,
+): GroundPointMeters {
+  return (
+    context.proposeStep?.(entityId, from, to) ??
+    stepToward(from, to, context.maximumStepMeters?.(entityId) ?? MAXIMUM_STEP_METERS)
+  );
 }
 
 /** Advance a passage by at most one authoritative movement proposal per member. */
@@ -587,12 +628,10 @@ export function advancePassage(
       }
     }
 
-    const candidate = stepToward(
-      position,
-      target,
-      context.maximumStepMeters?.(member.entityId) ?? MAXIMUM_STEP_METERS,
-    );
-    if (context.tryMove(member.entityId, candidate)) {
+    const candidate = passageStep(context, member.entityId, position, target);
+    const terrainBlocked =
+      context.proposeStep && exactPoint(position, candidate) && !exactPoint(position, target);
+    if (!terrainBlocked && context.tryMove(member.entityId, candidate)) {
       member.acceptedPosition = candidate;
       moved ||= !exactPoint(position, candidate);
       member.stalledTicks = 0;

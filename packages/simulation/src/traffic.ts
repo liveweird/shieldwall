@@ -11,6 +11,7 @@ import {
   segmentEntersBounds,
   segmentsWithinDistance,
   staticSweepIsClear,
+  type MovementPlanningQueries,
 } from './spatial.js';
 
 const MAXIMUM_GATE_WIDTH_METERS = 4;
@@ -118,6 +119,7 @@ function stageRoute(
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
   friendlyPositions: ReadonlyMap<string, GroundPointMeters>,
+  planning?: MovementPlanningQueries,
 ): GroundPointMeters[] | undefined {
   if (!loser.aligned) return undefined;
   const { lateral, lengthwise } = gate;
@@ -171,7 +173,7 @@ function stageRoute(
             to: { x: point.x + offset.x, z: point.z + offset.z },
           };
           return (
-            !staticSweepIsClear(sweep, arena, obstacles) ||
+            !staticSweepIsClear(sweep, arena, obstacles, planning) ||
             bystanders.some((bystander) =>
               segmentsWithinDistance(
                 sweep,
@@ -200,6 +202,7 @@ export function planTrafficYield(
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
   friendlyPositions: ReadonlyMap<string, GroundPointMeters>,
+  planning?: MovementPlanningQueries,
 ): TrafficYieldPlan | undefined {
   if (
     first.offsets.some((a) =>
@@ -235,7 +238,16 @@ export function planTrafficYield(
     const winner = firstWins ? first : second;
     const loser = firstWins ? second : first;
     const direction = firstWins ? secondDirection : firstDirection;
-    const route = stageRoute(loser, winner, gate, direction, arena, obstacles, friendlyPositions);
+    const route = stageRoute(
+      loser,
+      winner,
+      gate,
+      direction,
+      arena,
+      obstacles,
+      friendlyPositions,
+      planning,
+    );
     if (route) return { gate, winnerId: winner.groupId, loserId: loser.groupId, stageRoute: route };
   }
   return undefined;

@@ -24,6 +24,7 @@ import {
   createPerceptionScenario,
   createPerceptionSkirmishScenario,
 } from './demoScenario.js';
+import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -338,6 +339,46 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--ford' || process.argv[2] === '--terrain-sight') {
+    await initializeRapier();
+    const ford = process.argv[2] === '--ford';
+    const battleId = ford ? 'ford-battle' : 'terrain-sight-battle';
+    const scenario = ford ? createFordScenario() : createTerrainSightScenario();
+    const issue = trainingCommander(battleId);
+    const south = { filesPerRank: 4, facingRadians: Math.PI };
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario,
+      finalTick: ford ? scenario.skirmish!.timeLimitTicks : 900,
+      commands: ford
+        ? [
+            issue(0, 'wall-to-ford', 'reed-wall', 1, {
+              kind: 'move',
+              destinationMeters: { x: -8, z: -11 },
+            }),
+            issue(0, 'cover-the-ford', 'reed-reserve', 1, { kind: 'shoot' }),
+            issue(640, 'engage-north-bank', 'reed-wall', 1, { kind: 'engage' }),
+          ]
+        : [
+            issue(0, 'circle-the-ridge', 'reed-archers', 1, {
+              kind: 'move',
+              destinationMeters: { x: -15, z: -7 },
+            }),
+            issue(440, 'face-the-ridge', 'reed-archers', 1, {
+              kind: 'form',
+              formation: south,
+            }),
+            issue(560, 'shoot-in-sight', 'reed-archers', 1, { kind: 'shoot' }),
+            issue(740, 'turn-away', 'reed-archers', 1, {
+              kind: 'form',
+              formation: { ...south, facingRadians: 0 },
+            }),
+          ],
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--perception' || process.argv[2] === '--perception-skirmish') {
     await initializeRapier();
     const mixed = process.argv[2] === '--perception-skirmish';

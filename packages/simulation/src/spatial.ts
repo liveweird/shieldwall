@@ -2,6 +2,7 @@ import type {
   ArenaBoundsMeters,
   ArenaObstacle,
   GroundPointMeters,
+  PositionMeters,
 } from '../../contracts/src/index.js';
 
 export const CHARACTER_RADIUS_METERS = 0.32;
@@ -13,6 +14,16 @@ export interface Segment {
   readonly to: GroundPointMeters;
 }
 
+/** Shared route and clearance model for authoritative movement and known-map planning. */
+export interface MovementPlanningQueries {
+  sweepIsClear(sweep: Segment): boolean;
+  route(
+    start: GroundPointMeters,
+    destination: GroundPointMeters,
+    offsets: readonly GroundPointMeters[],
+  ): GroundPointMeters[] | undefined;
+}
+
 /** Authoritative static geometry queries owned by one initialized battle session. */
 export interface SpatialQueryDiagnostics {
   readonly backend: 'rapier';
@@ -22,6 +33,7 @@ export interface SpatialQueryDiagnostics {
 
 export interface StaticSpatialQueries {
   sweepIsClear(sweep: Segment): boolean;
+  liftedSweepIsClear?(path: readonly PositionMeters[]): boolean;
   diagnostics(): SpatialQueryDiagnostics;
   dispose(): void;
 }
@@ -36,7 +48,9 @@ export function staticSweepIsClear(
   sweep: Segment,
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
+  planning?: MovementPlanningQueries,
 ): boolean {
+  if (planning) return planning.sweepIsClear(sweep);
   const radius = CHARACTER_RADIUS_METERS;
   const margin = radius + STATIC_SAFETY_METERS;
   return (

@@ -5,6 +5,7 @@ import type {
   PositionMeters,
 } from '../../contracts/src/index.js';
 import { obstacleContact } from './meleeGeometry.js';
+import type { TerrainModel } from './terrain.js';
 
 const MAXIMUM_VISUAL_RANGE_METERS = 80;
 const EYE_HEIGHT_METERS = 1.62;
@@ -22,6 +23,7 @@ export interface VisualFrame {
   canSeeEntity(observerId: string, subjectId: string): boolean;
   contactFor(observerId: string, subjectId: string): EnemyContact | undefined;
   contactsFor(observerId: string): readonly EnemyContact[];
+  /** Detached, deeply immutable snapshots of the visible union. */
   contactsForFaction(factionId: string): readonly EnemyContact[];
   factionSeesPoint(factionId: string, point: PositionMeters): boolean;
   factionSeesEntity(factionId: string, subjectId: string): boolean;
@@ -43,6 +45,47 @@ interface SightSubject {
 interface FrameEntity extends SightObserver, SightSubject {
   readonly factionId: string;
   readonly contact: EnemyContact;
+  readonly positionKey: string;
+}
+
+interface SightPairEntry {
+  readonly subjectPosition: string;
+  readonly fallen: boolean;
+  readonly clear: boolean;
+}
+
+/** Reuse exact terrain ray results while the two sampled poses and geometry are unchanged. */
+export class TerrainSightCache {
+  private geometry?: VisibilityGeometry;
+  private readonly byObserver = new Map<
+    string,
+    { position: string; subjects: Map<string, SightPairEntry> }
+  >();
+
+  canSee(observer: FrameEntity, subject: FrameEntity, geometry: VisibilityGeometry): boolean {
+    if (!observer.conscious || observer.entityId === subject.entityId) return false;
+    if (!withinSightBroadPhase(observer, subject.positionMeters)) return false;
+    if (this.geometry !== geometry) {
+      this.geometry = geometry;
+      this.byObserver.clear();
+    }
+    let observerCache = this.byObserver.get(observer.entityId);
+    if (observerCache?.position !== observer.positionKey) {
+      observerCache = { position: observer.positionKey, subjects: new Map() };
+      this.byObserver.set(observer.entityId, observerCache);
+    }
+    const cached = observerCache.subjects.get(subject.entityId);
+    if (cached?.subjectPosition === subject.positionKey && cached.fallen === subject.fallen) {
+      return cached.clear;
+    }
+    const clear = hasClearSightline(observer, subject, geometry);
+    observerCache.subjects.set(subject.entityId, {
+      subjectPosition: subject.positionKey,
+      fallen: subject.fallen,
+      clear,
+    });
+    return clear;
+  }
 }
 
 function compareIdentifiers(left: string, right: string): number {
@@ -84,6 +127,14 @@ function canSeeSubject(
 ): boolean {
   if (!observer.conscious || observer.entityId === subject.entityId) return false;
   if (!withinSightBroadPhase(observer, subject.positionMeters)) return false;
+  return hasClearSightline(observer, subject, geometry);
+}
+
+function hasClearSightline(
+  observer: SightObserver,
+  subject: SightSubject,
+  geometry: VisibilityGeometry,
+): boolean {
   const eye = {
     x: observer.positionMeters.x,
     y: observer.positionMeters.y + EYE_HEIGHT_METERS,
@@ -132,6 +183,26 @@ export function createObstacleVisibilityGeometry(
   };
 }
 
+/** Compose authored solids with actual elevation and configured understory concealment. */
+export function createBattleVisibilityGeometry(
+  obstacles: readonly ArenaObstacle[],
+  terrain?: TerrainModel,
+): VisibilityGeometry {
+  const solids = createObstacleVisibilityGeometry(obstacles);
+  if (!terrain) return solids;
+  return {
+    blocksVision(from, to) {
+      if (solids.blocksVision(from, to)) return true;
+      const segment = { from, to };
+      const ground = terrain.firstGroundContact(segment);
+      return (
+        (ground !== undefined && ground.distanceFraction < 1 - ENDPOINT_CONTACT_EPSILON) ||
+        terrain.vegetationOpticalDepth(segment) >= 1
+      );
+    },
+  };
+}
+
 /** CPU-safe sight estimate using only an owned observer and faction knowledge. */
 export function canSeeContact(
   observer: LivingEntity,
@@ -150,19 +221,21 @@ export function canSeeContact(
 }
 
 function contactAtTick(entity: LivingEntity, tick: number): EnemyContact {
-  return deepFreeze({
-    entityId: entity.entityId,
-    observedTick: tick,
-    visibility: 'visible',
-    positionMeters: clone(entity.positionMeters),
-    facingRadians: entity.facingRadians,
-    ...(entity.equipment ? { equipment: clone(entity.equipment) } : {}),
-    ...(entity.meleeState ? { meleeState: clone(entity.meleeState) } : {}),
-    ...(entity.shieldBraced === undefined ? {} : { shieldBraced: entity.shieldBraced }),
-    ...(entity.moraleState ? { moraleStatus: entity.moraleState.status } : {}),
-    ...(entity.weaponState ? { weaponState: clone(entity.weaponState) } : {}),
-    ...(entity.rangedState ? { rangedState: clone(entity.rangedState) } : {}),
-  });
+  return deepFreeze(
+    clone<EnemyContact>({
+      entityId: entity.entityId,
+      observedTick: tick,
+      visibility: 'visible',
+      positionMeters: entity.positionMeters,
+      facingRadians: entity.facingRadians,
+      ...(entity.equipment ? { equipment: entity.equipment } : {}),
+      ...(entity.meleeState ? { meleeState: entity.meleeState } : {}),
+      ...(entity.shieldBraced === undefined ? {} : { shieldBraced: entity.shieldBraced }),
+      ...(entity.moraleState ? { moraleStatus: entity.moraleState.status } : {}),
+      ...(entity.weaponState ? { weaponState: entity.weaponState } : {}),
+      ...(entity.rangedState ? { rangedState: entity.rangedState } : {}),
+    }),
+  );
 }
 
 /**
@@ -174,17 +247,24 @@ export function createVisualFrame(
   tick: number,
   entities: readonly LivingEntity[],
   geometry: VisibilityGeometry,
+  terrainCache?: TerrainSightCache,
 ): VisualFrame {
   const snapshot: FrameEntity[] = entities
-    .map((entity) => ({
-      entityId: entity.entityId,
-      factionId: entity.factionId,
-      positionMeters: clone(entity.positionMeters),
-      facingRadians: entity.facingRadians,
-      conscious: entity.condition?.incapacitated !== true,
-      fallen: entity.condition?.incapacitated === true,
-      contact: contactAtTick(entity, tick),
-    }))
+    .map((entity) => {
+      const contact = contactAtTick(entity, tick);
+      return {
+        entityId: entity.entityId,
+        factionId: entity.factionId,
+        positionMeters: contact.positionMeters,
+        facingRadians: entity.facingRadians,
+        conscious: entity.condition?.incapacitated !== true,
+        fallen: entity.condition?.incapacitated === true,
+        contact,
+        positionKey: terrainCache
+          ? `${entity.positionMeters.x},${entity.positionMeters.y},${entity.positionMeters.z}`
+          : '',
+      };
+    })
     .sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
   const byId = new Map(snapshot.map((entity) => [entity.entityId, entity]));
   const byFaction = new Map<string, FrameEntity[]>();
@@ -206,7 +286,9 @@ export function createVisualFrame(
     }
     const cached = observerCache.get(subject.entityId);
     if (cached !== undefined) return cached;
-    const visible = canSeeSubject(observer, subject, geometry);
+    const visible = terrainCache
+      ? terrainCache.canSee(observer, subject, geometry)
+      : canSeeSubject(observer, subject, geometry);
     observerCache.set(subject.entityId, visible);
     return visible;
   };
@@ -293,7 +375,7 @@ export class PerceptionMemory {
     for (const factionId of factionIds) {
       const memory = this.contactsByFaction.get(factionId) ?? new Map<string, EnemyContact>();
       for (const contact of frame.contactsForFaction(factionId)) {
-        memory.set(contact.entityId, clone(contact));
+        memory.set(contact.entityId, contact);
       }
       this.contactsByFaction.set(factionId, memory);
     }

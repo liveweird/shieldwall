@@ -9,6 +9,7 @@ import {
   insetBounds,
   pointInside,
   segmentEntersBounds,
+  type MovementPlanningQueries,
 } from './spatial.js';
 
 export const GROUP_SPEED_METERS_PER_SECOND = 1.8;
@@ -28,7 +29,9 @@ export function planFormationRoute(
   offsets: readonly GroundPointMeters[],
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
+  planning?: MovementPlanningQueries,
 ): GroundPointMeters[] | undefined {
+  if (planning) return planning.route(start, destination, offsets);
   const allowed = insetBounds(arena, offsets);
   const forbidden = obstacles.map((obstacle) => expandForFormation(obstacle.boundsMeters, offsets));
   if (!pointInside(allowed, start) || !pointInside(allowed, destination)) return undefined;

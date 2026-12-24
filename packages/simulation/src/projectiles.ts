@@ -22,6 +22,7 @@ import {
   type Segment3,
 } from './meleeGeometry.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
+import type { TerrainModel } from './terrain.js';
 
 const EVENT_LIMIT = 128;
 const CONTACT_EPSILON = 1e-9;
@@ -93,10 +94,12 @@ function firstWorldContact(
   bounds: ArenaBoundsMeters,
   substepStart: number,
   substepEnd: number,
+  terrain?: TerrainModel,
 ): FlightContact | undefined {
   let first: FlightContact | undefined;
-  const ground =
-    segment.from.y <= 0
+  const ground = terrain
+    ? terrain.firstGroundContact(segment)?.distanceFraction
+    : segment.from.y <= 0
       ? 0
       : segment.to.y <= 0
         ? segment.from.y / (segment.from.y - segment.to.y)
@@ -107,6 +110,14 @@ function firstWorldContact(
       result: 'ground-hit',
       priority: 0,
       objectId: 'ground',
+    });
+  const water = terrain?.firstWaterContact(segment);
+  if (water)
+    first = nearer(first, {
+      fraction: water.distanceFraction,
+      result: 'terrain-hit',
+      priority: 0,
+      objectId: 'water',
     });
   const exit = arenaExit(segment, bounds);
   if (exit !== undefined)
@@ -255,6 +266,7 @@ export class ProjectileSystem {
     startPositions: ReadonlyMap<string, PositionMeters>,
     obstacles: readonly ArenaObstacle[],
     bounds: ArenaBoundsMeters,
+    terrain?: TerrainModel,
   ): DamageProposal[] {
     if (tick === this.lastTick) return [];
     if (tick !== this.lastTick + 1)
@@ -290,6 +302,7 @@ export class ProjectileSystem {
           bounds,
           step / substeps,
           (step + 1) / substeps,
+          terrain,
         );
         if (contact) {
           const position = interpolate(arrow.positionMeters, next.position, contact.fraction);

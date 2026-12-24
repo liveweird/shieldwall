@@ -1,6 +1,11 @@
 import type { Capsule, World } from '@dimforge/rapier3d-compat';
 
-import { TICK_HZ, type ArenaBoundsMeters, type ArenaObstacle } from '../../contracts/src/index.js';
+import {
+  TICK_HZ,
+  type ArenaBoundsMeters,
+  type ArenaObstacle,
+  type PositionMeters,
+} from '../../contracts/src/index.js';
 import { requireInitializedRapier } from './rapier.js';
 import {
   CHARACTER_RADIUS_METERS,
@@ -14,7 +19,7 @@ import {
 const CHARACTER_HEIGHT_METERS = 1.8;
 const IDENTITY_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
 
-/** Static, flat-arena collision queries. The world is immutable after initialization. */
+/** Static obstacle collision queries. Gameplay terrain supplies lifted sweep endpoints. */
 export class RapierStaticSpatialQueries implements StaticSpatialQueries {
   private world: World | undefined;
   private readonly capsule: Capsule;
@@ -36,7 +41,11 @@ export class RapierStaticSpatialQueries implements StaticSpatialQueries {
     );
     const world = new rapier.World({ x: 0, y: 0, z: 0 });
     try {
-      for (const { boundsMeters: bounds, heightMeters: height } of obstacles) {
+      for (const {
+        boundsMeters: bounds,
+        heightMeters: height,
+        baseElevationMeters = 0,
+      } of obstacles) {
         world.createCollider(
           rapier.ColliderDesc.cuboid(
             (bounds.maxX - bounds.minX) / 2,
@@ -44,7 +53,7 @@ export class RapierStaticSpatialQueries implements StaticSpatialQueries {
             (bounds.maxZ - bounds.minZ) / 2,
           ).setTranslation(
             (bounds.minX + bounds.maxX) / 2,
-            height / 2,
+            baseElevationMeters + height / 2,
             (bounds.minZ + bounds.maxZ) / 2,
           ),
         );
@@ -60,13 +69,22 @@ export class RapierStaticSpatialQueries implements StaticSpatialQueries {
   }
 
   sweepIsClear(sweep: Segment): boolean {
+    return this.capsuleSweep({ ...sweep.from, y: 0 }, { ...sweep.to, y: 0 });
+  }
+
+  liftedSweepIsClear(path: readonly PositionMeters[]): boolean {
+    if (!path.length) return false;
+    if (path.length === 1) return this.capsuleSweep(path[0], path[0]);
+    return path.slice(1).every((point, index) => this.capsuleSweep(path[index], point));
+  }
+
+  private capsuleSweep(from: PositionMeters, to: PositionMeters): boolean {
     const world = this.world;
     if (!world) throw new Error('Rapier spatial queries have been disposed.');
-    if (!pointInside(this.allowed, sweep.from) || !pointInside(this.allowed, sweep.to))
-      return false;
-    const position = { x: sweep.from.x, y: CHARACTER_HEIGHT_METERS / 2, z: sweep.from.z };
-    const displacement = { x: sweep.to.x - sweep.from.x, y: 0, z: sweep.to.z - sweep.from.z };
-    if (displacement.x === 0 && displacement.z === 0) {
+    if (!pointInside(this.allowed, from) || !pointInside(this.allowed, to)) return false;
+    const position = { x: from.x, y: from.y + CHARACTER_HEIGHT_METERS / 2, z: from.z };
+    const displacement = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    if (displacement.x === 0 && displacement.y === 0 && displacement.z === 0) {
       return this.positionIsClear(world, position);
     }
     this.shapeCasts += 1;
@@ -74,7 +92,7 @@ export class RapierStaticSpatialQueries implements StaticSpatialQueries {
       world.castShape(position, IDENTITY_ROTATION, displacement, this.capsule, 0, 1, true) ===
         null &&
       this.positionIsClear(world, position) &&
-      this.positionIsClear(world, { x: sweep.to.x, y: position.y, z: sweep.to.z })
+      this.positionIsClear(world, { x: to.x, y: to.y + CHARACTER_HEIGHT_METERS / 2, z: to.z })
     );
   }
 

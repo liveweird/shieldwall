@@ -8,6 +8,7 @@ import {
   type ProjectedOwnEntity,
   type ProjectileVisualTelemetry,
   type RoutePreviewTelemetry,
+  type TerrainVisualTelemetry,
 } from './scene.js';
 import './battlefield.css';
 
@@ -55,6 +56,7 @@ export function BattlefieldView({
   const [routePreviewTelemetry, setRoutePreviewTelemetry] = useState<RoutePreviewTelemetry | null>(
     null,
   );
+  const [terrainVisual, setTerrainVisual] = useState<TerrainVisualTelemetry | null>(null);
 
   useEffect(() => {
     observationRef.current = observation;
@@ -99,6 +101,7 @@ export function BattlefieldView({
       onSelectEntity: (entityId) => selectRef.current(entityId),
       onMove: (destination) => moveRef.current(destination),
       onVisibleCount: setVisibleCount,
+      onTerrainVisual: setTerrainVisual,
       onContactVisual: (next) =>
         setContactVisual((current) =>
           current.lastSeen === next.lastSeen &&
@@ -194,6 +197,9 @@ export function BattlefieldView({
         data-enemy-meshes={contactVisual.enemyMeshes}
         data-enemy-shadow-casters={contactVisual.enemyShadowCasters}
         data-pickable-contacts={contactVisual.pickableContacts}
+        data-terrain-ground-vertices={terrainVisual?.groundVertices}
+        data-terrain-water-triangles={terrainVisual?.waterTriangles}
+        data-terrain-vegetation-meshes={terrainVisual?.vegetationMeshes}
       >
         {ready ? `Visible warriors: ${visibleCount}` : 'Preparing battlefield'}
       </p>

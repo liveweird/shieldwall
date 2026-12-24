@@ -26,6 +26,7 @@ import {
 } from './meleeGeometry.js';
 import { meleeProfile } from './meleeProfiles.js';
 import type { VisualFrame } from './perception.js';
+import type { TerrainModel } from './terrain.js';
 
 const EVENT_LIMIT = 64;
 const TURN_PER_WIND_UP_RADIANS = Math.PI / 12;
@@ -170,6 +171,7 @@ export class MeleeCombat {
     entities: LivingEntity[],
     obstacles: readonly ArenaObstacle[],
     committedGeometryOnly = false,
+    terrain?: TerrainModel,
   ): readonly DamageProposal[] {
     this.validateTick(tick);
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -179,7 +181,9 @@ export class MeleeCombat {
         const state = entity.meleeState;
         return state?.phase === 'wind-up' && tick >= state.phaseEndsTick;
       })
-      .map((entity) => this.planImpact(tick, entity, sorted, obstacles, committedGeometryOnly))
+      .map((entity) =>
+        this.planImpact(tick, entity, sorted, obstacles, committedGeometryOnly, terrain),
+      )
       .filter((impact): impact is PlannedImpact => impact !== undefined)
       .sort(
         (a, b) =>
@@ -344,6 +348,7 @@ export class MeleeCombat {
     entities: readonly LivingEntity[],
     obstacles: readonly ArenaObstacle[],
     committedGeometryOnly: boolean,
+    terrain?: TerrainModel,
   ): PlannedImpact | undefined {
     const pending = this.pending.get(attacker.entityId);
     if (!pending || pending.impactTick > tick || !attacker.equipment || !attacker.condition) {
@@ -373,6 +378,8 @@ export class MeleeCombat {
       equipment.weapon.reachMeters,
     );
     const candidates: ContactCandidate[] = [];
+    const ground = terrain?.firstGroundContact(segment);
+    if (ground) candidates.push({ ...ground, kind: 'obstacle' });
     for (const obstacle of obstacles) {
       const contact = obstacleContact(segment, obstacle);
       if (contact) candidates.push({ ...contact, kind: 'obstacle' });

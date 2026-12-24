@@ -1,0 +1,11 @@
+/** Feature boundaries for battle identities shared by simulation and consumers. */
+export const PERCEPTION_RULESET_ID = 'm3-perception-v1';
+export const TERRAIN_RULESET_ID = 'm3-terrain-v1';
+
+export function supportsTerrainRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === TERRAIN_RULESET_ID;
+}
+
+export function supportsPerceptionRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === PERCEPTION_RULESET_ID || supportsTerrainRuleset(rulesetId);
+}

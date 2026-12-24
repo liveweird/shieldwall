@@ -5,11 +5,15 @@ import type {
 } from '../../packages/contracts/src/index.js';
 import { planFormationRoute } from '../../packages/simulation/src/movement.js';
 import { staticSweepIsClear } from '../../packages/simulation/src/spatial.js';
+import { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
+import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
 
 export interface RoutePreview {
   readonly kind: 'formation' | 'single-file' | 'unreachable';
   readonly points: GroundPointMeters[];
   readonly destination: GroundPointMeters;
+  readonly terrainCostMeters?: number;
 }
 
 function finitePoint(point: GroundPointMeters): boolean {
@@ -29,6 +33,33 @@ function completeRoute(
   return first?.x === start.x && first.z === start.z
     ? waypoints.map((point) => ({ ...point }))
     : [{ ...start }, ...waypoints.map((point) => ({ ...point }))];
+}
+
+function terrainCost(
+  model: TerrainModel | undefined,
+  points: readonly GroundPointMeters[],
+  offsets: readonly GroundPointMeters[],
+): Pick<RoutePreview, 'terrainCostMeters'> {
+  if (!model) return {};
+  const cost = points.slice(1).reduce((total, to, index) => {
+    const from = points[index];
+    return (
+      total +
+      Math.max(
+        ...offsets.map(
+          (offset) =>
+            model.inspectSweep(
+              {
+                from: { x: from.x + offset.x, z: from.z + offset.z },
+                to: { x: to.x + offset.x, z: to.z + offset.z },
+              },
+              INFANTRY_TRAVERSAL_PROFILE,
+            ).travelCostMeters,
+        ),
+      )
+    );
+  }, 0);
+  return Number.isFinite(cost) ? { terrainCostMeters: cost } : {};
 }
 
 /**
@@ -67,24 +98,35 @@ export function calculateRoutePreview(
     z: member.positionMeters.z - start.z,
   }));
   const obstacles = observation.obstacles ?? [];
+  const terrain = observation.terrain ? new TerrainModel(arena, observation.terrain) : undefined;
+  const planning = terrain ? new TerrainNavigation(terrain, obstacles) : undefined;
 
   const destinationFootprintIsClear = offsets.every((offset) => {
     const point = {
       x: destination.x + offset.x,
       z: destination.z + offset.z,
     };
-    return staticSweepIsClear({ from: point, to: point }, arena, obstacles);
+    return staticSweepIsClear({ from: point, to: point }, arena, obstacles, planning);
   });
   if (!destinationFootprintIsClear) {
     return { kind: 'unreachable', points: [], destination: copiedDestination };
   }
 
-  const formationRoute = planFormationRoute(start, destination, offsets, arena, obstacles);
+  const formationRoute = planFormationRoute(
+    start,
+    destination,
+    offsets,
+    arena,
+    obstacles,
+    planning,
+  );
   if (formationRoute !== undefined) {
+    const points = completeRoute(start, formationRoute);
     return {
       kind: 'formation',
-      points: completeRoute(start, formationRoute),
+      points,
       destination: copiedDestination,
+      ...terrainCost(terrain, points, offsets),
     };
   }
 
@@ -94,13 +136,16 @@ export function calculateRoutePreview(
     [{ x: 0, z: 0 }],
     arena,
     obstacles,
+    planning,
   );
   if (singleFileRoute === undefined) {
     return { kind: 'unreachable', points: [], destination: copiedDestination };
   }
+  const points = completeRoute(start, singleFileRoute);
   return {
     kind: 'single-file',
-    points: completeRoute(start, singleFileRoute),
+    points,
     destination: copiedDestination,
+    ...terrainCost(terrain, points, [{ x: 0, z: 0 }]),
   };
 }

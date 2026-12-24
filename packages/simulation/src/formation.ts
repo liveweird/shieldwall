@@ -11,6 +11,7 @@ import {
   distance,
   segmentsWithinDistance,
   staticSweepIsClear,
+  type MovementPlanningQueries,
 } from './spatial.js';
 
 const MAXIMUM_STEP_METERS = GROUP_SPEED_METERS_PER_SECOND / TICK_HZ;
@@ -50,11 +51,12 @@ function stageIsClear(
   to: readonly GroundPointMeters[],
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
+  planning?: MovementPlanningQueries,
 ): boolean {
   for (let index = 0; index < from.length; index += 1) {
     if (
-      !staticSweepIsClear({ from: from[index], to: from[index] }, arena, obstacles) ||
-      !staticSweepIsClear({ from: from[index], to: to[index] }, arena, obstacles)
+      !staticSweepIsClear({ from: from[index], to: from[index] }, arena, obstacles, planning) ||
+      !staticSweepIsClear({ from: from[index], to: to[index] }, arena, obstacles, planning)
     )
       return false;
     for (let other = index + 1; other < from.length; other += 1) {
@@ -76,11 +78,12 @@ function staticStageIsClear(
   to: readonly GroundPointMeters[],
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
+  planning?: MovementPlanningQueries,
 ): boolean {
   return from.every(
     (point, index) =>
-      staticSweepIsClear({ from: point, to: point }, arena, obstacles) &&
-      staticSweepIsClear({ from: point, to: to[index] }, arena, obstacles),
+      staticSweepIsClear({ from: point, to: point }, arena, obstacles, planning) &&
+      staticSweepIsClear({ from: point, to: to[index] }, arena, obstacles, planning),
   );
 }
 
@@ -139,6 +142,7 @@ function buildPlan(
   offsets: readonly GroundPointMeters[],
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
+  planning?: MovementPlanningQueries,
 ): FormationPlan | undefined {
   if (
     members.length === 0 ||
@@ -154,18 +158,18 @@ function buildPlan(
     x: destinationCentroid.x + offset.x,
     z: destinationCentroid.z + offset.z,
   }));
-  if (!staticStageIsClear(starts, targets, arena, obstacles)) return undefined;
+  if (!staticStageIsClear(starts, targets, arena, obstacles, planning)) return undefined;
 
   let stages: FormationStage[];
-  if (stageIsClear(starts, targets, arena, obstacles)) {
+  if (stageIsClear(starts, targets, arena, obstacles, planning)) {
     const direct = createStage(starts, targets);
     stages = direct === undefined ? [] : [direct];
   } else {
     const expanded = expandedPositions(starts);
     if (
       expanded === undefined ||
-      !stageIsClear(starts, expanded, arena, obstacles) ||
-      !stageIsClear(expanded, targets, arena, obstacles)
+      !stageIsClear(starts, expanded, arena, obstacles, planning) ||
+      !stageIsClear(expanded, targets, arena, obstacles, planning)
     )
       return undefined;
     const expansionStage = createStage(starts, expanded);
@@ -275,6 +279,7 @@ export function createFormationPlan(
   spec: FormationSpec,
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
+  planning?: MovementPlanningQueries,
 ): FormationPlan | undefined {
   if (members.length === 0 || !finitePoint(centroid)) return undefined;
   const slots = formationSlots(members.length, spec);
@@ -303,7 +308,7 @@ export function createFormationPlan(
   const assignedOffsets = Array<GroundPointMeters>(members.length);
   for (let sortedIndex = 0; sortedIndex < memberIndices.length; sortedIndex += 1)
     assignedOffsets[memberIndices[sortedIndex]] = slots[sortedAssignment[sortedIndex]];
-  return buildPlan(members, centroid, assignedOffsets, arena, obstacles);
+  return buildPlan(members, centroid, assignedOffsets, arena, obstacles, planning);
 }
 
 /** Plan toward already-assigned offsets without reassigning members to slots. */
@@ -313,8 +318,9 @@ export function createFormationPlanFromOffsets(
   offsets: readonly GroundPointMeters[],
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
+  planning?: MovementPlanningQueries,
 ): FormationPlan | undefined {
-  return buildPlan(members, destinationCentroid, offsets, arena, obstacles);
+  return buildPlan(members, destinationCentroid, offsets, arena, obstacles, planning);
 }
 
 /** Limit common interpolation progress by each member's remaining travel allowance. */

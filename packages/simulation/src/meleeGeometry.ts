@@ -224,9 +224,10 @@ export function obstacleContact(
   obstacle: ArenaObstacle,
 ): GeometryContact | undefined {
   const bounds = obstacle.boundsMeters;
+  const base = obstacle.baseElevationMeters ?? 0;
   const axes: readonly [number, number, number, number][] = [
     [segment.from.x, segment.to.x - segment.from.x, bounds.minX, bounds.maxX],
-    [segment.from.y, segment.to.y - segment.from.y, 0, obstacle.heightMeters],
+    [segment.from.y, segment.to.y - segment.from.y, base, base + obstacle.heightMeters],
     [segment.from.z, segment.to.z - segment.from.z, bounds.minZ, bounds.maxZ],
   ];
   let enter = 0;

@@ -26,9 +26,16 @@ import {
 } from './meleeGeometry.js';
 import { meleeProfile } from './meleeProfiles.js';
 import { planFormationRoute } from './movement.js';
-import { CHARACTER_RADIUS_METERS } from './spatial.js';
+import { CHARACTER_RADIUS_METERS, type MovementPlanningQueries } from './spatial.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
-import { canSeeContact, createObstacleVisibilityGeometry } from './perception.js';
+import {
+  canSeeContact,
+  createBattleVisibilityGeometry,
+  type VisibilityGeometry,
+} from './perception.js';
+import { supportsPerceptionRuleset } from './rulesets.js';
+import { TerrainModel } from './terrain.js';
+import { TerrainNavigation } from './terrainNavigation.js';
 
 const GROUP_EVALUATION_INTERVAL = 10;
 const COMMANDER_EVALUATION_INTERVAL = 30;
@@ -89,6 +96,17 @@ interface Evaluation {
   readonly reason: string;
   readonly plan: AiPlan;
   readonly invalidated: boolean;
+}
+
+interface KnownMap {
+  readonly planning?: MovementPlanningQueries;
+  readonly terrain?: TerrainModel;
+  readonly sight?: VisibilityGeometry;
+}
+
+interface KnownTerrain {
+  readonly model: TerrainModel;
+  readonly navigation: MovementPlanningQueries;
 }
 
 export function createAiCommanderState(): AiCommanderState {
@@ -306,6 +324,7 @@ function routeExists(
   observation: FactionObservation,
   metrics: GroupMetrics,
   destination: GroundPointMeters,
+  planning?: MovementPlanningQueries,
 ): boolean {
   if (!observation.arenaBoundsMeters || metrics.members.length === 0) return false;
   return (
@@ -315,6 +334,7 @@ function routeExists(
       translatedOffsets(metrics),
       observation.arenaBoundsMeters,
       observation.obstacles ?? [],
+      planning,
     ) !== undefined
   );
 }
@@ -323,6 +343,7 @@ function advanceOrder(
   observation: FactionObservation,
   metrics: GroupMetrics,
   target: EnemyContact,
+  planning?: MovementPlanningQueries,
 ): CommandOrder | undefined {
   const distance = horizontalDistance(metrics.centroid, target.positionMeters);
   if (distance <= 1e-9) return undefined;
@@ -332,7 +353,7 @@ function advanceOrder(
     x: metrics.centroid.x + (target.positionMeters.x - metrics.centroid.x) * scale,
     z: metrics.centroid.z + (target.positionMeters.z - metrics.centroid.z) * scale,
   });
-  return routeExists(observation, metrics, destination)
+  return routeExists(observation, metrics, destination, planning)
     ? { kind: 'move', destinationMeters: destination }
     : undefined;
 }
@@ -342,6 +363,7 @@ function reconnaissanceOrder(
   group: ObservedGroup,
   metrics: GroupMetrics,
   previous: GroupCommitment | undefined,
+  planning?: MovementPlanningQueries,
 ): { order: CommandOrder; investigatedSight?: string } | undefined {
   const bounds = observation.arenaBoundsMeters;
   if (!bounds || !metrics.members.length) return undefined;
@@ -363,7 +385,7 @@ function reconnaissanceOrder(
   );
   const remembered = nearestContact(metrics.centroid, memories);
   if (remembered && horizontalDistance(metrics.centroid, remembered.positionMeters) > 2) {
-    const order = advanceOrder(observation, metrics, remembered);
+    const order = advanceOrder(observation, metrics, remembered, planning);
     if (order) {
       return {
         order,
@@ -389,7 +411,7 @@ function reconnaissanceOrder(
           horizontalDistance(destination, group.activeOrder.destinationMeters) < 1)
       )
         continue;
-      if (routeExists(observation, metrics, destination)) {
+      if (routeExists(observation, metrics, destination, planning)) {
         return { order: { kind: 'move', destinationMeters: destination } };
       }
     }
@@ -401,6 +423,7 @@ function withdrawalOrder(
   observation: FactionObservation,
   metrics: GroupMetrics,
   contacts: readonly EnemyContact[],
+  planning?: MovementPlanningQueries,
 ): CommandOrder | undefined {
   const threat = nearestContact(metrics.centroid, contacts);
   if (!threat || !observation.arenaBoundsMeters) return undefined;
@@ -415,7 +438,7 @@ function withdrawalOrder(
     if (
       horizontalDistance(destination, threat.positionMeters) >
         horizontalDistance(metrics.centroid, threat.positionMeters) &&
-      routeExists(observation, metrics, destination)
+      routeExists(observation, metrics, destination, planning)
     ) {
       return { kind: 'move', destinationMeters: destination, style: 'withdraw' };
     }
@@ -428,6 +451,7 @@ function formationFor(
   group: ObservedGroup,
   metrics: GroupMetrics,
   target: EnemyContact,
+  planning?: MovementPlanningQueries,
 ): FormationSpec | undefined {
   if (metrics.members.length < 2) return undefined;
   const facingRadians = facingToward(metrics.centroid, target.positionMeters);
@@ -460,6 +484,7 @@ function formationFor(
     desired,
     observation.arenaBoundsMeters,
     observation.obstacles ?? [],
+    planning,
   );
   return feasible ? desired : undefined;
 }
@@ -489,6 +514,7 @@ function rangedOpportunity(
   observation: FactionObservation,
   groupMetrics: GroupMetrics,
   visible: readonly EnemyContact[],
+  map: KnownMap,
 ): EnemyContact | undefined {
   if (observation.projectiles === undefined || groupMetrics.nearestThreatDistance < 4)
     return undefined;
@@ -498,10 +524,7 @@ function rangedOpportunity(
       (member.ammunition?.arrowsRemaining ?? 0) > 0 &&
       (member.moraleState?.status === undefined || member.moraleState.status === 'steady'),
   );
-  const geometry =
-    observation.rulesetId === 'm3-perception-v1'
-      ? createObstacleVisibilityGeometry(observation.obstacles ?? [])
-      : undefined;
+  const geometry = map.sight;
   let opportunity: EnemyContact | undefined;
   for (const archer of archers) {
     const target = nearestContact(
@@ -523,9 +546,12 @@ function rangedOpportunity(
       },
       to: { ...target.positionMeters, y: target.positionMeters.y + 1.18 },
     };
-    const obstructed = (observation.obstacles ?? []).some(
-      (obstacle) => obstacleContact(segment, obstacle) !== undefined,
-    );
+    const obstructed =
+      (observation.obstacles ?? []).some(
+        (obstacle) => obstacleContact(segment, obstacle) !== undefined,
+      ) ||
+      map.terrain?.firstGroundContact(segment) !== undefined ||
+      map.terrain?.firstWaterContact(segment) !== undefined;
     const friendlyInLane = observation.ownEntities.some(
       (entity) =>
         entity.entityId !== archer.entityId &&
@@ -549,6 +575,7 @@ function candidateSet(
   reserveReleased: boolean,
   plan: AiPlan,
   visible: readonly EnemyContact[],
+  map: KnownMap,
   previous?: GroupCommitment,
 ): readonly Candidate[] {
   const reach = maximumReach(groupMetrics.members);
@@ -559,12 +586,16 @@ function candidateSet(
         Number.POSITIVE_INFINITY,
       )
     : Number.POSITIVE_INFINITY;
-  const advance = target ? advanceOrder(observation, groupMetrics, target) : undefined;
+  const advance = target
+    ? advanceOrder(observation, groupMetrics, target, map.planning)
+    : undefined;
   const withdrawal =
     groupMetrics.pressureRetreat || plan === 'withdraw'
-      ? withdrawalOrder(observation, groupMetrics, visible)
+      ? withdrawalOrder(observation, groupMetrics, visible, map.planning)
       : undefined;
-  const formation = target ? formationFor(observation, group, groupMetrics, target) : undefined;
+  const formation = target
+    ? formationFor(observation, group, groupMetrics, target, map.planning)
+    : undefined;
   const facingCorrection =
     target !== undefined &&
     groupMetrics.members.filter(
@@ -578,21 +609,18 @@ function candidateSet(
     !groupMetrics.recovered && groupMetrics.nearestThreatDistance >= SAFETY_RADIUS_METERS;
   const shotTarget =
     plan === 'advance' && !rally
-      ? rangedOpportunity(observation, groupMetrics, visible)
+      ? rangedOpportunity(observation, groupMetrics, visible, map)
       : undefined;
   const canAct = (!isReserve || reserveReleased) && plan === 'advance' && !rally;
   const reconnaissance =
-    observation.rulesetId === 'm3-perception-v1' && canAct && !target
-      ? reconnaissanceOrder(observation, group, groupMetrics, previous)
+    map.sight && canAct && !target
+      ? reconnaissanceOrder(observation, group, groupMetrics, previous, map.planning)
       : undefined;
-  const geometry =
-    observation.rulesetId === 'm3-perception-v1'
-      ? createObstacleVisibilityGeometry(observation.obstacles ?? [])
-      : undefined;
+  const geometry = map.sight;
   const eligibleSteady = groupMetrics.members.filter((member) =>
     visible.some(
       (contact) =>
-        (!geometry || canSeeContact(member, contact, geometry)) && inMeleeReach(member, contact),
+        inMeleeReach(member, contact) && (!geometry || canSeeContact(member, contact, geometry)),
     ),
   ).length;
   const stopped = group.movement?.status !== 'moving';
@@ -743,7 +771,7 @@ function commanderPlan(
   if (!scheduled && previous.plan) return previous.plan;
   const visible = visibleContacts(observation);
   if (needsRally && allSafe) return 'rally';
-  if (visible.length > 0 || observation.rulesetId === 'm3-perception-v1') return 'advance';
+  if (visible.length > 0 || supportsPerceptionRuleset(observation.rulesetId)) return 'advance';
   return 'hold';
 }
 
@@ -769,6 +797,7 @@ export function decideAi(
   observation: FactionObservation,
   previous: AiCommanderState,
   feedback: readonly CommandOutcome[],
+  knownTerrain?: KnownTerrain,
 ): {
   state: AiCommanderState;
   commands: readonly Command[];
@@ -788,6 +817,21 @@ export function decideAi(
     return { state: prior, commands: [], decisions: [] };
   }
 
+  const obstacles = observation.obstacles ?? [];
+  const terrain =
+    observation.terrain && observation.arenaBoundsMeters
+      ? (knownTerrain?.model ??
+        new TerrainModel(observation.arenaBoundsMeters, observation.terrain))
+      : undefined;
+  const map: KnownMap = {
+    terrain,
+    planning: terrain
+      ? (knownTerrain?.navigation ?? new TerrainNavigation(terrain, obstacles))
+      : undefined,
+    sight: supportsPerceptionRuleset(observation.rulesetId)
+      ? createBattleVisibilityGeometry(obstacles, terrain)
+      : undefined,
+  };
   const groups = [...observation.ownGroups].sort((left, right) =>
     compareIdentifiers(left.groupId, right.groupId),
   );
@@ -845,6 +889,7 @@ export function decideAi(
       reserveReleased,
       plan,
       visible,
+      map,
       old,
     );
     let selected = chooseCandidate(candidates);
@@ -903,9 +948,7 @@ export function decideAi(
         : candidates,
       reason: retainMovement
         ? 'committed movement remains in progress'
-        : observation.rulesetId === 'm3-perception-v1' &&
-            selected.action === 'advance' &&
-            selected.targetId === undefined
+        : map.sight && selected.action === 'advance' && selected.targetId === undefined
           ? 'reconnoitre known terrain or a recent sighting'
           : decisionReason(selected.action, invalidation, isReserve, reserveReleased),
       plan,

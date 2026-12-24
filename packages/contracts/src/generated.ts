@@ -128,6 +128,7 @@ export type RejectionCode =
   | 'recipient-unavailable'
   | 'stale-group'
   | 'outside-arena'
+  | 'impassable-terrain'
   | 'id-conflict'
   | 'issuer-mismatch'
   | 'wrong-battle'
@@ -287,6 +288,7 @@ export interface Scenario {
   groups: GroupDefinition[];
   contactPolicy: 'hidden' | 'all-visible-sandbox' | 'line-of-sight';
   skirmish?: SkirmishSpec;
+  terrain?: Terrain;
   /**
    * @maxItems 20
    */
@@ -384,10 +386,30 @@ export interface SkirmishSpec {
   breakGraceTicks: number;
   breakSteadyFraction: number;
 }
+export interface Terrain {
+  cellsX: number;
+  cellsZ: number;
+  /**
+   * @minItems 4
+   * @maxItems 4225
+   */
+  heightsMeters: number[];
+  /**
+   * @minItems 1
+   * @maxItems 4096
+   */
+  cells: TerrainCell[];
+}
+export interface TerrainCell {
+  surface: 'grass' | 'earth' | 'mud' | 'stone';
+  waterSurfaceMeters?: number;
+  vegetation?: 'scrub' | 'woodland';
+}
 export interface ArenaObstacle {
   obstacleId: Identifier;
   boundsMeters: ArenaBoundsMeters;
   heightMeters: number;
+  baseElevationMeters?: number;
 }
 export interface Command {
   schemaVersion: 1;
@@ -420,6 +442,7 @@ export interface FactionObservation {
   battleOutcome?: BattleOutcome;
   battleId: Identifier;
   arenaBoundsMeters?: ArenaBoundsMeters;
+  terrain?: Terrain;
   /**
    * @maxItems 20
    */

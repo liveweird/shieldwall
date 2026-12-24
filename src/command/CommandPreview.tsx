@@ -26,6 +26,11 @@ import {
   createShieldwallScenario,
   createTrafficScenario,
 } from '../../packages/simulation/src/demoScenario.js';
+import {
+  createFordScenario,
+  createTerrainSightScenario,
+} from '../../packages/simulation/src/terrainScenario.js';
+import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
 import {
   getArrowProfile,
@@ -104,7 +109,10 @@ const isRangedDrill = query.get('arena') === 'ranged';
 const isRangedSkirmish = query.get('arena') === 'ranged-skirmish';
 const isPerceptionDrill = query.get('arena') === 'perception';
 const isPerceptionSkirmish = query.get('arena') === 'perception-skirmish';
-const supportsPerception = isPerceptionDrill || isPerceptionSkirmish;
+const isFordArena = query.get('arena') === 'ford';
+const isTerrainSightArena = query.get('arena') === 'terrain-sight';
+const hasTerrain = isFordArena || isTerrainSightArena;
+const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
 const supportsMorale = isMoraleArena || isSkirmishArena || supportsRanged;
@@ -122,7 +130,9 @@ function commandArenaHref(
     | 'ranged'
     | 'ranged-skirmish'
     | 'perception'
-    | 'perception-skirmish',
+    | 'perception-skirmish'
+    | 'ford'
+    | 'terrain-sight',
   size: 12 | 40 = 12,
 ): string {
   const params = new URLSearchParams({ mode: 'command' });
@@ -133,6 +143,36 @@ function commandArenaHref(
     if (value !== null) params.set(name, value);
   }
   return `/?${params.toString()}`;
+}
+function createCommandScenario() {
+  switch (query.get('arena')) {
+    case 'ford':
+      return createFordScenario();
+    case 'terrain-sight':
+      return createTerrainSightScenario();
+    case 'perception':
+      return createPerceptionScenario();
+    case 'perception-skirmish':
+      return createPerceptionSkirmishScenario();
+    case 'ranged':
+      return createRangedScenario();
+    case 'ranged-skirmish':
+      return createRangedSkirmishScenario();
+    case 'skirmish':
+      return createSkirmishScenario(skirmishSize);
+    case 'morale':
+      return createMoraleScenario();
+    case 'shieldwall':
+      return createShieldwallScenario();
+    case 'duel':
+      return createMeleeScenario();
+    case 'traffic':
+      return createTrafficScenario();
+    case 'chokepoint':
+      return createChokepointScenario();
+    default:
+      return createConditionScenario();
+  }
 }
 const BattlefieldView = lazy(() =>
   import('../battlefield').then(({ BattlefieldView }) => ({
@@ -268,6 +308,7 @@ export function CommandPreview() {
   const [status, setStatus] = useState<ConnectionStatus>('initializing');
   const [error, setError] = useState('');
   const [observation, setObservation] = useState<FactionObservation | null>(null);
+  const [terrainModel, setTerrainModel] = useState<TerrainModel | null>(null);
   const [clock, setClock] = useState<ClockStatus | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
@@ -313,6 +354,13 @@ export function CommandPreview() {
 
     const applySnapshot = (nextObservation: FactionObservation, nextClock: ClockStatus) => {
       const previousObservation = observationRef.current;
+      if (nextObservation.battleId !== previousObservation?.battleId) {
+        setTerrainModel(
+          nextObservation.terrain && nextObservation.arenaBoundsMeters
+            ? new TerrainModel(nextObservation.arenaBoundsMeters, nextObservation.terrain)
+            : null,
+        );
+      }
       observationRef.current = nextObservation;
       setObservation(nextObservation);
       setClock(nextClock);
@@ -465,27 +513,7 @@ export function CommandPreview() {
       setStatus('error');
     };
 
-    const scenario = isPerceptionDrill
-      ? createPerceptionScenario()
-      : isPerceptionSkirmish
-        ? createPerceptionSkirmishScenario()
-        : isRangedDrill
-          ? createRangedScenario()
-          : isRangedSkirmish
-            ? createRangedSkirmishScenario()
-            : isSkirmishArena
-              ? createSkirmishScenario(skirmishSize)
-              : isMoraleArena
-                ? createMoraleScenario()
-                : isShieldwallArena
-                  ? createShieldwallScenario()
-                  : isDuelArena
-                    ? createMeleeScenario()
-                    : isTrafficArena
-                      ? createTrafficScenario()
-                      : isChokepointArena
-                        ? createChokepointScenario()
-                        : createConditionScenario();
+    const scenario = createCommandScenario();
     send({
       kind: 'initialize',
       battleId,
@@ -569,6 +597,9 @@ export function CommandPreview() {
           selectedEntity.ammunition,
         )
       : null;
+  const selectedFooting = selectedEntity
+    ? terrainModel?.sample(selectedEntity.positionMeters)
+    : undefined;
   const selectedWeapon = selectedEntity?.equipment
     ? getWeaponProfile(selectedEntity.equipment.weaponProfileId)
     : undefined;
@@ -911,13 +942,23 @@ export function CommandPreview() {
           <a className="command-preview__back" href={commandArenaHref('perception-skirmish')}>
             {isPerceptionSkirmish ? 'Restart fog skirmish' : 'Fog skirmish →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('ford')}>
+            {isFordArena ? 'Restart Reedwater ford' : 'Reedwater ford →'}
+          </a>
+          <a className="command-preview__back" href={commandArenaHref('terrain-sight')}>
+            {isTerrainSightArena ? 'Restart Ridge and Grove' : 'Ridge and Grove →'}
+          </a>
           <h1>
-            {isSkirmishArena || isRangedSkirmish || isPerceptionSkirmish
+            {isSkirmishArena || isRangedSkirmish || isPerceptionSkirmish || isFordArena
               ? 'Shieldwall'
               : 'Command engine'}
           </h1>
           <p>
-            {isPerceptionDrill ? (
+            {isFordArena ? (
+              'Reedwater Ford · CPU skirmish'
+            ) : isTerrainSightArena ? (
+              'Ridge and Grove · Terrain sight drill'
+            ) : isPerceptionDrill ? (
               'Sight drill · Scout around cover'
             ) : isPerceptionSkirmish ? (
               'Reed versus Hill · Directional visibility'
@@ -990,15 +1031,19 @@ export function CommandPreview() {
               <a
                 className="command-preview__back"
                 href={commandArenaHref(
-                  isPerceptionDrill
-                    ? 'perception'
-                    : isPerceptionSkirmish
-                      ? 'perception-skirmish'
-                      : isRangedDrill
-                        ? 'ranged'
-                        : isRangedSkirmish
-                          ? 'ranged-skirmish'
-                          : 'skirmish',
+                  isFordArena
+                    ? 'ford'
+                    : isTerrainSightArena
+                      ? 'terrain-sight'
+                      : isPerceptionDrill
+                        ? 'perception'
+                        : isPerceptionSkirmish
+                          ? 'perception-skirmish'
+                          : isRangedDrill
+                            ? 'ranged'
+                            : isRangedSkirmish
+                              ? 'ranged-skirmish'
+                              : 'skirmish',
                   skirmishSize,
                 )}
               >
@@ -1394,7 +1439,7 @@ export function CommandPreview() {
                       <dd>{groupReadiness.woundedCount}</dd>
                     </div>
                     <div>
-                      <dt>Pace</dt>
+                      <dt>{hasTerrain ? 'Dry-ground pace' : 'Pace'}</dt>
                       <dd>
                         {groupReadiness.pace === null
                           ? '—'
@@ -1496,13 +1541,32 @@ export function CommandPreview() {
                     </dd>
                   </div>
                   <div>
-                    <dt>Movement readiness</dt>
+                    <dt>{hasTerrain ? 'Dry-ground readiness' : 'Movement readiness'}</dt>
                     <dd>
                       {selectedReadiness
                         ? `${selectedReadiness.movementSpeedMetersPerSecond.toFixed(2)} m/s`
                         : '—'}
                     </dd>
                   </div>
+                  {selectedFooting && (
+                    <>
+                      <div>
+                        <dt>Footing</dt>
+                        <dd>
+                          {selectedFooting.surface}
+                          {selectedFooting.vegetation ? ` · ${selectedFooting.vegetation}` : ''}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Ground elevation</dt>
+                        <dd>{selectedFooting.heightMeters.toFixed(2)} m</dd>
+                      </div>
+                      <div>
+                        <dt>Water depth</dt>
+                        <dd>{selectedFooting.waterDepthMeters.toFixed(2)} m</dd>
+                      </div>
+                    </>
+                  )}
                   <div>
                     <dt>Weapon control</dt>
                     <dd>
@@ -1696,6 +1760,12 @@ export function CommandPreview() {
                     Terrain only, from the time of the preview. The actual adaptive route may change
                     with occupied space, compression and reformation.
                   </p>
+                  {displayedRoutePreview.preview.terrainCostMeters !== undefined && (
+                    <p>
+                      Travel cost {displayedRoutePreview.preview.terrainCostMeters.toFixed(1)}{' '}
+                      dry-ground equivalent metres.
+                    </p>
+                  )}
                   {displayedRoutePreview.source === 'draft' && (
                     <button type="button" onClick={() => setRoutePreview(null)}>
                       Clear preview
@@ -1875,27 +1945,31 @@ export function CommandPreview() {
             </details>
 
             <p className="command-preview__notice">
-              {isPerceptionDrill
-                ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
-                : isPerceptionSkirmish
-                  ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
-                  : isRangedDrill
-                    ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                    : isRangedSkirmish
-                      ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                      : isSkirmishArena
-                        ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                        : isMoraleArena
-                          ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                          : isShieldwallArena
-                            ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                            : isDuelArena
-                              ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                              : isTrafficArena
-                                ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                                : isChokepointArena
-                                  ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                  : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+              {isFordArena
+                ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
+                : isTerrainSightArena
+                  ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
+                  : isPerceptionDrill
+                    ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                    : isPerceptionSkirmish
+                      ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                      : isRangedDrill
+                        ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                        : isRangedSkirmish
+                          ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                          : isSkirmishArena
+                            ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                            : isMoraleArena
+                              ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                              : isShieldwallArena
+                                ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                                : isDuelArena
+                                  ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                                  : isTrafficArena
+                                    ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                    : isChokepointArena
+                                      ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                      : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

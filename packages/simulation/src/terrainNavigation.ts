@@ -1,0 +1,298 @@
+import type {
+  ArenaBoundsMeters,
+  ArenaObstacle,
+  GroundPointMeters,
+} from '../../contracts/src/index.js';
+import type { TerrainModel } from './terrain.js';
+import { INFANTRY_TRAVERSAL_PROFILE, type TerrainTraversalProfile } from './terrainProfiles.js';
+import {
+  distance,
+  expandForFormation,
+  insetBounds,
+  pointInside,
+  segmentEntersBounds,
+  STATIC_SAFETY_METERS,
+  type MovementPlanningQueries,
+  type Segment,
+} from './spatial.js';
+
+const COST_EPSILON = 1e-8;
+const FOOTPRINT_CACHE_LIMIT = 12;
+const EDGE_CACHE_LIMIT = 16_384;
+const CONNECTOR_RADIUS_CELLS = 2;
+const NEIGHBORS = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+] as const;
+
+interface FrontierEntry {
+  readonly node: number;
+  readonly cost: number;
+  readonly estimate: number;
+}
+
+function earlier(a: FrontierEntry, b: FrontierEntry): boolean {
+  return (
+    a.estimate < b.estimate ||
+    (a.estimate === b.estimate && (a.cost < b.cost || (a.cost === b.cost && a.node < b.node)))
+  );
+}
+
+class Frontier {
+  private readonly heap: FrontierEntry[] = [];
+
+  push(entry: FrontierEntry): void {
+    let index = this.heap.length;
+    this.heap.push(entry);
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2);
+      if (!earlier(entry, this.heap[parent])) break;
+      this.heap[index] = this.heap[parent];
+      index = parent;
+    }
+    this.heap[index] = entry;
+  }
+
+  pop(): FrontierEntry | undefined {
+    const first = this.heap[0];
+    const last = this.heap.pop();
+    if (!last || !this.heap.length) return first;
+    let index = 0;
+    while (index * 2 + 1 < this.heap.length) {
+      let child = index * 2 + 1;
+      if (child + 1 < this.heap.length && earlier(this.heap[child + 1], this.heap[child]))
+        child += 1;
+      if (!earlier(this.heap[child], last)) break;
+      this.heap[index] = this.heap[child];
+      index = child;
+    }
+    this.heap[index] = last;
+    return first;
+  }
+}
+
+export interface TerrainNavigationDiagnostics {
+  readonly routeCalls: number;
+  readonly expandedNodes: number;
+  readonly cachedEdgeHits: number;
+}
+
+/** Deterministic known-map routes over a bounded lattice and continuous footprint edges. */
+export class TerrainNavigation implements MovementPlanningQueries {
+  private readonly nodeCount: number;
+  private readonly actorObstacles: readonly ArenaBoundsMeters[];
+  private readonly edgeCaches = new Map<string, Map<number, number>>();
+  private routeCalls = 0;
+  private expandedNodes = 0;
+  private cachedEdgeHits = 0;
+
+  constructor(
+    private readonly model: TerrainModel,
+    private readonly obstacles: readonly ArenaObstacle[],
+    private readonly profile: TerrainTraversalProfile = INFANTRY_TRAVERSAL_PROFILE,
+  ) {
+    this.nodeCount = model.cellsX * model.cellsZ;
+    this.actorObstacles = obstacles.map(({ boundsMeters }) =>
+      expandForFormation(
+        boundsMeters,
+        [{ x: 0, z: 0 }],
+        profile.radiusMeters + STATIC_SAFETY_METERS,
+      ),
+    );
+  }
+
+  diagnostics(): TerrainNavigationDiagnostics {
+    return {
+      routeCalls: this.routeCalls,
+      expandedNodes: this.expandedNodes,
+      cachedEdgeHits: this.cachedEdgeHits,
+    };
+  }
+
+  sweepIsClear(sweep: Segment): boolean {
+    return (
+      this.sweepClearsObstacles(sweep) && this.model.inspectSweep(sweep, this.profile).traversable
+    );
+  }
+
+  sweepClearsObstacles(sweep: Segment): boolean {
+    return this.actorObstacles.every((bounds) => !segmentEntersBounds(sweep, bounds));
+  }
+
+  route(
+    start: GroundPointMeters,
+    destination: GroundPointMeters,
+    offsets: readonly GroundPointMeters[],
+  ): GroundPointMeters[] | undefined {
+    this.routeCalls += 1;
+    if (!offsets.length) return undefined;
+    const allowed = insetBounds(this.model.bounds, offsets, this.profile.radiusMeters);
+    if (!pointInside(allowed, start) || !pointInside(allowed, destination)) return undefined;
+    const forbidden = this.obstacles.map(({ boundsMeters }) =>
+      expandForFormation(boundsMeters, offsets, this.profile.radiusMeters + STATIC_SAFETY_METERS),
+    );
+    if (forbidden.some((bounds) => pointInside(bounds, destination))) return undefined;
+
+    const cost = (from: GroundPointMeters, to: GroundPointMeters): number => {
+      if (
+        !pointInside(allowed, to) ||
+        forbidden.some((bounds) => segmentEntersBounds({ from, to }, bounds))
+      ) {
+        return Number.POSITIVE_INFINITY;
+      }
+      let slowest = 0;
+      for (const offset of offsets) {
+        const inspection = this.model.inspectSweep(
+          {
+            from: { x: from.x + offset.x, z: from.z + offset.z },
+            to: { x: to.x + offset.x, z: to.z + offset.z },
+          },
+          this.profile,
+        );
+        if (!inspection.traversable) return Number.POSITIVE_INFINITY;
+        slowest = Math.max(slowest, inspection.travelCostMeters);
+      }
+      return slowest;
+    };
+    if (!Number.isFinite(cost(destination, destination))) return undefined;
+    if (!Number.isFinite(cost(start, start))) return undefined;
+    const directCost = cost(start, destination);
+    if (directCost <= distance(start, destination) + COST_EPSILON) {
+      return distance(start, destination) <= COST_EPSILON ? [] : [{ ...destination }];
+    }
+
+    const startNode = this.nodeCount;
+    const destinationNode = startNode + 1;
+    const sourceConnectors = this.connectors(start);
+    const destinationConnectors = new Set(this.connectors(destination));
+    const point = (node: number): GroundPointMeters =>
+      node === startNode ? start : node === destinationNode ? destination : this.center(node);
+    const cache = this.cacheFor(offsets);
+    const edgeCost = (from: number, to: number) => {
+      if (from >= this.nodeCount || to >= this.nodeCount) return cost(point(from), point(to));
+      const key = from * this.nodeCount + to;
+      const cached = cache.get(key);
+      if (cached !== undefined) {
+        this.cachedEdgeHits += 1;
+        return cached;
+      }
+      const computed = cost(point(from), point(to));
+      if (cache.size < EDGE_CACHE_LIMIT) cache.set(key, computed);
+      return computed;
+    };
+    const costs = new Float64Array(this.nodeCount + 2).fill(Number.POSITIVE_INFINITY);
+    const predecessors = new Int32Array(this.nodeCount + 2).fill(-1);
+    const expanded = new Uint8Array(this.nodeCount + 2);
+    const frontier = new Frontier();
+    costs[startNode] = 0;
+    frontier.push({ node: startNode, cost: 0, estimate: distance(start, destination) });
+    if (Number.isFinite(directCost)) {
+      costs[destinationNode] = directCost;
+      predecessors[destinationNode] = startNode;
+      frontier.push({ node: destinationNode, cost: directCost, estimate: directCost });
+    }
+
+    for (let entry = frontier.pop(); entry; entry = frontier.pop()) {
+      const { node, cost: currentCost } = entry;
+      if (expanded[node] || currentCost > costs[node] + COST_EPSILON) continue;
+      if (node === destinationNode) break;
+      expanded[node] = 1;
+      this.expandedNodes += 1;
+      const neighbors = node === startNode ? sourceConnectors : this.adjacent(node);
+      if (destinationConnectors.has(node)) neighbors.push(destinationNode);
+      for (const next of neighbors) {
+        if (expanded[next]) continue;
+        const candidate = currentCost + edgeCost(node, next);
+        if (candidate + COST_EPSILON >= costs[next]) continue;
+        costs[next] = candidate;
+        predecessors[next] = node;
+        frontier.push({
+          node: next,
+          cost: candidate,
+          estimate: candidate + distance(point(next), destination),
+        });
+      }
+    }
+    if (!Number.isFinite(costs[destinationNode])) return undefined;
+    const route = [destinationNode];
+    for (let node = predecessors[destinationNode]; node !== startNode; node = predecessors[node]) {
+      route.push(node);
+    }
+    route.push(startNode);
+    route.reverse();
+
+    const smoothed: GroundPointMeters[] = [];
+    for (let index = 0; index < route.length - 1;) {
+      let next = Math.min(route.length - 1, index + 12);
+      while (next > index + 1) {
+        const replacement = edgeCost(route[index], route[next]);
+        if (replacement <= costs[route[next]] - costs[route[index]] + COST_EPSILON) break;
+        next -= 1;
+      }
+      const waypoint = point(route[next]);
+      if (distance(point(route[index]), waypoint) > COST_EPSILON) smoothed.push({ ...waypoint });
+      index = next;
+    }
+    return smoothed;
+  }
+
+  private cacheFor(offsets: readonly GroundPointMeters[]): Map<number, number> {
+    const key = JSON.stringify(offsets);
+    const cached = this.edgeCaches.get(key);
+    if (cached) return cached;
+    if (this.edgeCaches.size >= FOOTPRINT_CACHE_LIMIT) {
+      this.edgeCaches.delete(this.edgeCaches.keys().next().value!);
+    }
+    const next = new Map<number, number>();
+    this.edgeCaches.set(key, next);
+    return next;
+  }
+
+  private center(node: number): GroundPointMeters {
+    return {
+      x: this.model.bounds.minX + ((node % this.model.cellsX) + 0.5) * this.model.spacingX,
+      z:
+        this.model.bounds.minZ + (Math.floor(node / this.model.cellsX) + 0.5) * this.model.spacingZ,
+    };
+  }
+
+  private connectors(point: GroundPointMeters): number[] {
+    const column = Math.floor((point.x - this.model.bounds.minX) / this.model.spacingX);
+    const row = Math.floor((point.z - this.model.bounds.minZ) / this.model.spacingZ);
+    const result: number[] = [];
+    for (
+      let z = Math.max(0, row - CONNECTOR_RADIUS_CELLS);
+      z <= Math.min(this.model.cellsZ - 1, row + CONNECTOR_RADIUS_CELLS);
+      z += 1
+    ) {
+      for (
+        let x = Math.max(0, column - CONNECTOR_RADIUS_CELLS);
+        x <= Math.min(this.model.cellsX - 1, column + CONNECTOR_RADIUS_CELLS);
+        x += 1
+      ) {
+        result.push(z * this.model.cellsX + x);
+      }
+    }
+    return result;
+  }
+
+  private adjacent(node: number): number[] {
+    const column = node % this.model.cellsX;
+    const row = Math.floor(node / this.model.cellsX);
+    const result: number[] = [];
+    for (const [dx, dz] of NEIGHBORS) {
+      const x = column + dx;
+      const z = row + dz;
+      if (x >= 0 && x < this.model.cellsX && z >= 0 && z < this.model.cellsZ) {
+        result.push(z * this.model.cellsX + x);
+      }
+    }
+    return result;
+  }
+}

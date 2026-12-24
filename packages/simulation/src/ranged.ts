@@ -310,7 +310,8 @@ export class RangedCombat {
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
     sight?: VisualFrame,
   ): EnemyContact[] {
-    const available = sight?.contactsFor(entity.entityId) ?? contacts.get(entity.factionId) ?? [];
+    const available =
+      sight?.contactsForFaction(entity.factionId) ?? contacts.get(entity.factionId) ?? [];
     return available.filter((candidate) => this.isAimableContact(entity, candidate));
   }
 
@@ -339,7 +340,8 @@ export class RangedCombat {
           horizontalDistance(entity.positionMeters, a.positionMeters) -
           horizontalDistance(entity.positionMeters, b.positionMeters);
         return Math.abs(distance) > 1e-9 ? distance : compareIdentifiers(a.entityId, b.entityId);
-      })[0];
+      })
+      .find((candidate) => !sight || sight.canSeeEntity(entity.entityId, candidate.entityId));
   }
 
   private committedTarget(

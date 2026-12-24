@@ -1,0 +1,40 @@
+# Battlefield terrain and ford traversal
+
+S18 introduces `m3-terrain-v1`. It inherits archery, melee, leadership, morale, skirmish objectives and directional perception. The earlier arena rulesets keep their flat movement and replay identity.
+
+## Authored geometry
+
+A terrain scenario supplies a rectangular height lattice covering its arena. The document stores vertex elevations and material cells in row-major order with X as the fastest index. The lattice supports up to 64 by 64 cells with spacing of at least 0.5 m per axis. Each cell has one surface and can declare a local water elevation and a vegetation class. The fixed diagonal joins the minimum-X/minimum-Z and maximum-X/maximum-Z vertices. The same two planar triangles determine physics, navigation and visible ground.
+
+A warrior's X/Z position is the horizontal ground coordinate and Y is the height of the ground or riverbed. Terrain-aware spawns must match the sampled elevation and fit their traversal footprint. Known obstacles can specify a base elevation. An obstacle base is at or below ground across its footprint and its top extends above that footprint. Projectile, melee, sight, lifted capsule sweeps and the renderer share each obstacle's dimensions and placement.
+
+Water is the portion of a cell's declared horizontal surface above its bed. Local depth is surface elevation minus bed elevation, clamped to zero. The visible shoreline is clipped against the same bed triangles. The ford is a raised stretch of riverbed beneath the continuous water surface. The terrain solver treats water entry by arrows as a terrain impact. Infantry locomotion follows the bed, with depth-dependent speed and effort.
+
+## Infantry traversal
+
+The active infantry profile uses a 0.32 m footprint radius, a 0.65 rise/run gradient limit and a 0.65 m wading depth limit. A conservative square footprint sweeps continuously over the terrain triangle facets. Narrow deep sections and steep faces can block a route even when both endpoint centers are admissible. Equality at the limit is traversable within the documented numerical tolerance. The game uses one on-foot profile in this slice. Later animals can supply different limits and vehicle or boat locomotion will use its own support geometry.
+
+| Surface | Flat dry speed factor | Effort factor |
+| --- | --- | --- |
+| Grass | 1.00 | 1.00 |
+| Earth | 0.96 | 1.03 |
+| Mud | 0.72 | 1.40 |
+| Stone | 0.94 | 1.08 |
+
+Scrub scales speed by 0.82 and effort by 1.20. Woodland uses 0.72 and 1.35. Water reduces speed by 0.65 per metre of depth and increases effort by 0.90 per metre of depth. Uphill and downhill coefficients affect speed and effort separately. The slope component uses the signed gradient along travel while the hard gradient limit applies to the actual facets under the footprint. The simulation computes the piecewise three-dimensional ground distance and the terrain-adjusted distance equivalent for stamina. Equipment, carried mass, condition and fatigue continue to affect movement through the existing readiness and stamina model.
+
+These are provisional game coefficients. Modern pedestrian and shallow-water studies support asymmetric slope costs, slower movement with difficult footing and greater exertion while wading. They do not measure early medieval warriors carrying this equipment. [Campbell et al., trail travel rates](https://research.fs.usda.gov/treesearch/download/58950.pdf), [Wood et al., slope and off-trail hiking](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0295848), [Ivaniski-Mello et al., shallow-water walking review](https://pubmed.ncbi.nlm.nih.gov/34979836/).
+
+## Planning and execution
+
+Terrain scenarios use a bounded, deterministic eight-neighbour grid search with continuous start and destination connectors. A formation route prices each edge by the slowest translated member footprint. The cost reflects traversal time at a shared baseline pace, so a longer dry route can beat a short mud crossing. Smoothing preserves eligibility and cost. The plan uses physical obstacle bounds, the actual member offsets and public terrain. The route preview estimates these same costs from the observation. Dynamic crowd placement is resolved by the simulation after order execution.
+
+Rigid movement, passage, reformation, guarded withdrawal, yielding and panic share the same traversal and elevation rules. An executed sweep is checked against terrain, lifted Rapier capsules and dynamic warrior separation. The step limiter takes the existing condition allowance and applies terrain travel cost once. Rigid translation and formation reformation select a common admissible movement fraction. Stamina drain uses terrain effort for the accepted sweep. A move whose destination footprint cannot occupy the terrain reports `impassable-terrain`. A disconnected or obstructed route can report `blocked / no-route` through the usual movement lifecycle.
+
+Authored solid obstacles still define recognized traffic gates. Water and terrain do not manufacture fake walls in the simulation. The initial route lattice and existing crowd recovery cover the documented cases, while dense assemblies and opposing ford traffic are qualified during S18a.
+
+## Combat, sight and presentation
+
+Hands, body regions, shields and fallen warriors use world elevations. The terrain can obstruct a committed melee strike. Swept arrows intersect the heightfield or water before continuing to body or obstacle candidates. Directional vision casts from actual eye elevations. A ridge can break the ray into open ground. Scrub and woodland accumulate ground-relative optical depth below their modeled vegetation height. Vegetation remains traversable with a footing penalty. Flooded vegetation shares the bed elevation and contributes the same foliage, footing and optical cover as the authored vegetation class.
+
+The observation publishes the known terrain map and faction contacts. The CPU resolves terrain routes, sight and plausible firing lanes from that same map. Browser geometry follows the authoritative lattice, including the raised bed and clipped wet faces. Route lines and markers follow terrain or sit above water for readability. Selection and close camera focus use the warrior elevation. Near camera views fade vegetation independently of simulation sight. Enemy figures, effects and shadows still come from the faction observation.

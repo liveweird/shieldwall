@@ -1,0 +1,332 @@
+import { describe, expect, it } from 'vitest';
+import type { ArenaBoundsMeters, Terrain } from '../../packages/contracts/src/index.js';
+import { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import {
+  INFANTRY_TRAVERSAL_PROFILE,
+  type TerrainTraversalProfile,
+} from '../../packages/simulation/src/terrainProfiles.js';
+import { CHARACTER_RADIUS_METERS } from '../../packages/simulation/src/spatial.js';
+
+const bounds: ArenaBoundsMeters = { minX: 0, maxX: 2, minZ: 0, maxZ: 2 };
+
+function terrain(
+  heightsMeters: number[],
+  cells: Terrain['cells'] = [
+    { surface: 'grass' },
+    { surface: 'grass' },
+    { surface: 'grass' },
+    { surface: 'grass' },
+  ],
+): Terrain {
+  return { cellsX: 2, cellsZ: 2, heightsMeters, cells };
+}
+
+const flat = () => terrain([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+describe('S18 authoritative terrain kernel', () => {
+  it('validates exact row-major lengths, finite bounded values and minimum spacing', () => {
+    const model = new TerrainModel(bounds, flat());
+    expect(model.bounds).toEqual(bounds);
+    expect([model.cellsX, model.cellsZ, model.spacingX, model.spacingZ]).toEqual([2, 2, 1, 1]);
+    expect(() => new TerrainModel(bounds, { ...flat(), heightsMeters: [0, 0] })).toThrow(
+      /height nodes/,
+    );
+    expect(() => new TerrainModel(bounds, { ...flat(), cells: [] })).toThrow(/cells/);
+    expect(
+      () => new TerrainModel(bounds, { ...flat(), heightsMeters: [0, 0, 0, 0, NaN, 0, 0, 0, 0] }),
+    ).toThrow(/height/);
+    expect(
+      () =>
+        new TerrainModel(bounds, {
+          ...flat(),
+          cells: [{ surface: 'grass', waterSurfaceMeters: Infinity }, ...flat().cells.slice(1)],
+        }),
+    ).toThrow(/water/);
+    expect(
+      () =>
+        new TerrainModel(
+          { minX: 0, maxX: 0.49, minZ: 0, maxZ: 2 },
+          {
+            cellsX: 1,
+            cellsZ: 2,
+            heightsMeters: [0, 0, 0, 0, 0, 0],
+            cells: flat().cells.slice(0, 2),
+          },
+        ),
+    ).toThrow(/spacing/);
+  });
+
+  it('samples inclusive boundaries and the fixed min-to-max diagonal', () => {
+    const model = new TerrainModel(
+      { minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
+      {
+        cellsX: 1,
+        cellsZ: 1,
+        heightsMeters: [0, 2, 4, 8],
+        cells: [{ surface: 'stone' }],
+      },
+    );
+    expect(model.sample({ x: 0.75, z: 0.25 })).toMatchObject({
+      heightMeters: 3,
+      gradientX: 2,
+      gradientZ: 6,
+      surface: 'stone',
+    });
+    expect(model.sample({ x: 0.25, z: 0.75 })).toMatchObject({
+      heightMeters: 4,
+      gradientX: 4,
+      gradientZ: 4,
+    });
+    expect(model.sample({ x: 1, z: 1 })?.heightMeters).toBe(8);
+    expect(model.sample({ x: 1.0001, z: 1 })).toBeUndefined();
+    expect(model.cellCorners(0, 0)).toEqual([
+      { x: 0, y: 0, z: 0 },
+      { x: 1, y: 2, z: 0 },
+      { x: 0, y: 4, z: 1 },
+      { x: 1, y: 8, z: 1 },
+    ]);
+  });
+
+  it('derives wet-only depth across a valid sloped shoreline', () => {
+    const model = new TerrainModel(
+      { minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
+      {
+        cellsX: 1,
+        cellsZ: 1,
+        heightsMeters: [1, -1, 1, -1],
+        cells: [{ surface: 'earth', waterSurfaceMeters: 0 }],
+      },
+    );
+    expect(model.sample({ x: 0.25, z: 0.5 })).toMatchObject({ waterDepthMeters: 0 });
+    expect(model.sample({ x: 0.75, z: 0.5 })).toMatchObject({ waterDepthMeters: 0.5 });
+  });
+
+  it('applies shallow-water costs and capability-dependent deep-water limits', () => {
+    const wet = flat();
+    wet.cells = wet.cells.map((cell) => ({ ...cell, waterSurfaceMeters: 0.8 }));
+    const model = new TerrainModel(bounds, wet);
+    const crossing = { from: { x: 0.5, z: 1 }, to: { x: 1.5, z: 1 } };
+    const infantry = model.inspectSweep(crossing, INFANTRY_TRAVERSAL_PROFILE);
+    expect(infantry.traversable).toBe(false);
+    expect(infantry.speedFactor).toBeLessThan(1);
+    expect(infantry.effortDistanceMeters).toBeGreaterThan(infantry.groundDistanceMeters);
+    const deepWader: TerrainTraversalProfile = {
+      ...INFANTRY_TRAVERSAL_PROFILE,
+      maxWadingDepthMeters: 1,
+    };
+    expect(model.inspectSweep(crossing, deepWader).traversable).toBe(true);
+  });
+
+  it('checks the continuous square footprint against a narrow deep strip', () => {
+    const cells: Terrain['cells'] = [
+      { surface: 'earth', waterSurfaceMeters: 1 },
+      { surface: 'earth' },
+      { surface: 'earth', waterSurfaceMeters: 1 },
+    ];
+    const model = new TerrainModel(
+      { minX: 0, maxX: 3, minZ: 0, maxZ: 1 },
+      { cellsX: 3, cellsZ: 1, heightsMeters: Array(8).fill(0), cells },
+    );
+    const sweep = { from: { x: 1.5, z: 0.4 }, to: { x: 1.5, z: 0.6 } };
+    expect(model.inspectSweep(sweep, INFANTRY_TRAVERSAL_PROFILE).traversable).toBe(true);
+    expect(
+      model.inspectSweep(
+        { from: { x: 1 + CHARACTER_RADIUS_METERS / 2, z: 0.4 }, to: { x: 1.5, z: 0.6 } },
+        INFANTRY_TRAVERSAL_PROFILE,
+      ).traversable,
+    ).toBe(false);
+  });
+
+  it('clips depth checks to the swept footprint inside a partly deep cell', () => {
+    const model = new TerrainModel(
+      { minX: 0, maxX: 4, minZ: 0, maxZ: 4 },
+      {
+        cellsX: 1,
+        cellsZ: 1,
+        heightsMeters: [0.4, 0.4, 0.4, -1.6],
+        cells: [{ surface: 'earth', waterSurfaceMeters: 0.5 }],
+      },
+    );
+    const shallowCorner = model.inspectSweep(
+      { from: { x: 0.4, z: 0.4 }, to: { x: 0.6, z: 0.6 } },
+      INFANTRY_TRAVERSAL_PROFILE,
+    );
+    const deepCorner = model.inspectSweep(
+      { from: { x: 3.4, z: 3.4 }, to: { x: 3.6, z: 3.6 } },
+      INFANTRY_TRAVERSAL_PROFILE,
+    );
+    expect(shallowCorner.traversable).toBe(true);
+    expect(deepCorner.traversable).toBe(false);
+  });
+
+  it('clips grade checks to the fixed terrain triangle touched by the footprint', () => {
+    const model = new TerrainModel(
+      { minX: 0, maxX: 10, minZ: 0, maxZ: 10 },
+      {
+        cellsX: 1,
+        cellsZ: 1,
+        heightsMeters: [0, 0, 8, 0],
+        cells: [{ surface: 'grass' }],
+      },
+    );
+    expect(
+      model.inspectSweep({ from: { x: 7, z: 1 }, to: { x: 7, z: 3 } }, INFANTRY_TRAVERSAL_PROFILE)
+        .traversable,
+    ).toBe(true);
+    expect(
+      model.inspectSweep({ from: { x: 2, z: 7 }, to: { x: 3, z: 7 } }, INFANTRY_TRAVERSAL_PROFILE)
+        .traversable,
+    ).toBe(false);
+  });
+
+  it('uses directional slope coefficients without granting a downhill speed boost', () => {
+    const model = new TerrainModel(
+      { minX: 0, maxX: 2, minZ: 0, maxZ: 1 },
+      {
+        cellsX: 2,
+        cellsZ: 1,
+        heightsMeters: [0, 0.5, 1, 0, 0.5, 1],
+        cells: [{ surface: 'grass' }, { surface: 'grass' }],
+      },
+    );
+    const uphill = model.inspectSweep(
+      { from: { x: 0.4, z: 0.5 }, to: { x: 1.6, z: 0.5 } },
+      INFANTRY_TRAVERSAL_PROFILE,
+    );
+    const downhill = model.inspectSweep(
+      { from: { x: 1.6, z: 0.5 }, to: { x: 0.4, z: 0.5 } },
+      INFANTRY_TRAVERSAL_PROFILE,
+    );
+    expect(uphill.traversable).toBe(true);
+    expect(uphill.speedFactor).toBeLessThan(downhill.speedFactor);
+    expect(downhill.speedFactor).toBeLessThanOrEqual(1);
+    expect(uphill.effortDistanceMeters).toBeGreaterThan(downhill.effortDistanceMeters);
+  });
+
+  it('limits a step before forbidden depth and accounts for difficult-surface speed', () => {
+    const model = new TerrainModel(
+      { minX: 0, maxX: 3, minZ: 0, maxZ: 1 },
+      {
+        cellsX: 3,
+        cellsZ: 1,
+        heightsMeters: Array(8).fill(0),
+        cells: [{ surface: 'mud' }, { surface: 'mud' }, { surface: 'mud', waterSurfaceMeters: 1 }],
+      },
+    );
+    const from = { x: 0.5, z: 0.5 };
+    const speedLimited = model.limitStep(from, { x: 1.9, z: 0.5 }, INFANTRY_TRAVERSAL_PROFILE, 1);
+    expect(speedLimited.x).toBeCloseTo(
+      from.x + INFANTRY_TRAVERSAL_PROFILE.surfaceSpeedFactors.mud,
+      6,
+    );
+    const depthLimited = model.limitStep(from, { x: 2.8, z: 0.5 }, INFANTRY_TRAVERSAL_PROFILE, 10);
+    expect(depthLimited.x).toBeLessThanOrEqual(2 - CHARACTER_RADIUS_METERS + 0.001);
+  });
+
+  it('splits deterministically at grid and triangle boundaries with elevated endpoints', () => {
+    const model = new TerrainModel(bounds, terrain([0, 1, 2, 1, 2, 3, 2, 3, 4]));
+    const points = model.splitGroundSegment({
+      from: { x: 0.25, z: 0.1 },
+      to: { x: 1.75, z: 1.9 },
+    });
+    expect(points[0]).toMatchObject({ x: 0.25, z: 0.1 });
+    expect(points.at(-1)).toMatchObject({ x: 1.75, z: 1.9 });
+    expect(points.some(({ x }) => Math.abs(x - 1) < 1e-9)).toBe(true);
+    expect(points.some(({ z }) => Math.abs(z - 1) < 1e-9)).toBe(true);
+    expect(points.every(({ x, y, z }) => y === x + z)).toBe(true);
+  });
+
+  it('splits a long grid crossing at every encountered fixed diagonal', () => {
+    const cellsX = 64;
+    const cellsZ = 64;
+    const model = new TerrainModel(
+      { minX: 0, maxX: cellsX, minZ: 0, maxZ: cellsZ },
+      {
+        cellsX,
+        cellsZ,
+        heightsMeters: Array((cellsX + 1) * (cellsZ + 1)).fill(0),
+        cells: Array.from({ length: cellsX * cellsZ }, (): Terrain['cells'][number] => ({
+          surface: 'grass',
+        })),
+      },
+    );
+    const points = model.splitGroundSegment({
+      from: { x: 0.25, z: 0.1 },
+      to: { x: 63.75, z: 62.9 },
+    });
+    for (let index = 0; index + 1 < points.length; index += 1) {
+      const from = points[index];
+      const to = points[index + 1];
+      const midpoint = { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 };
+      const cellX = Math.min(cellsX - 1, Math.floor(midpoint.x));
+      const cellZ = Math.min(cellsZ - 1, Math.floor(midpoint.z));
+      const fromSide = from.x - cellX - (from.z - cellZ);
+      const toSide = to.x - cellX - (to.z - cellZ);
+      expect(fromSide * toSide).toBeGreaterThanOrEqual(-1e-10);
+    }
+    expect(
+      model.firstWaterContact({
+        from: { x: 0, y: 2, z: 0 },
+        to: { x: 64, y: 2, z: 64 },
+      }),
+    ).toBeUndefined();
+    expect(
+      model.vegetationOpticalDepth({
+        from: { x: 0, y: 0.5, z: 0 },
+        to: { x: 64, y: 0.5, z: 64 },
+      }),
+    ).toBe(0);
+  });
+
+  it('finds exact earliest ground and wet-only water-surface contacts', () => {
+    const shore = new TerrainModel(
+      { minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
+      {
+        cellsX: 1,
+        cellsZ: 1,
+        heightsMeters: [1, -1, 1, -1],
+        cells: [{ surface: 'earth', waterSurfaceMeters: 0 }],
+      },
+    );
+    const ground = shore.firstGroundContact({
+      from: { x: 0.75, y: 2, z: 0.5 },
+      to: { x: 0.75, y: -2, z: 0.5 },
+    });
+    expect(ground?.position).toEqual({ x: 0.75, y: -0.5, z: 0.5 });
+    expect(ground?.distanceFraction).toBeCloseTo(0.625, 10);
+    expect(
+      shore.firstWaterContact({
+        from: { x: 0.25, y: 1, z: 0.5 },
+        to: { x: 0.25, y: -1, z: 0.5 },
+      }),
+    ).toBeUndefined();
+    const water = shore.firstWaterContact({
+      from: { x: 0.75, y: 1, z: 0.5 },
+      to: { x: 0.75, y: -1, z: 0.5 },
+    });
+    expect(water?.distanceFraction).toBeCloseTo(0.5, 10);
+    expect(water?.position).toEqual({ x: 0.75, y: 0, z: 0.5 });
+  });
+
+  it('integrates optical depth only inside the ground-relative foliage volume', () => {
+    const model = new TerrainModel(
+      { minX: 0, maxX: 2, minZ: 0, maxZ: 1 },
+      {
+        cellsX: 2,
+        cellsZ: 1,
+        heightsMeters: Array(6).fill(0),
+        cells: [{ surface: 'grass', vegetation: 'scrub' }, { surface: 'grass' }],
+      },
+    );
+    const through = model.vegetationOpticalDepth({
+      from: { x: 0, y: 0.6, z: 0.5 },
+      to: { x: 2, y: 0.6, z: 0.5 },
+    });
+    const above = model.vegetationOpticalDepth({
+      from: { x: 0, y: 2, z: 0.5 },
+      to: { x: 2, y: 2, z: 0.5 },
+    });
+    expect(through).toBeGreaterThan(0);
+    expect(above).toBe(0);
+  });
+});

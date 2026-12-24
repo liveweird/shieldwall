@@ -32,6 +32,7 @@ import type {
   MeleeState,
   MoraleStatus,
   RangedState,
+  Terrain,
   WeaponState,
 } from '../../packages/contracts/src/index.js';
 import {
@@ -39,6 +40,8 @@ import {
   getShieldProfile,
   getWeaponProfile,
 } from '../../packages/simulation/src/equipment.js';
+import { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import { createTerrainMeshes } from './terrainMesh.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 
@@ -52,6 +55,7 @@ interface BattlefieldCallbacks {
   onRoutePreviewTelemetry(telemetry: RoutePreviewTelemetry | null): void;
   onVisibleCount(count: number): void;
   onContactVisual(telemetry: ContactVisualTelemetry): void;
+  onTerrainVisual(telemetry: TerrainVisualTelemetry | null): void;
   onProjectileVisual(telemetry: ProjectileVisualTelemetry): void;
 }
 
@@ -73,6 +77,12 @@ export interface ContactVisualTelemetry {
   enemyMeshes: number;
   enemyShadowCasters: number;
   pickableContacts: number;
+}
+
+export interface TerrainVisualTelemetry {
+  groundVertices: number;
+  waterTriangles: number;
+  vegetationMeshes: number;
 }
 
 export interface RoutePreviewTelemetry {
@@ -186,6 +196,9 @@ export class BattlefieldScene {
   private projectileTelemetry: ProjectileVisualTelemetry = { count: 0 };
   private routeGeometryKey = '';
   private terrain: Mesh | null = null;
+  private terrainModel?: TerrainModel;
+  private vegetationMeshes: readonly Mesh[] = [];
+  private terrainVisual: TerrainVisualTelemetry | null = null;
   private currentArenaKey = '';
   private disposed = false;
   private pointerDown: { x: number; y: number; button: number } | null = null;
@@ -301,7 +314,7 @@ export class BattlefieldScene {
     this.observation = observation;
     const bounds = observation?.arenaBoundsMeters ?? FALLBACK_BOUNDS;
     const obstacles = observation?.obstacles ?? [];
-    this.updateArena(bounds, obstacles);
+    this.updateArena(bounds, obstacles, observation?.terrain, observation?.battleId);
 
     const expectedFigures = new Set<string>();
     const expectedLastSeen = new Set<string>();
@@ -466,7 +479,11 @@ export class BattlefieldScene {
       this.queueProjection();
       return;
     }
-    this.destinationMarker.position.set(destination.x, 0.045, destination.z);
+    this.destinationMarker.position.set(
+      destination.x,
+      this.terrainMarkerHeight(destination) + 0.045,
+      destination.z,
+    );
     this.destinationMarker.setEnabled(true);
     this.queueProjection();
   }
@@ -476,7 +493,8 @@ export class BattlefieldScene {
     this.camera.movement.resetRotationVelocity();
     this.camera.movement.resetPanVelocity();
     const bounds = this.observation?.arenaBoundsMeters ?? FALLBACK_BOUNDS;
-    let target = new Vector3((bounds.minX + bounds.maxX) / 2, 0, (bounds.minZ + bounds.maxZ) / 2);
+    const center = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
+    let target = new Vector3(center.x, this.terrainMarkerHeight(center), center.z);
     if (preset === 'overview') {
       this.camera.setTarget(target);
       this.camera.radius = Math.max(
@@ -497,7 +515,11 @@ export class BattlefieldScene {
       target = members
         .reduce(
           (sum, entity) =>
-            sum.addInPlaceFromFloats(entity.positionMeters.x, 0, entity.positionMeters.z),
+            sum.addInPlaceFromFloats(
+              entity.positionMeters.x,
+              entity.positionMeters.y,
+              entity.positionMeters.z,
+            ),
           Vector3.Zero(),
         )
         .scale(1 / members.length);
@@ -513,7 +535,7 @@ export class BattlefieldScene {
           selected.positionMeters.z,
         );
     } else if (preset === 'close') {
-      target.y = 0.9;
+      target.y += 0.9;
     }
     this.camera.setTarget(target);
     const formationRadius =
@@ -643,8 +665,19 @@ export class BattlefieldScene {
     for (const child of this.routeRoot.getChildren()) child.dispose(false, false);
     if (!preview || preview.kind === 'unreachable') return;
 
-    const points = preview.points.reduce<Vector3[]>((route, point) => {
-      const next = new Vector3(point.x, ROUTE_HEIGHT_METERS, point.z);
+    const displayPoints = this.terrainModel
+      ? preview.points
+          .slice(1)
+          .flatMap((point, index) =>
+            this.terrainModel!.splitGroundSegment({ from: preview.points[index], to: point }),
+          )
+      : preview.points;
+    const points = displayPoints.reduce<Vector3[]>((route, point) => {
+      const next = new Vector3(
+        point.x,
+        this.terrainMarkerHeight(point) + ROUTE_HEIGHT_METERS,
+        point.z,
+      );
       const previous = route.at(-1);
       if (!previous || Vector3.DistanceSquared(previous, next) > ROUTE_POINT_EPSILON_SQUARED)
         route.push(next);
@@ -657,7 +690,8 @@ export class BattlefieldScene {
     } else {
       this.createDashedRoute(points);
     }
-    for (const [index, point] of points.slice(1, -1).entries()) {
+    const waypointPoints = this.terrainModel ? preview.points : points;
+    for (const [index, point] of waypointPoints.slice(1, -1).entries()) {
       const waypoint = MeshBuilder.CreateCylinder(
         `route-waypoint-${index}`,
         {
@@ -667,8 +701,11 @@ export class BattlefieldScene {
         },
         this.scene,
       );
-      waypoint.position.copyFrom(point);
-      waypoint.position.y = ROUTE_HEIGHT_METERS;
+      waypoint.position.set(
+        point.x,
+        this.terrainMarkerHeight(point) + ROUTE_HEIGHT_METERS,
+        point.z,
+      );
       waypoint.rotation.y = preview.kind === 'single-file' ? Math.PI / 4 : 0;
       waypoint.material =
         preview.kind === 'single-file' ? this.singleFileRouteMaterial : this.formationRouteMaterial;
@@ -719,10 +756,27 @@ export class BattlefieldScene {
     mesh.receiveShadows = false;
   }
 
-  private updateArena(bounds: ArenaBoundsMeters, obstacles: readonly ArenaObstacle[]): void {
-    const key = boundsKey(bounds, obstacles);
+  private terrainMarkerHeight(point: GroundPointMeters): number {
+    const sample = this.terrainModel?.sample(point);
+    return sample
+      ? Math.max(sample.heightMeters, sample.waterSurfaceMeters ?? sample.heightMeters)
+      : 0;
+  }
+
+  private updateArena(
+    bounds: ArenaBoundsMeters,
+    obstacles: readonly ArenaObstacle[],
+    specification?: Terrain,
+    battleId?: string,
+  ): void {
+    const key = specification
+      ? `${battleId}:${boundsKey(bounds, obstacles)}`
+      : boundsKey(bounds, obstacles);
     if (key === this.currentArenaKey) return;
     this.currentArenaKey = key;
+    this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
+    this.vegetationMeshes = [];
+    this.terrainVisual = null;
     for (const child of this.arenaRoot.getChildren()) {
       if (child instanceof Mesh) this.shadows.removeShadowCaster(child, false);
       child.dispose(false, true);
@@ -736,12 +790,62 @@ export class BattlefieldScene {
       { width: width + 42, height: depth + 42 },
       this.scene,
     );
-    surroundings.position.set(centerX, -0.035, centerZ);
+    surroundings.position.set(
+      centerX,
+      (specification ? Math.min(0, ...specification.heightsMeters) : 0) - 0.035,
+      centerZ,
+    );
     surroundings.material = material(this.scene, 'surrounding-grass', new Color3(0.17, 0.23, 0.13));
     surroundings.parent = this.arenaRoot;
     surroundings.isPickable = false;
     surroundings.checkCollisions = true;
     surroundings.receiveShadows = true;
+    if (this.terrainModel && specification) {
+      const meshes = createTerrainMeshes(
+        this.scene,
+        this.arenaRoot,
+        this.terrainModel,
+        specification,
+      );
+      this.terrain = meshes.ground;
+      this.vegetationMeshes = meshes.vegetation;
+      for (const mesh of meshes.vegetation) this.shadows.addShadowCaster(mesh, false);
+      this.terrainVisual = {
+        groundVertices: meshes.ground.getTotalVertices(),
+        waterTriangles: meshes.waterTriangles,
+        vegetationMeshes: meshes.vegetation.length,
+      };
+    } else {
+      this.createFlatGround(width, depth, centerX, centerZ);
+    }
+
+    for (const obstacle of obstacles) {
+      const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
+      const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
+      const rock = MeshBuilder.CreateBox(
+        `obstacle-${obstacle.obstacleId}`,
+        { width: obstacleWidth, depth: obstacleDepth, height: obstacle.heightMeters },
+        this.scene,
+      );
+      rock.position.set(
+        (obstacle.boundsMeters.minX + obstacle.boundsMeters.maxX) / 2,
+        (obstacle.baseElevationMeters ?? 0) + obstacle.heightMeters / 2,
+        (obstacle.boundsMeters.minZ + obstacle.boundsMeters.maxZ) / 2,
+      );
+      rock.material = material(
+        this.scene,
+        `stone-${obstacle.obstacleId}`,
+        new Color3(0.35, 0.34, 0.31),
+      );
+      rock.parent = this.arenaRoot;
+      rock.isPickable = true;
+      rock.checkCollisions = true;
+      rock.receiveShadows = true;
+      this.shadows.addShadowCaster(rock, false);
+    }
+  }
+
+  private createFlatGround(width: number, depth: number, centerX: number, centerZ: number): void {
     const ground = MeshBuilder.CreateGround(
       'training-ground',
       { width, height: depth, subdivisions: 32 },
@@ -766,31 +870,6 @@ export class BattlefieldScene {
     ground.checkCollisions = true;
     ground.receiveShadows = true;
     this.terrain = ground;
-
-    for (const obstacle of obstacles) {
-      const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
-      const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
-      const rock = MeshBuilder.CreateBox(
-        `obstacle-${obstacle.obstacleId}`,
-        { width: obstacleWidth, depth: obstacleDepth, height: obstacle.heightMeters },
-        this.scene,
-      );
-      rock.position.set(
-        (obstacle.boundsMeters.minX + obstacle.boundsMeters.maxX) / 2,
-        obstacle.heightMeters / 2,
-        (obstacle.boundsMeters.minZ + obstacle.boundsMeters.maxZ) / 2,
-      );
-      rock.material = material(
-        this.scene,
-        `stone-${obstacle.obstacleId}`,
-        new Color3(0.35, 0.34, 0.31),
-      );
-      rock.parent = this.arenaRoot;
-      rock.isPickable = true;
-      rock.checkCollisions = true;
-      rock.receiveShadows = true;
-      this.shadows.addShadowCaster(rock, false);
-    }
   }
 
   private createFigure(
@@ -1033,7 +1112,11 @@ export class BattlefieldScene {
       marker.isPickable = false;
       this.lastSeen.set(contact.entityId, marker);
     }
-    marker.position.set(contact.positionMeters.x, 0.04, contact.positionMeters.z);
+    marker.position.set(
+      contact.positionMeters.x,
+      this.terrainMarkerHeight(contact.positionMeters) + 0.04,
+      contact.positionMeters.z,
+    );
   }
 
   private removeLastSeen(entityId: string): void {
@@ -1156,7 +1239,11 @@ export class BattlefieldScene {
         ring.isPickable = false;
         this.selectionRings.set(entity.entityId, ring);
       }
-      ring.position.set(entity.positionMeters.x, 0.055, entity.positionMeters.z);
+      ring.position.set(
+        entity.positionMeters.x,
+        this.terrainMarkerHeight(entity.positionMeters) + 0.055,
+        entity.positionMeters.z,
+      );
       ring.material = isSelected ? this.selectedMaterial : this.groupMaterial;
     }
     for (const [entityId, ring] of this.selectionRings) {
@@ -1172,6 +1259,11 @@ export class BattlefieldScene {
     this.projectionPending = true;
     this.scene.onAfterRenderObservable.addOnce(() => {
       this.projectionPending = false;
+      this.callbacks.onTerrainVisual(this.terrainVisual);
+      if (this.vegetationMeshes.length) {
+        const opacity = this.camera.radius < 13 ? 0.48 : 1;
+        for (const mesh of this.vegetationMeshes) mesh.visibility = opacity;
+      }
       this.callbacks.onProjectileVisual(this.projectileTelemetry);
       const preview = this.routePreview;
       this.callbacks.onRoutePreviewTelemetry(

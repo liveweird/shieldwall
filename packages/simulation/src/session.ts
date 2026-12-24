@@ -48,12 +48,22 @@ import { MeleeCombat } from './melee.js';
 import { ProjectileSystem } from './projectiles.js';
 import { RangedCombat } from './ranged.js';
 import {
-  createObstacleVisibilityGeometry,
+  createBattleVisibilityGeometry,
   createVisualFrame,
   PerceptionMemory,
+  TerrainSightCache,
   type VisibilityGeometry,
   type VisualFrame,
 } from './perception.js';
+import {
+  PERCEPTION_RULESET_ID,
+  TERRAIN_RULESET_ID,
+  supportsPerceptionRuleset,
+  supportsTerrainRuleset,
+} from './rulesets.js';
+import { TerrainModel, type TerrainSweep } from './terrain.js';
+import { TerrainNavigation, type TerrainNavigationDiagnostics } from './terrainNavigation.js';
+import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
 import { ObservationProjection } from './observationProjection.js';
 import { SkirmishOutcome } from './battleOutcome.js';
 import { createAiCommanderState, decideAi, type AiCommanderState } from './ai.js';
@@ -103,6 +113,7 @@ export const LEADERSHIP_MORALE_SESSION_BUILD = 'm2-leadership-morale-v1';
 export const SKIRMISH_SESSION_BUILD = 'm2-ai-skirmish-v1';
 export const RANGED_SESSION_BUILD = 'm3-ranged-v1';
 export const PERCEPTION_SESSION_BUILD = 'm3-perception-v1';
+export const TERRAIN_SESSION_BUILD = 'm3-terrain-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -116,7 +127,7 @@ export const SHIELDWALL_RULESET_ID = 'm2-shieldwall-v1';
 export const LEADERSHIP_MORALE_RULESET_ID = 'm2-leadership-morale-v1';
 export const SKIRMISH_RULESET_ID = 'm2-ai-skirmish-v1';
 export const RANGED_RULESET_ID = 'm3-ranged-v1';
-export const PERCEPTION_RULESET_ID = 'm3-perception-v1';
+export { PERCEPTION_RULESET_ID, TERRAIN_RULESET_ID };
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -149,6 +160,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return RANGED_SESSION_BUILD;
     case PERCEPTION_RULESET_ID:
       return PERCEPTION_SESSION_BUILD;
+    case TERRAIN_RULESET_ID:
+      return TERRAIN_SESSION_BUILD;
   }
 }
 
@@ -265,7 +278,7 @@ export function supportsSkirmishRuleset(rulesetId: string): boolean {
 }
 
 export function supportsRangedRuleset(rulesetId: string): boolean {
-  return rulesetId === RANGED_RULESET_ID || rulesetId === PERCEPTION_RULESET_ID;
+  return rulesetId === RANGED_RULESET_ID || supportsPerceptionRuleset(rulesetId);
 }
 
 function supportsDynamicGroups(rulesetId: string): boolean {
@@ -349,6 +362,10 @@ export class BattleSession {
   private readonly characterConditionEnabled: boolean;
   private readonly shieldwallEnabled: boolean;
   private readonly rangedEnabled: boolean;
+  private readonly terrain?: TerrainModel;
+  private readonly terrainNavigation?: TerrainNavigation;
+  private readonly terrainSightCache?: TerrainSightCache;
+  private readonly terrainSweeps = new WeakMap<Segment, TerrainSweep>();
   private readonly visibilityGeometry?: VisibilityGeometry;
   private readonly perceptionMemory?: PerceptionMemory;
   private readonly observationProjection?: ObservationProjection;
@@ -380,7 +397,18 @@ export class BattleSession {
   constructor(battleId: string, value: unknown, spatialFactory?: StaticSpatialFactory) {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
-    validateScenarioReferences(parsed);
+    if (supportsTerrainRuleset(parsed.rulesetId) !== (parsed.terrain !== undefined))
+      invalidScenario('The terrain ruleset requires terrain and earlier rulesets reject it.');
+    if (parsed.terrain) {
+      try {
+        this.terrain = new TerrainModel(parsed.arenaBoundsMeters, parsed.terrain);
+      } catch (error) {
+        invalidScenario(error instanceof Error ? error.message : 'Terrain data is invalid.');
+      }
+      this.terrainNavigation = new TerrainNavigation(this.terrain!, parsed.obstacles ?? []);
+      this.terrainSightCache = new TerrainSightCache();
+    }
+    validateScenarioReferences(parsed, this.terrain, this.terrainNavigation);
     this.scenario = clone(parsed);
     this.movementEnabled = this.scenario.rulesetId !== LEGACY_RULESET_ID;
     this.dynamicGroupsEnabled = supportsDynamicGroups(this.scenario.rulesetId);
@@ -405,8 +433,11 @@ export class BattleSession {
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
-    if (this.scenario.rulesetId === PERCEPTION_RULESET_ID) {
-      this.visibilityGeometry = createObstacleVisibilityGeometry(this.scenario.obstacles ?? []);
+    if (supportsPerceptionRuleset(this.scenario.rulesetId)) {
+      this.visibilityGeometry = createBattleVisibilityGeometry(
+        this.scenario.obstacles ?? [],
+        this.terrain,
+      );
       this.perceptionMemory = new PerceptionMemory();
       this.observationProjection = new ObservationProjection();
     }
@@ -464,12 +495,21 @@ export class BattleSession {
         this.scenario.arenaBoundsMeters,
         this.scenario.obstacles ?? [],
       );
+      if (this.terrain && !this.staticQueries.liftedSweepIsClear) {
+        this.staticQueries.dispose();
+        invalidScenario('The terrain ruleset requires elevation-aware obstacle sweeps.');
+      }
     }
   }
 
   /** Headless diagnostics; query counts are excluded from faction observations and replay. */
   spatialDiagnostics(): SpatialQueryDiagnostics | undefined {
     return this.staticQueries?.diagnostics();
+  }
+
+  /** Headless diagnostics for costed terrain route searches. */
+  terrainDiagnostics(): TerrainNavigationDiagnostics | undefined {
+    return this.terrainNavigation?.diagnostics();
   }
 
   dispose(): void {
@@ -648,7 +688,14 @@ export class BattleSession {
         const entry = this.submissions.get(cacheKey(factionId, `ai\u0000${commandId}`));
         if (entry) feedback.push(clone(entry.outcome));
       }
-      const decision = decideAi(observation, controller.state, feedback);
+      const decision = decideAi(
+        observation,
+        controller.state,
+        feedback,
+        this.terrain && this.terrainNavigation
+          ? { model: this.terrain, navigation: this.terrainNavigation }
+          : undefined,
+      );
       controller.state = decision.state;
       for (const command of decision.commands) {
         this.submitCommand(factionId, command, 'ai');
@@ -741,6 +788,7 @@ export class BattleSession {
         ? {
             arenaBoundsMeters: clone(this.scenario.arenaBoundsMeters),
             obstacles: clone(this.scenario.obstacles ?? []),
+            ...(this.terrain ? { terrain: this.scenario.terrain! } : {}),
           }
         : {}),
     });
@@ -840,6 +888,15 @@ export class BattleSession {
       return 'unsupported-order';
     if (command.order.kind === 'move' && !this.isInsideArena(command.order.destinationMeters)) {
       return 'outside-arena';
+    }
+    if (command.order.kind === 'move' && this.terrain) {
+      const { destinationMeters } = command.order;
+      const blocked = group.offsets.some((offset) => {
+        const point = { x: destinationMeters.x + offset.x, z: destinationMeters.z + offset.z };
+        return !this.terrain!.inspectSweep({ from: point, to: point }, INFANTRY_TRAVERSAL_PROFILE)
+          .traversable;
+      });
+      if (blocked) return 'impassable-terrain';
     }
     if (command.order.kind === 'engage' && !this.meleeCombat) return 'unsupported-order';
     if (command.order.kind === 'form') {
@@ -1032,6 +1089,7 @@ export class BattleSession {
       group.offsets,
       this.scenario.arenaBoundsMeters,
       this.scenario.obstacles ?? [],
+      this.terrainNavigation,
     );
     group.route = route ?? [];
     group.movement = route
@@ -1062,6 +1120,7 @@ export class BattleSession {
       { ...formation, filesPerRank: Math.min(formation.filesPerRank, members.length) },
       this.scenario.arenaBoundsMeters,
       this.scenario.obstacles ?? [],
+      this.terrainNavigation,
     );
     if (!plan) {
       group.movement = {
@@ -1106,6 +1165,7 @@ export class BattleSession {
       this.scenario.obstacles ?? [],
       forcePassage,
       this.crowdMovementEnabled,
+      this.terrainNavigation,
     );
   }
 
@@ -1160,6 +1220,7 @@ export class BattleSession {
       group.offsets,
       arena,
       obstacles,
+      this.terrainNavigation,
     );
     if (plan) {
       group.route = [];
@@ -1188,6 +1249,7 @@ export class BattleSession {
         },
         arena,
         obstacles,
+        this.terrainNavigation,
       ),
     );
     // When the direct paths are statically clear but the synchronized motion is unsafe,
@@ -1226,10 +1288,51 @@ export class BattleSession {
   }
 
   private staticMovementSweepIsClear(sweep: Segment): boolean {
+    if (this.terrain) {
+      if (!this.terrainNavigation!.sweepClearsObstacles(sweep)) return false;
+      const evaluated = this.terrain.inspectSweep(sweep, INFANTRY_TRAVERSAL_PROFILE);
+      if (!evaluated.traversable) return false;
+      this.terrainSweeps.set(sweep, evaluated);
+      return (
+        !this.scenario.obstacles?.length ||
+        this.staticQueries!.liftedSweepIsClear!(this.terrain.splitGroundSegment(sweep))
+      );
+    }
     // Keep the conservative route clearance policy as well as the actual capsule sweep.
     return (
       staticSweepIsClear(sweep, this.scenario.arenaBoundsMeters, this.scenario.obstacles ?? []) &&
       (this.staticQueries?.sweepIsClear(sweep) ?? true)
+    );
+  }
+
+  private groundPosition(point: GroundPointMeters): PositionMeters {
+    return {
+      x: point.x,
+      y: this.terrain ? this.terrain.sample(point)!.heightMeters : 0,
+      z: point.z,
+    };
+  }
+
+  private terrainStepFraction(
+    from: GroundPointMeters,
+    to: GroundPointMeters,
+    baseAllowance: number,
+  ): number {
+    if (!this.terrain) return 1;
+    const intendedSquared = distanceSquared(from, to);
+    if (intendedSquared === 0) return 1;
+    const limited = this.terrain.limitStep(from, to, INFANTRY_TRAVERSAL_PROFILE, baseAllowance);
+    return Math.min(1, Math.sqrt(distanceSquared(from, limited) / intendedSquared));
+  }
+
+  private movementStep(
+    from: GroundPointMeters,
+    destination: GroundPointMeters,
+    allowance: number,
+  ): GroundPointMeters {
+    const proposed = stepToward(from, destination, allowance);
+    return (
+      this.terrain?.limitStep(from, proposed, INFANTRY_TRAVERSAL_PROFILE, allowance) ?? proposed
     );
   }
 
@@ -1244,9 +1347,31 @@ export class BattleSession {
     const coordinatedAllowance = (id: Identifier) =>
       maximumStepMeters(id) *
       (this.moraleSystem ? formationCoordinationFactor(this.entityById.get(id)!) : 1);
-    const tickFraction = this.characterConditionEnabled
+    let tickFraction = this.characterConditionEnabled
       ? formationTempo(plan, group.movementMemberIds.map(coordinatedAllowance))
       : 1;
+    if (this.terrain) {
+      const currentStage = plan.stages[plan.stageIndex];
+      if (currentStage)
+        tickFraction = Math.min(tickFraction, currentStage.ticks - plan.acceptedTicks);
+      const proposed = nextFormationStep(plan, tickFraction);
+      if (!proposed) return;
+      const terrainFraction = Math.min(
+        ...group.movementMemberIds.map((id, index) =>
+          this.terrainStepFraction(
+            startPositions.get(id)!,
+            proposed[index],
+            coordinatedAllowance(id),
+          ),
+        ),
+      );
+      if (terrainFraction === 0) {
+        group.reformation = undefined;
+        this.updateMovement(group, { status: 'blocked', reason: 'no-route' });
+        return;
+      }
+      tickFraction *= terrainFraction;
+    }
     const positions = nextFormationStep(plan, tickFraction);
     if (!positions) return;
     const memberIds = new Set(group.movementMemberIds);
@@ -1273,7 +1398,7 @@ export class BattleSession {
     }
     for (const sweep of sweeps) {
       const entity = this.entityById.get(sweep.id)!;
-      entity.positionMeters = { x: sweep.to.x, y: 0, z: sweep.to.z };
+      entity.positionMeters = this.groundPosition(sweep.to);
       if (
         !isWithdrawal(group.activeOrder) &&
         (sweep.from.x !== sweep.to.x || sweep.from.z !== sweep.to.z)
@@ -1308,6 +1433,7 @@ export class BattleSession {
       [{ x: 0, z: 0 }],
       this.scenario.arenaBoundsMeters,
       this.scenario.obstacles ?? [],
+      this.terrainNavigation,
     );
     if (!route) return undefined;
     return {
@@ -1436,6 +1562,7 @@ export class BattleSession {
                 this.scenario.arenaBoundsMeters,
                 this.scenario.obstacles ?? [],
                 friendlyPositions,
+                this.terrainNavigation,
               );
               if (!plan) continue;
               const winner = a.group.groupId === plan.winnerId ? a.group : b.group;
@@ -1568,8 +1695,12 @@ export class BattleSession {
           positions: startPositions,
           arena,
           obstacles,
+          planning: this.terrainNavigation,
           tryRecovery,
           maximumStepMeters: maximumStep,
+          proposeStep: this.terrain
+            ? (id, from, to) => this.movementStep(from, to, maximumStep(id))
+            : undefined,
           tryMove: (entityId, to) => {
             if (!group.movementMemberIds.includes(entityId) || accepted.has(entityId)) return false;
             const from = startPositions.get(entityId)!;
@@ -1581,7 +1712,8 @@ export class BattleSession {
             )
               return false;
             const entity = this.entityById.get(entityId)!;
-            entity.positionMeters = { ...to, y: 0 };
+            const position = this.groundPosition(to);
+            entity.positionMeters = this.terrain ? position : { ...to, y: position.y };
             if (!isWithdrawal(group.activeOrder) && (from.x !== to.x || from.z !== to.z))
               entity.facingRadians = normalizedTravelFacing(from, to);
             accepted.set(entityId, sweep);
@@ -1600,7 +1732,30 @@ export class BattleSession {
         continue;
       }
       if (group.route.length === 0) continue;
-      const candidateCentroid = stepToward(group.centroid, group.route[0], groupMaximumStep(group));
+      let candidateCentroid = stepToward(group.centroid, group.route[0], groupMaximumStep(group));
+      if (this.terrain) {
+        const proposed = candidateCentroid;
+        const terrainFraction = Math.min(
+          ...group.movementMemberIds.map((id, index) =>
+            this.terrainStepFraction(
+              startPositions.get(id)!,
+              { x: proposed.x + group.offsets[index].x, z: proposed.z + group.offsets[index].z },
+              maximumStep(id),
+            ),
+          ),
+        );
+        if (terrainFraction === 0) {
+          group.route = [];
+          this.updateMovement(group, { status: 'blocked', reason: 'no-route' });
+          continue;
+        }
+        if (terrainFraction < 1) {
+          candidateCentroid = {
+            x: group.centroid.x + (proposed.x - group.centroid.x) * terrainFraction,
+            z: group.centroid.z + (proposed.z - group.centroid.z) * terrainFraction,
+          };
+        }
+      }
       const memberIds = new Set(group.movementMemberIds);
       const sweeps = group.movementMemberIds.map((memberId, index) => ({
         memberId,
@@ -1660,7 +1815,7 @@ export class BattleSession {
       const facing = normalizedTravelFacing(group.centroid, candidateCentroid);
       for (const sweep of sweeps) {
         const entity = this.entityById.get(sweep.memberId)!;
-        entity.positionMeters = { x: sweep.to.x, y: 0, z: sweep.to.z };
+        entity.positionMeters = this.groundPosition(sweep.to);
         if (moved && !isWithdrawal(group.activeOrder)) entity.facingRadians = facing;
         accepted.set(sweep.memberId, sweep);
       }
@@ -1684,7 +1839,9 @@ export class BattleSession {
       for (const entity of this.entities) {
         const sweep = accepted.get(entity.entityId);
         const travelled = sweep
-          ? Math.hypot(sweep.to.x - sweep.from.x, sweep.to.z - sweep.from.z)
+          ? this.terrain
+            ? this.terrainSweeps.get(sweep)!.effortDistanceMeters
+            : Math.hypot(sweep.to.x - sweep.from.x, sweep.to.z - sweep.from.z)
           : 0;
         if (this.meleeCombat) {
           const condition = entity.condition!;
@@ -1781,6 +1938,7 @@ export class BattleSession {
         [{ x: 0, z: 0 }],
         bounds,
         this.scenario.obstacles ?? [],
+        this.terrainNavigation,
       );
       if (route?.length) return route;
     }
@@ -1856,9 +2014,13 @@ export class BattleSession {
       }
       if (!plan.waypoints.length) continue;
       const from = starts.get(entity.entityId)!;
-      const to = stepToward(from, plan.waypoints[0], maximumStep(entity.entityId));
+      const allowance = maximumStep(entity.entityId);
+      const to = this.movementStep(from, plan.waypoints[0], allowance);
       const sweep = { from, to };
       if (
+        (this.terrain &&
+          distanceSquared(from, to) === 0 &&
+          distanceSquared(from, plan.waypoints[0]) > 1e-16) ||
         !this.staticMovementSweepIsClear(sweep) ||
         !sweepClearOfWarriors(sweep, new Set([entity.entityId]), starts, accepted)
       ) {
@@ -1866,7 +2028,8 @@ export class BattleSession {
         continue;
       }
       plan.blockedSince = undefined;
-      entity.positionMeters = { ...to, y: 0 };
+      const position = this.groundPosition(to);
+      entity.positionMeters = this.terrain ? position : { ...to, y: position.y };
       if (distanceSquared(from, to) > 0) entity.facingRadians = normalizedTravelFacing(from, to);
       accepted.set(entity.entityId, sweep);
       if (distanceSquared(to, plan.waypoints[0]) <= 1e-16) plan.waypoints.shift();
@@ -1923,7 +2086,12 @@ export class BattleSession {
 
   private makePerceptionFrame(): VisualFrame | undefined {
     if (!this.visibilityGeometry) return undefined;
-    return createVisualFrame(this.currentTick, this.entities, this.visibilityGeometry);
+    return createVisualFrame(
+      this.currentTick,
+      this.entities,
+      this.visibilityGeometry,
+      this.terrainSightCache,
+    );
   }
 
   private publishPerception(): void {
@@ -1962,12 +2130,14 @@ export class BattleSession {
       startPositions,
       obstacles,
       this.scenario.arenaBoundsMeters,
+      this.terrain,
     );
     const meleeDamage = melee.resolveDueImpacts(
       tick,
       this.entities,
       obstacles,
       actionSight !== undefined,
+      this.terrain,
     );
     projectiles.launch(releases);
     if (actionSight) {
@@ -2176,14 +2346,83 @@ export class BattleSession {
   }
 }
 
-function validateScenarioReferences(scenario: Scenario): void {
+function obstacleIsGrounded(
+  terrain: TerrainModel,
+  bounds: Scenario['arenaBoundsMeters'],
+  base: number,
+  height: number,
+): boolean {
+  const corners = [
+    { x: bounds.minX, z: bounds.minZ },
+    { x: bounds.maxX, z: bounds.minZ },
+    { x: bounds.maxX, z: bounds.maxZ },
+    { x: bounds.minX, z: bounds.maxZ },
+  ];
+  const elevations = corners.flatMap((from, index) =>
+    terrain
+      .splitGroundSegment({ from, to: corners[(index + 1) % corners.length] })
+      .map(({ y }) => y),
+  );
+  const startX = Math.ceil((bounds.minX - terrain.bounds.minX) / terrain.spacingX);
+  const endX = Math.floor((bounds.maxX - terrain.bounds.minX) / terrain.spacingX);
+  const startZ = Math.ceil((bounds.minZ - terrain.bounds.minZ) / terrain.spacingZ);
+  const endZ = Math.floor((bounds.maxZ - terrain.bounds.minZ) / terrain.spacingZ);
+  for (let z = startZ; z <= endZ; z += 1) {
+    for (let x = startX; x <= endX; x += 1) {
+      const sample = terrain.sample({
+        x: terrain.bounds.minX + x * terrain.spacingX,
+        z: terrain.bounds.minZ + z * terrain.spacingZ,
+      });
+      if (sample) elevations.push(sample.heightMeters);
+    }
+  }
+  return elevations.every((ground) => base <= ground + 1e-6 && base + height > ground + 1e-6);
+}
+
+function validateTerrainShorelines(terrain: TerrainModel): void {
+  const { cells, heightsMeters } = terrain.terrain;
+  const { cellsX, cellsZ } = terrain;
+  const vertex = (x: number, z: number) => heightsMeters[z * (cellsX + 1) + x];
+  const water = (x: number, z: number) => cells[z * cellsX + x].waterSurfaceMeters;
+  const validateEdge = (first: number | undefined, second: number | undefined, lowBed: number) => {
+    if (first === second) return;
+    const higherWater = Math.max(
+      first ?? Number.NEGATIVE_INFINITY,
+      second ?? Number.NEGATIVE_INFINITY,
+    );
+    if (higherWater > lowBed + 1e-6)
+      invalidScenario('Neighbouring water levels must meet at a dry shared bank.');
+  };
+  for (let z = 0; z < cellsZ; z += 1) {
+    for (let x = 0; x < cellsX; x += 1) {
+      if (x + 1 < cellsX)
+        validateEdge(
+          water(x, z),
+          water(x + 1, z),
+          Math.min(vertex(x + 1, z), vertex(x + 1, z + 1)),
+        );
+      if (z + 1 < cellsZ)
+        validateEdge(
+          water(x, z),
+          water(x, z + 1),
+          Math.min(vertex(x, z + 1), vertex(x + 1, z + 1)),
+        );
+    }
+  }
+}
+
+function validateScenarioReferences(
+  scenario: Scenario,
+  terrain?: TerrainModel,
+  terrainNavigation?: TerrainNavigation,
+): void {
   if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
     invalidScenario('Expected a supported battle rulesetId.');
   const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
   const rangedEnabled = supportsRangedRuleset(scenario.rulesetId);
   if (
     (scenario.contactPolicy === 'line-of-sight') !==
-    (scenario.rulesetId === PERCEPTION_RULESET_ID)
+    supportsPerceptionRuleset(scenario.rulesetId)
   )
     invalidScenario('The perception ruleset requires line-of-sight contacts.');
   const skirmishEnabled = supportsSkirmishRuleset(scenario.rulesetId);
@@ -2211,6 +2450,7 @@ function validateScenarioReferences(scenario: Scenario): void {
   const shieldwallEnabled = scenario.rulesetId === SHIELDWALL_RULESET_ID || moraleEnabled;
   const meleeEnabled = scenario.rulesetId === MELEE_RULESET_ID || shieldwallEnabled;
   const bounds = scenario.arenaBoundsMeters;
+  if (terrain) validateTerrainShorelines(terrain);
   if (!(bounds.minX < bounds.maxX) || !(bounds.minZ < bounds.maxZ)) {
     invalidScenario('Arena minimum bounds must be less than maximum bounds.');
   }
@@ -2309,8 +2549,20 @@ function validateScenarioReferences(scenario: Scenario): void {
     ) {
       invalidScenario(`Entity ${entity.entityId} is outside the arena.`);
     }
-    if (movementEnabled && entity.positionMeters.y !== 0)
+    if (terrain) {
+      const sample = terrain.sample(entity.positionMeters);
+      if (!sample || Math.abs(entity.positionMeters.y - sample.heightMeters) > 1e-6)
+        invalidScenario(`Entity ${entity.entityId} must start at the terrain elevation.`);
+      if (
+        !terrain.inspectSweep(
+          { from: entity.positionMeters, to: entity.positionMeters },
+          INFANTRY_TRAVERSAL_PROFILE,
+        ).traversable
+      )
+        invalidScenario(`Entity ${entity.entityId} starts on impassable terrain.`);
+    } else if (movementEnabled && entity.positionMeters.y !== 0) {
       invalidScenario(`Entity ${entity.entityId} must start on the flat arena plane.`);
+    }
     if (movementEnabled) {
       for (const other of entities.values()) {
         if (
@@ -2331,6 +2583,8 @@ function validateScenarioReferences(scenario: Scenario): void {
       invalidScenario(`Duplicate obstacleId ${JSON.stringify(obstacle.obstacleId)}.`);
     obstacleIds.add(obstacle.obstacleId);
     const obstacleBounds = obstacle.boundsMeters;
+    if (!terrain && obstacle.baseElevationMeters !== undefined)
+      invalidScenario(`Obstacle ${obstacle.obstacleId} elevation requires the terrain ruleset.`);
     if (
       !(obstacleBounds.minX < obstacleBounds.maxX) ||
       !(obstacleBounds.minZ < obstacleBounds.maxZ)
@@ -2343,6 +2597,18 @@ function validateScenarioReferences(scenario: Scenario): void {
       obstacleBounds.maxZ > bounds.maxZ
     )
       invalidScenario(`Obstacle ${obstacle.obstacleId} is outside the arena.`);
+    if (
+      terrain &&
+      !obstacleIsGrounded(
+        terrain,
+        obstacleBounds,
+        obstacle.baseElevationMeters ?? 0,
+        obstacle.heightMeters,
+      )
+    )
+      invalidScenario(
+        `Obstacle ${obstacle.obstacleId} must be grounded and extend above its terrain footprint.`,
+      );
     for (const entity of scenario.entities) {
       const nearestX = Math.max(
         obstacleBounds.minX,
@@ -2419,6 +2685,7 @@ function validateScenarioReferences(scenario: Scenario): void {
           formation,
           bounds,
           scenario.obstacles ?? [],
+          terrainNavigation,
         );
         const aligned =
           plan &&
