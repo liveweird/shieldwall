@@ -366,9 +366,11 @@ function formationGeometry(members: readonly LivingEntity[]) {
   return { centroid, offsets };
 }
 
-function normalizedTravelFacing(from: GroundPointMeters, to: GroundPointMeters): number {
+export function normalizedTravelFacing(from: GroundPointMeters, to: GroundPointMeters): number {
   const rawFacing = Math.atan2(to.x - from.x, to.z - from.z);
-  return rawFacing < 0 ? rawFacing + Math.PI * 2 : rawFacing;
+  const fullTurn = Math.PI * 2;
+  const normalizedFacing = rawFacing < 0 ? rawFacing + fullTurn : rawFacing;
+  return normalizedFacing === fullTurn ? 0 : normalizedFacing;
 }
 
 function sweepClearOfWarriors(

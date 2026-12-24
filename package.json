@@ -10,7 +10,7 @@
     "format:check": "prettier --check --ignore-unknown .",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --exclude \"**/tests/browser/**\"",
+    "test": "vitest run --maxWorkers=2 --exclude \"**/tests/browser/**\"",
     "build": "vite build",
     "deps:check": "pnpm dedupe --check",
     "contracts:generate": "node scripts/contracts/generate.mjs",
