@@ -31,7 +31,7 @@ docker compose run --rm -T tools pnpm exec tsx packages/simulation/src/headless.
 docker compose run --rm -T tools pnpm exec tsx packages/simulation/src/terrainTrafficBenchmark.ts
 ```
 
-The full container quality gate passed with 367 headless tests across 44 files, including schema generation, lint, asset validation, strict type checking and the production build. All 25 browser cases passed, and both gate browser cases passed again after the independent review fix. All 20 saved traces reproduced byte-for-byte on the reviewed code.
+The full container quality gate passed with 367 headless tests across 44 files, including schema generation, lint, asset validation, strict type checking and the production build. All 25 browser cases passed, and both gate browser cases passed again after the independent review fix. All 20 saved traces reproduced byte-for-byte on the reviewed code. The verification and browser jobs for the commit also passed on GitHub. [Hosted run](https://github.com/liveweird/shieldwall/actions/runs/51501361237).
 
 ## Population cap
 

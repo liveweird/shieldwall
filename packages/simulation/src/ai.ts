@@ -33,9 +33,11 @@ import {
   createBattleVisibilityGeometry,
   type VisibilityGeometry,
 } from './perception.js';
-import { supportsPerceptionRuleset } from './rulesets.js';
+import { supportsPerceptionRuleset, supportsTerrainTrafficRuleset } from './rulesets.js';
 import { TerrainModel } from './terrain.js';
 import { TerrainNavigation } from './terrainNavigation.js';
+import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
+import { findNarrowGates } from './traffic.js';
 
 const GROUP_EVALUATION_INTERVAL = 10;
 const COMMANDER_EVALUATION_INTERVAL = 30;
@@ -102,6 +104,7 @@ interface KnownMap {
   readonly planning?: MovementPlanningQueries;
   readonly terrain?: TerrainModel;
   readonly sight?: VisibilityGeometry;
+  readonly ambientSightRangeMeters?: number;
 }
 
 interface KnownTerrain {
@@ -529,7 +532,11 @@ function rangedOpportunity(
   for (const archer of archers) {
     const target = nearestContact(
       archer.positionMeters,
-      geometry ? visible.filter((contact) => canSeeContact(archer, contact, geometry)) : visible,
+      geometry
+        ? visible.filter((contact) =>
+            canSeeContact(archer, contact, geometry, map.ambientSightRangeMeters),
+          )
+        : visible,
     );
     if (
       !target ||
@@ -620,7 +627,8 @@ function candidateSet(
   const eligibleSteady = groupMetrics.members.filter((member) =>
     visible.some(
       (contact) =>
-        inMeleeReach(member, contact) && (!geometry || canSeeContact(member, contact, geometry)),
+        inMeleeReach(member, contact) &&
+        (!geometry || canSeeContact(member, contact, geometry, map.ambientSightRangeMeters)),
     ),
   ).length;
   const stopped = group.movement?.status !== 'moving';
@@ -823,14 +831,24 @@ export function decideAi(
       ? (knownTerrain?.model ??
         new TerrainModel(observation.arenaBoundsMeters, observation.terrain))
       : undefined;
+  const fallbackNavigation =
+    terrain && !knownTerrain
+      ? new TerrainNavigation(
+          terrain,
+          obstacles,
+          INFANTRY_TRAVERSAL_PROFILE,
+          supportsTerrainTrafficRuleset(observation.rulesetId) ? findNarrowGates(obstacles) : [],
+        )
+      : undefined;
+  if (observation.environment)
+    fallbackNavigation?.setGroundWetness(observation.environment.groundWetnessFraction);
   const map: KnownMap = {
     terrain,
-    planning: terrain
-      ? (knownTerrain?.navigation ?? new TerrainNavigation(terrain, obstacles))
-      : undefined,
+    planning: terrain ? (knownTerrain?.navigation ?? fallbackNavigation) : undefined,
     sight: supportsPerceptionRuleset(observation.rulesetId)
       ? createBattleVisibilityGeometry(obstacles, terrain)
       : undefined,
+    ambientSightRangeMeters: observation.environment?.ambientSightRangeMeters,
   };
   const groups = [...observation.ownGroups].sort((left, right) =>
     compareIdentifiers(left.groupId, right.groupId),

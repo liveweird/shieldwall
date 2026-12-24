@@ -1,0 +1,96 @@
+{
+  "workloads": [
+    {
+      "scenario": "weather-march-100",
+      "warriors": 200,
+      "ticks": 640,
+      "initializationMs": 49.37394999999998,
+      "firstTickMs": 205.76709599999998,
+      "fullTick": {
+        "meanMs": 6.431123740625004,
+        "p50Ms": 5.933950999999979,
+        "p95Ms": 8.104129999999714,
+        "p99Ms": 9.404927999999927,
+        "maxMs": 205.76709599999998
+      },
+      "observationAndJson": {
+        "meanMs": 1.7615827562499846,
+        "p50Ms": 1.5744680000007065,
+        "p95Ms": 1.7383850000001075,
+        "p99Ms": 3.5530200000000605,
+        "maxMs": 25.89806499999986
+      },
+      "peakObservationBytes": 194957,
+      "peakVisibleArrows": 0,
+      "lowestObservedFriendlyElevationMeters": -0.4,
+      "groupsArrived": 0,
+      "totalGroups": 10,
+      "meanStamina": 0.8857098020399726,
+      "navigation": {
+        "routeCalls": 10,
+        "expandedNodes": 720,
+        "cachedEdgeHits": 108
+      },
+      "environmentAtEnd": {
+        "forcing": {
+          "illuminanceLux": 3837.037037037037,
+          "meteorologicalOpticalRangeMeters": 112.51851851851852,
+          "rainMillimetersPerHour": 19.037037037037038,
+          "relativeHumidityFraction": 0.98,
+          "windMetersPerSecond": {
+            "x": 2.8333333333333335,
+            "z": 0.4814814814814814
+          }
+        },
+        "groundWetnessFraction": 0.44386124028868756,
+        "ambientSightRangeMeters": 75.38740740740741
+      }
+    },
+    {
+      "scenario": "weather-volley-100",
+      "warriors": 200,
+      "ticks": 720,
+      "initializationMs": 112.18781000000035,
+      "firstTickMs": 4.865360999999211,
+      "fullTick": {
+        "meanMs": 4.9257958166666285,
+        "p50Ms": 4.23464899999999,
+        "p95Ms": 7.548960000000079,
+        "p99Ms": 13.118407999998453,
+        "maxMs": 122.02457400000003
+      },
+      "observationAndJson": {
+        "meanMs": 1.6445073444445066,
+        "p50Ms": 1.5983420000002297,
+        "p95Ms": 1.8784690000002229,
+        "p99Ms": 2.078636999999617,
+        "maxMs": 3.4223110000002634
+      },
+      "peakObservationBytes": 226170,
+      "peakVisibleArrows": 46,
+      "lowestObservedFriendlyElevationMeters": 0.3,
+      "groupsArrived": 0,
+      "totalGroups": 10,
+      "meanStamina": 0.8852366666666687,
+      "navigation": {
+        "routeCalls": 0,
+        "expandedNodes": 0,
+        "cachedEdgeHits": 0
+      },
+      "environmentAtEnd": {
+        "forcing": {
+          "illuminanceLux": 5428.571428571428,
+          "meteorologicalOpticalRangeMeters": 682.8571428571428,
+          "rainMillimetersPerHour": 16.714285714285715,
+          "relativeHumidityFraction": 0.9492857142857143,
+          "windMetersPerSecond": {
+            "x": 2.5785714285714287,
+            "z": 0.37142857142857144
+          }
+        },
+        "groundWetnessFraction": 0.4486261963304096,
+        "ambientSightRangeMeters": 80
+      }
+    }
+  ]
+}

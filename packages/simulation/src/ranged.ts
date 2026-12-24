@@ -122,6 +122,7 @@ export class RangedCombat {
     shootIds: ReadonlySet<string>,
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
     sight?: VisualFrame,
+    dispersionScale = 1,
   ): readonly ArrowLaunch[] {
     this.validateTick(tick);
     const launches: ArrowLaunch[] = [];
@@ -151,7 +152,7 @@ export class RangedCombat {
         this.cancelAttack(tick, entity);
         continue;
       }
-      const launch = this.release(tick, entity, target);
+      const launch = this.release(tick, entity, target, dispersionScale);
       if (launch) launches.push(launch);
       else this.cancelAttack(tick, entity);
     }
@@ -396,6 +397,7 @@ export class RangedCombat {
     tick: number,
     entity: LivingEntity,
     target: EnemyContact,
+    dispersionScale: number,
   ): ArrowLaunch | undefined {
     const equipment = resolveEquipment(entity.equipment!, entity.ammunition);
     const ranged = equipment?.ranged;
@@ -431,7 +433,8 @@ export class RangedCombat {
       randomUnit(this.seed, entity.entityId, sequence, tick, 'dispersion-angle') * FULL_TURN;
     const coneRadius =
       Math.sqrt(randomUnit(this.seed, entity.entityId, sequence, tick, 'dispersion-radius')) *
-      (RANGED_PROFILE.baseDispersionRadians / control);
+      (RANGED_PROFILE.baseDispersionRadians / control) *
+      dispersionScale;
     const velocity = disperseVelocity(
       baseVelocity,
       Math.cos(coneAngle) * coneRadius,

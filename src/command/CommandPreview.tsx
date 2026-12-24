@@ -31,6 +31,12 @@ import {
   createTerrainSightScenario,
 } from '../../packages/simulation/src/terrainScenario.js';
 import { createTerrainTrafficScenario } from '../../packages/simulation/src/terrainTrafficScenario.js';
+import {
+  createWeatherFordScenario,
+  createWeatherScenario,
+  WEATHER_PRESETS,
+  type WeatherPreset,
+} from '../../packages/simulation/src/weatherScenario.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
 import {
@@ -113,7 +119,19 @@ const isPerceptionSkirmish = query.get('arena') === 'perception-skirmish';
 const isFordArena = query.get('arena') === 'ford';
 const isTerrainSightArena = query.get('arena') === 'terrain-sight';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
-const hasTerrain = isFordArena || isTerrainSightArena || isTerrainTrafficArena;
+const isWeatherArena = query.get('arena') === 'weather';
+const isWeatherFordArena = query.get('arena') === 'weather-ford';
+const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
+const requestedWeather = query.get('weather');
+const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
+  ? (requestedWeather as WeatherPreset)
+  : 'front';
+const hasTerrain =
+  isFordArena ||
+  isTerrainSightArena ||
+  isTerrainTrafficArena ||
+  isWeatherArena ||
+  isWeatherFordArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
@@ -135,14 +153,21 @@ const commandArenas = [
   'ford',
   'terrain-sight',
   'terrain-traffic',
+  'weather',
+  'weather-ford',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
 
-function commandArenaHref(arena?: CommandArena, size: 12 | 40 = 12): string {
+function commandArenaHref(
+  arena?: CommandArena,
+  size: 12 | 40 = 12,
+  selectedWeather: WeatherPreset = weatherPreset,
+): string {
   const params = new URLSearchParams({ mode: 'command' });
   if (arena) params.set('arena', arena);
   if (arena === 'skirmish' && size === 40) params.set('size', '40');
+  if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -151,6 +176,10 @@ function commandArenaHref(arena?: CommandArena, size: 12 | 40 = 12): string {
 }
 function createCommandScenario() {
   switch (currentArena) {
+    case 'weather':
+      return createWeatherScenario(weatherPreset);
+    case 'weather-ford':
+      return createWeatherFordScenario(weatherPreset);
     case 'terrain-traffic':
       return createTerrainTrafficScenario();
     case 'ford':
@@ -289,6 +318,26 @@ function describeFiles(filesPerRank: number): string {
 
 function displayPercent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
+}
+
+function describeLight(lux: number): string {
+  if (lux < 1) return 'Moonlight';
+  if (lux < 3_000) return 'Storm-darkened day';
+  return 'Daylight';
+}
+
+function describeRain(millimetersPerHour: number): string {
+  if (millimetersPerHour < 0.1) return 'None';
+  if (millimetersPerHour < 10) return 'Light';
+  if (millimetersPerHour < 25) return 'Steady';
+  return 'Heavy';
+}
+
+function describeWind(metersPerSecond: number): string {
+  if (metersPerSecond < 1) return 'Calm';
+  if (metersPerSecond < 4) return 'Breeze';
+  if (metersPerSecond < 8) return 'Fresh';
+  return 'Strong';
 }
 
 function displayWoundPart(value: string): string {
@@ -899,6 +948,13 @@ export function CommandPreview() {
   const controlsDisabled = ordersDisabled || !clock;
   const tick = observation?.tick;
   const gameSeconds = observation ? observation.tick / observation.tickHz : null;
+  const environment = observation?.environment;
+  const windSpeed = environment
+    ? Math.hypot(
+        environment.forcing.windMetersPerSecond.x,
+        environment.forcing.windMetersPerSecond.z,
+      )
+    : null;
 
   return (
     <main className="command-preview">
@@ -958,13 +1014,27 @@ export function CommandPreview() {
           <a className="command-preview__back" href={commandArenaHref('terrain-traffic')}>
             {isTerrainTrafficArena ? 'Restart Stone Gates' : 'Stone Gates →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('weather')}>
+            {isWeatherArena ? 'Restart weather field' : 'Weather field →'}
+          </a>
+          <a className="command-preview__back" href={commandArenaHref('weather-ford')}>
+            {isWeatherFordArena ? 'Restart weather ford' : 'Weather ford →'}
+          </a>
           <h1>
-            {isSkirmishArena || isRangedSkirmish || isPerceptionSkirmish || isFordArena
+            {isSkirmishArena ||
+            isRangedSkirmish ||
+            isPerceptionSkirmish ||
+            isFordArena ||
+            isWeatherPresentation
               ? 'Shieldwall'
               : 'Command engine'}
           </h1>
           <p>
-            {isTerrainTrafficArena ? (
+            {isWeatherFordArena ? (
+              'Reedwater Ford · Weather observation'
+            ) : isWeatherArena ? (
+              'Weather field · Stationary sight line'
+            ) : isTerrainTrafficArena ? (
               'Stone Gates · Coordinated passage drill'
             ) : isFordArena ? (
               'Reedwater Ford · CPU skirmish'
@@ -1009,6 +1079,28 @@ export function CommandPreview() {
         <div className="command-preview__error" role="alert">
           <strong>Simulation unavailable.</strong> {error}
         </div>
+      )}
+
+      {isWeatherPresentation && (
+        <section className="command-preview__weather-bar" aria-label="Weather controls">
+          <label htmlFor="weather-setting">
+            Weather setting
+            <select
+              id="weather-setting"
+              value={weatherPreset}
+              onChange={(event) =>
+                window.location.assign(
+                  commandArenaHref(currentArena, skirmishSize, event.target.value as WeatherPreset),
+                )
+              }
+            >
+              <option value="daylight">Clear daylight</option>
+              <option value="front">Moving front</option>
+              <option value="night">Moonlit night</option>
+            </select>
+          </label>
+          <span>Changing the setting restarts this fixed battlefield.</span>
+        </section>
       )}
 
       {battleOutcome && (
@@ -1164,6 +1256,55 @@ export function CommandPreview() {
           </Suspense>
         </section>
         <div className="command-preview__workspace">
+          {isWeatherPresentation && (
+            <section className="command-preview__panel" aria-labelledby="conditions-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="conditions-title">Observed conditions</h2>
+                <span>Tick {tick ?? '—'}</span>
+              </div>
+              {environment ? (
+                <dl className="command-preview__conditions">
+                  <div>
+                    <dt>Light</dt>
+                    <dd>
+                      {describeLight(environment.forcing.illuminanceLux)} ·{' '}
+                      {environment.forcing.illuminanceLux < 1
+                        ? environment.forcing.illuminanceLux.toFixed(3)
+                        : environment.forcing.illuminanceLux.toFixed(0)}{' '}
+                      lx
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Ambient sight limit</dt>
+                    <dd>{environment.ambientSightRangeMeters.toFixed(1)} m estimated</dd>
+                  </div>
+                  <div>
+                    <dt>Rain</dt>
+                    <dd>
+                      {describeRain(environment.forcing.rainMillimetersPerHour)} ·{' '}
+                      {environment.forcing.rainMillimetersPerHour.toFixed(1)} mm/h
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Wind</dt>
+                    <dd>
+                      {describeWind(windSpeed ?? 0)} · {(windSpeed ?? 0).toFixed(1)} m/s
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Air</dt>
+                    <dd>{displayPercent(environment.forcing.relativeHumidityFraction)} humidity</dd>
+                  </div>
+                  <div>
+                    <dt>Ground</dt>
+                    <dd>{displayPercent(environment.groundWetnessFraction)} wet</dd>
+                  </div>
+                </dl>
+              ) : (
+                <p>Waiting for observed conditions.</p>
+              )}
+            </section>
+          )}
           {supportsPerception && (
             <section className="command-preview__panel" aria-labelledby="contacts-title">
               <div className="command-preview__panel-heading">

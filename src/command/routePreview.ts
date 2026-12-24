@@ -41,6 +41,7 @@ function terrainCost(
   model: TerrainModel | undefined,
   points: readonly GroundPointMeters[],
   offsets: readonly GroundPointMeters[],
+  groundWetnessFraction: number,
 ): Pick<RoutePreview, 'terrainCostMeters'> {
   if (!model) return {};
   const cost = points.slice(1).reduce((total, to, index) => {
@@ -56,6 +57,7 @@ function terrainCost(
                 to: { x: to.x + offset.x, z: to.z + offset.z },
               },
               INFANTRY_TRAVERSAL_PROFILE,
+              groundWetnessFraction,
             ).travelCostMeters,
         ),
       )
@@ -107,6 +109,8 @@ export function calculateRoutePreview(
   const planning = terrain
     ? new TerrainNavigation(terrain, obstacles, INFANTRY_TRAVERSAL_PROFILE, gates)
     : undefined;
+  const groundWetnessFraction =
+    planning?.setGroundWetness(observation.environment?.groundWetnessFraction ?? 0) ?? 0;
 
   const destinationFootprintIsClear = offsets.every((offset) => {
     const point = {
@@ -133,7 +137,7 @@ export function calculateRoutePreview(
       kind: 'formation',
       points,
       destination: copiedDestination,
-      ...terrainCost(terrain, points, offsets),
+      ...terrainCost(terrain, points, offsets, groundWetnessFraction),
     };
   }
 
@@ -153,6 +157,6 @@ export function calculateRoutePreview(
     kind: 'single-file',
     points,
     destination: copiedDestination,
-    ...terrainCost(terrain, points, [{ x: 0, z: 0 }]),
+    ...terrainCost(terrain, points, [{ x: 0, z: 0 }], groundWetnessFraction),
   };
 }

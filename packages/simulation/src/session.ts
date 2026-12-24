@@ -60,10 +60,13 @@ import {
   PERCEPTION_RULESET_ID,
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
+  WEATHER_RULESET_ID,
   supportsPerceptionRuleset,
   supportsTerrainRuleset,
   supportsTerrainTrafficRuleset,
+  supportsWeatherRuleset,
 } from './rulesets.js';
+import { EnvironmentSystem, weatherDispersionScale } from './environment.js';
 import { TerrainModel, type TerrainSweep } from './terrain.js';
 import { TerrainNavigation, type TerrainNavigationDiagnostics } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
@@ -120,6 +123,7 @@ export const RANGED_SESSION_BUILD = 'm3-ranged-v1';
 export const PERCEPTION_SESSION_BUILD = 'm3-perception-v1';
 export const TERRAIN_SESSION_BUILD = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
+export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -133,7 +137,12 @@ export const SHIELDWALL_RULESET_ID = 'm2-shieldwall-v1';
 export const LEADERSHIP_MORALE_RULESET_ID = 'm2-leadership-morale-v1';
 export const SKIRMISH_RULESET_ID = 'm2-ai-skirmish-v1';
 export const RANGED_RULESET_ID = 'm3-ranged-v1';
-export { PERCEPTION_RULESET_ID, TERRAIN_RULESET_ID, TERRAIN_TRAFFIC_RULESET_ID };
+export {
+  PERCEPTION_RULESET_ID,
+  TERRAIN_RULESET_ID,
+  TERRAIN_TRAFFIC_RULESET_ID,
+  WEATHER_RULESET_ID,
+};
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -170,6 +179,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_SESSION_BUILD;
     case TERRAIN_TRAFFIC_RULESET_ID:
       return TERRAIN_TRAFFIC_SESSION_BUILD;
+    case WEATHER_RULESET_ID:
+      return WEATHER_SESSION_BUILD;
   }
 }
 
@@ -385,6 +396,8 @@ export class BattleSession {
   private readonly terrainNavigation?: TerrainNavigation;
   private readonly terrainSightCache?: TerrainSightCache;
   private readonly terrainSweeps = new WeakMap<Segment, TerrainSweep>();
+  private readonly environment?: EnvironmentSystem;
+  private groundWetness = 0;
   private readonly visibilityGeometry?: VisibilityGeometry;
   private readonly perceptionMemory?: PerceptionMemory;
   private readonly observationProjection?: ObservationProjection;
@@ -420,6 +433,10 @@ export class BattleSession {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
     this.terrainTrafficEnabled = supportsTerrainTrafficRuleset(parsed.rulesetId);
+    if (supportsWeatherRuleset(parsed.rulesetId) !== (parsed.environment !== undefined))
+      invalidScenario(
+        'The weather ruleset requires an environment timeline and earlier rulesets reject it.',
+      );
     const terrainGates = this.terrainTrafficEnabled ? findNarrowGates(parsed.obstacles ?? []) : [];
     if (supportsTerrainRuleset(parsed.rulesetId) !== (parsed.terrain !== undefined))
       invalidScenario('The terrain ruleset requires terrain and earlier rulesets reject it.');
@@ -438,6 +455,17 @@ export class BattleSession {
       this.terrainSightCache = new TerrainSightCache();
     }
     validateScenarioReferences(parsed, this.terrain, this.terrainNavigation);
+    if (parsed.environment) {
+      try {
+        this.environment = new EnvironmentSystem(
+          parsed.environment,
+          parsed.skirmish!.timeLimitTicks,
+        );
+      } catch (error) {
+        invalidScenario(error instanceof Error ? error.message : 'Environment data is invalid.');
+      }
+      this.updateTerrainWetness();
+    }
     this.scenario = clone(parsed);
     this.movementEnabled = this.scenario.rulesetId !== LEGACY_RULESET_ID;
     this.dynamicGroupsEnabled = supportsDynamicGroups(this.scenario.rulesetId);
@@ -663,6 +691,10 @@ export class BattleSession {
       if (stopAtBattleEnd && this.battleFinished) break;
       this.currentTick += 1;
       if (this.battleFinished) continue;
+      if (this.environment) {
+        this.environment.advance(this.currentTick);
+        this.updateTerrainWetness();
+      }
       const outcomes = this.executeCurrentTick();
       terminalOutcomes.push(...outcomes);
       const ordersExecuted = outcomes.some((outcome) => outcome.status === 'executed');
@@ -822,6 +854,7 @@ export class BattleSession {
             ...(this.terrain ? { terrain: this.scenario.terrain! } : {}),
           }
         : {}),
+      ...(this.environment ? { environment: this.environment.current } : {}),
     });
   }
 
@@ -1321,7 +1354,11 @@ export class BattleSession {
   private staticMovementSweepIsClear(sweep: Segment): boolean {
     if (this.terrain) {
       if (!this.terrainNavigation!.sweepClearsObstacles(sweep)) return false;
-      const evaluated = this.terrain.inspectSweep(sweep, INFANTRY_TRAVERSAL_PROFILE);
+      const evaluated = this.terrain.inspectSweep(
+        sweep,
+        INFANTRY_TRAVERSAL_PROFILE,
+        this.groundWetness,
+      );
       if (!evaluated.traversable) return false;
       this.terrainSweeps.set(sweep, evaluated);
       return (
@@ -1352,7 +1389,13 @@ export class BattleSession {
     if (!this.terrain) return 1;
     const intendedSquared = distanceSquared(from, to);
     if (intendedSquared === 0) return 1;
-    const limited = this.terrain.limitStep(from, to, INFANTRY_TRAVERSAL_PROFILE, baseAllowance);
+    const limited = this.terrain.limitStep(
+      from,
+      to,
+      INFANTRY_TRAVERSAL_PROFILE,
+      baseAllowance,
+      this.groundWetness,
+    );
     return Math.min(1, Math.sqrt(distanceSquared(from, limited) / intendedSquared));
   }
 
@@ -1363,7 +1406,19 @@ export class BattleSession {
   ): GroundPointMeters {
     const proposed = stepToward(from, destination, allowance);
     return (
-      this.terrain?.limitStep(from, proposed, INFANTRY_TRAVERSAL_PROFILE, allowance) ?? proposed
+      this.terrain?.limitStep(
+        from,
+        proposed,
+        INFANTRY_TRAVERSAL_PROFILE,
+        allowance,
+        this.groundWetness,
+      ) ?? proposed
+    );
+  }
+
+  private updateTerrainWetness(): void {
+    this.groundWetness = this.terrainNavigation!.setGroundWetness(
+      this.environment!.current.groundWetnessFraction,
     );
   }
 
@@ -2351,6 +2406,7 @@ export class BattleSession {
       this.entities,
       this.visibilityGeometry,
       this.terrainSightCache,
+      this.environment?.current.ambientSightRangeMeters,
     );
   }
 
@@ -2383,6 +2439,7 @@ export class BattleSession {
       this.shootingEntityIds(),
       this.rangedContacts(),
       actionSight,
+      this.environment ? weatherDispersionScale(this.environment.current) : undefined,
     );
     const arrowDamage = projectiles.advance(
       tick,

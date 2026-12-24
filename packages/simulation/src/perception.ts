@@ -4,10 +4,10 @@ import type {
   LivingEntity,
   PositionMeters,
 } from '../../contracts/src/index.js';
+import { MAXIMUM_AMBIENT_SIGHT_METERS } from './environment.js';
 import { obstacleContact } from './meleeGeometry.js';
 import type { TerrainModel } from './terrain.js';
 
-const MAXIMUM_VISUAL_RANGE_METERS = 80;
 const EYE_HEIGHT_METERS = 1.62;
 const STANDING_SAMPLE_HEIGHTS_METERS = [1.62, 1.18] as const;
 const FALLEN_SAMPLE_HEIGHT_METERS = 0.24;
@@ -62,9 +62,14 @@ export class TerrainSightCache {
     { position: string; subjects: Map<string, SightPairEntry> }
   >();
 
-  canSee(observer: FrameEntity, subject: FrameEntity, geometry: VisibilityGeometry): boolean {
+  canSee(
+    observer: FrameEntity,
+    subject: FrameEntity,
+    geometry: VisibilityGeometry,
+    sightRangeMeters: number,
+  ): boolean {
     if (!observer.conscious || observer.entityId === subject.entityId) return false;
-    if (!withinSightBroadPhase(observer, subject.positionMeters)) return false;
+    if (!withinSightBroadPhase(observer, subject.positionMeters, sightRangeMeters)) return false;
     if (this.geometry !== geometry) {
       this.geometry = geometry;
       this.byObserver.clear();
@@ -109,11 +114,15 @@ function subjectSamples(subject: SightSubject): readonly PositionMeters[] {
     : STANDING_SAMPLE_HEIGHTS_METERS.map((height) => ({ x, y: y + height, z }));
 }
 
-function withinSightBroadPhase(observer: SightObserver, target: PositionMeters): boolean {
+function withinSightBroadPhase(
+  observer: SightObserver,
+  target: PositionMeters,
+  sightRangeMeters: number,
+): boolean {
   const dx = target.x - observer.positionMeters.x;
   const dz = target.z - observer.positionMeters.z;
   const distanceSquared = dx * dx + dz * dz;
-  if (distanceSquared > MAXIMUM_VISUAL_RANGE_METERS ** 2) return false;
+  if (sightRangeMeters <= 0 || distanceSquared > sightRangeMeters ** 2) return false;
   if (distanceSquared <= FACING_EPSILON) return true;
   const forwardX = Math.sin(observer.facingRadians);
   const forwardZ = Math.cos(observer.facingRadians);
@@ -124,9 +133,10 @@ function canSeeSubject(
   observer: SightObserver,
   subject: SightSubject,
   geometry: VisibilityGeometry,
+  sightRangeMeters: number,
 ): boolean {
   if (!observer.conscious || observer.entityId === subject.entityId) return false;
-  if (!withinSightBroadPhase(observer, subject.positionMeters)) return false;
+  if (!withinSightBroadPhase(observer, subject.positionMeters, sightRangeMeters)) return false;
   return hasClearSightline(observer, subject, geometry);
 }
 
@@ -147,8 +157,10 @@ function canSeePoint(
   observer: SightObserver,
   point: PositionMeters,
   geometry: VisibilityGeometry,
+  sightRangeMeters: number,
 ): boolean {
-  if (!observer.conscious || !withinSightBroadPhase(observer, point)) return false;
+  if (!observer.conscious || !withinSightBroadPhase(observer, point, sightRangeMeters))
+    return false;
   const eye = {
     x: observer.positionMeters.x,
     y: observer.positionMeters.y + EYE_HEIGHT_METERS,
@@ -208,6 +220,7 @@ export function canSeeContact(
   observer: LivingEntity,
   contact: EnemyContact,
   geometry: VisibilityGeometry,
+  sightRangeMeters = MAXIMUM_AMBIENT_SIGHT_METERS,
 ): boolean {
   return canSeeSubject(
     observerPose(observer),
@@ -217,6 +230,7 @@ export function canSeeContact(
       fallen: contact.meleeState?.phase === 'incapacitated',
     },
     geometry,
+    sightRangeMeters,
   );
 }
 
@@ -248,6 +262,7 @@ export function createVisualFrame(
   entities: readonly LivingEntity[],
   geometry: VisibilityGeometry,
   terrainCache?: TerrainSightCache,
+  sightRangeMeters = MAXIMUM_AMBIENT_SIGHT_METERS,
 ): VisualFrame {
   const snapshot: FrameEntity[] = entities
     .map((entity) => {
@@ -287,8 +302,8 @@ export function createVisualFrame(
     const cached = observerCache.get(subject.entityId);
     if (cached !== undefined) return cached;
     const visible = terrainCache
-      ? terrainCache.canSee(observer, subject, geometry)
-      : canSeeSubject(observer, subject, geometry);
+      ? terrainCache.canSee(observer, subject, geometry, sightRangeMeters)
+      : canSeeSubject(observer, subject, geometry, sightRangeMeters);
     observerCache.set(subject.entityId, visible);
     return visible;
   };
@@ -354,7 +369,7 @@ export function createVisualFrame(
     },
     factionSeesPoint(factionId, point) {
       return (byFaction.get(factionId) ?? []).some((observer) =>
-        canSeePoint(observer, point, geometry),
+        canSeePoint(observer, point, geometry, sightRangeMeters),
       );
     },
     factionSeesEntity(factionId, subjectId) {

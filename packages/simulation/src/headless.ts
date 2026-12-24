@@ -26,6 +26,7 @@ import {
 } from './demoScenario.js';
 import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
+import { createWeatherFordScenario, createWeatherScenario } from './weatherScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -340,6 +341,31 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--weather' || process.argv[2] === '--weather-ford') {
+    await initializeRapier();
+    const ford = process.argv[2] === '--weather-ford';
+    const battleId = ford ? 'weather-ford-battle' : 'weather-meadow-battle';
+    const scenario = ford ? createWeatherFordScenario() : createWeatherScenario();
+    const issue = trainingCommander(battleId);
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario,
+      finalTick: ford ? scenario.skirmish!.timeLimitTicks : 1_100,
+      commands: ford
+        ? [
+            issue(0, 'wall-to-wet-ford', 'reed-wall', 1, {
+              kind: 'move',
+              destinationMeters: { x: -8, z: -11 },
+            }),
+            issue(0, 'cover-wet-ford', 'reed-reserve', 1, { kind: 'shoot' }),
+            issue(640, 'engage-wet-bank', 'reed-wall', 1, { kind: 'engage' }),
+          ]
+        : [issue(0, 'shoot-through-front', 'reed-archers', 1, { kind: 'shoot' })],
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--terrain-traffic') {
     await initializeRapier();
     const battleId = 'stone-gates-battle';

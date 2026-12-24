@@ -10,6 +10,7 @@ import {
   type RoutePreviewTelemetry,
   type TerrainVisualTelemetry,
 } from './scene.js';
+import type { WeatherVisualTelemetry } from './weatherEffects.js';
 import './battlefield.css';
 
 export interface BattlefieldViewProps {
@@ -57,6 +58,7 @@ export function BattlefieldView({
     null,
   );
   const [terrainVisual, setTerrainVisual] = useState<TerrainVisualTelemetry | null>(null);
+  const [weatherVisual, setWeatherVisual] = useState<WeatherVisualTelemetry | null>(null);
 
   useEffect(() => {
     observationRef.current = observation;
@@ -102,6 +104,7 @@ export function BattlefieldView({
       onMove: (destination) => moveRef.current(destination),
       onVisibleCount: setVisibleCount,
       onTerrainVisual: setTerrainVisual,
+      onWeatherVisual: setWeatherVisual,
       onContactVisual: (next) =>
         setContactVisual((current) =>
           current.lastSeen === next.lastSeen &&
@@ -200,6 +203,10 @@ export function BattlefieldView({
         data-terrain-ground-vertices={terrainVisual?.groundVertices}
         data-terrain-water-triangles={terrainVisual?.waterTriangles}
         data-terrain-vegetation-meshes={terrainVisual?.vegetationMeshes}
+        data-fog-end-meters={weatherVisual?.fogEndMeters}
+        data-rain-streaks={weatherVisual?.rainStreaks}
+        data-rain-phase={weatherVisual?.rainPhase}
+        data-moonlit={weatherVisual?.moonlit}
       >
         {ready ? `Visible warriors: ${visibleCount}` : 'Preparing battlefield'}
       </p>

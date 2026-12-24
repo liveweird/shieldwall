@@ -2,9 +2,10 @@ import type { CommandOrder, Scenario, Terrain } from '../../contracts/src/index.
 import { createPerceptionScenario } from './demoScenario.js';
 import { initializeRapier } from './rapier.js';
 import { createRapierSpatialQueries } from './rapierSpatial.js';
-import { TERRAIN_RULESET_ID } from './rulesets.js';
+import { TERRAIN_RULESET_ID, WEATHER_RULESET_ID } from './rulesets.js';
 import { BattleSession } from './session.js';
 import { createFordScenario } from './terrainScenario.js';
+import { createWeatherDefinition } from './weatherScenario.js';
 
 function population(size: 40 | 100, moving: boolean): Scenario {
   const base = createPerceptionScenario();
@@ -76,6 +77,15 @@ function population(size: 40 | 100, moving: boolean): Scenario {
     obstacles: [],
     entities,
     groups,
+  };
+}
+
+function weatherPopulation(moving: boolean): Scenario {
+  return {
+    ...population(100, moving),
+    scenarioId: moving ? 'weather-march-100' : 'weather-volley-100',
+    rulesetId: WEATHER_RULESET_ID,
+    environment: createWeatherDefinition('front'),
   };
 }
 
@@ -165,6 +175,7 @@ function run(scenario: Scenario, selectedTicks: number, moving?: boolean) {
         .flatMap(({ ownEntities }) => ownEntities)
         .reduce((sum, entity) => sum + entity.condition!.stamina / scenario.entities.length, 0),
       navigation: battle.terrainDiagnostics(),
+      ...(final[0].environment ? { environmentAtEnd: final[0].environment } : {}),
     };
   } finally {
     battle.dispose();
@@ -179,7 +190,13 @@ const cases = [
   { name: 'volley-200', measure: () => run(population(100, false), 240, false) },
 ];
 const requested = process.argv[2];
-const selected = cases.filter(({ name }) => requested === undefined || requested === name);
+const selected =
+  requested === 'weather-200'
+    ? [
+        { name: 'weather-march-200', measure: () => run(weatherPopulation(true), 640, true) },
+        { name: 'weather-volley-200', measure: () => run(weatherPopulation(false), 720, false) },
+      ]
+    : cases.filter(({ name }) => requested === undefined || requested === name);
 if (!selected.length) throw new RangeError(`Unknown terrain workload ${requested}.`);
 const workloads = selected.map(({ measure }) => measure());
 process.stdout.write(`${JSON.stringify({ workloads }, null, 2)}\n`);

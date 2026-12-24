@@ -289,6 +289,7 @@ export interface Scenario {
   contactPolicy: 'hidden' | 'all-visible-sandbox' | 'line-of-sight';
   skirmish?: SkirmishSpec;
   terrain?: Terrain;
+  environment?: EnvironmentDefinition;
   /**
    * @maxItems 20
    */
@@ -405,6 +406,28 @@ export interface TerrainCell {
   waterSurfaceMeters?: number;
   vegetation?: 'scrub' | 'woodland';
 }
+export interface EnvironmentDefinition {
+  initialWetnessFraction: number;
+  /**
+   * @minItems 1
+   * @maxItems 24
+   */
+  keyframes: EnvironmentKeyframe[];
+}
+export interface EnvironmentKeyframe {
+  tick: Tick;
+  forcing: EnvironmentForcing;
+}
+export interface EnvironmentForcing {
+  illuminanceLux: number;
+  meteorologicalOpticalRangeMeters: number;
+  rainMillimetersPerHour: number;
+  relativeHumidityFraction: number;
+  windMetersPerSecond: {
+    x: number;
+    z: number;
+  };
+}
 export interface ArenaObstacle {
   obstacleId: Identifier;
   boundsMeters: ArenaBoundsMeters;
@@ -443,6 +466,7 @@ export interface FactionObservation {
   battleId: Identifier;
   arenaBoundsMeters?: ArenaBoundsMeters;
   terrain?: Terrain;
+  environment?: ObservedEnvironment;
   /**
    * @maxItems 20
    */
@@ -493,6 +517,11 @@ export interface MeleeEvent {
   result: 'hit' | 'shield-block' | 'miss' | 'obstructed';
   region?: WoundRegion;
   contactPositionMeters?: PositionMeters;
+}
+export interface ObservedEnvironment {
+  forcing: EnvironmentForcing;
+  groundWetnessFraction: number;
+  ambientSightRangeMeters: number;
 }
 export interface VelocityMetersPerSecond {
   x: number;

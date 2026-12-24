@@ -1019,6 +1019,7 @@
         },
         "skirmish": { "$ref": "#/$defs/SkirmishSpec" },
         "terrain": { "$ref": "#/$defs/Terrain" },
+        "environment": { "$ref": "#/$defs/EnvironmentDefinition" },
         "obstacles": {
           "type": "array",
           "maxItems": 20,
@@ -1478,6 +1479,7 @@
           "$ref": "#/$defs/ArenaBoundsMeters"
         },
         "terrain": { "$ref": "#/$defs/Terrain" },
+        "environment": { "$ref": "#/$defs/ObservedEnvironment" },
         "obstacles": {
           "type": "array",
           "maxItems": 20,
@@ -1871,6 +1873,109 @@
           "type": "number",
           "minimum": -20,
           "maximum": 40
+        }
+      }
+    },
+    "EnvironmentForcing": {
+      "type": "object",
+      "required": [
+        "illuminanceLux",
+        "meteorologicalOpticalRangeMeters",
+        "rainMillimetersPerHour",
+        "relativeHumidityFraction",
+        "windMetersPerSecond"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "illuminanceLux": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 150000
+        },
+        "meteorologicalOpticalRangeMeters": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 100000
+        },
+        "rainMillimetersPerHour": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 80
+        },
+        "relativeHumidityFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "windMetersPerSecond": {
+          "type": "object",
+          "required": ["x", "z"],
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -40,
+              "maximum": 40
+            },
+            "z": {
+              "type": "number",
+              "minimum": -40,
+              "maximum": 40
+            }
+          }
+        }
+      }
+    },
+    "EnvironmentKeyframe": {
+      "type": "object",
+      "required": ["tick", "forcing"],
+      "additionalProperties": false,
+      "properties": {
+        "tick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "forcing": {
+          "$ref": "#/$defs/EnvironmentForcing"
+        }
+      }
+    },
+    "EnvironmentDefinition": {
+      "type": "object",
+      "required": ["initialWetnessFraction", "keyframes"],
+      "additionalProperties": false,
+      "properties": {
+        "initialWetnessFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "keyframes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/EnvironmentKeyframe"
+          }
+        }
+      }
+    },
+    "ObservedEnvironment": {
+      "type": "object",
+      "required": ["forcing", "groundWetnessFraction", "ambientSightRangeMeters"],
+      "additionalProperties": false,
+      "properties": {
+        "forcing": {
+          "$ref": "#/$defs/EnvironmentForcing"
+        },
+        "groundWetnessFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "ambientSightRangeMeters": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 80
         }
       }
     },

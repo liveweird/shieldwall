@@ -158,11 +158,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S09, S12–S14, S18.
   - Evidence: controlled handoffs for four groups, shared reservations through offset gates, unaligned staging, off-lattice route connectors, interruption and occupancy recovery. The [S18a checkpoint](../docs/development/m3-terrain-traffic-checkpoint.md) records the playable exercise, exact replay and 100-versus-100 workload. L08 retains natural bottleneck discovery and denser interwoven formations.
 
-- [ ] **S19 — Weather and night**
+- [x] **S19 — Weather and night**
   - Scope: validated environmental presets, condition modifiers, lighting/fog/rain and later snow.
   - Acceptance: environment affects gameplay through declared inputs to movement, stamina, aiming and perception. The visual representation communicates the conditions. Active pause freezes simulation weather progression; faster rates accelerate it in the same game-time proportion.
   - Verify: controlled wet/dry, light/dark and clear/fog seed comparisons, visual capture and no hidden info exposure.
   - Dependencies: S16, S17, S18.
+  - Evidence: fixed-tick ambient timeline, daylight and moonlight, rain accumulation and drying, wet footing, weather-scaled dispersion, and sight-limited storm front. The meadow and CPU ford have deterministic replays. See the [weather checkpoint](../docs/development/m3-weather-checkpoint.md). L09 retains snow and winter footing.
 
 - [ ] **S19a — Fire and heat exposure**
   - Scope: validated combustible material/fuel and ignition data, spatial fire propagation and smoke, heat/burn injury, danger-related morale and movement behavior and visual effects.
@@ -281,3 +282,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Scope: discover natural bottlenecks from capability-specific traversability, coordinate higher-throughput lane sharing, and recover physically interwoven formations that need sequential member reshuffling.
   - Verify: opposing multi-group ford and ridge passages, tight corners, independent formation preferences, changing hazards, release fairness and 200-warrior stress.
   - Dependencies: S18a, S19b and supported locomotion profiles.
+
+- [ ] **L09 — Snow and winter footing**
+  - Scope: snow accumulation, winter surface cover, reduced traction, snowfall visibility and the weather presentation for cold conditions.
+  - Verify: dry and snow-covered traversals, sight and accuracy in snowfall, presentation at both camera scales and equal-tick time controls.
+  - Dependencies: S19, S20 and terrain traversal profiles.

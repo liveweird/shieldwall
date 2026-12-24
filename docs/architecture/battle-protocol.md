@@ -184,6 +184,12 @@ Orders and tactical routes continue to use X/Z coordinates. The authoritative se
 
 Static gate topology is derived from public obstacle geometry. Terrain route planning can connect through physical openings between lattice centers. Every edge still respects the swept footprint, slope, depth and terrain cost. Scheduling uses friendly positions, prioritizes occupied throats and considers gate entry order. The transaction claims the interacting openings together, including any additional opening used during staging. A vacancy or released reservation can trigger a new arbitration before waiting groups advance. Staging and reformation use the same physical movement checks as normal orders. Replacement orders, group revision changes and participants leaving the movement roster invalidate stale reservations.
 
+## Ambient environment
+
+`m3-weather-v1` inherits coordinated terrain traffic and requires `Scenario.environment`. Its keyframes define public illuminance, meteorological optical range, rainfall, relative humidity and horizontal wind. A timeline begins at tick zero and advances in strict tick order within the battle time limit. The current snapshot is emitted as `FactionObservation.environment`; it contains interpolated forcing, exposed-ground wetness and the upper bound on vision in the ambient conditions. Earlier rulesets reject the authored environment and omit the observed field.
+
+The session advances weather once before due orders and keeps that snapshot for the rest of the tick. Both faction views, terrain movement, route planning, sight and arrow release use consistent conditions. The sight cache retains static ray results and evaluates the ambient range as a separate broad-phase condition. The footing cost cache refreshes at shared effective-wetness boundaries. Reading observations, pausing and camera movement do not advance weather. The environment remains at its last active tick after the battle resolves. See the [weather design](../design/weather.md) for formulas and bounds.
+
 ## Worker protocol and observation
 
 Each worker request carries schema version, request ID and discriminated payload. Initialize once with a scenario, battle ID, player faction and initial rate. Subsequent payloads submit commands, change rate, set suspension or request the current observation. Responses echo the request ID where available. Unsolicited frames and terminal command notifications have a null request ID. Invalid messages yield a typed error response. Scheduling controls apply immediately and are independent of gameplay ticks.

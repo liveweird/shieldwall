@@ -6,6 +6,7 @@
 }
 
 .command-preview__header,
+.command-preview__weather-bar,
 .command-preview__telemetry,
 .command-preview__rates,
 .command-preview__tactical,
@@ -14,6 +15,25 @@
 .command-preview__error {
   width: min(100rem, 100%);
   margin-inline: auto;
+}
+
+.command-preview__weather-bar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid #566158;
+}
+
+.command-preview__weather-bar label {
+  grid-template-columns: auto minmax(11rem, 15rem);
+  align-items: center;
+}
+
+.command-preview__weather-bar span {
+  color: #a9b5a8;
+  font-size: 0.75rem;
 }
 
 .command-preview__header {
@@ -281,6 +301,30 @@
   gap: 0;
   margin: 1rem 0 0;
   border-top: 1px solid #536054;
+}
+
+.command-preview__conditions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  margin: 0;
+  border-top: 1px solid #536054;
+}
+
+.command-preview__conditions div {
+  padding: 0.75rem 0.5rem 0 0;
+}
+
+.command-preview__conditions dt {
+  color: #a9b5a8;
+  font-size: 0.6875rem;
+}
+
+.command-preview__conditions dd {
+  margin: 0.25rem 0 0;
+  color: #e8d4a0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .command-preview__group-detail div {
@@ -670,6 +714,11 @@
   }
 
   .command-preview__rates {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .command-preview__weather-bar {
     align-items: stretch;
     flex-direction: column;
   }

@@ -42,6 +42,7 @@ import {
 } from '../../packages/simulation/src/equipment.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { createTerrainMeshes } from './terrainMesh.js';
+import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 
@@ -57,6 +58,7 @@ interface BattlefieldCallbacks {
   onContactVisual(telemetry: ContactVisualTelemetry): void;
   onTerrainVisual(telemetry: TerrainVisualTelemetry | null): void;
   onProjectileVisual(telemetry: ProjectileVisualTelemetry): void;
+  onWeatherVisual(telemetry: WeatherVisualTelemetry | null): void;
 }
 
 export interface ProjectedOwnEntity {
@@ -188,6 +190,7 @@ export class BattlefieldScene {
   private readonly formationRouteMaterial: StandardMaterial;
   private readonly singleFileRouteMaterial: StandardMaterial;
   private readonly shadows: ShadowGenerator;
+  private readonly weather: WeatherEffects;
   private readonly resizeObserver: ResizeObserver;
   private observation: FactionObservation | null = null;
   private selectedGroupId = '';
@@ -199,6 +202,7 @@ export class BattlefieldScene {
   private terrainModel?: TerrainModel;
   private vegetationMeshes: readonly Mesh[] = [];
   private terrainVisual: TerrainVisualTelemetry | null = null;
+  private weatherVisual: WeatherVisualTelemetry | null = null;
   private currentArenaKey = '';
   private disposed = false;
   private pointerDown: { x: number; y: number; button: number } | null = null;
@@ -235,7 +239,6 @@ export class BattlefieldScene {
     this.camera.checkCollisions = true;
     this.camera.collisionRadius = new Vector3(0.25, 0.25, 0.25);
     this.camera.attachControl(canvas, false);
-    this.camera.onViewMatrixChangedObservable.add(() => this.queueProjection());
 
     const ambient = new HemisphericLight('battlefield-sky', new Vector3(0, 1, 0), this.scene);
     ambient.intensity = 0.72;
@@ -249,6 +252,11 @@ export class BattlefieldScene {
     this.shadows.bias = 0.0015;
     this.shadows.normalBias = 0.025;
     this.shadows.setDarkness(0.32);
+    this.weather = new WeatherEffects(this.scene, ambient, sun);
+    this.camera.onViewMatrixChangedObservable.add(() => {
+      this.weatherVisual = this.weather.adaptToCamera(this.cameraClearanceMeters());
+      this.queueProjection();
+    });
 
     this.arenaRoot = new TransformNode('arena-root', this.scene);
     this.selectedMaterial = material(this.scene, 'selected-ring', new Color3(1, 0.79, 0.12));
@@ -315,6 +323,16 @@ export class BattlefieldScene {
     const bounds = observation?.arenaBoundsMeters ?? FALLBACK_BOUNDS;
     const obstacles = observation?.obstacles ?? [];
     this.updateArena(bounds, obstacles, observation?.terrain, observation?.battleId);
+    const effectTick =
+      observation?.battleOutcome && observation.battleOutcome.status !== 'ongoing'
+        ? observation.battleOutcome.resolvedTick
+        : (observation?.tick ?? 0);
+    this.weatherVisual = this.weather.update(
+      effectTick,
+      observation?.environment,
+      bounds,
+      this.cameraClearanceMeters(),
+    );
 
     const expectedFigures = new Set<string>();
     const expectedLastSeen = new Set<string>();
@@ -588,6 +606,7 @@ export class BattlefieldScene {
     this.figures.clear();
     this.ownContainer.dispose();
     this.enemyContainer.dispose();
+    this.weather.dispose();
     this.shadows.dispose();
     this.scene.dispose();
     this.engine.dispose();
@@ -761,6 +780,14 @@ export class BattlefieldScene {
     return sample
       ? Math.max(sample.heightMeters, sample.waterSurfaceMeters ?? sample.heightMeters)
       : 0;
+  }
+
+  private cameraClearanceMeters(): number {
+    return Math.max(
+      0,
+      this.camera.position.y -
+        this.terrainMarkerHeight({ x: this.camera.position.x, z: this.camera.position.z }),
+    );
   }
 
   private updateArena(
@@ -1260,6 +1287,7 @@ export class BattlefieldScene {
     this.scene.onAfterRenderObservable.addOnce(() => {
       this.projectionPending = false;
       this.callbacks.onTerrainVisual(this.terrainVisual);
+      this.callbacks.onWeatherVisual(this.weatherVisual);
       if (this.vegetationMeshes.length) {
         const opacity = this.camera.radius < 13 ? 0.48 : 1;
         for (const mesh of this.vegetationMeshes) mesh.visibility = opacity;

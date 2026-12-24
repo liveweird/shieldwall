@@ -4,6 +4,7 @@ import type {
   GroundPointMeters,
 } from '../../contracts/src/index.js';
 import type { TerrainModel } from './terrain.js';
+import { footingWetnessFraction } from './environment.js';
 import type { NarrowGate } from './traffic.js';
 import { INFANTRY_TRAVERSAL_PROFILE, type TerrainTraversalProfile } from './terrainProfiles.js';
 import {
@@ -93,6 +94,7 @@ export class TerrainNavigation implements MovementPlanningQueries {
   private routeCalls = 0;
   private expandedNodes = 0;
   private cachedEdgeHits = 0;
+  private groundWetnessFraction = 0;
 
   constructor(
     private readonly model: TerrainModel,
@@ -119,9 +121,19 @@ export class TerrainNavigation implements MovementPlanningQueries {
     };
   }
 
+  setGroundWetness(wetness: number): number {
+    const next = footingWetnessFraction(wetness);
+    if (next !== this.groundWetnessFraction) {
+      this.groundWetnessFraction = next;
+      this.edgeCaches.clear();
+    }
+    return next;
+  }
+
   sweepIsClear(sweep: Segment): boolean {
     return (
-      this.sweepClearsObstacles(sweep) && this.model.inspectSweep(sweep, this.profile).traversable
+      this.sweepClearsObstacles(sweep) &&
+      this.model.inspectSweep(sweep, this.profile, this.groundWetnessFraction).traversable
     );
   }
 
@@ -158,6 +170,7 @@ export class TerrainNavigation implements MovementPlanningQueries {
             to: { x: to.x + offset.x, z: to.z + offset.z },
           },
           this.profile,
+          this.groundWetnessFraction,
         );
         if (!inspection.traversable) return Number.POSITIVE_INFINITY;
         slowest = Math.max(slowest, inspection.travelCostMeters);
