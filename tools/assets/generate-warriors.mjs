@@ -419,15 +419,15 @@ function buildGeometry(faction, high, mat) {
     group('Iron'),
     group(high ? 'Leather' : 'LeatherWood'),
   ];
-  tube(shield[0], [-0.68, 1.16, 0.08], [-0.68, 1.16, 0.13], 0.32, 'Hand.L', high ? 24 : 10);
+  tube(shield[0], [-0.68, 1.16, 0.08], [-0.68, 1.16, 0.13], 0.45, 'Hand.L', high ? 24 : 10);
   tube(shield[1], [-0.68, 1.16, 0.125], [-0.68, 1.16, 0.18], 0.09, 'Hand.L', sides);
   if (high) {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       tube(
         shield[1],
-        [-0.68 + Math.cos(a) * 0.27, 1.16 + Math.sin(a) * 0.27, 0.13],
-        [-0.68 + Math.cos(a) * 0.27, 1.16 + Math.sin(a) * 0.27, 0.17],
+        [-0.68 + Math.cos(a) * 0.39, 1.16 + Math.sin(a) * 0.39, 0.13],
+        [-0.68 + Math.cos(a) * 0.39, 1.16 + Math.sin(a) * 0.39, 0.17],
         0.012,
         'Hand.L',
         6,
@@ -796,6 +796,44 @@ function makeAnimations(store, nodeByJoint) {
       },
     },
   ];
+  const yaw = (angle) => [
+    [0, [0, 1, 0], angle],
+    [1, [0, 1, 0], angle],
+  ];
+  const guard = {
+    Chest: yaw(0),
+    Head: yaw(0),
+    'UpperArm.L': yaw((2 * Math.PI) / 3),
+    'LowerArm.L': yaw(0),
+    'Hand.L': yaw((-2 * Math.PI) / 3),
+  };
+  const neutralLimbTracks = Object.fromEntries(
+    ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R', 'UpperArm.R', 'LowerArm.R'].map(
+      (joint) => [joint, yaw(0)],
+    ),
+  );
+  const march = clips.find(({ name }) => name === 'March');
+  const melee = clips.find(({ name }) => name === 'Melee');
+  const shortSteps = Object.fromEntries(
+    ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R'].map((joint) => [
+      joint,
+      march.tracks[joint].map(([time, axis, angle]) => [time, axis, angle * 0.48]),
+    ]),
+  );
+  for (const clip of clips) clip.tracks['Hand.L'] = yaw(0);
+  clips.push(
+    { name: 'Guard', duration: 2.4, tracks: { ...neutralLimbTracks, ...guard } },
+    {
+      name: 'GuardMarch',
+      duration: 1.0,
+      tracks: { ...neutralLimbTracks, ...shortSteps, ...guard },
+    },
+    {
+      name: 'GuardMelee',
+      duration: 1.35,
+      tracks: { ...neutralLimbTracks, ...melee.tracks, ...guard },
+    },
+  );
   return clips.map((clip) => {
     const samplers = [],
       channels = [];

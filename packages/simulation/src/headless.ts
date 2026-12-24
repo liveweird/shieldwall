@@ -16,6 +16,7 @@ import {
   createTrafficScenario,
   createConditionScenario,
   createMeleeScenario,
+  createShieldwallScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
@@ -331,6 +332,49 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--shieldwall') {
+    await initializeRapier();
+    const battleId = 'shieldwall-battle';
+    const commands: { tick: number; groupId: string; id: string; order: CommandOrder }[] = [
+      { tick: 0, groupId: 'reed-wall', id: 'engage-wall', order: { kind: 'engage' } },
+      {
+        tick: 0,
+        groupId: 'reed-reserve',
+        id: 'form-reserve',
+        order: {
+          kind: 'form',
+          formation: { filesPerRank: 4, facingRadians: Math.PI, stance: 'shieldwall' },
+        },
+      },
+      {
+        tick: 30,
+        groupId: 'reed-wall',
+        id: 'withdraw-wall',
+        order: { kind: 'move', destinationMeters: { x: 0, z: 3.5 }, style: 'withdraw' },
+      },
+    ];
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario: createShieldwallScenario(),
+      commands: commands.map(({ tick, groupId, id, order }) => ({
+        receivedTick: tick,
+        boundFactionId: 'reed',
+        command: {
+          schemaVersion: 1,
+          battleId,
+          commandId: id,
+          issuerFactionId: 'reed',
+          groupId,
+          groupRevision: 1,
+          order,
+        },
+      })),
+      finalTick: 240,
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--duel') {
     await initializeRapier();
     const battleId = 'melee-duel-battle';

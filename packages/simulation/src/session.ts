@@ -40,6 +40,7 @@ import { GROUP_SPEED_METERS_PER_SECOND, planFormationRoute, stepToward } from '.
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
+import { bracedShieldIds, SHIELDWALL_WITHDRAW_SPEED_FACTOR } from './shieldwall.js';
 import {
   CHARACTER_RADIUS_METERS,
   STATIC_SAFETY_METERS,
@@ -70,6 +71,7 @@ export const RAPIER_SPATIAL_SESSION_BUILD = 'm1-rapier-spatial-v1';
 export const CROWD_MOVEMENT_SESSION_BUILD = 'm1-crowd-movement-v1';
 export const CHARACTER_CONDITION_SESSION_BUILD = 'm2-condition-v1';
 export const MELEE_SESSION_BUILD = 'm2-melee-v1';
+export const SHIELDWALL_SESSION_BUILD = 'm2-shieldwall-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -79,6 +81,7 @@ export const RAPIER_SPATIAL_RULESET_ID = 'm1-rapier-spatial-v1';
 export const CROWD_MOVEMENT_RULESET_ID = 'm1-crowd-movement-v1';
 export const CHARACTER_CONDITION_RULESET_ID = 'm2-condition-v1';
 export const MELEE_RULESET_ID = 'm2-melee-v1';
+export const SHIELDWALL_RULESET_ID = 'm2-shieldwall-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -101,6 +104,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return CHARACTER_CONDITION_SESSION_BUILD;
     case MELEE_RULESET_ID:
       return MELEE_SESSION_BUILD;
+    case SHIELDWALL_RULESET_ID:
+      return SHIELDWALL_SESSION_BUILD;
   }
 }
 
@@ -138,6 +143,10 @@ type RegroupOrder = Extract<CommandOrder, { kind: 'split' | 'merge' }>;
 
 function isRegroupOrder(order: CommandOrder): order is RegroupOrder {
   return order.kind === 'split' || order.kind === 'merge';
+}
+
+function isWithdrawal(order: GroupOrder): boolean {
+  return order.kind === 'move' && order.style === 'withdraw';
 }
 
 interface CachedSubmission {
@@ -185,7 +194,8 @@ export function usesRapierSpatialQueries(rulesetId: string): boolean {
     rulesetId === RAPIER_SPATIAL_RULESET_ID ||
     rulesetId === CROWD_MOVEMENT_RULESET_ID ||
     rulesetId === CHARACTER_CONDITION_RULESET_ID ||
-    rulesetId === MELEE_RULESET_ID
+    rulesetId === MELEE_RULESET_ID ||
+    rulesetId === SHIELDWALL_RULESET_ID
   );
 }
 
@@ -268,6 +278,7 @@ export class BattleSession {
   private readonly formationOrdersEnabled: boolean;
   private readonly crowdMovementEnabled: boolean;
   private readonly characterConditionEnabled: boolean;
+  private readonly shieldwallEnabled: boolean;
   private readonly meleeCombat?: MeleeCombat;
   private readonly narrowGates: readonly NarrowGate[];
   private readonly trafficReservations: TrafficReservation[] = [];
@@ -291,9 +302,11 @@ export class BattleSession {
     this.formationOrdersEnabled =
       this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID ||
       usesRapierSpatialQueries(this.scenario.rulesetId);
+    this.shieldwallEnabled = this.scenario.rulesetId === SHIELDWALL_RULESET_ID;
     this.characterConditionEnabled =
       this.scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID ||
-      this.scenario.rulesetId === MELEE_RULESET_ID;
+      this.scenario.rulesetId === MELEE_RULESET_ID ||
+      this.shieldwallEnabled;
     this.crowdMovementEnabled =
       this.scenario.rulesetId === CROWD_MOVEMENT_RULESET_ID || this.characterConditionEnabled;
     this.narrowGates = this.crowdMovementEnabled
@@ -303,7 +316,7 @@ export class BattleSession {
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
-    if (this.scenario.rulesetId === MELEE_RULESET_ID) {
+    if (this.scenario.rulesetId === MELEE_RULESET_ID || this.shieldwallEnabled) {
       this.meleeCombat = new MeleeCombat(this.scenario.seed);
       this.meleeCombat.initialize(this.entities);
     }
@@ -311,9 +324,11 @@ export class BattleSession {
     for (const group of this.scenario.groups) {
       const state = this.makeGroupState(group.groupId, group.factionId, group.memberIds, 1);
       if (group.initialOrder?.kind === 'engage') state.activeOrder = { kind: 'engage' };
+      if (group.initialFormation) state.formation = clone(group.initialFormation);
       this.groups.set(group.groupId, state);
       this.usedGroupIds.add(group.groupId);
     }
+    this.refreshShieldBraces();
     if (usesRapierSpatialQueries(this.scenario.rulesetId)) {
       if (!spatialFactory)
         invalidScenario('The Rapier spatial ruleset requires an initialized spatial factory.');
@@ -478,6 +493,7 @@ export class BattleSession {
               ...(this.meleeCombat && entity.meleeState
                 ? { meleeState: clone(entity.meleeState) }
                 : {}),
+              ...(this.shieldwallEnabled ? { shieldBraced: entity.shieldBraced } : {}),
             }))
         : [];
 
@@ -558,6 +574,12 @@ export class BattleSession {
       return 'recipient-unavailable';
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
+    if (
+      !this.shieldwallEnabled &&
+      ((command.order.kind === 'move' && command.order.style) ||
+        (command.order.kind === 'form' && command.order.formation.stance))
+    )
+      return 'unsupported-order';
     if (command.order.kind === 'move' && !this.isInsideArena(command.order.destinationMeters)) {
       return 'outside-arena';
     }
@@ -793,7 +815,7 @@ export class BattleSession {
   }
 
   private faceFormation(group: GroupState): void {
-    if (!group.formation) return;
+    if (!group.formation || isWithdrawal(group.activeOrder)) return;
     for (const id of group.memberIds)
       this.entityById.get(id)!.facingRadians = group.formation.facingRadians;
   }
@@ -975,7 +997,10 @@ export class BattleSession {
     for (const sweep of sweeps) {
       const entity = this.entityById.get(sweep.id)!;
       entity.positionMeters = { x: sweep.to.x, y: 0, z: sweep.to.z };
-      if (sweep.from.x !== sweep.to.x || sweep.from.z !== sweep.to.z)
+      if (
+        !isWithdrawal(group.activeOrder) &&
+        (sweep.from.x !== sweep.to.x || sweep.from.z !== sweep.to.z)
+      )
         entity.facingRadians = normalizedTravelFacing(sweep.from, sweep.to);
       accepted.set(sweep.id, sweep);
     }
@@ -1214,6 +1239,13 @@ export class BattleSession {
             TICK_HZ,
         );
       }
+      if (this.shieldwallEnabled) {
+        for (const group of this.groups.values()) {
+          if (!isWithdrawal(group.activeOrder)) continue;
+          for (const id of group.memberIds)
+            movementLimits.set(id, movementLimits.get(id)! * SHIELDWALL_WITHDRAW_SPEED_FACTOR);
+        }
+      }
     }
     const maximumStep = (entityId: Identifier): number =>
       movementLimits.get(entityId) ?? GROUP_SPEED_METERS_PER_SECOND / TICK_HZ;
@@ -1266,7 +1298,7 @@ export class BattleSession {
               return false;
             const entity = this.entityById.get(entityId)!;
             entity.positionMeters = { ...to, y: 0 };
-            if (from.x !== to.x || from.z !== to.z)
+            if (!isWithdrawal(group.activeOrder) && (from.x !== to.x || from.z !== to.z))
               entity.facingRadians = normalizedTravelFacing(from, to);
             accepted.set(entityId, sweep);
             return true;
@@ -1345,7 +1377,7 @@ export class BattleSession {
       for (const sweep of sweeps) {
         const entity = this.entityById.get(sweep.memberId)!;
         entity.positionMeters = { x: sweep.to.x, y: 0, z: sweep.to.z };
-        if (moved) entity.facingRadians = facing;
+        if (moved && !isWithdrawal(group.activeOrder)) entity.facingRadians = facing;
         accepted.set(sweep.memberId, sweep);
       }
       group.centroid = candidateCentroid;
@@ -1400,6 +1432,7 @@ export class BattleSession {
   }
 
   private advanceMelee(): void {
+    this.refreshShieldBraces();
     this.meleeCombat!.advance(
       this.currentTick,
       this.entities,
@@ -1408,9 +1441,29 @@ export class BattleSession {
       this.scenario.obstacles ?? [],
       (incapacitatedIds) => {
         this.removeIncapacitatedMembers(incapacitatedIds);
+        this.refreshShieldBraces();
         return this.engagedEntityIds();
       },
     );
+    this.refreshShieldBraces();
+  }
+
+  private refreshShieldBraces(): void {
+    if (!this.shieldwallEnabled) return;
+    for (const entity of this.entities) entity.shieldBraced = false;
+    for (const group of this.groups.values()) {
+      if (group.formation?.stance !== 'shieldwall' || group.passage || group.reformation) continue;
+      if (
+        group.activeOrder.kind === 'move' &&
+        group.movement?.status !== 'arrived' &&
+        !isWithdrawal(group.activeOrder)
+      )
+        continue;
+      if (group.activeOrder.kind === 'form' && group.movement?.status !== 'arrived') continue;
+      const members = group.memberIds.map((id) => this.entityById.get(id)!);
+      for (const id of bracedShieldIds(members, group.formation))
+        this.entityById.get(id)!.shieldBraced = true;
+    }
   }
 
   private removeIncapacitatedMembers(incapacitatedIds: readonly string[]): void {
@@ -1427,6 +1480,12 @@ export class BattleSession {
           remaining,
           group.revision + 1,
         );
+        if (this.shieldwallEnabled && group.formation) {
+          survivors.formation = {
+            ...group.formation,
+            filesPerRank: Math.min(group.formation.filesPerRank, remaining.length),
+          };
+        }
         this.groups.set(group.groupId, survivors);
       }
     }
@@ -1458,7 +1517,8 @@ function validateScenarioReferences(scenario: Scenario): void {
   if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
     invalidScenario('Expected a supported battle rulesetId.');
   const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
-  const meleeEnabled = scenario.rulesetId === MELEE_RULESET_ID;
+  const shieldwallEnabled = scenario.rulesetId === SHIELDWALL_RULESET_ID;
+  const meleeEnabled = scenario.rulesetId === MELEE_RULESET_ID || shieldwallEnabled;
   const bounds = scenario.arenaBoundsMeters;
   if (!(bounds.minX < bounds.maxX) || !(bounds.minZ < bounds.maxZ)) {
     invalidScenario('Arena minimum bounds must be less than maximum bounds.');
@@ -1484,6 +1544,8 @@ function validateScenarioReferences(scenario: Scenario): void {
       invalidScenario(`Entity ${entity.entityId} must use the initial human profile.`);
     if (entity.meleeState !== undefined)
       invalidScenario(`Entity ${entity.entityId} melee state is derived by the battle session.`);
+    if (entity.shieldBraced !== undefined)
+      invalidScenario(`Entity ${entity.entityId} shield bracing is derived by the battle session.`);
     if (scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID || meleeEnabled) {
       if (!entity.equipment || !entity.condition || !resolveEquipment(entity.equipment))
         invalidScenario(
@@ -1579,6 +1641,8 @@ function validateScenarioReferences(scenario: Scenario): void {
   for (const group of scenario.groups) {
     if (group.initialOrder !== undefined && !meleeEnabled)
       invalidScenario(`Group ${group.groupId} initial order requires the melee ruleset.`);
+    if (group.initialFormation !== undefined && !shieldwallEnabled)
+      invalidScenario(`Group ${group.groupId} initial formation requires the shieldwall ruleset.`);
     if (
       supportsDynamicGroups(scenario.rulesetId) &&
       GROUP_CREATION_PREFIXES.some((prefix) => group.groupId.startsWith(prefix))
@@ -1603,15 +1667,37 @@ function validateScenarioReferences(scenario: Scenario): void {
       membership.set(memberId, (membership.get(memberId) ?? 0) + 1);
     }
     if (movementEnabled) {
-      const { centroid, offsets } = formationGeometry(
-        group.memberIds.map((memberId) => entities.get(memberId)!),
-      );
+      const members = group.memberIds.map((memberId) => entities.get(memberId)!);
+      const { centroid, offsets } = formationGeometry(members);
       for (const obstacle of scenario.obstacles ?? []) {
         if (pointInside(expandForFormation(obstacle.boundsMeters, offsets), centroid)) {
           invalidScenario(
             `Group ${group.groupId} starts inside the exclusion footprint of obstacle ${obstacle.obstacleId}.`,
           );
         }
+      }
+      if (group.initialFormation) {
+        const formation = group.initialFormation;
+        if (formation.filesPerRank > members.length)
+          invalidScenario(`Group ${group.groupId} has too many initial formation files.`);
+        const plan = createFormationPlan(
+          members.map((member) => ({ entityId: member.entityId, position: member.positionMeters })),
+          centroid,
+          formation,
+          bounds,
+          scenario.obstacles ?? [],
+        );
+        const aligned =
+          plan &&
+          offsets.every((offset, index) => distanceSquared(offset, plan.offsets[index]) <= 1e-12);
+        const facingMatches = members.every((member) => {
+          const difference = member.facingRadians - formation.facingRadians;
+          return Math.abs(Math.atan2(Math.sin(difference), Math.cos(difference))) <= 1e-6;
+        });
+        if (!aligned || !facingMatches)
+          invalidScenario(
+            `Group ${group.groupId} initial formation must match its authored positions and facing.`,
+          );
       }
     }
   }

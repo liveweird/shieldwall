@@ -1,6 +1,6 @@
 # Shieldwall
 
-A historical real-time tactics sandbox under development. The project includes a playable melee duel, a 12v12 equipment and condition sandbox, the authoritative command engine, movement drills and earlier rendering and physics feasibility experiments.
+A historical real-time tactics sandbox under development. The project includes a playable 12v12 shieldwall drill, a melee duel, a 12v12 equipment and condition sandbox, the authoritative command engine, movement drills and earlier rendering and physics feasibility experiments.
 
 ## Run locally with containers
 
@@ -9,6 +9,8 @@ Prerequisite: an already-installed Docker-compatible container runtime with Comp
 ```sh
 docker compose up --build dev
 ```
+
+Open the [shieldwall drill](http://localhost:5173/?mode=command&arena=shieldwall). Engage the opposing line, form the reserve using the Shieldwall preset, and withdraw using the destination fields and **Withdraw facing held**. The withdrawal holds each warrior’s bearing at half pace. The combat log, braced-shield count and close camera make individual protection and impact results visible.
 
 Open the [melee duel](http://localhost:5173/?mode=command&arena=duel), select the Reed warrior, choose **Close inspection**, issue **Engage nearby**, and resume. The Hill warrior starts with an engagement order. Watch the combat log, individual readiness and wounds as strikes resolve. Pause or accelerate the duel and use **Restart duel** for a fresh seeded fight.
 
@@ -76,7 +78,7 @@ docker compose run --rm -T tools \
   pnpm exec tsx packages/simulation/src/headless.ts --replay < battle-trace.json
 ```
 
-For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, `--traffic` for the two-formation exchange drill, `--condition` for the movement and condition exercise, or `--duel` for the melee fixture. Replay any of these traces with the same `--replay` command.
+For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, `--traffic` for the two-formation exchange drill, `--condition` for the movement and condition exercise, `--duel` for the melee fixture, or `--shieldwall` for the engagement, formation and withdrawal exercise. Replay any of these traces with the same `--replay` command.
 
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
@@ -117,3 +119,5 @@ The dev service mounts source files read-only, exposing port 5173 only on loopba
 - [Initial equipment and condition design](docs/design/equipment-and-condition.md)
 - [Initial melee design](docs/design/melee.md)
 - [M2 melee checkpoint](docs/development/m2-melee-checkpoint.md)
+- [Shieldwall design](docs/design/shieldwall.md)
+- [M2 shieldwall checkpoint](docs/development/m2-shieldwall-checkpoint.md)

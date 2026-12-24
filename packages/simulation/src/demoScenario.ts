@@ -172,6 +172,65 @@ export function createMeleeScenario(): Scenario {
   };
 }
 
+/** Close opposing lines with separate reserves for formation and flank experiments. */
+export function createShieldwallScenario(): Scenario {
+  const entities: Scenario['entities'] = [];
+  const groups: Scenario['groups'] = [];
+  for (const factionId of ['reed', 'hill']) {
+    const reed = factionId === 'reed';
+    const facingRadians = reed ? Math.PI : 0;
+    const lineIds = Array.from({ length: 8 }, (_, index) => `${factionId}-wall-${index + 1}`);
+    const reserveIds = Array.from({ length: 4 }, (_, index) => `${factionId}-reserve-${index + 1}`);
+    for (const [index, entityId] of lineIds.entries()) {
+      entities.push({
+        ...warrior(entityId, factionId, (index - 3.5) * 0.75, reed ? 0.65 : -0.65, facingRadians),
+        equipment: { ...CONDITION_LOADOUTS[0] },
+        condition: { stamina: 1, wounds: [], bloodLossFraction: 0, incapacitated: false },
+      });
+    }
+    for (const [index, entityId] of reserveIds.entries()) {
+      entities.push({
+        ...warrior(
+          entityId,
+          factionId,
+          (reed ? 6 : 0) + (index - 1.5),
+          reed ? 3 : -5,
+          facingRadians,
+        ),
+        equipment: { ...CONDITION_LOADOUTS[2 + (index % 2)] },
+        condition: { stamina: 1, wounds: [], bloodLossFraction: 0, incapacitated: false },
+      });
+    }
+    groups.push(
+      {
+        groupId: `${factionId}-wall`,
+        factionId,
+        memberIds: lineIds,
+        initialFormation: { filesPerRank: 8, facingRadians, stance: 'shieldwall' },
+        initialOrder: { kind: reed ? 'hold' : 'engage' },
+      },
+      {
+        groupId: `${factionId}-reserve`,
+        factionId,
+        memberIds: reserveIds,
+        initialFormation: { filesPerRank: 4, facingRadians },
+      },
+    );
+  }
+  return {
+    schemaVersion: 1,
+    scenarioId: 'shieldwall-12v12',
+    rulesetId: 'm2-shieldwall-v1',
+    seed: 12_413,
+    tickHz: TICK_HZ,
+    arenaBoundsMeters: { minX: -16, maxX: 16, minZ: -14, maxZ: 14 },
+    factionIds: ['reed', 'hill'],
+    entities,
+    groups,
+    contactPolicy: 'all-visible-sandbox',
+  };
+}
+
 /** The normal tactical sandbox using adaptive movement with unchanged geometry. */
 export function createAdaptiveTacticalScenario(): Scenario {
   return {

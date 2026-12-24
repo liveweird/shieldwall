@@ -49,6 +49,7 @@ export type GroupOrder =
   | {
       kind: 'move';
       destinationMeters: GroundPointMeters;
+      style?: 'withdraw';
     }
   | {
       kind: 'hold';
@@ -208,6 +209,7 @@ export interface LivingEntity {
   equipment?: EquipmentLoadout;
   condition?: CharacterCondition;
   meleeState?: MeleeState;
+  shieldBraced?: boolean;
 }
 export interface PositionMeters {
   x: number;
@@ -242,9 +244,15 @@ export interface GroupDefinition {
    */
   memberIds: Identifier[];
   initialOrder?: InitialGroupOrder;
+  initialFormation?: FormationSpec;
 }
 export interface InitialGroupOrder {
   kind: 'hold' | 'engage';
+}
+export interface FormationSpec {
+  filesPerRank: number;
+  facingRadians: FacingRadians;
+  stance?: 'shieldwall';
 }
 export interface ArenaObstacle {
   obstacleId: Identifier;
@@ -263,10 +271,6 @@ export interface Command {
 export interface GroundPointMeters {
   x: number;
   z: number;
-}
-export interface FormationSpec {
-  filesPerRank: number;
-  facingRadians: FacingRadians;
 }
 export interface FactionObservation {
   schemaVersion: 1;
@@ -308,6 +312,7 @@ export interface EnemyContact {
   facingRadians?: FacingRadians;
   equipment?: EquipmentLoadout;
   meleeState?: MeleeState;
+  shieldBraced?: boolean;
 }
 export interface MeleeEvent {
   tick: Tick;

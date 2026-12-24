@@ -137,7 +137,10 @@ function uniqueWoundId(
 function shieldCoverage(entity: LivingEntity): number {
   if (!entity.equipment || !entity.condition) return 0;
   const readiness = characterReadiness(entity.equipment, entity.condition);
-  return 0.45 * clamp(0.55 + readiness.shieldControl * 0.45, 0.55, 1);
+  const equipment = resolveEquipment(entity.equipment)!;
+  return (
+    (equipment.shield.diameterMeters / 2) * clamp(0.55 + readiness.shieldControl * 0.45, 0.55, 1)
+  );
 }
 
 /** Deterministic authoritative S12 melee state machine. Movement and group ownership stay external. */
@@ -344,6 +347,10 @@ export class MeleeCombat {
     const profile = meleeProfile(equipment.weapon);
     if (attacker.condition.stamina < profile.staminaCost) return;
     const hand = handPosition(attacker, profile.handLateralOffsetMeters);
+    const shieldBraced = attacker.shieldBraced === true;
+    const acquisitionHalfArc = shieldBraced
+      ? profile.strikeHalfArcRadians
+      : profile.acquisitionHalfArcRadians;
     const target = entities
       .filter(
         (candidate) =>
@@ -351,8 +358,7 @@ export class MeleeCombat {
           candidate.factionId !== attacker.factionId &&
           !isIncapacitated(candidate.condition ?? { stamina: 1, wounds: [] }) &&
           bodyWithinReach(hand, candidate, equipment.weapon.reachMeters) &&
-          Math.abs(signedFacingDelta(attacker, candidate.positionMeters)) <=
-            profile.acquisitionHalfArcRadians,
+          Math.abs(signedFacingDelta(attacker, candidate.positionMeters)) <= acquisitionHalfArc,
       )
       .sort((a, b) => {
         const distance =
@@ -363,7 +369,9 @@ export class MeleeCombat {
     if (!target) return;
 
     const delta = signedFacingDelta(attacker, target.positionMeters);
-    if (Math.abs(delta) > profile.strikeHalfArcRadians) rotateToward(attacker, delta);
+    if (!shieldBraced && Math.abs(delta) > profile.strikeHalfArcRadians) {
+      rotateToward(attacker, delta);
+    }
     if (
       Math.abs(signedFacingDelta(attacker, target.positionMeters)) > profile.strikeHalfArcRadians
     ) {

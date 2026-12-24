@@ -191,16 +191,19 @@ function formationSlots(memberCount: number, spec: FormationSpec): GroundPointMe
   )
     return undefined;
   const files = Math.min(memberCount, spec.filesPerRank);
+  const isShieldwall = spec.stance === 'shieldwall';
+  const lateralPitchMeters = isShieldwall ? 0.75 : 1;
+  const rankPitchMeters = 1;
   const lateral = { x: Math.cos(spec.facingRadians), z: -Math.sin(spec.facingRadians) };
   const forward = { x: Math.sin(spec.facingRadians), z: Math.cos(spec.facingRadians) };
   const slots: GroundPointMeters[] = [];
   for (let rank = 0; slots.length < memberCount; rank += 1) {
     const count = Math.min(files, memberCount - slots.length);
     for (let file = 0; file < count; file += 1) {
-      const lateralMeters = file - (count - 1) / 2;
+      const lateralMeters = (file - (count - 1) / 2) * lateralPitchMeters;
       slots.push({
-        x: lateral.x * lateralMeters - forward.x * rank,
-        z: lateral.z * lateralMeters - forward.z * rank,
+        x: lateral.x * lateralMeters - forward.x * rank * rankPitchMeters,
+        z: lateral.z * lateralMeters - forward.z * rank * rankPitchMeters,
       });
     }
   }

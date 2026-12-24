@@ -4,7 +4,7 @@ S12 adds the `m2-melee-v1` ruleset at 30 simulation ticks per second. It inherit
 
 ## Engagement and timing
 
-`Engage nearby` is a standing order. A capable warrior with an eligible opposing contact in the forward acquisition arc may commit to an attack. Warriors hold their positions during this order. The initial duel uses a spear against a sword, each with a round shield. The scenario assigns the opposing warrior an engagement order. Pursuit, defensive formation stances, threat and withdrawal decisions are S13–S15 work.
+`Engage nearby` is a standing order. A capable warrior with an eligible opposing contact in the forward acquisition arc may commit to an attack. Warriors hold their positions during this order. The initial duel uses a spear against a sword, each with a round shield. The scenario assigns the opposing warrior an engagement order. S13 adds [shieldwall stance and commanded withdrawal](shieldwall.md). Pursuit, threat and autonomous withdrawal decisions are S14–S15 work.
 
 Each strike has a wind-up and recovery. Base timing is provisional and is adjusted by derived weapon control. An attack commits to a world-space aim point during wind-up. Its impact is tested against current geometry at the scheduled tick; movement, facing, equipment reach, other warriors and obstacles can affect the result. A new move, hold or formation order cancels committed strikes that have yet to resolve.
 

@@ -404,6 +404,15 @@ export class BattlefieldScene {
       this.camera.beta = 0.96;
       this.camera.radius = 5.5;
     }
+    if (this.observation?.scenarioId === 'shieldwall-12v12') {
+      if (preset === 'focus') {
+        this.camera.radius = Math.max(12, formationRadius * 5);
+        this.camera.beta = 0.9;
+      } else if (preset === 'close') {
+        this.camera.alpha = 0.7;
+        this.camera.beta = 0.92;
+      }
+    }
     this.queueProjection();
   }
 
@@ -720,6 +729,7 @@ export class BattlefieldScene {
       entity.positionMeters,
       this.observation?.tick ?? 0,
       entity.meleeState,
+      entity.shieldBraced,
     );
     this.removeLastSeen(entity.entityId);
   }
@@ -742,6 +752,7 @@ export class BattlefieldScene {
       contact.positionMeters,
       contact.observedTick,
       contact.meleeState,
+      contact.shieldBraced,
     );
     this.removeLastSeen(contact.entityId);
   }
@@ -790,6 +801,7 @@ export class BattlefieldScene {
     position: { x: number; y: number; z: number },
     tick: number,
     meleeState?: MeleeState,
+    shieldBraced = false,
   ): void {
     const next = new Vector3(position.x, position.y, position.z);
     const incapacitated = meleeState?.phase === 'incapacitated';
@@ -803,7 +815,18 @@ export class BattlefieldScene {
       tick > figure.lastTick &&
       Vector3.DistanceSquared(next, figure.lastPosition) > 0.0001;
     const striking = meleeState?.phase === 'wind-up' || meleeState?.phase === 'recovery';
-    const clip = striking ? 'Melee' : moved ? 'March' : 'Idle';
+    const clip =
+      shieldBraced && !incapacitated
+        ? striking
+          ? 'GuardMelee'
+          : moved
+            ? 'GuardMarch'
+            : 'Guard'
+        : striking
+          ? 'Melee'
+          : moved
+            ? 'March'
+            : 'Idle';
     const animation = figure.animations.find((group) => sourceName(group.name) === clip);
     if (animation) {
       if (figure.activeClip !== clip) {

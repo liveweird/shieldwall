@@ -4,7 +4,7 @@ import { validateBytes } from 'gltf-validator';
 const sides = ['reed', 'hill'];
 const levels = ['high', 'low'];
 const requiredMeshes = ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'];
-const requiredAnimations = ['Idle', 'March', 'Melee', 'Bow'];
+const requiredAnimations = ['Idle', 'March', 'Melee', 'Bow', 'Guard', 'GuardMarch', 'GuardMelee'];
 
 function readGlbJson(bytes) {
   if (

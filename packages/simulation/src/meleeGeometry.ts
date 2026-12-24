@@ -4,6 +4,7 @@ import type {
   PositionMeters,
   WoundRegion,
 } from '../../contracts/src/index.js';
+import { getShieldProfile } from './equipment.js';
 
 const EPSILON = 1e-8;
 
@@ -150,13 +151,26 @@ export function shieldContact(
 ): GeometryContact | undefined {
   const shield = entity.equipment?.shieldProfileId;
   if (!shield) return undefined;
+  const braced = entity.shieldBraced === true;
+  const profile = braced ? getShieldProfile(shield) : undefined;
+  if (braced && !profile) return undefined;
+  const physicalRadius = profile ? profile.diameterMeters / 2 : coverageRadiusMeters;
+  const coverage = Math.min(coverageRadiusMeters, physicalRadius);
   const fx = Math.sin(entity.facingRadians);
   const fz = Math.cos(entity.facingRadians);
-  const center = {
-    x: entity.positionMeters.x + fx * 0.36,
-    y: entity.positionMeters.y + 1.15,
-    z: entity.positionMeters.z + fz * 0.36,
-  };
+  const rightX = Math.cos(entity.facingRadians);
+  const rightZ = -Math.sin(entity.facingRadians);
+  const center = braced
+    ? {
+        x: entity.positionMeters.x + fx * 0.42 - rightX * 0.17,
+        y: entity.positionMeters.y + 1.16,
+        z: entity.positionMeters.z + fz * 0.42 - rightZ * 0.17,
+      }
+    : {
+        x: entity.positionMeters.x + fx * 0.36,
+        y: entity.positionMeters.y + 1.15,
+        z: entity.positionMeters.z + fz * 0.36,
+      };
   const dx = segment.to.x - segment.from.x;
   const dz = segment.to.z - segment.from.z;
   const denominator = dx * fx + dz * fz;
@@ -168,10 +182,7 @@ export function shieldContact(
   const radialX = position.x - center.x;
   const radialY = position.y - center.y;
   const radialZ = position.z - center.z;
-  if (
-    radialX * radialX + radialY * radialY + radialZ * radialZ >
-    coverageRadiusMeters * coverageRadiusMeters
-  ) {
+  if (radialX * radialX + radialY * radialY + radialZ * radialZ > coverage * coverage) {
     return undefined;
   }
   return { distanceFraction: fraction, position };

@@ -1,6 +1,6 @@
 # Shieldwall representative warrior assets
 
-These four GLB files are generated prototype assets for the M0 S02 art and camera spike:
+These four generated GLB files originated in the M0 S02 art and camera spike and now include S13 shieldwall poses:
 
 - `warrior-reed-high.glb`
 - `warrior-reed-low.glb`
@@ -14,7 +14,7 @@ Run `node tools/assets/generate-warriors.mjs` from the repository root in the pr
 - glTF 2.0 binary (`.glb`), meters, Y-up, feet on `y = 0`, and character front along +Z.
 - One skin named `WarriorRig`, shared joint names and hierarchy across factions and detail levels, with inverse bind matrices and weighted `JOINTS_0`/`WEIGHTS_0` data on every primitive.
 - Renderable mesh and mesh-node names are exactly `Body`, `Shield`, `Spear`, `Sword`, `Axe`, `Bow`, and `Quiver`. Equipment nodes are independently selectable. `extras.role` supplies the lowercase semantic role; `extras.defaultVisible` is true only for `Body` so a loader can explicitly choose the desired loadout.
-- Cyclic animation clips are exactly `Idle` (2.4 s), `March` (1.0 s), `Melee` (1.35 s), and `Bow` (1.8 s). Each clip animates the common skin hierarchy with quaternion rotation tracks.
+- Cyclic clips are `Idle` (2.4 s), `March` (1.0 s), `Melee` (1.35 s), `Bow` (1.8 s), `Guard` (2.4 s), `GuardMarch` (1.0 s), and `GuardMelee` (1.35 s). Each clip animates the shared skin with quaternion rotation tracks. The guard clips place the 0.9 m round shield ahead and to the warrior’s left. They support a standing brace, short guarded steps and attacks while keeping the shield raised.
 - Root-level `extras.shieldwall` records faction, quality, axes, nominal 1.94 m human height, mesh names, and animation names.
 
 High-detail files use rounder silhouettes, shield-rim detail, beard and helmet detail, more arrows and distinct cloth, accent, skin, leather, wood, iron and fur materials. Cloth, leather and wood use an embedded procedural grain/stripe atlas. Low-detail files use fewer radial/ellipsoid segments, fewer details and arrows, five flat-color materials, while preserving all semantic meshes, rig joints and animation names for LOD interchange.

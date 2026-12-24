@@ -103,11 +103,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S09, S11.
   - Evidence: fixed-tick weapon phases, physical reach and facing, anatomical and shield contact, ally/static obstruction, simultaneous damage resolution, persistent wounds, blood loss and incapacity with command group revision changes. The seeded playable duel demonstrates hit, block and miss feedback, individual readiness and close camera inspection. See the [S12 checkpoint](../docs/development/m2-melee-checkpoint.md) and [melee design](../docs/design/melee.md).
 
-- [ ] **S13 — Shieldwall combat**
+- [x] **S13 — Shieldwall combat**
   - Scope: formation-specific stance and spacing, shield coverage, hold/engage/disengage behavior.
   - Acceptance: shieldwall moves and reforms with credible limits; frontal coverage depends on physical positions and stance. Gaps/flanks and withdrawal have observable tactical consequences.
   - Verify: small groups and matched frontal/flanking trials with real spatial adapters. Inspect movement and animation.
   - Dependencies: S10, S12.
+  - Evidence: stance-specific checked slots, a finite guarded shield disc and local neighbour interception, braced acquisition constrained to the weapon strike arc, half-pace withdrawal preserving actual bearings across rigid travel, reformation, adaptive passage and friendly gate coordination, and persistent casualty gaps with explicit reformation. Matched seeded frontal/flank trials demonstrate geometry-dependent outcomes. The 12v12 browser drill presents original standing, marching and attacking guard poses, formation controls and observed brace state. See the [S13 checkpoint](../docs/development/m2-shieldwall-checkpoint.md) and [shieldwall design](../docs/design/shieldwall.md).
 
 - [ ] **S14 — Leadership and morale**
   - Scope: character leadership expertise, proximity/condition, cohesion/fear, rout/withdrawal and rally.
