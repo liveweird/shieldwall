@@ -63,7 +63,7 @@ docker compose run --build --rm assets pnpm assets:generate
 docker compose run --build --rm tools pnpm assets:validate
 ```
 
-[Asset provenance and loader contract](public/assets/README.md).
+[Asset provenance and loader contract](public/assets/README.md). See the [Norse kit and arena checkpoint](docs/development/m4-assets-checkpoint.md) for field and close-inspection captures.
 
 ## Verification
 

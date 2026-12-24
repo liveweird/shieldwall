@@ -54,7 +54,16 @@ const LOW_POSE_BUCKETS = 4;
 // across most of both formations.
 const LOD_NEAR_DISTANCE = 12;
 const LOD_FAR_DISTANCE = 16;
-const EXPECTED_NODES = ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'] as const;
+const EXPECTED_NODES = [
+  'Body',
+  'Shield',
+  'Spear',
+  'Sword',
+  'Axe',
+  'Bow',
+  'Quiver',
+  'LeaderCloak',
+] as const;
 const EXPECTED_CLIPS = ['Idle', 'March', 'Melee', 'Bow'] as const;
 const CLIP_DURATION_SECONDS: Readonly<Record<Role, number>> = {
   spear: 1,

@@ -41,6 +41,7 @@ Follow the owner's global development and delegation workflow.
 - [Destructible structures design](docs/design/structures.md) documents the two geometry views and the conditions for confirming an opening.
 - [M3 Timber Gate checkpoint](docs/development/m3-structures-checkpoint.md) records two complete skirmishes, route recovery and the population-cap collapse workload.
 - [M4 scenario builder checkpoint](docs/development/m4-sandbox-checkpoint.md) documents portable setup files and the custom-scenario workflow.
+- [M4 Norse kit and arena checkpoint](docs/development/m4-assets-checkpoint.md) records the historical art references, measured equipment, arena geometry and browser captures.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 

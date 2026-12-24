@@ -5,16 +5,17 @@
  *
  * No third-party packages are used. The output is four self-contained glTF 2.0
  * binary files with an embedded procedural texture, one humanoid skin, modular
- * equipment meshes, and four animation clips.
+ * equipment meshes, and authored animation clips.
  */
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
+import measurements from '../../packages/simulation/src/equipmentMeasurements.json' with { type: 'json' };
 
 const GL = { FLOAT: 5126, UNSIGNED_SHORT: 5123, ARRAY_BUFFER: 34962, ELEMENT_ARRAY_BUFFER: 34963 };
-const MESH_NAMES = ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'];
+const MESH_NAMES = ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver', 'LeaderCloak'];
 const JOINTS = [
   ['Root', null, [0, 0, 0]],
   ['Hips', 'Root', [0, 0.96, 0]],
@@ -77,7 +78,12 @@ function vertex(p, position, normal, uv, joint, secondaryJoint = null, secondary
   p.positions.push(...position);
   p.normals.push(...norm3(normal));
   p.uvs.push(...uv);
-  p.joints.push(jointIndex.get(joint), secondaryJoint ? jointIndex.get(secondaryJoint) : 0, 0, 0);
+  p.joints.push(
+    jointIndex.get(joint),
+    secondaryJoint && secondaryWeight > 0 ? jointIndex.get(secondaryJoint) : 0,
+    0,
+    0,
+  );
   p.weights.push(1 - secondaryWeight, secondaryWeight, 0, 0);
   return index;
 }
@@ -308,6 +314,45 @@ function wedge(p, center, size, joint) {
   }
 }
 
+function shieldSector(p, center, radius, fromAngle, segments) {
+  const normal = [0, 0, 1];
+  const hub = vertex(p, center, normal, [0.5, 0.5], 'Hand.L');
+  let previous;
+  for (let step = 0; step <= segments; step++) {
+    const angle = fromAngle + (step / segments) * (Math.PI / 2);
+    const x = Math.cos(angle);
+    const y = Math.sin(angle);
+    const edge = vertex(
+      p,
+      add3(center, [x * radius, y * radius, 0]),
+      normal,
+      [0.5 + x / 2, 0.5 + y / 2],
+      'Hand.L',
+    );
+    if (previous !== undefined) p.indices.push(hub, previous, edge);
+    previous = edge;
+  }
+}
+
+function cloakStrip(primitive, upper, lower, chestWeight) {
+  const start = primitive.positions.length / 3;
+  for (const [row, points] of [upper, lower].entries()) {
+    for (const [column, position] of points.entries()) {
+      vertex(
+        primitive,
+        position,
+        [0, 0, -1],
+        [column / 2, row],
+        'Chest',
+        'Spine',
+        1 - chestWeight[row],
+      );
+    }
+  }
+  primitive.indices.push(start, start + 1, start + 3, start + 1, start + 4, start + 3);
+  primitive.indices.push(start + 1, start + 2, start + 4, start + 2, start + 5, start + 4);
+}
+
 function makeMaterials(faction, high, textureIndex) {
   const reed = faction === 'reed';
   const colors = {
@@ -318,6 +363,7 @@ function makeMaterials(faction, high, textureIndex) {
     wood: reed ? [0.32, 0.18, 0.08, 1] : [0.25, 0.13, 0.055, 1],
     metal: reed ? [0.46, 0.52, 0.54, 1] : [0.58, 0.61, 0.62, 1],
     fur: reed ? [0.32, 0.27, 0.21, 1] : [0.24, 0.2, 0.17, 1],
+    cloak: reed ? [0.19, 0.32, 0.34, 1] : [0.42, 0.17, 0.105, 1],
   };
   const source = high
     ? [
@@ -328,6 +374,7 @@ function makeMaterials(faction, high, textureIndex) {
         ['Wood', 'wood', 0.0, 0.78, true],
         ['Iron', 'metal', 0.72, 0.32, false],
         ['Fur', 'fur', 0.0, 1.0, true],
+        ['Cloak', 'cloak', 0.0, 0.91, true],
       ]
     : [
         ['Cloth', 'cloth', 0.0, 0.88, false],
@@ -335,9 +382,11 @@ function makeMaterials(faction, high, textureIndex) {
         ['Skin', 'skin', 0.0, 0.94, false],
         ['LeatherWood', 'leather', 0.0, 0.9, false],
         ['Iron', 'metal', 0.62, 0.4, false],
+        ['Cloak', 'cloak', 0.0, 0.92, false],
       ];
   const materials = source.map(([name, key, metallic, roughness, textured]) => ({
     name,
+    ...(name === 'Cloak' ? { doubleSided: true } : {}),
     pbrMetallicRoughness: {
       baseColorFactor: colors[key],
       metallicFactor: metallic,
@@ -348,7 +397,7 @@ function makeMaterials(faction, high, textureIndex) {
   return { materials, id: Object.fromEntries(materials.map((m, i) => [m.name, i])) };
 }
 
-function buildGeometry(faction, high, mat) {
+function buildGeometry(high, mat) {
   const sides = high ? 12 : 6;
   const sphereSegments = high ? 16 : 8;
   const sphereRings = high ? 10 : 5;
@@ -364,12 +413,35 @@ function buildGeometry(faction, high, mat) {
   const [cloth, accent, skin, leather, iron, fur] = body;
 
   // Feet and legs: grounded at y=0, broad enough to read at tactical zoom.
-  box(leather, [-0.14, 0.08, 0.045], [0.21, 0.16, 0.34], 'Foot.L');
-  box(leather, [0.14, 0.08, 0.045], [0.21, 0.16, 0.34], 'Foot.R');
+  for (const [suffix, x] of [
+    ['L', -0.14],
+    ['R', 0.14],
+  ]) {
+    box(leather, [x, 0.026, 0.046], [0.2, 0.052, 0.31], `Foot.${suffix}`);
+    ellipsoid(
+      leather,
+      [x, 0.09, 0.038],
+      [0.101, 0.083, 0.159],
+      `Foot.${suffix}`,
+      sides,
+      high ? 5 : 3,
+    );
+  }
   tube(cloth, [-0.14, 0.16, 0], [-0.14, 0.52, 0], 0.095, 'LowerLeg.L', sides);
   tube(cloth, [0.14, 0.16, 0], [0.14, 0.52, 0], 0.095, 'LowerLeg.R', sides);
   tube(cloth, [-0.14, 0.52, 0], [-0.14, 0.91, 0], 0.12, 'UpperLeg.L', sides);
   tube(cloth, [0.14, 0.52, 0], [0.14, 0.91, 0], 0.12, 'UpperLeg.R', sides);
+  for (const [suffix, x] of [
+    ['L', -0.14],
+    ['R', 0.14],
+  ]) {
+    tube(leather, [x, 0.2, 0], [x, 0.39, 0], 0.103, `LowerLeg.${suffix}`, sides);
+    if (high) {
+      for (const y of [0.24, 0.31, 0.38]) {
+        tube(fur, [x, y, 0], [x, y + 0.025, 0], 0.107, `LowerLeg.${suffix}`, sides);
+      }
+    }
+  }
   // Tunic, belt, shoulders and head.
   ellipsoid(
     cloth,
@@ -382,16 +454,16 @@ function buildGeometry(faction, high, mat) {
     'Chest',
     0.35,
   );
-  box(accent, [0, 0.95, 0], [0.63, 0.1, 0.37], 'Hips');
+  box(leather, [0, 0.97, 0], [0.53, 0.075, 0.33], 'Hips');
   if (high) {
-    box(leather, [0, 1.0, 0.198], [0.65, 0.07, 0.035], 'Hips');
+    box(accent, [0.02, 0.97, 0.172], [0.095, 0.069, 0.03], 'Hips');
     ellipsoid(fur, [0, 1.45, -0.01], [0.35, 0.11, 0.21], 'Chest', sphereSegments, 4);
   }
   ellipsoid(skin, [0, 1.68, 0.015], [0.16, 0.19, 0.145], 'Head', sphereSegments, sphereRings);
   // Nose establishes front +Z; beard and helmet make the Norse-inspired silhouette explicit without horns.
   wedge(skin, [0, 1.69, 0.165], [0.055, 0.075, 0.07], 'Head');
   ellipsoid(
-    accent,
+    iron,
     [0, 1.82, 0],
     [0.175, 0.115, 0.155],
     'Head',
@@ -418,16 +490,51 @@ function buildGeometry(faction, high, mat) {
     group(high ? 'Wood' : 'LeatherWood'),
     group('Iron'),
     group(high ? 'Leather' : 'LeatherWood'),
+    group('Accent'),
   ];
-  tube(shield[0], [-0.68, 1.16, 0.08], [-0.68, 1.16, 0.13], 0.45, 'Hand.L', high ? 24 : 10);
-  tube(shield[1], [-0.68, 1.16, 0.125], [-0.68, 1.16, 0.18], 0.09, 'Hand.L', sides);
+  const shieldRadius = measurements.roundShield.diameterMeters / 2;
+  const shieldBack = 0.08;
+  const shieldFace = shieldBack + measurements.roundShield.boardThicknessMeters;
+  tube(
+    shield[0],
+    [-0.68, 1.16, shieldBack],
+    [-0.68, 1.16, shieldFace],
+    shieldRadius,
+    'Hand.L',
+    high ? 24 : 12,
+  );
+  for (const angle of [0, Math.PI]) {
+    shieldSector(
+      shield[3],
+      [-0.68, 1.16, shieldFace + 0.002],
+      shieldRadius * 0.945,
+      angle,
+      high ? 6 : 3,
+    );
+  }
+  ellipsoid(
+    shield[1],
+    [-0.68, 1.16, shieldFace + 0.018],
+    [0.105, 0.105, 0.06],
+    'Hand.L',
+    sides,
+    high ? 5 : 3,
+  );
+  tube(
+    shield[2],
+    [-0.8, 1.16, shieldBack - 0.022],
+    [-0.56, 1.16, shieldBack - 0.022],
+    0.022,
+    'Hand.L',
+    sides,
+  );
   if (high) {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       tube(
         shield[1],
-        [-0.68 + Math.cos(a) * 0.39, 1.16 + Math.sin(a) * 0.39, 0.13],
-        [-0.68 + Math.cos(a) * 0.39, 1.16 + Math.sin(a) * 0.39, 0.17],
+        [-0.68 + Math.cos(a) * 0.39, 1.16 + Math.sin(a) * 0.39, shieldFace],
+        [-0.68 + Math.cos(a) * 0.39, 1.16 + Math.sin(a) * 0.39, shieldFace + 0.018],
         0.012,
         'Hand.L',
         6,
@@ -435,45 +542,133 @@ function buildGeometry(faction, high, mat) {
     }
   }
 
+  const gripY = bindPosition.get('Hand.R')[1];
   const spear = [group(high ? 'Wood' : 'LeatherWood'), group('Iron')];
-  tube(spear[0], [0.68, 0.12, 0], [0.68, 2.0, 0], 0.018, 'Hand.R', sides);
-  wedge(spear[1], [0.68, 2.07, 0], [0.1, 0.18, 0.045], 'Hand.R');
+  const spearTip = gripY + measurements.spear.reachMeters;
+  const spearHead = measurements.spear.headLengthMeters;
+  tube(
+    spear[0],
+    [0.68, spearTip - measurements.spear.lengthMeters, 0],
+    [0.68, spearTip - spearHead, 0],
+    0.018,
+    'Hand.R',
+    sides,
+  );
+  wedge(spear[1], [0.68, spearTip - spearHead / 2, 0], [0.105, spearHead, 0.045], 'Hand.R');
 
   const sword = [group('Iron'), group(high ? 'Leather' : 'LeatherWood')];
-  box(sword[0], [0.68, 1.45, 0.02], [0.065, 0.55, 0.028], 'Hand.R');
-  wedge(sword[0], [0.68, 1.755, 0.02], [0.065, 0.1, 0.028], 'Hand.R');
-  tube(sword[1], [0.68, 1.08, 0.02], [0.68, 1.2, 0.02], 0.027, 'Hand.R', sides);
-  tube(sword[0], [0.57, 1.22, 0.02], [0.79, 1.22, 0.02], 0.018, 'Hand.R', sides);
+  const swordTip = gripY + measurements.sword.reachMeters;
+  const swordBlade = measurements.sword.headLengthMeters - 0.12;
+  box(sword[0], [0.68, gripY + swordBlade / 2, 0.02], [0.065, swordBlade, 0.028], 'Hand.R');
+  wedge(sword[0], [0.68, swordTip - 0.06, 0.02], [0.065, 0.12, 0.028], 'Hand.R');
+  tube(
+    sword[1],
+    [0.68, swordTip - measurements.sword.lengthMeters, 0.02],
+    [0.68, gripY, 0.02],
+    0.027,
+    'Hand.R',
+    sides,
+  );
+  tube(sword[0], [0.57, gripY, 0.02], [0.79, gripY, 0.02], 0.018, 'Hand.R', sides);
 
   const axe = [group(high ? 'Wood' : 'LeatherWood'), group('Iron')];
-  tube(axe[0], [0.68, 0.92, -0.015], [0.68, 1.65, -0.015], 0.025, 'Hand.R', sides);
-  wedge(axe[1], [0.78, 1.65, -0.015], [0.26, 0.25, 0.055], 'Hand.R');
+  const axeButt = gripY - 0.1;
+  const axeTop = axeButt + measurements.axe.lengthMeters;
+  const axeHeadLength = measurements.axe.headLengthMeters;
+  tube(axe[0], [0.68, axeButt, -0.015], [0.68, axeTop, -0.015], 0.025, 'Hand.R', sides);
+  wedge(axe[1], [0.77, axeTop - axeHeadLength / 2, -0.015], [0.22, axeHeadLength, 0.055], 'Hand.R');
 
   const bow = [group(high ? 'Wood' : 'LeatherWood'), group(high ? 'Leather' : 'LeatherWood')];
-  const bowPoints = [
-    [-0.68, 1.72, 0.04],
-    [-0.76, 1.5, 0.08],
-    [-0.79, 1.16, 0.11],
-    [-0.76, 0.82, 0.08],
-    [-0.68, 0.6, 0.04],
+  const bowHalfLength = measurements.selfBow.lengthMeters / 2;
+  const bowShape = [
+    [-0.65, gripY + bowHalfLength, 0.01],
+    [-0.73, gripY + bowHalfLength * 0.62, 0.08],
+    [-0.76, gripY, 0.11],
+    [-0.73, gripY - bowHalfLength * 0.62, 0.08],
+    [-0.65, gripY - bowHalfLength, 0.01],
   ];
+  const bowLength = bowShape
+    .slice(1)
+    .reduce((length, point, index) => length + Math.hypot(...sub3(point, bowShape[index])), 0);
+  const bowGrip = bowShape[2];
+  const bowPoints = bowShape.map((point) =>
+    add3(bowGrip, mul3(sub3(point, bowGrip), measurements.selfBow.lengthMeters / bowLength)),
+  );
   for (let i = 0; i < bowPoints.length - 1; i++)
     tube(bow[0], bowPoints[i], bowPoints[i + 1], 0.018, 'Hand.L', sides);
-  tube(bow[1], bowPoints[0], [-0.79, 1.16, 0.11], 0.006, 'Hand.L', 4);
-  tube(bow[1], [-0.79, 1.16, 0.11], bowPoints.at(-1), 0.006, 'Hand.L', 4);
+  tube(bow[1], bowPoints[0], bowPoints.at(-1), 0.006, 'Hand.L', 4);
 
   const quiver = [
     group(high ? 'Leather' : 'LeatherWood'),
     group(high ? 'Wood' : 'LeatherWood'),
-    group('Iron'),
+    group(high ? 'Fur' : 'Accent'),
   ];
-  tube(quiver[0], [0.18, 0.98, -0.18], [0.28, 1.58, -0.18], 0.075, 'Chest', sides);
+  const quiverBottom = [0.18, 0.98, -0.18];
+  const quiverMouth = [0.28, 1.58, -0.18];
+  const quiverAxis = norm3(sub3(quiverMouth, quiverBottom));
+  const acrossQuiver = cross3(quiverAxis, [0, 0, 1]);
+  tube(quiver[0], quiverBottom, quiverMouth, 0.075, 'Chest', sides);
   const arrowCount = high ? 5 : 3;
   for (let i = 0; i < arrowCount; i++) {
-    const x = 0.24 + (i - (arrowCount - 1) / 2) * 0.025;
-    tube(quiver[1], [x, 1.48, -0.18], [x, 1.73, -0.18], 0.006, 'Chest', 5);
-    wedge(quiver[2], [x, 1.76, -0.18], [0.025, 0.065, 0.018], 'Chest');
+    const offset = (i - (arrowCount - 1) / 2) * 0.021;
+    const nock = add3(
+      add3(quiverMouth, mul3(acrossQuiver, offset)),
+      mul3(quiverAxis, 0.2 - (i % 3) * 0.012),
+    );
+    tube(
+      quiver[1],
+      add3(nock, mul3(quiverAxis, -measurements.arrow.lengthMeters)),
+      nock,
+      0.006,
+      'Chest',
+      5,
+    );
+    for (const sign of [-1, 1]) {
+      const base = add3(nock, mul3(quiverAxis, -0.075));
+      const tip = add3(nock, mul3(quiverAxis, -0.018));
+      const corner = add3(add3(nock, mul3(quiverAxis, -0.03)), [0, 0, sign * 0.024]);
+      const index = quiver[2].positions.length / 3;
+      for (const point of [base, tip, corner])
+        vertex(quiver[2], point, acrossQuiver, [0, 0], 'Chest');
+      quiver[2].indices.push(index, index + 1, index + 2, index, index + 2, index + 1);
+    }
   }
+
+  const cloak = [group('Cloak'), group('Accent'), group('Iron')];
+  const shoulders = [
+    [-0.31, 1.5, -0.125],
+    [0, 1.54, -0.215],
+    [0.31, 1.5, -0.125],
+  ];
+  const folds = [
+    [-0.32, 1.34, -0.17],
+    [0, 1.35, -0.262],
+    [0.32, 1.34, -0.17],
+  ];
+  const hem = [
+    [-0.28, 1, -0.22],
+    [-0.03, 1.02, -0.29],
+    [0.28, 0.98, -0.22],
+  ];
+  const border = hem.map(([x, y, z]) => [x, y - 0.035, z]);
+  cloakStrip(cloak[0], shoulders, folds, [1, 0.62]);
+  cloakStrip(cloak[0], folds, hem, [0.62, 0.25]);
+  cloakStrip(cloak[1], hem, border, [0.25, 0.25]);
+  cloakStrip(
+    cloak[0],
+    [
+      [0.08, 1.54, 0.12],
+      [0.18, 1.53, 0.11],
+      [0.288, 1.51, 0.073],
+    ],
+    [
+      [0.1, 1.38, 0.182],
+      [0.21, 1.37, 0.169],
+      [0.28, 1.36, 0.127],
+    ],
+    [1, 0.68],
+  );
+  tube(cloak[2], [0.14, 1.5, 0.176], [0.14, 1.5, 0.197], 0.039, 'Chest', high ? 10 : 6);
 
   return {
     Body: body,
@@ -483,6 +678,7 @@ function buildGeometry(faction, high, mat) {
     Axe: axe,
     Bow: bow,
     Quiver: quiver,
+    LeaderCloak: cloak,
   };
 }
 
@@ -863,7 +1059,7 @@ function makeGlb(faction, quality) {
   const imageView = high ? store.add(makeAtlas(faction)) : null;
   const { materials, id: materialIds } = makeMaterials(faction, high, 0);
   // Low assets intentionally use fewer materials and no texture references.
-  const geometry = buildGeometry(faction, high, materialIds);
+  const geometry = buildGeometry(high, materialIds);
   const meshes = MESH_NAMES.map((name) => ({
     name,
     primitives: geometry[name].map((p) => encodePrimitive(store, p)).filter(Boolean),

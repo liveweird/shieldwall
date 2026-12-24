@@ -1,0 +1,8 @@
+{
+  "spear": { "lengthMeters": 2.2, "reachMeters": 1.65, "headLengthMeters": 0.335 },
+  "sword": { "lengthMeters": 0.96, "reachMeters": 0.81, "headLengthMeters": 0.81 },
+  "axe": { "lengthMeters": 0.75, "reachMeters": 0.72, "headLengthMeters": 0.127 },
+  "roundShield": { "diameterMeters": 0.9, "boardThicknessMeters": 0.0085 },
+  "selfBow": { "lengthMeters": 1.915 },
+  "arrow": { "lengthMeters": 0.78 }
+}

@@ -51,6 +51,7 @@ export function BattlefieldView({
     enemyMeshes: 0,
     enemyShadowCasters: 0,
     pickableContacts: 0,
+    friendlyCloaks: 0,
   });
   const [projectileVisual, setProjectileVisual] = useState<ProjectileVisualTelemetry>({ count: 0 });
   const [projectedOwnEntity, setProjectedOwnEntity] = useState<ProjectedOwnEntity | null>(null);
@@ -142,6 +143,7 @@ export function BattlefieldView({
           current.lastSeen === next.lastSeen &&
           current.enemyMeshes === next.enemyMeshes &&
           current.enemyShadowCasters === next.enemyShadowCasters &&
+          current.friendlyCloaks === next.friendlyCloaks &&
           current.pickableContacts === next.pickableContacts
             ? current
             : next,
@@ -232,6 +234,8 @@ export function BattlefieldView({
         data-enemy-meshes={contactVisual.enemyMeshes}
         data-enemy-shadow-casters={contactVisual.enemyShadowCasters}
         data-pickable-contacts={contactVisual.pickableContacts}
+        data-friendly-cloaks={contactVisual.friendlyCloaks}
+        data-arena-art={terrainVisual?.art}
         data-terrain-ground-vertices={terrainVisual?.groundVertices}
         data-terrain-water-triangles={terrainVisual?.waterTriangles}
         data-terrain-vegetation-meshes={terrainVisual?.vegetationMeshes}

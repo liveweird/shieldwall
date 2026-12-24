@@ -1,0 +1,15 @@
+# Norse battlefield art kit
+
+The first kit depicts original Norse-inspired warbands around 900–950 CE. Broad silhouettes carry the tactical information at overview distance. Close inspection adds the grain of shield planks, iron fittings, seams and layered clothing. Reed and Hill use distinct fictional palettes so the player can separate nearby formations at a glance.
+
+## Clothing and equipment
+
+Tunic, trousers or leg coverings, a belted waist and leather footwear form the shared character. Wool and flax provide reference for the cloth surfaces. An optional short cloak and fitted clasp give visible friendly leaders a distinctive outline. The clasp and contrasting border are game readability conventions. Later tenth-century textiles from Mammen document the greater decoration possible on expensive garments. [National Museum of Denmark clothing](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/the-people/clothes-and-jewellery/), [Mammen costume](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/the-grave-from-mammen/the-costume/).
+
+The round shield uses radially arranged color, a boss and a planked face. Shield diameter and equipment placement follow the battle loadout. Spear length, the short axe head and a bowman's curved bow and quiver distinguish the roles. The kit's helmets use simple iron silhouettes inspired by surviving Norse-period finds. Equipment density and rank colors are authored for readability. [National Museum of Denmark shields](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/weapons/shields/), [weapons and their archaeological context](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/weapons/), [Museum of Cultural History helmet comparison](https://www.khm.uio.no/english/news/the-viking-helmet-from-yarm.html).
+
+## Arena treatment
+
+Open Meadow uses open grass and scrub with worn muddy approaches. Reedwater Ford uses gravel, deeper water and darker woodland along the banks. Timber Gate uses timber boards, low masonry and exposed approaches. The arena draws its topography from the same ground and water geometry used by movement. Roofs, rocks and other blocking silhouettes follow their scenario obstacle footprints. Established Scandinavian sites include timber palisades, stone reinforcement at openings and wetland approaches. [Trelleborg management plan, landscape and construction](https://en.natmus.dk/fileadmin/user_upload/Editor/ManagementPlan_Web_lille.pdf#page=43), [Trelleborg gateways](https://en.natmus.dk/fileadmin/user_upload/Editor/ManagementPlan_Web_lille.pdf#page=44).
+
+Original cloth patterns, shield colors and world materials use the shared renderer and rig across detail levels. A small visual vocabulary ties the arenas together while the footing, obstacles and lighting retain their tactical meanings. The artwork represents archaeological possibilities in a readable small-skirmish style.

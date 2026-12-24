@@ -37,11 +37,12 @@ import type {
 } from '../../packages/contracts/src/index.js';
 import {
   getArrowProfile,
+  getBowProfile,
   getShieldProfile,
   getWeaponProfile,
 } from '../../packages/simulation/src/equipment.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
-import { createTerrainMeshes } from './terrainMesh.js';
+import { arenaAppearance, createTerrainMeshes, type ArenaArtKind } from './terrainMesh.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
@@ -84,9 +85,11 @@ export interface ContactVisualTelemetry {
   enemyMeshes: number;
   enemyShadowCasters: number;
   pickableContacts: number;
+  friendlyCloaks: number;
 }
 
 export interface TerrainVisualTelemetry {
+  art: ArenaArtKind;
   groundVertices: number;
   waterTriangles: number;
   vegetationMeshes: number;
@@ -105,6 +108,7 @@ interface Figure {
   own: boolean;
   equipmentKey: string;
   equipmentNodes: Node[];
+  leaderCloak?: Node;
   stowedGear?: { shield: Mesh; sidearm: Mesh; bow: Mesh };
   lastPosition: Vector3;
   lastTick: number;
@@ -227,6 +231,7 @@ export class BattlefieldScene {
     debrisMeshes: 0,
   };
   private currentTerrainKey = '';
+  private arenaArt: ArenaArtKind = 'meadow';
   private currentObstacleKey = '';
   private disposed = false;
   private pointerDown: { x: number; y: number; button: number } | null = null;
@@ -839,6 +844,12 @@ export class BattlefieldScene {
     const terrainKey = JSON.stringify([battleId, bounds, specification !== undefined]);
     if (terrainKey !== this.currentTerrainKey) {
       this.currentTerrainKey = terrainKey;
+      this.arenaArt =
+        structureIds.length > 0
+          ? 'timber'
+          : specification?.cells.some(({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined)
+            ? 'ford'
+            : 'meadow';
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
       this.terrainVisual = null;
@@ -863,7 +874,7 @@ export class BattlefieldScene {
       surroundings.material = material(
         this.scene,
         'surrounding-grass',
-        new Color3(0.17, 0.23, 0.13),
+        arenaAppearance(this.arenaArt).ground.grass.scale(0.55),
       );
       surroundings.parent = this.arenaRoot;
       surroundings.isPickable = false;
@@ -875,11 +886,13 @@ export class BattlefieldScene {
           this.arenaRoot,
           this.terrainModel,
           specification,
+          this.arenaArt,
         );
         this.terrain = meshes.ground;
         this.vegetationMeshes = meshes.vegetation;
         for (const mesh of meshes.vegetation) this.shadows.addShadowCaster(mesh, false);
         this.terrainVisual = {
+          art: this.arenaArt,
           groundVertices: meshes.ground.getTotalVertices(),
           waterTriangles: meshes.waterTriangles,
           vegetationMeshes: meshes.vegetation.length,
@@ -914,7 +927,7 @@ export class BattlefieldScene {
       rock.material = material(
         this.scene,
         `stone-${obstacle.obstacleId}`,
-        new Color3(0.35, 0.34, 0.31),
+        arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
       );
       rock.parent = this.obstacleRoot;
       rock.isPickable = true;
@@ -956,6 +969,7 @@ export class BattlefieldScene {
     own: boolean,
     equipment: EquipmentLoadout | undefined,
     weaponState?: WeaponState,
+    leader = false,
   ): Figure {
     const container = own ? this.ownContainer : this.enemyContainer;
     const instance = container.instantiateModelsToScene(
@@ -964,7 +978,10 @@ export class BattlefieldScene {
     );
     const root = new TransformNode(`figure-${entityId}`, this.scene);
     for (const node of instance.rootNodes) node.parent = root;
-    const equipmentNodes = descendants(instance.rootNodes).filter((node) =>
+    const nodes = descendants(instance.rootNodes);
+    const leaderCloak = nodes.find((node) => sourceName(node.name) === 'LeaderCloak');
+    leaderCloak?.setEnabled(own && leader);
+    const equipmentNodes = nodes.filter((node) =>
       ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'].includes(sourceName(node.name)),
     );
     const visible = visibleEquipment(equipment, weaponState);
@@ -987,6 +1004,7 @@ export class BattlefieldScene {
       own,
       equipmentKey: visible.key,
       equipmentNodes,
+      ...(leaderCloak ? { leaderCloak } : {}),
       ...(stowedGear ? { stowedGear } : {}),
       lastPosition: new Vector3(Number.NaN, Number.NaN, Number.NaN),
       lastTick: -1,
@@ -1000,11 +1018,15 @@ export class BattlefieldScene {
     root: TransformNode,
     equipment: EquipmentLoadout,
   ): NonNullable<Figure['stowedGear']> {
+    const shieldProfile = getShieldProfile(equipment.shieldProfileId);
+    const sidearmLength = getWeaponProfile(equipment.weaponProfileId)?.lengthMeters ?? 0.96;
+    const bowHalfLength =
+      (getBowProfile(equipment.ranged!.bowProfileId)?.lengthMeters ?? 1.915) / 2;
     const shield = MeshBuilder.CreateCylinder(
       'stowed-round-shield',
       {
-        diameter: getShieldProfile(equipment.shieldProfileId)?.diameterMeters ?? 0.9,
-        height: 0.045,
+        diameter: shieldProfile?.diameterMeters ?? 0.9,
+        height: shieldProfile?.boardThicknessMeters ?? 0.0085,
         tessellation: 24,
       },
       this.scene,
@@ -1015,7 +1037,7 @@ export class BattlefieldScene {
     shield.parent = root;
     const sidearm = MeshBuilder.CreateBox(
       'stowed-sidearm',
-      { width: 0.12, height: 0.72, depth: 0.08 },
+      { width: 0.12, height: sidearmLength, depth: 0.08 },
       this.scene,
     );
     sidearm.position.set(0.34, 0.72, -0.07);
@@ -1026,11 +1048,11 @@ export class BattlefieldScene {
       'stowed-self-bow',
       {
         path: [
-          new Vector3(-0.26, 0.1, -0.2),
-          new Vector3(-0.26, 0.47, -0.35),
+          new Vector3(-0.26, 1.05 - bowHalfLength, -0.2),
+          new Vector3(-0.26, 1.05 - bowHalfLength * 0.62, -0.35),
           new Vector3(-0.26, 1.05, -0.42),
-          new Vector3(-0.26, 1.62, -0.35),
-          new Vector3(-0.26, 2, -0.2),
+          new Vector3(-0.26, 1.05 + bowHalfLength * 0.62, -0.35),
+          new Vector3(-0.26, 1.05 + bowHalfLength, -0.2),
         ],
         radius: 0.025,
         tessellation: 6,
@@ -1070,10 +1092,17 @@ export class BattlefieldScene {
   }
 
   private updateOwnFigure(entity: LivingEntity): void {
+    const leader = (entity.leadershipExpertise ?? 0) > 0;
     let figure = this.figures.get(entity.entityId);
     if (!figure || !figure.own) {
       if (figure) this.disposeFigure(figure);
-      figure = this.createFigure(entity.entityId, true, entity.equipment, entity.weaponState);
+      figure = this.createFigure(
+        entity.entityId,
+        true,
+        entity.equipment,
+        entity.weaponState,
+        leader,
+      );
     }
     this.updateFigureEquipment(figure, entity.equipment, entity.weaponState);
     figure.root.position.set(
@@ -1093,7 +1122,7 @@ export class BattlefieldScene {
     );
     this.updateMoraleMarkers(
       figure,
-      (entity.leadershipExpertise ?? 0) > 0,
+      leader,
       entity.moraleState?.status,
       entity.condition?.incapacitated === true,
     );
@@ -1379,6 +1408,9 @@ export class BattlefieldScene {
           pickableContacts:
             contactMeshes.filter((mesh) => mesh.isPickable).length +
             [...this.lastSeen.values()].filter((marker) => marker.isPickable).length,
+          friendlyCloaks: [...this.figures.values()].filter(
+            ({ own, leaderCloak }) => own && leaderCloak?.isEnabled(true),
+          ).length,
         });
       }
       const group = this.observation?.ownGroups.find(

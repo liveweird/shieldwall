@@ -1,0 +1,83 @@
+import { Color3 } from '@babylonjs/core';
+import type { TerrainCell } from '../../packages/contracts/src/index.js';
+
+export type ArenaArtKind = 'meadow' | 'ford' | 'timber';
+
+/** Per-arena caps keep decorative silhouettes small on maximum-size terrain grids. */
+export const ARENA_ART_DETAIL_BUDGET = {
+  organicClusters: 96,
+  mineralClusters: 64,
+  groundMarks: 80,
+} as const;
+
+export interface ArenaAppearance {
+  readonly ground: Readonly<Record<TerrainCell['surface'], Color3>>;
+  readonly groundEmissive: Color3;
+  readonly shallowWater: Color3;
+  readonly deepWater: Color3;
+  readonly waterEmissive: Color3;
+  readonly bark: Color3;
+  readonly canopy: Color3;
+  readonly scrub: Color3;
+  readonly detail: Color3;
+  readonly stoneDetail: Color3;
+}
+
+/** Original arena palettes tuned to remain separable in fog and moonlight. */
+export const ARENA_APPEARANCES: Readonly<Record<ArenaArtKind, ArenaAppearance>> = {
+  meadow: {
+    ground: {
+      grass: new Color3(0.42, 0.46, 0.2),
+      earth: new Color3(0.5, 0.37, 0.2),
+      mud: new Color3(0.3, 0.22, 0.14),
+      stone: new Color3(0.5, 0.47, 0.36),
+    },
+    groundEmissive: new Color3(0.014, 0.016, 0.007),
+    shallowWater: new Color3(0.35, 0.56, 0.49),
+    deepWater: new Color3(0.12, 0.32, 0.37),
+    waterEmissive: new Color3(0.025, 0.05, 0.05),
+    bark: new Color3(0.34, 0.24, 0.13),
+    canopy: new Color3(0.22, 0.32, 0.15),
+    scrub: new Color3(0.36, 0.41, 0.18),
+    detail: new Color3(0.5, 0.49, 0.2),
+    stoneDetail: new Color3(0.48, 0.45, 0.35),
+  },
+  ford: {
+    ground: {
+      grass: new Color3(0.25, 0.34, 0.2),
+      earth: new Color3(0.31, 0.29, 0.22),
+      mud: new Color3(0.2, 0.2, 0.16),
+      stone: new Color3(0.4, 0.43, 0.4),
+    },
+    groundEmissive: new Color3(0.008, 0.012, 0.01),
+    shallowWater: new Color3(0.3, 0.58, 0.57),
+    deepWater: new Color3(0.08, 0.29, 0.38),
+    waterEmissive: new Color3(0.018, 0.055, 0.065),
+    bark: new Color3(0.23, 0.2, 0.14),
+    canopy: new Color3(0.12, 0.25, 0.17),
+    scrub: new Color3(0.22, 0.34, 0.2),
+    detail: new Color3(0.43, 0.48, 0.23),
+    stoneDetail: new Color3(0.46, 0.49, 0.46),
+  },
+  timber: {
+    ground: {
+      grass: new Color3(0.39, 0.39, 0.18),
+      earth: new Color3(0.55, 0.35, 0.18),
+      mud: new Color3(0.34, 0.22, 0.14),
+      stone: new Color3(0.51, 0.45, 0.35),
+    },
+    groundEmissive: new Color3(0.015, 0.011, 0.006),
+    shallowWater: new Color3(0.34, 0.5, 0.43),
+    deepWater: new Color3(0.12, 0.3, 0.34),
+    waterEmissive: new Color3(0.02, 0.04, 0.04),
+    bark: new Color3(0.38, 0.23, 0.12),
+    canopy: new Color3(0.24, 0.3, 0.14),
+    scrub: new Color3(0.38, 0.38, 0.16),
+    detail: new Color3(0.24, 0.14, 0.075),
+    stoneDetail: new Color3(0.49, 0.43, 0.34),
+  },
+};
+
+export function arenaAppearance(kind: ArenaArtKind = 'meadow'): ArenaAppearance {
+  return ARENA_APPEARANCES[kind];
+}

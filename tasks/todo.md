@@ -192,11 +192,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: M3.
   - Evidence: browser setup at `?mode=setup`, three arenas, five environment presets, validated rosters up to 100 per side and portable JSON. The [S20 checkpoint](../docs/development/m4-sandbox-checkpoint.md) includes an importable Moonlit Ford setup and its exact replay.
 
-- [ ] **S21 — Historical asset kit and arenas**
+- [x] **S21 — Historical asset kit and arenas**
   - Scope: shared stylized character rig and distinctive modular gear, period- and region-specific research, optimized cohesive visual materials, arena data.
   - Acceptance: three distinct tactical environments, coherent style and physical scale/rig/lighting, recognizable unit and leader silhouettes, historically documented equipment and terminology, optimized assets with provenance. Visible terrain, gear and their collision representation agree.
   - Verify: asset validation and reference images, playable maps and collision/nav geometry correspondence, visual review.
   - Dependencies: M2, M3; research and asset experiments can start during S01–S04.
+  - Evidence: the [Norse kit and arena checkpoint](../docs/development/m4-assets-checkpoint.md) records exact equipment dimensions, compatible rig levels, provenance, close-up and overview reference views, and real Worker checks.
 
 - [ ] **S22 — Animation, audio and feedback polish**
   - Scope: locomotion/combat transitions, hit/fall animation, spatial sound and tactical readability.
