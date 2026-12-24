@@ -52,7 +52,7 @@ Build and run the static production preview using the non-root Nginx container:
 docker compose --profile preview up --build preview
 ```
 
-Open [http://localhost:4173](http://localhost:4173). The production image serves compiled assets without the development toolchain.
+Open the [production scenario builder](http://localhost:4173/?mode=setup). The production image serves compiled assets without the development toolchain. The [sandbox preview notes](docs/development/m4-sandbox-preview.md) cover play, replay and the current qualification evidence.
 
 ## Character assets
 

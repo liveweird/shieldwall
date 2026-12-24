@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "Meadow at full strength",
+  "arenaId": "open-meadow",
+  "conditions": "daylight",
+  "seed": 724601,
+  "timeLimitSeconds": 120,
+  "forces": {
+    "reed": { "spearmen": 50, "axemen": 25, "bowmen": 25, "leader": "hersir" },
+    "hill": { "spearmen": 50, "axemen": 25, "bowmen": 25, "leader": "retinue-leader" }
+  }
+}
