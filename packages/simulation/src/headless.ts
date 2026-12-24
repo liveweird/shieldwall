@@ -21,6 +21,8 @@ import {
   createSkirmishScenario,
   createRangedScenario,
   createRangedSkirmishScenario,
+  createPerceptionScenario,
+  createPerceptionSkirmishScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
@@ -336,6 +338,59 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--perception' || process.argv[2] === '--perception-skirmish') {
+    await initializeRapier();
+    const mixed = process.argv[2] === '--perception-skirmish';
+    const battleId = mixed ? 'perception-skirmish-battle' : 'perception-drill-battle';
+    const scenario = mixed ? createPerceptionSkirmishScenario() : createPerceptionScenario();
+    const issue = trainingCommander(battleId);
+    const facingSouth = { filesPerRank: 4, facingRadians: Math.PI };
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario,
+      finalTick: mixed ? scenario.skirmish!.timeLimitTicks : 900,
+      commands: mixed
+        ? [
+            issue(0, 'wall-to-flank', 'reed-wall', 1, {
+              kind: 'move',
+              destinationMeters: { x: -11, z: 5 },
+            }),
+            issue(0, 'reserve-to-flank', 'reed-reserve', 1, {
+              kind: 'move',
+              destinationMeters: { x: 14, z: 6 },
+            }),
+            issue(330, 'face-wall', 'reed-wall', 1, {
+              kind: 'form',
+              formation: { ...facingSouth, stance: 'shieldwall' },
+            }),
+            issue(330, 'face-reserve', 'reed-reserve', 1, {
+              kind: 'form',
+              formation: facingSouth,
+            }),
+            issue(450, 'engage-wall', 'reed-wall', 1, { kind: 'engage' }),
+            issue(450, 'shoot-reserve', 'reed-reserve', 1, { kind: 'shoot' }),
+          ]
+        : [
+            issue(0, 'circle-cover', 'reed-archers', 1, {
+              kind: 'move',
+              destinationMeters: { x: 13, z: 6 },
+            }),
+            issue(360, 'face-targets', 'reed-archers', 1, {
+              kind: 'form',
+              formation: facingSouth,
+            }),
+            issue(500, 'shoot-targets', 'reed-archers', 1, { kind: 'shoot' }),
+            issue(720, 'hold-archers', 'reed-archers', 1, { kind: 'hold' }),
+            issue(760, 'face-away', 'reed-archers', 1, {
+              kind: 'form',
+              formation: { filesPerRank: 4, facingRadians: 0 },
+            }),
+          ],
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--ranged' || process.argv[2] === '--ranged-skirmish') {
     await initializeRapier();
     const mixed = process.argv[2] === '--ranged-skirmish';

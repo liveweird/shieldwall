@@ -17,8 +17,10 @@ import {
   type GroupOrder,
   type Identifier,
   type LivingEntity,
+  type MeleeEvent,
   type ObservedGroup,
   type PositionMeters,
+  type RangedEvent,
   type ReplayTrace,
   type RejectionCode,
   type Scenario,
@@ -45,6 +47,14 @@ import { resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
 import { ProjectileSystem } from './projectiles.js';
 import { RangedCombat } from './ranged.js';
+import {
+  createObstacleVisibilityGeometry,
+  createVisualFrame,
+  PerceptionMemory,
+  type VisibilityGeometry,
+  type VisualFrame,
+} from './perception.js';
+import { ObservationProjection } from './observationProjection.js';
 import { SkirmishOutcome } from './battleOutcome.js';
 import { createAiCommanderState, decideAi, type AiCommanderState } from './ai.js';
 import { bracedShieldIds, SHIELDWALL_WITHDRAW_SPEED_FACTOR } from './shieldwall.js';
@@ -92,6 +102,7 @@ export const SHIELDWALL_SESSION_BUILD = 'm2-shieldwall-v1';
 export const LEADERSHIP_MORALE_SESSION_BUILD = 'm2-leadership-morale-v1';
 export const SKIRMISH_SESSION_BUILD = 'm2-ai-skirmish-v1';
 export const RANGED_SESSION_BUILD = 'm3-ranged-v1';
+export const PERCEPTION_SESSION_BUILD = 'm3-perception-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -105,6 +116,7 @@ export const SHIELDWALL_RULESET_ID = 'm2-shieldwall-v1';
 export const LEADERSHIP_MORALE_RULESET_ID = 'm2-leadership-morale-v1';
 export const SKIRMISH_RULESET_ID = 'm2-ai-skirmish-v1';
 export const RANGED_RULESET_ID = 'm3-ranged-v1';
+export const PERCEPTION_RULESET_ID = 'm3-perception-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -135,6 +147,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return SKIRMISH_SESSION_BUILD;
     case RANGED_RULESET_ID:
       return RANGED_SESSION_BUILD;
+    case PERCEPTION_RULESET_ID:
+      return PERCEPTION_SESSION_BUILD;
   }
 }
 
@@ -176,6 +190,7 @@ interface RoutingPlan {
   retryTick: Tick;
   attempt: number;
   blockedSince?: Tick;
+  lastThreatPosition?: GroundPointMeters;
 }
 
 const TRAFFIC_RETRY_LIMIT_TICKS = 300;
@@ -246,7 +261,11 @@ export function usesRapierSpatialQueries(rulesetId: string): boolean {
 }
 
 export function supportsSkirmishRuleset(rulesetId: string): boolean {
-  return rulesetId === SKIRMISH_RULESET_ID || rulesetId === RANGED_RULESET_ID;
+  return rulesetId === SKIRMISH_RULESET_ID || supportsRangedRuleset(rulesetId);
+}
+
+export function supportsRangedRuleset(rulesetId: string): boolean {
+  return rulesetId === RANGED_RULESET_ID || rulesetId === PERCEPTION_RULESET_ID;
 }
 
 function supportsDynamicGroups(rulesetId: string): boolean {
@@ -330,6 +349,12 @@ export class BattleSession {
   private readonly characterConditionEnabled: boolean;
   private readonly shieldwallEnabled: boolean;
   private readonly rangedEnabled: boolean;
+  private readonly visibilityGeometry?: VisibilityGeometry;
+  private readonly perceptionMemory?: PerceptionMemory;
+  private readonly observationProjection?: ObservationProjection;
+  private perceptionFrame?: VisualFrame;
+  private readonly currentMeleeEvents: MeleeEvent[] = [];
+  private readonly currentRangedEvents: RangedEvent[] = [];
   private readonly moraleSystem?: MoraleSystem;
   private readonly skirmishOutcome?: SkirmishOutcome;
   private readonly aiCommanders = new Map<string, AiController>();
@@ -362,7 +387,7 @@ export class BattleSession {
     this.formationOrdersEnabled =
       this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID ||
       usesRapierSpatialQueries(this.scenario.rulesetId);
-    this.rangedEnabled = this.scenario.rulesetId === RANGED_RULESET_ID;
+    this.rangedEnabled = supportsRangedRuleset(this.scenario.rulesetId);
     const skirmishEnabled = supportsSkirmishRuleset(this.scenario.rulesetId);
     const moraleEnabled =
       this.scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID || skirmishEnabled;
@@ -380,14 +405,24 @@ export class BattleSession {
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
+    if (this.scenario.rulesetId === PERCEPTION_RULESET_ID) {
+      this.visibilityGeometry = createObstacleVisibilityGeometry(this.scenario.obstacles ?? []);
+      this.perceptionMemory = new PerceptionMemory();
+      this.observationProjection = new ObservationProjection();
+    }
     if (this.scenario.rulesetId === MELEE_RULESET_ID || this.shieldwallEnabled) {
-      this.meleeCombat = new MeleeCombat(this.scenario.seed);
+      this.meleeCombat = new MeleeCombat(
+        this.scenario.seed,
+        this.observationProjection ? (event) => this.currentMeleeEvents.push(event) : undefined,
+      );
       this.meleeCombat.initialize(this.entities);
     }
     if (this.rangedEnabled) {
       this.rangedCombat = new RangedCombat(this.scenario.seed);
       this.rangedCombat.initialize(this.entities);
-      this.projectiles = new ProjectileSystem();
+      this.projectiles = new ProjectileSystem(
+        this.observationProjection ? (event) => this.currentRangedEvents.push(event) : undefined,
+      );
     }
     for (const entity of this.entities) this.entityById.set(entity.entityId, entity);
     if (moraleEnabled) {
@@ -411,6 +446,7 @@ export class BattleSession {
     }
     this.refreshShieldBraces();
     this.refreshMoraleProjection();
+    this.publishPerception();
     if (skirmishEnabled) {
       const spec = this.scenario.skirmish!;
       this.skirmishOutcome = new SkirmishOutcome(this.scenario.factionIds, spec, this.entities);
@@ -665,6 +701,7 @@ export class BattleSession {
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
       scenarioId: this.scenario.scenarioId,
+      ...(this.perceptionFrame ? { rulesetId: this.scenario.rulesetId } : {}),
       factionId,
       tick: this.currentTick,
       tickHz: TICK_HZ,
@@ -679,20 +716,23 @@ export class BattleSession {
       ...(this.skirmishOutcome ? { battleOutcome: this.skirmishOutcome.current() } : {}),
       ...(this.meleeCombat
         ? {
-            meleeEvents:
-              this.scenario.contactPolicy === 'all-visible-sandbox'
+            meleeEvents: this.observationProjection
+              ? this.observationProjection.observeMelee(factionId)
+              : this.scenario.contactPolicy === 'all-visible-sandbox'
                 ? [...this.meleeCombat.recentEvents()]
                 : [],
           }
         : {}),
       ...(this.projectiles
         ? {
-            projectiles:
-              this.scenario.contactPolicy === 'all-visible-sandbox'
+            projectiles: this.observationProjection
+              ? this.observationProjection.observeProjectiles(factionId)
+              : this.scenario.contactPolicy === 'all-visible-sandbox'
                 ? this.projectiles.observe()
                 : [],
-            rangedEvents:
-              this.scenario.contactPolicy === 'all-visible-sandbox'
+            rangedEvents: this.observationProjection
+              ? this.observationProjection.observeRanged(factionId)
+              : this.scenario.contactPolicy === 'all-visible-sandbox'
                 ? [...this.projectiles.recentEvents()]
                 : [],
           }
@@ -707,6 +747,8 @@ export class BattleSession {
   }
 
   private observeEnemyContacts(factionId: string): EnemyContact[] {
+    if (this.perceptionMemory && this.perceptionFrame)
+      return this.perceptionMemory.observe(factionId, this.perceptionFrame);
     return this.scenario.contactPolicy === 'all-visible-sandbox'
       ? this.entities
           .filter((entity) => entity.factionId !== factionId)
@@ -1673,7 +1715,22 @@ export class BattleSession {
     }
   }
 
-  private nearestRoutingThreat(entity: LivingEntity): LivingEntity | undefined {
+  private nearestRoutingThreat(entity: LivingEntity): GroundPointMeters | undefined {
+    if (this.perceptionFrame) {
+      return [...this.perceptionFrame.contactsFor(entity.entityId)]
+        .filter(
+          (contact) =>
+            contact.meleeState?.phase !== 'incapacitated' &&
+            distanceSquared(entity.positionMeters, contact.positionMeters) <=
+              THREAT_RADIUS_METERS ** 2,
+        )
+        .sort(
+          (a, b) =>
+            distanceSquared(entity.positionMeters, a.positionMeters) -
+              distanceSquared(entity.positionMeters, b.positionMeters) ||
+            (a.entityId < b.entityId ? -1 : a.entityId > b.entityId ? 1 : 0),
+        )[0]?.positionMeters;
+    }
     if (this.scenario.contactPolicy !== 'all-visible-sandbox') return undefined;
     let nearest: LivingEntity | undefined;
     let nearestDistance = THREAT_RADIUS_METERS ** 2;
@@ -1690,19 +1747,16 @@ export class BattleSession {
         nearestDistance = distance;
       }
     }
-    return nearest;
+    return nearest?.positionMeters;
   }
 
   private planRoutingRoute(
     entity: LivingEntity,
-    threat: LivingEntity,
+    threatPosition: GroundPointMeters,
     attempt: number,
   ): GroundPointMeters[] {
     const origin = entity.positionMeters;
-    const heading = Math.atan2(
-      origin.x - threat.positionMeters.x,
-      origin.z - threat.positionMeters.z,
-    );
+    const heading = Math.atan2(origin.x - threatPosition.x, origin.z - threatPosition.z);
     const bounds = this.scenario.arenaBoundsMeters;
     const margin = CHARACTER_RADIUS_METERS + STATIC_SAFETY_METERS;
     const candidates = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2];
@@ -1719,10 +1773,7 @@ export class BattleSession {
         ),
       };
       if (distanceSquared(origin, destination) <= 0.01) continue;
-      if (
-        distanceSquared(destination, threat.positionMeters) <=
-        distanceSquared(origin, threat.positionMeters)
-      )
+      if (distanceSquared(destination, threatPosition) <= distanceSquared(origin, threatPosition))
         continue;
       const route = planFormationRoute(
         origin,
@@ -1752,21 +1803,33 @@ export class BattleSession {
     let remainingReplans = ROUTING_REPLAN_BUDGET;
     for (const entity of routers) {
       const threat = this.nearestRoutingThreat(entity);
-      if (!threat) {
+      if (!threat && !this.perceptionFrame) {
         this.routingPlans.delete(entity.entityId);
         continue;
       }
-      const plan = this.routingPlans.get(entity.entityId) ?? {
+      const previousPlan = this.routingPlans.get(entity.entityId);
+      // Once the last known escape leg finishes without another threat, rest and recover.
+      if (this.perceptionFrame && !threat && previousPlan?.waypoints.length === 0) continue;
+      const plan: RoutingPlan = previousPlan ?? {
         waypoints: [],
         retryTick: this.currentTick,
         attempt: 0,
       };
+      if (this.perceptionFrame && threat) plan.lastThreatPosition = clone(threat);
+      const threatPosition = threat ??
+        plan.lastThreatPosition ?? {
+          x: entity.positionMeters.x + Math.sin(entity.facingRadians) * 4,
+          z: entity.positionMeters.z + Math.cos(entity.facingRadians) * 4,
+        };
+      if (this.perceptionFrame && !plan.lastThreatPosition)
+        plan.lastThreatPosition = threatPosition;
       this.routingPlans.set(entity.entityId, plan);
       const currentDestination = plan.waypoints.at(-1);
       if (
         currentDestination &&
-        distanceSquared(currentDestination, threat.positionMeters) <=
-          distanceSquared(entity.positionMeters, threat.positionMeters)
+        threat &&
+        distanceSquared(currentDestination, threat) <=
+          distanceSquared(entity.positionMeters, threat)
       ) {
         plan.waypoints = [];
         plan.retryTick = this.currentTick;
@@ -1788,7 +1851,7 @@ export class BattleSession {
         remainingReplans > 0
       ) {
         remainingReplans -= 1;
-        plan.waypoints = this.planRoutingRoute(entity, threat, plan.attempt);
+        plan.waypoints = this.planRoutingRoute(entity, threatPosition, plan.attempt);
         plan.retryTick = this.currentTick + ROUTING_RETRY_TICKS;
       }
       if (!plan.waypoints.length) continue;
@@ -1849,12 +1912,26 @@ export class BattleSession {
   }
 
   private rangedContacts(): ReadonlyMap<string, readonly EnemyContact[]> {
+    if (this.perceptionFrame) return new Map();
     return new Map(
       this.scenario.factionIds.map((factionId) => [
         factionId,
         this.observeEnemyContacts(factionId),
       ]),
     );
+  }
+
+  private makePerceptionFrame(): VisualFrame | undefined {
+    if (!this.visibilityGeometry) return undefined;
+    return createVisualFrame(this.currentTick, this.entities, this.visibilityGeometry);
+  }
+
+  private publishPerception(): void {
+    const frame = this.makePerceptionFrame();
+    if (!frame) return;
+    this.perceptionFrame = frame;
+    this.perceptionMemory!.capture(frame, this.entities);
+    this.observationProjection!.publishProjectiles(frame, this.projectiles!.observe());
   }
 
   /** One combat snapshot and damage commit for melee and independent arrow flight. */
@@ -1870,11 +1947,14 @@ export class BattleSession {
     const previousLeaders = this.moraleProjection!.leaderByGroup;
     const casualties = new Set(melee.damage.beginTick(tick, this.entities));
     melee.prepareTick(tick, this.entities, this.engagedEntityIds());
+    const actionSight = this.makePerceptionFrame();
+    if (actionSight) this.perceptionMemory!.capture(actionSight, this.entities);
     const releases = ranged.resolveDueReleases(
       tick,
       this.entities,
       this.shootingEntityIds(),
       this.rangedContacts(),
+      actionSight,
     );
     const arrowDamage = projectiles.advance(
       tick,
@@ -1883,8 +1963,24 @@ export class BattleSession {
       obstacles,
       this.scenario.arenaBoundsMeters,
     );
-    const meleeDamage = melee.resolveDueImpacts(tick, this.entities, obstacles);
+    const meleeDamage = melee.resolveDueImpacts(
+      tick,
+      this.entities,
+      obstacles,
+      actionSight !== undefined,
+    );
     projectiles.launch(releases);
+    if (actionSight) {
+      this.observationProjection!.capture(
+        tick,
+        actionSight,
+        this.entities,
+        this.currentMeleeEvents,
+        this.currentRangedEvents,
+      );
+      this.currentMeleeEvents.length = 0;
+      this.currentRangedEvents.length = 0;
+    }
     for (const id of melee.damage.applyImpacts(tick, this.entities, [
       ...meleeDamage,
       ...arrowDamage,
@@ -1893,19 +1989,29 @@ export class BattleSession {
     const incapacitatedIds = [...casualties].sort();
     if (incapacitatedIds.length) this.removeIncapacitatedMembers(incapacitatedIds);
     this.refreshShieldBraces();
-    morale.advance(tick, this.entities, this.moraleGroups(), this.scenario.contactPolicy, {
-      ids: incapacitatedIds,
-      previousGroups,
-      previousLeaders,
-    });
+    morale.advance(
+      tick,
+      this.entities,
+      this.moraleGroups(),
+      this.scenario.contactPolicy,
+      { ids: incapacitatedIds, previousGroups, previousLeaders },
+      actionSight,
+    );
     this.refreshMoraleProjection();
     this.reconcileMovementParticipants();
     this.refreshShieldBraces();
     const shooting = this.shootingEntityIds();
     ranged.afterImpacts(tick, this.entities, shooting);
-    melee.acquireAttacks(tick, this.entities, this.engagedEntityIds(), this.scenario.contactPolicy);
-    ranged.acquireAttacks(tick, this.entities, shooting, this.rangedContacts());
+    melee.acquireAttacks(
+      tick,
+      this.entities,
+      this.engagedEntityIds(),
+      this.scenario.contactPolicy,
+      actionSight,
+    );
+    ranged.acquireAttacks(tick, this.entities, shooting, this.rangedContacts(), actionSight);
     this.refreshShieldBraces();
+    this.publishPerception();
   }
 
   private advanceMelee(): void {
@@ -2074,7 +2180,12 @@ function validateScenarioReferences(scenario: Scenario): void {
   if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
     invalidScenario('Expected a supported battle rulesetId.');
   const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
-  const rangedEnabled = scenario.rulesetId === RANGED_RULESET_ID;
+  const rangedEnabled = supportsRangedRuleset(scenario.rulesetId);
+  if (
+    (scenario.contactPolicy === 'line-of-sight') !==
+    (scenario.rulesetId === PERCEPTION_RULESET_ID)
+  )
+    invalidScenario('The perception ruleset requires line-of-sight contacts.');
   const skirmishEnabled = supportsSkirmishRuleset(scenario.rulesetId);
   if (skirmishEnabled !== (scenario.skirmish !== undefined))
     invalidScenario(

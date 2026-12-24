@@ -379,3 +379,65 @@ describe('S16 ranged contracts', () => {
     ).toThrow(ContractError);
   });
 });
+
+describe('S17 perception contracts', () => {
+  it('accepts a sighted arrow without inferring the release and rejects missing provenance', () => {
+    const projectile = {
+      projectileId: 'sighted-arrow-1',
+      arrowProfileId: 'norse-iron-arrow',
+      positionMeters: { x: 2, y: 1.4, z: 3 },
+      velocityMetersPerSecond: { x: 0, y: 3, z: 44 },
+      firstObservedTick: 17,
+      observedTick: 20,
+    };
+    const observation = {
+      schemaVersion: 1,
+      battleId: 'sight-battle',
+      scenarioId: 'ford-test',
+      rulesetId: 'm3-perception-v1',
+      factionId: 'reed',
+      tick: 20,
+      tickHz: 30,
+      ownEntities: [],
+      ownGroups: [],
+      enemyContacts: [
+        {
+          entityId: 'previous-contact',
+          observedTick: 12,
+          visibility: 'last-seen',
+          positionMeters: { x: 4, y: 0, z: 3 },
+        },
+      ],
+      projectiles: [projectile],
+    };
+    expect(parseScenario({ ...scenario, contactPolicy: 'line-of-sight' })).toMatchObject({
+      contactPolicy: 'line-of-sight',
+    });
+    expect(parseFactionObservation(observation)).toEqual(observation);
+    const incomplete: Partial<typeof projectile> = { ...projectile };
+    delete incomplete.observedTick;
+    expect(() => parseFactionObservation({ ...observation, projectiles: [incomplete] })).toThrow(
+      ContractError,
+    );
+    expect(() =>
+      parseFactionObservation({
+        ...observation,
+        projectiles: [{ ...incomplete, releasedTick: 12 }],
+      }),
+    ).toThrow(ContractError);
+    const missingFirst: Partial<typeof projectile> = { ...projectile };
+    delete missingFirst.firstObservedTick;
+    expect(() =>
+      parseFactionObservation({
+        ...observation,
+        projectiles: [{ ...missingFirst, releasedTick: 12 }],
+      }),
+    ).toThrow(ContractError);
+    expect(
+      parseFactionObservation({
+        ...observation,
+        projectiles: [{ ...projectile, releasedTick: 17 }],
+      }),
+    ).toMatchObject({ projectiles: [{ releasedTick: 17 }] });
+  });
+});

@@ -163,6 +163,25 @@ export type BattleOutcome =
       resolvedTick: Tick;
       reason: 'mutual-break' | 'mutual-incapacity' | 'time-limit';
     };
+export type ObservedProjectile = ObservedProjectile1 & {
+  projectileId: Identifier;
+  arrowProfileId: Identifier;
+  releasedTick?: Tick;
+  observedTick?: Tick;
+  firstObservedTick?: Tick;
+  positionMeters: PositionMeters;
+  velocityMetersPerSecond: VelocityMetersPerSecond;
+};
+export type ObservedProjectile1 =
+  | {
+      releasedTick: Tick;
+      [k: string]: unknown;
+    }
+  | {
+      observedTick: Tick;
+      firstObservedTick: Tick;
+      [k: string]: unknown;
+    };
 export type RangedEvent =
   | {
       kind: 'release';
@@ -266,7 +285,7 @@ export interface Scenario {
    * @maxItems 200
    */
   groups: GroupDefinition[];
-  contactPolicy: 'hidden' | 'all-visible-sandbox';
+  contactPolicy: 'hidden' | 'all-visible-sandbox' | 'line-of-sight';
   skirmish?: SkirmishSpec;
   /**
    * @maxItems 20
@@ -385,6 +404,7 @@ export interface GroundPointMeters {
 }
 export interface FactionObservation {
   schemaVersion: 1;
+  rulesetId?: Identifier;
   scenarioId: Identifier;
   factionId: Identifier;
   tick: Tick;
@@ -450,13 +470,6 @@ export interface MeleeEvent {
   result: 'hit' | 'shield-block' | 'miss' | 'obstructed';
   region?: WoundRegion;
   contactPositionMeters?: PositionMeters;
-}
-export interface ObservedProjectile {
-  projectileId: Identifier;
-  arrowProfileId: Identifier;
-  releasedTick: Tick;
-  positionMeters: PositionMeters;
-  velocityMetersPerSecond: VelocityMetersPerSecond;
 }
 export interface VelocityMetersPerSecond {
   x: number;

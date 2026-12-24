@@ -27,7 +27,11 @@ const EVENT_LIMIT = 128;
 const CONTACT_EPSILON = 1e-9;
 type ImpactResult = Extract<RangedEvent, { kind: 'impact' }>['result'];
 
-export interface ArrowLaunch extends ObservedProjectile {
+export interface ArrowLaunch extends Pick<
+  ObservedProjectile,
+  'projectileId' | 'arrowProfileId' | 'positionMeters' | 'velocityMetersPerSecond'
+> {
+  readonly releasedTick: number;
   readonly shooterId: string;
   readonly factionId: string;
   readonly sequence: number;
@@ -203,6 +207,8 @@ export class ProjectileSystem {
   private readonly events: RangedEvent[] = [];
   private lastTick = 0;
 
+  constructor(private readonly onEvent?: (event: RangedEvent) => void) {}
+
   launch(launches: readonly ArrowLaunch[]): void {
     const sorted = [...launches].sort((a, b) => compareId(a.projectileId, b.projectileId));
     const incomingIds = new Set<string>();
@@ -349,6 +355,7 @@ export class ProjectileSystem {
   }
 
   private pushEvent(event: RangedEvent): void {
+    this.onEvent?.(event);
     this.events.push(event);
     if (this.events.length > EVENT_LIMIT) this.events.splice(0, this.events.length - EVENT_LIMIT);
   }

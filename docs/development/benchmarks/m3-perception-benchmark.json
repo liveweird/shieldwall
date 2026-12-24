@@ -1,0 +1,108 @@
+{
+  "workloads": [
+    {
+      "sizePerFaction": 12,
+      "obstacles": 0,
+      "ticks": 240,
+      "peakVisibleEnemies": 12,
+      "peakVisibleProjectiles": 24,
+      "arrowsReleased": 48,
+      "fixedFrameAndFactionMemory": {
+        "meanMs": 0.20490255833333723,
+        "p95Ms": 0.40216799999996056,
+        "p99Ms": 1.0002969999999323,
+        "maxMs": 2.1051780000000235
+      },
+      "fullTick": {
+        "meanMs": 0.8567212624999991,
+        "p95Ms": 1.9865949999999657,
+        "p99Ms": 3.6981869999999617,
+        "maxMs": 4.62985900000001
+      },
+      "observationAndJson": {
+        "meanMs": 0.2797740166666697,
+        "p95Ms": 0.43187799999998333,
+        "p99Ms": 0.762004999999931,
+        "maxMs": 2.271679000000063
+      }
+    },
+    {
+      "sizePerFaction": 40,
+      "obstacles": 20,
+      "ticks": 240,
+      "peakVisibleEnemies": 40,
+      "peakVisibleProjectiles": 80,
+      "arrowsReleased": 158,
+      "fixedFrameAndFactionMemory": {
+        "meanMs": 0.778622945833339,
+        "p95Ms": 1.1505899999999656,
+        "p99Ms": 2.731557000000066,
+        "maxMs": 4.044439000000011
+      },
+      "fullTick": {
+        "meanMs": 2.715901391666668,
+        "p95Ms": 5.326238000000103,
+        "p99Ms": 8.09679499999993,
+        "maxMs": 9.005675999999994
+      },
+      "observationAndJson": {
+        "meanMs": 0.7543433208333435,
+        "p95Ms": 0.9960889999999836,
+        "p99Ms": 1.773134999999911,
+        "maxMs": 3.586811000000125
+      }
+    },
+    {
+      "sizePerFaction": 100,
+      "obstacles": 0,
+      "ticks": 240,
+      "peakVisibleEnemies": 100,
+      "peakVisibleProjectiles": 200,
+      "arrowsReleased": 400,
+      "fixedFrameAndFactionMemory": {
+        "meanMs": 1.3620555499999947,
+        "p95Ms": 1.56025899999986,
+        "p99Ms": 2.4792220000001635,
+        "maxMs": 5.0759039999998095
+      },
+      "fullTick": {
+        "meanMs": 5.514369120833335,
+        "p95Ms": 7.667167999999947,
+        "p99Ms": 12.615279999999984,
+        "maxMs": 22.593418999999813
+      },
+      "observationAndJson": {
+        "meanMs": 1.4582496708333375,
+        "p95Ms": 1.7021759999997812,
+        "p99Ms": 2.2260959999998704,
+        "maxMs": 4.478024999999889
+      }
+    },
+    {
+      "sizePerFaction": 100,
+      "obstacles": 20,
+      "ticks": 240,
+      "peakVisibleEnemies": 100,
+      "peakVisibleProjectiles": 200,
+      "arrowsReleased": 398,
+      "fixedFrameAndFactionMemory": {
+        "meanMs": 1.6027038041667083,
+        "p95Ms": 2.10230300000012,
+        "p99Ms": 2.3192629999994097,
+        "maxMs": 2.911391000000094
+      },
+      "fullTick": {
+        "meanMs": 5.836234033333326,
+        "p95Ms": 7.250748999999814,
+        "p99Ms": 22.285875000000487,
+        "maxMs": 23.526714999999967
+      },
+      "observationAndJson": {
+        "meanMs": 1.4409319208333804,
+        "p95Ms": 1.6533009999993737,
+        "p99Ms": 2.173428999999487,
+        "maxMs": 2.437847000000147
+      }
+    }
+  ]
+}

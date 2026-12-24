@@ -164,11 +164,19 @@ The new tick order coordinates one bleeding phase and one combined fresh damage 
 
 In S16, the privileged AI diagnostic candidates can include Shoot. S15 keeps its six historical candidate actions. Both skirmish rulesets regenerate AI commands on replay and retain their own behavior identity. Resolution freezes equipment, ammunition, condition, projectile positions and recent events at the result tick.
 
+## Directional perception
+
+`m3-perception-v1` inherits S16's combat and skirmish behavior and requires the `line-of-sight` contact policy. Earlier rulesets keep their own all-visible or hidden training policies. The new ruleset publishes its identifier with each faction observation.
+
+The session evaluates an immutable individual sight frame after movement and scheduled bleeding for action eligibility and combat witnesses, then evaluates a publication frame after combat and morale. Sight uses character eye height, facing, range and three-dimensional static obstruction. A faction contact union feeds its player and CPU commander. Individual combat and local threat response use the character's own frame. Faction memory retains detached snapshots from actual sightings. `EnemyContact.observedTick` is the last observed simulation tick and `visibility` distinguishes current sight from last-seen intelligence. Hidden movement and camera activity cannot modify the stored contact.
+
+Projectile observations may carry `observedTick` and `firstObservedTick` in place of a private release tick. Faction-local projectile and event identifiers preserve identity across observed flight without exposing unseen shot sequences. New combat event projection uses the action frame's witnesses and captures events before truncating per-faction history. Identifying fields require known actors, and impact coordinates require visible points. The existing public result remains available after completion; the sight and memory state is frozen with the rest of the world. The [perception design](../design/perception.md) defines calibration, memory, event visibility and the future acoustic boundary.
+
 ## Worker protocol and observation
 
 Each worker request carries schema version, request ID and discriminated payload. Initialize once with a scenario, battle ID, player faction and initial rate. Subsequent payloads submit commands, change rate, set suspension or request the current observation. Responses echo the request ID where available. Unsolicited frames and terminal command notifications have a null request ID. Invalid messages yield a typed error response. Scheduling controls apply immediately and are independent of gameplay ticks.
 
-Observations are detached, faction-scoped snapshots containing friendly entities and group intents, plus permitted enemy contacts. Movement observations also provide static arena bounds and obstacles, friendly movement state, and facing for visible enemy contacts. The training fixture explicitly uses `all-visible-sandbox`. The `hidden` policy supplies no enemy contacts. These are temporary policies pending terrain- and orientation-aware perception. Enemy command state is excluded from all faction observations. The renderer creates figures from these snapshots and respects contact removal.
+Observations are detached, faction-scoped snapshots containing friendly entities and group intents, plus permitted enemy contacts. Movement observations also provide static arena bounds and obstacles, friendly movement state, and facing for visible enemy contacts. Earlier training fixtures use `all-visible-sandbox` or `hidden`. S17 uses `line-of-sight` to publish visible and remembered contacts. Enemy command state is excluded from all faction observations. The renderer creates figures from these snapshots and respects contact removal.
 
 ## Scheduling and overload
 

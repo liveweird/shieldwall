@@ -137,16 +137,17 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S11, S12.
   - Evidence: finite individual quivers and carried mass, timed switching/draw/aim/recovery, seeded dispersion, swept gravity-driven arrows intersecting moving bodies, held and stowed shields, and static geometry. Shared melee/projectile injury resolution, CPU Shoot orders, physical bow feedback and runnable drill/mixed skirmish. See the [S16 checkpoint](../docs/development/m3-ranged-checkpoint.md) and [ranged design](../docs/design/ranged.md).
 
-- [ ] **S17 — Perception and intelligence**
+- [x] **S17 — Perception and intelligence**
   - Scope: spatial visibility, faction observations, last-seen contacts, visibility-aware AI and UI/audio. Design the observation contract to accommodate later acoustic contacts.
   - Acceptance: friendly eye-height observations reveal opponents; cover and facing/range occlude. Lost contacts are timestamped, targeting and feedback follow visibility rules, AI uses faction observations. Camera position, rotation, zoom and foliage fading cannot reveal unobserved enemies or update last-seen records.
   - Verify: hidden target tests through AI and rendered selection, obstacle/occlusion fixtures, minimap/audio/shadow/effect review. Test camera sweep from overview to near ground, around a ridge and through forest, including active pause; no hidden entity or targeting leak.
   - Dependencies: S09, S15. Can proceed alongside S16 with shared contract coordination.
+  - Evidence: conscious eye-height directional sight, current faction visibility and frozen last-seen contacts, personal melee/bow targeting and witnessed morale events, fog-aware CPU reconnaissance, faction-local projectile/event projection and actual browser mesh/shadow/picking cleanup. The sight drill and CPU fog skirmish use the versioned policy. See the [S17 checkpoint](../docs/development/m3-perception-checkpoint.md) and [perception design](../docs/design/perception.md). S18 retains the ridge/forest terrain qualification, and L05 retains acoustic contact and hearing overlay work.
 
 - [ ] **S18 — Meaningful terrain**
   - Scope: terrain metadata, collision/navigation, surface/slope/water-depth modifiers, terrain display. Support capability-dependent traversability and cost in the spatial contract.
   - Acceptance: steepness and difficult footing affect route and speed; authored water depth controls infantry wading limits, speed and stamina, with impassable depths rejected. Visual ford geometry matches authoritative water geometry, and vegetation and terrain afford concealment where configured.
-  - Verify: matched terrain traversals, water-depth boundary and fatigue comparisons, blocked passage checks, perception integration and a playable ford scenario.
+  - Verify: matched terrain traversals, water-depth boundary and fatigue comparisons, blocked passage checks, perception integration and a playable ford scenario. Repeat the S17 camera sweep and last-seen qualification around actual ridge and forest geometry.
   - Dependencies: S09, S17.
 
 - [ ] **S18a — Complex navigation and crowd qualification**

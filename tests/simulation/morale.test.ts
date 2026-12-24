@@ -9,6 +9,10 @@ import {
   projectMorale,
   type MoraleGroupInput,
 } from '../../packages/simulation/src/morale.js';
+import {
+  createObstacleVisibilityGeometry,
+  createVisualFrame,
+} from '../../packages/simulation/src/perception.js';
 
 function warrior(
   entityId: string,
@@ -38,6 +42,50 @@ const noCasualties = {
   previousGroups: [] as readonly MoraleGroupInput[],
   previousLeaders: new Map<string, string>(),
 };
+
+describe('S17 personally witnessed allied morale events', () => {
+  it('applies casualty shock only to a recipient who sees the companion', () => {
+    function moraleAfterLoss(z: number) {
+      const recipient = warrior('recipient', 'blue', 0, 0);
+      const casualty = warrior('companion', 'blue', 0, z);
+      const entities = [recipient, casualty];
+      const groups = [group('g', ['recipient', 'companion'])];
+      const morale = new MoraleSystem();
+      morale.initialize(entities, groups);
+      const sight = createVisualFrame(1, entities, createObstacleVisibilityGeometry([]));
+      casualty.condition!.incapacitated = true;
+      morale.advance(
+        1,
+        entities,
+        [group('g', ['recipient'])],
+        'line-of-sight',
+        { ids: ['companion'], previousGroups: groups, previousLeaders: new Map() },
+        sight,
+      );
+      return recipient.condition!.morale!;
+    }
+    expect(moraleAfterLoss(1)).toBeLessThan(0.7);
+    expect(moraleAfterLoss(-1)).toBeGreaterThan(0.7);
+  });
+
+  it('does not propagate an unwitnessed router’s panic through local sight', () => {
+    function moraleAfterPanic(z: number) {
+      const recipient = warrior('recipient', 'blue', 0, 0);
+      const router = warrior('router', 'blue', 0, z, {
+        condition: { stamina: 1, wounds: [], morale: 0.1 },
+      });
+      const entities = [recipient, router];
+      const groups = [group('g', ['recipient', 'router'])];
+      const morale = new MoraleSystem();
+      morale.initialize(entities, groups);
+      const sight = createVisualFrame(1, entities, createObstacleVisibilityGeometry([]));
+      morale.advance(1, entities, groups, 'line-of-sight', noCasualties, sight);
+      return recipient.condition!.morale!;
+    }
+    expect(moraleAfterPanic(1)).toBeLessThan(0.7);
+    expect(moraleAfterPanic(-1)).toBeGreaterThan(0.7);
+  });
+});
 
 describe('S14 morale and leadership domain', () => {
   it('selects a conditioned local leader and projects nearby support independent of array order', () => {

@@ -603,13 +603,24 @@
     },
     "ObservedProjectile": {
       "type": "object",
-      "required": [
-        "projectileId",
-        "arrowProfileId",
-        "releasedTick",
-        "positionMeters",
-        "velocityMetersPerSecond"
+      "required": ["projectileId", "arrowProfileId", "positionMeters", "velocityMetersPerSecond"],
+      "anyOf": [
+        {
+          "properties": { "releasedTick": { "$ref": "#/$defs/Tick" } },
+          "required": ["releasedTick"]
+        },
+        {
+          "properties": {
+            "observedTick": { "$ref": "#/$defs/Tick" },
+            "firstObservedTick": { "$ref": "#/$defs/Tick" }
+          },
+          "required": ["observedTick", "firstObservedTick"]
+        }
       ],
+      "dependentRequired": {
+        "observedTick": ["firstObservedTick"],
+        "firstObservedTick": ["observedTick"]
+      },
       "additionalProperties": false,
       "properties": {
         "projectileId": {
@@ -621,6 +632,8 @@
         "releasedTick": {
           "$ref": "#/$defs/Tick"
         },
+        "observedTick": { "$ref": "#/$defs/Tick" },
+        "firstObservedTick": { "$ref": "#/$defs/Tick" },
         "positionMeters": {
           "$ref": "#/$defs/PositionMeters"
         },
@@ -1002,7 +1015,7 @@
           }
         },
         "contactPolicy": {
-          "enum": ["hidden", "all-visible-sandbox"]
+          "enum": ["hidden", "all-visible-sandbox", "line-of-sight"]
         },
         "skirmish": { "$ref": "#/$defs/SkirmishSpec" },
         "obstacles": {
@@ -1411,6 +1424,7 @@
         "schemaVersion": {
           "const": 1
         },
+        "rulesetId": { "$ref": "#/$defs/Identifier" },
         "scenarioId": {
           "$ref": "#/$defs/Identifier"
         },

@@ -4,6 +4,7 @@ import type { RoutePreview } from '../command/routePreview.js';
 import {
   BattlefieldScene,
   type BattlefieldCameraPreset,
+  type ContactVisualTelemetry,
   type ProjectedOwnEntity,
   type ProjectileVisualTelemetry,
   type RoutePreviewTelemetry,
@@ -41,6 +42,12 @@ export function BattlefieldView({
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
+  const [contactVisual, setContactVisual] = useState<ContactVisualTelemetry>({
+    lastSeen: 0,
+    enemyMeshes: 0,
+    enemyShadowCasters: 0,
+    pickableContacts: 0,
+  });
   const [projectileVisual, setProjectileVisual] = useState<ProjectileVisualTelemetry>({ count: 0 });
   const [projectedOwnEntity, setProjectedOwnEntity] = useState<ProjectedOwnEntity | null>(null);
   const [projectedMoveDestination, setProjectedMoveDestination] =
@@ -92,6 +99,15 @@ export function BattlefieldView({
       onSelectEntity: (entityId) => selectRef.current(entityId),
       onMove: (destination) => moveRef.current(destination),
       onVisibleCount: setVisibleCount,
+      onContactVisual: (next) =>
+        setContactVisual((current) =>
+          current.lastSeen === next.lastSeen &&
+          current.enemyMeshes === next.enemyMeshes &&
+          current.enemyShadowCasters === next.enemyShadowCasters &&
+          current.pickableContacts === next.pickableContacts
+            ? current
+            : next,
+        ),
       onProjectileVisual: (next) =>
         setProjectileVisual((current) =>
           current.count === next.count &&
@@ -118,7 +134,15 @@ export function BattlefieldView({
         setProjectedMoveDestination((current) =>
           current?.x === next?.x && current?.z === next?.z ? current : next,
         ),
-      onRoutePreviewTelemetry: setRoutePreviewTelemetry,
+      onRoutePreviewTelemetry: (next) =>
+        setRoutePreviewTelemetry((current) =>
+          current?.kind === next?.kind &&
+          current?.waypointCount === next?.waypointCount &&
+          current?.endpoint.x === next?.endpoint.x &&
+          current?.endpoint.z === next?.endpoint.z
+            ? current
+            : next,
+        ),
     })
       .then((created) => {
         if (!active) {
@@ -162,7 +186,15 @@ export function BattlefieldView({
           Close inspection
         </button>
       </div>
-      <p className="shieldwall-battlefield__status" role="status" aria-live="polite">
+      <p
+        className="shieldwall-battlefield__status"
+        role="status"
+        aria-live="polite"
+        data-last-seen-count={contactVisual.lastSeen}
+        data-enemy-meshes={contactVisual.enemyMeshes}
+        data-enemy-shadow-casters={contactVisual.enemyShadowCasters}
+        data-pickable-contacts={contactVisual.pickableContacts}
+      >
         {ready ? `Visible warriors: ${visibleCount}` : 'Preparing battlefield'}
       </p>
       {observation?.projectiles !== undefined && (

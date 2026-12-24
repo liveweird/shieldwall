@@ -21,6 +21,8 @@ import {
   createSkirmishScenario,
   createRangedScenario,
   createRangedSkirmishScenario,
+  createPerceptionScenario,
+  createPerceptionSkirmishScenario,
   createShieldwallScenario,
   createTrafficScenario,
 } from '../../packages/simulation/src/demoScenario.js';
@@ -100,7 +102,10 @@ const isMoraleArena = query.get('arena') === 'morale';
 const isSkirmishArena = query.get('arena') === 'skirmish';
 const isRangedDrill = query.get('arena') === 'ranged';
 const isRangedSkirmish = query.get('arena') === 'ranged-skirmish';
-const supportsRanged = isRangedDrill || isRangedSkirmish;
+const isPerceptionDrill = query.get('arena') === 'perception';
+const isPerceptionSkirmish = query.get('arena') === 'perception-skirmish';
+const supportsPerception = isPerceptionDrill || isPerceptionSkirmish;
+const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
 const supportsMorale = isMoraleArena || isSkirmishArena || supportsRanged;
 const supportsShieldwall = isShieldwallArena || supportsMorale;
@@ -115,7 +120,9 @@ function commandArenaHref(
     | 'morale'
     | 'skirmish'
     | 'ranged'
-    | 'ranged-skirmish',
+    | 'ranged-skirmish'
+    | 'perception'
+    | 'perception-skirmish',
   size: 12 | 40 = 12,
 ): string {
   const params = new URLSearchParams({ mode: 'command' });
@@ -458,29 +465,33 @@ export function CommandPreview() {
       setStatus('error');
     };
 
-    const scenario = isRangedDrill
-      ? createRangedScenario()
-      : isRangedSkirmish
-        ? createRangedSkirmishScenario()
-        : isSkirmishArena
-          ? createSkirmishScenario(skirmishSize)
-          : isMoraleArena
-            ? createMoraleScenario()
-            : isShieldwallArena
-              ? createShieldwallScenario()
-              : isDuelArena
-                ? createMeleeScenario()
-                : isTrafficArena
-                  ? createTrafficScenario()
-                  : isChokepointArena
-                    ? createChokepointScenario()
-                    : createConditionScenario();
+    const scenario = isPerceptionDrill
+      ? createPerceptionScenario()
+      : isPerceptionSkirmish
+        ? createPerceptionSkirmishScenario()
+        : isRangedDrill
+          ? createRangedScenario()
+          : isRangedSkirmish
+            ? createRangedSkirmishScenario()
+            : isSkirmishArena
+              ? createSkirmishScenario(skirmishSize)
+              : isMoraleArena
+                ? createMoraleScenario()
+                : isShieldwallArena
+                  ? createShieldwallScenario()
+                  : isDuelArena
+                    ? createMeleeScenario()
+                    : isTrafficArena
+                      ? createTrafficScenario()
+                      : isChokepointArena
+                        ? createChokepointScenario()
+                        : createConditionScenario();
     send({
       kind: 'initialize',
       battleId,
       scenario: {
         ...scenario,
-        contactPolicy,
+        contactPolicy: supportsPerception ? scenario.contactPolicy : contactPolicy,
       },
       playerFactionId: 'reed',
       initialRate: 0,
@@ -894,9 +905,23 @@ export function CommandPreview() {
           <a className="command-preview__back" href={commandArenaHref('ranged-skirmish')}>
             {isRangedSkirmish ? 'Restart mixed skirmish' : 'Mixed skirmish →'}
           </a>
-          <h1>{isSkirmishArena || isRangedSkirmish ? 'Shieldwall' : 'Command engine'}</h1>
+          <a className="command-preview__back" href={commandArenaHref('perception')}>
+            {isPerceptionDrill ? 'Restart sight drill' : 'Sight drill →'}
+          </a>
+          <a className="command-preview__back" href={commandArenaHref('perception-skirmish')}>
+            {isPerceptionSkirmish ? 'Restart fog skirmish' : 'Fog skirmish →'}
+          </a>
+          <h1>
+            {isSkirmishArena || isRangedSkirmish || isPerceptionSkirmish
+              ? 'Shieldwall'
+              : 'Command engine'}
+          </h1>
           <p>
-            {isRangedDrill ? (
+            {isPerceptionDrill ? (
+              'Sight drill · Scout around cover'
+            ) : isPerceptionSkirmish ? (
+              'Reed versus Hill · Directional visibility'
+            ) : isRangedDrill ? (
               'Archery drill · 4 versus 6'
             ) : isRangedSkirmish ? (
               'Reed versus Hill · 12 versus 12 · Bows and melee'
@@ -965,7 +990,15 @@ export function CommandPreview() {
               <a
                 className="command-preview__back"
                 href={commandArenaHref(
-                  isRangedDrill ? 'ranged' : isRangedSkirmish ? 'ranged-skirmish' : 'skirmish',
+                  isPerceptionDrill
+                    ? 'perception'
+                    : isPerceptionSkirmish
+                      ? 'perception-skirmish'
+                      : isRangedDrill
+                        ? 'ranged'
+                        : isRangedSkirmish
+                          ? 'ranged-skirmish'
+                          : 'skirmish',
                   skirmishSize,
                 )}
               >
@@ -975,7 +1008,10 @@ export function CommandPreview() {
           )}
         </section>
       )}
-      <section className="command-preview__telemetry" aria-label="Battle clock">
+      <section
+        className={`command-preview__telemetry${supportsPerception ? ' has-perception' : ''}`}
+        aria-label="Battle clock"
+      >
         <div>
           <span>Battle tick</span>
           <strong>{tick ?? '—'}</strong>
@@ -996,6 +1032,24 @@ export function CommandPreview() {
           <span>Enemy contacts</span>
           <strong>{observation?.enemyContacts.length ?? '—'}</strong>
         </div>
+        {supportsPerception && (
+          <>
+            <div>
+              <span>Visible enemies</span>
+              <strong>
+                {observation?.enemyContacts.filter(({ visibility }) => visibility === 'visible')
+                  .length ?? '—'}
+              </strong>
+            </div>
+            <div>
+              <span>Last-seen enemies</span>
+              <strong>
+                {observation?.enemyContacts.filter(({ visibility }) => visibility === 'last-seen')
+                  .length ?? '—'}
+              </strong>
+            </div>
+          </>
+        )}
         <div>
           <span>Clock status</span>
           <strong>{battleEnded ? 'Finished' : clock?.suspended ? 'Suspended' : 'Active'}</strong>
@@ -1068,6 +1122,31 @@ export function CommandPreview() {
           </Suspense>
         </section>
         <div className="command-preview__workspace">
+          {supportsPerception && (
+            <section className="command-preview__panel" aria-labelledby="contacts-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="contacts-title">Scouted contacts</h2>
+              </div>
+              {observation?.enemyContacts.length ? (
+                <ul className="command-preview__lifecycles" aria-label="Enemy sightings">
+                  {observation.enemyContacts.map((contact) => (
+                    <li key={contact.entityId}>
+                      <div>
+                        <strong>{contact.entityId}</strong>
+                        <span>{contact.visibility === 'visible' ? 'Visible' : 'Last seen'}</span>
+                      </div>
+                      <p>
+                        X {contact.positionMeters.x.toFixed(1)}, Z{' '}
+                        {contact.positionMeters.z.toFixed(1)} m · Tick {contact.observedTick}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No enemies sighted.</p>
+              )}
+            </section>
+          )}
           {isCombatArena && (
             <section className="command-preview__panel" aria-labelledby="melee-title">
               <div className="command-preview__panel-heading">
@@ -1796,23 +1875,27 @@ export function CommandPreview() {
             </details>
 
             <p className="command-preview__notice">
-              {isRangedDrill
-                ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                : isRangedSkirmish
-                  ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                  : isSkirmishArena
-                    ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                    : isMoraleArena
-                      ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                      : isShieldwallArena
-                        ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                        : isDuelArena
-                          ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                          : isTrafficArena
-                            ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                            : isChokepointArena
-                              ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                              : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+              {isPerceptionDrill
+                ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                : isPerceptionSkirmish
+                  ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                  : isRangedDrill
+                    ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                    : isRangedSkirmish
+                      ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                      : isSkirmishArena
+                        ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                        : isMoraleArena
+                          ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                          : isShieldwallArena
+                            ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                            : isDuelArena
+                              ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                              : isTrafficArena
+                                ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                : isChokepointArena
+                                  ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                  : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>
@@ -1846,12 +1929,18 @@ export function CommandPreview() {
       </section>
 
       <aside className="command-preview__policy" aria-label="Observation policy">
-        {contactPolicy === 'hidden' ? (
+        {supportsPerception ? (
+          <strong>Battlefield policy: directional line of sight</strong>
+        ) : contactPolicy === 'hidden' ? (
           <strong>Training policy: enemy contacts withheld</strong>
         ) : (
           <strong>Training policy: all units visible</strong>
         )}
-        <span>Directional battlefield perception is planned for the combat sandbox.</span>
+        <span>
+          {supportsPerception
+            ? 'Friendly eyes reveal contacts. Last-seen markers retain the position and tick of the last sighting.'
+            : 'Directional battlefield perception is available in the sight and fog skirmish arenas.'}
+        </span>
       </aside>
     </main>
   );

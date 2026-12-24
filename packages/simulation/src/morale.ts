@@ -4,6 +4,7 @@ import type {
   MoraleStatus,
   Scenario,
 } from '../../contracts/src/index.js';
+import type { VisualFrame } from './perception.js';
 
 export const LEADERSHIP_RADIUS_METERS = 8;
 export const SUPPORT_RADIUS_METERS = 2;
@@ -249,6 +250,7 @@ export class MoraleSystem {
     groups: readonly MoraleGroupInput[],
     contactPolicy: Scenario['contactPolicy'],
     casualties: CasualtyInput,
+    sight?: VisualFrame,
   ): void {
     if (!Number.isSafeInteger(tick) || tick <= this.lastTick) {
       throw new RangeError('Morale tick must be a strictly increasing safe integer.');
@@ -271,7 +273,13 @@ export class MoraleSystem {
         .map(({ entityId }) => entityId),
     );
     const woundShock = this.collectWoundShock(sorted);
-    const casualtyShock = this.collectCasualtyShock(casualties, sorted, byId, previousMembership);
+    const casualtyShock = this.collectCasualtyShock(
+      casualties,
+      sorted,
+      byId,
+      previousMembership,
+      sight,
+    );
 
     for (const entity of sorted) {
       const influence = projection.influenceByEntity.get(entity.entityId) ?? 0;
@@ -288,8 +296,8 @@ export class MoraleSystem {
 
       const currentMorale = clamp(entity.condition?.morale ?? 1);
       const threatDrain =
-        contactPolicy === 'all-visible-sandbox'
-          ? this.visibleThreatDrain(entity, sorted, influence, support)
+        contactPolicy === 'all-visible-sandbox' || sight
+          ? this.visibleThreatDrain(entity, sorted, influence, support, sight)
           : 0;
       const routingDrain = this.routingAllyDrain(
         entity,
@@ -298,6 +306,7 @@ export class MoraleSystem {
         previousRoutingIds,
         influence,
         support,
+        sight,
       );
       const immediateShock =
         (woundShock.get(entity.entityId) ?? 0) + (casualtyShock.get(entity.entityId) ?? 0);
@@ -384,6 +393,7 @@ export class MoraleSystem {
     recipients: readonly LivingEntity[],
     byId: ReadonlyMap<string, LivingEntity>,
     previousMembership: ReadonlyMap<string, string>,
+    sight?: VisualFrame,
   ): ReadonlyMap<string, number> {
     const shock = new Map<string, number>();
     for (const casualtyId of [...new Set(casualties.ids)].sort(compareIdentifiers)) {
@@ -403,6 +413,7 @@ export class MoraleSystem {
           recipient.entityId !== casualtyId &&
           active(recipient) &&
           recipient.factionId === casualty.factionId &&
+          (!sight || sight.canSeeEntity(recipient.entityId, casualtyId)) &&
           horizontalDistance(recipient, casualty) <= CASUALTY_SHOCK_RADIUS_METERS
         ) {
           shock.set(recipient.entityId, (shock.get(recipient.entityId) ?? 0) + amount);
@@ -417,12 +428,14 @@ export class MoraleSystem {
     entities: readonly LivingEntity[],
     influence: number,
     support: number,
+    sight?: VisualFrame,
   ): number {
     let exposure = 0;
     for (const enemy of entities) {
       if (enemy.factionId === entity.factionId || !active(enemy)) continue;
       const distance = horizontalDistance(entity, enemy);
       if (distance < THREAT_RADIUS_METERS) {
+        if (sight && !sight.canSeeEntity(entity.entityId, enemy.entityId)) continue;
         exposure += 1 - distance / THREAT_RADIUS_METERS;
       }
     }
@@ -444,6 +457,7 @@ export class MoraleSystem {
     routingIds: ReadonlySet<string>,
     influence: number,
     support: number,
+    sight?: VisualFrame,
   ): number {
     const status = statusOf(entity);
     if (status !== 'steady' && status !== 'shaken') return 0;
@@ -458,6 +472,7 @@ export class MoraleSystem {
         continue;
       const distance = horizontalDistance(entity, ally);
       if (distance < THREAT_RADIUS_METERS) {
+        if (sight && !sight.canSeeEntity(entity.entityId, ally.entityId)) continue;
         const rate =
           groupId !== undefined && membership.get(ally.entityId) === groupId
             ? ROUTING_ALLY_DRAIN_PER_TICK

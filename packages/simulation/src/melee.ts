@@ -25,6 +25,7 @@ import {
   type Segment3,
 } from './meleeGeometry.js';
 import { meleeProfile } from './meleeProfiles.js';
+import type { VisualFrame } from './perception.js';
 
 const EVENT_LIMIT = 64;
 const TURN_PER_WIND_UP_RADIANS = Math.PI / 12;
@@ -97,7 +98,10 @@ export class MeleeCombat {
   private readonly attackSequences = new Map<string, number>();
   private readonly events: MeleeEvent[] = [];
 
-  constructor(private readonly seed: number) {
+  constructor(
+    private readonly seed: number,
+    private readonly onEvent?: (event: MeleeEvent) => void,
+  ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Melee seed must be a safe integer.');
     this.damage = new CombatDamage(seed);
   }
@@ -165,6 +169,7 @@ export class MeleeCombat {
     tick: number,
     entities: LivingEntity[],
     obstacles: readonly ArenaObstacle[],
+    committedGeometryOnly = false,
   ): readonly DamageProposal[] {
     this.validateTick(tick);
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -174,7 +179,7 @@ export class MeleeCombat {
         const state = entity.meleeState;
         return state?.phase === 'wind-up' && tick >= state.phaseEndsTick;
       })
-      .map((entity) => this.planImpact(tick, entity, sorted, obstacles))
+      .map((entity) => this.planImpact(tick, entity, sorted, obstacles, committedGeometryOnly))
       .filter((impact): impact is PlannedImpact => impact !== undefined)
       .sort(
         (a, b) =>
@@ -203,6 +208,7 @@ export class MeleeCombat {
     entities: LivingEntity[],
     engagingIds: ReadonlySet<string>,
     contactPolicy: Scenario['contactPolicy'],
+    sight?: VisualFrame,
   ): void {
     this.validateTick(tick);
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -216,14 +222,14 @@ export class MeleeCombat {
         this.cancelWindUp(entity, tick);
       }
     }
-    if (contactPolicy !== 'all-visible-sandbox') return;
+    if (contactPolicy !== 'all-visible-sandbox' && !sight) return;
     for (const entity of sorted) {
       if (
         entity.meleeState?.phase === 'ready' &&
         engagingIds.has(entity.entityId) &&
         !isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] })
       ) {
-        this.beginAttack(tick, entity, sorted);
+        this.beginAttack(tick, entity, sorted, sight);
       }
     }
   }
@@ -252,6 +258,7 @@ export class MeleeCombat {
     tick: number,
     attacker: LivingEntity,
     entities: readonly LivingEntity[],
+    sight?: VisualFrame,
   ): void {
     if (!attacker.equipment || !attacker.condition) return;
     const equipment = resolveEquipment(attacker.equipment);
@@ -270,7 +277,8 @@ export class MeleeCombat {
           candidate.factionId !== attacker.factionId &&
           !isIncapacitated(candidate.condition ?? { stamina: 1, wounds: [] }) &&
           bodyWithinReach(hand, candidate, equipment.weapon.reachMeters) &&
-          Math.abs(signedFacingDelta(attacker, candidate.positionMeters)) <= acquisitionHalfArc,
+          Math.abs(signedFacingDelta(attacker, candidate.positionMeters)) <= acquisitionHalfArc &&
+          (!sight || sight.canSeeEntity(attacker.entityId, candidate.entityId)),
       )
       .sort((a, b) => {
         const distance =
@@ -335,6 +343,7 @@ export class MeleeCombat {
     attacker: LivingEntity,
     entities: readonly LivingEntity[],
     obstacles: readonly ArenaObstacle[],
+    committedGeometryOnly: boolean,
   ): PlannedImpact | undefined {
     const pending = this.pending.get(attacker.entityId);
     if (!pending || pending.impactTick > tick || !attacker.equipment || !attacker.condition) {
@@ -346,8 +355,12 @@ export class MeleeCombat {
     const committedTarget = entities.find(({ entityId }) => entityId === pending.targetId);
     if (
       !committedTarget ||
-      Math.abs(signedFacingDelta(attacker, committedTarget.positionMeters)) >
-        profile.strikeHalfArcRadians
+      Math.abs(
+        signedFacingDelta(
+          attacker,
+          committedGeometryOnly ? pending.aimPoint : committedTarget.positionMeters,
+        ),
+      ) > profile.strikeHalfArcRadians
     ) {
       return {
         attackerId: attacker.entityId,
@@ -456,6 +469,7 @@ export class MeleeCombat {
   }
 
   private pushEvent(event: MeleeEvent): void {
+    this.onEvent?.(event);
     this.events.push(event);
     if (this.events.length > EVENT_LIMIT) this.events.splice(0, this.events.length - EVENT_LIMIT);
   }

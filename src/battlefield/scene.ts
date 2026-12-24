@@ -51,6 +51,7 @@ interface BattlefieldCallbacks {
   onProjectedMoveDestination(destination: GroundPointMeters | null): void;
   onRoutePreviewTelemetry(telemetry: RoutePreviewTelemetry | null): void;
   onVisibleCount(count: number): void;
+  onContactVisual(telemetry: ContactVisualTelemetry): void;
   onProjectileVisual(telemetry: ProjectileVisualTelemetry): void;
 }
 
@@ -65,6 +66,13 @@ export interface ProjectedOwnEntity {
 export interface ProjectileVisualTelemetry {
   count: number;
   first?: { projectileId: string; x: number; y: number; z: number };
+}
+
+export interface ContactVisualTelemetry {
+  lastSeen: number;
+  enemyMeshes: number;
+  enemyShadowCasters: number;
+  pickableContacts: number;
 }
 
 export interface RoutePreviewTelemetry {
@@ -175,6 +183,7 @@ export class BattlefieldScene {
   private selectedGroupId = '';
   private selectedEntityId: string | null = null;
   private routePreview: RoutePreview | null = null;
+  private projectileTelemetry: ProjectileVisualTelemetry = { count: 0 };
   private routeGeometryKey = '';
   private terrain: Mesh | null = null;
   private currentArenaKey = '';
@@ -430,10 +439,10 @@ export class BattlefieldScene {
       mesh.dispose();
       this.arrowMeshes.delete(id);
     }
-    this.callbacks.onProjectileVisual({
+    this.projectileTelemetry = {
       count: this.arrowMeshes.size,
       ...(first ? { first } : {}),
-    });
+    };
   }
 
   setSelection(groupId: string, entityId: string | null): void {
@@ -447,22 +456,14 @@ export class BattlefieldScene {
     if (this.disposed) return;
     this.routePreview = preview ?? null;
     this.updateRouteGeometry();
-    this.callbacks.onRoutePreviewTelemetry(
-      preview
-        ? {
-            kind: preview.kind,
-            waypointCount: preview.points.length,
-            endpoint: { ...preview.destination },
-          }
-        : null,
-    );
+    this.queueProjection();
   }
 
   setMoveDestination(destination: GroundPointMeters | null | undefined): void {
     if (this.disposed) return;
     if (!destination) {
       this.destinationMarker.setEnabled(false);
-      this.callbacks.onProjectedMoveDestination(null);
+      this.queueProjection();
       return;
     }
     this.destinationMarker.position.set(destination.x, 0.045, destination.z);
@@ -818,7 +819,7 @@ export class BattlefieldScene {
     const meshes = root.getChildMeshes(false);
     for (const mesh of meshes) {
       mesh.isPickable = own;
-      mesh.metadata = own ? { ownEntityId: entityId } : null;
+      mesh.metadata = own ? { ownEntityId: entityId } : { contactEntityId: entityId };
       if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
     }
     const figure: Figure = {
@@ -1171,6 +1172,17 @@ export class BattlefieldScene {
     this.projectionPending = true;
     this.scene.onAfterRenderObservable.addOnce(() => {
       this.projectionPending = false;
+      this.callbacks.onProjectileVisual(this.projectileTelemetry);
+      const preview = this.routePreview;
+      this.callbacks.onRoutePreviewTelemetry(
+        preview
+          ? {
+              kind: preview.kind,
+              waypointCount: preview.points.length,
+              endpoint: { ...preview.destination },
+            }
+          : null,
+      );
       if (this.destinationMarker.isEnabled()) {
         const scale = Math.min(1.8, Math.max(0.8, this.camera.radius / 55));
         this.destinationMarker.scaling.setAll(scale);
@@ -1183,6 +1195,18 @@ export class BattlefieldScene {
         this.callbacks.onProjectedMoveDestination(null);
       }
       this.callbacks.onVisibleCount(this.figures.size);
+      if (this.observation?.rulesetId) {
+        const contactMeshes = this.scene.meshes.filter((mesh) => mesh.metadata?.contactEntityId);
+        const shadowCasters = this.shadows.getShadowMap()?.renderList ?? [];
+        this.callbacks.onContactVisual({
+          lastSeen: this.lastSeen.size,
+          enemyMeshes: contactMeshes.length,
+          enemyShadowCasters: shadowCasters.filter((mesh) => mesh.metadata?.contactEntityId).length,
+          pickableContacts:
+            contactMeshes.filter((mesh) => mesh.isPickable).length +
+            [...this.lastSeen.values()].filter((marker) => marker.isPickable).length,
+        });
+      }
       const group = this.observation?.ownGroups.find(
         (candidate) => candidate.groupId === this.selectedGroupId,
       );

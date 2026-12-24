@@ -444,6 +444,54 @@ export function createRangedSkirmishScenario(): Scenario {
   };
 }
 
+/** A tall screen hides the enemy line until a scout reaches a clear sightline. */
+export function createPerceptionScenario(): Scenario {
+  const scenario = createRangedScenario();
+  return {
+    ...scenario,
+    scenarioId: 'perception-drill',
+    rulesetId: 'm3-perception-v1',
+    seed: 13_017,
+    contactPolicy: 'line-of-sight',
+    obstacles: [
+      {
+        obstacleId: 'tall-screen',
+        boundsMeters: { minX: -6, maxX: 6, minZ: -1, maxZ: 1 },
+        heightMeters: 3,
+      },
+      {
+        obstacleId: 'low-screen',
+        boundsMeters: { minX: 10, maxX: 15, minZ: -7, maxZ: -6 },
+        heightMeters: 0.9,
+      },
+    ],
+  };
+}
+
+/** Mixed infantry and bowmen manoeuvre around sight-blocking terrain. */
+export function createPerceptionSkirmishScenario(): Scenario {
+  const scenario = createRangedSkirmishScenario();
+  return {
+    ...scenario,
+    scenarioId: 'perception-skirmish',
+    rulesetId: 'm3-perception-v1',
+    seed: 13_117,
+    contactPolicy: 'line-of-sight',
+    obstacles: [
+      {
+        obstacleId: 'central-screen',
+        boundsMeters: { minX: -6, maxX: 8, minZ: -2, maxZ: 2 },
+        heightMeters: 2.8,
+      },
+      {
+        obstacleId: 'western-low-wall',
+        boundsMeters: { minX: -18, maxX: -9, minZ: -1, maxZ: 1 },
+        heightMeters: 1,
+      },
+    ],
+  };
+}
+
 /** The normal tactical sandbox using adaptive movement with unchanged geometry. */
 export function createAdaptiveTacticalScenario(): Scenario {
   return {

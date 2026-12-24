@@ -12,6 +12,8 @@ docker compose up --build dev
 
 Open the [archery drill](http://localhost:5173/?mode=command&arena=ranged) to switch from sidearm and shield to a two-handed bow, draw and shoot finite arrows. The [mixed bow/melee battle](http://localhost:5173/?mode=command&arena=ranged-skirmish) lets both factions use the same ranged rules. Select Reed reserve and issue **Shoot visible targets**, then inspect an archer to see its actual ammunition and weapon phase. Arrows already released travel through physical space even if their shooter changes orders.
 
+The [sight drill](http://localhost:5173/?mode=command&arena=perception) starts with archers hidden from Hill's line by a tall screen. Move the archers around cover to X 13, Z 6 and form facing 180°. Visible contacts appear from the warriors' sightlines. Turn away to examine last-seen markers and their observation ticks. The [fog skirmish](http://localhost:5173/?mode=command&arena=perception-skirmish) uses the same perception rules for both factions, including the CPU.
+
 Open the [12v12 skirmish](http://localhost:5173/?mode=command&arena=skirmish) or the [40v40 skirmish](http://localhost:5173/?mode=command&arena=skirmish&size=40) to play Reed against the Hill CPU commander. Orders use the existing group, movement, formation, engagement, withdrawal and rally controls. The battle begins paused. Keep your force combat-ready while breaking the opponent, or incapacitate the opposing force before the four-minute battle limit. The result stops the game clock; you can inspect the battlefield and restart the seeded battle.
 
 Open the [morale drill](http://localhost:5173/?mode=command&arena=morale) to inspect experienced leaders and individual morale. Withdraw the Reed line towards X 0, Z 6.5 and issue **Rally group** once safe. Observe routing warriors leaving and returning to the movement roster while ownership and condition remain persistent.
@@ -84,7 +86,7 @@ docker compose run --rm -T tools \
   pnpm exec tsx packages/simulation/src/headless.ts --replay < battle-trace.json
 ```
 
-For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, `--traffic` for the two-formation exchange drill, `--condition` for the movement and condition exercise, `--duel` for the melee fixture, `--shieldwall` for engagement, formation and withdrawal, `--morale` for routing and rally, `--skirmish` for a 12v12 match, `--skirmish-large` for a 40v40 match, `--ranged` for the archery drill and `--ranged-skirmish` for the mixed CPU battle. Replay any of these traces with the same `--replay` command.
+For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, `--traffic` for the two-formation exchange drill, `--condition` for the movement and condition exercise, `--duel` for the melee fixture, `--shieldwall` for engagement, formation and withdrawal, `--morale` for routing and rally, `--skirmish` for a 12v12 match, `--skirmish-large` for a 40v40 match, `--ranged` for the archery drill, `--ranged-skirmish` for the mixed CPU battle, `--perception` for the directional sight drill and `--perception-skirmish` for the fog skirmish. Replay any of these traces with the same `--replay` command.
 
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
@@ -138,4 +140,6 @@ The dev service mounts source files read-only, exposing port 5173 only on loopba
 - [M2 morale checkpoint](docs/development/m2-morale-checkpoint.md)
 - [M2 AI skirmish checkpoint](docs/development/m2-ai-skirmish-checkpoint.md)
 - [Ranged design](docs/design/ranged.md)
+- [Perception design](docs/design/perception.md)
 - [M3 ranged checkpoint](docs/development/m3-ranged-checkpoint.md)
+- [M3 perception checkpoint](docs/development/m3-perception-checkpoint.md)

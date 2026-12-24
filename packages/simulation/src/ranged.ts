@@ -4,6 +4,7 @@ import { disperseVelocity, lowArcVelocity } from './ballistics.js';
 import { isIncapacitated } from './combatDamage.js';
 import { resolveEquipment } from './equipment.js';
 import type { ArrowLaunch } from './projectiles.js';
+import type { VisualFrame } from './perception.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
 
 const TURN_PER_TICK_RADIANS = Math.PI / 12;
@@ -120,6 +121,7 @@ export class RangedCombat {
     entities: LivingEntity[],
     shootIds: ReadonlySet<string>,
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+    sight?: VisualFrame,
   ): readonly ArrowLaunch[] {
     this.validateTick(tick);
     const launches: ArrowLaunch[] = [];
@@ -130,7 +132,7 @@ export class RangedCombat {
         this.cancelAttack(tick, entity);
         continue;
       }
-      const target = this.committedTarget(entity, contacts);
+      const target = this.committedTarget(entity, contacts, sight);
       if (!target) {
         this.cancelAttack(tick, entity);
         continue;
@@ -177,8 +179,16 @@ export class RangedCombat {
     entities: LivingEntity[],
     shootIds: ReadonlySet<string>,
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+    sight?: VisualFrame,
   ): void {
     this.validateTick(tick);
+    const consciousIds = sight
+      ? new Set(
+          entities
+            .filter((entity) => !entity.condition?.incapacitated)
+            .map((entity) => entity.entityId),
+        )
+      : undefined;
     for (const entity of this.sortedShooters(entities)) {
       this.ensureState(entity, tick);
       if (this.cancelForAgencyLoss(tick, entity)) continue;
@@ -191,7 +201,7 @@ export class RangedCombat {
       if (!this.canAcquire(entity, shootIds)) {
         continue;
       }
-      const target = this.selectTarget(entity, contacts);
+      const target = this.selectTarget(entity, contacts, sight, consciousIds);
       if (!target) continue;
       const control = this.bowControl(entity);
       const drawTicks = Math.ceil(RANGED_PROFILE.drawTicks / control);
@@ -298,39 +308,52 @@ export class RangedCombat {
   private visibleContacts(
     entity: LivingEntity,
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+    sight?: VisualFrame,
   ): EnemyContact[] {
-    return (contacts.get(entity.factionId) ?? []).filter((candidate) => {
-      const distance = horizontalDistance(entity.positionMeters, candidate.positionMeters);
-      return (
-        candidate.visibility === 'visible' &&
-        isConsciousContact(candidate) &&
-        distance >= RANGED_PROFILE.minimumAimRangeMeters &&
-        distance <= RANGED_PROFILE.maximumAimRangeMeters
-      );
-    });
+    const available = sight?.contactsFor(entity.entityId) ?? contacts.get(entity.factionId) ?? [];
+    return available.filter((candidate) => this.isAimableContact(entity, candidate));
+  }
+
+  private isAimableContact(entity: LivingEntity, candidate: EnemyContact): boolean {
+    const distance = horizontalDistance(entity.positionMeters, candidate.positionMeters);
+    return (
+      candidate.visibility === 'visible' &&
+      isConsciousContact(candidate) &&
+      distance >= RANGED_PROFILE.minimumAimRangeMeters &&
+      distance <= RANGED_PROFILE.maximumAimRangeMeters
+    );
   }
 
   private selectTarget(
     entity: LivingEntity,
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+    sight?: VisualFrame,
+    consciousIds?: ReadonlySet<string>,
   ): EnemyContact | undefined {
-    return this.visibleContacts(entity, contacts).sort((a, b) => {
-      const recency = b.observedTick - a.observedTick;
-      if (recency !== 0) return recency;
-      const distance =
-        horizontalDistance(entity.positionMeters, a.positionMeters) -
-        horizontalDistance(entity.positionMeters, b.positionMeters);
-      return Math.abs(distance) > 1e-9 ? distance : compareIdentifiers(a.entityId, b.entityId);
-    })[0];
+    return this.visibleContacts(entity, contacts, sight)
+      .filter((candidate) => !consciousIds || consciousIds.has(candidate.entityId))
+      .sort((a, b) => {
+        const recency = b.observedTick - a.observedTick;
+        if (recency !== 0) return recency;
+        const distance =
+          horizontalDistance(entity.positionMeters, a.positionMeters) -
+          horizontalDistance(entity.positionMeters, b.positionMeters);
+        return Math.abs(distance) > 1e-9 ? distance : compareIdentifiers(a.entityId, b.entityId);
+      })[0];
   }
 
   private committedTarget(
     entity: LivingEntity,
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+    sight?: VisualFrame,
   ): EnemyContact | undefined {
     const targetId = this.targets.get(entity.entityId);
     if (!targetId) return undefined;
-    return this.visibleContacts(entity, contacts)
+    if (sight) {
+      const target = sight.contactFor(entity.entityId, targetId);
+      return target && this.isAimableContact(entity, target) ? target : undefined;
+    }
+    return this.visibleContacts(entity, contacts, sight)
       .filter((candidate) => candidate.entityId === targetId)
       .sort((a, b) => b.observedTick - a.observedTick)[0];
   }

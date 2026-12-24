@@ -28,6 +28,7 @@ import { meleeProfile } from './meleeProfiles.js';
 import { planFormationRoute } from './movement.js';
 import { CHARACTER_RADIUS_METERS } from './spatial.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
+import { canSeeContact, createObstacleVisibilityGeometry } from './perception.js';
 
 const GROUP_EVALUATION_INTERVAL = 10;
 const COMMANDER_EVALUATION_INTERVAL = 30;
@@ -46,6 +47,7 @@ interface GroupCommitment {
   readonly targetId?: string;
   readonly lastOrder?: string;
   readonly pendingCommandId?: string;
+  readonly investigatedSight?: readonly string[];
 }
 
 /** Bounded observation-derived memory. It deliberately contains no authoritative entities. */
@@ -76,6 +78,7 @@ interface Candidate {
   readonly feasible: boolean;
   readonly order?: CommandOrder;
   readonly targetId?: string;
+  readonly investigatedSight?: string;
 }
 
 interface Evaluation {
@@ -334,6 +337,66 @@ function advanceOrder(
     : undefined;
 }
 
+function reconnaissanceOrder(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  metrics: GroupMetrics,
+  previous: GroupCommitment | undefined,
+): { order: CommandOrder; investigatedSight?: string } | undefined {
+  const bounds = observation.arenaBoundsMeters;
+  if (!bounds || !metrics.members.length) return undefined;
+  // Keep the existing reconnaissance route until arrival, blockage or a visible target.
+  if (
+    previous?.action === 'advance' &&
+    !previous.targetId &&
+    group.activeOrder.kind === 'move' &&
+    group.movement?.status === 'moving'
+  ) {
+    return { order: group.activeOrder };
+  }
+  const memories = observation.enemyContacts.filter(
+    (contact) =>
+      contact.visibility === 'last-seen' &&
+      contact.meleeState?.phase !== 'incapacitated' &&
+      observation.tick - contact.observedTick <= 450 &&
+      !previous?.investigatedSight?.includes(`${contact.entityId}:${contact.observedTick}`),
+  );
+  const remembered = nearestContact(metrics.centroid, memories);
+  if (remembered && horizontalDistance(metrics.centroid, remembered.positionMeters) > 2) {
+    const order = advanceOrder(observation, metrics, remembered);
+    if (order) {
+      return {
+        order,
+        investigatedSight: `${remembered.entityId}:${remembered.observedTick}`,
+      };
+    }
+  }
+
+  const bearing = metrics.members[0].facingRadians;
+  for (const distance of [12, 8, 4]) {
+    for (const offset of [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+      const direction = bearing + offset;
+      const destination = quantizedPoint({
+        x: metrics.centroid.x + Math.sin(direction) * distance,
+        z: metrics.centroid.z + Math.cos(direction) * distance,
+      });
+      if (
+        destination.x <= bounds.minX ||
+        destination.x >= bounds.maxX ||
+        destination.z <= bounds.minZ ||
+        destination.z >= bounds.maxZ ||
+        (group.activeOrder.kind === 'move' &&
+          horizontalDistance(destination, group.activeOrder.destinationMeters) < 1)
+      )
+        continue;
+      if (routeExists(observation, metrics, destination)) {
+        return { order: { kind: 'move', destinationMeters: destination } };
+      }
+    }
+  }
+  return undefined;
+}
+
 function withdrawalOrder(
   observation: FactionObservation,
   metrics: GroupMetrics,
@@ -435,9 +498,16 @@ function rangedOpportunity(
       (member.ammunition?.arrowsRemaining ?? 0) > 0 &&
       (member.moraleState?.status === undefined || member.moraleState.status === 'steady'),
   );
+  const geometry =
+    observation.rulesetId === 'm3-perception-v1'
+      ? createObstacleVisibilityGeometry(observation.obstacles ?? [])
+      : undefined;
   let opportunity: EnemyContact | undefined;
   for (const archer of archers) {
-    const target = nearestContact(archer.positionMeters, visible);
+    const target = nearestContact(
+      archer.positionMeters,
+      geometry ? visible.filter((contact) => canSeeContact(archer, contact, geometry)) : visible,
+    );
     if (
       !target ||
       horizontalDistance(archer.positionMeters, target.positionMeters) >
@@ -479,6 +549,7 @@ function candidateSet(
   reserveReleased: boolean,
   plan: AiPlan,
   visible: readonly EnemyContact[],
+  previous?: GroupCommitment,
 ): readonly Candidate[] {
   const reach = maximumReach(groupMetrics.members);
   const targetDistance = target
@@ -510,8 +581,19 @@ function candidateSet(
       ? rangedOpportunity(observation, groupMetrics, visible)
       : undefined;
   const canAct = (!isReserve || reserveReleased) && plan === 'advance' && !rally;
+  const reconnaissance =
+    observation.rulesetId === 'm3-perception-v1' && canAct && !target
+      ? reconnaissanceOrder(observation, group, groupMetrics, previous)
+      : undefined;
+  const geometry =
+    observation.rulesetId === 'm3-perception-v1'
+      ? createObstacleVisibilityGeometry(observation.obstacles ?? [])
+      : undefined;
   const eligibleSteady = groupMetrics.members.filter((member) =>
-    visible.some((contact) => inMeleeReach(member, contact)),
+    visible.some(
+      (contact) =>
+        (!geometry || canSeeContact(member, contact, geometry)) && inMeleeReach(member, contact),
+    ),
   ).length;
   const stopped = group.movement?.status !== 'moving';
   const engage =
@@ -528,10 +610,14 @@ function candidateSet(
     },
     advance: {
       action: 'advance',
-      feasible: canAct && target !== undefined && advance !== undefined && !engage,
+      feasible:
+        canAct &&
+        ((target !== undefined && advance !== undefined && !engage) ||
+          reconnaissance !== undefined),
       score: cleanScore(0.7 + Math.min(0.12, groupMetrics.meanStamina * 0.12)),
-      order: advance,
+      order: advance ?? reconnaissance?.order,
       targetId: target?.entityId,
+      investigatedSight: reconnaissance?.investigatedSight,
     },
     engage: {
       action: 'engage',
@@ -657,7 +743,7 @@ function commanderPlan(
   if (!scheduled && previous.plan) return previous.plan;
   const visible = visibleContacts(observation);
   if (needsRally && allSafe) return 'rally';
-  if (visible.length > 0) return 'advance';
+  if (visible.length > 0 || observation.rulesetId === 'm3-perception-v1') return 'advance';
   return 'hold';
 }
 
@@ -759,6 +845,7 @@ export function decideAi(
       reserveReleased,
       plan,
       visible,
+      old,
     );
     let selected = chooseCandidate(candidates);
     const engageIneffective =
@@ -816,7 +903,11 @@ export function decideAi(
         : candidates,
       reason: retainMovement
         ? 'committed movement remains in progress'
-        : decisionReason(selected.action, invalidation, isReserve, reserveReleased),
+        : observation.rulesetId === 'm3-perception-v1' &&
+            selected.action === 'advance' &&
+            selected.targetId === undefined
+          ? 'reconnoitre known terrain or a recent sighting'
+          : decisionReason(selected.action, invalidation, isReserve, reserveReleased),
       plan,
       invalidated: invalidation !== undefined,
     });
@@ -885,6 +976,16 @@ export function decideAi(
       score: candidate.score,
       committedUntilTick,
       ...(candidate.targetId ? { targetId: candidate.targetId } : {}),
+      ...(candidate.investigatedSight || old?.investigatedSight
+        ? {
+            investigatedSight: [
+              ...new Set([
+                ...(old?.investigatedSight ?? []),
+                ...(candidate.investigatedSight ? [candidate.investigatedSight] : []),
+              ]),
+            ].slice(-200),
+          }
+        : {}),
       ...(key ? { lastOrder: key } : old?.lastOrder ? { lastOrder: old.lastOrder } : {}),
       ...(commandId
         ? { pendingCommandId: commandId }

@@ -1,6 +1,6 @@
 # Shieldwall — tactical AI design
 
-Status: S15 baseline implemented. The first opponent uses authored utility decisions and the same command and simulation rules as the player. Perception, environmental responses and ranged tactics are integrated during M3. Later extensions are tracked in the [feature register](../../tasks/features.md) and [implementation backlog](../../tasks/todo.md).
+Status: S15 baseline, S16 ranged tactics and S17 line-of-sight reconnaissance implemented. The first opponent uses authored utility decisions and the same command and simulation rules as the player. Environmental responses are integrated during the remainder of M3. Later extensions are tracked in the [feature register](../../tasks/features.md) and [implementation backlog](../../tasks/todo.md).
 
 ## Goals
 
@@ -90,3 +90,5 @@ Add variation between commanders through historically plausible tactical prefere
 - Verify equal-tick decision outcomes at pause/normal/accelerated speeds and measure planning cost during 200-combatant stress runs.
 
 S16 adds the Shoot action to ranged-capable observations. The utility checks friendly ammunition, a visible conscious target within the practical aiming envelope, and a conservative firing lane through known terrain and observed friendly bodies. Existing movement, close engagement and safety decisions drive switching, regrouping and retreat. S15 observations retain the original six candidate actions. See the [ranged design](ranged.md).
+
+S17 derives local melee and ranged opportunities from faction-visible contacts and the owned warriors' individual sight estimates. The authoritative combat frame remains the final authority for personal targeting. A group can reconnoitre a recent remembered location using an ordinary move order, then explore from its own position and facing using known terrain routes. The commander preserves committed reconnaissance movement while no new threat or safety decision changes the plan. Recent investigation records are bounded and remembered contacts never count as current threats or targets. See the [perception design](perception.md).
