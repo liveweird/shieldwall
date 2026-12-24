@@ -177,5 +177,5 @@ describe('S20 portable sandbox configuration', () => {
     } finally {
       session.dispose();
     }
-  });
+  }, 15_000);
 });

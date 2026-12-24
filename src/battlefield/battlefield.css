@@ -30,7 +30,8 @@
   gap: 0.4rem;
 }
 
-.shieldwall-battlefield__camera-controls button {
+.shieldwall-battlefield__camera-controls button,
+.shieldwall-battlefield__effects-toggle {
   min-height: 2.5rem;
   padding: 0.45rem 0.75rem;
   border: 1px solid rgb(245 231 184 / 55%);
@@ -41,9 +42,18 @@
 }
 
 .shieldwall-battlefield__camera-controls button:hover,
-.shieldwall-battlefield__camera-controls button:focus-visible {
+.shieldwall-battlefield__camera-controls button:focus-visible,
+.shieldwall-battlefield__effects-toggle:hover,
+.shieldwall-battlefield__effects-toggle:focus-visible,
+.shieldwall-battlefield__effects-toggle[aria-pressed='true'] {
   border-color: #f3cf69;
   background: #344435;
+}
+
+.shieldwall-battlefield__effects-toggle {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
 }
 
 .shieldwall-battlefield__camera-controls button:disabled {

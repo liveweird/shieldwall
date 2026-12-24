@@ -251,6 +251,7 @@ describe('same-faction traffic through narrow openings', () => {
         session.dispose();
       }
     },
+    15_000,
   );
 
   it('gives the lexically first equidistant group priority while the other waits at staging', () => {

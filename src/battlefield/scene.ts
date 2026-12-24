@@ -10,7 +10,6 @@ import {
   Node,
   Quaternion,
   Scene,
-  SceneLoader,
   ShadowGenerator,
   StandardMaterial,
   TransformNode,
@@ -29,9 +28,7 @@ import type {
   FactionObservation,
   GroundPointMeters,
   LivingEntity,
-  MeleeState,
   MoraleStatus,
-  RangedState,
   Terrain,
   WeaponState,
 } from '../../packages/contracts/src/index.js';
@@ -46,6 +43,14 @@ import { arenaAppearance, createTerrainMeshes, type ArenaArtKind } from './terra
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
+import { loadWarriorContainer, WarriorRig, type WarriorRotations } from './warriorRig.js';
+import {
+  initialWarriorPoseState,
+  poseTransitionTick,
+  updateWarriorPose,
+  type WarriorPoseInput,
+  type WarriorPoseState,
+} from './warriorPose.js';
 export type { StructureVisualTelemetry } from './timberStructureVisuals.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
@@ -73,6 +78,7 @@ export interface ProjectedOwnEntity {
   xRatio: number;
   yRatio: number;
   cameraPosition: { x: number; y: number; z: number };
+  pose?: { clip: string; progress: number; pitch: number; tick: number; detail: WarriorDetail };
 }
 
 export interface ProjectileVisualTelemetry {
@@ -86,6 +92,9 @@ export interface ContactVisualTelemetry {
   enemyShadowCasters: number;
   pickableContacts: number;
   friendlyCloaks: number;
+  highDetailWarriors: number;
+  lowDetailWarriors: number;
+  fallenWarriors: number;
 }
 
 export interface TerrainVisualTelemetry {
@@ -101,18 +110,32 @@ export interface RoutePreviewTelemetry {
   endpoint: GroundPointMeters;
 }
 
-interface Figure {
-  root: TransformNode;
+type WarriorDetail = 'high' | 'low';
+type WarriorContainers = Readonly<Record<'reed' | 'hill', Record<WarriorDetail, AssetContainer>>>;
+
+interface FigureSkin {
+  detail: WarriorDetail;
+  rootNodes: Node[];
   animations: AnimationGroup[];
   skeletons: Skeleton[];
+  equipmentNodes: Node[];
+  meshes: Mesh[];
+  leaderCloak?: Node;
+  rig: WarriorRig;
+}
+
+interface Figure {
+  entityId: string;
+  root: TransformNode;
+  skin: FigureSkin;
   own: boolean;
   equipmentKey: string;
-  equipmentNodes: Node[];
-  leaderCloak?: Node;
+  visibleGear: ReturnType<typeof visibleEquipment>;
+  leader: boolean;
   stowedGear?: { shield: Mesh; sidearm: Mesh; bow: Mesh };
-  lastPosition: Vector3;
-  lastTick: number;
-  activeClip: string | null;
+  pose: WarriorPoseState;
+  poseTransition?: { from: WarriorRotations; tick: number };
+  lastPoseTick: number;
   leaderMarker?: Mesh;
   moraleMarker?: Mesh;
 }
@@ -121,6 +144,34 @@ const FALLBACK_BOUNDS: ArenaBoundsMeters = { minX: -40, maxX: 40, minZ: -30, max
 const DRAG_THRESHOLD_PIXELS = 6;
 const ROUTE_HEIGHT_METERS = 0.11;
 const ROUTE_POINT_EPSILON_SQUARED = 0.0025;
+const HIGH_DETAIL_ENTER_METERS = 18;
+const HIGH_DETAIL_EXIT_METERS = 24;
+const HIGH_DETAIL_WARRIOR_LIMIT = 24;
+const DETAIL_CHANGES_PER_FRAME = 6;
+const POSE_BLEND_TICKS = 4;
+
+type ObservedReaction = NonNullable<WarriorPoseInput['reaction']>;
+
+function observedReactions(
+  observation: FactionObservation | null,
+): ReadonlyMap<string, ObservedReaction> {
+  const reactions = new Map<string, ObservedReaction>();
+  const remember = (entityId: string, tick: number, kind: ObservedReaction['kind']) => {
+    const previous = reactions.get(entityId);
+    if (!previous || tick > previous.tick || (tick === previous.tick && kind === 'hit'))
+      reactions.set(entityId, { tick, kind });
+  };
+  for (const event of observation?.meleeEvents ?? []) {
+    if (event.result === 'hit') remember(event.targetId, event.tick, 'hit');
+    if (event.result === 'shield-block') remember(event.targetId, event.tick, 'block');
+  }
+  for (const event of observation?.rangedEvents ?? []) {
+    if (event.kind !== 'impact' || !event.targetId) continue;
+    if (event.result === 'body-hit') remember(event.targetId, event.tick, 'hit');
+    if (event.result === 'shield-block') remember(event.targetId, event.tick, 'block');
+  }
+  return reactions;
+}
 
 function material(scene: Scene, name: string, color: Color3): StandardMaterial {
   const value = new StandardMaterial(name, scene);
@@ -179,8 +230,6 @@ export class BattlefieldScene {
   private readonly engine: import('@babylonjs/core').AbstractEngine;
   private readonly scene: Scene;
   private readonly camera: ArcRotateCamera;
-  private readonly ownContainer: AssetContainer;
-  private readonly enemyContainer: AssetContainer;
   private readonly figures = new Map<string, Figure>();
   private readonly lastSeen = new Map<string, Mesh>();
   private readonly impactMarkers = new Map<string, Mesh>();
@@ -236,17 +285,16 @@ export class BattlefieldScene {
   private disposed = false;
   private pointerDown: { x: number; y: number; button: number } | null = null;
   private projectionPending = false;
+  private figureDetailDirty = false;
+  private reducedEffects = false;
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
-    ownContainer: AssetContainer,
-    enemyContainer: AssetContainer,
+    private readonly warriorContainers: WarriorContainers,
     private readonly callbacks: BattlefieldCallbacks,
   ) {
-    this.engine = ownContainer.scene.getEngine();
-    this.scene = ownContainer.scene;
-    this.ownContainer = ownContainer;
-    this.enemyContainer = enemyContainer;
+    this.scene = warriorContainers.reed.low.scene;
+    this.engine = this.scene.getEngine();
     this.scene.clearColor = new Color4(0.54, 0.66, 0.71, 1);
 
     this.camera = new ArcRotateCamera(
@@ -285,6 +333,7 @@ export class BattlefieldScene {
     this.fire = new FireEffects(this.scene);
     this.structures = new TimberStructureVisuals(this.scene, this.shadows);
     this.camera.onViewMatrixChangedObservable.add(() => {
+      this.figureDetailDirty = true;
       this.weatherVisual = this.weather.adaptToCamera(this.cameraClearanceMeters());
       this.fireVisual = this.fire.adaptToCamera(this.camera.radius);
       this.queueProjection();
@@ -322,7 +371,10 @@ export class BattlefieldScene {
     this.installPointerControls();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.canvas);
-    this.engine.runRenderLoop(() => this.scene.render());
+    this.engine.runRenderLoop(() => {
+      this.updateFigureDetails();
+      this.scene.render();
+    });
   }
 
   static async create(
@@ -335,12 +387,20 @@ export class BattlefieldScene {
     const scene = new Scene(engine);
     scene.useRightHandedSystem = true;
     try {
-      await import('@babylonjs/loaders/glTF');
-      const [own, enemy] = await Promise.all([
-        SceneLoader.LoadAssetContainerAsync('/assets/', 'warrior-reed-high.glb', scene),
-        SceneLoader.LoadAssetContainerAsync('/assets/', 'warrior-hill-high.glb', scene),
+      const [ownHigh, ownLow, enemyHigh, enemyLow] = await Promise.all([
+        loadWarriorContainer('/assets/warrior-reed-high.glb', scene),
+        loadWarriorContainer('/assets/warrior-reed-low.glb', scene),
+        loadWarriorContainer('/assets/warrior-hill-high.glb', scene),
+        loadWarriorContainer('/assets/warrior-hill-low.glb', scene),
       ]);
-      const battlefield = new BattlefieldScene(canvas, own, enemy, callbacks);
+      const battlefield = new BattlefieldScene(
+        canvas,
+        {
+          reed: { high: ownHigh, low: ownLow },
+          hill: { high: enemyHigh, low: enemyLow },
+        },
+        callbacks,
+      );
       battlefield.resize();
       return battlefield;
     } catch (error) {
@@ -352,7 +412,12 @@ export class BattlefieldScene {
 
   setObservation(observation: FactionObservation | null): void {
     if (this.disposed) return;
+    if (observation?.battleId !== this.observation?.battleId) {
+      for (const figure of this.figures.values()) this.disposeFigure(figure);
+      this.figures.clear();
+    }
     this.observation = observation;
+    this.figureDetailDirty = true;
     const bounds = observation?.arenaBoundsMeters ?? FALLBACK_BOUNDS;
     const obstacles = observation?.obstacles ?? [];
     const observedStructures = observation?.structures ?? [];
@@ -373,19 +438,27 @@ export class BattlefieldScene {
       observation?.environment,
       bounds,
       this.cameraClearanceMeters(),
+      this.reducedEffects,
     );
-    this.fireVisual = this.fire.update(observation?.fireEffects ?? [], effectTick);
+    this.fireVisual = this.fire.update(
+      observation?.fireEffects ?? [],
+      effectTick,
+      this.reducedEffects,
+    );
 
+    const reactions = observedReactions(observation);
+    const settled =
+      observation?.battleOutcome !== undefined && observation.battleOutcome.status !== 'ongoing';
     const expectedFigures = new Set<string>();
     const expectedLastSeen = new Set<string>();
     for (const entity of observation?.ownEntities ?? []) {
       expectedFigures.add(entity.entityId);
-      this.updateOwnFigure(entity);
+      this.updateOwnFigure(entity, reactions.get(entity.entityId), settled);
     }
     for (const contact of observation?.enemyContacts ?? []) {
       if (contact.visibility === 'visible') {
         expectedFigures.add(contact.entityId);
-        this.updateEnemyFigure(contact);
+        this.updateEnemyFigure(contact, reactions.get(contact.entityId), settled);
       } else {
         expectedLastSeen.add(contact.entityId);
         this.updateLastSeen(contact);
@@ -636,6 +709,12 @@ export class BattlefieldScene {
     this.engine.resize();
   }
 
+  setReducedEffects(reduced: boolean): void {
+    if (reduced === this.reducedEffects) return;
+    this.reducedEffects = reduced;
+    this.setObservation(this.observation);
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -646,8 +725,10 @@ export class BattlefieldScene {
     this.canvas.removeEventListener('contextmenu', this.contextMenuHandler);
     for (const figure of this.figures.values()) this.disposeFigure(figure);
     this.figures.clear();
-    this.ownContainer.dispose();
-    this.enemyContainer.dispose();
+    for (const containers of Object.values(this.warriorContainers)) {
+      containers.high.dispose();
+      containers.low.dispose();
+    }
     this.weather.dispose();
     this.fire.dispose();
     this.structures.dispose();
@@ -971,12 +1052,40 @@ export class BattlefieldScene {
     weaponState?: WeaponState,
     leader = false,
   ): Figure {
-    const container = own ? this.ownContainer : this.enemyContainer;
-    const instance = container.instantiateModelsToScene(
-      (name) => `${own ? 'own' : 'contact'}-${entityId}-${name}`,
-      false,
-    );
     const root = new TransformNode(`figure-${entityId}`, this.scene);
+    const visible = visibleEquipment(equipment, weaponState);
+    const stowedGear = equipment?.ranged ? this.createStowedGear(root, equipment) : undefined;
+    if (stowedGear) {
+      this.setStowedGear(stowedGear, visible.stowMelee, visible.stowBow);
+      for (const mesh of Object.values(stowedGear)) this.setupWarriorMesh(mesh, entityId, own);
+    }
+    const figure: Figure = {
+      entityId,
+      root,
+      skin: this.createFigureSkin(root, entityId, own, leader, 'low', visible),
+      own,
+      leader,
+      equipmentKey: visible.key,
+      visibleGear: visible,
+      ...(stowedGear ? { stowedGear } : {}),
+      pose: initialWarriorPoseState(),
+      lastPoseTick: -1,
+    };
+    this.figures.set(entityId, figure);
+    return figure;
+  }
+
+  private createFigureSkin(
+    root: TransformNode,
+    entityId: string,
+    own: boolean,
+    leader: boolean,
+    detail: WarriorDetail,
+    visible: Figure['visibleGear'],
+  ): FigureSkin {
+    const container = this.warriorContainers[own ? 'reed' : 'hill'][detail];
+    const prefix = `${own ? 'own' : 'contact'}-${entityId}-${detail}-`;
+    const instance = container.instantiateModelsToScene((name) => `${prefix}${name}`, false);
     for (const node of instance.rootNodes) node.parent = root;
     const nodes = descendants(instance.rootNodes);
     const leaderCloak = nodes.find((node) => sourceName(node.name) === 'LeaderCloak');
@@ -984,34 +1093,64 @@ export class BattlefieldScene {
     const equipmentNodes = nodes.filter((node) =>
       ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'].includes(sourceName(node.name)),
     );
-    const visible = visibleEquipment(equipment, weaponState);
-    for (const node of equipmentNodes) {
-      const name = sourceName(node.name);
-      node.setEnabled(visible.nodes.has(name));
-    }
-    const stowedGear = equipment?.ranged ? this.createStowedGear(root, equipment) : undefined;
-    if (stowedGear) this.setStowedGear(stowedGear, visible.stowMelee, visible.stowBow);
-    const meshes = root.getChildMeshes(false);
-    for (const mesh of meshes) {
-      mesh.isPickable = own;
-      mesh.metadata = own ? { ownEntityId: entityId } : { contactEntityId: entityId };
-      if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
-    }
-    const figure: Figure = {
-      root,
+    for (const node of equipmentNodes) node.setEnabled(visible.nodes.has(sourceName(node.name)));
+    const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
+    for (const mesh of meshes) this.setupWarriorMesh(mesh, entityId, own);
+    return {
+      detail,
+      rootNodes: instance.rootNodes,
       animations: instance.animationGroups,
       skeletons: instance.skeletons,
-      own,
-      equipmentKey: visible.key,
       equipmentNodes,
+      meshes,
+      rig: new WarriorRig(instance.animationGroups, prefix),
       ...(leaderCloak ? { leaderCloak } : {}),
-      ...(stowedGear ? { stowedGear } : {}),
-      lastPosition: new Vector3(Number.NaN, Number.NaN, Number.NaN),
-      lastTick: -1,
-      activeClip: null,
     };
-    this.figures.set(entityId, figure);
-    return figure;
+  }
+
+  private setupWarriorMesh(mesh: Mesh, entityId: string, own: boolean): void {
+    mesh.isPickable = own;
+    mesh.metadata = own ? { ownEntityId: entityId } : { contactEntityId: entityId };
+    if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
+  }
+
+  private updateFigureDetails(): void {
+    if (!this.figureDetailDirty) return;
+    this.figureDetailDirty = false;
+    const candidates: { figure: Figure; distance: number }[] = [];
+    for (const figure of this.figures.values()) {
+      const distance = Vector3.DistanceSquared(this.camera.position, figure.root.position);
+      const threshold =
+        figure.skin.detail === 'high' ? HIGH_DETAIL_EXIT_METERS : HIGH_DETAIL_ENTER_METERS;
+      if (distance <= threshold * threshold) candidates.push({ figure, distance });
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    const close = new Set(
+      candidates.slice(0, HIGH_DETAIL_WARRIOR_LIMIT).map(({ figure }) => figure),
+    );
+    const changes: { figure: Figure; detail: WarriorDetail }[] = [];
+    for (const figure of this.figures.values()) {
+      if (figure.skin.detail === 'high' && !close.has(figure))
+        changes.push({ figure, detail: 'low' });
+    }
+    for (const figure of close) {
+      if (figure.skin.detail === 'low') changes.push({ figure, detail: 'high' });
+    }
+    this.figureDetailDirty = changes.length > DETAIL_CHANGES_PER_FRAME;
+    for (const { figure, detail } of changes.slice(0, DETAIL_CHANGES_PER_FRAME)) {
+      const previous = figure.skin;
+      figure.skin = this.createFigureSkin(
+        figure.root,
+        figure.entityId,
+        figure.own,
+        figure.leader,
+        detail,
+        figure.visibleGear,
+      );
+      this.applyFigurePose(figure, figure.lastPoseTick);
+      this.disposeFigureSkin(previous);
+    }
+    if (changes.length > 0) this.queueProjection();
   }
 
   private createStowedGear(
@@ -1081,17 +1220,22 @@ export class BattlefieldScene {
   ): void {
     const visible = visibleEquipment(equipment, weaponState);
     if (figure.equipmentKey === visible.key) return;
-    const meshes = figure.root.getChildMeshes(false);
+    const meshes = [...figure.skin.meshes, ...Object.values(figure.stowedGear ?? {})];
     for (const mesh of meshes) this.shadows.removeShadowCaster(mesh, false);
-    for (const node of figure.equipmentNodes)
+    for (const node of figure.skin.equipmentNodes)
       node.setEnabled(visible.nodes.has(sourceName(node.name)));
     if (figure.stowedGear)
       this.setStowedGear(figure.stowedGear, visible.stowMelee, visible.stowBow);
     for (const mesh of meshes) if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
     figure.equipmentKey = visible.key;
+    figure.visibleGear = visible;
   }
 
-  private updateOwnFigure(entity: LivingEntity): void {
+  private updateOwnFigure(
+    entity: LivingEntity,
+    reaction: ObservedReaction | undefined,
+    settled: boolean,
+  ): void {
     const leader = (entity.leadershipExpertise ?? 0) > 0;
     let figure = this.figures.get(entity.entityId);
     if (!figure || !figure.own) {
@@ -1111,15 +1255,18 @@ export class BattlefieldScene {
       entity.positionMeters.z,
     );
     figure.root.rotation.y = entity.facingRadians;
-    this.seekObservedAnimation(
-      figure,
-      entity.positionMeters,
-      this.observation?.tick ?? 0,
-      entity.meleeState,
-      entity.shieldBraced,
-      entity.weaponState,
-      entity.rangedState,
-    );
+    this.updateObservedPose(figure, {
+      positionMeters: entity.positionMeters,
+      tick: this.observation?.tick ?? 0,
+      weaponKind: getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
+      ...(entity.meleeState ? { meleeState: entity.meleeState } : {}),
+      ...(entity.weaponState ? { weaponState: entity.weaponState } : {}),
+      ...(entity.rangedState ? { rangedState: entity.rangedState } : {}),
+      shieldBraced: entity.shieldBraced === true,
+      incapacitated: entity.condition?.incapacitated === true,
+      ...(reaction ? { reaction } : {}),
+      settled,
+    });
     this.updateMoraleMarkers(
       figure,
       leader,
@@ -1129,7 +1276,11 @@ export class BattlefieldScene {
     this.removeLastSeen(entity.entityId);
   }
 
-  private updateEnemyFigure(contact: EnemyContact): void {
+  private updateEnemyFigure(
+    contact: EnemyContact,
+    reaction: ObservedReaction | undefined,
+    settled: boolean,
+  ): void {
     let figure = this.figures.get(contact.entityId);
     if (!figure || figure.own) {
       if (figure) this.disposeFigure(figure);
@@ -1142,15 +1293,17 @@ export class BattlefieldScene {
       contact.positionMeters.z,
     );
     figure.root.rotation.y = contact.facingRadians ?? 0;
-    this.seekObservedAnimation(
-      figure,
-      contact.positionMeters,
-      contact.observedTick,
-      contact.meleeState,
-      contact.shieldBraced,
-      contact.weaponState,
-      contact.rangedState,
-    );
+    this.updateObservedPose(figure, {
+      positionMeters: contact.positionMeters,
+      tick: contact.observedTick,
+      weaponKind: getWeaponProfile(contact.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
+      ...(contact.meleeState ? { meleeState: contact.meleeState } : {}),
+      ...(contact.weaponState ? { weaponState: contact.weaponState } : {}),
+      ...(contact.rangedState ? { rangedState: contact.rangedState } : {}),
+      shieldBraced: contact.shieldBraced === true,
+      ...(reaction ? { reaction } : {}),
+      settled,
+    });
     this.updateMoraleMarkers(
       figure,
       false,
@@ -1234,97 +1387,51 @@ export class BattlefieldScene {
   }
 
   private disposeFigure(figure: Figure): void {
-    for (const mesh of figure.root.getChildMeshes(false))
+    this.disposeFigureSkin(figure.skin);
+    for (const mesh of Object.values(figure.stowedGear ?? {}))
       this.shadows.removeShadowCaster(mesh, false);
-    for (const animation of figure.animations) animation.dispose();
-    for (const skeleton of figure.skeletons) skeleton.dispose();
     figure.root.dispose(false, false);
   }
 
-  private seekObservedAnimation(
-    figure: Figure,
-    position: { x: number; y: number; z: number },
-    tick: number,
-    meleeState?: MeleeState,
-    shieldBraced = false,
-    weaponState?: WeaponState,
-    rangedState?: RangedState,
-  ): void {
-    const next = new Vector3(position.x, position.y, position.z);
-    const incapacitated = meleeState?.phase === 'incapacitated';
-    const fallProgress = incapacitated ? Math.min(1, (tick - meleeState.phaseStartedTick) / 12) : 0;
-    figure.root.rotation.x = (-fallProgress * Math.PI) / 2;
-    figure.root.position.y = position.y + fallProgress * 0.32;
-    if (tick === figure.lastTick && Vector3.DistanceSquared(next, figure.lastPosition) <= 0.0001)
-      return;
-    const moved =
-      figure.lastTick >= 0 &&
-      tick > figure.lastTick &&
-      Vector3.DistanceSquared(next, figure.lastPosition) > 0.0001;
-    const striking = meleeState?.phase === 'wind-up' || meleeState?.phase === 'recovery';
-    const shooting =
-      !incapacitated &&
-      weaponState?.mode === 'bow' &&
-      (rangedState?.phase === 'drawing' ||
-        rangedState?.phase === 'aiming' ||
-        rangedState?.phase === 'recovery');
-    const clip = shooting
-      ? 'Bow'
-      : shieldBraced && !incapacitated
-        ? striking
-          ? 'GuardMelee'
-          : moved
-            ? 'GuardMarch'
-            : 'Guard'
-        : striking
-          ? 'Melee'
-          : moved
-            ? 'March'
-            : 'Idle';
-    const animation = figure.animations.find((group) => sourceName(group.name) === clip);
-    if (animation) {
-      if (figure.activeClip !== clip) {
-        const previous = figure.animations.find(
-          (group) => sourceName(group.name) === figure.activeClip,
-        );
-        previous?.stop();
-        animation.start(true, 1);
-        animation.pause();
-        figure.activeClip = clip;
-      }
-      const durationSeconds = moved ? 1 : 2.4;
-      let progress = incapacitated ? 0 : ((tick / 30) % durationSeconds) / durationSeconds;
-      if (shooting) {
-        const phaseProgress = Math.min(
-          1,
-          Math.max(
-            0,
-            (tick - rangedState.phaseStartedTick) /
-              Math.max(1, rangedState.phaseEndsTick - rangedState.phaseStartedTick),
-          ),
-        );
-        progress =
-          rangedState.phase === 'drawing'
-            ? phaseProgress * 0.45
-            : rangedState.phase === 'aiming'
-              ? 0.45 + phaseProgress * 0.27
-              : 0.72 + phaseProgress * 0.28;
-      } else if (striking) {
-        const phaseProgress = Math.min(
-          1,
-          Math.max(
-            0,
-            (tick - meleeState.phaseStartedTick) /
-              Math.max(1, meleeState.phaseEndsTick - meleeState.phaseStartedTick),
-          ),
-        );
-        progress =
-          meleeState.phase === 'wind-up' ? phaseProgress * 0.65 : 0.65 + phaseProgress * 0.35;
-      }
-      animation.goToFrame(animation.from + progress * Math.max(1, animation.to - animation.from));
+  private disposeFigureSkin(skin: FigureSkin): void {
+    for (const mesh of skin.meshes) this.shadows.removeShadowCaster(mesh, false);
+    for (const animation of skin.animations) animation.dispose();
+    for (const skeleton of skin.skeletons) skeleton.dispose();
+    for (const root of skin.rootNodes) root.dispose(false, false);
+  }
+
+  private updateObservedPose(figure: Figure, input: WarriorPoseInput): void {
+    const previous = figure.pose.pose;
+    figure.pose = updateWarriorPose(figure.pose, input);
+    const { pose } = figure.pose;
+    figure.root.rotation.x = pose.fallPitchRadians;
+    figure.root.position.y = input.positionMeters.y + pose.heightMeters;
+    if (figure.lastPoseTick >= 0 && previous.clip !== pose.clip) {
+      figure.poseTransition = {
+        from: figure.skin.rig.capture(),
+        tick: poseTransitionTick(figure.pose, input),
+      };
     }
-    figure.lastPosition.copyFrom(next);
-    figure.lastTick = tick;
+    if (input.settled && pose.clip === 'Fall') delete figure.poseTransition;
+    if (
+      input.tick !== figure.lastPoseTick ||
+      previous.clip !== pose.clip ||
+      previous.progress !== pose.progress
+    ) {
+      this.applyFigurePose(figure, input.tick);
+      figure.lastPoseTick = input.tick;
+    }
+  }
+
+  private applyFigurePose(figure: Figure, tick: number): void {
+    const { clip, progress } = figure.pose.pose;
+    const transition = figure.poseTransition;
+    const part = transition
+      ? Math.max(0, Math.min(1, (tick - transition.tick) / POSE_BLEND_TICKS))
+      : 1;
+    const mix = part * part * (3 - 2 * part);
+    if (part === 1) delete figure.poseTransition;
+    figure.skin.rig.apply(clip, progress, mix, transition?.from);
   }
 
   private updateSelectionRings(): void {
@@ -1398,9 +1505,17 @@ export class BattlefieldScene {
         this.callbacks.onProjectedMoveDestination(null);
       }
       this.callbacks.onVisibleCount(this.figures.size);
-      if (this.observation?.rulesetId) {
+      if (this.observation) {
         const contactMeshes = this.scene.meshes.filter((mesh) => mesh.metadata?.contactEntityId);
         const shadowCasters = this.shadows.getShadowMap()?.renderList ?? [];
+        let friendlyCloaks = 0;
+        let highDetailWarriors = 0;
+        let fallenWarriors = 0;
+        for (const { own, skin, pose } of this.figures.values()) {
+          if (own && skin.leaderCloak?.isEnabled(true)) friendlyCloaks++;
+          if (skin.detail === 'high') highDetailWarriors++;
+          if (pose.pose.clip === 'Fall') fallenWarriors++;
+        }
         this.callbacks.onContactVisual({
           lastSeen: this.lastSeen.size,
           enemyMeshes: contactMeshes.length,
@@ -1408,9 +1523,10 @@ export class BattlefieldScene {
           pickableContacts:
             contactMeshes.filter((mesh) => mesh.isPickable).length +
             [...this.lastSeen.values()].filter((marker) => marker.isPickable).length,
-          friendlyCloaks: [...this.figures.values()].filter(
-            ({ own, leaderCloak }) => own && leaderCloak?.isEnabled(true),
-          ).length,
+          friendlyCloaks,
+          highDetailWarriors,
+          lowDetailWarriors: this.figures.size - highDetailWarriors,
+          fallenWarriors,
         });
       }
       const group = this.observation?.ownGroups.find(
@@ -1427,6 +1543,7 @@ export class BattlefieldScene {
       }
       const width = this.engine.getRenderWidth();
       const height = this.engine.getRenderHeight();
+      const figure = this.figures.get(entity.entityId);
       const projected = Vector3.Project(
         new Vector3(
           entity.positionMeters.x,
@@ -1450,6 +1567,17 @@ export class BattlefieldScene {
           y: this.camera.position.y,
           z: this.camera.position.z,
         },
+        ...(figure
+          ? {
+              pose: {
+                clip: figure.pose.pose.clip,
+                progress: figure.pose.pose.progress,
+                pitch: figure.pose.pose.fallPitchRadians,
+                tick: figure.lastPoseTick,
+                detail: figure.skin.detail,
+              },
+            }
+          : {}),
       });
     });
   }

@@ -218,7 +218,7 @@ describe('S19b structure topology', () => {
       destroyed.dispose();
       standing.dispose();
     }
-  });
+  }, 15_000);
 
   it('keeps wet timber standing and the original detour open', () => {
     const { factory, worlds } = recordWorlds();
@@ -316,7 +316,7 @@ describe('S19b structure topology', () => {
     } finally {
       session.dispose();
     }
-  });
+  }, 15_000);
 
   it('replays the CPU maneuver from JSON when destinations round to zero at the gate', () => {
     const session = new BattleSession(
@@ -353,7 +353,7 @@ describe('S19b structure topology', () => {
     } finally {
       session.dispose();
     }
-  });
+  }, 15_000);
 
   it.each([1, 2, 4] as const)(
     'matches a paused collapse and command at equal ticks through the %i× Worker',

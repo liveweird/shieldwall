@@ -69,6 +69,7 @@ export class FireEffects {
   private readonly smoke: StandardMaterial;
   private cameraRadius = 72;
   private tick = 0;
+  private reducedEffects = false;
   private latestObservedTick: number | undefined;
 
   constructor(private readonly scene: Scene) {
@@ -102,8 +103,13 @@ export class FireEffects {
     this.smoke.disableDepthWrite = true;
   }
 
-  update(effects: readonly ObservedFireEffect[], tick: number): FireVisualTelemetry {
+  update(
+    effects: readonly ObservedFireEffect[],
+    tick: number,
+    reducedEffects = false,
+  ): FireVisualTelemetry {
     this.tick = tick;
+    this.reducedEffects = reducedEffects;
     this.latestObservedTick = effects.reduce<number | undefined>(
       (latest, effect) => Math.max(latest ?? effect.observedTick, effect.observedTick),
       undefined,
@@ -174,7 +180,7 @@ export class FireEffects {
     const strength = fraction(effect.strengthFraction);
     const radius = Math.max(0.12, effect.radiusMeters);
     const height = Math.max(0.18, effect.heightMeters);
-    const phase = ((this.tick % ANIMATION_CYCLE_TICKS) / ANIMATION_CYCLE_TICKS) * Math.PI * 2;
+    const phase = (this.animationTick() / ANIMATION_CYCLE_TICKS) * Math.PI * 2;
     visual.root.position.copyFromFloats(
       effect.positionMeters.x,
       effect.positionMeters.y,
@@ -194,6 +200,12 @@ export class FireEffects {
         );
         mesh.scaling.set(width, flameHeight * (0.78 + strength * 0.28), width * 0.72);
       } else {
+        if (this.reducedEffects && index === 0) {
+          mesh.position.set(0, height * 0.49, 0);
+          mesh.scaling.set(radius * 1.08, height * 0.96, radius * 0.89);
+          mesh.visibility = 0.4 + strength * 0.6;
+          continue;
+        }
         const drift = Math.sin(phase * 0.45 + angle) * radius * 0.18;
         const plumeWidth = radius * (0.5 + offset * 0.58);
         mesh.position.set(
@@ -206,6 +218,7 @@ export class FireEffects {
       }
     }
     if (visual.light) {
+      visual.light.setEnabled(!this.reducedEffects);
       visual.light.position.set(0, height * 0.38, 0);
       visual.light.intensity = 0.35 + strength * 1.45;
       visual.light.range = Math.max(4, radius * 5 + height * 1.5);
@@ -213,8 +226,9 @@ export class FireEffects {
   }
 
   private applyDetailTier(): void {
-    const detailCount =
-      this.cameraRadius < 35
+    const detailCount = this.reducedEffects
+      ? { flame: 2, smoke: 1 }
+      : this.cameraRadius < 35
         ? { flame: 5, smoke: 6 }
         : this.cameraRadius < 80
           ? { flame: 3, smoke: 4 }
@@ -223,6 +237,10 @@ export class FireEffects {
       const visible = detailCount[visual.kind];
       visual.meshes.forEach((mesh, index) => mesh.setEnabled(index < visible));
     }
+  }
+
+  private animationTick(): number {
+    return this.reducedEffects ? 0 : this.tick % ANIMATION_CYCLE_TICKS;
   }
 
   private telemetry(): FireVisualTelemetry {
@@ -235,8 +253,8 @@ export class FireEffects {
         (count, visual) => count + visual.meshes.filter((mesh) => mesh.isEnabled()).length,
         0,
       ),
-      warmLights: values.filter(({ light }) => light !== undefined).length,
-      phase: this.tick % ANIMATION_CYCLE_TICKS,
+      warmLights: values.filter(({ light }) => light?.isEnabled()).length,
+      phase: this.animationTick(),
       ...(this.latestObservedTick === undefined
         ? {}
         : { latestObservedTick: this.latestObservedTick }),

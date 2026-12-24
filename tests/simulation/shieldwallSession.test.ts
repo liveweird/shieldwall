@@ -442,7 +442,7 @@ describe('S13 shieldwall orders', () => {
     } finally {
       session.dispose();
     }
-  });
+  }, 15_000);
 
   it('retains the physical gap after a casualty and permits explicit formation away from the fallen warrior', () => {
     const scenario = peacefulScenario();

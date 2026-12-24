@@ -1,0 +1,91 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const metric = (page: Page, name: string) =>
+  page.getByText(name, { exact: true }).locator('..').locator('strong');
+
+test('preserves the observed combat pose through pause and tactical detail changes', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?mode=command&arena=duel&renderer=webgl');
+  await expect(page.getByText('Visible warriors: 2', { exact: true })).toBeVisible({
+    timeout: 45_000,
+  });
+  await page.getByLabel('Inspect warrior').selectOption('reed-duelist-1');
+  const projection = page.locator('[data-warrior-detail]');
+  const canvas = page.locator('canvas');
+  const overlook = page.getByRole('button', { name: 'Overlook' });
+  const close = page.getByRole('button', { name: 'Close inspection' });
+  await overlook.click();
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'low');
+  await close.click();
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(projection).toHaveAttribute('data-pose-tick', '0');
+  await expect(projection).toHaveAttribute('data-pose-clip', 'Idle');
+
+  await page.getByRole('button', { name: 'Engage nearby' }).click();
+  await page.getByRole('button', { name: '2×', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Recent melee impacts' })).toBeVisible();
+  await expect(page.locator('[data-fallen-warriors]')).toHaveAttribute(
+    'data-fallen-warriors',
+    /^[1-2]$/,
+    { timeout: 35_000 },
+  );
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(metric(page, 'Requested rate')).toHaveText('0×');
+  const pausedTick = (await metric(page, 'Battle tick').textContent())!;
+  await expect(projection).toHaveAttribute('data-pose-tick', pausedTick);
+  const pausedPose = (await projection.getAttribute('data-pose-progress'))!;
+  await canvas.screenshot({ path: test.info().outputPath('duel-paused-close.png') });
+  await overlook.click();
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'low');
+  await expect(projection).toHaveAttribute('data-pose-progress', pausedPose);
+  await close.click();
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(projection).toHaveAttribute('data-pose-progress', pausedPose);
+  await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
+  await canvas.screenshot({ path: test.info().outputPath('duel-inspection-after-lod.png') });
+  await page.getByRole('link', { name: 'Restart duel' }).click();
+  await expect(projection).toHaveAttribute('data-pose-tick', '0');
+  await expect(projection).toHaveAttribute('data-pose-clip', 'Idle');
+  await expect(page.locator('[data-fallen-warriors]')).toHaveAttribute('data-fallen-warriors', '0');
+  expect(errors).toEqual([]);
+});
+
+test('reduces cosmetic rain and fire motion without changing observed conditions', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?mode=command&arena=fire&fire=wet&renderer=webgl');
+  const visual = page.locator('[data-fire-effects]');
+  const effects = page.getByRole('button', { name: 'Reduced effects' });
+  await expect(effects).toHaveAttribute('aria-pressed', 'true');
+  await expect(visual).toHaveAttribute('data-rain-streaks', '0', { timeout: 45_000 });
+  const fog = (await visual.getAttribute('data-fog-end-meters'))!;
+  await effects.click();
+  await expect(effects).toHaveAttribute('aria-pressed', 'false');
+  await expect(visual).toHaveAttribute('data-rain-streaks', /^[1-9]\d*$/);
+  await expect(visual).toHaveAttribute('data-fire-effects', '0');
+  await expect(visual).toHaveAttribute('data-fog-end-meters', fog);
+  await expect(metric(page, 'Battle tick')).toHaveText('0');
+
+  await page.goto('/?mode=command&arena=fire&fire=night&renderer=webgl');
+  await expect(effects).toHaveAttribute('aria-pressed', 'true');
+  await expect(visual).toHaveAttribute('data-fire-flames', /^[1-9]\d*$/, { timeout: 45_000 });
+  await expect(visual).toHaveAttribute('data-fire-warm-lights', '0');
+  await expect(visual).toHaveAttribute('data-fire-phase', '0');
+  const reducedMeshes = Number(await visual.getAttribute('data-fire-meshes'));
+  const flameCount = (await visual.getAttribute('data-fire-flames'))!;
+  const visibleEnemies = (await metric(page, 'Visible enemies').textContent())!;
+  await effects.click();
+  await expect(visual).toHaveAttribute('data-fire-warm-lights', /^[1-9]\d*$/);
+  await expect
+    .poll(async () => Number(await visual.getAttribute('data-fire-meshes')))
+    .toBeGreaterThan(reducedMeshes);
+  await expect(visual).toHaveAttribute('data-fire-flames', flameCount);
+  await expect(metric(page, 'Visible enemies')).toHaveText(visibleEnemies);
+  await expect(metric(page, 'Battle tick')).toHaveText('0');
+});

@@ -5,7 +5,20 @@ import measurements from '../packages/simulation/src/equipmentMeasurements.json'
 const sides = ['reed', 'hill'];
 const levels = ['high', 'low'];
 const requiredMeshes = ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver', 'LeaderCloak'];
-const requiredAnimations = ['Idle', 'March', 'Melee', 'Bow', 'Guard', 'GuardMarch', 'GuardMelee'];
+const requiredAnimations = [
+  'Idle',
+  'March',
+  'Melee',
+  'Thrust',
+  'Bow',
+  'Guard',
+  'GuardMarch',
+  'GuardMelee',
+  'GuardThrust',
+  'Hit',
+  'Block',
+  'Fall',
+];
 
 function readGlbJson(bytes) {
   if (

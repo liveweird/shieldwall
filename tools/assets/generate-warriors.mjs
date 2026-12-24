@@ -852,6 +852,8 @@ function encodePrimitive(store, primitive) {
 }
 
 function makeAnimations(store, nodeByJoint) {
+  const pitch = (keys) => keys.map(([time, angle]) => [time, [1, 0, 0], angle]);
+  const roll = (keys) => keys.map(([time, angle]) => [time, [0, 0, 1], angle]);
   const clips = [
     {
       name: 'Idle',
@@ -898,6 +900,20 @@ function makeAnimations(store, nodeByJoint) {
           [0.5, [1, 0, 0], 0.12],
           [1, [1, 0, 0], 0.58],
         ],
+        'Foot.L': pitch([
+          [0, -0.15],
+          [0.24, 0],
+          [0.5, 0.13],
+          [0.78, -0.24],
+          [1, -0.15],
+        ]),
+        'Foot.R': pitch([
+          [0, 0.13],
+          [0.28, -0.24],
+          [0.5, -0.15],
+          [0.74, 0],
+          [1, 0.13],
+        ]),
         'UpperArm.L': [
           [0, [1, 0, 0], -0.34],
           [0.5, [1, 0, 0], 0.34],
@@ -1004,20 +1020,66 @@ function makeAnimations(store, nodeByJoint) {
     'Hand.L': yaw((-2 * Math.PI) / 3),
   };
   const neutralLimbTracks = Object.fromEntries(
-    ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R', 'UpperArm.R', 'LowerArm.R'].map(
-      (joint) => [joint, yaw(0)],
-    ),
+    [
+      'UpperLeg.L',
+      'UpperLeg.R',
+      'LowerLeg.L',
+      'LowerLeg.R',
+      'Foot.L',
+      'Foot.R',
+      'UpperArm.R',
+      'LowerArm.R',
+    ].map((joint) => [joint, yaw(0)]),
   );
   const march = clips.find(({ name }) => name === 'March');
   const melee = clips.find(({ name }) => name === 'Melee');
+  const thrust = {
+    Chest: pitch([
+      [0, 0],
+      [0.35, -0.08],
+      [0.65, 0.19],
+      [1, 0],
+    ]),
+    'UpperArm.R': pitch([
+      [0, 0],
+      [0.35, -0.4],
+      [0.65, -1.02],
+      [1, 0],
+    ]),
+    'LowerArm.R': pitch([
+      [0, 0],
+      [0.35, -0.64],
+      [0.65, 0.72],
+      [1, 0],
+    ]),
+    'Hand.R': pitch([
+      [0, 0],
+      [0.35, 1.65],
+      [0.65, 1.84],
+      [1, 0],
+    ]),
+    'UpperLeg.L': pitch([
+      [0, 0],
+      [0.3, -0.04],
+      [0.65, -0.26],
+      [1, 0],
+    ]),
+    'LowerLeg.R': pitch([
+      [0, 0],
+      [0.45, 0.1],
+      [0.65, 0.25],
+      [1, 0],
+    ]),
+  };
   const shortSteps = Object.fromEntries(
-    ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R'].map((joint) => [
+    ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R', 'Foot.L', 'Foot.R'].map((joint) => [
       joint,
       march.tracks[joint].map(([time, axis, angle]) => [time, axis, angle * 0.48]),
     ]),
   );
   for (const clip of clips) clip.tracks['Hand.L'] = yaw(0);
   clips.push(
+    { name: 'Thrust', duration: 1.35, tracks: thrust },
     { name: 'Guard', duration: 2.4, tracks: { ...neutralLimbTracks, ...guard } },
     {
       name: 'GuardMarch',
@@ -1028,6 +1090,139 @@ function makeAnimations(store, nodeByJoint) {
       name: 'GuardMelee',
       duration: 1.35,
       tracks: { ...neutralLimbTracks, ...melee.tracks, ...guard },
+    },
+    {
+      name: 'GuardThrust',
+      duration: 1.35,
+      tracks: { ...neutralLimbTracks, ...thrust, ...guard },
+    },
+    {
+      name: 'Hit',
+      duration: 0.33,
+      tracks: {
+        Hips: pitch([
+          [0, 0],
+          [0.26, 0.11],
+          [1, 0],
+        ]),
+        Spine: pitch([
+          [0, 0],
+          [0.24, 0.36],
+          [0.62, 0.14],
+          [1, 0],
+        ]),
+        Chest: roll([
+          [0, 0],
+          [0.28, -0.19],
+          [0.65, -0.06],
+          [1, 0],
+        ]),
+        Head: pitch([
+          [0, 0],
+          [0.35, -0.22],
+          [1, 0],
+        ]),
+        'LowerLeg.R': pitch([
+          [0, 0],
+          [0.28, 0.4],
+          [1, 0],
+        ]),
+        'LowerLeg.L': pitch([
+          [0, 0],
+          [0.22, 0.26],
+          [1, 0],
+        ]),
+      },
+    },
+    {
+      name: 'Block',
+      duration: 0.27,
+      tracks: {
+        ...guard,
+        Hips: pitch([
+          [0, 0.03],
+          [0.25, 0.1],
+          [1, 0.03],
+        ]),
+        Chest: pitch([
+          [0, 0],
+          [0.22, 0.17],
+          [1, 0],
+        ]),
+        'LowerArm.L': pitch([
+          [0, 0],
+          [0.25, -0.25],
+          [1, 0],
+        ]),
+        'LowerLeg.L': pitch([
+          [0, 0.12],
+          [0.25, 0.33],
+          [1, 0.12],
+        ]),
+      },
+    },
+    {
+      name: 'Fall',
+      duration: 0.53,
+      tracks: {
+        Hips: roll([
+          [0, 0],
+          [0.3, -0.11],
+          [0.68, -0.23],
+          [1, -0.18],
+        ]),
+        Spine: pitch([
+          [0, 0],
+          [0.27, 0.22],
+          [0.7, 0.13],
+          [1, 0.02],
+        ]),
+        Head: pitch([
+          [0, 0],
+          [0.38, 0.26],
+          [0.74, 0.14],
+          [1, 0.04],
+        ]),
+        'UpperLeg.L': pitch([
+          [0, 0],
+          [0.23, -0.32],
+          [0.56, -0.44],
+          [1, -0.15],
+        ]),
+        'UpperLeg.R': pitch([
+          [0, 0],
+          [0.3, -0.21],
+          [0.68, -0.17],
+          [1, -0.04],
+        ]),
+        'LowerLeg.L': pitch([
+          [0, 0],
+          [0.3, 0.79],
+          [0.62, 0.34],
+          [1, 0.21],
+        ]),
+        'LowerLeg.R': pitch([
+          [0, 0],
+          [0.26, 0.6],
+          [0.72, 0.19],
+          [1, 0.08],
+        ]),
+        'UpperArm.L': roll([
+          [0, 0],
+          [0.36, -0.57],
+          [1, -0.39],
+        ]),
+        'UpperArm.R': roll([
+          [0, 0],
+          [0.48, 0.73],
+          [1, 0.56],
+        ]),
+        'LowerArm.R': pitch([
+          [0, 0],
+          [0.41, -0.62],
+          [1, -0.19],
+        ]),
+      },
     },
   );
   return clips.map((clip) => {
@@ -1048,7 +1243,10 @@ function makeAnimations(store, nodeByJoint) {
       name: clip.name,
       samplers,
       channels,
-      extras: { cyclic: true, durationSeconds: clip.duration },
+      extras: {
+        cyclic: ['Idle', 'March', 'Guard', 'GuardMarch'].includes(clip.name),
+        durationSeconds: clip.duration,
+      },
     };
   });
 }

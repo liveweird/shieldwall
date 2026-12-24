@@ -91,6 +91,7 @@ export class WeatherEffects {
     environment: ObservedEnvironment | undefined,
     bounds: ArenaBoundsMeters,
     cameraClearanceMeters: number,
+    reducedEffects = false,
   ): WeatherVisualTelemetry | null {
     if (!environment) {
       if (!this.weatherApplied) return null;
@@ -129,7 +130,9 @@ export class WeatherEffects {
     this.keyLight.intensity = moonlit ? 0.44 : 0.34 + dimness * 0.58;
     this.keyLight.diffuse = moonlit ? new Color3(0.52, 0.65, 0.94) : new Color3(1, 0.94, 0.82);
 
-    const rainStreaks = Math.round(RAIN_STREAKS * fraction(forcing.rainMillimetersPerHour / 36));
+    const rainStreaks = reducedEffects
+      ? 0
+      : Math.round(RAIN_STREAKS * fraction(forcing.rainMillimetersPerHour / 36));
     if (rainStreaks > 0) {
       const lines = rainLines(tick, forcing.windMetersPerSecond, bounds, rainStreaks);
       this.rain = MeshBuilder.CreateLineSystem(
@@ -147,7 +150,9 @@ export class WeatherEffects {
     this.telemetry = {
       fogEndMeters,
       rainStreaks,
-      rainPhase: tick % Math.round((RAIN_HEIGHT_METERS / RAIN_FALL_METERS_PER_SECOND) * TICK_HZ),
+      rainPhase: reducedEffects
+        ? 0
+        : tick % Math.round((RAIN_HEIGHT_METERS / RAIN_FALL_METERS_PER_SECOND) * TICK_HZ),
       moonlit,
     };
     return this.telemetry;

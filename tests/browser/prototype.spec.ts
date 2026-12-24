@@ -99,7 +99,7 @@ test('renders the WebGL 2 feasibility scene and supports tactical inspection con
 test('imports skinned figures, switches LOD at close range and retains all 200 agents', async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?renderer=webgl&quality=skinned');

@@ -21,3 +21,5 @@ docker compose run --build --rm browser pnpm test:browser tests/browser/arenaArt
 ```
 
 All four generated GLBs reproduced byte-for-byte and passed validation with zero errors and warnings. Both dedicated browser cases passed with the real Worker and fixed WebGL software rendering. They cover all three arena treatments, visible water geometry, role equipment, the friendly leader cloak, observed bow switching and camera inspection. All 28 recorded simulations still export exactly after replay. Container verification passed 427 engine and contract tests.
+
+The full container browser sweep passed 36 cases. The final axe-head, stave and quiver refinements also passed both dedicated browser checks after independent re-review.

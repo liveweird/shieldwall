@@ -43,6 +43,10 @@ export function BattlefieldView({
   const routePreviewRef = useRef(routePreview);
   const selectRef = useRef(onSelectEntity);
   const moveRef = useRef(onMove);
+  const [reducedEffects, setReducedEffects] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  const reducedEffectsRef = useRef(reducedEffects);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
@@ -52,6 +56,9 @@ export function BattlefieldView({
     enemyShadowCasters: 0,
     pickableContacts: 0,
     friendlyCloaks: 0,
+    lowDetailWarriors: 0,
+    highDetailWarriors: 0,
+    fallenWarriors: 0,
   });
   const [projectileVisual, setProjectileVisual] = useState<ProjectileVisualTelemetry>({ count: 0 });
   const [projectedOwnEntity, setProjectedOwnEntity] = useState<ProjectedOwnEntity | null>(null);
@@ -82,6 +89,11 @@ export function BattlefieldView({
     observationRef.current = observation;
     sceneRef.current?.setObservation(observation);
   }, [observation]);
+
+  useEffect(() => {
+    reducedEffectsRef.current = reducedEffects;
+    sceneRef.current?.setReducedEffects(reducedEffects);
+  }, [reducedEffects]);
 
   useEffect(() => {
     selectedGroupRef.current = selectedGroupId;
@@ -144,6 +156,9 @@ export function BattlefieldView({
           current.enemyMeshes === next.enemyMeshes &&
           current.enemyShadowCasters === next.enemyShadowCasters &&
           current.friendlyCloaks === next.friendlyCloaks &&
+          current.lowDetailWarriors === next.lowDetailWarriors &&
+          current.highDetailWarriors === next.highDetailWarriors &&
+          current.fallenWarriors === next.fallenWarriors &&
           current.pickableContacts === next.pickableContacts
             ? current
             : next,
@@ -166,7 +181,12 @@ export function BattlefieldView({
           current?.yRatio === next?.yRatio &&
           current?.cameraPosition.x === next?.cameraPosition.x &&
           current?.cameraPosition.y === next?.cameraPosition.y &&
-          current?.cameraPosition.z === next?.cameraPosition.z
+          current?.cameraPosition.z === next?.cameraPosition.z &&
+          current?.pose?.clip === next?.pose?.clip &&
+          current?.pose?.progress === next?.pose?.progress &&
+          current?.pose?.pitch === next?.pose?.pitch &&
+          current?.pose?.tick === next?.pose?.tick &&
+          current?.pose?.detail === next?.pose?.detail
             ? current
             : next,
         ),
@@ -191,6 +211,7 @@ export function BattlefieldView({
         }
         battlefield = created;
         sceneRef.current = created;
+        created.setReducedEffects(reducedEffectsRef.current);
         created.setObservation(observationRef.current);
         created.setSelection(selectedGroupRef.current, selectedEntityRef.current);
         created.setMoveDestination(moveDestinationRef.current);
@@ -226,6 +247,14 @@ export function BattlefieldView({
           Close inspection
         </button>
       </div>
+      <button
+        className="shieldwall-battlefield__effects-toggle"
+        type="button"
+        aria-pressed={reducedEffects}
+        onClick={() => setReducedEffects((value) => !value)}
+      >
+        Reduced effects
+      </button>
       <p
         className="shieldwall-battlefield__status"
         role="status"
@@ -235,6 +264,9 @@ export function BattlefieldView({
         data-enemy-shadow-casters={contactVisual.enemyShadowCasters}
         data-pickable-contacts={contactVisual.pickableContacts}
         data-friendly-cloaks={contactVisual.friendlyCloaks}
+        data-low-detail-warriors={contactVisual.lowDetailWarriors}
+        data-high-detail-warriors={contactVisual.highDetailWarriors}
+        data-fallen-warriors={contactVisual.fallenWarriors}
         data-arena-art={terrainVisual?.art}
         data-terrain-ground-vertices={terrainVisual?.groundVertices}
         data-terrain-water-triangles={terrainVisual?.waterTriangles}
@@ -280,6 +312,11 @@ export function BattlefieldView({
         aria-hidden="true"
         data-entity-id={projectedOwnEntity?.entityId}
         data-weapon-kind={projectedOwnEntity?.weaponKind}
+        data-pose-clip={projectedOwnEntity?.pose?.clip}
+        data-pose-progress={projectedOwnEntity?.pose?.progress}
+        data-pose-pitch={projectedOwnEntity?.pose?.pitch}
+        data-pose-tick={projectedOwnEntity?.pose?.tick}
+        data-warrior-detail={projectedOwnEntity?.pose?.detail}
         data-x-ratio={projectedOwnEntity?.xRatio}
         data-y-ratio={projectedOwnEntity?.yRatio}
         data-camera-x={projectedOwnEntity?.cameraPosition.x}
