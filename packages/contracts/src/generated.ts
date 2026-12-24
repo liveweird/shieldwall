@@ -165,6 +165,7 @@ export type BattleOutcome =
       resolvedTick: Tick;
       reason: 'mutual-break' | 'mutual-incapacity' | 'time-limit';
     };
+export type StructureStatus = 'intact' | 'burning' | 'damaged' | 'destroyed';
 export type ObservedProjectile = ObservedProjectile1 & {
   projectileId: Identifier;
   arrowProfileId: Identifier;
@@ -292,6 +293,11 @@ export interface Scenario {
   terrain?: Terrain;
   environment?: EnvironmentDefinition;
   fire?: FireDefinition;
+  /**
+   * @minItems 1
+   * @maxItems 12
+   */
+  structures?: StructureDefinition[];
   /**
    * @maxItems 20
    */
@@ -450,6 +456,11 @@ export interface GroundPointMeters {
   x: number;
   z: number;
 }
+export interface StructureDefinition {
+  obstacleId: Identifier;
+  fuelPatchId: Identifier;
+  integritySecondsAtFullFlame: number;
+}
 export interface ArenaObstacle {
   obstacleId: Identifier;
   boundsMeters: ArenaBoundsMeters;
@@ -489,6 +500,10 @@ export interface FactionObservation {
    * @maxItems 128
    */
   fireEffects?: ObservedFireEffect[];
+  /**
+   * @maxItems 12
+   */
+  structures?: ObservedStructure[];
   /**
    * @maxItems 20
    */
@@ -553,6 +568,12 @@ export interface ObservedFireEffect {
   heightMeters: number;
   strengthFraction: number;
   firstObservedTick: Tick;
+  observedTick: Tick;
+}
+export interface ObservedStructure {
+  obstacle: ArenaObstacle;
+  status: StructureStatus;
+  visibility: 'visible' | 'last-seen';
   observedTick: Tick;
 }
 export interface VelocityMetersPerSecond {

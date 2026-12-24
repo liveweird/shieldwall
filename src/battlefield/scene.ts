@@ -44,6 +44,8 @@ import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { createTerrainMeshes } from './terrainMesh.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
+import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
+export type { StructureVisualTelemetry } from './timberStructureVisuals.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 
@@ -61,6 +63,7 @@ interface BattlefieldCallbacks {
   onProjectileVisual(telemetry: ProjectileVisualTelemetry): void;
   onWeatherVisual(telemetry: WeatherVisualTelemetry | null): void;
   onFireVisual(telemetry: FireVisualTelemetry): void;
+  onStructureVisual(telemetry: StructureVisualTelemetry): void;
 }
 
 export interface ProjectedOwnEntity {
@@ -180,6 +183,7 @@ export class BattlefieldScene {
   private readonly arrowMeshes = new Map<string, Mesh>();
   private readonly selectionRings = new Map<string, Mesh>();
   private readonly arenaRoot: TransformNode;
+  private readonly obstacleRoot: TransformNode;
   private readonly selectedMaterial: StandardMaterial;
   private readonly groupMaterial: StandardMaterial;
   private readonly routingMaterial: StandardMaterial;
@@ -194,6 +198,7 @@ export class BattlefieldScene {
   private readonly shadows: ShadowGenerator;
   private readonly weather: WeatherEffects;
   private readonly fire: FireEffects;
+  private readonly structures: TimberStructureVisuals;
   private readonly resizeObserver: ResizeObserver;
   private observation: FactionObservation | null = null;
   private selectedGroupId = '';
@@ -214,7 +219,15 @@ export class BattlefieldScene {
     warmLights: 0,
     phase: 0,
   };
-  private currentArenaKey = '';
+  private structureVisual: StructureVisualTelemetry = {
+    structures: 0,
+    meshes: 0,
+    pickableMeshes: 0,
+    shadowCasters: 0,
+    debrisMeshes: 0,
+  };
+  private currentTerrainKey = '';
+  private currentObstacleKey = '';
   private disposed = false;
   private pointerDown: { x: number; y: number; button: number } | null = null;
   private projectionPending = false;
@@ -265,6 +278,7 @@ export class BattlefieldScene {
     this.shadows.setDarkness(0.32);
     this.weather = new WeatherEffects(this.scene, ambient, sun);
     this.fire = new FireEffects(this.scene);
+    this.structures = new TimberStructureVisuals(this.scene, this.shadows);
     this.camera.onViewMatrixChangedObservable.add(() => {
       this.weatherVisual = this.weather.adaptToCamera(this.cameraClearanceMeters());
       this.fireVisual = this.fire.adaptToCamera(this.camera.radius);
@@ -272,6 +286,7 @@ export class BattlefieldScene {
     });
 
     this.arenaRoot = new TransformNode('arena-root', this.scene);
+    this.obstacleRoot = new TransformNode('obstacle-root', this.scene);
     this.selectedMaterial = material(this.scene, 'selected-ring', new Color3(1, 0.79, 0.12));
     this.selectedMaterial.emissiveColor = new Color3(0.65, 0.38, 0.02);
     this.groupMaterial = material(this.scene, 'group-ring', new Color3(0.32, 0.77, 1));
@@ -335,7 +350,15 @@ export class BattlefieldScene {
     this.observation = observation;
     const bounds = observation?.arenaBoundsMeters ?? FALLBACK_BOUNDS;
     const obstacles = observation?.obstacles ?? [];
-    this.updateArena(bounds, obstacles, observation?.terrain, observation?.battleId);
+    const observedStructures = observation?.structures ?? [];
+    this.updateArena(
+      bounds,
+      obstacles,
+      observedStructures.map(({ obstacle }) => obstacle.obstacleId),
+      observation?.terrain,
+      observation?.battleId,
+    );
+    this.structureVisual = this.structures.update(observedStructures, obstacles);
     const effectTick =
       observation?.battleOutcome && observation.battleOutcome.status !== 'ongoing'
         ? observation.battleOutcome.resolvedTick
@@ -622,6 +645,7 @@ export class BattlefieldScene {
     this.enemyContainer.dispose();
     this.weather.dispose();
     this.fire.dispose();
+    this.structures.dispose();
     this.shadows.dispose();
     this.scene.dispose();
     this.engine.dispose();
@@ -808,60 +832,73 @@ export class BattlefieldScene {
   private updateArena(
     bounds: ArenaBoundsMeters,
     obstacles: readonly ArenaObstacle[],
+    structureIds: readonly string[],
     specification?: Terrain,
     battleId?: string,
   ): void {
-    const key = specification
-      ? `${battleId}:${boundsKey(bounds, obstacles)}`
-      : boundsKey(bounds, obstacles);
-    if (key === this.currentArenaKey) return;
-    this.currentArenaKey = key;
-    this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
-    this.vegetationMeshes = [];
-    this.terrainVisual = null;
-    for (const child of this.arenaRoot.getChildren()) {
+    const terrainKey = JSON.stringify([battleId, bounds, specification !== undefined]);
+    if (terrainKey !== this.currentTerrainKey) {
+      this.currentTerrainKey = terrainKey;
+      this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
+      this.vegetationMeshes = [];
+      this.terrainVisual = null;
+      for (const child of this.arenaRoot.getChildren()) {
+        if (child instanceof Mesh) this.shadows.removeShadowCaster(child, false);
+        child.dispose(false, true);
+      }
+      const width = bounds.maxX - bounds.minX;
+      const depth = bounds.maxZ - bounds.minZ;
+      const centerX = (bounds.minX + bounds.maxX) / 2;
+      const centerZ = (bounds.minZ + bounds.maxZ) / 2;
+      const surroundings = MeshBuilder.CreateGround(
+        'arena-surroundings',
+        { width: width + 42, height: depth + 42 },
+        this.scene,
+      );
+      surroundings.position.set(
+        centerX,
+        (specification ? Math.min(0, ...specification.heightsMeters) : 0) - 0.035,
+        centerZ,
+      );
+      surroundings.material = material(
+        this.scene,
+        'surrounding-grass',
+        new Color3(0.17, 0.23, 0.13),
+      );
+      surroundings.parent = this.arenaRoot;
+      surroundings.isPickable = false;
+      surroundings.checkCollisions = true;
+      surroundings.receiveShadows = true;
+      if (this.terrainModel && specification) {
+        const meshes = createTerrainMeshes(
+          this.scene,
+          this.arenaRoot,
+          this.terrainModel,
+          specification,
+        );
+        this.terrain = meshes.ground;
+        this.vegetationMeshes = meshes.vegetation;
+        for (const mesh of meshes.vegetation) this.shadows.addShadowCaster(mesh, false);
+        this.terrainVisual = {
+          groundVertices: meshes.ground.getTotalVertices(),
+          waterTriangles: meshes.waterTriangles,
+          vegetationMeshes: meshes.vegetation.length,
+        };
+      } else {
+        this.createFlatGround(width, depth, centerX, centerZ);
+      }
+    }
+
+    const structureIdSet = new Set(structureIds);
+    const ordinaryObstacles = obstacles.filter(({ obstacleId }) => !structureIdSet.has(obstacleId));
+    const obstacleKey = `${battleId}:${boundsKey(bounds, ordinaryObstacles)}`;
+    if (obstacleKey === this.currentObstacleKey) return;
+    this.currentObstacleKey = obstacleKey;
+    for (const child of this.obstacleRoot.getChildren()) {
       if (child instanceof Mesh) this.shadows.removeShadowCaster(child, false);
       child.dispose(false, true);
     }
-    const width = bounds.maxX - bounds.minX;
-    const depth = bounds.maxZ - bounds.minZ;
-    const centerX = (bounds.minX + bounds.maxX) / 2;
-    const centerZ = (bounds.minZ + bounds.maxZ) / 2;
-    const surroundings = MeshBuilder.CreateGround(
-      'arena-surroundings',
-      { width: width + 42, height: depth + 42 },
-      this.scene,
-    );
-    surroundings.position.set(
-      centerX,
-      (specification ? Math.min(0, ...specification.heightsMeters) : 0) - 0.035,
-      centerZ,
-    );
-    surroundings.material = material(this.scene, 'surrounding-grass', new Color3(0.17, 0.23, 0.13));
-    surroundings.parent = this.arenaRoot;
-    surroundings.isPickable = false;
-    surroundings.checkCollisions = true;
-    surroundings.receiveShadows = true;
-    if (this.terrainModel && specification) {
-      const meshes = createTerrainMeshes(
-        this.scene,
-        this.arenaRoot,
-        this.terrainModel,
-        specification,
-      );
-      this.terrain = meshes.ground;
-      this.vegetationMeshes = meshes.vegetation;
-      for (const mesh of meshes.vegetation) this.shadows.addShadowCaster(mesh, false);
-      this.terrainVisual = {
-        groundVertices: meshes.ground.getTotalVertices(),
-        waterTriangles: meshes.waterTriangles,
-        vegetationMeshes: meshes.vegetation.length,
-      };
-    } else {
-      this.createFlatGround(width, depth, centerX, centerZ);
-    }
-
-    for (const obstacle of obstacles) {
+    for (const obstacle of ordinaryObstacles) {
       const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
       const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
       const rock = MeshBuilder.CreateBox(
@@ -879,7 +916,7 @@ export class BattlefieldScene {
         `stone-${obstacle.obstacleId}`,
         new Color3(0.35, 0.34, 0.31),
       );
-      rock.parent = this.arenaRoot;
+      rock.parent = this.obstacleRoot;
       rock.isPickable = true;
       rock.checkCollisions = true;
       rock.receiveShadows = true;
@@ -1304,6 +1341,7 @@ export class BattlefieldScene {
       this.callbacks.onTerrainVisual(this.terrainVisual);
       this.callbacks.onWeatherVisual(this.weatherVisual);
       this.callbacks.onFireVisual(this.fireVisual);
+      this.callbacks.onStructureVisual(this.structureVisual);
       if (this.vegetationMeshes.length) {
         const opacity = this.camera.radius < 13 ? 0.48 : 1;
         for (const mesh of this.vegetationMeshes) mesh.visibility = opacity;

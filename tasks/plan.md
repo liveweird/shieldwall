@@ -324,6 +324,8 @@ The M3 terrain slice now covers infantry wading and detours, weighted slope and 
 
 Ember Meadow adds combustible fuel, wind-driven smoke, burn injuries and fire-induced panic. Players and CPU commanders use observed fire effects to inform movement. The [fire checkpoint](../docs/development/m3-fire-checkpoint.md) records the dry, heavy-rain and moonlit drills.
 
+Timber Gate adds structural failure and changes cover, collision and traversability at the same tick. Factions can take advantage of the breach once their warriors see the cleared ground. The [battlefield checkpoint](../docs/development/m3-battlefield-gate.md) records the open-field, ford, fire and burning-structure scenarios used at the M3 gate.
+
 ## 7. Main risks and decisions
 
 | Risk | Early experiment / response |

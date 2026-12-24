@@ -149,10 +149,12 @@ function horizontalDistance(left: GroundPointMeters, right: GroundPointMeters): 
 }
 
 function quantizedPoint(point: GroundPointMeters): GroundPointMeters {
-  return {
-    x: Math.round(point.x * 100) / 100,
-    z: Math.round(point.z * 100) / 100,
+  const coordinate = (meters: number) => {
+    const rounded = Math.round(meters * 100) / 100;
+    // Recorded JSON coordinates have a single representation for zero.
+    return rounded === 0 ? 0 : rounded;
   };
+  return { x: coordinate(point.x), z: coordinate(point.z) };
 }
 
 function centroid(entities: readonly LivingEntity[]): GroundPointMeters {

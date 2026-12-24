@@ -28,6 +28,7 @@ import { createFordScenario, createTerrainSightScenario } from './terrainScenari
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
 import { createWeatherFordScenario, createWeatherScenario } from './weatherScenario.js';
 import { createFireScenario } from './fireScenario.js';
+import { createStructureScenario } from './structureScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -342,6 +343,36 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--structures' || process.argv[2] === '--structures-wet') {
+    await initializeRapier();
+    const preset = process.argv[2] === '--structures-wet' ? 'wet' : 'dry';
+    const battleId = `structures-${preset}-battle`;
+    const orders = [
+      { groupId: 'reed-crossing', order: { kind: 'move', destinationMeters: { x: -0.5, z: -9 } } },
+      { groupId: 'reed-cover', order: { kind: 'shoot' } },
+    ] as const;
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario: createStructureScenario(preset),
+      commands: orders.map(({ groupId, order }) => ({
+        receivedTick: 0,
+        boundFactionId: 'reed',
+        command: {
+          schemaVersion: 1,
+          battleId,
+          commandId: `orders-${groupId}`,
+          issuerFactionId: 'reed',
+          groupId,
+          groupRevision: 1,
+          order,
+        },
+      })),
+      finalTick: 3_650,
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (
     process.argv[2] === '--fire' ||
     process.argv[2] === '--fire-wet' ||

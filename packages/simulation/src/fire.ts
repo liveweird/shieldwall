@@ -210,7 +210,8 @@ function frozenPosition(position: PositionMeters): PositionMeters {
 /** Fixed-tick authority for the bounded S19a fictional fire domain. */
 export class FireSystem {
   private readonly states: PatchState[];
-  private readonly neighbors: readonly (readonly number[])[];
+  private neighbors: readonly (readonly number[])[];
+  private obstacleLayoutKey: string;
   private lastTick = 0;
   private snapshot: FireFrame;
 
@@ -291,39 +292,70 @@ export class FireSystem {
           ignitionProgress: 0,
         };
       });
-    this.neighbors = this.states.map((state, index) =>
-      Object.freeze(
-        this.states
-          .map((candidate, candidateIndex) => ({
-            candidateIndex,
-            gap:
-              Math.hypot(
-                candidate.positionMeters.x - state.positionMeters.x,
-                candidate.positionMeters.z - state.positionMeters.z,
-              ) -
-              candidate.radiusMeters -
-              state.radiusMeters,
-          }))
-          .filter(({ candidateIndex, gap }) => {
-            if (candidateIndex === index || gap > MAX_SPREAD_GAP_METERS) return false;
-            const source = this.states[candidateIndex].positionMeters;
-            const from = { ...source, y: source.y + 0.5 };
-            const to = { ...state.positionMeters, y: state.positionMeters.y + 0.5 };
-            return !shielded(from, to, obstacles);
-          })
-          .sort(
-            (left, right) =>
-              left.gap - right.gap ||
-              compareId(
-                this.states[left.candidateIndex].patchId,
-                this.states[right.candidateIndex].patchId,
-              ),
-          )
-          .slice(0, MAX_NEIGHBORS)
-          .map(({ candidateIndex }) => candidateIndex),
+    this.obstacleLayoutKey = this.layoutKey(obstacles);
+    this.neighbors = this.buildNeighbors(obstacles);
+    this.snapshot = this.createSnapshot(0, initialEnvironment);
+  }
+
+  /** Refresh spread shielding after an authoritative obstacle-layout change. */
+  updateObstacles(obstacles: readonly ArenaObstacle[]): void {
+    const key = this.layoutKey(obstacles);
+    if (key === this.obstacleLayoutKey) return;
+    this.neighbors = this.buildNeighbors(obstacles);
+    this.obstacleLayoutKey = key;
+  }
+
+  private buildNeighbors(obstacles: readonly ArenaObstacle[]): readonly (readonly number[])[] {
+    return Object.freeze(
+      this.states.map((state, index) =>
+        Object.freeze(
+          this.states
+            .map((candidate, candidateIndex) => ({
+              candidateIndex,
+              gap:
+                Math.hypot(
+                  candidate.positionMeters.x - state.positionMeters.x,
+                  candidate.positionMeters.z - state.positionMeters.z,
+                ) -
+                candidate.radiusMeters -
+                state.radiusMeters,
+            }))
+            .filter(({ candidateIndex, gap }) => {
+              if (candidateIndex === index || gap > MAX_SPREAD_GAP_METERS) return false;
+              const source = this.states[candidateIndex].positionMeters;
+              const from = { ...source, y: source.y + 0.5 };
+              const to = { ...state.positionMeters, y: state.positionMeters.y + 0.5 };
+              return !shielded(from, to, obstacles);
+            })
+            .sort(
+              (left, right) =>
+                left.gap - right.gap ||
+                compareId(
+                  this.states[left.candidateIndex].patchId,
+                  this.states[right.candidateIndex].patchId,
+                ),
+            )
+            .slice(0, MAX_NEIGHBORS)
+            .map(({ candidateIndex }) => candidateIndex),
+        ),
       ),
     );
-    this.snapshot = this.createSnapshot(0, initialEnvironment);
+  }
+
+  private layoutKey(obstacles: readonly ArenaObstacle[]): string {
+    return JSON.stringify(
+      [...obstacles]
+        .sort((left, right) => compareId(left.obstacleId, right.obstacleId))
+        .map((obstacle) => [
+          obstacle.obstacleId,
+          obstacle.boundsMeters.minX,
+          obstacle.boundsMeters.maxX,
+          obstacle.boundsMeters.minZ,
+          obstacle.boundsMeters.maxZ,
+          obstacle.heightMeters,
+          obstacle.baseElevationMeters ?? 0,
+        ]),
+    );
   }
 
   get current(): FireFrame {

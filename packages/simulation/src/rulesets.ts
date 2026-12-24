@@ -4,9 +4,14 @@ export const TERRAIN_RULESET_ID = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_RULESET_ID = 'm3-terrain-traffic-v1';
 export const WEATHER_RULESET_ID = 'm3-weather-v1';
 export const FIRE_RULESET_ID = 'm3-fire-v1';
+export const STRUCTURES_RULESET_ID = 'm3-structures-v1';
+
+export function supportsStructuresRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === STRUCTURES_RULESET_ID;
+}
 
 export function supportsFireRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === FIRE_RULESET_ID;
+  return rulesetId === FIRE_RULESET_ID || supportsStructuresRuleset(rulesetId);
 }
 
 export function supportsWeatherRuleset(rulesetId: string | undefined): boolean {

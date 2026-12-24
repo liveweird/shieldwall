@@ -4,6 +4,8 @@ import { initializeRapier } from './rapier.js';
 import { createRapierSpatialQueries } from './rapierSpatial.js';
 import { FIRE_RULESET_ID, TERRAIN_RULESET_ID, WEATHER_RULESET_ID } from './rulesets.js';
 import { BattleSession } from './session.js';
+import type { StaticSpatialFactory } from './spatial.js';
+import { createStructureScenario } from './structureScenario.js';
 import { createFordScenario } from './terrainScenario.js';
 import { createWeatherDefinition } from './weatherScenario.js';
 
@@ -119,6 +121,30 @@ function firePopulation(ignited: boolean): Scenario {
   };
 }
 
+function structurePopulation(): Scenario {
+  const battle = population(100, false);
+  const gate = createStructureScenario();
+  const terrain = battle.terrain!;
+  return {
+    ...battle,
+    scenarioId: 'timber-gate-volley-100',
+    rulesetId: gate.rulesetId,
+    terrain: {
+      ...terrain,
+      heightsMeters: terrain.heightsMeters.map(() => 0),
+      cells: terrain.cells.map(() => ({ surface: 'grass' })),
+    },
+    entities: battle.entities.map((entity) => ({
+      ...entity,
+      positionMeters: { ...entity.positionMeters, y: 0 },
+    })),
+    obstacles: gate.obstacles,
+    structures: gate.structures,
+    fire: gate.fire,
+    environment: gate.environment,
+  };
+}
+
 function percentiles(samples: number[]) {
   samples.sort((a, b) => a - b);
   return {
@@ -131,8 +157,21 @@ function percentiles(samples: number[]) {
 }
 
 function run(scenario: Scenario, selectedTicks: number, moving?: boolean) {
+  let measuredTick = 0;
+  const topologyChanges: { tick: number; rapierBuildMs: number }[] = [];
+  const measureSpatialFactory: StaticSpatialFactory = (bounds, obstacles) => {
+    const started = performance.now();
+    const queries = createRapierSpatialQueries(bounds, obstacles);
+    if (measuredTick > 0)
+      topologyChanges.push({ tick: measuredTick, rapierBuildMs: performance.now() - started });
+    return queries;
+  };
   const initialized = performance.now();
-  const battle = new BattleSession(scenario.scenarioId, scenario, createRapierSpatialQueries);
+  const battle = new BattleSession(
+    scenario.scenarioId,
+    scenario,
+    scenario.structures ? measureSpatialFactory : createRapierSpatialQueries,
+  );
   const initializationMs = performance.now() - initialized;
   let firstTickMs = 0;
   const samples: number[] = [];
@@ -169,6 +208,7 @@ function run(scenario: Scenario, selectedTicks: number, moving?: boolean) {
       submit('reed', 'reed-reserve', { kind: 'shoot' });
     }
     for (let tick = 1; tick <= selectedTicks; tick += 1) {
+      measuredTick = tick;
       const started = performance.now();
       battle.advanceTicks(1);
       const elapsed = performance.now() - started;
@@ -188,6 +228,10 @@ function run(scenario: Scenario, selectedTicks: number, moving?: boolean) {
       );
     }
     const final = scenario.factionIds.map((id) => battle.observe(id));
+    const collapseTimings = topologyChanges.map((change) => ({
+      ...change,
+      fullTickMs: samples[change.tick - 1],
+    }));
     return {
       scenario: scenario.scenarioId,
       warriors: scenario.entities.length,
@@ -211,6 +255,14 @@ function run(scenario: Scenario, selectedTicks: number, moving?: boolean) {
       ...(scenario.fire
         ? { peakFireEffects, authoredFuelPatches: scenario.fire.patches.length }
         : {}),
+      ...(scenario.structures
+        ? {
+            topologyChanges: collapseTimings,
+            factionsSeeingDestroyed: final.filter(({ structures }) =>
+              structures?.some(({ status }) => status === 'destroyed'),
+            ).length,
+          }
+        : {}),
     };
   } finally {
     battle.dispose();
@@ -226,17 +278,22 @@ const cases = [
 ];
 const requested = process.argv[2];
 const selected =
-  requested === 'fire-200'
-    ? [
-        { name: 'fire-control-200', measure: () => run(firePopulation(false), 420, false) },
-        { name: 'fire-volley-200', measure: () => run(firePopulation(true), 420, false) },
-      ]
-    : requested === 'weather-200'
+  requested === 'structures-200'
+    ? [{ name: 'structures-200', measure: () => run(structurePopulation(), 420, false) }]
+    : requested === 'fire-200'
       ? [
-          { name: 'weather-march-200', measure: () => run(weatherPopulation(true), 640, true) },
-          { name: 'weather-volley-200', measure: () => run(weatherPopulation(false), 720, false) },
+          { name: 'fire-control-200', measure: () => run(firePopulation(false), 420, false) },
+          { name: 'fire-volley-200', measure: () => run(firePopulation(true), 420, false) },
         ]
-      : cases.filter(({ name }) => requested === undefined || requested === name);
+      : requested === 'weather-200'
+        ? [
+            { name: 'weather-march-200', measure: () => run(weatherPopulation(true), 640, true) },
+            {
+              name: 'weather-volley-200',
+              measure: () => run(weatherPopulation(false), 720, false),
+            },
+          ]
+        : cases.filter(({ name }) => requested === undefined || requested === name);
 if (!selected.length) throw new RangeError(`Unknown terrain workload ${requested}.`);
 const workloads = selected.map(({ measure }) => measure());
 process.stdout.write(`${JSON.stringify({ workloads }, null, 2)}\n`);

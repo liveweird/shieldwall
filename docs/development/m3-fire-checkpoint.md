@@ -30,13 +30,15 @@ The [paired volley measurement](benchmarks/m3-fire-benchmark.json) ran 200 arche
 
 | Workload | Full tick median | Full tick p95 | Full tick p99 | Observation and JSON p95 |
 | --- | ---: | ---: | ---: | ---: |
-| Unlit control | 8.73 ms | 20.29 ms | 50.34 ms | 4.24 ms |
-| Active fire | 11.58 ms | 21.88 ms | 53.35 ms | 5.51 ms |
+| Unlit control | 6.80 ms | 11.77 ms | 37.49 ms | 2.98 ms |
+| Active fire | 9.45 ms | 14.28 ms | 23.55 ms | 3.07 ms |
 
-The concurrent browser run shared the Docker host with this measurement. Both simulations exceeded the provisional 10 ms p95 target. S23 retains isolated profiling, accelerated full-battle timing and GPU qualification on reference hardware.
+The recorded run used the standalone tools image with the browser check finished. Both simulations exceeded the provisional 10 ms p95 target. S23 retains accelerated full-battle timing and GPU qualification on reference hardware.
 
 ## Checks
 
 The container quality gate passed with 407 tests across 50 files, including schema generation, strict type checking, lint, asset validation and the production build. All 25 checkpoint recordings re-exported byte for byte. The three dedicated browser cases passed with visual inspection of dry, rain and night states. Controlled tests cover wetting, spread, fuel depletion, single accumulating wounds, panic, CPU danger response, per-ray optical conditions, faction-local effect records, active pause and equal outcomes at 1×, 2× and 4×. The terminal test confirms that fire, weather and wounds freeze with the battle outcome.
 
-Independent review covered propagation, injury, morale, the observation and CPU boundaries, the terrain-ray optimization, replay compatibility and the effect lifecycle. The full browser regression run was in progress when this checkpoint was recorded.
+Independent review covered propagation, injury, morale, the observation and CPU boundaries, the terrain-ray optimization, replay compatibility and the effect lifecycle. All 30 cases passed in the full browser regression run. The three dedicated fire cases also passed on the final terrain-ray implementation.
+
+The initial hosted browser run exposed a race in the pause test. The test now waits for the renderer to present the acknowledged paused tick before comparing the fire phase across a camera move. All three dedicated fire cases passed against the isolated S19a build with that fix.

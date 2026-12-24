@@ -33,6 +33,7 @@ export interface VisualFrame {
   contactsForFaction(factionId: string): readonly EnemyContact[];
   observerSeesPoint(observerId: string, point: PositionMeters, ignoredVolumeId?: string): boolean;
   factionSeesPoint(factionId: string, point: PositionMeters, ignoredVolumeId?: string): boolean;
+  factionSeesPoints(factionId: string, points: readonly PositionMeters[]): boolean;
   factionSeesEntity(factionId: string, subjectId: string): boolean;
 }
 
@@ -409,6 +410,16 @@ export function createVisualFrame(
     factionSeesPoint(factionId, point, ignoredVolumeId) {
       return (byFaction.get(factionId) ?? []).some((observer) =>
         canSeePoint(observer, point, geometry, sightRangeMeters, dynamicSight, ignoredVolumeId),
+      );
+    },
+    factionSeesPoints(factionId, points) {
+      return (
+        points.length > 0 &&
+        (byFaction.get(factionId) ?? []).some((observer) =>
+          points.every((point) =>
+            canSeePoint(observer, point, geometry, sightRangeMeters, dynamicSight),
+          ),
+        )
       );
     },
     factionSeesEntity(factionId, subjectId) {

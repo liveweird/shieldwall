@@ -1021,6 +1021,12 @@
         "terrain": { "$ref": "#/$defs/Terrain" },
         "environment": { "$ref": "#/$defs/EnvironmentDefinition" },
         "fire": { "$ref": "#/$defs/FireDefinition" },
+        "structures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/StructureDefinition" }
+        },
         "obstacles": {
           "type": "array",
           "maxItems": 20,
@@ -1486,6 +1492,11 @@
           "maxItems": 128,
           "items": { "$ref": "#/$defs/ObservedFireEffect" }
         },
+        "structures": {
+          "type": "array",
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/ObservedStructure" }
+        },
         "obstacles": {
           "type": "array",
           "maxItems": 20,
@@ -1884,6 +1895,34 @@
     },
     "FireMaterialId": {
       "enum": ["grass", "brush", "timber"]
+    },
+    "StructureDefinition": {
+      "type": "object",
+      "required": ["obstacleId", "fuelPatchId", "integritySecondsAtFullFlame"],
+      "additionalProperties": false,
+      "properties": {
+        "obstacleId": { "$ref": "#/$defs/Identifier" },
+        "fuelPatchId": { "$ref": "#/$defs/Identifier" },
+        "integritySecondsAtFullFlame": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 120
+        }
+      }
+    },
+    "StructureStatus": {
+      "enum": ["intact", "burning", "damaged", "destroyed"]
+    },
+    "ObservedStructure": {
+      "type": "object",
+      "required": ["obstacle", "status", "visibility", "observedTick"],
+      "additionalProperties": false,
+      "properties": {
+        "obstacle": { "$ref": "#/$defs/ArenaObstacle" },
+        "status": { "$ref": "#/$defs/StructureStatus" },
+        "visibility": { "enum": ["visible", "last-seen"] },
+        "observedTick": { "$ref": "#/$defs/Tick" }
+      }
     },
     "FirePatchDefinition": {
       "type": "object",

@@ -172,14 +172,16 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S11, S14, S17–S19.
   - Evidence: fixed-tick fuel and wind-driven smoke, terrain-screened heat, persistent burns, fire-induced panic and observation-bound CPU withdrawals. Ember Meadow has dry, wet and night traces, browser coverage and a paired 200-warrior workload. See the [S19a checkpoint](../docs/development/m3-fire-checkpoint.md) and [fire design](../docs/design/fire.md).
 
-- [ ] **S19b — Burning and destroyed structures**
+- [x] **S19b — Burning and destroyed structures**
   - Scope: combustible timber structure data and condition, bounded structural destruction states, spatial and rendering integration.
   - Acceptance: fire damages and can destroy a structure; resulting cover, collision geometry, visibility and traversability update consistently. AI and formation routing respond to altered paths and observed danger.
   - Verify: intact/burning/destroyed scenario, navigation and line-of-sight regression, matching visible geometry, no duplicate damage, deterministic outcome across simulation rates.
   - Dependencies: S19a, S09, S17, S18.
+  - Evidence: Timber Gate has dry and wet skirmishes, an authoritative collider rebuild, separate faction route knowledge and safe recovery of four queued formations. See the [S19b checkpoint](../docs/development/m3-structures-checkpoint.md) and [structures design](../docs/design/structures.md).
 
 - [ ] **M3 gate — Battlefield**
   - Run the open terrain and ford scenarios with ranged weapons, weather, perception and realistic terrain interactions, plus a burning-structure scenario. Verify seeded AI play, friendly-fire behavior, injury/panic, destruction, speed invariance and victory conditions.
+  - Evidence: [M3 battlefield gate](../docs/development/m3-battlefield-gate.md).
 
 ## M4 — sandbox and polish
 

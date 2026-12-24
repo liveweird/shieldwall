@@ -1,0 +1,60 @@
+{
+  "workloads": [
+    {
+      "scenario": "timber-gate-volley-100",
+      "warriors": 200,
+      "ticks": 420,
+      "initializationMs": 59.11747300000002,
+      "firstTickMs": 17.75539600000002,
+      "fullTick": {
+        "meanMs": 6.511915130952368,
+        "p50Ms": 5.388698000000204,
+        "p95Ms": 12.57728300000008,
+        "p99Ms": 17.75539600000002,
+        "maxMs": 29.288130000000024
+      },
+      "observationAndJson": {
+        "meanMs": 3.005149371428573,
+        "p50Ms": 2.786724999999933,
+        "p95Ms": 5.195364000000154,
+        "p99Ms": 13.185578000000078,
+        "maxMs": 15.90350999999987
+      },
+      "peakObservationBytes": 256703,
+      "peakVisibleArrows": 170,
+      "lowestObservedFriendlyElevationMeters": 0,
+      "groupsArrived": 0,
+      "totalGroups": 10,
+      "meanStamina": 0.7935000000000001,
+      "navigation": {
+        "routeCalls": 0,
+        "expandedNodes": 0,
+        "cachedEdgeHits": 0
+      },
+      "environmentAtEnd": {
+        "forcing": {
+          "illuminanceLux": 24000,
+          "meteorologicalOpticalRangeMeters": 8000,
+          "rainMillimetersPerHour": 0,
+          "relativeHumidityFraction": 0.43,
+          "windMetersPerSecond": {
+            "x": 2.4,
+            "z": 0.2
+          }
+        },
+        "groundWetnessFraction": 0,
+        "ambientSightRangeMeters": 80
+      },
+      "peakFireEffects": 2,
+      "authoredFuelPatches": 1,
+      "topologyChanges": [
+        {
+          "tick": 182,
+          "rapierBuildMs": 0.3011269999999513,
+          "fullTickMs": 11.118815999999924
+        }
+      ],
+      "factionsSeeingDestroyed": 2
+    }
+  ]
+}

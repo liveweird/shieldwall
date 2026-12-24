@@ -8,6 +8,7 @@ import {
   type ProjectedOwnEntity,
   type ProjectileVisualTelemetry,
   type RoutePreviewTelemetry,
+  type StructureVisualTelemetry,
   type TerrainVisualTelemetry,
 } from './scene.js';
 import type { WeatherVisualTelemetry } from './weatherEffects.js';
@@ -68,6 +69,13 @@ export function BattlefieldView({
     warmLights: 0,
     phase: 0,
   });
+  const [structureVisual, setStructureVisual] = useState<StructureVisualTelemetry>({
+    structures: 0,
+    meshes: 0,
+    pickableMeshes: 0,
+    shadowCasters: 0,
+    debrisMeshes: 0,
+  });
 
   useEffect(() => {
     observationRef.current = observation;
@@ -115,6 +123,20 @@ export function BattlefieldView({
       onTerrainVisual: setTerrainVisual,
       onWeatherVisual: setWeatherVisual,
       onFireVisual: setFireVisual,
+      onStructureVisual: (next) =>
+        setStructureVisual((current) =>
+          current.structures === next.structures &&
+          current.meshes === next.meshes &&
+          current.pickableMeshes === next.pickableMeshes &&
+          current.shadowCasters === next.shadowCasters &&
+          current.debrisMeshes === next.debrisMeshes &&
+          current.status === next.status &&
+          current.visibility === next.visibility &&
+          current.solidBounds === next.solidBounds &&
+          current.observedTick === next.observedTick
+            ? current
+            : next,
+        ),
       onContactVisual: (next) =>
         setContactVisual((current) =>
           current.lastSeen === next.lastSeen &&
@@ -224,6 +246,15 @@ export function BattlefieldView({
         data-fire-warm-lights={fireVisual.warmLights}
         data-fire-phase={fireVisual.phase}
         data-fire-observed-tick={fireVisual.latestObservedTick}
+        data-structure-count={structureVisual.structures}
+        data-structure-meshes={structureVisual.meshes}
+        data-structure-pickable-meshes={structureVisual.pickableMeshes}
+        data-structure-shadow-casters={structureVisual.shadowCasters}
+        data-structure-debris-meshes={structureVisual.debrisMeshes}
+        data-gate-status={structureVisual.status}
+        data-gate-visibility={structureVisual.visibility}
+        data-gate-solid-bounds={structureVisual.solidBounds}
+        data-gate-observed-tick={structureVisual.observedTick}
       >
         {ready ? `Visible warriors: ${visibleCount}` : 'Preparing battlefield'}
       </p>

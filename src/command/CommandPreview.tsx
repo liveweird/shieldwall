@@ -42,6 +42,11 @@ import {
   FIRE_PRESETS,
   type FirePreset,
 } from '../../packages/simulation/src/fireScenario.js';
+import {
+  createStructureScenario,
+  STRUCTURE_PRESETS,
+  type StructurePreset,
+} from '../../packages/simulation/src/structureScenario.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
 import {
@@ -128,6 +133,7 @@ const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
+const isStructuresArena = query.get('arena') === 'structures';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
   ? (requestedWeather as WeatherPreset)
@@ -136,13 +142,20 @@ const requestedFire = query.get('fire');
 const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
   ? (requestedFire as FirePreset)
   : 'dry';
+const requestedStructures = query.get('structures');
+const structurePreset: StructurePreset = STRUCTURE_PRESETS.includes(
+  requestedStructures as StructurePreset,
+)
+  ? (requestedStructures as StructurePreset)
+  : 'dry';
 const hasTerrain =
   isFordArena ||
   isTerrainSightArena ||
   isTerrainTrafficArena ||
   isWeatherArena ||
   isWeatherFordArena ||
-  isFireArena;
+  isFireArena ||
+  isStructuresArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
@@ -167,6 +180,7 @@ const commandArenas = [
   'weather',
   'weather-ford',
   'fire',
+  'structures',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -176,12 +190,14 @@ function commandArenaHref(
   size: 12 | 40 = 12,
   selectedWeather: WeatherPreset = weatherPreset,
   selectedFire: FirePreset = firePreset,
+  selectedStructures: StructurePreset = structurePreset,
 ): string {
   const params = new URLSearchParams({ mode: 'command' });
   if (arena) params.set('arena', arena);
   if (arena === 'skirmish' && size === 40) params.set('size', '40');
   if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
   if (arena === 'fire') params.set('fire', selectedFire);
+  if (arena === 'structures') params.set('structures', selectedStructures);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -190,6 +206,8 @@ function commandArenaHref(
 }
 function createCommandScenario() {
   switch (currentArena) {
+    case 'structures':
+      return createStructureScenario(structurePreset);
     case 'fire':
       return createFireScenario(firePreset);
     case 'weather':
@@ -965,6 +983,9 @@ export function CommandPreview() {
   const tick = observation?.tick;
   const gameSeconds = observation ? observation.tick / observation.tickHz : null;
   const environment = observation?.environment;
+  const observedGate = observation?.structures?.find(
+    ({ obstacle }) => obstacle.obstacleId === 'timber-gate',
+  );
   const windSpeed = environment
     ? Math.hypot(
         environment.forcing.windMetersPerSecond.x,
@@ -1039,18 +1060,24 @@ export function CommandPreview() {
           <a className="command-preview__back" href={commandArenaHref('fire')}>
             {isFireArena ? 'Restart Ember Meadow' : 'Ember Meadow →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('structures')}>
+            {isStructuresArena ? 'Restart Timber Gate' : 'Timber Gate →'}
+          </a>
           <h1>
             {isSkirmishArena ||
             isRangedSkirmish ||
             isPerceptionSkirmish ||
             isFordArena ||
             isWeatherPresentation ||
-            isFireArena
+            isFireArena ||
+            isStructuresArena
               ? 'Shieldwall'
               : 'Command engine'}
           </h1>
           <p>
-            {isFireArena ? (
+            {isStructuresArena ? (
+              `Timber Gate · ${structurePreset === 'dry' ? 'Dry timber' : 'Saturated timber'}`
+            ) : isFireArena ? (
               `Ember Meadow · ${firePreset === 'dry' ? 'Dry wind' : firePreset === 'wet' ? 'Steady rain' : 'Moonlit fire'}`
             ) : isWeatherFordArena ? (
               'Reedwater Ford · Weather observation'
@@ -1152,6 +1179,36 @@ export function CommandPreview() {
             </select>
           </label>
           <span>Changing conditions restarts Ember Meadow with the selected preset.</span>
+        </section>
+      )}
+
+      {isStructuresArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Timber Gate controls"
+        >
+          <label htmlFor="structure-setting">
+            Gate conditions
+            <select
+              id="structure-setting"
+              value={structurePreset}
+              onChange={(event) =>
+                window.location.assign(
+                  commandArenaHref(
+                    'structures',
+                    skirmishSize,
+                    weatherPreset,
+                    firePreset,
+                    event.target.value as StructurePreset,
+                  ),
+                )
+              }
+            >
+              <option value="dry">Dry timber</option>
+              <option value="wet">Saturated timber</option>
+            </select>
+          </label>
+          <span>Changing conditions restarts Timber Gate with the selected preset.</span>
         </section>
       )}
 
@@ -1278,23 +1335,25 @@ export function CommandPreview() {
         <section
           className="command-preview__arena"
           aria-label={
-            isFireArena
-              ? 'Fire tactical arena'
-              : supportsRanged
-                ? 'Ranged tactical arena'
-                : isSkirmishArena
-                  ? 'Skirmish tactical arena'
-                  : isMoraleArena
-                    ? 'Morale tactical arena'
-                    : isShieldwallArena
-                      ? 'Shieldwall tactical arena'
-                      : isDuelArena
-                        ? 'Melee duel tactical arena'
-                        : isTrafficArena
-                          ? 'Traffic tactical arena'
-                          : isChokepointArena
-                            ? 'Chokepoint tactical arena'
-                            : 'Condition drill tactical arena'
+            isStructuresArena
+              ? 'Timber Gate tactical arena'
+              : isFireArena
+                ? 'Fire tactical arena'
+                : supportsRanged
+                  ? 'Ranged tactical arena'
+                  : isSkirmishArena
+                    ? 'Skirmish tactical arena'
+                    : isMoraleArena
+                      ? 'Morale tactical arena'
+                      : isShieldwallArena
+                        ? 'Shieldwall tactical arena'
+                        : isDuelArena
+                          ? 'Melee duel tactical arena'
+                          : isTrafficArena
+                            ? 'Traffic tactical arena'
+                            : isChokepointArena
+                              ? 'Chokepoint tactical arena'
+                              : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -1310,7 +1369,7 @@ export function CommandPreview() {
           </Suspense>
         </section>
         <div className="command-preview__workspace">
-          {(isWeatherPresentation || isFireArena) && (
+          {(isWeatherPresentation || isFireArena || isStructuresArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
               <div className="command-preview__panel-heading">
                 <h2 id="conditions-title">Observed conditions</h2>
@@ -1353,7 +1412,7 @@ export function CommandPreview() {
                     <dt>Ground</dt>
                     <dd>{displayPercent(environment.groundWetnessFraction)} wet</dd>
                   </div>
-                  {isFireArena && (
+                  {(isFireArena || isStructuresArena) && (
                     <>
                       <div>
                         <dt>Observed fire</dt>
@@ -1375,6 +1434,54 @@ export function CommandPreview() {
               ) : (
                 <p>Waiting for observed conditions.</p>
               )}
+            </section>
+          )}
+          {isStructuresArena && (
+            <section
+              className="command-preview__panel command-preview__structure-status"
+              aria-labelledby="structure-status-title"
+              data-gate-state={observedGate?.status}
+              data-gate-visibility={observedGate?.visibility}
+              data-gate-observed-tick={observedGate?.observedTick}
+            >
+              <div className="command-preview__panel-heading">
+                <h2 id="structure-status-title">Timber gate</h2>
+                <span>Faction observation</span>
+              </div>
+              {observedGate ? (
+                <dl className="command-preview__conditions">
+                  <div>
+                    <dt>Gate state</dt>
+                    <dd className={`is-${observedGate.status}`}>
+                      {observedGate.status[0].toUpperCase() + observedGate.status.slice(1)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Sighting</dt>
+                    <dd>
+                      {observedGate.visibility === 'visible'
+                        ? `Visible now · tick ${observedGate.observedTick}`
+                        : `Last seen · tick ${observedGate.observedTick}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Known passage</dt>
+                    <dd>
+                      {observation?.obstacles?.some(
+                        ({ obstacleId }) => obstacleId === observedGate.obstacle.obstacleId,
+                      )
+                        ? 'Blocked'
+                        : 'Open'}
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <p>Waiting for a faction observation of the gate.</p>
+              )}
+              <p className="command-preview__structure-guidance">
+                Reed crossing begins at X −0.5, Z 10. Preview X −0.5, Z −9 to inspect the known
+                passage before and after the gate falls.
+              </p>
             </section>
           )}
           {isFireArena && (

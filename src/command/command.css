@@ -41,6 +41,11 @@
   background: linear-gradient(90deg, rgb(91 49 29 / 18%), transparent 48%);
 }
 
+.command-preview__structure-bar {
+  border-bottom-color: #76654d;
+  background: linear-gradient(90deg, rgb(78 61 39 / 22%), transparent 48%);
+}
+
 .command-preview__fire-status {
   border-color: #735942;
   background: #302d28;
@@ -62,6 +67,29 @@
 .command-preview__fire-status > button {
   width: 100%;
   border-color: #8d6848;
+}
+
+.command-preview__structure-status {
+  border-color: #76654d;
+  background: #302f29;
+}
+
+.command-preview__structure-status .command-preview__conditions dd.is-burning,
+.command-preview__structure-status .command-preview__conditions dd.is-damaged {
+  color: #efad69;
+}
+
+.command-preview__structure-status .command-preview__conditions dd.is-destroyed {
+  color: #d7b69a;
+}
+
+.command-preview__structure-guidance {
+  margin: 1rem 0 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid #9a7a4e;
+  color: #d7c6a9;
+  font-size: 0.8125rem;
+  line-height: 1.5;
 }
 
 .command-preview__header {
