@@ -25,6 +25,7 @@ import {
   createPerceptionSkirmishScenario,
 } from './demoScenario.js';
 import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
+import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -339,6 +340,22 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--terrain-traffic') {
+    await initializeRapier();
+    const battleId = 'stone-gates-battle';
+    const issue = trainingCommander(battleId);
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario: createTerrainTrafficScenario(),
+      finalTick: 3_120,
+      commands: terrainTrafficOrders().map(({ groupId, destinationMeters }, index) =>
+        issue(0, `cross-stone-gates-${index}`, groupId, 1, { kind: 'move', destinationMeters }),
+      ),
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--ford' || process.argv[2] === '--terrain-sight') {
     await initializeRapier();
     const ford = process.argv[2] === '--ford';

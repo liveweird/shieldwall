@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
   ArenaBoundsMeters,
+  ArenaObstacle,
   GroundPointMeters,
   Terrain,
   TerrainCell,
@@ -8,6 +9,7 @@ import type {
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
+import { findNarrowGates } from '../../packages/simulation/src/traffic.js';
 
 const SINGLE = [{ x: 0, z: 0 }];
 
@@ -120,5 +122,70 @@ describe('S18 weighted terrain routes', () => {
     expect(infantry.route(start, destination, SINGLE)).toBeUndefined();
     expect(deeper.sweepIsClear({ from: start, to: destination })).toBe(true);
     expect(deeper.route(start, destination, SINGLE)?.at(-1)).toEqual(destination);
+  });
+});
+
+describe('S18a off-lattice narrow gate connectors', () => {
+  const bounds = { minX: -16, maxX: 16, minZ: -8, maxZ: 8 };
+  const terrain: Terrain = {
+    cellsX: 16,
+    cellsZ: 16,
+    heightsMeters: Array.from({ length: 17 * 17 }, () => 0),
+    cells: Array.from({ length: 16 * 16 }, () => ({ surface: 'grass' as const })),
+  };
+  const obstacles: ArenaObstacle[] = [
+    {
+      obstacleId: 'west-wall',
+      boundsMeters: { minX: -16, maxX: -0.9, minZ: -0.8, maxZ: 0.8 },
+      heightMeters: 1,
+    },
+    {
+      obstacleId: 'east-wall',
+      boundsMeters: { minX: 0.9, maxX: 16, minZ: -0.8, maxZ: 0.8 },
+      heightMeters: 1,
+    },
+  ];
+  const start = { x: 4, z: -6 };
+  const destination = { x: -2, z: 6 };
+
+  it('routes through an inset gate mouth that the lattice does not sample', () => {
+    const model = new TerrainModel(bounds, terrain);
+    const gates = findNarrowGates(obstacles);
+    expect(
+      new TerrainNavigation(model, obstacles).route(start, destination, SINGLE),
+    ).toBeUndefined();
+
+    const route = new TerrainNavigation(model, obstacles, INFANTRY_TRAVERSAL_PROFILE, gates).route(
+      start,
+      destination,
+      SINGLE,
+    );
+    expect(route?.at(-1)).toEqual(destination);
+    expect(route?.some(({ x, z }) => Math.abs(x) < 0.01 && Math.abs(z) < 1.3)).toBe(true);
+  });
+
+  it('keeps an over-wide footprint impassable and preserves empty-gate identity', () => {
+    const model = new TerrainModel(bounds, terrain);
+    const gates = findNarrowGates(obstacles);
+    const wide = [
+      { x: -0.6, z: 0 },
+      { x: 0.6, z: 0 },
+    ];
+    expect(
+      new TerrainNavigation(model, obstacles, INFANTRY_TRAVERSAL_PROFILE, gates).route(
+        start,
+        destination,
+        wide,
+      ),
+    ).toBeUndefined();
+    expect(
+      new TerrainNavigation(model, []).route({ x: -7, z: -3 }, { x: 7, z: 4 }, SINGLE),
+    ).toEqual(
+      new TerrainNavigation(model, [], INFANTRY_TRAVERSAL_PROFILE, []).route(
+        { x: -7, z: -3 },
+        { x: 7, z: 4 },
+        SINGLE,
+      ),
+    );
   });
 });

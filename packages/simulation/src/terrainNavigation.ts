@@ -4,6 +4,7 @@ import type {
   GroundPointMeters,
 } from '../../contracts/src/index.js';
 import type { TerrainModel } from './terrain.js';
+import type { NarrowGate } from './traffic.js';
 import { INFANTRY_TRAVERSAL_PROFILE, type TerrainTraversalProfile } from './terrainProfiles.js';
 import {
   distance,
@@ -85,6 +86,7 @@ export interface TerrainNavigationDiagnostics {
 
 /** Deterministic known-map routes over a bounded lattice and continuous footprint edges. */
 export class TerrainNavigation implements MovementPlanningQueries {
+  private readonly latticeNodeCount: number;
   private readonly nodeCount: number;
   private readonly actorObstacles: readonly ArenaBoundsMeters[];
   private readonly edgeCaches = new Map<string, Map<number, number>>();
@@ -96,8 +98,10 @@ export class TerrainNavigation implements MovementPlanningQueries {
     private readonly model: TerrainModel,
     private readonly obstacles: readonly ArenaObstacle[],
     private readonly profile: TerrainTraversalProfile = INFANTRY_TRAVERSAL_PROFILE,
+    private readonly gates: readonly NarrowGate[] = [],
   ) {
-    this.nodeCount = model.cellsX * model.cellsZ;
+    this.latticeNodeCount = model.cellsX * model.cellsZ;
+    this.nodeCount = this.latticeNodeCount + gates.length * 2;
     this.actorObstacles = obstacles.map(({ boundsMeters }) =>
       expandForFormation(
         boundsMeters,
@@ -171,12 +175,31 @@ export class TerrainNavigation implements MovementPlanningQueries {
     const destinationNode = startNode + 1;
     const sourceConnectors = this.connectors(start);
     const destinationConnectors = new Set(this.connectors(destination));
+    const gateMouths = this.gateMouths(offsets);
     const point = (node: number): GroundPointMeters =>
-      node === startNode ? start : node === destinationNode ? destination : this.center(node);
+      node === startNode
+        ? start
+        : node === destinationNode
+          ? destination
+          : node < this.latticeNodeCount
+            ? this.center(node)
+            : gateMouths[node - this.latticeNodeCount]!;
+    const gateConnections = new Map<number, number[]>();
+    for (let index = 0; index < gateMouths.length; index += 1) {
+      const mouth = gateMouths[index];
+      if (!mouth) continue;
+      const portalNode = this.latticeNodeCount + index;
+      for (const latticeNode of this.connectors(mouth)) {
+        const portals = gateConnections.get(latticeNode) ?? [];
+        portals.push(portalNode);
+        gateConnections.set(latticeNode, portals);
+      }
+    }
     const cache = this.cacheFor(offsets);
     const edgeCost = (from: number, to: number) => {
-      if (from >= this.nodeCount || to >= this.nodeCount) return cost(point(from), point(to));
-      const key = from * this.nodeCount + to;
+      if (from >= this.latticeNodeCount || to >= this.latticeNodeCount)
+        return cost(point(from), point(to));
+      const key = from * this.latticeNodeCount + to;
       const cached = cache.get(key);
       if (cached !== undefined) {
         this.cachedEdgeHits += 1;
@@ -204,7 +227,12 @@ export class TerrainNavigation implements MovementPlanningQueries {
       if (node === destinationNode) break;
       expanded[node] = 1;
       this.expandedNodes += 1;
-      const neighbors = node === startNode ? sourceConnectors : this.adjacent(node);
+      const neighbors =
+        node === startNode
+          ? sourceConnectors
+          : node < this.latticeNodeCount
+            ? [...this.adjacent(node), ...(gateConnections.get(node) ?? [])]
+            : this.portalAdjacent(node, gateMouths);
       if (destinationConnectors.has(node)) neighbors.push(destinationNode);
       for (const next of neighbors) {
         if (expanded[next]) continue;
@@ -260,6 +288,39 @@ export class TerrainNavigation implements MovementPlanningQueries {
       z:
         this.model.bounds.minZ + (Math.floor(node / this.model.cellsX) + 0.5) * this.model.spacingZ,
     };
+  }
+
+  private gateMouths(
+    offsets: readonly GroundPointMeters[],
+  ): readonly (GroundPointMeters | undefined)[] {
+    const margin = this.profile.radiusMeters + STATIC_SAFETY_METERS;
+    return this.gates.flatMap((gate) => {
+      const minLateral =
+        gate.lateralMin - Math.min(...offsets.map((offset) => offset[gate.lateral])) + margin;
+      const maxLateral =
+        gate.lateralMax - Math.max(...offsets.map((offset) => offset[gate.lateral])) - margin;
+      if (minLateral > maxLateral + COST_EPSILON) return [undefined, undefined];
+      const lateral = (minLateral + maxLateral) / 2;
+      const low =
+        gate.lengthwiseMin - Math.max(...offsets.map((offset) => offset[gate.lengthwise])) - margin;
+      const high =
+        gate.lengthwiseMax - Math.min(...offsets.map((offset) => offset[gate.lengthwise])) + margin;
+      return [
+        { x: gate.lateral === 'x' ? lateral : low, z: gate.lateral === 'z' ? lateral : low },
+        { x: gate.lateral === 'x' ? lateral : high, z: gate.lateral === 'z' ? lateral : high },
+      ];
+    });
+  }
+
+  private portalAdjacent(
+    node: number,
+    mouths: readonly (GroundPointMeters | undefined)[],
+  ): number[] {
+    const index = node - this.latticeNodeCount;
+    const mouth = mouths[index];
+    if (!mouth) return [];
+    const opposite = index % 2 === 0 ? node + 1 : node - 1;
+    return [opposite, ...this.connectors(mouth)];
   }
 
   private connectors(point: GroundPointMeters): number[] {

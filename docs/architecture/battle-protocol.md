@@ -178,6 +178,12 @@ Projectile observations may carry `observedTick` and `firstObservedTick` in plac
 
 Orders and tactical routes continue to use X/Z coordinates. The authoritative session lifts accepted poses and collision sweeps to the heightfield, using the same facets for sight, melee obstruction, arrow ground contact and rendered terrain. A destination that cannot hold the movement footprint reports `impassable-terrain`. Otherwise the terrain planner may detour through admissible space or report a blocked route. Navigation profiles supply eligibility and cost, with infantry wading defined by the bed-to-water depth. Movement, stamina and formation progress remain fixed-tick. See the [terrain design](../design/terrain.md) for the lattice, capability rules and rendering agreement.
 
+## Coordinated terrain traffic
+
+`m3-terrain-traffic-v1` inherits `m3-terrain-v1` and uses the same scenario, command and observation shapes. All reservations and temporary staging paths are internal. A group retains its submitted destination, command identity and preferred formation while making room. The group reports `blocked / occupied` when it is waiting or its space is unavailable. Faction observations continue to expose friendly movement lifecycle and permitted enemy contacts.
+
+Static gate topology is derived from public obstacle geometry. Terrain route planning can connect through physical openings between lattice centers. Every edge still respects the swept footprint, slope, depth and terrain cost. Scheduling uses friendly positions, prioritizes occupied throats and considers gate entry order. The transaction claims the interacting openings together, including any additional opening used during staging. A vacancy or released reservation can trigger a new arbitration before waiting groups advance. Staging and reformation use the same physical movement checks as normal orders. Replacement orders, group revision changes and participants leaving the movement roster invalidate stale reservations.
+
 ## Worker protocol and observation
 
 Each worker request carries schema version, request ID and discriminated payload. Initialize once with a scenario, battle ID, player faction and initial rate. Subsequent payloads submit commands, change rate, set suspension or request the current observation. Responses echo the request ID where available. Unsolicited frames and terminal command notifications have a null request ID. Invalid messages yield a typed error response. Scheduling controls apply immediately and are independent of gameplay ticks.

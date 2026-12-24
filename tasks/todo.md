@@ -151,11 +151,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S09, S17.
   - Evidence: shared terrain triangles for ground elevation, water depth, lifted collision, movement, projectile impacts, sight and rendering. Weighted routing and stamina account for surface, signed slope and wading. The CPU ford and ridge-and-grove drill have exact replays and browser verification. See the [S18 checkpoint](../docs/development/m3-terrain-checkpoint.md) and [terrain design](../docs/design/terrain.md).
 
-- [ ] **S18a — Complex navigation and crowd qualification**
+- [x] **S18a — Complex navigation and crowd qualification**
   - Scope: extend S09's bounded flat-arena movement to interacting bottlenecks, multiple simultaneous and already interleaved groups, alternative assembly spaces, automatic formation orientation where appropriate, and terrain-aware crowd navigation.
   - Acceptance: representative complex routes and crowded opposing friendly flows with sufficient passing or staging space complete without persistent stalls, overlaps or speed violations. Physically incompatible or occupied paths report blockage and recover when space clears. Hostile contact, injuries and panic interact safely with movement and observation rules.
   - Verify: multi-gate traffic, late orders during passage, the confirmed four-group case with two additional opposing waiters released together, crowded assembly areas, changing occupancy, 200-warrior stress tests and replay at all camera/time rates. Record completion, separation, blocked duration and tick budgets. Retain the existing S09 fixtures.
   - Dependencies: S09, S12–S14, S18.
+  - Evidence: controlled handoffs for four groups, shared reservations through offset gates, unaligned staging, off-lattice route connectors, interruption and occupancy recovery. The [S18a checkpoint](../docs/development/m3-terrain-traffic-checkpoint.md) records the playable exercise, exact replay and 100-versus-100 workload. L08 retains natural bottleneck discovery and denser interwoven formations.
 
 - [ ] **S19 — Weather and night**
   - Scope: validated environmental presets, condition modifiers, lighting/fog/rain and later snow.
@@ -275,3 +276,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Acceptance: agreed campaign scenario sequence uses the qualified battle simulation and preserves the relevant outcomes between battles.
   - Verify: versioned campaign state, scenario transitions, battle outcome integration, save compatibility and end-to-end progression.
   - Dependencies: M4 and any culture or communication features selected for the campaign.
+
+- [ ] **L08 — General terrain bottlenecks and dense interleaving**
+  - Scope: discover natural bottlenecks from capability-specific traversability, coordinate higher-throughput lane sharing, and recover physically interwoven formations that need sequential member reshuffling.
+  - Verify: opposing multi-group ford and ridge passages, tight corners, independent formation preferences, changing hazards, release fairness and 200-warrior stress.
+  - Dependencies: S18a, S19b and supported locomotion profiles.

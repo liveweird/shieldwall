@@ -30,6 +30,7 @@ import {
   createFordScenario,
   createTerrainSightScenario,
 } from '../../packages/simulation/src/terrainScenario.js';
+import { createTerrainTrafficScenario } from '../../packages/simulation/src/terrainTrafficScenario.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
 import {
@@ -111,7 +112,8 @@ const isPerceptionDrill = query.get('arena') === 'perception';
 const isPerceptionSkirmish = query.get('arena') === 'perception-skirmish';
 const isFordArena = query.get('arena') === 'ford';
 const isTerrainSightArena = query.get('arena') === 'terrain-sight';
-const hasTerrain = isFordArena || isTerrainSightArena;
+const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
+const hasTerrain = isFordArena || isTerrainSightArena || isTerrainTrafficArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
@@ -119,22 +121,25 @@ const supportsMorale = isMoraleArena || isSkirmishArena || supportsRanged;
 const supportsShieldwall = isShieldwallArena || supportsMorale;
 const isCombatArena = isDuelArena || supportsShieldwall;
 const contactPolicy = query.get('vision') === 'hidden' ? 'hidden' : 'all-visible-sandbox';
-function commandArenaHref(
-  arena?:
-    | 'chokepoint'
-    | 'traffic'
-    | 'duel'
-    | 'shieldwall'
-    | 'morale'
-    | 'skirmish'
-    | 'ranged'
-    | 'ranged-skirmish'
-    | 'perception'
-    | 'perception-skirmish'
-    | 'ford'
-    | 'terrain-sight',
-  size: 12 | 40 = 12,
-): string {
+const commandArenas = [
+  'chokepoint',
+  'traffic',
+  'duel',
+  'shieldwall',
+  'morale',
+  'skirmish',
+  'ranged',
+  'ranged-skirmish',
+  'perception',
+  'perception-skirmish',
+  'ford',
+  'terrain-sight',
+  'terrain-traffic',
+] as const;
+type CommandArena = (typeof commandArenas)[number];
+const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
+
+function commandArenaHref(arena?: CommandArena, size: 12 | 40 = 12): string {
   const params = new URLSearchParams({ mode: 'command' });
   if (arena) params.set('arena', arena);
   if (arena === 'skirmish' && size === 40) params.set('size', '40');
@@ -145,7 +150,9 @@ function commandArenaHref(
   return `/?${params.toString()}`;
 }
 function createCommandScenario() {
-  switch (query.get('arena')) {
+  switch (currentArena) {
+    case 'terrain-traffic':
+      return createTerrainTrafficScenario();
     case 'ford':
       return createFordScenario();
     case 'terrain-sight':
@@ -948,13 +955,18 @@ export function CommandPreview() {
           <a className="command-preview__back" href={commandArenaHref('terrain-sight')}>
             {isTerrainSightArena ? 'Restart Ridge and Grove' : 'Ridge and Grove →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('terrain-traffic')}>
+            {isTerrainTrafficArena ? 'Restart Stone Gates' : 'Stone Gates →'}
+          </a>
           <h1>
             {isSkirmishArena || isRangedSkirmish || isPerceptionSkirmish || isFordArena
               ? 'Shieldwall'
               : 'Command engine'}
           </h1>
           <p>
-            {isFordArena ? (
+            {isTerrainTrafficArena ? (
+              'Stone Gates · Coordinated passage drill'
+            ) : isFordArena ? (
               'Reedwater Ford · CPU skirmish'
             ) : isTerrainSightArena ? (
               'Ridge and Grove · Terrain sight drill'
@@ -1030,22 +1042,7 @@ export function CommandPreview() {
               </div>
               <a
                 className="command-preview__back"
-                href={commandArenaHref(
-                  isFordArena
-                    ? 'ford'
-                    : isTerrainSightArena
-                      ? 'terrain-sight'
-                      : isPerceptionDrill
-                        ? 'perception'
-                        : isPerceptionSkirmish
-                          ? 'perception-skirmish'
-                          : isRangedDrill
-                            ? 'ranged'
-                            : isRangedSkirmish
-                              ? 'ranged-skirmish'
-                              : 'skirmish',
-                  skirmishSize,
-                )}
+                href={commandArenaHref(currentArena ?? 'skirmish', skirmishSize)}
               >
                 Restart battle
               </a>
@@ -1945,31 +1942,33 @@ export function CommandPreview() {
             </details>
 
             <p className="command-preview__notice">
-              {isFordArena
-                ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
-                : isTerrainSightArena
-                  ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
-                  : isPerceptionDrill
-                    ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
-                    : isPerceptionSkirmish
-                      ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
-                      : isRangedDrill
-                        ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                        : isRangedSkirmish
-                          ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                          : isSkirmishArena
-                            ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                            : isMoraleArena
-                              ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                              : isShieldwallArena
-                                ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                                : isDuelArena
-                                  ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                                  : isTrafficArena
-                                    ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                                    : isChokepointArena
-                                      ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                      : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+              {isTerrainTrafficArena
+                ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
+                : isFordArena
+                  ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
+                  : isTerrainSightArena
+                    ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
+                    : isPerceptionDrill
+                      ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                      : isPerceptionSkirmish
+                        ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                        : isRangedDrill
+                          ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                          : isRangedSkirmish
+                            ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                            : isSkirmishArena
+                              ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                              : isMoraleArena
+                                ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                                : isShieldwallArena
+                                  ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                                  : isDuelArena
+                                    ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                                    : isTrafficArena
+                                      ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                      : isChokepointArena
+                                        ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                        : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

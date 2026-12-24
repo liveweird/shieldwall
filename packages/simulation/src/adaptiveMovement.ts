@@ -56,8 +56,22 @@ interface PassagePlan {
 export type AdaptivePlan =
   { readonly kind: 'rigid'; readonly route: GroundPointMeters[] } | PassagePlan;
 
+/** Use the rearmost participant's remaining spine when assessing upcoming gates. */
+export function remainingPassageRoute(plan: PassagePlan): readonly GroundPointMeters[] {
+  if (plan.members.some(({ phase }) => phase === 'waiting' || phase === 'feed'))
+    return [plan.spineStart, ...plan.spineRoute];
+  const first = Math.min(
+    plan.spineRoute.length,
+    ...plan.members
+      .filter(({ phase }) => phase === 'spine')
+      .map(({ waypointIndex }) => waypointIndex),
+  );
+  return plan.spineRoute.slice(first);
+}
+
 export interface PassageContext {
   readonly positions: ReadonlyMap<string, GroundPointMeters>;
+  readonly planningPositions?: ReadonlyMap<string, GroundPointMeters>;
   readonly arena: ArenaBoundsMeters;
   readonly obstacles: readonly ArenaObstacle[];
   readonly planning?: MovementPlanningQueries;
@@ -423,7 +437,7 @@ function nearbyBlockers(
   position: GroundPointMeters,
   context: PassageContext,
 ): GroundPointMeters[] | undefined {
-  const blockers = [...context.positions]
+  const blockers = [...(context.planningPositions ?? context.positions)]
     .filter(
       ([entityId, point]) => !plan.memberIds.has(entityId) && distance(point, position) <= 2.5,
     )

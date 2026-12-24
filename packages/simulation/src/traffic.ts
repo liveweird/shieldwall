@@ -35,6 +35,7 @@ export interface TrafficGroup {
   readonly centroid: GroundPointMeters;
   readonly destination: GroundPointMeters;
   readonly offsets: readonly GroundPointMeters[];
+  readonly actualOffsets?: readonly GroundPointMeters[];
   readonly memberIds: readonly string[];
   readonly aligned: boolean;
   readonly route: readonly GroundPointMeters[];
@@ -45,6 +46,77 @@ export interface TrafficYieldPlan {
   readonly winnerId: string;
   readonly loserId: string;
   readonly stageRoute: GroundPointMeters[];
+  readonly stageOffsets?: readonly GroundPointMeters[];
+}
+
+/** Claim every opening touched by the temporary formation footprint, atomically. */
+export function claimTrafficGates(
+  routeGates: ReadonlySet<string>,
+  staging: {
+    origin: GroundPointMeters;
+    waypoints: readonly GroundPointMeters[];
+    offsets: readonly GroundPointMeters[];
+  },
+  gates: readonly NarrowGate[],
+  reserved: ReadonlySet<string>,
+): ReadonlySet<string> | undefined {
+  const { origin, waypoints, offsets } = staging;
+  const claims = new Set(routeGates);
+  const starts = [origin, ...waypoints];
+  for (const gate of gates) {
+    const footprintBounds = {
+      minX: gate.bounds.minX - CHARACTER_RADIUS_METERS,
+      maxX: gate.bounds.maxX + CHARACTER_RADIUS_METERS,
+      minZ: gate.bounds.minZ - CHARACTER_RADIUS_METERS,
+      maxZ: gate.bounds.maxZ + CHARACTER_RADIUS_METERS,
+    };
+    if (
+      waypoints.some((to, index) =>
+        offsets.some((offset) =>
+          segmentEntersBounds(
+            {
+              from: { x: starts[index].x + offset.x, z: starts[index].z + offset.z },
+              to: { x: to.x + offset.x, z: to.z + offset.z },
+            },
+            footprintBounds,
+          ),
+        ),
+      )
+    )
+      claims.add(gate.key);
+  }
+  return [...claims].some((key) => reserved.has(key)) ? undefined : claims;
+}
+
+/** Return the first gate crossed by the group's remaining centroid route. */
+export function firstGateAlongRoute(
+  group: TrafficGroup,
+  gates: readonly NarrowGate[],
+): NarrowGate | undefined {
+  const points = [group.centroid, ...group.route];
+  for (let index = 1; index < points.length; index += 1) {
+    const from = points[index - 1];
+    const to = points[index];
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const denominator = dx * dx + dz * dz;
+    const crossed = gates
+      .filter((candidate) => segmentEntersBounds({ from, to }, candidate.bounds))
+      .map((gate) => {
+        const center = {
+          x: (gate.bounds.minX + gate.bounds.maxX) / 2,
+          z: (gate.bounds.minZ + gate.bounds.maxZ) / 2,
+        };
+        const progress =
+          denominator === 0
+            ? 0
+            : ((center.x - from.x) * dx + (center.z - from.z) * dz) / denominator;
+        return { gate, progress };
+      })
+      .sort((a, b) => a.progress - b.progress || a.gate.key.localeCompare(b.gate.key));
+    if (crossed[0]) return crossed[0].gate;
+  }
+  return undefined;
 }
 
 /** Recognize narrow rectangular openings between two static obstacle faces. */
@@ -120,27 +192,33 @@ function stageRoute(
   obstacles: readonly ArenaObstacle[],
   friendlyPositions: ReadonlyMap<string, GroundPointMeters>,
   planning?: MovementPlanningQueries,
-): GroundPointMeters[] | undefined {
-  if (!loser.aligned) return undefined;
+  enhanced = false,
+  gates: readonly NarrowGate[] = [],
+): { route: GroundPointMeters[]; offsets: readonly GroundPointMeters[] } | undefined {
+  const offsets = enhanced
+    ? (loser.actualOffsets ?? (loser.aligned ? loser.offsets : undefined))
+    : loser.offsets;
+  if (!offsets || (!enhanced && !loser.aligned)) return undefined;
   const { lateral, lengthwise } = gate;
-  const minOffset = Math.min(...loser.offsets.map((offset) => offset[lateral]));
-  const maxOffset = Math.max(...loser.offsets.map((offset) => offset[lateral]));
+  const minOffset = Math.min(...offsets.map((offset) => offset[lateral]));
+  const maxOffset = Math.max(...offsets.map((offset) => offset[lateral]));
+  const winnerOffsets = enhanced ? (winner.actualOffsets ?? winner.offsets) : winner.offsets;
   const winnerMin =
-    winner.destination[lateral] + Math.min(...winner.offsets.map((offset) => offset[lateral]));
+    winner.destination[lateral] + Math.min(...winnerOffsets.map((offset) => offset[lateral]));
   const winnerMax =
-    winner.destination[lateral] + Math.max(...winner.offsets.map((offset) => offset[lateral]));
-  const stagedLongitudinal =
+    winner.destination[lateral] + Math.max(...winnerOffsets.map((offset) => offset[lateral]));
+  const nearestLongitudinal =
     direction === 1
       ? Math.min(
           loser.centroid[lengthwise],
           gate.lengthwiseMin -
-            Math.max(...loser.offsets.map((offset) => offset[lengthwise])) -
+            Math.max(...offsets.map((offset) => offset[lengthwise])) -
             STAGING_CLEARANCE_METERS,
         )
       : Math.max(
           loser.centroid[lengthwise],
           gate.lengthwiseMax -
-            Math.min(...loser.offsets.map((offset) => offset[lengthwise])) +
+            Math.min(...offsets.map((offset) => offset[lengthwise])) +
             STAGING_CLEARANCE_METERS,
         );
   const lateralCandidates = [
@@ -152,46 +230,87 @@ function stageRoute(
     .filter(([id]) => !ownIds.has(id))
     .map(([, point]) => point);
   let best: { route: GroundPointMeters[]; length: number } | undefined;
-  for (const lateralPosition of lateralCandidates) {
-    const destination = {
-      ...loser.centroid,
-      [lateral]: lateralPosition,
-      [lengthwise]: stagedLongitudinal,
-    };
-    const retreat = { ...loser.centroid, [lengthwise]: stagedLongitudinal };
-    const route = [retreat, destination];
-    if (retreat[lengthwise] === loser.centroid[lengthwise]) route.shift();
-    let previous = loser.centroid;
-    let length = 0;
-    let blocked = false;
-    for (const point of route) {
-      length += distance(previous, point);
+  const retreatDistances = enhanced
+    ? [0, STAGING_CLEARANCE_METERS, STAGING_CLEARANCE_METERS * 2]
+    : [0];
+  const winnerPoints = [winner.centroid, ...winner.route];
+  for (const retreatDistance of retreatDistances) {
+    const stagedLongitudinal = nearestLongitudinal - direction * retreatDistance;
+    for (const lateralPosition of lateralCandidates) {
+      const destination = {
+        ...loser.centroid,
+        [lateral]: lateralPosition,
+        [lengthwise]: stagedLongitudinal,
+      };
+      const retreat = { ...loser.centroid, [lengthwise]: stagedLongitudinal };
+      const route = [retreat, destination];
+      if (retreat[lengthwise] === loser.centroid[lengthwise]) route.shift();
       if (
-        loser.offsets.some((offset) => {
-          const sweep = {
-            from: { x: previous.x + offset.x, z: previous.z + offset.z },
-            to: { x: point.x + offset.x, z: point.z + offset.z },
-          };
-          return (
-            !staticSweepIsClear(sweep, arena, obstacles, planning) ||
-            bystanders.some((bystander) =>
-              segmentsWithinDistance(
-                sweep,
-                { from: bystander, to: bystander },
-                CHARACTER_RADIUS_METERS * 2,
+        enhanced &&
+        (gates.some(
+          (other) =>
+            other.key !== gate.key &&
+            offsets.some((offset) =>
+              pointInside(other.bounds, {
+                x: destination.x + offset.x,
+                z: destination.z + offset.z,
+              }),
+            ),
+        ) ||
+          offsets.some((offset) =>
+            winnerPoints.slice(1).some((point, index) =>
+              winnerOffsets.some((winnerOffset) =>
+                segmentsWithinDistance(
+                  {
+                    from: {
+                      x: winnerPoints[index].x + winnerOffset.x,
+                      z: winnerPoints[index].z + winnerOffset.z,
+                    },
+                    to: { x: point.x + winnerOffset.x, z: point.z + winnerOffset.z },
+                  },
+                  {
+                    from: { x: destination.x + offset.x, z: destination.z + offset.z },
+                    to: { x: destination.x + offset.x, z: destination.z + offset.z },
+                  },
+                  CHARACTER_RADIUS_METERS * 2,
+                ),
               ),
-            )
-          );
-        })
-      ) {
-        blocked = true;
-        break;
+            ),
+          ))
+      )
+        continue;
+      let previous = loser.centroid;
+      let length = 0;
+      let blocked = false;
+      for (const point of route) {
+        length += distance(previous, point);
+        if (
+          offsets.some((offset) => {
+            const sweep = {
+              from: { x: previous.x + offset.x, z: previous.z + offset.z },
+              to: { x: point.x + offset.x, z: point.z + offset.z },
+            };
+            return (
+              !staticSweepIsClear(sweep, arena, obstacles, planning) ||
+              bystanders.some((bystander) =>
+                segmentsWithinDistance(
+                  sweep,
+                  { from: bystander, to: bystander },
+                  CHARACTER_RADIUS_METERS * 2,
+                ),
+              )
+            );
+          })
+        ) {
+          blocked = true;
+          break;
+        }
+        previous = point;
       }
-      previous = point;
+      if (!blocked && (!best || length < best.length)) best = { route, length };
     }
-    if (!blocked && (!best || length < best.length)) best = { route, length };
   }
-  return best?.route;
+  return best && { route: best.route, offsets };
 }
 
 /** Find a safe reservation for two same-faction opposing transits. */
@@ -203,6 +322,8 @@ export function planTrafficYield(
   obstacles: readonly ArenaObstacle[],
   friendlyPositions: ReadonlyMap<string, GroundPointMeters>,
   planning?: MovementPlanningQueries,
+  enhanced = false,
+  stagingGates = gates,
 ): TrafficYieldPlan | undefined {
   if (
     first.offsets.some((a) =>
@@ -235,20 +356,33 @@ export function planTrafficYield(
         ? firstInside
         : firstDistance < secondDistance ||
           (firstDistance === secondDistance && first.groupId < second.groupId);
-    const winner = firstWins ? first : second;
-    const loser = firstWins ? second : first;
-    const direction = firstWins ? secondDirection : firstDirection;
-    const route = stageRoute(
-      loser,
-      winner,
-      gate,
-      direction,
-      arena,
-      obstacles,
-      friendlyPositions,
-      planning,
-    );
-    if (route) return { gate, winnerId: winner.groupId, loserId: loser.groupId, stageRoute: route };
+    const priorities = [firstWins] as boolean[];
+    if (enhanced && !firstInside && !secondInside) priorities.push(!firstWins);
+    for (const priority of priorities) {
+      const winner = priority ? first : second;
+      const loser = priority ? second : first;
+      const direction = priority ? secondDirection : firstDirection;
+      const stage = stageRoute(
+        loser,
+        winner,
+        gate,
+        direction,
+        arena,
+        obstacles,
+        friendlyPositions,
+        planning,
+        enhanced,
+        stagingGates,
+      );
+      if (stage)
+        return {
+          gate,
+          winnerId: winner.groupId,
+          loserId: loser.groupId,
+          stageRoute: stage.route,
+          ...(enhanced ? { stageOffsets: stage.offsets } : {}),
+        };
+    }
   }
   return undefined;
 }

@@ -8,6 +8,8 @@ import { staticSweepIsClear } from '../../packages/simulation/src/spatial.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
+import { supportsTerrainTrafficRuleset } from '../../packages/simulation/src/rulesets.js';
+import { findNarrowGates } from '../../packages/simulation/src/traffic.js';
 
 export interface RoutePreview {
   readonly kind: 'formation' | 'single-file' | 'unreachable';
@@ -99,7 +101,12 @@ export function calculateRoutePreview(
   }));
   const obstacles = observation.obstacles ?? [];
   const terrain = observation.terrain ? new TerrainModel(arena, observation.terrain) : undefined;
-  const planning = terrain ? new TerrainNavigation(terrain, obstacles) : undefined;
+  const gates = supportsTerrainTrafficRuleset(observation.rulesetId)
+    ? findNarrowGates(obstacles)
+    : [];
+  const planning = terrain
+    ? new TerrainNavigation(terrain, obstacles, INFANTRY_TRAVERSAL_PROFILE, gates)
+    : undefined;
 
   const destinationFootprintIsClear = offsets.every((offset) => {
     const point = {

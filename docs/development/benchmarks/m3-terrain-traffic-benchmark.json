@@ -1,0 +1,165 @@
+{
+  "scenario": "terrain-traffic-200",
+  "population": {
+    "reed": 100,
+    "hill": 100
+  },
+  "ticks": 3600,
+  "fullTick": {
+    "p50Ms": 2.737920999999915,
+    "p95Ms": 6.029410000000098,
+    "p99Ms": 7.158417999999983,
+    "maxMs": 46.68865199999999
+  },
+  "trafficGroups": {
+    "reed-0-line": {
+      "arrivalTick": 709,
+      "maximumOccupiedStreakTicks": 120,
+      "finalMovement": {
+        "status": "arrived",
+        "changedTick": 709,
+        "commandId": "benchmark-reed-0-line"
+      }
+    },
+    "reed-1-line": {
+      "arrivalTick": 1360,
+      "maximumOccupiedStreakTicks": 590,
+      "finalMovement": {
+        "status": "arrived",
+        "changedTick": 1360,
+        "commandId": "benchmark-reed-1-line"
+      }
+    },
+    "reed-2-line": {
+      "arrivalTick": 2149,
+      "maximumOccupiedStreakTicks": 1382,
+      "finalMovement": {
+        "status": "arrived",
+        "changedTick": 2149,
+        "commandId": "benchmark-reed-2-line"
+      }
+    },
+    "reed-3-line": {
+      "arrivalTick": 2931,
+      "maximumOccupiedStreakTicks": 1360,
+      "finalMovement": {
+        "status": "arrived",
+        "changedTick": 2931,
+        "commandId": "benchmark-reed-3-line"
+      }
+    }
+  },
+  "backgroundTravel": {
+    "groupsArrived": 17,
+    "totalGroups": 17,
+    "finalStatuses": {
+      "reed-wing-0": {
+        "status": "arrived",
+        "changedTick": 452,
+        "commandId": "benchmark-reed-wing-0"
+      },
+      "reed-wing-1": {
+        "status": "arrived",
+        "changedTick": 460,
+        "commandId": "benchmark-reed-wing-1"
+      },
+      "reed-wing-2": {
+        "status": "arrived",
+        "changedTick": 454,
+        "commandId": "benchmark-reed-wing-2"
+      },
+      "reed-wing-3": {
+        "status": "arrived",
+        "changedTick": 452,
+        "commandId": "benchmark-reed-wing-3"
+      },
+      "reed-wing-4": {
+        "status": "arrived",
+        "changedTick": 460,
+        "commandId": "benchmark-reed-wing-4"
+      },
+      "reed-wing-5": {
+        "status": "arrived",
+        "changedTick": 454,
+        "commandId": "benchmark-reed-wing-5"
+      },
+      "reed-wing-6": {
+        "status": "arrived",
+        "changedTick": 452,
+        "commandId": "benchmark-reed-wing-6"
+      },
+      "reed-wing-7": {
+        "status": "arrived",
+        "changedTick": 460,
+        "commandId": "benchmark-reed-wing-7"
+      },
+      "hill-wing-0": {
+        "status": "arrived",
+        "changedTick": 452,
+        "commandId": "benchmark-hill-wing-0"
+      },
+      "hill-wing-1": {
+        "status": "arrived",
+        "changedTick": 455,
+        "commandId": "benchmark-hill-wing-1"
+      },
+      "hill-wing-2": {
+        "status": "arrived",
+        "changedTick": 453,
+        "commandId": "benchmark-hill-wing-2"
+      },
+      "hill-wing-3": {
+        "status": "arrived",
+        "changedTick": 452,
+        "commandId": "benchmark-hill-wing-3"
+      },
+      "hill-wing-4": {
+        "status": "arrived",
+        "changedTick": 455,
+        "commandId": "benchmark-hill-wing-4"
+      },
+      "hill-wing-5": {
+        "status": "arrived",
+        "changedTick": 453,
+        "commandId": "benchmark-hill-wing-5"
+      },
+      "hill-wing-6": {
+        "status": "arrived",
+        "changedTick": 452,
+        "commandId": "benchmark-hill-wing-6"
+      },
+      "hill-wing-7": {
+        "status": "arrived",
+        "changedTick": 455,
+        "commandId": "benchmark-hill-wing-7"
+      },
+      "hill-wing-8": {
+        "status": "arrived",
+        "changedTick": 453,
+        "commandId": "benchmark-hill-wing-8"
+      }
+    },
+    "wingCenterZRangeMeters": [
+      -36,
+      -28,
+      28,
+      36
+    ]
+  },
+  "movingOverlapHeavyPhase": {
+    "peakMovingGroups": 18,
+    "peakTick": 1,
+    "lastTickWithAtLeastTenMovingGroups": 452
+  },
+  "spacing": {
+    "sampleIntervalTicks": 60,
+    "minimumSampledMeters": 0.8499999999999943,
+    "validatedMinimumMeters": 0.64,
+    "passed": true
+  },
+  "navigation": {
+    "routeCalls": 23,
+    "expandedNodes": 393,
+    "cachedEdgeHits": 810
+  }
+}
