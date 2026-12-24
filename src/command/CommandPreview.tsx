@@ -19,11 +19,18 @@ import {
   createMeleeScenario,
   createMoraleScenario,
   createSkirmishScenario,
+  createRangedScenario,
+  createRangedSkirmishScenario,
   createShieldwallScenario,
   createTrafficScenario,
 } from '../../packages/simulation/src/demoScenario.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
-import { getShieldProfile, getWeaponProfile } from '../../packages/simulation/src/equipment.js';
+import {
+  getArrowProfile,
+  getBowProfile,
+  getShieldProfile,
+  getWeaponProfile,
+} from '../../packages/simulation/src/equipment.js';
 import { calculateRoutePreview, type RoutePreview } from './routePreview.js';
 import './command.css';
 
@@ -91,13 +98,24 @@ const isDuelArena = query.get('arena') === 'duel';
 const isShieldwallArena = query.get('arena') === 'shieldwall';
 const isMoraleArena = query.get('arena') === 'morale';
 const isSkirmishArena = query.get('arena') === 'skirmish';
+const isRangedDrill = query.get('arena') === 'ranged';
+const isRangedSkirmish = query.get('arena') === 'ranged-skirmish';
+const supportsRanged = isRangedDrill || isRangedSkirmish;
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
-const supportsMorale = isMoraleArena || isSkirmishArena;
+const supportsMorale = isMoraleArena || isSkirmishArena || supportsRanged;
 const supportsShieldwall = isShieldwallArena || supportsMorale;
 const isCombatArena = isDuelArena || supportsShieldwall;
 const contactPolicy = query.get('vision') === 'hidden' ? 'hidden' : 'all-visible-sandbox';
 function commandArenaHref(
-  arena?: 'chokepoint' | 'traffic' | 'duel' | 'shieldwall' | 'morale' | 'skirmish',
+  arena?:
+    | 'chokepoint'
+    | 'traffic'
+    | 'duel'
+    | 'shieldwall'
+    | 'morale'
+    | 'skirmish'
+    | 'ranged'
+    | 'ranged-skirmish',
   size: 12 | 40 = 12,
 ): string {
   const params = new URLSearchParams({ mode: 'command' });
@@ -137,6 +155,7 @@ function describeOrder(order: GroupOrder): string {
   if (order.kind === 'hold') return 'Holding position';
   if (order.kind === 'engage') return 'Engaging nearby';
   if (order.kind === 'rally') return 'Rallying';
+  if (order.kind === 'shoot') return 'Shooting visible targets';
   if (order.kind === 'form') {
     return `Form ${order.formation.stance === 'shieldwall' ? 'shieldwall · ' : ''}${describeFiles(order.formation.filesPerRank)} facing ${displayDegrees(
       radiansToDegrees(order.formation.facingRadians),
@@ -439,19 +458,23 @@ export function CommandPreview() {
       setStatus('error');
     };
 
-    const scenario = isSkirmishArena
-      ? createSkirmishScenario(skirmishSize)
-      : isMoraleArena
-        ? createMoraleScenario()
-        : isShieldwallArena
-          ? createShieldwallScenario()
-          : isDuelArena
-            ? createMeleeScenario()
-            : isTrafficArena
-              ? createTrafficScenario()
-              : isChokepointArena
-                ? createChokepointScenario()
-                : createConditionScenario();
+    const scenario = isRangedDrill
+      ? createRangedScenario()
+      : isRangedSkirmish
+        ? createRangedSkirmishScenario()
+        : isSkirmishArena
+          ? createSkirmishScenario(skirmishSize)
+          : isMoraleArena
+            ? createMoraleScenario()
+            : isShieldwallArena
+              ? createShieldwallScenario()
+              : isDuelArena
+                ? createMeleeScenario()
+                : isTrafficArena
+                  ? createTrafficScenario()
+                  : isChokepointArena
+                    ? createChokepointScenario()
+                    : createConditionScenario();
     send({
       kind: 'initialize',
       battleId,
@@ -520,7 +543,7 @@ export function CommandPreview() {
             ? Math.min(
                 ...movementMembers.map(
                   (entity) =>
-                    characterReadiness(entity.equipment!, entity.condition!)
+                    characterReadiness(entity.equipment!, entity.condition!, entity.ammunition)
                       .movementSpeedMetersPerSecond,
                 ),
               )
@@ -529,7 +552,11 @@ export function CommandPreview() {
       : null;
   const selectedReadiness =
     selectedEntity?.equipment && selectedEntity.condition
-      ? characterReadiness(selectedEntity.equipment, selectedEntity.condition)
+      ? characterReadiness(
+          selectedEntity.equipment,
+          selectedEntity.condition,
+          selectedEntity.ammunition,
+        )
       : null;
   const selectedWeapon = selectedEntity?.equipment
     ? getWeaponProfile(selectedEntity.equipment.weaponProfileId)
@@ -537,6 +564,14 @@ export function CommandPreview() {
   const selectedShield = selectedEntity?.equipment
     ? getShieldProfile(selectedEntity.equipment.shieldProfileId)
     : undefined;
+  const selectedRanged = selectedEntity?.equipment?.ranged;
+  const selectedBow = selectedRanged ? getBowProfile(selectedRanged.bowProfileId) : undefined;
+  const selectedArrow = selectedRanged ? getArrowProfile(selectedRanged.arrowProfileId) : undefined;
+  const groupArrows = selectedMembers.reduce(
+    (sum, member) => sum + (member.ammunition?.arrowsRemaining ?? 0),
+    0,
+  );
+  const groupHasBows = selectedMembers.some((member) => member.equipment?.ranged !== undefined);
   const groupPosition =
     movementMembers.length > 0
       ? {
@@ -853,9 +888,19 @@ export function CommandPreview() {
           <a className="command-preview__back" href={commandArenaHref('skirmish', 40)}>
             {isSkirmishArena && skirmishSize === 40 ? 'Restart 40v40' : '40v40 skirmish →'}
           </a>
-          <h1>{isSkirmishArena ? 'Shieldwall' : 'Command engine'}</h1>
+          <a className="command-preview__back" href={commandArenaHref('ranged')}>
+            {isRangedDrill ? 'Restart archery drill' : 'Archery drill →'}
+          </a>
+          <a className="command-preview__back" href={commandArenaHref('ranged-skirmish')}>
+            {isRangedSkirmish ? 'Restart mixed skirmish' : 'Mixed skirmish →'}
+          </a>
+          <h1>{isSkirmishArena || isRangedSkirmish ? 'Shieldwall' : 'Command engine'}</h1>
           <p>
-            {isSkirmishArena ? (
+            {isRangedDrill ? (
+              'Archery drill · 4 versus 6'
+            ) : isRangedSkirmish ? (
+              'Reed versus Hill · 12 versus 12 · Bows and melee'
+            ) : isSkirmishArena ? (
               `Reed versus Hill · ${skirmishSize} versus ${skirmishSize} · CPU opponent`
             ) : isMoraleArena ? (
               'Morale drill · 12 versus 12'
@@ -919,7 +964,10 @@ export function CommandPreview() {
               </div>
               <a
                 className="command-preview__back"
-                href={commandArenaHref('skirmish', skirmishSize)}
+                href={commandArenaHref(
+                  isRangedDrill ? 'ranged' : isRangedSkirmish ? 'ranged-skirmish' : 'skirmish',
+                  skirmishSize,
+                )}
               >
                 Restart battle
               </a>
@@ -990,19 +1038,21 @@ export function CommandPreview() {
         <section
           className="command-preview__arena"
           aria-label={
-            isSkirmishArena
-              ? 'Skirmish tactical arena'
-              : isMoraleArena
-                ? 'Morale tactical arena'
-                : isShieldwallArena
-                  ? 'Shieldwall tactical arena'
-                  : isDuelArena
-                    ? 'Melee duel tactical arena'
-                    : isTrafficArena
-                      ? 'Traffic tactical arena'
-                      : isChokepointArena
-                        ? 'Chokepoint tactical arena'
-                        : 'Condition drill tactical arena'
+            supportsRanged
+              ? 'Ranged tactical arena'
+              : isSkirmishArena
+                ? 'Skirmish tactical arena'
+                : isMoraleArena
+                  ? 'Morale tactical arena'
+                  : isShieldwallArena
+                    ? 'Shieldwall tactical arena'
+                    : isDuelArena
+                      ? 'Melee duel tactical arena'
+                      : isTrafficArena
+                        ? 'Traffic tactical arena'
+                        : isChokepointArena
+                          ? 'Chokepoint tactical arena'
+                          : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -1054,7 +1104,55 @@ export function CommandPreview() {
                     Rally group
                   </button>
                 )}
+                {supportsRanged && (
+                  <button
+                    type="button"
+                    disabled={!groupHasBows || groupArrows === 0 || ordersDisabled}
+                    onClick={() => submitOrder({ kind: 'shoot' })}
+                  >
+                    Shoot visible targets
+                  </button>
+                )}
               </div>
+              {supportsRanged && (
+                <div className="command-preview__ranged-summary">
+                  <p>
+                    <span>Group arrows remaining</span> <strong>{groupArrows}</strong>
+                  </p>
+                  <p>
+                    <span>Arrows in flight</span>{' '}
+                    <strong>{observation?.projectiles?.length ?? 0}</strong>
+                  </p>
+                  {observation?.rangedEvents?.length ? (
+                    <ol className="command-preview__lifecycles" aria-label="Recent ranged events">
+                      {[...observation.rangedEvents]
+                        .reverse()
+                        .slice(0, 4)
+                        .map((event) => (
+                          <li key={event.eventId}>
+                            <div>
+                              <strong>
+                                {event.kind === 'release'
+                                  ? 'Arrow released'
+                                  : event.friendlyFire
+                                    ? 'Friendly fire'
+                                    : displayWoundPart(event.result)}
+                              </strong>
+                              <span>Tick {event.tick}</span>
+                            </div>
+                            <p>
+                              {event.kind === 'release'
+                                ? (event.shooterId ?? 'Observed arrow')
+                                : `${event.targetId ?? 'Observed contact'}${event.region ? ` · ${displayWoundPart(event.region)}` : ''}`}
+                            </p>
+                          </li>
+                        ))}
+                    </ol>
+                  ) : (
+                    <p>No observed arrows yet.</p>
+                  )}
+                </div>
+              )}
               {supportsMorale && (
                 <p>
                   Reed routing:{' '}
@@ -1102,7 +1200,9 @@ export function CommandPreview() {
                     ))}
                 </ol>
               ) : (
-                <p>No observed impacts yet.</p>
+                <p>
+                  {supportsRanged ? 'No observed melee impacts yet.' : 'No observed impacts yet.'}
+                </p>
               )}
             </section>
           )}
@@ -1262,7 +1362,7 @@ export function CommandPreview() {
                 <h3 id="warrior-title">Warrior readiness</h3>
                 <dl className="command-preview__warrior-detail">
                   <div>
-                    <dt>Weapon</dt>
+                    <dt>{selectedRanged ? 'Sidearm' : 'Weapon'}</dt>
                     <dd>
                       {selectedWeapon?.label ?? selectedEntity.equipment?.weaponProfileId ?? '—'}
                     </dd>
@@ -1348,8 +1448,49 @@ export function CommandPreview() {
                       {selectedReadiness ? displayPercent(selectedReadiness.shieldControl) : '—'}
                     </dd>
                   </div>
+                  {selectedRanged && selectedEntity.ammunition && (
+                    <>
+                      <div>
+                        <dt>Bow</dt>
+                        <dd>{selectedBow?.label ?? selectedRanged.bowProfileId}</dd>
+                      </div>
+                      <div>
+                        <dt>Arrow</dt>
+                        <dd>
+                          {selectedArrow?.label ?? selectedRanged.arrowProfileId} ·{' '}
+                          {selectedArrow
+                            ? `${Math.round(selectedArrow.massKilograms * 1000)} g`
+                            : '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Arrows remaining</dt>
+                        <dd>{selectedEntity.ammunition.arrowsRemaining}</dd>
+                      </div>
+                      <div>
+                        <dt>Weapon mode</dt>
+                        <dd>
+                          {selectedEntity.weaponState?.mode === 'switching'
+                            ? `Switching to ${selectedEntity.weaponState.to}`
+                            : (selectedEntity.weaponState?.mode ?? '—')}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Ranged phase</dt>
+                        <dd>{selectedEntity.rangedState?.phase ?? '—'}</dd>
+                      </div>
+                      <div>
+                        <dt>Bow control</dt>
+                        <dd>
+                          {selectedReadiness?.bowControl === undefined
+                            ? '—'
+                            : displayPercent(selectedReadiness.bowControl)}
+                        </dd>
+                      </div>
+                    </>
+                  )}
                   <div>
-                    <dt>Weapon + shield mass</dt>
+                    <dt>{selectedRanged ? 'Carried equipment mass' : 'Weapon + shield mass'}</dt>
                     <dd>
                       {selectedReadiness
                         ? `${selectedReadiness.totalMassKilograms.toFixed(2)} kg`
@@ -1655,19 +1796,23 @@ export function CommandPreview() {
             </details>
 
             <p className="command-preview__notice">
-              {isSkirmishArena
-                ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                : isMoraleArena
-                  ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                  : isShieldwallArena
-                    ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                    : isDuelArena
-                      ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                      : isTrafficArena
-                        ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                        : isChokepointArena
-                          ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                          : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+              {isRangedDrill
+                ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                : isRangedSkirmish
+                  ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                  : isSkirmishArena
+                    ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                    : isMoraleArena
+                      ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                      : isShieldwallArena
+                        ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                        : isDuelArena
+                          ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                          : isTrafficArena
+                            ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                            : isChokepointArena
+                              ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                              : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

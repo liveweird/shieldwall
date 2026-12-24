@@ -82,6 +82,40 @@ describe('S12 authoritative melee', () => {
     ).toBeGreaterThan(1);
   });
 
+  it('preserves legacy behavior when the public phases are driven separately', () => {
+    const make = () => [
+      warrior('a', 'blue', 0, 0.55, Math.PI),
+      warrior('b', 'red', 0, -0.55, Math.PI),
+    ];
+    const legacyEntities = make();
+    const phasedEntities = make();
+    const legacy = new MeleeCombat(12);
+    const phased = new MeleeCombat(12);
+    const engaging = new Set(['a']);
+    legacy.initialize(legacyEntities);
+    phased.initialize(phasedEntities);
+
+    let sawProposal = false;
+    for (let tick = 1; tick <= 20; tick += 1) {
+      legacy.advance(tick, legacyEntities, engaging, 'all-visible-sandbox', EMPTY_OBSTACLES);
+      phased.damage.beginTick(tick, phasedEntities);
+      phased.prepareTick(tick, phasedEntities, engaging);
+      const woundsBeforeResolution = phasedEntities[1].condition!.wounds.length;
+      const proposals = phased.resolveDueImpacts(tick, phasedEntities, EMPTY_OBSTACLES);
+      if (proposals.length) {
+        sawProposal = true;
+        expect(phasedEntities[1].condition!.wounds).toHaveLength(woundsBeforeResolution);
+        expect(phased.resolveDueImpacts(tick, phasedEntities, EMPTY_OBSTACLES)).toEqual([]);
+      }
+      phased.damage.applyImpacts(tick, phasedEntities, proposals);
+      phased.acquireAttacks(tick, phasedEntities, engaging, 'all-visible-sandbox');
+    }
+
+    expect(sawProposal).toBe(true);
+    expect(phasedEntities).toEqual(legacyEntities);
+    expect(phased.recentEvents()).toEqual(legacy.recentEvents());
+  });
+
   it('requires reach and a forward acquisition angle and never pursues', () => {
     const outOfReach = [warrior('a', 'blue', 0, 0, 0), warrior('b', 'red', 0, 2.6, Math.PI)];
     expect(run(new MeleeCombat(1), outOfReach, 60)).toEqual([]);
@@ -125,6 +159,7 @@ describe('S12 authoritative melee', () => {
     const events = run(new MeleeCombat(12), rear, 12, new Set(['a']));
     expect(events[0]).toMatchObject({ result: 'hit', attackerId: 'a', targetId: 'b' });
     expect(rear[1].condition?.wounds).toHaveLength(1);
+    expect(rear[1].condition?.wounds[0].woundId).toBe('melee-1f2rmg4');
     expect(rear[1].condition?.wounds[0].severity).toBeGreaterThanOrEqual(0.1);
   });
 

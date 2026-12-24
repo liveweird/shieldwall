@@ -1,0 +1,444 @@
+import type { EnemyContact, LivingEntity, PositionMeters } from '../../contracts/src/index.js';
+import { characterReadiness } from './characterCondition.js';
+import { disperseVelocity, lowArcVelocity } from './ballistics.js';
+import { isIncapacitated } from './combatDamage.js';
+import { resolveEquipment } from './equipment.js';
+import type { ArrowLaunch } from './projectiles.js';
+import { RANGED_PROFILE } from './rangedProfiles.js';
+
+const TURN_PER_TICK_RADIANS = Math.PI / 12;
+const FULL_TURN = Math.PI * 2;
+
+interface ShooterState {
+  readonly ordinal: number;
+  sequence: number;
+}
+
+function compareIdentifiers(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(maximum, Math.max(minimum, value));
+}
+
+function hash32(input: string): number {
+  let value = 0x811c9dc5;
+  for (let index = 0; index < input.length; index += 1) {
+    value ^= input.charCodeAt(index);
+    value = Math.imul(value, 0x01000193);
+  }
+  return value >>> 0;
+}
+
+function randomUnit(seed: number, ...parts: readonly (string | number)[]): number {
+  return hash32(`${seed}|${parts.join('|')}`) / 0x1_0000_0000;
+}
+
+function normalizeAngle(angle: number): number {
+  return ((((angle + Math.PI) % FULL_TURN) + FULL_TURN) % FULL_TURN) - Math.PI;
+}
+
+function horizontalDistance(from: PositionMeters, to: PositionMeters): number {
+  return Math.hypot(to.x - from.x, to.z - from.z);
+}
+
+function isConsciousContact(contact: EnemyContact): boolean {
+  return contact.meleeState?.phase !== 'incapacitated';
+}
+
+/** Pure S16 bow preparation, weapon switching, and deterministic arrow release authority. */
+export class RangedCombat {
+  private readonly shooters = new Map<string, ShooterState>();
+  private readonly targets = new Map<string, string>();
+
+  constructor(private readonly seed: number) {
+    if (!Number.isSafeInteger(seed)) throw new RangeError('Ranged seed must be a safe integer.');
+  }
+
+  initialize(entities: LivingEntity[]): void {
+    this.shooters.clear();
+    this.targets.clear();
+    const ranged = entities
+      .filter((entity) => entity.equipment?.ranged !== undefined)
+      .sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
+    for (const [ordinal, entity] of ranged.entries()) {
+      this.shooters.set(entity.entityId, { ordinal, sequence: 0 });
+      entity.weaponState = { mode: 'melee', changedTick: 0 };
+      entity.rangedState = isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] })
+        ? { phase: 'incapacitated', phaseStartedTick: 0 }
+        : { phase: 'ready', phaseStartedTick: 0 };
+    }
+  }
+
+  prepareEquipment(
+    tick: number,
+    entities: LivingEntity[],
+    shootIds: ReadonlySet<string>,
+    meleeRequestedIds: ReadonlySet<string>,
+  ): void {
+    this.validateTick(tick);
+    for (const entity of this.sortedShooters(entities)) {
+      this.ensureState(entity, tick);
+      if (this.cancelForAgencyLoss(tick, entity)) continue;
+      this.completeRecovery(tick, entity);
+
+      if (!shootIds.has(entity.entityId) || meleeRequestedIds.has(entity.entityId)) {
+        this.cancelAttack(tick, entity);
+      }
+
+      const switching = entity.weaponState;
+      if (switching?.mode === 'switching') {
+        if (tick < switching.phaseEndsTick) continue;
+        entity.weaponState = { mode: switching.to, changedTick: tick };
+      }
+
+      const depleted = (entity.ammunition?.arrowsRemaining ?? 0) === 0;
+      const desiredMode =
+        meleeRequestedIds.has(entity.entityId) || depleted
+          ? 'melee'
+          : shootIds.has(entity.entityId)
+            ? 'bow'
+            : undefined;
+      if (!desiredMode || entity.weaponState?.mode === desiredMode) continue;
+      if (desiredMode === 'bow' && !this.hasUsableBow(entity)) continue;
+      if (!this.canBeginSwitch(entity)) continue;
+      const from = entity.weaponState?.mode;
+      if (from !== 'melee' && from !== 'bow') continue;
+      entity.weaponState = {
+        mode: 'switching',
+        from,
+        to: desiredMode,
+        phaseStartedTick: tick,
+        phaseEndsTick: tick + RANGED_PROFILE.switchTicks,
+      };
+    }
+  }
+
+  resolveDueReleases(
+    tick: number,
+    entities: LivingEntity[],
+    shootIds: ReadonlySet<string>,
+    contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+  ): readonly ArrowLaunch[] {
+    this.validateTick(tick);
+    const launches: ArrowLaunch[] = [];
+    for (const entity of this.sortedShooters(entities)) {
+      const state = entity.rangedState;
+      if (state?.phase !== 'drawing' && state?.phase !== 'aiming') continue;
+      if (!this.canContinueAttack(entity, shootIds)) {
+        this.cancelAttack(tick, entity);
+        continue;
+      }
+      const target = this.committedTarget(entity, contacts);
+      if (!target) {
+        this.cancelAttack(tick, entity);
+        continue;
+      }
+      this.turnToward(entity, target.positionMeters);
+      if (tick < state.phaseEndsTick) continue;
+      if (state.phase === 'drawing') {
+        entity.rangedState = {
+          phase: 'aiming',
+          phaseStartedTick: tick,
+          phaseEndsTick: tick + RANGED_PROFILE.aimTicks,
+        };
+        continue;
+      }
+      if (!this.isFacingAligned(entity, target.positionMeters)) {
+        this.cancelAttack(tick, entity);
+        continue;
+      }
+      const launch = this.release(tick, entity, target);
+      if (launch) launches.push(launch);
+      else this.cancelAttack(tick, entity);
+    }
+    return launches.sort((a, b) => compareIdentifiers(a.projectileId, b.projectileId));
+  }
+
+  afterImpacts(tick: number, entities: LivingEntity[], shootIds: ReadonlySet<string>): void {
+    this.validateTick(tick);
+    for (const entity of this.sortedShooters(entities)) {
+      this.ensureState(entity, tick);
+      if (this.cancelForAgencyLoss(tick, entity)) continue;
+      if (
+        !shootIds.has(entity.entityId) ||
+        !this.isSteady(entity) ||
+        !this.hasUsableBow(entity) ||
+        (entity.ammunition?.arrowsRemaining ?? 0) <= 0
+      ) {
+        this.cancelAttack(tick, entity);
+      }
+    }
+  }
+
+  acquireAttacks(
+    tick: number,
+    entities: LivingEntity[],
+    shootIds: ReadonlySet<string>,
+    contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+  ): void {
+    this.validateTick(tick);
+    for (const entity of this.sortedShooters(entities)) {
+      this.ensureState(entity, tick);
+      if (this.cancelForAgencyLoss(tick, entity)) continue;
+      this.completeRecovery(tick, entity);
+      const phase = entity.rangedState?.phase;
+      if (phase === 'drawing' || phase === 'aiming') {
+        if (!this.canContinueAttack(entity, shootIds)) this.cancelAttack(tick, entity);
+        continue;
+      }
+      if (!this.canAcquire(entity, shootIds)) {
+        continue;
+      }
+      const target = this.selectTarget(entity, contacts);
+      if (!target) continue;
+      const control = this.bowControl(entity);
+      const drawTicks = Math.ceil(RANGED_PROFILE.drawTicks / control);
+      entity.condition!.stamina = clamp(
+        entity.condition!.stamina - RANGED_PROFILE.drawStaminaCost,
+        0,
+        1,
+      );
+      entity.rangedState = {
+        phase: 'drawing',
+        phaseStartedTick: tick,
+        phaseEndsTick: tick + drawTicks,
+      };
+      this.targets.set(entity.entityId, target.entityId);
+      this.turnToward(entity, target.positionMeters);
+    }
+  }
+
+  private sortedShooters(entities: readonly LivingEntity[]): LivingEntity[] {
+    return entities
+      .filter((entity) => this.shooters.has(entity.entityId))
+      .sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
+  }
+
+  private ensureState(entity: LivingEntity, tick: number): void {
+    if (!entity.weaponState) entity.weaponState = { mode: 'melee', changedTick: tick };
+    if (!entity.rangedState) entity.rangedState = { phase: 'ready', phaseStartedTick: tick };
+  }
+
+  private cancelForAgencyLoss(tick: number, entity: LivingEntity): boolean {
+    const incapacitated = isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] });
+    const routing = entity.moraleState?.status === 'routing';
+    if (!incapacitated && !routing) return false;
+    this.targets.delete(entity.entityId);
+    if (entity.weaponState?.mode === 'switching') {
+      entity.weaponState = { mode: entity.weaponState.from, changedTick: tick };
+    }
+    if (incapacitated) {
+      if (entity.rangedState?.phase !== 'incapacitated') {
+        entity.rangedState = { phase: 'incapacitated', phaseStartedTick: tick };
+      }
+    } else {
+      this.cancelAttack(tick, entity);
+    }
+    return true;
+  }
+
+  private completeRecovery(tick: number, entity: LivingEntity): void {
+    const state = entity.rangedState;
+    if (state?.phase === 'recovery' && tick >= state.phaseEndsTick) {
+      entity.rangedState = { phase: 'ready', phaseStartedTick: tick };
+    }
+  }
+
+  private cancelAttack(tick: number, entity: LivingEntity): void {
+    const phase = entity.rangedState?.phase;
+    if (phase !== 'drawing' && phase !== 'aiming') return;
+    this.targets.delete(entity.entityId);
+    entity.rangedState = {
+      phase: 'recovery',
+      phaseStartedTick: tick,
+      phaseEndsTick: tick + RANGED_PROFILE.recoveryTicks,
+    };
+  }
+
+  private hasUsableBow(entity: LivingEntity): boolean {
+    if (!entity.equipment || !entity.ammunition) return false;
+    return (
+      entity.ammunition.arrowsRemaining > 0 &&
+      resolveEquipment(entity.equipment, entity.ammunition)?.ranged !== undefined
+    );
+  }
+
+  private isSteady(entity: LivingEntity): boolean {
+    return entity.moraleState?.status === 'steady';
+  }
+
+  private canBeginSwitch(entity: LivingEntity): boolean {
+    const meleePhase = entity.meleeState?.phase;
+    const rangedPhase = entity.rangedState?.phase;
+    return meleePhase !== 'wind-up' && meleePhase !== 'recovery' && rangedPhase === 'ready';
+  }
+
+  private canContinueAttack(entity: LivingEntity, shootIds: ReadonlySet<string>): boolean {
+    return (
+      shootIds.has(entity.entityId) &&
+      entity.weaponState?.mode === 'bow' &&
+      this.isSteady(entity) &&
+      !isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] }) &&
+      this.hasUsableBow(entity) &&
+      (entity.ammunition?.arrowsRemaining ?? 0) > 0
+    );
+  }
+
+  private canAcquire(entity: LivingEntity, shootIds: ReadonlySet<string>): boolean {
+    return (
+      entity.rangedState?.phase === 'ready' &&
+      this.canContinueAttack(entity, shootIds) &&
+      entity.condition !== undefined &&
+      entity.condition.stamina >= RANGED_PROFILE.drawStaminaCost + RANGED_PROFILE.releaseStaminaCost
+    );
+  }
+
+  private visibleContacts(
+    entity: LivingEntity,
+    contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+  ): EnemyContact[] {
+    return (contacts.get(entity.factionId) ?? []).filter((candidate) => {
+      const distance = horizontalDistance(entity.positionMeters, candidate.positionMeters);
+      return (
+        candidate.visibility === 'visible' &&
+        isConsciousContact(candidate) &&
+        distance >= RANGED_PROFILE.minimumAimRangeMeters &&
+        distance <= RANGED_PROFILE.maximumAimRangeMeters
+      );
+    });
+  }
+
+  private selectTarget(
+    entity: LivingEntity,
+    contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+  ): EnemyContact | undefined {
+    return this.visibleContacts(entity, contacts).sort((a, b) => {
+      const recency = b.observedTick - a.observedTick;
+      if (recency !== 0) return recency;
+      const distance =
+        horizontalDistance(entity.positionMeters, a.positionMeters) -
+        horizontalDistance(entity.positionMeters, b.positionMeters);
+      return Math.abs(distance) > 1e-9 ? distance : compareIdentifiers(a.entityId, b.entityId);
+    })[0];
+  }
+
+  private committedTarget(
+    entity: LivingEntity,
+    contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+  ): EnemyContact | undefined {
+    const targetId = this.targets.get(entity.entityId);
+    if (!targetId) return undefined;
+    return this.visibleContacts(entity, contacts)
+      .filter((candidate) => candidate.entityId === targetId)
+      .sort((a, b) => b.observedTick - a.observedTick)[0];
+  }
+
+  private bowControl(entity: LivingEntity): number {
+    return clamp(
+      characterReadiness(entity.equipment!, entity.condition!, entity.ammunition).bowControl ??
+        0.15,
+      0.15,
+      1,
+    );
+  }
+
+  private turnToward(entity: LivingEntity, target: PositionMeters): void {
+    const desired = Math.atan2(
+      target.x - entity.positionMeters.x,
+      target.z - entity.positionMeters.z,
+    );
+    const delta = normalizeAngle(desired - entity.facingRadians);
+    entity.facingRadians =
+      (entity.facingRadians +
+        clamp(delta, -TURN_PER_TICK_RADIANS, TURN_PER_TICK_RADIANS) +
+        FULL_TURN) %
+      FULL_TURN;
+  }
+
+  private isFacingAligned(entity: LivingEntity, target: PositionMeters): boolean {
+    const desired = Math.atan2(
+      target.x - entity.positionMeters.x,
+      target.z - entity.positionMeters.z,
+    );
+    return (
+      Math.abs(normalizeAngle(desired - entity.facingRadians)) <= TURN_PER_TICK_RADIANS + 1e-12
+    );
+  }
+
+  private release(
+    tick: number,
+    entity: LivingEntity,
+    target: EnemyContact,
+  ): ArrowLaunch | undefined {
+    const equipment = resolveEquipment(entity.equipment!, entity.ammunition);
+    const ranged = equipment?.ranged;
+    const shooter = this.shooters.get(entity.entityId);
+    if (
+      !ranged ||
+      !shooter ||
+      !entity.condition ||
+      !entity.ammunition ||
+      entity.ammunition.arrowsRemaining <= 0 ||
+      entity.condition.stamina < RANGED_PROFILE.releaseStaminaCost
+    ) {
+      return undefined;
+    }
+    const forwardX = Math.sin(entity.facingRadians);
+    const forwardZ = Math.cos(entity.facingRadians);
+    const origin = {
+      x: entity.positionMeters.x + forwardX * 0.45,
+      y: entity.positionMeters.y + 1.25,
+      z: entity.positionMeters.z + forwardZ * 0.45,
+    };
+    const aim = {
+      x: target.positionMeters.x,
+      y: target.positionMeters.y + 1.18,
+      z: target.positionMeters.z,
+    };
+    const baseVelocity = lowArcVelocity(origin, aim, RANGED_PROFILE.launchSpeedMetersPerSecond);
+    if (!baseVelocity) return undefined;
+
+    const sequence = shooter.sequence + 1;
+    const control = this.bowControl(entity);
+    const coneAngle =
+      randomUnit(this.seed, entity.entityId, sequence, tick, 'dispersion-angle') * FULL_TURN;
+    const coneRadius =
+      Math.sqrt(randomUnit(this.seed, entity.entityId, sequence, tick, 'dispersion-radius')) *
+      (RANGED_PROFILE.baseDispersionRadians / control);
+    const velocity = disperseVelocity(
+      baseVelocity,
+      Math.cos(coneAngle) * coneRadius,
+      Math.sin(coneAngle) * coneRadius,
+    );
+
+    shooter.sequence = sequence;
+    entity.ammunition.arrowsRemaining -= 1;
+    entity.condition.stamina = clamp(
+      entity.condition.stamina - RANGED_PROFILE.releaseStaminaCost,
+      0,
+      1,
+    );
+    entity.rangedState = {
+      phase: 'recovery',
+      phaseStartedTick: tick,
+      phaseEndsTick: tick + RANGED_PROFILE.recoveryTicks,
+    };
+    this.targets.delete(entity.entityId);
+    return {
+      projectileId: `arrow-${shooter.ordinal}-${sequence}`,
+      arrowProfileId: ranged.arrow.profileId,
+      releasedTick: tick,
+      positionMeters: origin,
+      velocityMetersPerSecond: velocity,
+      shooterId: entity.entityId,
+      factionId: entity.factionId,
+      sequence,
+    };
+  }
+
+  private validateTick(tick: number): void {
+    if (!Number.isSafeInteger(tick) || tick < 0) throw new RangeError('Ranged tick must be valid.');
+  }
+}

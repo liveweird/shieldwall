@@ -5,6 +5,7 @@ import {
   BattlefieldScene,
   type BattlefieldCameraPreset,
   type ProjectedOwnEntity,
+  type ProjectileVisualTelemetry,
   type RoutePreviewTelemetry,
 } from './scene.js';
 import './battlefield.css';
@@ -40,6 +41,7 @@ export function BattlefieldView({
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
+  const [projectileVisual, setProjectileVisual] = useState<ProjectileVisualTelemetry>({ count: 0 });
   const [projectedOwnEntity, setProjectedOwnEntity] = useState<ProjectedOwnEntity | null>(null);
   const [projectedMoveDestination, setProjectedMoveDestination] =
     useState<GroundPointMeters | null>(null);
@@ -90,6 +92,16 @@ export function BattlefieldView({
       onSelectEntity: (entityId) => selectRef.current(entityId),
       onMove: (destination) => moveRef.current(destination),
       onVisibleCount: setVisibleCount,
+      onProjectileVisual: (next) =>
+        setProjectileVisual((current) =>
+          current.count === next.count &&
+          current.first?.projectileId === next.first?.projectileId &&
+          current.first?.x === next.first?.x &&
+          current.first?.y === next.first?.y &&
+          current.first?.z === next.first?.z
+            ? current
+            : next,
+        ),
       onProjectedOwnEntity: (next) =>
         setProjectedOwnEntity((current) =>
           current?.entityId === next?.entityId &&
@@ -153,6 +165,19 @@ export function BattlefieldView({
       <p className="shieldwall-battlefield__status" role="status" aria-live="polite">
         {ready ? `Visible warriors: ${visibleCount}` : 'Preparing battlefield'}
       </p>
+      {observation?.projectiles !== undefined && (
+        <output
+          className="shieldwall-battlefield__projection"
+          aria-hidden="true"
+          data-projectile-count={projectileVisual.count}
+          data-projectile-id={projectileVisual.first?.projectileId}
+          data-projectile-x={projectileVisual.first?.x}
+          data-projectile-y={projectileVisual.first?.y}
+          data-projectile-z={projectileVisual.first?.z}
+        >
+          Rendered arrows: {projectileVisual.count}
+        </output>
+      )}
       <output
         className="shieldwall-battlefield__projection"
         aria-hidden="true"

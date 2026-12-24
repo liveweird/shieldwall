@@ -299,3 +299,83 @@ describe('versioned battle contracts', () => {
     ).toThrow(ContractError);
   });
 });
+
+describe('S16 ranged contracts', () => {
+  it('validates Shoot, public weapon phases, projectile coordinates and distinct release/impact events', () => {
+    expect(parseCommand({ ...command, order: { kind: 'shoot' } })).toMatchObject({
+      order: { kind: 'shoot' },
+    });
+    const observation = {
+      schemaVersion: 1,
+      battleId: 'battle-1',
+      scenarioId: 'ford-test',
+      factionId: 'reed',
+      tick: 20,
+      tickHz: 30,
+      ownEntities: [
+        {
+          ...scenario.entities[0],
+          ammunition: { arrowsRemaining: 3 },
+          weaponState: { mode: 'bow', changedTick: 10 },
+          rangedState: { phase: 'recovery', phaseStartedTick: 20, phaseEndsTick: 50 },
+        },
+      ],
+      ownGroups: [],
+      enemyContacts: [
+        {
+          entityId: 'hill-1',
+          observedTick: 20,
+          visibility: 'visible',
+          positionMeters: scenario.entities[1].positionMeters,
+          weaponState: {
+            mode: 'switching',
+            from: 'melee',
+            to: 'bow',
+            phaseStartedTick: 10,
+            phaseEndsTick: 40,
+          },
+        },
+      ],
+      projectiles: [
+        {
+          projectileId: 'arrow-0-1',
+          arrowProfileId: 'norse-iron-arrow',
+          releasedTick: 20,
+          positionMeters: { x: 0, y: 1.2, z: 0 },
+          velocityMetersPerSecond: { x: 0, y: 1, z: 45 },
+        },
+      ],
+      rangedEvents: [
+        {
+          kind: 'release',
+          eventId: 'arrow-0-1-release',
+          projectileId: 'arrow-0-1',
+          tick: 20,
+          positionMeters: { x: 0, y: 1.2, z: 0 },
+          shooterId: 'reed-1',
+        },
+      ],
+    };
+    expect(parseFactionObservation(observation)).toEqual(observation);
+    expect(() =>
+      parseFactionObservation({
+        ...observation,
+        enemyContacts: [{ ...observation.enemyContacts[0], ammunition: { arrowsRemaining: 3 } }],
+      }),
+    ).toThrow(ContractError);
+    expect(() =>
+      parseFactionObservation({
+        ...observation,
+        ownEntities: [{ ...observation.ownEntities[0], ammunition: { arrowsRemaining: -1 } }],
+      }),
+    ).toThrow(ContractError);
+    expect(() =>
+      parseFactionObservation({
+        ...observation,
+        projectiles: [
+          { ...observation.projectiles[0], velocityMetersPerSecond: { x: 0, y: NaN, z: 45 } },
+        ],
+      }),
+    ).toThrow(ContractError);
+  });
+});

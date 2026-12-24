@@ -31,6 +31,28 @@ export type MeleeState =
 export type Tick = number;
 export type LeadershipRoleId = 'norse-retinue-leader' | 'norse-hersir';
 export type MoraleStatus = 'steady' | 'shaken' | 'routing' | 'recovering';
+export type WeaponState =
+  | {
+      mode: 'melee' | 'bow';
+      changedTick: Tick;
+    }
+  | {
+      mode: 'switching';
+      from: 'melee' | 'bow';
+      to: 'melee' | 'bow';
+      phaseStartedTick: Tick;
+      phaseEndsTick: Tick;
+    };
+export type RangedState =
+  | {
+      phase: 'ready' | 'incapacitated';
+      phaseStartedTick: Tick;
+    }
+  | {
+      phase: 'drawing' | 'aiming' | 'recovery';
+      phaseStartedTick: Tick;
+      phaseEndsTick: Tick;
+    };
 export type CommandOrder =
   | GroupOrder
   | {
@@ -61,6 +83,9 @@ export type GroupOrder =
     }
   | {
       kind: 'rally';
+    }
+  | {
+      kind: 'shoot';
     }
   | {
       kind: 'form';
@@ -138,6 +163,33 @@ export type BattleOutcome =
       resolvedTick: Tick;
       reason: 'mutual-break' | 'mutual-incapacity' | 'time-limit';
     };
+export type RangedEvent =
+  | {
+      kind: 'release';
+      eventId: Identifier;
+      projectileId: Identifier;
+      tick: Tick;
+      positionMeters: PositionMeters;
+      shooterId?: Identifier;
+    }
+  | {
+      kind: 'impact';
+      eventId: Identifier;
+      projectileId: Identifier;
+      tick: Tick;
+      positionMeters: PositionMeters;
+      result:
+        | 'body-hit'
+        | 'shield-block'
+        | 'terrain-hit'
+        | 'corpse-hit'
+        | 'ground-hit'
+        | 'out-of-bounds'
+        | 'expired';
+      targetId?: Identifier;
+      region?: WoundRegion;
+      friendlyFire?: boolean;
+    };
 export type WorkerRequestPayload =
   | {
       kind: 'initialize';
@@ -191,7 +243,7 @@ export type WorkerErrorCode =
   | 'invalid-faction'
   | 'internal-error';
 export type AiPlan = 'advance' | 'hold' | 'withdraw' | 'rally';
-export type AiAction = 'hold' | 'advance' | 'engage' | 'form' | 'withdraw' | 'rally';
+export type AiAction = 'hold' | 'advance' | 'engage' | 'form' | 'withdraw' | 'rally' | 'shoot';
 
 export interface Scenario {
   schemaVersion: 1;
@@ -241,6 +293,9 @@ export interface LivingEntity {
   leadershipExpertise?: number;
   leadershipRoleId?: LeadershipRoleId;
   moraleState?: MoraleState;
+  ammunition?: AmmunitionState;
+  weaponState?: WeaponState;
+  rangedState?: RangedState;
 }
 export interface PositionMeters {
   x: number;
@@ -250,6 +305,12 @@ export interface PositionMeters {
 export interface EquipmentLoadout {
   weaponProfileId: Identifier;
   shieldProfileId: Identifier;
+  ranged?: RangedLoadout;
+}
+export interface RangedLoadout {
+  bowProfileId: Identifier;
+  arrowProfileId: Identifier;
+  quiverProfileId: Identifier;
 }
 export interface CharacterCondition {
   stamina: number;
@@ -273,6 +334,9 @@ export interface MoraleState {
   leaderInfluence: number;
   support: number;
 }
+export interface AmmunitionState {
+  arrowsRemaining: number;
+}
 export interface GroupDefinition {
   groupId: Identifier;
   factionId: Identifier;
@@ -285,7 +349,7 @@ export interface GroupDefinition {
   initialFormation?: FormationSpec;
 }
 export interface InitialGroupOrder {
-  kind: 'hold' | 'engage';
+  kind: 'hold' | 'engage' | 'shoot';
 }
 export interface FormationSpec {
   filesPerRank: number;
@@ -340,6 +404,14 @@ export interface FactionObservation {
    * @maxItems 20
    */
   obstacles?: ArenaObstacle[];
+  /**
+   * @maxItems 12800
+   */
+  projectiles?: ObservedProjectile[];
+  /**
+   * @maxItems 128
+   */
+  rangedEvents?: RangedEvent[];
 }
 export interface ObservedGroup {
   groupId: Identifier;
@@ -368,6 +440,8 @@ export interface EnemyContact {
   meleeState?: MeleeState;
   shieldBraced?: boolean;
   moraleStatus?: MoraleStatus;
+  weaponState?: WeaponState;
+  rangedState?: RangedState;
 }
 export interface MeleeEvent {
   tick: Tick;
@@ -376,6 +450,18 @@ export interface MeleeEvent {
   result: 'hit' | 'shield-block' | 'miss' | 'obstructed';
   region?: WoundRegion;
   contactPositionMeters?: PositionMeters;
+}
+export interface ObservedProjectile {
+  projectileId: Identifier;
+  arrowProfileId: Identifier;
+  releasedTick: Tick;
+  positionMeters: PositionMeters;
+  velocityMetersPerSecond: VelocityMetersPerSecond;
+}
+export interface VelocityMetersPerSecond {
+  x: number;
+  y: number;
+  z: number;
 }
 export interface WorkerRequest {
   schemaVersion: 1;
@@ -434,7 +520,7 @@ export interface AiDecision {
   reason: string;
   committedUntilTick: Tick;
   /**
-   * @maxItems 6
+   * @maxItems 7
    */
   candidates: {
     action: AiAction;
@@ -466,6 +552,18 @@ export interface EquipmentCatalog {
    * @maxItems 100
    */
   shields: ShieldProfile[];
+  /**
+   * @maxItems 100
+   */
+  bows?: BowProfile[];
+  /**
+   * @maxItems 100
+   */
+  arrows?: ArrowProfile[];
+  /**
+   * @maxItems 100
+   */
+  quivers?: QuiverProfile[];
 }
 export interface MeleeWeaponProfile {
   profileId: Identifier;
@@ -485,4 +583,27 @@ export interface ShieldProfile {
   massKilograms: number;
   boardThicknessMeters: number;
   grip: 'center-grip';
+}
+export interface BowProfile {
+  profileId: Identifier;
+  label: string;
+  kind: 'self-bow';
+  lengthMeters: number;
+  massKilograms: number;
+  hands: 2;
+  drawForceNewtons: number;
+  drawLengthMeters: number;
+}
+export interface ArrowProfile {
+  profileId: Identifier;
+  label: string;
+  kind: 'iron-point';
+  lengthMeters: number;
+  massKilograms: number;
+}
+export interface QuiverProfile {
+  profileId: Identifier;
+  label: string;
+  emptyMassKilograms: number;
+  capacity: number;
 }

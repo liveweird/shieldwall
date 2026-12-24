@@ -4,7 +4,7 @@ import { ContractError, parseReplayTrace, type ReplayTrace } from '../../contrac
 import {
   BattleSession,
   LEGACY_SESSION_BUILD,
-  SKIRMISH_SESSION_BUILD,
+  supportsSkirmishRuleset,
   sessionBuildForRuleset,
 } from './session.js';
 import type { StaticSpatialFactory } from './spatial.js';
@@ -53,7 +53,7 @@ function validateTraceSemantics(trace: ReplayTrace): void {
       'Trace metadata does not match the supported simulation or scenario.',
     ]);
   }
-  const skirmish = expectedBuild === SKIRMISH_SESSION_BUILD;
+  const skirmish = supportsSkirmishRuleset(trace.rulesetId);
   if (
     skirmish !== (trace.aiDecisions !== undefined) ||
     (!skirmish && trace.commands.some((item) => item.origin !== undefined))

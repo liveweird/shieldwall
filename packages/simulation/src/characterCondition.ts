@@ -1,5 +1,6 @@
 import {
   TICK_HZ,
+  type AmmunitionState,
   type CharacterCondition,
   type EquipmentLoadout,
   type WoundRegion,
@@ -16,6 +17,7 @@ export interface CharacterReadiness {
   readonly weaponControl: number;
   readonly shieldControl: number;
   readonly totalMassKilograms: number;
+  readonly bowControl?: number;
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {
@@ -30,8 +32,11 @@ function woundBurden(condition: CharacterCondition, regions: readonly WoundRegio
   return clamp(burden, 0, 1);
 }
 
-function requireEquipment(loadout: EquipmentLoadout): ResolvedEquipment {
-  const equipment = resolveEquipment(loadout);
+function requireEquipment(
+  loadout: EquipmentLoadout,
+  ammunition?: AmmunitionState,
+): ResolvedEquipment {
+  const equipment = resolveEquipment(loadout, ammunition);
   if (equipment === undefined) throw new RangeError('Expected a loadout from the S11 catalog.');
   return equipment;
 }
@@ -43,8 +48,9 @@ function requireEquipment(loadout: EquipmentLoadout): ResolvedEquipment {
 export function characterReadiness(
   equipment: EquipmentLoadout,
   condition: CharacterCondition,
+  ammunition?: AmmunitionState,
 ): CharacterReadiness {
-  const resolved = requireEquipment(equipment);
+  const resolved = requireEquipment(equipment, ammunition);
   const stamina = clamp(condition.stamina, 0, 1);
   const leftLeg = woundBurden(condition, ['left-leg']);
   const rightLeg = woundBurden(condition, ['right-leg']);
@@ -73,6 +79,18 @@ export function characterReadiness(
     weaponControl: handlingStaminaFactor * coreHandlingFactor * weaponArmFactor * weaponLoadFactor,
     shieldControl: handlingStaminaFactor * coreHandlingFactor * shieldArmFactor * shieldLoadFactor,
     totalMassKilograms: resolved.totalMassKilograms,
+    ...(resolved.ranged
+      ? {
+          bowControl:
+            handlingStaminaFactor *
+            coreHandlingFactor *
+            clamp(
+              1 - 0.65 * Math.max(leftArm, rightArm) - 0.2 * Math.min(leftArm, rightArm),
+              0.15,
+              1,
+            ),
+        }
+      : {}),
   };
 }
 
@@ -85,16 +103,20 @@ export function advanceCharacterCondition(
   condition: CharacterCondition,
   equipment: EquipmentLoadout,
   distanceMeters: number,
+  ammunition?: AmmunitionState,
+  allowRest = true,
 ): CharacterCondition {
   if (!Number.isFinite(distanceMeters) || distanceMeters < 0) {
     throw new RangeError('Expected a finite nonnegative displacement in metres.');
   }
-  const resolved = requireEquipment(equipment);
+  const resolved = requireEquipment(equipment, ammunition);
   const staminaChange =
     distanceMeters > 0
       ? -distanceMeters *
         (STAMINA_DRAIN_PER_METER + resolved.totalMassKilograms * LOAD_DRAIN_PER_KILOGRAM_METER)
-      : REST_RECOVERY_PER_SECOND / TICK_HZ;
+      : allowRest
+        ? REST_RECOVERY_PER_SECOND / TICK_HZ
+        : 0;
 
   return {
     stamina: clamp(condition.stamina + staminaChange, 0, 1),

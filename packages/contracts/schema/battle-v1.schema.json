@@ -66,6 +66,22 @@
         }
       }
     },
+    "VelocityMetersPerSecond": {
+      "type": "object",
+      "required": ["x", "y", "z"],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        }
+      }
+    },
     "GroundPointMeters": {
       "type": "object",
       "required": ["x", "z"],
@@ -110,6 +126,25 @@
           "$ref": "#/$defs/Identifier"
         },
         "shieldProfileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "ranged": {
+          "$ref": "#/$defs/RangedLoadout"
+        }
+      }
+    },
+    "RangedLoadout": {
+      "type": "object",
+      "required": ["bowProfileId", "arrowProfileId", "quiverProfileId"],
+      "additionalProperties": false,
+      "properties": {
+        "bowProfileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "arrowProfileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "quiverProfileId": {
           "$ref": "#/$defs/Identifier"
         }
       }
@@ -267,6 +302,121 @@
         }
       }
     },
+    "BowProfile": {
+      "type": "object",
+      "required": [
+        "profileId",
+        "label",
+        "kind",
+        "lengthMeters",
+        "massKilograms",
+        "hands",
+        "drawForceNewtons",
+        "drawLengthMeters"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "profileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kind": {
+          "const": "self-bow"
+        },
+        "lengthMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 3
+        },
+        "massKilograms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5
+        },
+        "hands": {
+          "const": 2
+        },
+        "drawForceNewtons": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1500
+        },
+        "drawLengthMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1.5
+        }
+      }
+    },
+    "ArrowProfile": {
+      "type": "object",
+      "required": ["profileId", "label", "kind", "lengthMeters", "massKilograms"],
+      "additionalProperties": false,
+      "properties": {
+        "profileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kind": {
+          "const": "iron-point"
+        },
+        "lengthMeters": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1.5
+        },
+        "massKilograms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.25
+        }
+      }
+    },
+    "QuiverProfile": {
+      "type": "object",
+      "required": ["profileId", "label", "emptyMassKilograms", "capacity"],
+      "additionalProperties": false,
+      "properties": {
+        "profileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "emptyMassKilograms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 5
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        }
+      }
+    },
+    "AmmunitionState": {
+      "type": "object",
+      "required": ["arrowsRemaining"],
+      "additionalProperties": false,
+      "properties": {
+        "arrowsRemaining": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        }
+      }
+    },
     "EquipmentCatalog": {
       "type": "object",
       "required": ["weapons", "shields"],
@@ -287,6 +437,27 @@
           "items": {
             "$ref": "#/$defs/ShieldProfile"
           }
+        },
+        "bows": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/BowProfile"
+          }
+        },
+        "arrows": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ArrowProfile"
+          }
+        },
+        "quivers": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/QuiverProfile"
+          }
         }
       }
     },
@@ -296,7 +467,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "enum": ["hold", "engage"]
+          "enum": ["hold", "engage", "shoot"]
         }
       }
     },
@@ -333,6 +504,78 @@
         }
       ]
     },
+    "WeaponState": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["mode", "changedTick"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": ["melee", "bow"]
+            },
+            "changedTick": {
+              "$ref": "#/$defs/Tick"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["mode", "from", "to", "phaseStartedTick", "phaseEndsTick"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "switching"
+            },
+            "from": {
+              "enum": ["melee", "bow"]
+            },
+            "to": {
+              "enum": ["melee", "bow"]
+            },
+            "phaseStartedTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "phaseEndsTick": {
+              "$ref": "#/$defs/Tick"
+            }
+          }
+        }
+      ]
+    },
+    "RangedState": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["phase", "phaseStartedTick"],
+          "additionalProperties": false,
+          "properties": {
+            "phase": {
+              "enum": ["ready", "incapacitated"]
+            },
+            "phaseStartedTick": {
+              "$ref": "#/$defs/Tick"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["phase", "phaseStartedTick", "phaseEndsTick"],
+          "additionalProperties": false,
+          "properties": {
+            "phase": {
+              "enum": ["drawing", "aiming", "recovery"]
+            },
+            "phaseStartedTick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "phaseEndsTick": {
+              "$ref": "#/$defs/Tick"
+            }
+          }
+        }
+      ]
+    },
     "MeleeEvent": {
       "type": "object",
       "required": ["tick", "attackerId", "targetId", "result"],
@@ -357,6 +600,105 @@
           "$ref": "#/$defs/PositionMeters"
         }
       }
+    },
+    "ObservedProjectile": {
+      "type": "object",
+      "required": [
+        "projectileId",
+        "arrowProfileId",
+        "releasedTick",
+        "positionMeters",
+        "velocityMetersPerSecond"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "projectileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "arrowProfileId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "releasedTick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "positionMeters": {
+          "$ref": "#/$defs/PositionMeters"
+        },
+        "velocityMetersPerSecond": {
+          "$ref": "#/$defs/VelocityMetersPerSecond"
+        }
+      }
+    },
+    "RangedEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "eventId", "projectileId", "tick", "positionMeters"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "release"
+            },
+            "eventId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "projectileId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "tick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "positionMeters": {
+              "$ref": "#/$defs/PositionMeters"
+            },
+            "shooterId": {
+              "$ref": "#/$defs/Identifier"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "eventId", "projectileId", "tick", "positionMeters", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "impact"
+            },
+            "eventId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "projectileId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "tick": {
+              "$ref": "#/$defs/Tick"
+            },
+            "positionMeters": {
+              "$ref": "#/$defs/PositionMeters"
+            },
+            "result": {
+              "enum": [
+                "body-hit",
+                "shield-block",
+                "terrain-hit",
+                "corpse-hit",
+                "ground-hit",
+                "out-of-bounds",
+                "expired"
+              ]
+            },
+            "targetId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "region": {
+              "$ref": "#/$defs/WoundRegion"
+            },
+            "friendlyFire": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
     },
     "MoraleStatus": {
       "enum": ["steady", "shaken", "routing", "recovering"]
@@ -409,13 +751,38 @@
         "facingRadians": {
           "$ref": "#/$defs/FacingRadians"
         },
-        "equipment": { "$ref": "#/$defs/EquipmentLoadout" },
-        "condition": { "$ref": "#/$defs/CharacterCondition" },
-        "meleeState": { "$ref": "#/$defs/MeleeState" },
-        "shieldBraced": { "type": "boolean" },
-        "leadershipExpertise": { "type": "number", "minimum": 0, "maximum": 1 },
-        "leadershipRoleId": { "$ref": "#/$defs/LeadershipRoleId" },
-        "moraleState": { "$ref": "#/$defs/MoraleState" }
+        "equipment": {
+          "$ref": "#/$defs/EquipmentLoadout"
+        },
+        "condition": {
+          "$ref": "#/$defs/CharacterCondition"
+        },
+        "meleeState": {
+          "$ref": "#/$defs/MeleeState"
+        },
+        "shieldBraced": {
+          "type": "boolean"
+        },
+        "leadershipExpertise": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "leadershipRoleId": {
+          "$ref": "#/$defs/LeadershipRoleId"
+        },
+        "moraleState": {
+          "$ref": "#/$defs/MoraleState"
+        },
+        "ammunition": {
+          "$ref": "#/$defs/AmmunitionState"
+        },
+        "weaponState": {
+          "$ref": "#/$defs/WeaponState"
+        },
+        "rangedState": {
+          "$ref": "#/$defs/RangedState"
+        }
       }
     },
     "GroupDefinition": {
@@ -494,7 +861,9 @@
         }
       ]
     },
-    "AiAction": { "enum": ["hold", "advance", "engage", "form", "withdraw", "rally"] },
+    "AiAction": {
+      "enum": ["hold", "advance", "engage", "form", "withdraw", "rally", "shoot"]
+    },
     "AiPlan": { "enum": ["advance", "hold", "withdraw", "rally"] },
     "AiDecision": {
       "type": "object",
@@ -512,30 +881,64 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "tick": { "$ref": "#/$defs/Tick" },
-        "factionId": { "$ref": "#/$defs/Identifier" },
-        "groupId": { "$ref": "#/$defs/Identifier" },
-        "groupRevision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "plan": { "$ref": "#/$defs/AiPlan" },
-        "action": { "$ref": "#/$defs/AiAction" },
-        "score": { "type": "number", "minimum": 0, "maximum": 1 },
-        "reason": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "committedUntilTick": { "$ref": "#/$defs/Tick" },
+        "tick": {
+          "$ref": "#/$defs/Tick"
+        },
+        "factionId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "groupId": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "groupRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "plan": {
+          "$ref": "#/$defs/AiPlan"
+        },
+        "action": {
+          "$ref": "#/$defs/AiAction"
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "committedUntilTick": {
+          "$ref": "#/$defs/Tick"
+        },
         "candidates": {
           "type": "array",
-          "maxItems": 6,
+          "maxItems": 7,
           "items": {
             "type": "object",
             "required": ["action", "score", "feasible"],
             "additionalProperties": false,
             "properties": {
-              "action": { "$ref": "#/$defs/AiAction" },
-              "score": { "type": "number", "minimum": 0, "maximum": 1 },
-              "feasible": { "type": "boolean" }
+              "action": {
+                "$ref": "#/$defs/AiAction"
+              },
+              "score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "feasible": {
+                "type": "boolean"
+              }
             }
           }
         },
-        "commandId": { "$ref": "#/$defs/Identifier" }
+        "commandId": {
+          "$ref": "#/$defs/Identifier"
+        }
       }
     },
     "Scenario": {
@@ -634,7 +1037,9 @@
             "destinationMeters": {
               "$ref": "#/$defs/GroundPointMeters"
             },
-            "style": { "const": "withdraw" }
+            "style": {
+              "const": "withdraw"
+            }
           }
         },
         {
@@ -651,21 +1056,43 @@
           "type": "object",
           "required": ["kind"],
           "additionalProperties": false,
-          "properties": { "kind": { "const": "engage" } }
+          "properties": {
+            "kind": {
+              "const": "engage"
+            }
+          }
         },
         {
           "type": "object",
           "required": ["kind"],
           "additionalProperties": false,
-          "properties": { "kind": { "const": "rally" } }
+          "properties": {
+            "kind": {
+              "const": "rally"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "shoot"
+            }
+          }
         },
         {
           "type": "object",
           "required": ["kind", "formation"],
           "additionalProperties": false,
           "properties": {
-            "kind": { "const": "form" },
-            "formation": { "$ref": "#/$defs/FormationSpec" }
+            "kind": {
+              "const": "form"
+            },
+            "formation": {
+              "$ref": "#/$defs/FormationSpec"
+            }
           }
         }
       ]
@@ -946,10 +1373,24 @@
         "facingRadians": {
           "$ref": "#/$defs/FacingRadians"
         },
-        "equipment": { "$ref": "#/$defs/EquipmentLoadout" },
-        "meleeState": { "$ref": "#/$defs/MeleeState" },
-        "shieldBraced": { "type": "boolean" },
-        "moraleStatus": { "$ref": "#/$defs/MoraleStatus" }
+        "equipment": {
+          "$ref": "#/$defs/EquipmentLoadout"
+        },
+        "meleeState": {
+          "$ref": "#/$defs/MeleeState"
+        },
+        "shieldBraced": {
+          "type": "boolean"
+        },
+        "moraleStatus": {
+          "$ref": "#/$defs/MoraleStatus"
+        },
+        "weaponState": {
+          "$ref": "#/$defs/WeaponState"
+        },
+        "rangedState": {
+          "$ref": "#/$defs/RangedState"
+        }
       }
     },
     "FactionObservation": {
@@ -1007,9 +1448,13 @@
         "meleeEvents": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/MeleeEvent" }
+          "items": {
+            "$ref": "#/$defs/MeleeEvent"
+          }
         },
-        "battleOutcome": { "$ref": "#/$defs/BattleOutcome" },
+        "battleOutcome": {
+          "$ref": "#/$defs/BattleOutcome"
+        },
         "battleId": {
           "$ref": "#/$defs/Identifier"
         },
@@ -1021,6 +1466,20 @@
           "maxItems": 20,
           "items": {
             "$ref": "#/$defs/ArenaObstacle"
+          }
+        },
+        "projectiles": {
+          "type": "array",
+          "maxItems": 12800,
+          "items": {
+            "$ref": "#/$defs/ObservedProjectile"
+          }
+        },
+        "rangedEvents": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/RangedEvent"
           }
         }
       }

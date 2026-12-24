@@ -212,3 +212,61 @@ describe('pure character condition', () => {
     ).toThrow(RangeError);
   });
 });
+
+describe('S16 ranged equipment and physical load', () => {
+  const bowLoadout: EquipmentLoadout = {
+    ...AXE_AND_SHIELD,
+    ranged: {
+      bowProfileId: 'norse-yew-bow',
+      arrowProfileId: 'norse-iron-arrow',
+      quiverProfileId: 'norse-quiver',
+    },
+  };
+
+  it('resolves immutable bow, arrow and quiver profiles with the actual remaining carried mass', () => {
+    const full = resolveEquipment(bowLoadout, { arrowsRemaining: 24 })!;
+    const empty = resolveEquipment(bowLoadout, { arrowsRemaining: 0 })!;
+    expect(full.ranged).toMatchObject({
+      bow: { lengthMeters: 1.915, hands: 2 },
+      arrow: { massKilograms: 0.04 },
+      quiver: { capacity: 24 },
+    });
+    expect(full.totalMassKilograms - empty.totalMassKilograms).toBeCloseTo(0.96);
+    expect(Object.isFrozen(EQUIPMENT_CATALOG.bows)).toBe(true);
+    expect(EQUIPMENT_CATALOG.bows!.every(Object.isFrozen)).toBe(true);
+    expect(resolveEquipment(bowLoadout, { arrowsRemaining: 25 })).toBeUndefined();
+    expect(
+      resolveEquipment({
+        ...bowLoadout,
+        ranged: { ...bowLoadout.ranged!, arrowProfileId: 'missing' },
+      }),
+    ).toBeUndefined();
+    const invalid = structuredClone(EQUIPMENT_CATALOG);
+    invalid.bows![0].profileId = invalid.weapons[0].profileId;
+    expect(() => validateEquipmentCatalog(invalid)).toThrow(ContractError);
+  });
+
+  it('models two-handed bow control and the lower carried movement load after shooting', () => {
+    const healthy = characterReadiness(bowLoadout, condition(), { arrowsRemaining: 24 });
+    const left = characterReadiness(
+      bowLoadout,
+      condition(1, [{ woundId: 'arm', region: 'left-arm', kind: 'cut', severity: 0.5 }]),
+      { arrowsRemaining: 24 },
+    );
+    const right = characterReadiness(
+      bowLoadout,
+      condition(1, [{ woundId: 'arm', region: 'right-arm', kind: 'cut', severity: 0.5 }]),
+      { arrowsRemaining: 24 },
+    );
+    expect(left.bowControl).toBeLessThan(healthy.bowControl!);
+    expect(right.bowControl).toBe(left.bowControl);
+    expect(
+      characterReadiness(bowLoadout, condition(), { arrowsRemaining: 0 })
+        .movementSpeedMetersPerSecond,
+    ).toBeGreaterThan(healthy.movementSpeedMetersPerSecond);
+    expect(
+      advanceCharacterCondition(condition(0.5), bowLoadout, 0, { arrowsRemaining: 24 }, false)
+        .stamina,
+    ).toBe(0.5);
+  });
+});

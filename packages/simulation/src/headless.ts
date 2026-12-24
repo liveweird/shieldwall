@@ -19,6 +19,8 @@ import {
   createShieldwallScenario,
   createMoraleScenario,
   createSkirmishScenario,
+  createRangedScenario,
+  createRangedSkirmishScenario,
 } from './demoScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
@@ -334,6 +336,27 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--ranged' || process.argv[2] === '--ranged-skirmish') {
+    await initializeRapier();
+    const mixed = process.argv[2] === '--ranged-skirmish';
+    const battleId = mixed ? 'ranged-skirmish-battle' : 'ranged-drill-battle';
+    const scenario = mixed ? createRangedSkirmishScenario() : createRangedScenario();
+    const issue = trainingCommander(battleId);
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario,
+      finalTick: mixed ? scenario.skirmish!.timeLimitTicks : 420,
+      commands: mixed
+        ? [
+            issue(0, 'engage-wall', 'reed-wall', 1, { kind: 'engage' }),
+            issue(0, 'shoot-reserve', 'reed-reserve', 1, { kind: 'shoot' }),
+          ]
+        : [issue(0, 'shoot-archers', 'reed-archers', 1, { kind: 'shoot' })],
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--skirmish' || process.argv[2] === '--skirmish-large') {
     await initializeRapier();
     const scenario = createSkirmishScenario(process.argv[2] === '--skirmish-large' ? 40 : 12);

@@ -1,14 +1,13 @@
 import type {
   ArenaObstacle,
-  CharacterCondition,
   LivingEntity,
   MeleeEvent,
   PositionMeters,
   Scenario,
-  Wound,
   WoundRegion,
 } from '../../contracts/src/index.js';
 import { characterReadiness } from './characterCondition.js';
+import { CombatDamage, isIncapacitated, type DamageProposal } from './combatDamage.js';
 import { resolveEquipment } from './equipment.js';
 import {
   bodyAimPoint,
@@ -20,6 +19,7 @@ import {
   horizontalDistance,
   obstacleContact,
   shieldContact,
+  shieldCoverageRadius,
   signedFacingDelta,
   type GeometryContact,
   type Segment3,
@@ -27,7 +27,6 @@ import {
 import { meleeProfile } from './meleeProfiles.js';
 
 const EVENT_LIMIT = 64;
-const WOUND_LIMIT = 256;
 const TURN_PER_WIND_UP_RADIANS = Math.PI / 12;
 const REGIONS: readonly WoundRegion[] = [
   'torso',
@@ -53,7 +52,7 @@ interface PlannedImpact {
   readonly attackerId: string;
   readonly targetId: string;
   readonly event: MeleeEvent;
-  readonly wound?: Wound;
+  readonly proposal?: DamageProposal;
 }
 
 interface ContactCandidate extends GeometryContact {
@@ -70,10 +69,7 @@ function compareIdentifiers(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** S12 incapacity is explicit and latched; older conditions remain valid and active. */
-export function isIncapacitated(condition: CharacterCondition): boolean {
-  return condition.incapacitated === true;
-}
+export { isIncapacitated } from './combatDamage.js';
 
 function hash32(input: string): number {
   let value = 0x811c9dc5;
@@ -94,74 +90,25 @@ function rotateToward(entity: LivingEntity, delta: number): void {
   entity.facingRadians = (((entity.facingRadians + turn) % fullTurn) + fullTurn) % fullTurn;
 }
 
-function bleedingRate(condition: CharacterCondition): number {
-  let rate = 0;
-  for (const wound of condition.wounds) {
-    if (wound.kind === 'cut') rate += wound.severity * 0.00009;
-    if (wound.kind === 'puncture') rate += wound.severity * 0.000065;
-  }
-  return rate;
-}
-
-function traumaIncapacitating(condition: CharacterCondition): boolean {
-  let systemic = 0;
-  let head = 0;
-  let torso = 0;
-  for (const wound of condition.wounds) {
-    systemic += wound.severity;
-    if (wound.region === 'head') head += wound.severity;
-    if (wound.region === 'torso') torso += wound.severity;
-  }
-  return (
-    head >= 0.72 || torso >= 0.9 || systemic >= 1.8 || (condition.bloodLossFraction ?? 0) >= 0.42
-  );
-}
-
-function uniqueWoundId(
-  existing: ReadonlySet<string>,
-  seed: number,
-  attackerId: string,
-  targetId: string,
-  tick: number,
-  sequence: number,
-): string {
-  const stem = `melee-${hash32(`${seed}|${attackerId}|${targetId}|${tick}|${sequence}`).toString(36)}`;
-  if (!existing.has(stem)) return stem;
-  for (let collision = 1; collision < 1_000_000; collision += 1) {
-    const candidate = `${stem}-${collision.toString(36)}`;
-    if (!existing.has(candidate)) return candidate;
-  }
-  throw new RangeError('Unable to allocate a unique melee wound identifier.');
-}
-
-function shieldCoverage(entity: LivingEntity): number {
-  if (!entity.equipment || !entity.condition) return 0;
-  const readiness = characterReadiness(entity.equipment, entity.condition);
-  const equipment = resolveEquipment(entity.equipment)!;
-  return (
-    (equipment.shield.diameterMeters / 2) * clamp(0.55 + readiness.shieldControl * 0.45, 0.55, 1)
-  );
-}
-
 /** Deterministic authoritative S12 melee state machine. Movement and group ownership stay external. */
 export class MeleeCombat {
+  readonly damage: CombatDamage;
   private readonly pending = new Map<string, PendingAttack>();
   private readonly attackSequences = new Map<string, number>();
-  private readonly lastConditionTick = new Map<string, number>();
   private readonly events: MeleeEvent[] = [];
 
   constructor(private readonly seed: number) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Melee seed must be a safe integer.');
+    this.damage = new CombatDamage(seed);
   }
 
   initialize(entities: LivingEntity[]): void {
     this.pending.clear();
     this.attackSequences.clear();
-    this.lastConditionTick.clear();
     this.events.length = 0;
+    this.damage.initialize(entities);
     for (const entity of entities) {
       this.attackSequences.set(entity.entityId, 0);
-      this.lastConditionTick.set(entity.entityId, 0);
       entity.meleeState = isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] })
         ? { phase: 'incapacitated', phaseStartedTick: 0 }
         : { phase: 'ready', phaseStartedTick: 0 };
@@ -177,17 +124,27 @@ export class MeleeCombat {
     reconcileEngagements?: (incapacitatedIds: readonly string[]) => ReadonlySet<string>,
     afterImpacts?: (incapacitatedIds: readonly string[]) => ReadonlySet<string>,
   ): readonly string[] {
-    if (!Number.isSafeInteger(tick) || tick < 0) throw new RangeError('Melee tick must be valid.');
-    const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
-    const byId = new Map(sorted.map((entity) => [entity.entityId, entity] as const));
-    const newlyIncapacitated = new Set<string>();
+    const newlyIncapacitated = new Set(this.damage.beginTick(tick, entities));
+    this.prepareTick(tick, entities, engagingIds);
+    const proposals = this.resolveDueImpacts(tick, entities, obstacles);
+    for (const entityId of this.damage.applyImpacts(tick, entities, proposals)) {
+      newlyIncapacitated.add(entityId);
+    }
+    const incapacitatedIds = [...newlyIncapacitated].sort(compareIdentifiers);
+    const reconciledEngagingIds =
+      incapacitatedIds.length && reconcileEngagements
+        ? reconcileEngagements(incapacitatedIds)
+        : engagingIds;
+    const currentEngagingIds = afterImpacts?.(incapacitatedIds) ?? reconciledEngagingIds;
+    this.acquireAttacks(tick, entities, currentEngagingIds, contactPolicy);
 
-    this.advanceBleeding(tick, sorted, newlyIncapacitated);
+    return incapacitatedIds;
+  }
 
-    for (const entity of sorted) {
-      if (!entity.meleeState) {
-        entity.meleeState = { phase: 'ready', phaseStartedTick: tick };
-      }
+  prepareTick(tick: number, entities: LivingEntity[], engagingIds: ReadonlySet<string>): void {
+    this.validateTick(tick);
+    for (const entity of [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId))) {
+      if (!entity.meleeState) entity.meleeState = { phase: 'ready', phaseStartedTick: tick };
       if (isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] })) {
         if (entity.meleeState.phase !== 'incapacitated') {
           entity.meleeState = { phase: 'incapacitated', phaseStartedTick: tick };
@@ -198,13 +155,20 @@ export class MeleeCombat {
       const state = entity.meleeState;
       if (state.phase === 'wind-up' && !engagingIds.has(entity.entityId)) {
         this.cancelWindUp(entity, tick);
-        continue;
-      }
-      if (state.phase === 'recovery' && tick >= state.phaseEndsTick) {
+      } else if (state.phase === 'recovery' && tick >= state.phaseEndsTick) {
         entity.meleeState = { phase: 'ready', phaseStartedTick: tick };
       }
     }
+  }
 
+  resolveDueImpacts(
+    tick: number,
+    entities: LivingEntity[],
+    obstacles: readonly ArenaObstacle[],
+  ): readonly DamageProposal[] {
+    this.validateTick(tick);
+    const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
+    const byId = new Map(sorted.map((entity) => [entity.entityId, entity] as const));
     const impacts = sorted
       .filter((entity) => {
         const state = entity.meleeState;
@@ -231,67 +195,41 @@ export class MeleeCombat {
       this.pending.delete(impact.attackerId);
       this.pushEvent(impact.event);
     }
+    return impacts.flatMap(({ proposal }) => (proposal ? [proposal] : []));
+  }
 
-    const woundsByTarget = new Map<string, PlannedImpact[]>();
-    for (const impact of impacts) {
-      if (!impact.wound) continue;
-      const wounds = woundsByTarget.get(impact.targetId) ?? [];
-      wounds.push(impact);
-      woundsByTarget.set(impact.targetId, wounds);
-    }
-    for (const [targetId, targetImpacts] of [...woundsByTarget].sort(([a], [b]) =>
-      compareIdentifiers(a, b),
-    )) {
-      const target = byId.get(targetId);
-      if (!target?.condition || isIncapacitated(target.condition)) continue;
-      if (target.condition.wounds.length + targetImpacts.length > WOUND_LIMIT) {
-        throw new RangeError(`Melee wounds for ${targetId} exceed the authoritative limit.`);
+  acquireAttacks(
+    tick: number,
+    entities: LivingEntity[],
+    engagingIds: ReadonlySet<string>,
+    contactPolicy: Scenario['contactPolicy'],
+  ): void {
+    this.validateTick(tick);
+    const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
+    for (const entity of sorted) {
+      if (isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] })) {
+        this.pending.delete(entity.entityId);
+        continue;
       }
-      const ids = new Set(target.condition.wounds.map(({ woundId }) => woundId));
-      for (const impact of targetImpacts) {
-        const source = impact.wound!;
-        const pendingSequence = Number(source.woundId);
-        const woundId = uniqueWoundId(
-          ids,
-          this.seed,
-          impact.attackerId,
-          targetId,
-          tick,
-          pendingSequence,
-        );
-        ids.add(woundId);
-        target.condition.wounds.push({ ...source, woundId });
-      }
-      if (traumaIncapacitating(target.condition)) {
-        this.incapacitate(target, tick, newlyIncapacitated);
+      if (entity.meleeState?.phase !== 'wind-up') this.pending.delete(entity.entityId);
+      if (entity.meleeState?.phase === 'wind-up' && !engagingIds.has(entity.entityId)) {
+        this.cancelWindUp(entity, tick);
       }
     }
-
-    const incapacitatedIds = [...newlyIncapacitated].sort();
-    const reconciledEngagingIds =
-      incapacitatedIds.length && reconcileEngagements
-        ? reconcileEngagements(incapacitatedIds)
-        : engagingIds;
-    const currentEngagingIds = afterImpacts?.(incapacitatedIds) ?? reconciledEngagingIds;
-    if (currentEngagingIds !== engagingIds) {
-      for (const entity of sorted) {
-        if (!currentEngagingIds.has(entity.entityId)) this.cancelWindUp(entity, tick);
+    if (contactPolicy !== 'all-visible-sandbox') return;
+    for (const entity of sorted) {
+      if (
+        entity.meleeState?.phase === 'ready' &&
+        engagingIds.has(entity.entityId) &&
+        !isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] })
+      ) {
+        this.beginAttack(tick, entity, sorted);
       }
     }
+  }
 
-    if (contactPolicy === 'all-visible-sandbox') {
-      for (const entity of sorted) {
-        if (
-          entity.meleeState?.phase === 'ready' &&
-          currentEngagingIds.has(entity.entityId) &&
-          !isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] })
-        ) {
-          this.beginAttack(tick, entity, sorted);
-        }
-      }
-    }
-
-    return incapacitatedIds;
+  private validateTick(tick: number): void {
+    if (!Number.isSafeInteger(tick) || tick < 0) throw new RangeError('Melee tick must be valid.');
   }
 
   private cancelWindUp(entity: LivingEntity, tick: number): void {
@@ -308,34 +246,6 @@ export class MeleeCombat {
 
   recentEvents(): readonly MeleeEvent[] {
     return this.events;
-  }
-
-  private advanceBleeding(
-    tick: number,
-    entities: readonly LivingEntity[],
-    newlyIncapacitated: Set<string>,
-  ): void {
-    for (const entity of entities) {
-      const condition = entity.condition;
-      if (!condition || isIncapacitated(condition)) continue;
-      const previousTick = this.lastConditionTick.get(entity.entityId) ?? tick;
-      if (tick <= previousTick) continue;
-      condition.bloodLossFraction = clamp(
-        (condition.bloodLossFraction ?? 0) + bleedingRate(condition) * (tick - previousTick),
-        0,
-        1,
-      );
-      this.lastConditionTick.set(entity.entityId, tick);
-      if (traumaIncapacitating(condition)) this.incapacitate(entity, tick, newlyIncapacitated);
-    }
-  }
-
-  private incapacitate(entity: LivingEntity, tick: number, newly: Set<string>): void {
-    if (!entity.condition || entity.condition.incapacitated) return;
-    entity.condition.incapacitated = true;
-    entity.meleeState = { phase: 'incapacitated', phaseStartedTick: tick };
-    this.pending.delete(entity.entityId);
-    newly.add(entity.entityId);
   }
 
   private beginAttack(
@@ -461,7 +371,7 @@ export class MeleeCombat {
         if (corpse) candidates.push({ ...corpse, kind: 'corpse', entity });
         continue;
       }
-      const coverage = shieldCoverage(entity);
+      const coverage = shieldCoverageRadius(entity);
       const shield = coverage > 0 ? shieldContact(segment, entity, coverage) : undefined;
       if (shield) candidates.push({ ...shield, kind: 'shield', entity });
       const body = firstBodyContact(segment, entity);
@@ -532,8 +442,12 @@ export class MeleeCombat {
         region: first.region,
         contactPositionMeters: first.position,
       },
-      wound: {
-        woundId: String(pending.sequence),
+      proposal: {
+        sourceKind: 'melee',
+        sourceId: attacker.entityId,
+        attackerId: attacker.entityId,
+        targetId: contactTarget.entityId,
+        sequence: pending.sequence,
         region: first.region!,
         kind: profile.woundKind,
         severity,

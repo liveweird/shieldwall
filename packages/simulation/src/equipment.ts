@@ -1,9 +1,13 @@
 import {
   ContractError,
   parseEquipmentCatalog,
+  type AmmunitionState,
+  type ArrowProfile,
+  type BowProfile,
   type EquipmentCatalog,
   type EquipmentLoadout,
   type MeleeWeaponProfile,
+  type QuiverProfile,
   type ShieldProfile,
 } from '../../contracts/src/index.js';
 
@@ -51,6 +55,35 @@ const PROVISIONAL_EQUIPMENT_CATALOG: EquipmentCatalog = {
       grip: 'center-grip',
     },
   ],
+  bows: [
+    {
+      profileId: 'norse-yew-bow',
+      label: 'Norse yew self bow',
+      kind: 'self-bow',
+      lengthMeters: 1.915,
+      massKilograms: 0.85,
+      hands: 2,
+      drawForceNewtons: 441,
+      drawLengthMeters: 0.71,
+    },
+  ],
+  arrows: [
+    {
+      profileId: 'norse-iron-arrow',
+      label: 'Iron-point arrow',
+      kind: 'iron-point',
+      lengthMeters: 0.78,
+      massKilograms: 0.04,
+    },
+  ],
+  quivers: [
+    {
+      profileId: 'norse-quiver',
+      label: 'Leather quiver',
+      emptyMassKilograms: 0.45,
+      capacity: 24,
+    },
+  ],
 };
 
 function invalidCatalog(...details: string[]): never {
@@ -87,6 +120,20 @@ export function validateEquipmentCatalog(input: unknown): EquipmentCatalog {
       invalidCatalog(`Shield ${shield.profileId} thickness must be less than its diameter.`);
     }
   }
+  for (const bow of catalog.bows ?? []) {
+    if (bow.drawLengthMeters >= bow.lengthMeters)
+      invalidCatalog(`Bow ${bow.profileId} draw length must be less than its total length.`);
+  }
+  for (const profiles of [catalog.bows, catalog.arrows, catalog.quivers]) {
+    if (!profiles) continue;
+    for (const profile of profiles) {
+      if (profileIds.has(profile.profileId))
+        invalidCatalog(`Duplicate equipment profileId ${JSON.stringify(profile.profileId)}.`);
+      profileIds.add(profile.profileId);
+      Object.freeze(profile);
+    }
+    Object.freeze(profiles);
+  }
 
   for (const weapon of catalog.weapons) Object.freeze(weapon);
   for (const shield of catalog.shields) Object.freeze(shield);
@@ -109,6 +156,15 @@ const weaponsById = new Map(
 const shieldsById = new Map(
   EQUIPMENT_CATALOG.shields.map((profile) => [profile.profileId, profile] as const),
 );
+const bowsById = new Map(
+  EQUIPMENT_CATALOG.bows?.map((profile) => [profile.profileId, profile] as const),
+);
+const arrowsById = new Map(
+  EQUIPMENT_CATALOG.arrows?.map((profile) => [profile.profileId, profile] as const),
+);
+const quiversById = new Map(
+  EQUIPMENT_CATALOG.quivers?.map((profile) => [profile.profileId, profile] as const),
+);
 
 export function getWeaponProfile(id: string): MeleeWeaponProfile | undefined {
   return weaponsById.get(id);
@@ -118,19 +174,59 @@ export function getShieldProfile(id: string): ShieldProfile | undefined {
   return shieldsById.get(id);
 }
 
+export function getBowProfile(id: string): BowProfile | undefined {
+  return bowsById.get(id);
+}
+
+export function getArrowProfile(id: string): ArrowProfile | undefined {
+  return arrowsById.get(id);
+}
+
+export function getQuiverProfile(id: string): QuiverProfile | undefined {
+  return quiversById.get(id);
+}
+
+export interface ResolvedRangedEquipment {
+  readonly bow: BowProfile;
+  readonly arrow: ArrowProfile;
+  readonly quiver: QuiverProfile;
+}
+
 export interface ResolvedEquipment {
   readonly weapon: MeleeWeaponProfile;
   readonly shield: ShieldProfile;
   readonly totalMassKilograms: number;
+  readonly ranged?: ResolvedRangedEquipment;
 }
 
-export function resolveEquipment(loadout: EquipmentLoadout): ResolvedEquipment | undefined {
+export function resolveEquipment(
+  loadout: EquipmentLoadout,
+  ammunition?: AmmunitionState,
+): ResolvedEquipment | undefined {
   const weapon = getWeaponProfile(loadout.weaponProfileId);
   const shield = getShieldProfile(loadout.shieldProfileId);
   if (weapon === undefined || shield === undefined) return undefined;
+  const meleeMass = weapon.massKilograms + shield.massKilograms;
+  if (!loadout.ranged) return { weapon, shield, totalMassKilograms: meleeMass };
+  const bow = getBowProfile(loadout.ranged.bowProfileId);
+  const arrow = getArrowProfile(loadout.ranged.arrowProfileId);
+  const quiver = getQuiverProfile(loadout.ranged.quiverProfileId);
+  if (!bow || !arrow || !quiver || arrow.lengthMeters < bow.drawLengthMeters) return undefined;
+  const arrowsRemaining = ammunition?.arrowsRemaining ?? 0;
+  if (
+    !Number.isInteger(arrowsRemaining) ||
+    arrowsRemaining < 0 ||
+    arrowsRemaining > quiver.capacity
+  )
+    return undefined;
   return {
     weapon,
     shield,
-    totalMassKilograms: weapon.massKilograms + shield.massKilograms,
+    ranged: { bow, arrow, quiver },
+    totalMassKilograms:
+      meleeMass +
+      bow.massKilograms +
+      quiver.emptyMassKilograms +
+      arrowsRemaining * arrow.massKilograms,
   };
 }

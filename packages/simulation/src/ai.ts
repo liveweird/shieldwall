@@ -14,10 +14,20 @@ import type {
 } from '../../contracts/src/index.js';
 import { getWeaponProfile } from './equipment.js';
 import { createFormationPlan } from './formation.js';
-import { bodyWithinReach, handPosition, signedFacingDelta } from './meleeGeometry.js';
+import {
+  bodyWithinReach,
+  fallenBodyContact,
+  firstBodyContact,
+  handPosition,
+  obstacleContact,
+  shieldContact,
+  shieldCoverageRadius,
+  signedFacingDelta,
+} from './meleeGeometry.js';
 import { meleeProfile } from './meleeProfiles.js';
 import { planFormationRoute } from './movement.js';
 import { CHARACTER_RADIUS_METERS } from './spatial.js';
+import { RANGED_PROFILE } from './rangedProfiles.js';
 
 const GROUP_EVALUATION_INTERVAL = 10;
 const COMMANDER_EVALUATION_INTERVAL = 30;
@@ -411,6 +421,55 @@ function inMeleeReach(member: LivingEntity, contact: EnemyContact): boolean {
   );
 }
 
+/** A conservative observed lane check. Actual dispersion and moving-body interception remain authoritative. */
+function rangedOpportunity(
+  observation: FactionObservation,
+  groupMetrics: GroupMetrics,
+  visible: readonly EnemyContact[],
+): EnemyContact | undefined {
+  if (observation.projectiles === undefined || groupMetrics.nearestThreatDistance < 4)
+    return undefined;
+  const archers = groupMetrics.members.filter(
+    (member) =>
+      member.equipment?.ranged &&
+      (member.ammunition?.arrowsRemaining ?? 0) > 0 &&
+      (member.moraleState?.status === undefined || member.moraleState.status === 'steady'),
+  );
+  let opportunity: EnemyContact | undefined;
+  for (const archer of archers) {
+    const target = nearestContact(archer.positionMeters, visible);
+    if (
+      !target ||
+      horizontalDistance(archer.positionMeters, target.positionMeters) >
+        RANGED_PROFILE.maximumAimRangeMeters
+    )
+      continue;
+    const facing = facingToward(archer.positionMeters, target.positionMeters);
+    const segment = {
+      from: {
+        x: archer.positionMeters.x + Math.sin(facing) * 0.45,
+        y: archer.positionMeters.y + 1.25,
+        z: archer.positionMeters.z + Math.cos(facing) * 0.45,
+      },
+      to: { ...target.positionMeters, y: target.positionMeters.y + 1.18 },
+    };
+    const obstructed = (observation.obstacles ?? []).some(
+      (obstacle) => obstacleContact(segment, obstacle) !== undefined,
+    );
+    const friendlyInLane = observation.ownEntities.some(
+      (entity) =>
+        entity.entityId !== archer.entityId &&
+        (entity.condition?.incapacitated
+          ? fallenBodyContact(segment, entity) !== undefined
+          : firstBodyContact(segment, entity) !== undefined ||
+            shieldContact(segment, entity, shieldCoverageRadius(entity)) !== undefined),
+    );
+    if (obstructed || friendlyInLane) return undefined;
+    opportunity ??= target;
+  }
+  return opportunity;
+}
+
 function candidateSet(
   observation: FactionObservation,
   group: ObservedGroup,
@@ -446,6 +505,10 @@ function candidateSet(
     ).length >= Math.max(1, Math.ceil(groupMetrics.members.length / 2));
   const rally =
     !groupMetrics.recovered && groupMetrics.nearestThreatDistance >= SAFETY_RADIUS_METERS;
+  const shotTarget =
+    plan === 'advance' && !rally
+      ? rangedOpportunity(observation, groupMetrics, visible)
+      : undefined;
   const canAct = (!isReserve || reserveReleased) && plan === 'advance' && !rally;
   const eligibleSteady = groupMetrics.members.filter((member) =>
     visible.some((contact) => inMeleeReach(member, contact)),
@@ -501,8 +564,18 @@ function candidateSet(
       score: 0.96,
       order: { kind: 'rally' },
     },
+    shoot: {
+      action: 'shoot',
+      feasible: shotTarget !== undefined,
+      score: shotTarget ? 0.91 : 0,
+      order: { kind: 'shoot' },
+      targetId: shotTarget?.entityId,
+    },
   };
-  return ACTIONS.map((action) => scores[action]);
+  return [
+    ...ACTIONS.map((action) => scores[action]),
+    ...(observation.projectiles !== undefined ? [scores.shoot] : []),
+  ];
 }
 
 function chooseCandidate(candidates: readonly Candidate[]): Candidate {
@@ -600,6 +673,8 @@ function decisionReason(
   if (action === 'engage') return `${prefix}visible target is in plausible weapon reach`;
   if (action === 'advance') return `${prefix}close on visible target to weapon reach`;
   if (action === 'form') return `${prefix}meaningful formation or facing correction`;
+  if (action === 'shoot')
+    return `${prefix}visible target within bow range and a clear friendly lane`;
   if (isReserve && !reserveReleased) return `${prefix}preserve reserve until contact or damage`;
   return `${prefix}no higher-utility feasible action`;
 }
@@ -702,7 +777,10 @@ export function decideAi(
       group.movement?.status === 'moving' &&
       observation.tick < old.committedUntilTick &&
       !hardMovementInvalidation &&
-      !(old.action === 'advance' && (safetyOverride || selected.action === 'engage')) &&
+      !(
+        old.action === 'advance' &&
+        (safetyOverride || selected.action === 'engage' || selected.action === 'shoot')
+      ) &&
       ((old.action === 'advance' && activeMove.style !== 'withdraw') ||
         (old.action === 'withdraw' && activeMove.style === 'withdraw'));
     const committed =

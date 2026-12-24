@@ -130,11 +130,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
 
 ## M3 — battlefield
 
-- [ ] **S16 — Ranged weapon lifecycle**
+- [x] **S16 — Ranged weapon lifecycle**
   - Scope: bow/quiver rules and command, aim and release, projectile physics, contact resolution, animation feedback.
   - Acceptance: finite ammunition, timed draw/release/recovery, range and directional dispersion, swept flight and terrain/body/shield interception. Friendly interception follows the agreed rule.
   - Verify: ammunition exactly-once and exhaustion tests, geometry hits and occlusion, range/dispersion distributions, arrow presentation.
   - Dependencies: S11, S12.
+  - Evidence: finite individual quivers and carried mass, timed switching/draw/aim/recovery, seeded dispersion, swept gravity-driven arrows intersecting moving bodies, held and stowed shields, and static geometry. Shared melee/projectile injury resolution, CPU Shoot orders, physical bow feedback and runnable drill/mixed skirmish. See the [S16 checkpoint](../docs/development/m3-ranged-checkpoint.md) and [ranged design](../docs/design/ranged.md).
 
 - [ ] **S17 — Perception and intelligence**
   - Scope: spatial visibility, faction observations, last-seen contacts, visibility-aware AI and UI/audio. Design the observation contract to accommodate later acoustic contacts.

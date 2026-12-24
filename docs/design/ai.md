@@ -88,3 +88,5 @@ Add variation between commanders through historically plausible tactical prefere
 - Headless seeded tournaments over scenarios and variants measure objective completion, casualties, ammunition use, runaway decision oscillation, blocked orders, fight duration and fairness. Avoid calibrating exclusively for win rate.
 - Decision traces record the tick, observed inputs, feasible alternatives, score breakdown, chosen action, commitment and eventual command outcome. Use them for tuning and reproducible regression failures.
 - Verify equal-tick decision outcomes at pause/normal/accelerated speeds and measure planning cost during 200-combatant stress runs.
+
+S16 adds the Shoot action to ranged-capable observations. The utility checks friendly ammunition, a visible conscious target within the practical aiming envelope, and a conservative firing lane through known terrain and observed friendly bodies. Existing movement, close engagement and safety decisions drive switching, regrouping and retreat. S15 observations retain the original six candidate actions. See the [ranged design](ranged.md).

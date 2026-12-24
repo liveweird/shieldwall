@@ -9,6 +9,7 @@ import {
   type Command,
   type CommandOutcome,
   type CommandOrder,
+  type EnemyContact,
   type FactionObservation,
   type FormationSpec,
   type GroundPointMeters,
@@ -17,6 +18,7 @@ import {
   type Identifier,
   type LivingEntity,
   type ObservedGroup,
+  type PositionMeters,
   type ReplayTrace,
   type RejectionCode,
   type Scenario,
@@ -41,6 +43,8 @@ import { GROUP_SPEED_METERS_PER_SECOND, planFormationRoute, stepToward } from '.
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
+import { ProjectileSystem } from './projectiles.js';
+import { RangedCombat } from './ranged.js';
 import { SkirmishOutcome } from './battleOutcome.js';
 import { createAiCommanderState, decideAi, type AiCommanderState } from './ai.js';
 import { bracedShieldIds, SHIELDWALL_WITHDRAW_SPEED_FACTOR } from './shieldwall.js';
@@ -87,6 +91,7 @@ export const MELEE_SESSION_BUILD = 'm2-melee-v1';
 export const SHIELDWALL_SESSION_BUILD = 'm2-shieldwall-v1';
 export const LEADERSHIP_MORALE_SESSION_BUILD = 'm2-leadership-morale-v1';
 export const SKIRMISH_SESSION_BUILD = 'm2-ai-skirmish-v1';
+export const RANGED_SESSION_BUILD = 'm3-ranged-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -99,6 +104,7 @@ export const MELEE_RULESET_ID = 'm2-melee-v1';
 export const SHIELDWALL_RULESET_ID = 'm2-shieldwall-v1';
 export const LEADERSHIP_MORALE_RULESET_ID = 'm2-leadership-morale-v1';
 export const SKIRMISH_RULESET_ID = 'm2-ai-skirmish-v1';
+export const RANGED_RULESET_ID = 'm3-ranged-v1';
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
 export function sessionBuildForRuleset(rulesetId: string): string | undefined {
@@ -127,6 +133,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return LEADERSHIP_MORALE_SESSION_BUILD;
     case SKIRMISH_RULESET_ID:
       return SKIRMISH_SESSION_BUILD;
+    case RANGED_RULESET_ID:
+      return RANGED_SESSION_BUILD;
   }
 }
 
@@ -233,8 +241,12 @@ export function usesRapierSpatialQueries(rulesetId: string): boolean {
     rulesetId === MELEE_RULESET_ID ||
     rulesetId === SHIELDWALL_RULESET_ID ||
     rulesetId === LEADERSHIP_MORALE_RULESET_ID ||
-    rulesetId === SKIRMISH_RULESET_ID
+    supportsSkirmishRuleset(rulesetId)
   );
+}
+
+export function supportsSkirmishRuleset(rulesetId: string): boolean {
+  return rulesetId === SKIRMISH_RULESET_ID || rulesetId === RANGED_RULESET_ID;
 }
 
 function supportsDynamicGroups(rulesetId: string): boolean {
@@ -317,6 +329,7 @@ export class BattleSession {
   private readonly crowdMovementEnabled: boolean;
   private readonly characterConditionEnabled: boolean;
   private readonly shieldwallEnabled: boolean;
+  private readonly rangedEnabled: boolean;
   private readonly moraleSystem?: MoraleSystem;
   private readonly skirmishOutcome?: SkirmishOutcome;
   private readonly aiCommanders = new Map<string, AiController>();
@@ -325,6 +338,8 @@ export class BattleSession {
   private readonly routingPlans = new Map<string, RoutingPlan>();
   private trafficPlanningDirty = false;
   private readonly meleeCombat?: MeleeCombat;
+  private readonly rangedCombat?: RangedCombat;
+  private readonly projectiles?: ProjectileSystem;
   private readonly narrowGates: readonly NarrowGate[];
   private readonly trafficReservations: TrafficReservation[] = [];
   private readonly staticQueries?: StaticSpatialQueries;
@@ -347,7 +362,8 @@ export class BattleSession {
     this.formationOrdersEnabled =
       this.scenario.rulesetId === FORMATION_ORDERS_RULESET_ID ||
       usesRapierSpatialQueries(this.scenario.rulesetId);
-    const skirmishEnabled = this.scenario.rulesetId === SKIRMISH_RULESET_ID;
+    this.rangedEnabled = this.scenario.rulesetId === RANGED_RULESET_ID;
+    const skirmishEnabled = supportsSkirmishRuleset(this.scenario.rulesetId);
     const moraleEnabled =
       this.scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID || skirmishEnabled;
     this.shieldwallEnabled = this.scenario.rulesetId === SHIELDWALL_RULESET_ID || moraleEnabled;
@@ -368,6 +384,11 @@ export class BattleSession {
       this.meleeCombat = new MeleeCombat(this.scenario.seed);
       this.meleeCombat.initialize(this.entities);
     }
+    if (this.rangedEnabled) {
+      this.rangedCombat = new RangedCombat(this.scenario.seed);
+      this.rangedCombat.initialize(this.entities);
+      this.projectiles = new ProjectileSystem();
+    }
     for (const entity of this.entities) this.entityById.set(entity.entityId, entity);
     if (moraleEnabled) {
       this.moraleSystem = new MoraleSystem();
@@ -382,7 +403,8 @@ export class BattleSession {
     }
     for (const group of this.scenario.groups) {
       const state = this.makeGroupState(group.groupId, group.factionId, group.memberIds, 1);
-      if (group.initialOrder?.kind === 'engage') state.activeOrder = { kind: 'engage' };
+      if (group.initialOrder?.kind === 'engage' || group.initialOrder?.kind === 'shoot')
+        state.activeOrder = { kind: group.initialOrder.kind };
       if (group.initialFormation) state.formation = clone(group.initialFormation);
       this.groups.set(group.groupId, state);
       this.usedGroupIds.add(group.groupId);
@@ -538,8 +560,20 @@ export class BattleSession {
       terminalOutcomes.push(...outcomes);
       const ordersExecuted = outcomes.some((outcome) => outcome.status === 'executed');
       if (ordersExecuted) this.refreshMoraleProjection();
+      const startPositions = this.rangedCombat
+        ? new Map(this.entities.map((entity) => [entity.entityId, clone(entity.positionMeters)]))
+        : undefined;
+      if (this.rangedCombat) {
+        this.rangedCombat.prepareEquipment(
+          this.currentTick,
+          this.entities,
+          this.shootingEntityIds(),
+          this.meleeRequestedIds(),
+        );
+      }
       if (this.movementEnabled) this.advanceMovement(ordersExecuted);
-      if (this.meleeCombat) this.advanceMelee();
+      if (startPositions) this.advanceRangedBattle(startPositions);
+      else if (this.meleeCombat) this.advanceMelee();
       if (this.skirmishOutcome) this.advanceSkirmish(terminalOutcomes);
     }
     return clone(terminalOutcomes);
@@ -625,28 +659,7 @@ export class BattleSession {
             }
           : {}),
       }));
-    const enemyContacts =
-      this.scenario.contactPolicy === 'all-visible-sandbox'
-        ? this.entities
-            .filter((entity) => entity.factionId !== factionId)
-            .map((entity) => ({
-              entityId: entity.entityId,
-              observedTick: this.currentTick,
-              visibility: 'visible' as const,
-              positionMeters: clone(entity.positionMeters),
-              ...(this.movementEnabled ? { facingRadians: entity.facingRadians } : {}),
-              ...(this.characterConditionEnabled && entity.equipment
-                ? { equipment: clone(entity.equipment) }
-                : {}),
-              ...(this.meleeCombat && entity.meleeState
-                ? { meleeState: clone(entity.meleeState) }
-                : {}),
-              ...(this.shieldwallEnabled ? { shieldBraced: entity.shieldBraced } : {}),
-              ...(this.moraleSystem && entity.moraleState
-                ? { moraleStatus: entity.moraleState.status }
-                : {}),
-            }))
-        : [];
+    const enemyContacts = this.observeEnemyContacts(factionId);
 
     return clone({
       schemaVersion: SCHEMA_VERSION,
@@ -672,6 +685,18 @@ export class BattleSession {
                 : [],
           }
         : {}),
+      ...(this.projectiles
+        ? {
+            projectiles:
+              this.scenario.contactPolicy === 'all-visible-sandbox'
+                ? this.projectiles.observe()
+                : [],
+            rangedEvents:
+              this.scenario.contactPolicy === 'all-visible-sandbox'
+                ? [...this.projectiles.recentEvents()]
+                : [],
+          }
+        : {}),
       ...(this.movementEnabled
         ? {
             arenaBoundsMeters: clone(this.scenario.arenaBoundsMeters),
@@ -679,6 +704,36 @@ export class BattleSession {
           }
         : {}),
     });
+  }
+
+  private observeEnemyContacts(factionId: string): EnemyContact[] {
+    return this.scenario.contactPolicy === 'all-visible-sandbox'
+      ? this.entities
+          .filter((entity) => entity.factionId !== factionId)
+          .map((entity) => ({
+            entityId: entity.entityId,
+            observedTick: this.currentTick,
+            visibility: 'visible' as const,
+            positionMeters: clone(entity.positionMeters),
+            ...(this.movementEnabled ? { facingRadians: entity.facingRadians } : {}),
+            ...(this.characterConditionEnabled && entity.equipment
+              ? { equipment: clone(entity.equipment) }
+              : {}),
+            ...(this.meleeCombat && entity.meleeState
+              ? { meleeState: clone(entity.meleeState) }
+              : {}),
+            ...(this.shieldwallEnabled ? { shieldBraced: entity.shieldBraced } : {}),
+            ...(this.moraleSystem && entity.moraleState
+              ? { moraleStatus: entity.moraleState.status }
+              : {}),
+            ...(this.rangedEnabled && entity.weaponState
+              ? { weaponState: clone(entity.weaponState) }
+              : {}),
+            ...(this.rangedEnabled && entity.rangedState
+              ? { rangedState: clone(entity.rangedState) }
+              : {}),
+          }))
+      : [];
   }
 
   exportTrace(): ReplayTrace {
@@ -729,6 +784,12 @@ export class BattleSession {
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
     if (command.order.kind === 'rally' && !this.moraleSystem) return 'unsupported-order';
+    if (
+      command.order.kind === 'shoot' &&
+      (!this.rangedEnabled ||
+        !group.memberIds.some((id) => this.entityById.get(id)?.equipment?.ranged))
+    )
+      return 'unsupported-order';
     if (
       !this.shieldwallEnabled &&
       ((command.order.kind === 'move' && command.order.style) ||
@@ -901,7 +962,12 @@ export class BattleSession {
       };
       return;
     }
-    if (order.kind === 'hold' || order.kind === 'engage' || order.kind === 'rally') {
+    if (
+      order.kind === 'hold' ||
+      order.kind === 'engage' ||
+      order.kind === 'rally' ||
+      order.kind === 'shoot'
+    ) {
       group.route = [];
       group.movement = {
         status: 'holding',
@@ -1407,8 +1473,8 @@ export class BattleSession {
         if (entity.condition?.incapacitated) continue;
         movementLimits.set(
           entity.entityId,
-          characterReadiness(entity.equipment!, entity.condition!).movementSpeedMetersPerSecond /
-            TICK_HZ,
+          characterReadiness(entity.equipment!, entity.condition!, entity.ammunition)
+            .movementSpeedMetersPerSecond / TICK_HZ,
         );
       }
       if (this.shieldwallEnabled) {
@@ -1583,10 +1649,18 @@ export class BattleSession {
           if (condition.incapacitated) continue;
           const activeStrike =
             entity.meleeState?.phase === 'wind-up' || entity.meleeState?.phase === 'recovery';
-          if (travelled === 0 && activeStrike) continue;
+          const activeRanged =
+            entity.weaponState?.mode === 'switching' ||
+            (entity.rangedState !== undefined && entity.rangedState.phase !== 'ready');
+          if (travelled === 0 && (activeStrike || activeRanged)) continue;
           entity.condition = {
             ...condition,
-            stamina: advanceCharacterCondition(condition, entity.equipment!, travelled).stamina,
+            stamina: advanceCharacterCondition(
+              condition,
+              entity.equipment!,
+              travelled,
+              entity.ammunition,
+            ).stamina,
           };
         } else {
           entity.condition = advanceCharacterCondition(
@@ -1741,8 +1815,97 @@ export class BattleSession {
       [...this.groups.values()]
         .filter((group) => group.activeOrder.kind === 'engage')
         .flatMap((group) => group.movementMemberIds)
-        .filter((id) => !this.moraleSystem || canEngage(this.entityById.get(id)!)),
+        .filter((id) => {
+          const entity = this.entityById.get(id)!;
+          return (
+            (!this.moraleSystem || canEngage(entity)) &&
+            (!this.rangedEnabled ||
+              entity.weaponState === undefined ||
+              entity.weaponState.mode === 'melee')
+          );
+        }),
     );
+  }
+
+  private shootingEntityIds(): ReadonlySet<string> {
+    return new Set(
+      [...this.groups.values()]
+        .filter((group) => group.activeOrder.kind === 'shoot')
+        .flatMap((group) => group.memberIds),
+    );
+  }
+
+  private meleeRequestedIds(): ReadonlySet<string> {
+    return new Set(
+      [...this.groups.values()]
+        .filter(
+          (group) =>
+            group.activeOrder.kind === 'engage' ||
+            (group.activeOrder.kind === 'form' &&
+              group.activeOrder.formation.stance === 'shieldwall'),
+        )
+        .flatMap((group) => group.memberIds),
+    );
+  }
+
+  private rangedContacts(): ReadonlyMap<string, readonly EnemyContact[]> {
+    return new Map(
+      this.scenario.factionIds.map((factionId) => [
+        factionId,
+        this.observeEnemyContacts(factionId),
+      ]),
+    );
+  }
+
+  /** One combat snapshot and damage commit for melee and independent arrow flight. */
+  private advanceRangedBattle(startPositions: ReadonlyMap<string, PositionMeters>): void {
+    const melee = this.meleeCombat!;
+    const ranged = this.rangedCombat!;
+    const projectiles = this.projectiles!;
+    const morale = this.moraleSystem!;
+    const tick = this.currentTick;
+    const obstacles = this.scenario.obstacles ?? [];
+    this.refreshShieldBraces();
+    const previousGroups = this.moraleGroups();
+    const previousLeaders = this.moraleProjection!.leaderByGroup;
+    const casualties = new Set(melee.damage.beginTick(tick, this.entities));
+    melee.prepareTick(tick, this.entities, this.engagedEntityIds());
+    const releases = ranged.resolveDueReleases(
+      tick,
+      this.entities,
+      this.shootingEntityIds(),
+      this.rangedContacts(),
+    );
+    const arrowDamage = projectiles.advance(
+      tick,
+      this.entities,
+      startPositions,
+      obstacles,
+      this.scenario.arenaBoundsMeters,
+    );
+    const meleeDamage = melee.resolveDueImpacts(tick, this.entities, obstacles);
+    projectiles.launch(releases);
+    for (const id of melee.damage.applyImpacts(tick, this.entities, [
+      ...meleeDamage,
+      ...arrowDamage,
+    ]))
+      casualties.add(id);
+    const incapacitatedIds = [...casualties].sort();
+    if (incapacitatedIds.length) this.removeIncapacitatedMembers(incapacitatedIds);
+    this.refreshShieldBraces();
+    morale.advance(tick, this.entities, this.moraleGroups(), this.scenario.contactPolicy, {
+      ids: incapacitatedIds,
+      previousGroups,
+      previousLeaders,
+    });
+    this.refreshMoraleProjection();
+    this.reconcileMovementParticipants();
+    this.refreshShieldBraces();
+    const shooting = this.shootingEntityIds();
+    ranged.afterImpacts(tick, this.entities, shooting);
+    melee.acquireAttacks(tick, this.entities, this.engagedEntityIds(), this.scenario.contactPolicy);
+    ranged.acquireAttacks(tick, this.entities, shooting, this.rangedContacts());
+    this.refreshShieldBraces();
   }
 
   private advanceMelee(): void {
@@ -1856,7 +2019,9 @@ export class BattleSession {
       } else {
         const keepStandingOrder =
           this.skirmishOutcome !== undefined &&
-          (group.activeOrder.kind === 'engage' || group.activeOrder.kind === 'rally');
+          (group.activeOrder.kind === 'engage' ||
+            group.activeOrder.kind === 'rally' ||
+            (this.rangedEnabled && group.activeOrder.kind === 'shoot'));
         const survivors = this.makeGroupState(
           group.groupId,
           group.factionId,
@@ -1909,7 +2074,8 @@ function validateScenarioReferences(scenario: Scenario): void {
   if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
     invalidScenario('Expected a supported battle rulesetId.');
   const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
-  const skirmishEnabled = scenario.rulesetId === SKIRMISH_RULESET_ID;
+  const rangedEnabled = scenario.rulesetId === RANGED_RULESET_ID;
+  const skirmishEnabled = supportsSkirmishRuleset(scenario.rulesetId);
   if (skirmishEnabled !== (scenario.skirmish !== undefined))
     invalidScenario(
       'The skirmish ruleset requires skirmish objectives and earlier rulesets cannot define them.',
@@ -1962,6 +2128,19 @@ function validateScenarioReferences(scenario: Scenario): void {
       invalidScenario(`Entity ${entity.entityId} shield bracing is derived by the battle session.`);
     if (entity.moraleState !== undefined)
       invalidScenario(`Entity ${entity.entityId} morale state is derived by the battle session.`);
+    if (entity.weaponState !== undefined || entity.rangedState !== undefined)
+      invalidScenario(
+        `Entity ${entity.entityId} weapon and ranged state are derived by the battle session.`,
+      );
+    if (
+      !rangedEnabled &&
+      (entity.equipment?.ranged !== undefined || entity.ammunition !== undefined)
+    )
+      invalidScenario(
+        `Entity ${entity.entityId} ranged equipment and ammunition require the ranged ruleset.`,
+      );
+    if (rangedEnabled && Boolean(entity.equipment?.ranged) !== Boolean(entity.ammunition))
+      invalidScenario(`Entity ${entity.entityId} must author ammunition with ranged equipment.`);
     if (moraleEnabled) {
       if (entity.leadershipExpertise === undefined || entity.condition?.morale === undefined)
         invalidScenario(
@@ -1979,7 +2158,11 @@ function validateScenarioReferences(scenario: Scenario): void {
       );
     }
     if (scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID || meleeEnabled) {
-      if (!entity.equipment || !entity.condition || !resolveEquipment(entity.equipment))
+      if (
+        !entity.equipment ||
+        !entity.condition ||
+        !resolveEquipment(entity.equipment, entity.ammunition)
+      )
         invalidScenario(
           `Entity ${entity.entityId} requires known equipment and initial character condition.`,
         );
@@ -2073,6 +2256,13 @@ function validateScenarioReferences(scenario: Scenario): void {
   for (const group of scenario.groups) {
     if (group.initialOrder !== undefined && !meleeEnabled)
       invalidScenario(`Group ${group.groupId} initial order requires the melee ruleset.`);
+    if (
+      group.initialOrder?.kind === 'shoot' &&
+      (!rangedEnabled || !group.memberIds.some((id) => entities.get(id)?.equipment?.ranged))
+    )
+      invalidScenario(
+        `Group ${group.groupId} initial shoot requires a ranged-equipped member under the ranged ruleset.`,
+      );
     if (group.initialFormation !== undefined && !shieldwallEnabled)
       invalidScenario(`Group ${group.groupId} initial formation requires the shieldwall ruleset.`);
     if (

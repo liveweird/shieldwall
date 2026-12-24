@@ -20,6 +20,7 @@ export function bracedShieldIds(
       .filter(
         (member) =>
           member.condition?.incapacitated !== true &&
+          (member.weaponState === undefined || member.weaponState.mode === 'melee') &&
           member.equipment !== undefined &&
           getShieldProfile(member.equipment.shieldProfileId) !== undefined &&
           Math.abs(facingDelta(member.facingRadians, formation.facingRadians)) <=

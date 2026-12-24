@@ -5,6 +5,7 @@ import type {
   WoundRegion,
 } from '../../contracts/src/index.js';
 import { getShieldProfile } from './equipment.js';
+import { characterReadiness } from './characterCondition.js';
 
 const EPSILON = 1e-8;
 
@@ -99,6 +100,14 @@ function bodySpheres(entity: BodyPose): readonly Sphere[] {
   ];
 }
 
+export function bodyContainsPoint(position: PositionMeters, entity: BodyPose): boolean {
+  return bodySpheres(entity).some(
+    ({ center, radius }) =>
+      (position.x - center.x) ** 2 + (position.y - center.y) ** 2 + (position.z - center.z) ** 2 <=
+      radius ** 2,
+  );
+}
+
 export function bodyAimPoint(entity: LivingEntity, region: WoundRegion): PositionMeters {
   return bodySpheres(entity).find((sphere) => sphere.region === region)!.center;
 }
@@ -145,7 +154,20 @@ export function fallenBodyContact(
   });
 }
 
-/** Segment against a finite, facing-oriented centre-grip shield disc. */
+/** Condition-dependent frontal shield coverage, or the physical stowed disc. */
+export function shieldCoverageRadius(entity: LivingEntity): number {
+  if (!entity.equipment || !entity.condition) return 0;
+  const profile = getShieldProfile(entity.equipment.shieldProfileId);
+  if (!profile) return 0;
+  if (entity.weaponState && entity.weaponState.mode !== 'melee') return profile.diameterMeters / 2;
+  const readiness = characterReadiness(entity.equipment, entity.condition, entity.ammunition);
+  return (
+    (profile.diameterMeters / 2) *
+    Math.max(0.55, Math.min(1, 0.55 + readiness.shieldControl * 0.45))
+  );
+}
+
+/** Segment against a finite, facing-oriented shield disc. */
 export function shieldContact(
   segment: Segment3,
   entity: LivingEntity,
@@ -153,26 +175,33 @@ export function shieldContact(
 ): GeometryContact | undefined {
   const shield = entity.equipment?.shieldProfileId;
   if (!shield) return undefined;
-  const braced = entity.shieldBraced === true;
-  const profile = braced ? getShieldProfile(shield) : undefined;
-  if (braced && !profile) return undefined;
+  const stowed = entity.weaponState !== undefined && entity.weaponState.mode !== 'melee';
+  const braced = !stowed && entity.shieldBraced === true;
+  const profile = braced || stowed ? getShieldProfile(shield) : undefined;
+  if ((braced || stowed) && !profile) return undefined;
   const physicalRadius = profile ? profile.diameterMeters / 2 : coverageRadiusMeters;
   const coverage = Math.min(coverageRadiusMeters, physicalRadius);
   const fx = Math.sin(entity.facingRadians);
   const fz = Math.cos(entity.facingRadians);
   const rightX = Math.cos(entity.facingRadians);
   const rightZ = -Math.sin(entity.facingRadians);
-  const center = braced
+  const center = stowed
     ? {
-        x: entity.positionMeters.x + fx * 0.42 - rightX * 0.17,
+        x: entity.positionMeters.x - fx * 0.4,
         y: entity.positionMeters.y + 1.16,
-        z: entity.positionMeters.z + fz * 0.42 - rightZ * 0.17,
+        z: entity.positionMeters.z - fz * 0.4,
       }
-    : {
-        x: entity.positionMeters.x + fx * 0.36,
-        y: entity.positionMeters.y + 1.15,
-        z: entity.positionMeters.z + fz * 0.36,
-      };
+    : braced
+      ? {
+          x: entity.positionMeters.x + fx * 0.42 - rightX * 0.17,
+          y: entity.positionMeters.y + 1.16,
+          z: entity.positionMeters.z + fz * 0.42 - rightZ * 0.17,
+        }
+      : {
+          x: entity.positionMeters.x + fx * 0.36,
+          y: entity.positionMeters.y + 1.15,
+          z: entity.positionMeters.z + fz * 0.36,
+        };
   const dx = segment.to.x - segment.from.x;
   const dz = segment.to.z - segment.from.z;
   const denominator = dx * fx + dz * fz;

@@ -1,0 +1,77 @@
+{
+  "volleys": [
+    {
+      "sizePerFaction": 12,
+      "ticks": 240,
+      "peakActiveProjectiles": 24,
+      "arrowsReleased": 47,
+      "wounds": 22,
+      "incapacitated": 2,
+      "meanTickMs": 0.4370627916666649,
+      "p95TickMs": 1.2089660000000322,
+      "p99TickMs": 2.4521400000000426,
+      "maxTickMs": 2.768599999999992
+    },
+    {
+      "sizePerFaction": 40,
+      "ticks": 240,
+      "peakActiveProjectiles": 80,
+      "arrowsReleased": 158,
+      "wounds": 67,
+      "incapacitated": 5,
+      "meanTickMs": 1.0438402041666643,
+      "p95TickMs": 1.549009999999953,
+      "p99TickMs": 2.009053999999992,
+      "maxTickMs": 2.62805800000001
+    },
+    {
+      "sizePerFaction": 100,
+      "ticks": 240,
+      "peakActiveProjectiles": 200,
+      "arrowsReleased": 396,
+      "wounds": 184,
+      "incapacitated": 14,
+      "meanTickMs": 3.329365220833336,
+      "p95TickMs": 5.066822999999999,
+      "p99TickMs": 6.267121999999972,
+      "maxTickMs": 6.501541000000088
+    }
+  ],
+  "accuracy": [
+    {
+      "distanceMeters": 10,
+      "impaired": false,
+      "samples": 64,
+      "bodyHits": 64,
+      "meanReleaseTick": 91
+    },
+    {
+      "distanceMeters": 25,
+      "impaired": false,
+      "samples": 64,
+      "bodyHits": 41,
+      "meanReleaseTick": 91
+    },
+    {
+      "distanceMeters": 50,
+      "impaired": false,
+      "samples": 64,
+      "bodyHits": 16,
+      "meanReleaseTick": 91
+    },
+    {
+      "distanceMeters": 80,
+      "impaired": false,
+      "samples": 64,
+      "bodyHits": 5,
+      "meanReleaseTick": 91
+    },
+    {
+      "distanceMeters": 25,
+      "impaired": true,
+      "samples": 64,
+      "bodyHits": 16,
+      "meanReleaseTick": 145
+    }
+  ]
+}

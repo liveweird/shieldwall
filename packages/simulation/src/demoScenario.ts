@@ -344,6 +344,106 @@ export function createSkirmishScenario(size: 12 | 40 = 12): Scenario {
   };
 }
 
+const NORSE_BOW_LOADOUT: EquipmentLoadout = {
+  weaponProfileId: 'norse-sword',
+  shieldProfileId: 'norse-round-shield',
+  ranged: {
+    bowProfileId: 'norse-yew-bow',
+    arrowProfileId: 'norse-iron-arrow',
+    quiverProfileId: 'norse-quiver',
+  },
+};
+
+/** Four bowmen with small authored quivers face a stationary shieldwall. */
+export function createRangedScenario(): Scenario {
+  const entities: Scenario['entities'] = [];
+  const groups: Scenario['groups'] = [];
+  for (const factionId of ['reed', 'hill']) {
+    const reed = factionId === 'reed';
+    const count = reed ? 4 : 6;
+    const facingRadians = reed ? Math.PI : 0;
+    const memberIds = Array.from(
+      { length: count },
+      (_, index) => `${factionId}-${reed ? 'archer' : 'target'}-${index + 1}`,
+    );
+    for (const [index, entityId] of memberIds.entries()) {
+      entities.push({
+        ...warrior(
+          entityId,
+          factionId,
+          (index - (count - 1) / 2) * (reed ? 1 : 0.75),
+          reed ? 12 : -12,
+          facingRadians,
+        ),
+        equipment: reed ? structuredClone(NORSE_BOW_LOADOUT) : { ...CONDITION_LOADOUTS[0] },
+        ...(reed ? { ammunition: { arrowsRemaining: 3 } } : {}),
+        condition: {
+          stamina: 1,
+          morale: 0.9,
+          wounds: [],
+          bloodLossFraction: 0,
+          incapacitated: false,
+        },
+        leadershipExpertise: index === 1 ? 0.8 : 0,
+        ...(index === 1 ? { leadershipRoleId: 'norse-retinue-leader' } : {}),
+      });
+    }
+    groups.push({
+      groupId: reed ? 'reed-archers' : 'hill-targets',
+      factionId,
+      memberIds,
+      initialFormation: {
+        filesPerRank: count,
+        facingRadians,
+        ...(!reed ? { stance: 'shieldwall' } : {}),
+      },
+    });
+  }
+  return {
+    schemaVersion: 1,
+    scenarioId: 'ranged-drill',
+    rulesetId: 'm3-ranged-v1',
+    seed: 13_016,
+    tickHz: TICK_HZ,
+    arenaBoundsMeters: { minX: -26, maxX: 26, minZ: -40, maxZ: 40 },
+    factionIds: ['reed', 'hill'],
+    entities,
+    groups,
+    contactPolicy: 'all-visible-sandbox',
+    skirmish: {
+      aiFactionIds: [],
+      timeLimitTicks: 3_600,
+      breakGraceTicks: 450,
+      breakSteadyFraction: 0.25,
+    },
+  };
+}
+
+/** S16 mixed battle relocates the two reserve groups as bow-equipped troops. */
+export function createRangedSkirmishScenario(): Scenario {
+  const scenario = createSkirmishScenario();
+  return {
+    ...scenario,
+    scenarioId: 'ranged-skirmish-12v12',
+    rulesetId: 'm3-ranged-v1',
+    seed: 13_116,
+    arenaBoundsMeters: { minX: -30, maxX: 30, minZ: -44, maxZ: 44 },
+    entities: scenario.entities.map((entity) => ({
+      ...entity,
+      positionMeters: {
+        ...entity.positionMeters,
+        z: entity.positionMeters.z + (entity.factionId === 'reed' ? 8 : -8),
+      },
+      ...(entity.entityId.includes('-reserve-')
+        ? {
+            equipment: structuredClone(NORSE_BOW_LOADOUT),
+            ammunition: { arrowsRemaining: 24 },
+          }
+        : {}),
+    })),
+  };
+}
+
 /** The normal tactical sandbox using adaptive movement with unchanged geometry. */
 export function createAdaptiveTacticalScenario(): Scenario {
   return {

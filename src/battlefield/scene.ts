@@ -8,6 +8,7 @@ import {
   Mesh,
   MeshBuilder,
   Node,
+  Quaternion,
   Scene,
   SceneLoader,
   ShadowGenerator,
@@ -30,8 +31,14 @@ import type {
   LivingEntity,
   MeleeState,
   MoraleStatus,
+  RangedState,
+  WeaponState,
 } from '../../packages/contracts/src/index.js';
-import { getShieldProfile, getWeaponProfile } from '../../packages/simulation/src/equipment.js';
+import {
+  getArrowProfile,
+  getShieldProfile,
+  getWeaponProfile,
+} from '../../packages/simulation/src/equipment.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 
@@ -44,14 +51,20 @@ interface BattlefieldCallbacks {
   onProjectedMoveDestination(destination: GroundPointMeters | null): void;
   onRoutePreviewTelemetry(telemetry: RoutePreviewTelemetry | null): void;
   onVisibleCount(count: number): void;
+  onProjectileVisual(telemetry: ProjectileVisualTelemetry): void;
 }
 
 export interface ProjectedOwnEntity {
   entityId: string;
-  weaponKind: 'spear' | 'sword' | 'axe';
+  weaponKind: 'spear' | 'sword' | 'axe' | 'bow';
   xRatio: number;
   yRatio: number;
   cameraPosition: { x: number; y: number; z: number };
+}
+
+export interface ProjectileVisualTelemetry {
+  count: number;
+  first?: { projectileId: string; x: number; y: number; z: number };
 }
 
 export interface RoutePreviewTelemetry {
@@ -67,6 +80,7 @@ interface Figure {
   own: boolean;
   equipmentKey: string;
   equipmentNodes: Node[];
+  stowedGear?: { shield: Mesh; sidearm: Mesh; bow: Mesh };
   lastPosition: Vector3;
   lastTick: number;
   activeClip: string | null;
@@ -100,16 +114,35 @@ function descendants(nodes: readonly Node[]): Node[] {
   return nodes.flatMap((node) => [node, ...node.getDescendants(false)]);
 }
 
-function visibleEquipment(equipment: EquipmentLoadout | undefined): {
+function visibleEquipment(
+  equipment: EquipmentLoadout | undefined,
+  weaponState?: WeaponState,
+): {
   key: string;
   nodes: ReadonlySet<string>;
+  stowMelee: boolean;
+  stowBow: boolean;
 } {
   const weapon = equipment ? getWeaponProfile(equipment.weaponProfileId) : undefined;
   const shield = equipment ? getShieldProfile(equipment.shieldProfileId) : undefined;
   const weaponNode = weapon ? `${weapon.kind[0].toUpperCase()}${weapon.kind.slice(1)}` : 'Spear';
+  const ranged = equipment?.ranged !== undefined;
+  const bowInHand = ranged && weaponState?.mode === 'bow';
+  const switching = ranged && weaponState?.mode === 'switching';
+  const stowMelee = bowInHand || switching;
+  const stowBow = ranged && !bowInHand;
+  const nodes = new Set(['Body']);
+  if (ranged) nodes.add('Quiver');
+  if (bowInHand) nodes.add('Bow');
+  if (!stowMelee) {
+    nodes.add(weaponNode);
+    if (shield || !equipment) nodes.add('Shield');
+  }
   return {
-    key: `${weaponNode}|${shield ? 'Shield' : equipment ? 'NoShield' : 'Shield'}`,
-    nodes: new Set(['Body', weaponNode, ...(shield || !equipment ? ['Shield'] : [])]),
+    key: [...nodes].join('|'),
+    nodes,
+    stowMelee,
+    stowBow,
   };
 }
 
@@ -122,12 +155,16 @@ export class BattlefieldScene {
   private readonly figures = new Map<string, Figure>();
   private readonly lastSeen = new Map<string, Mesh>();
   private readonly impactMarkers = new Map<string, Mesh>();
+  private readonly arrowMeshes = new Map<string, Mesh>();
   private readonly selectionRings = new Map<string, Mesh>();
   private readonly arenaRoot: TransformNode;
   private readonly selectedMaterial: StandardMaterial;
   private readonly groupMaterial: StandardMaterial;
   private readonly routingMaterial: StandardMaterial;
   private readonly recoveryMaterial: StandardMaterial;
+  private readonly gearWood: StandardMaterial;
+  private readonly gearLeather: StandardMaterial;
+  private readonly arrowMaterial: StandardMaterial;
   private readonly destinationMarker: TransformNode;
   private readonly routeRoot: TransformNode;
   private readonly formationRouteMaterial: StandardMaterial;
@@ -200,6 +237,10 @@ export class BattlefieldScene {
     this.routingMaterial.emissiveColor = new Color3(0.5, 0.12, 0.04);
     this.recoveryMaterial = material(this.scene, 'recovery-marker', new Color3(0.36, 0.8, 0.61));
     this.recoveryMaterial.emissiveColor = new Color3(0.1, 0.3, 0.18);
+    this.gearWood = material(this.scene, 'stowed-wood', new Color3(0.38, 0.24, 0.12));
+    this.gearLeather = material(this.scene, 'stowed-leather', new Color3(0.24, 0.16, 0.1));
+    this.arrowMaterial = material(this.scene, 'arrow-shaft', new Color3(0.85, 0.72, 0.45));
+    this.arrowMaterial.emissiveColor = new Color3(0.18, 0.12, 0.05);
     this.destinationMarker = this.createDestinationMarker();
     this.routeRoot = new TransformNode('route-preview', this.scene);
     this.formationRouteMaterial = material(
@@ -282,6 +323,7 @@ export class BattlefieldScene {
     }
     this.updateSelectionRings();
     this.updateImpactMarkers(observation);
+    this.updateProjectiles(observation);
     this.queueProjection();
   }
 
@@ -310,11 +352,88 @@ export class BattlefieldScene {
       marker.isPickable = false;
       this.impactMarkers.set(key, marker);
     }
+    for (const event of observation?.rangedEvents ?? []) {
+      if (event.kind !== 'impact' || (observation?.tick ?? 0) - event.tick > 12) continue;
+      const key = event.eventId;
+      active.add(key);
+      if (this.impactMarkers.has(key)) continue;
+      const marker = MeshBuilder.CreateSphere(
+        `impact-${key}`,
+        { diameter: 0.13, segments: 8 },
+        this.scene,
+      );
+      marker.material = material(
+        this.scene,
+        `impact-material-${key}`,
+        event.result === 'body-hit' ? new Color3(0.9, 0.22, 0.14) : new Color3(0.95, 0.78, 0.3),
+      );
+      marker.position.copyFromFloats(
+        event.positionMeters.x,
+        event.positionMeters.y,
+        event.positionMeters.z,
+      );
+      marker.isPickable = false;
+      this.impactMarkers.set(key, marker);
+    }
     for (const [key, marker] of this.impactMarkers) {
       if (active.has(key)) continue;
       marker.dispose(false, true);
       this.impactMarkers.delete(key);
     }
+  }
+
+  private updateProjectiles(observation: FactionObservation | null): void {
+    const active = new Set<string>();
+    let first: ProjectileVisualTelemetry['first'];
+    for (const arrow of observation?.projectiles ?? []) {
+      active.add(arrow.projectileId);
+      const length = getArrowProfile(arrow.arrowProfileId)?.lengthMeters ?? 0.78;
+      let mesh = this.arrowMeshes.get(arrow.projectileId);
+      if (!mesh) {
+        mesh = MeshBuilder.CreateCylinder(
+          `arrow-${arrow.projectileId}`,
+          { height: length, diameter: 0.035, tessellation: 6 },
+          this.scene,
+        );
+        mesh.material = this.arrowMaterial;
+        mesh.isPickable = false;
+        this.arrowMeshes.set(arrow.projectileId, mesh);
+      }
+      const direction = new Vector3(
+        arrow.velocityMetersPerSecond.x,
+        arrow.velocityMetersPerSecond.y,
+        arrow.velocityMetersPerSecond.z,
+      );
+      if (direction.lengthSquared() > 0) {
+        direction.normalize();
+        const axis = Vector3.Cross(Vector3.Up(), direction);
+        const dot = Math.max(-1, Math.min(1, Vector3.Dot(Vector3.Up(), direction)));
+        mesh.rotationQuaternion =
+          axis.lengthSquared() > 1e-10
+            ? Quaternion.RotationAxis(axis.normalize(), Math.acos(dot))
+            : Quaternion.RotationAxis(Vector3.Right(), dot < 0 ? Math.PI : 0);
+      }
+      mesh.position.copyFromFloats(
+        arrow.positionMeters.x - (direction.x * length) / 2,
+        arrow.positionMeters.y - (direction.y * length) / 2,
+        arrow.positionMeters.z - (direction.z * length) / 2,
+      );
+      first ??= {
+        projectileId: arrow.projectileId,
+        x: mesh.position.x,
+        y: mesh.position.y,
+        z: mesh.position.z,
+      };
+    }
+    for (const [id, mesh] of this.arrowMeshes) {
+      if (active.has(id)) continue;
+      mesh.dispose();
+      this.arrowMeshes.delete(id);
+    }
+    this.callbacks.onProjectileVisual({
+      count: this.arrowMeshes.size,
+      ...(first ? { first } : {}),
+    });
   }
 
   setSelection(groupId: string, entityId: string | null): void {
@@ -416,7 +535,8 @@ export class BattlefieldScene {
     if (
       this.observation?.scenarioId === 'shieldwall-12v12' ||
       this.observation?.scenarioId === 'morale-12v12' ||
-      this.observation?.scenarioId.startsWith('skirmish-')
+      this.observation?.scenarioId.startsWith('skirmish-') ||
+      this.observation?.scenarioId.startsWith('ranged-')
     ) {
       if (preset === 'focus') {
         this.camera.radius = Math.max(12, formationRadius * 5);
@@ -676,6 +796,7 @@ export class BattlefieldScene {
     entityId: string,
     own: boolean,
     equipment: EquipmentLoadout | undefined,
+    weaponState?: WeaponState,
   ): Figure {
     const container = own ? this.ownContainer : this.enemyContainer;
     const instance = container.instantiateModelsToScene(
@@ -687,24 +808,27 @@ export class BattlefieldScene {
     const equipmentNodes = descendants(instance.rootNodes).filter((node) =>
       ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'].includes(sourceName(node.name)),
     );
-    const visible = visibleEquipment(equipment);
+    const visible = visibleEquipment(equipment, weaponState);
     for (const node of equipmentNodes) {
       const name = sourceName(node.name);
       node.setEnabled(visible.nodes.has(name));
     }
+    const stowedGear = equipment?.ranged ? this.createStowedGear(root, equipment) : undefined;
+    if (stowedGear) this.setStowedGear(stowedGear, visible.stowMelee, visible.stowBow);
     const meshes = root.getChildMeshes(false);
     for (const mesh of meshes) {
       mesh.isPickable = own;
       mesh.metadata = own ? { ownEntityId: entityId } : null;
       if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
     }
-    const figure = {
+    const figure: Figure = {
       root,
       animations: instance.animationGroups,
       skeletons: instance.skeletons,
       own,
       equipmentKey: visible.key,
       equipmentNodes,
+      ...(stowedGear ? { stowedGear } : {}),
       lastPosition: new Vector3(Number.NaN, Number.NaN, Number.NaN),
       lastTick: -1,
       activeClip: null,
@@ -713,13 +837,75 @@ export class BattlefieldScene {
     return figure;
   }
 
-  private updateFigureEquipment(figure: Figure, equipment: EquipmentLoadout | undefined): void {
-    const visible = visibleEquipment(equipment);
+  private createStowedGear(
+    root: TransformNode,
+    equipment: EquipmentLoadout,
+  ): NonNullable<Figure['stowedGear']> {
+    const shield = MeshBuilder.CreateCylinder(
+      'stowed-round-shield',
+      {
+        diameter: getShieldProfile(equipment.shieldProfileId)?.diameterMeters ?? 0.9,
+        height: 0.045,
+        tessellation: 24,
+      },
+      this.scene,
+    );
+    shield.rotation.x = Math.PI / 2;
+    shield.position.set(0, 1.16, -0.4);
+    shield.material = this.gearWood;
+    shield.parent = root;
+    const sidearm = MeshBuilder.CreateBox(
+      'stowed-sidearm',
+      { width: 0.12, height: 0.72, depth: 0.08 },
+      this.scene,
+    );
+    sidearm.position.set(0.34, 0.72, -0.07);
+    sidearm.rotation.z = -0.18;
+    sidearm.material = this.gearLeather;
+    sidearm.parent = root;
+    const bow = MeshBuilder.CreateTube(
+      'stowed-self-bow',
+      {
+        path: [
+          new Vector3(-0.26, 0.1, -0.2),
+          new Vector3(-0.26, 0.47, -0.35),
+          new Vector3(-0.26, 1.05, -0.42),
+          new Vector3(-0.26, 1.62, -0.35),
+          new Vector3(-0.26, 2, -0.2),
+        ],
+        radius: 0.025,
+        tessellation: 6,
+      },
+      this.scene,
+    );
+    bow.material = this.gearWood;
+    bow.parent = root;
+    return { shield, sidearm, bow };
+  }
+
+  private setStowedGear(
+    gear: NonNullable<Figure['stowedGear']>,
+    stowMelee: boolean,
+    stowBow: boolean,
+  ): void {
+    gear.shield.setEnabled(stowMelee);
+    gear.sidearm.setEnabled(stowMelee);
+    gear.bow.setEnabled(stowBow);
+  }
+
+  private updateFigureEquipment(
+    figure: Figure,
+    equipment: EquipmentLoadout | undefined,
+    weaponState?: WeaponState,
+  ): void {
+    const visible = visibleEquipment(equipment, weaponState);
     if (figure.equipmentKey === visible.key) return;
     const meshes = figure.root.getChildMeshes(false);
     for (const mesh of meshes) this.shadows.removeShadowCaster(mesh, false);
     for (const node of figure.equipmentNodes)
       node.setEnabled(visible.nodes.has(sourceName(node.name)));
+    if (figure.stowedGear)
+      this.setStowedGear(figure.stowedGear, visible.stowMelee, visible.stowBow);
     for (const mesh of meshes) if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
     figure.equipmentKey = visible.key;
   }
@@ -728,9 +914,9 @@ export class BattlefieldScene {
     let figure = this.figures.get(entity.entityId);
     if (!figure || !figure.own) {
       if (figure) this.disposeFigure(figure);
-      figure = this.createFigure(entity.entityId, true, entity.equipment);
+      figure = this.createFigure(entity.entityId, true, entity.equipment, entity.weaponState);
     }
-    this.updateFigureEquipment(figure, entity.equipment);
+    this.updateFigureEquipment(figure, entity.equipment, entity.weaponState);
     figure.root.position.set(
       entity.positionMeters.x,
       entity.positionMeters.y,
@@ -743,6 +929,8 @@ export class BattlefieldScene {
       this.observation?.tick ?? 0,
       entity.meleeState,
       entity.shieldBraced,
+      entity.weaponState,
+      entity.rangedState,
     );
     this.updateMoraleMarkers(
       figure,
@@ -757,9 +945,9 @@ export class BattlefieldScene {
     let figure = this.figures.get(contact.entityId);
     if (!figure || figure.own) {
       if (figure) this.disposeFigure(figure);
-      figure = this.createFigure(contact.entityId, false, contact.equipment);
+      figure = this.createFigure(contact.entityId, false, contact.equipment, contact.weaponState);
     }
-    this.updateFigureEquipment(figure, contact.equipment);
+    this.updateFigureEquipment(figure, contact.equipment, contact.weaponState);
     figure.root.position.set(
       contact.positionMeters.x,
       contact.positionMeters.y,
@@ -772,6 +960,8 @@ export class BattlefieldScene {
       contact.observedTick,
       contact.meleeState,
       contact.shieldBraced,
+      contact.weaponState,
+      contact.rangedState,
     );
     this.updateMoraleMarkers(
       figure,
@@ -865,6 +1055,8 @@ export class BattlefieldScene {
     tick: number,
     meleeState?: MeleeState,
     shieldBraced = false,
+    weaponState?: WeaponState,
+    rangedState?: RangedState,
   ): void {
     const next = new Vector3(position.x, position.y, position.z);
     const incapacitated = meleeState?.phase === 'incapacitated';
@@ -878,8 +1070,15 @@ export class BattlefieldScene {
       tick > figure.lastTick &&
       Vector3.DistanceSquared(next, figure.lastPosition) > 0.0001;
     const striking = meleeState?.phase === 'wind-up' || meleeState?.phase === 'recovery';
-    const clip =
-      shieldBraced && !incapacitated
+    const shooting =
+      !incapacitated &&
+      weaponState?.mode === 'bow' &&
+      (rangedState?.phase === 'drawing' ||
+        rangedState?.phase === 'aiming' ||
+        rangedState?.phase === 'recovery');
+    const clip = shooting
+      ? 'Bow'
+      : shieldBraced && !incapacitated
         ? striking
           ? 'GuardMelee'
           : moved
@@ -903,7 +1102,22 @@ export class BattlefieldScene {
       }
       const durationSeconds = moved ? 1 : 2.4;
       let progress = incapacitated ? 0 : ((tick / 30) % durationSeconds) / durationSeconds;
-      if (striking) {
+      if (shooting) {
+        const phaseProgress = Math.min(
+          1,
+          Math.max(
+            0,
+            (tick - rangedState.phaseStartedTick) /
+              Math.max(1, rangedState.phaseEndsTick - rangedState.phaseStartedTick),
+          ),
+        );
+        progress =
+          rangedState.phase === 'drawing'
+            ? phaseProgress * 0.45
+            : rangedState.phase === 'aiming'
+              ? 0.45 + phaseProgress * 0.27
+              : 0.72 + phaseProgress * 0.28;
+      } else if (striking) {
         const phaseProgress = Math.min(
           1,
           Math.max(
@@ -995,7 +1209,10 @@ export class BattlefieldScene {
       );
       this.callbacks.onProjectedOwnEntity({
         entityId: entity.entityId,
-        weaponKind: getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
+        weaponKind:
+          entity.weaponState?.mode === 'bow'
+            ? 'bow'
+            : (getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear'),
         xRatio: projected.x / width,
         yRatio: projected.y / height,
         cameraPosition: {
