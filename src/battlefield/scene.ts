@@ -369,6 +369,18 @@ export class BattlefieldScene {
     const shadowMap = this.shadows.getShadowMap();
     if (shadowMap) {
       shadowMap.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+      // Fit to the current casters when drawing the map and reuse that fit when sampling it.
+      sun.autoUpdateExtends = false;
+      shadowMap.onBeforeBindObservable.add(() => {
+        sun.autoUpdateExtends = true;
+      });
+      shadowMap.onAfterUnbindObservable.add(() => {
+        sun.autoUpdateExtends = false;
+      });
+      // Fall back to automatic fitting if Babylon replaces this target.
+      shadowMap.onDisposeObservable.add(() => {
+        sun.autoUpdateExtends = true;
+      });
       shadowMap.onAfterRenderObservable.add(() => this.renderDiagnostics?.recordShadowMapRender());
     }
     this.weather = new WeatherEffects(this.scene, ambient, sun);

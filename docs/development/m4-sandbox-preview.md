@@ -2,7 +2,9 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
-Sandbox Preview 3 includes opt-in spatial foley and the rainy Gate routing work. It ships a production web archive, six exact full-strength replays, four listening excerpts and SHA-256 checksums. [GitHub prerelease](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-3).
+Sandbox Preview 4 includes simpler distant shadows, the batched distant warriors, and the full-strength rainy Gate checks. It ships the production web archive, six exact full-strength replays, performance evidence and SHA-256 checksums. [Sandbox Preview 4](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-4).
+
+Sandbox Preview 3 introduced opt-in spatial foley and includes four listening excerpts. [Sandbox Preview 3](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-3).
 
 ## Play in a browser
 
@@ -278,6 +280,27 @@ A production experiment used the skinned body alone to cast shadows for low-deta
 WebGPU close-combat samples slowed in both pairs, from 53.1 to 16.2 FPS and from 19.1 to 15.5 FPS. WebGL 2 close-combat samples rose from 16.5 to 21.9 FPS and from 15.0 to 21.1 FPS, while paused WebGL 2 sweeps slowed. Both backends produced identical tick-zero overview pixels. The two WebGPU close views also matched. The WebGL 2 close crop changed 745 of 1,111,785 pixels by up to 16 out of 255 in one channel. The experiment establishes the fast-forward gain on this Mac while the 1× frame budget remains open.
 
 The optional setting passed the paused 200-warrior browser regression. The test verifies 2,402 full casters, 202 simplified casters including one body for each visible enemy, detailed close shadows, and exact caster counts after orbiting back to overview and restoring full detail. Container verification passed 481 headless tests and eight focused browser tests.
+
+### Directional shadow fit
+
+The four sustained-rain Chrome CPU profiles from Preview 4 recorded 64 transform samples under Babylon’s directional-light caster-bounds fit. Forty-three came from binding materials that receive shadows. The remaining 21 came from rendering the shadow map. The battlefield now fits the light to the current casters when it draws the shadow map and uses the same fit when it samples the map. A replacement render target falls back to Babylon’s automatic fitting.
+
+The Mac A/B ran two pairs in opposite orders on each backend, with full shadow detail and the same 200-warrior rainy Timber Gate setup. All eight matches resolved at tick 3,600 and passed three restarts. A dedicated Chrome session was restarted before the second WebGL 2 control after its debugging endpoint stopped accepting contexts. The timings are short windows on one machine.
+
+| Backend and pair | 1× overview FPS | Close inspection FPS | 4× overview FPS | 4× frame p95 |
+| --- | ---: | ---: | ---: | ---: |
+| WebGL 2, control first | 53.9 → 57.8 | 51.7 → 69.0 | 11.8 → 41.6 | 158.3 → 25.7 ms |
+| WebGL 2, candidate first | 31.7 → 59.0 | 34.1 → 73.7 | 26.5 → 41.0 | 50.0 → 25.7 ms |
+| WebGPU, control first | 33.2 → 36.6 | 38.5 → 45.3 | 28.3 → 29.8 | 41.7 → 41.7 ms |
+| WebGPU, candidate first | 34.6 → 36.8 | 39.7 → 45.3 | 28.7 → 29.9 | 41.7 → 41.6 ms |
+
+Both WebGL 2 candidate windows achieved 4×. The WebGPU p95 measurements still exceed the 33.3 ms frame budget at 4×.
+
+The final bind and unbind implementation was compared with Preview 4 at ticks 0, 480 and 1,440. The fixed-clock probe used the release Worker and delivered the same sequence of faction observations in both builds. With overlays hidden, the 12 overview and close-inspection captures matched pixel for pixel on WebGL 2 and WebGPU. A thirteenth matched capture followed forced WebGL context recovery at tick 1,440. Recovery refreshed the shadow map while the battle stayed paused.
+
+The final build also finished a live skirmish and three restarts on each backend. Its 4× overview averaged 42.5 FPS on WebGL 2 and 30.2 FPS on WebGPU, with frame p95 of 25.6 and 41.7 ms respectively. Both samples achieved 3.99× at the reported precision. [Raw timing and image comparisons](benchmarks/m4-shadow-fit-experiment.json).
+
+Container verification passed 481 headless tests and 13 focused browser tests. All six full-strength battles replayed byte for byte against the published traces.
 
 ## Open qualification items
 
