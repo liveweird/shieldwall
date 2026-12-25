@@ -14,6 +14,8 @@ docker compose --profile preview up --build -d preview
 
 Open the [scenario builder on port 4173](http://localhost:4173/?mode=setup) and choose **Play battle**. Select a Reed group, issue orders while paused, then choose **1×**. Scroll to zoom, drag to orbit and use **Close inspection** on a selected warrior. **Reduced effects** keeps observed terrain, fog and fire visible with less motion. The [WebGL 2 builder](http://localhost:4173/?mode=setup&renderer=webgl) selects the backend used in the faster Mac run below. Import [Moonlit Ford](benchmarks/m4-moonlit-ford-setup.json) for a small custom matchup or [Meadow at full strength](benchmarks/m4-full-field-setup.json) for the qualification fixture.
 
+**Simpler distant shadows** is a per-battle setting for crowded overviews. It uses body shadows on low-detail warriors and keeps full shadows on close figures. Battles start with full shadow detail.
+
 ## Repeat the scale checks
 
 Run the headless and browser workloads separately to avoid contention. Headless checks use six fixed-seed arena and weather variants, all at 100 versus 100. A case must reach the end of the battle and reproduce its exact replay. The browser check imports the same meadow fixture, uses the ordinary scenario and order controls, measures frame intervals and achieved tick rates, and restarts the match three times after its outcome. The default driver launches Chromium with software WebGL 2.
@@ -27,6 +29,7 @@ docker run --rm --init --shm-size=1g \
   --mount "type=bind,source=$SHIELDWALL_CHROME_PORT_FILE,target=/run/shieldwall-cdp,readonly" \
   --env SHIELDWALL_QUALIFICATION_CDP_PORT_FILE=/run/shieldwall-cdp \
   --env SHIELDWALL_QUALIFICATION_BASE_URL=http://127.0.0.1:4173 \
+  --env SHIELDWALL_QUALIFICATION_CASE \
   --env SHIELDWALL_QUALIFICATION_RENDERER \
   --env SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS \
   --env SHIELDWALL_QUALIFICATION_WORKER_MEMORY \
@@ -36,6 +39,8 @@ docker run --rm --init --shm-size=1g \
 Use the preview URL as seen by Chrome. The example uses OrbStack on the reference Mac, where `host.docker.internal` reaches Chrome's loopback DevTools port. For other network layouts, the qualifier accepts a reachable DevTools endpoint through `SHIELDWALL_QUALIFICATION_CDP_URL`.
 
 The port-file workflow completed the WebGPU production skirmish on the reference Mac at tick 2,371, measured all five windows and passed three restarts.
+
+Set `SHIELDWALL_QUALIFICATION_CASE=gate-wet` for the heavy-rain Timber Gate case. It uses the same seed and forces as the six-case headless workload, checks the paused overview and close-inspection contact counts, and requires the time-limit draw at tick 3,600. An unset case uses the ordinary Meadow exercise.
 
 Set `SHIELDWALL_QUALIFICATION_WORKER_MEMORY=1` to also measure the simulation Worker. The option uses the port file or an explicit WebSocket CDP endpoint. It collects JavaScript heap figures after garbage collection at load, finish and each restart, outside the performance windows. The qualifier checks that each replacement and closing its browser context retire the corresponding Worker target.
 
@@ -154,6 +159,8 @@ The terrain model now stores two height differences alongside each existing tria
 
 Both rainy Gate pairs reached the provisional 33.3 ms p99 thread CPU budget. Both fixtures still exceed the 10 ms p95 budget. All eight timed runs produced byte-identical copies of the published traces. The integrated build passed the full container verification and seven focused browser tests, and all six full-strength battles replayed byte for byte.
 
+An additional prototype cached lattice centers and ordered neighbor lists. The rainy Gate traces stayed exact in both pairs, but tick p95 thread time moved from 10.99 to 11.00 ms and from 11.00 to 11.88 ms, with little throughput change. The prototype was discarded.
+
 ### Mac production run
 
 Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the default WebGPU path and forced WebGL 2. Both used the same 1920 × 1080 viewport, 1244 × 892 battlefield canvas, qualification sequence and production game commit `23a29a0`. Both executed the three opening orders, reached the expected draw at tick 2,371, restarted three times and executed the opening orders after restart. The sweep held the paused tick at 891 on WebGL 2 and 908 on WebGPU. [Raw WebGL 2 report](benchmarks/m4-full-field-mac-webgl.json) · [Raw WebGPU report](benchmarks/m4-full-field-mac-webgpu.json).
@@ -167,6 +174,20 @@ Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the
 | Maximum requested rate | 4.00× | 39.1 | 25.6 | 33.3 / 41.8 ms |
 
 Both close-combat samples used 24 high-detail and 176 low-detail warriors. The collected page JavaScript heap across the three restarts was 141.27–141.34 MB for WebGL 2 and 154.03–154.16 MB for WebGPU. WebGL 2 exceeded 30 FPS on average in every sample. WebGPU fell below 30 FPS at 2× and 4×. The pair covers Chrome on this Mac at the recorded canvas size, and the restart readings cover the page heap alone.
+
+### Rainy Timber Gate on Mac
+
+The current terrain build also completed a 200-warrior Timber Gate draw at tick 3,600 in Chrome 159 on the M5 Max, once on each backend with a 1244 × 892 canvas. The paused opening had 72 rain streaks, 100 observed enemies and zero pickable enemy figures at both overview and close inspection. The camera sweeps held their respective paused ticks, 520 on WebGPU and 484 on WebGL 2, while one enemy was out of sight. All three opening orders executed, including after three restarts on each backend. [WebGPU report](benchmarks/m4-mac-rainy-gate-webgpu.json) · [WebGL 2 report](benchmarks/m4-mac-rainy-gate-webgl.json).
+
+| Sample | Achieved rate, WebGPU / WebGL 2 | WebGPU FPS | WebGL 2 FPS | Frame p95, WebGPU / WebGL 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Whole field at 1× | 0.76× / 0.87× | 8.9 | 14.2 | 158.4 / 107.9 ms |
+| Close inspection at 1× | 1.00× / 0.98× | 10.2 | 15.6 | 149.7 / 100.1 ms |
+| Paused camera sweep | 0× / 0× | 11.8 | 17.9 | 100.0 / 66.6 ms |
+| Accelerated field at 2× | 2.08× / 2.00× | 22.9 | 49.9 | 141.8 / 25.1 ms |
+| Maximum requested rate at 4× | 4.00× / 4.00× | 29.8 | 44.4 | 41.7 / 25.1 ms |
+
+These are short windows within one battle per backend. The 1× overview ran below the requested speed in both. The close sample shows selected-warrior detail during early movement. WebGL 2 met the provisional 30 FPS floor in the later 2× and 4× samples.
 
 ### Simulation Worker memory
 
@@ -245,8 +266,21 @@ The Mac comparison used the same production image for eight runs and changed onl
 
 The active overview and maximum-rate samples improved in each pair. The close-combat and paused orbit samples varied. The full-field frame budget remains open. Integration passed 462 headless tests and seven browser checks covering appearance, weapon switching, dense inspection and the removal of hidden enemies and their shadows.
 
+### Distant shadow detail
+
+A production experiment used the skinned body alone to cast shadows for low-detail warriors. It kept the full enabled casters for high-detail figures and the existing terrain casters. The paused 200-warrior Meadow registered 202 casters, down from 2,402. In all four matched pairs on the M5 Max, live 2× and 4× overview windows gained frames. All eight battles drew at tick 2,371 and completed three restarts. [Paired runs and pixel comparisons](benchmarks/m4-distant-shadow-experiment.json).
+
+| Backend | 1× overview FPS | 2× overview FPS | 4× overview FPS |
+| --- | ---: | ---: | ---: |
+| WebGPU | 8.0–8.6 → 10.7–11.2 | 31.9–32.1 → 42.1–42.6 | 29.8 → 39.8–40.1 |
+| WebGL 2 | 13.9–15.4 → 18.4–19.8 | 50.6 → 65.5–66.2 | 45.5–45.8 → 58.9 |
+
+WebGPU close-combat samples slowed in both pairs, from 53.1 to 16.2 FPS and from 19.1 to 15.5 FPS. WebGL 2 close-combat samples rose from 16.5 to 21.9 FPS and from 15.0 to 21.1 FPS, while paused WebGL 2 sweeps slowed. Both backends produced identical tick-zero overview pixels. The two WebGPU close views also matched. The WebGL 2 close crop changed 745 of 1,111,785 pixels by up to 16 out of 255 in one channel. The experiment establishes the fast-forward gain on this Mac while the 1× frame budget remains open.
+
+The optional setting passed the paused 200-warrior browser regression. The test verifies 2,402 full casters, 202 simplified casters including one body for each visible enemy, detailed close shadows, and exact caster counts after orbiting back to overview and restoring full detail. Container verification passed 481 headless tests and eight focused browser tests.
+
 ## Open qualification items
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
 
-The Windows reference GPU run and the remaining performance budget at full strength stay open in [S23](../../tasks/todo.md). The Mac results cover one arena at the recorded canvas size. The wider reference-hardware performance, memory and cross-platform comparison still need evidence. The preview is a playable checkpoint while those release gates stay open.
+The Windows reference GPU run and the remaining performance budget at full strength stay open in [S23](../../tasks/todo.md). The Mac results cover Meadow and rainy Timber Gate at the recorded canvas size. The wider reference-hardware performance, memory and cross-platform comparison still need evidence. The preview is a playable checkpoint while those release gates stay open.

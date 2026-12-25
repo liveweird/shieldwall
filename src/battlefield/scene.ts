@@ -207,6 +207,13 @@ function descendants(nodes: readonly Node[]): Node[] {
   return nodes.flatMap((node) => [node, ...node.getDescendants(false)]);
 }
 
+function belongsToSourceNode(node: Node, name: string): boolean {
+  for (let current: Node | null = node; current; current = current.parent) {
+    if (sourceName(current.name) === name) return true;
+  }
+  return false;
+}
+
 function visibleEquipment(
   equipment: EquipmentLoadout | undefined,
   weaponState?: WeaponState,
@@ -308,6 +315,7 @@ export class BattlefieldScene {
   private figureDetailDirty = false;
   private foleyListenerDirty = true;
   private reducedEffects = false;
+  private simplerDistantShadows = false;
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -790,6 +798,16 @@ export class BattlefieldScene {
     this.setObservation(this.observation);
   }
 
+  setSimplerDistantShadows(simpler: boolean): void {
+    if (this.disposed || simpler === this.simplerDistantShadows) return;
+    this.simplerDistantShadows = simpler;
+    for (const figure of this.figures.values()) {
+      if (figure.skin.detail === 'low') this.syncFigureShadowCasters(figure);
+    }
+    this.invalidateShadows();
+    this.queueProjection();
+  }
+
   private resetRenderDiagnostics(): void {
     this.renderDiagnostics?.reset();
     const gpuCounter = this.engineInstrumentation?.gpuFrameTimeCounter;
@@ -1200,6 +1218,7 @@ export class BattlefieldScene {
       pose: initialWarriorPoseState(),
       lastPoseTick: -1,
     };
+    this.syncFigureShadowCasters(figure);
     this.figures.set(entityId, figure);
     return figure;
   }
@@ -1240,7 +1259,22 @@ export class BattlefieldScene {
   private setupWarriorMesh(mesh: Mesh, entityId: string, own: boolean): void {
     mesh.isPickable = own;
     mesh.metadata = own ? { ownEntityId: entityId } : { contactEntityId: entityId };
-    if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
+  }
+
+  private syncFigureShadowCasters(figure: Figure): void {
+    const meshes = [...figure.skin.meshes, ...Object.values(figure.stowedGear ?? {})];
+    for (const mesh of meshes) {
+      if (
+        mesh.isEnabled(true) &&
+        (!this.simplerDistantShadows ||
+          figure.skin.detail === 'high' ||
+          belongsToSourceNode(mesh, 'Body'))
+      ) {
+        this.shadows.addShadowCaster(mesh, false);
+      } else {
+        this.shadows.removeShadowCaster(mesh, false);
+      }
+    }
   }
 
   private updateFigureDetails(): void {
@@ -1282,6 +1316,7 @@ export class BattlefieldScene {
       );
       this.applyFigurePose(figure, figure.lastPoseTick);
       this.disposeFigureSkin(previous);
+      this.syncFigureShadowCasters(figure);
     }
     if (changes.length > 0) {
       this.invalidateShadows();
@@ -1356,13 +1391,11 @@ export class BattlefieldScene {
   ): void {
     const visible = visibleEquipment(equipment, weaponState);
     if (figure.equipmentKey === visible.key) return;
-    const meshes = [...figure.skin.meshes, ...Object.values(figure.stowedGear ?? {})];
-    for (const mesh of meshes) this.shadows.removeShadowCaster(mesh, false);
     for (const node of figure.skin.equipmentNodes)
       node.setEnabled(visible.nodes.has(sourceName(node.name)));
     if (figure.stowedGear)
       this.setStowedGear(figure.stowedGear, visible.stowMelee, visible.stowBow);
-    for (const mesh of meshes) if (mesh.isEnabled(true)) this.shadows.addShadowCaster(mesh, false);
+    this.syncFigureShadowCasters(figure);
     figure.equipmentKey = visible.key;
     figure.visibleGear = visible;
   }

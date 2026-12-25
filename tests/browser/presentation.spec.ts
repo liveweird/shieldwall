@@ -60,16 +60,40 @@ test('keeps the selected warrior in high detail during dense close inspection', 
     timeout: 45_000,
   });
 
+  const visual = page.locator('[data-high-detail-warriors]');
+  const simplerShadows = page.getByRole('button', { name: 'Simpler distant shadows' });
+  const overlook = page.getByRole('button', { name: 'Overlook', exact: true });
+  const close = page.getByRole('button', { name: 'Close inspection', exact: true });
+  const casterCount = async () => (await shadowDiagnostics(page))?.sceneCounts.shadowCasters ?? 0;
+  const pausedTick = (await metric(page, 'Battle tick').textContent())!;
+  await overlook.click();
+  await expect(visual).toHaveAttribute('data-low-detail-warriors', '200');
+  await expect(simplerShadows).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(casterCount).toBe(2402);
+  const enemyMeshes = (await visual.getAttribute('data-enemy-meshes'))!;
+  const fogEndMeters = (await visual.getAttribute('data-fog-end-meters'))!;
+  await expectStableShadowMap(page);
+  await resetShadowDiagnostics(page);
+  await simplerShadows.click();
+  await expect(simplerShadows).toHaveAttribute('aria-pressed', 'true');
+  // Two terrain casters and one body for each warrior in the overview fixture.
+  await expect.poll(casterCount).toBe(202);
+  await expect(visual).toHaveAttribute('data-enemy-shadow-casters', '100');
+  await expect(visual).toHaveAttribute('data-enemy-meshes', enemyMeshes);
+  await expect(visual).toHaveAttribute('data-pickable-contacts', '0');
+  await expect(visual).toHaveAttribute('data-fog-end-meters', fogEndMeters);
+  await expect.poll(async () => (await shadowDiagnostics(page))?.shadowMapRenders ?? 0).toBe(1);
+  await expectStableShadowMap(page);
+
   await page.getByLabel('Selected group').selectOption('reed-spearmen');
   await page.getByLabel('Inspect warrior').selectOption('reed-spearmen-45');
-  await page.getByRole('button', { name: 'Close inspection' }).click();
+  await close.click();
 
   const projection = page.locator('[data-warrior-detail]');
-  const highDetailCount = page.locator('[data-high-detail-warriors]');
   await expect(projection).toHaveAttribute('data-entity-id', 'reed-spearmen-45');
   await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
   await expect
-    .poll(async () => Number(await highDetailCount.getAttribute('data-high-detail-warriors')))
+    .poll(async () => Number(await visual.getAttribute('data-high-detail-warriors')))
     .toBe(24);
 
   const settledCamera = {
@@ -77,11 +101,8 @@ test('keeps the selected warrior in high detail during dense close inspection', 
     y: (await projection.getAttribute('data-camera-y'))!,
     z: (await projection.getAttribute('data-camera-z'))!,
   };
-  const pausedTick = (await metric(page, 'Battle tick').textContent())!;
   await expect(metric(page, 'Requested rate')).toHaveText('0×');
-  await expect
-    .poll(async () => (await shadowDiagnostics(page))?.sceneCounts.shadowCasters ?? 0)
-    .toBeGreaterThan(0);
+  await expect.poll(casterCount).toBeGreaterThan(202);
   await expectStableShadowMap(page);
 
   // This rear-file warrior is inside the close-detail radius but outside the camera-nearest 24.
@@ -92,7 +113,7 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await expect(projection).toHaveAttribute('data-camera-y', settledCamera.y);
   await expect(projection).toHaveAttribute('data-camera-z', settledCamera.z);
   await expect
-    .poll(async () => Number(await highDetailCount.getAttribute('data-high-detail-warriors')))
+    .poll(async () => Number(await visual.getAttribute('data-high-detail-warriors')))
     .toBe(24);
   await expect
     .poll(async () => (await shadowDiagnostics(page))?.shadowMapRenders ?? 0)
@@ -100,6 +121,17 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
   await expectStableShadowMap(page);
   await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
+
+  await overlook.click();
+  await expect(visual).toHaveAttribute('data-low-detail-warriors', '200');
+  await expect.poll(casterCount).toBe(202);
+  await simplerShadows.click();
+  await expect(simplerShadows).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(casterCount).toBe(2402);
+  await expect(visual).toHaveAttribute('data-enemy-meshes', enemyMeshes);
+  await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
+  await close.click();
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
 
   await resetShadowDiagnostics(page);
   await page.getByRole('button', { name: '1×', exact: true }).click();

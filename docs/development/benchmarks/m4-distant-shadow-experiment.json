@@ -1,0 +1,1864 @@
+{
+  "fixture": "Meadow at full strength",
+  "protocol": "Baseline then candidate, with reversed order on repeat, for each backend. Identical Worker and four warrior assets.",
+  "pixelComparison": [
+    {
+      "renderer": "WebGL 2",
+      "shot": "overview",
+      "width": 1245,
+      "height": 893,
+      "changedPixels": 0,
+      "pixelsOverEight": 0,
+      "maxDifference": 0
+    },
+    {
+      "renderer": "WebGL 2",
+      "shot": "close",
+      "width": 1245,
+      "height": 893,
+      "changedPixels": 745,
+      "pixelsOverEight": 477,
+      "maxDifference": 16
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "overview",
+      "width": 1245,
+      "height": 893,
+      "changedPixels": 0,
+      "pixelsOverEight": 0,
+      "maxDifference": 0
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "close",
+      "width": 1245,
+      "height": 893,
+      "changedPixels": 0,
+      "pixelsOverEight": 0,
+      "maxDifference": 0
+    }
+  ],
+  "runs": [
+    {
+      "run": "auto-one-control",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "gpuDeviceEvidence": {
+        "status": "reported",
+        "devices": [
+          {
+            "vendorId": 4203,
+            "deviceId": 0,
+            "vendorString": "Google Inc. (Apple)",
+            "deviceString": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Version 27.3.1 (Build 26C91))",
+            "driverVendor": "Apple",
+            "driverVersion": "27.3.1"
+          }
+        ]
+      },
+      "status": "complete",
+      "finalTick": 2371,
+      "baseline": {
+        "label": "paused overview",
+        "requestedRate": 0,
+        "startTick": 0,
+        "endTick": 0,
+        "achievedRate": 0,
+        "highDetailWarriors": 0,
+        "lowDetailWarriors": 200,
+        "frameTiming": {
+          "frames": 63,
+          "framesPerSecond": 13.7701908155013,
+          "p50Ms": 74.89999999999964,
+          "p95Ms": 83.70000000000073,
+          "p99Ms": 84.5,
+          "over33Ms": 63
+        },
+        "shadowMapRenders": 0,
+        "sceneCounts": {
+          "activeMeshes": 2455,
+          "drawCalls": 2255,
+          "skeletons": 200,
+          "shadowCasters": 2402
+        },
+        "renderTime": {
+          "count": 63,
+          "totalMs": 4540.999999996275,
+          "maxMs": 82.90000000037253
+        },
+        "observationTime": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "measurements": [
+        {
+          "label": "whole field",
+          "requestedRate": 1,
+          "startTick": 75,
+          "endTick": 208,
+          "achievedRate": 0.9797638253515736,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 36,
+            "framesPerSecond": 7.955976927666914,
+            "p50Ms": 133.3000000000029,
+            "p95Ms": 175.39999999999782,
+            "p99Ms": 191.79999999999927,
+            "over33Ms": 36
+          },
+          "shadowMapRenders": 24,
+          "sceneCounts": {
+            "activeMeshes": 2395,
+            "drawCalls": 2195,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 36,
+            "totalMs": 3797.1999999955297,
+            "maxMs": 146.09999999962747
+          },
+          "observationTime": {
+            "count": 24,
+            "totalMs": 229.39999999664724,
+            "maxMs": 50.19999999925494
+          }
+        },
+        {
+          "label": "close combat",
+          "requestedRate": 1,
+          "startTick": 740,
+          "endTick": 875,
+          "achievedRate": 1,
+          "highDetailWarriors": 24,
+          "lowDetailWarriors": 176,
+          "frameTiming": {
+            "frames": 239,
+            "framesPerSecond": 53.111111111111114,
+            "p50Ms": 16.700000000004366,
+            "p95Ms": 26.30000000000291,
+            "p99Ms": 33.400000000001455,
+            "over33Ms": 5
+          },
+          "shadowMapRenders": 135,
+          "sceneCounts": {
+            "activeMeshes": 1110,
+            "drawCalls": 1033,
+            "skeletons": 200,
+            "shadowCasters": 2447
+          },
+          "renderTime": {
+            "count": 239,
+            "totalMs": 3760.9000000003725,
+            "maxMs": 23.699999999254942
+          },
+          "observationTime": {
+            "count": 135,
+            "totalMs": 243.89999998360872,
+            "maxMs": 8.700000001117587
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "requestedRate": 0,
+          "startTick": 884,
+          "endTick": 884,
+          "achievedRate": 0,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 265,
+            "framesPerSecond": 58.78177543143609,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 24.299999999995634,
+            "p99Ms": 25.10000000000582,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 0,
+          "sceneCounts": {
+            "activeMeshes": 2399,
+            "drawCalls": 2199,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 265,
+            "totalMs": 4407.099999995902,
+            "maxMs": 19
+          },
+          "observationTime": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "requestedRate": 2,
+          "startTick": 966,
+          "endTick": 1237,
+          "achievedRate": 1.9997638655214158,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 145,
+            "framesPerSecond": 32.09953068272383,
+            "p50Ms": 33.299999999995634,
+            "p95Ms": 33.599999999998545,
+            "p99Ms": 34.700000000004366,
+            "over33Ms": 41
+          },
+          "shadowMapRenders": 141,
+          "sceneCounts": {
+            "activeMeshes": 2394,
+            "drawCalls": 4322,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 145,
+            "totalMs": 3696.9000000059605,
+            "maxMs": 28
+          },
+          "observationTime": {
+            "count": 141,
+            "totalMs": 216.90000000968575,
+            "maxMs": 5.700000001117587
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "requestedRate": 4,
+          "startTick": 1442,
+          "endTick": 1986,
+          "achievedRate": 4.0073664825046045,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 135,
+            "framesPerSecond": 29.834254143646408,
+            "p50Ms": 33.30000000000291,
+            "p95Ms": 41.599999999998545,
+            "p99Ms": 42.10000000000582,
+            "over33Ms": 55
+          },
+          "shadowMapRenders": 135,
+          "sceneCounts": {
+            "activeMeshes": 2414,
+            "drawCalls": 4345,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 135,
+            "totalMs": 3644.499999994412,
+            "maxMs": 33.09999999962747
+          },
+          "observationTime": {
+            "count": 135,
+            "totalMs": 164.30000001564622,
+            "maxMs": 4.199999999254942
+          }
+        }
+      ]
+    },
+    {
+      "run": "auto-one-candidate",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "gpuDeviceEvidence": {
+        "status": "reported",
+        "devices": [
+          {
+            "vendorId": 4203,
+            "deviceId": 0,
+            "vendorString": "Google Inc. (Apple)",
+            "deviceString": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Version 27.3.1 (Build 26C91))",
+            "driverVendor": "Apple",
+            "driverVersion": "27.3.1"
+          }
+        ]
+      },
+      "status": "complete",
+      "finalTick": 2371,
+      "baseline": {
+        "label": "paused overview",
+        "requestedRate": 0,
+        "startTick": 0,
+        "endTick": 0,
+        "achievedRate": 0,
+        "highDetailWarriors": 0,
+        "lowDetailWarriors": 200,
+        "frameTiming": {
+          "frames": 74,
+          "framesPerSecond": 16.444444444444443,
+          "p50Ms": 65.29999999999927,
+          "p95Ms": 75,
+          "p99Ms": 76.10000000000036,
+          "over33Ms": 73
+        },
+        "shadowMapRenders": 0,
+        "sceneCounts": {
+          "activeMeshes": 2455,
+          "drawCalls": 2255,
+          "skeletons": 200,
+          "shadowCasters": 202
+        },
+        "renderTime": {
+          "count": 74,
+          "totalMs": 4473.89999999851,
+          "maxMs": 80.19999999925494
+        },
+        "observationTime": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "measurements": [
+        {
+          "label": "whole field",
+          "requestedRate": 1,
+          "startTick": 67,
+          "endTick": 200,
+          "achievedRate": 0.9760751504476736,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 51,
+            "framesPerSecond": 11.228533685601057,
+            "p50Ms": 90.5,
+            "p95Ms": 140.70000000000073,
+            "p99Ms": 167.09999999999854,
+            "over33Ms": 51
+          },
+          "shadowMapRenders": 27,
+          "sceneCounts": {
+            "activeMeshes": 2395,
+            "drawCalls": 2195,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 51,
+            "totalMs": 3841.700000004843,
+            "maxMs": 132.09999999962747
+          },
+          "observationTime": {
+            "count": 27,
+            "totalMs": 236.1999999973923,
+            "maxMs": 46.79999999888241
+          }
+        },
+        {
+          "label": "close combat",
+          "requestedRate": 1,
+          "startTick": 822,
+          "endTick": 954,
+          "achievedRate": 0.9777777777777777,
+          "highDetailWarriors": 24,
+          "lowDetailWarriors": 176,
+          "frameTiming": {
+            "frames": 73,
+            "framesPerSecond": 16.22222222222222,
+            "p50Ms": 49.89999999999418,
+            "p95Ms": 124.90000000000146,
+            "p99Ms": 149.90000000000146,
+            "over33Ms": 68
+          },
+          "shadowMapRenders": 26,
+          "sceneCounts": {
+            "activeMeshes": 1101,
+            "drawCalls": 1025,
+            "skeletons": 200,
+            "shadowCasters": 562
+          },
+          "renderTime": {
+            "count": 73,
+            "totalMs": 3295.7999999970198,
+            "maxMs": 75.59999999962747
+          },
+          "observationTime": {
+            "count": 26,
+            "totalMs": 657.7999999988824,
+            "maxMs": 69.5
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "requestedRate": 0,
+          "startTick": 986,
+          "endTick": 986,
+          "achievedRate": 0,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 300,
+            "framesPerSecond": 66.66518521810629,
+            "p50Ms": 16.60000000000582,
+            "p95Ms": 17,
+            "p99Ms": 18.10000000000582,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 0,
+          "sceneCounts": {
+            "activeMeshes": 2403,
+            "drawCalls": 2203,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 300,
+            "totalMs": 4386.499999983236,
+            "maxMs": 16
+          },
+          "observationTime": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "requestedRate": 2,
+          "startTick": 1064,
+          "endTick": 1334,
+          "achievedRate": 1.9963179025353255,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 192,
+            "framesPerSecond": 42.58811525408695,
+            "p50Ms": 25,
+            "p95Ms": 25.10000000000582,
+            "p99Ms": 25.69999999999709,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 191,
+          "sceneCounts": {
+            "activeMeshes": 2407,
+            "drawCalls": 2410,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 192,
+            "totalMs": 3558.199999993667,
+            "maxMs": 20.40000000037253
+          },
+          "observationTime": {
+            "count": 191,
+            "totalMs": 237.90000000409782,
+            "maxMs": 5.700000001117587
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "requestedRate": 4,
+          "startTick": 1518,
+          "endTick": 2062,
+          "achievedRate": 4.0074550450470285,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 180,
+            "framesPerSecond": 39.77988463833447,
+            "p50Ms": 25,
+            "p95Ms": 33.30000000000291,
+            "p99Ms": 33.40000000000873,
+            "over33Ms": 6
+          },
+          "shadowMapRenders": 180,
+          "sceneCounts": {
+            "activeMeshes": 2423,
+            "drawCalls": 2429,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 180,
+            "totalMs": 3470.5000000018626,
+            "maxMs": 25.899999998509884
+          },
+          "observationTime": {
+            "count": 180,
+            "totalMs": 208.50000000931323,
+            "maxMs": 4.799999998882413
+          }
+        }
+      ]
+    },
+    {
+      "run": "auto-two-candidate",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "gpuDeviceEvidence": {
+        "status": "reported",
+        "devices": [
+          {
+            "vendorId": 4203,
+            "deviceId": 0,
+            "vendorString": "Google Inc. (Apple)",
+            "deviceString": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Version 27.3.1 (Build 26C91))",
+            "driverVendor": "Apple",
+            "driverVersion": "27.3.1"
+          }
+        ]
+      },
+      "status": "complete",
+      "finalTick": 2371,
+      "baseline": {
+        "label": "paused overview",
+        "requestedRate": 0,
+        "startTick": 0,
+        "endTick": 0,
+        "achievedRate": 0,
+        "highDetailWarriors": 0,
+        "lowDetailWarriors": 200,
+        "frameTiming": {
+          "frames": 67,
+          "framesPerSecond": 14.700397130131424,
+          "p50Ms": 66.79999999999927,
+          "p95Ms": 83.29999999999927,
+          "p99Ms": 84.19999999999891,
+          "over33Ms": 67
+        },
+        "shadowMapRenders": 0,
+        "sceneCounts": {
+          "activeMeshes": 2455,
+          "drawCalls": 2255,
+          "skeletons": 200,
+          "shadowCasters": 202
+        },
+        "renderTime": {
+          "count": 67,
+          "totalMs": 4509.099999995902,
+          "maxMs": 81.90000000037253
+        },
+        "observationTime": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "measurements": [
+        {
+          "label": "whole field",
+          "requestedRate": 1,
+          "startTick": 68,
+          "endTick": 200,
+          "achievedRate": 0.9635388152852293,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 49,
+            "framesPerSecond": 10.730318624767328,
+            "p50Ms": 91.59999999999854,
+            "p95Ms": 133.40000000000146,
+            "p99Ms": 158.09999999999854,
+            "over33Ms": 49
+          },
+          "shadowMapRenders": 28,
+          "sceneCounts": {
+            "activeMeshes": 2395,
+            "drawCalls": 2397,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 49,
+            "totalMs": 3888.4999999925494,
+            "maxMs": 113.90000000037253
+          },
+          "observationTime": {
+            "count": 28,
+            "totalMs": 269.60000000707805,
+            "maxMs": 65.60000000149012
+          }
+        },
+        {
+          "label": "close combat",
+          "requestedRate": 1,
+          "startTick": 813,
+          "endTick": 950,
+          "achievedRate": 1.0111298084019715,
+          "highDetailWarriors": 24,
+          "lowDetailWarriors": 176,
+          "frameTiming": {
+            "frames": 70,
+            "framesPerSecond": 15.499070055796647,
+            "p50Ms": 50,
+            "p95Ms": 133.3000000000029,
+            "p99Ms": 167.1999999999971,
+            "over33Ms": 66
+          },
+          "shadowMapRenders": 26,
+          "sceneCounts": {
+            "activeMeshes": 1116,
+            "drawCalls": 1040,
+            "skeletons": 200,
+            "shadowCasters": 562
+          },
+          "renderTime": {
+            "count": 70,
+            "totalMs": 3321.5,
+            "maxMs": 107.5
+          },
+          "observationTime": {
+            "count": 26,
+            "totalMs": 704.6000000014901,
+            "maxMs": 78.30000000074506
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "requestedRate": 0,
+          "startTick": 984,
+          "endTick": 984,
+          "achievedRate": 0,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 292,
+            "framesPerSecond": 64.88888888888889,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 17.599999999998545,
+            "p99Ms": 25.099999999998545,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 0,
+          "sceneCounts": {
+            "activeMeshes": 2403,
+            "drawCalls": 2203,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 292,
+            "totalMs": 4384.400000015274,
+            "maxMs": 18.09999999962747
+          },
+          "observationTime": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "requestedRate": 2,
+          "startTick": 1062,
+          "endTick": 1333,
+          "achievedRate": 1.9998966843041344,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 190,
+            "framesPerSecond": 42.0642476034449,
+            "p50Ms": 25,
+            "p95Ms": 26.400000000001455,
+            "p99Ms": 33.39999999999418,
+            "over33Ms": 2
+          },
+          "shadowMapRenders": 187,
+          "sceneCounts": {
+            "activeMeshes": 2407,
+            "drawCalls": 2410,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 190,
+            "totalMs": 3565.199999999255,
+            "maxMs": 25.200000001117587
+          },
+          "observationTime": {
+            "count": 187,
+            "totalMs": 234.69999999925494,
+            "maxMs": 5.200000001117587
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "requestedRate": 4,
+          "startTick": 1516,
+          "endTick": 2057,
+          "achievedRate": 4.000029575080035,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 181,
+            "framesPerSecond": 40.148171150988155,
+            "p50Ms": 25,
+            "p95Ms": 25.70000000001164,
+            "p99Ms": 33.39999999999418,
+            "over33Ms": 2
+          },
+          "shadowMapRenders": 181,
+          "sceneCounts": {
+            "activeMeshes": 2423,
+            "drawCalls": 2429,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 181,
+            "totalMs": 3476.799999995157,
+            "maxMs": 25.90000000037253
+          },
+          "observationTime": {
+            "count": 181,
+            "totalMs": 198.40000000037253,
+            "maxMs": 4.799999998882413
+          }
+        }
+      ]
+    },
+    {
+      "run": "auto-two-control",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "gpuDeviceEvidence": {
+        "status": "reported",
+        "devices": [
+          {
+            "vendorId": 4203,
+            "deviceId": 0,
+            "vendorString": "Google Inc. (Apple)",
+            "deviceString": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Version 27.3.1 (Build 26C91))",
+            "driverVendor": "Apple",
+            "driverVersion": "27.3.1"
+          }
+        ]
+      },
+      "status": "complete",
+      "finalTick": 2371,
+      "baseline": {
+        "label": "paused overview",
+        "requestedRate": 0,
+        "startTick": 0,
+        "endTick": 0,
+        "achievedRate": 0,
+        "highDetailWarriors": 0,
+        "lowDetailWarriors": 200,
+        "frameTiming": {
+          "frames": 62,
+          "framesPerSecond": 13.581599123767798,
+          "p50Ms": 75,
+          "p95Ms": 84,
+          "p99Ms": 84.80000000000109,
+          "over33Ms": 62
+        },
+        "shadowMapRenders": 0,
+        "sceneCounts": {
+          "activeMeshes": 2455,
+          "drawCalls": 2255,
+          "skeletons": 200,
+          "shadowCasters": 2402
+        },
+        "renderTime": {
+          "count": 62,
+          "totalMs": 4529.999999998137,
+          "maxMs": 86.30000000074506
+        },
+        "observationTime": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "measurements": [
+        {
+          "label": "whole field",
+          "requestedRate": 1,
+          "startTick": 78,
+          "endTick": 214,
+          "achievedRate": 1.0000955973732788,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 39,
+            "framesPerSecond": 8.60376359504953,
+            "p50Ms": 125,
+            "p95Ms": 158.5,
+            "p99Ms": 174.89999999999782,
+            "over33Ms": 39
+          },
+          "shadowMapRenders": 23,
+          "sceneCounts": {
+            "activeMeshes": 2394,
+            "drawCalls": 2194,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 39,
+            "totalMs": 3823.099999995902,
+            "maxMs": 137.5
+          },
+          "observationTime": {
+            "count": 23,
+            "totalMs": 243.60000000707805,
+            "maxMs": 48.30000000074506
+          }
+        },
+        {
+          "label": "close combat",
+          "requestedRate": 1,
+          "startTick": 839,
+          "endTick": 974,
+          "achievedRate": 0.9998666844420748,
+          "highDetailWarriors": 24,
+          "lowDetailWarriors": 176,
+          "frameTiming": {
+            "frames": 86,
+            "framesPerSecond": 19.10856330267076,
+            "p50Ms": 26.700000000004366,
+            "p95Ms": 158.29999999999563,
+            "p99Ms": 181.90000000000146,
+            "over33Ms": 41
+          },
+          "shadowMapRenders": 41,
+          "sceneCounts": {
+            "activeMeshes": 1113,
+            "drawCalls": 3282,
+            "skeletons": 200,
+            "shadowCasters": 2447
+          },
+          "renderTime": {
+            "count": 86,
+            "totalMs": 3397.200000004843,
+            "maxMs": 118.30000000074506
+          },
+          "observationTime": {
+            "count": 41,
+            "totalMs": 602.6000000014901,
+            "maxMs": 76.40000000037253
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "requestedRate": 0,
+          "startTick": 984,
+          "endTick": 984,
+          "achievedRate": 0,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 269,
+            "framesPerSecond": 59.77777777777778,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 24.900000000001455,
+            "p99Ms": 25,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 0,
+          "sceneCounts": {
+            "activeMeshes": 2403,
+            "drawCalls": 2203,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 269,
+            "totalMs": 4389.500000018626,
+            "maxMs": 18.90000000037253
+          },
+          "observationTime": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "requestedRate": 2,
+          "startTick": 1067,
+          "endTick": 1337,
+          "achievedRate": 1.9963179025353255,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 144,
+            "framesPerSecond": 31.94108644056521,
+            "p50Ms": 33.299999999995634,
+            "p95Ms": 33.40000000000873,
+            "p99Ms": 33.599999999998545,
+            "over33Ms": 41
+          },
+          "shadowMapRenders": 144,
+          "sceneCounts": {
+            "activeMeshes": 2407,
+            "drawCalls": 4335,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 144,
+            "totalMs": 3717.500000016764,
+            "maxMs": 29.699999999254942
+          },
+          "observationTime": {
+            "count": 144,
+            "totalMs": 192.00000000745058,
+            "maxMs": 4.900000000372529
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "requestedRate": 4,
+          "startTick": 1544,
+          "endTick": 2084,
+          "achievedRate": 4,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 134,
+            "framesPerSecond": 29.77777777777778,
+            "p50Ms": 33.30000000000291,
+            "p95Ms": 41.59999999999127,
+            "p99Ms": 41.80000000000291,
+            "over33Ms": 53
+          },
+          "shadowMapRenders": 134,
+          "sceneCounts": {
+            "activeMeshes": 2429,
+            "drawCalls": 4360,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 134,
+            "totalMs": 3598.199999988079,
+            "maxMs": 32.79999999888241
+          },
+          "observationTime": {
+            "count": 134,
+            "totalMs": 165.59999999776483,
+            "maxMs": 4.5
+          }
+        }
+      ]
+    },
+    {
+      "run": "webgl-one-control",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "gpuDeviceEvidence": null,
+      "status": "complete",
+      "finalTick": 2371,
+      "baseline": {
+        "label": "paused overview",
+        "requestedRate": 0,
+        "startTick": 0,
+        "endTick": 0,
+        "achievedRate": 0,
+        "highDetailWarriors": 0,
+        "lowDetailWarriors": 200,
+        "frameTiming": {
+          "frames": 92,
+          "framesPerSecond": 20.264317180616736,
+          "p50Ms": 49.900000000001455,
+          "p95Ms": 59,
+          "p99Ms": 76.59999999999945,
+          "over33Ms": 89
+        },
+        "shadowMapRenders": 0,
+        "sceneCounts": {
+          "activeMeshes": 2455,
+          "drawCalls": 2255,
+          "skeletons": 200,
+          "shadowCasters": 2402
+        },
+        "renderTime": {
+          "count": 92,
+          "totalMs": 4481.4000000003725,
+          "maxMs": 71.90000000037253
+        },
+        "observationTime": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "measurements": [
+        {
+          "label": "whole field",
+          "requestedRate": 1,
+          "startTick": 65,
+          "endTick": 200,
+          "achievedRate": 0.9782821365681859,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 64,
+            "framesPerSecond": 13.913345942303089,
+            "p50Ms": 58.599999999998545,
+            "p95Ms": 116.5,
+            "p99Ms": 149.20000000000073,
+            "over33Ms": 63
+          },
+          "shadowMapRenders": 27,
+          "sceneCounts": {
+            "activeMeshes": 2395,
+            "drawCalls": 4322,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 64,
+            "totalMs": 3928.8999999966472,
+            "maxMs": 132.90000000037253
+          },
+          "observationTime": {
+            "count": 27,
+            "totalMs": 230.80000000074506,
+            "maxMs": 41.20000000111759
+          }
+        },
+        {
+          "label": "close combat",
+          "requestedRate": 1,
+          "startTick": 792,
+          "endTick": 927,
+          "achievedRate": 0.9892066562616786,
+          "highDetailWarriors": 24,
+          "lowDetailWarriors": 176,
+          "frameTiming": {
+            "frames": 75,
+            "framesPerSecond": 16.486777604361308,
+            "p50Ms": 41.799999999995634,
+            "p95Ms": 140.40000000000146,
+            "p99Ms": 166.60000000000582,
+            "over33Ms": 54
+          },
+          "shadowMapRenders": 26,
+          "sceneCounts": {
+            "activeMeshes": 1115,
+            "drawCalls": 1039,
+            "skeletons": 200,
+            "shadowCasters": 2447
+          },
+          "renderTime": {
+            "count": 75,
+            "totalMs": 3222.999999994412,
+            "maxMs": 80.29999999888241
+          },
+          "observationTime": {
+            "count": 26,
+            "totalMs": 813.3000000007451,
+            "maxMs": 83.5
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "requestedRate": 0,
+          "startTick": 961,
+          "endTick": 961,
+          "achievedRate": 0,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 419,
+            "framesPerSecond": 92.94381224906283,
+            "p50Ms": 8.39999999999418,
+            "p95Ms": 16.799999999995634,
+            "p99Ms": 18.099999999998545,
+            "over33Ms": 3
+          },
+          "shadowMapRenders": 0,
+          "sceneCounts": {
+            "activeMeshes": 2402,
+            "drawCalls": 2202,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 419,
+            "totalMs": 4326.700000001118,
+            "maxMs": 48
+          },
+          "observationTime": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "requestedRate": 2,
+          "startTick": 1035,
+          "endTick": 1306,
+          "achievedRate": 2.0036672285807224,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 228,
+            "framesPerSecond": 50.57226510513706,
+            "p50Ms": 16.700000000004366,
+            "p95Ms": 25.099999999998545,
+            "p99Ms": 25.5,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 212,
+          "sceneCounts": {
+            "activeMeshes": 2407,
+            "drawCalls": 4335,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 228,
+            "totalMs": 3525.099999986589,
+            "maxMs": 24.199999999254942
+          },
+          "observationTime": {
+            "count": 212,
+            "totalMs": 260.5000000074506,
+            "maxMs": 5.100000001490116
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "requestedRate": 4,
+          "startTick": 1484,
+          "endTick": 2027,
+          "achievedRate": 4.000000000000007,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 206,
+            "framesPerSecond": 45.52486187845311,
+            "p50Ms": 24.90000000000873,
+            "p95Ms": 25.10000000000582,
+            "p99Ms": 25.5,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 206,
+          "sceneCounts": {
+            "activeMeshes": 2419,
+            "drawCalls": 4350,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 206,
+            "totalMs": 3457.5999999996275,
+            "maxMs": 19.800000000745058
+          },
+          "observationTime": {
+            "count": 206,
+            "totalMs": 222.50000000186265,
+            "maxMs": 4.299999998882413
+          }
+        }
+      ]
+    },
+    {
+      "run": "webgl-one-candidate",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "gpuDeviceEvidence": null,
+      "status": "complete",
+      "finalTick": 2371,
+      "baseline": {
+        "label": "paused overview",
+        "requestedRate": 0,
+        "startTick": 0,
+        "endTick": 0,
+        "achievedRate": 0,
+        "highDetailWarriors": 0,
+        "lowDetailWarriors": 200,
+        "frameTiming": {
+          "frames": 110,
+          "framesPerSecond": 24.307243558580453,
+          "p50Ms": 41.69999999999891,
+          "p95Ms": 50.399999999999636,
+          "p99Ms": 59.19999999999982,
+          "over33Ms": 90
+        },
+        "shadowMapRenders": 0,
+        "sceneCounts": {
+          "activeMeshes": 2455,
+          "drawCalls": 2255,
+          "skeletons": 200,
+          "shadowCasters": 202
+        },
+        "renderTime": {
+          "count": 110,
+          "totalMs": 4463.9000000003725,
+          "maxMs": 67.09999999962747
+        },
+        "observationTime": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "measurements": [
+        {
+          "label": "whole field",
+          "requestedRate": 1,
+          "startTick": 58,
+          "endTick": 189,
+          "achievedRate": 0.9668039380655069,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 83,
+            "framesPerSecond": 18.376655005977955,
+            "p50Ms": 50.400000000001455,
+            "p95Ms": 76.40000000000146,
+            "p99Ms": 116.70000000000073,
+            "over33Ms": 82
+          },
+          "shadowMapRenders": 31,
+          "sceneCounts": {
+            "activeMeshes": 2405,
+            "drawCalls": 2205,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 83,
+            "totalMs": 3836.9999999962747,
+            "maxMs": 86.09999999962747
+          },
+          "observationTime": {
+            "count": 31,
+            "totalMs": 185.30000000074506,
+            "maxMs": 35.40000000037253
+          }
+        },
+        {
+          "label": "close combat",
+          "requestedRate": 1,
+          "startTick": 770,
+          "endTick": 904,
+          "achievedRate": 0.9869123636551105,
+          "highDetailWarriors": 24,
+          "lowDetailWarriors": 176,
+          "frameTiming": {
+            "frames": 99,
+            "framesPerSecond": 21.87410238847521,
+            "p50Ms": 34.19999999999709,
+            "p95Ms": 107.09999999999854,
+            "p99Ms": 116.59999999999854,
+            "over33Ms": 58
+          },
+          "shadowMapRenders": 31,
+          "sceneCounts": {
+            "activeMeshes": 1116,
+            "drawCalls": 1040,
+            "skeletons": 200,
+            "shadowCasters": 562
+          },
+          "renderTime": {
+            "count": 99,
+            "totalMs": 3153.5000000037253,
+            "maxMs": 71.10000000149012
+          },
+          "observationTime": {
+            "count": 31,
+            "totalMs": 710.7000000029802,
+            "maxMs": 60.69999999925494
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "requestedRate": 0,
+          "startTick": 931,
+          "endTick": 931,
+          "achievedRate": 0,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 186,
+            "framesPerSecond": 41.3324148352259,
+            "p50Ms": 8.69999999999709,
+            "p95Ms": 57.599999999998545,
+            "p99Ms": 58.900000000001455,
+            "over33Ms": 68
+          },
+          "shadowMapRenders": 0,
+          "sceneCounts": {
+            "activeMeshes": 2410,
+            "drawCalls": 2210,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 186,
+            "totalMs": 4272.100000005215,
+            "maxMs": 64
+          },
+          "observationTime": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "requestedRate": 2,
+          "startTick": 1003,
+          "endTick": 1273,
+          "achievedRate": 1.9926934573231485,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 296,
+            "framesPerSecond": 65.53747370751688,
+            "p50Ms": 16.60000000000582,
+            "p95Ms": 18,
+            "p99Ms": 25.19999999999709,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 231,
+          "sceneCounts": {
+            "activeMeshes": 2397,
+            "drawCalls": 2400,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 296,
+            "totalMs": 3446.5999999847263,
+            "maxMs": 15.099999999627471
+          },
+          "observationTime": {
+            "count": 231,
+            "totalMs": 278.5999999884516,
+            "maxMs": 6.400000000372529
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "requestedRate": 4,
+          "startTick": 1439,
+          "endTick": 1982,
+          "achievedRate": 4.007350499258311,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 266,
+            "framesPerSecond": 58.8925542984923,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 25,
+            "p99Ms": 25.099999999998545,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 256,
+          "sceneCounts": {
+            "activeMeshes": 2414,
+            "drawCalls": 2420,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 266,
+            "totalMs": 3272.0000000018626,
+            "maxMs": 15.300000000745058
+          },
+          "observationTime": {
+            "count": 256,
+            "totalMs": 260.9000000078231,
+            "maxMs": 3.800000000745058
+          }
+        }
+      ]
+    },
+    {
+      "run": "webgl-two-candidate",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "gpuDeviceEvidence": null,
+      "status": "complete",
+      "finalTick": 2371,
+      "baseline": {
+        "label": "paused overview",
+        "requestedRate": 0,
+        "startTick": 0,
+        "endTick": 0,
+        "achievedRate": 0,
+        "highDetailWarriors": 0,
+        "lowDetailWarriors": 200,
+        "frameTiming": {
+          "frames": 109,
+          "framesPerSecond": 24.22222222222222,
+          "p50Ms": 41.69999999999891,
+          "p95Ms": 50.5,
+          "p99Ms": 51.600000000000364,
+          "over33Ms": 89
+        },
+        "shadowMapRenders": 0,
+        "sceneCounts": {
+          "activeMeshes": 2455,
+          "drawCalls": 2255,
+          "skeletons": 200,
+          "shadowCasters": 202
+        },
+        "renderTime": {
+          "count": 109,
+          "totalMs": 4462.800000000745,
+          "maxMs": 54.59999999962747
+        },
+        "observationTime": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "measurements": [
+        {
+          "label": "whole field",
+          "requestedRate": 1,
+          "startTick": 59,
+          "endTick": 199,
+          "achievedRate": 1.0255959445006078,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 90,
+            "framesPerSecond": 19.779350358226008,
+            "p50Ms": 49.900000000001455,
+            "p95Ms": 75,
+            "p99Ms": 100.09999999999854,
+            "over33Ms": 84
+          },
+          "shadowMapRenders": 27,
+          "sceneCounts": {
+            "activeMeshes": 2405,
+            "drawCalls": 2407,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 90,
+            "totalMs": 3928.000000005588,
+            "maxMs": 97.30000000074506
+          },
+          "observationTime": {
+            "count": 27,
+            "totalMs": 188.39999999292195,
+            "maxMs": 42.90000000037253
+          }
+        },
+        {
+          "label": "close combat",
+          "requestedRate": 1,
+          "startTick": 775,
+          "endTick": 913,
+          "achievedRate": 1.0017639756963344,
+          "highDetailWarriors": 24,
+          "lowDetailWarriors": 176,
+          "frameTiming": {
+            "frames": 97,
+            "framesPerSecond": 21.12415340055314,
+            "p50Ms": 34.400000000001455,
+            "p95Ms": 116.59999999999854,
+            "p99Ms": 133.3000000000029,
+            "over33Ms": 56
+          },
+          "shadowMapRenders": 33,
+          "sceneCounts": {
+            "activeMeshes": 1122,
+            "drawCalls": 1046,
+            "skeletons": 200,
+            "shadowCasters": 562
+          },
+          "renderTime": {
+            "count": 97,
+            "totalMs": 3108.400000002235,
+            "maxMs": 67
+          },
+          "observationTime": {
+            "count": 33,
+            "totalMs": 904.6000000052154,
+            "maxMs": 75.19999999925494
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "requestedRate": 0,
+          "startTick": 940,
+          "endTick": 940,
+          "achievedRate": 0,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 200,
+            "framesPerSecond": 44.44246922359002,
+            "p50Ms": 8.400000000001455,
+            "p95Ms": 58,
+            "p99Ms": 58.80000000000291,
+            "over33Ms": 65
+          },
+          "shadowMapRenders": 0,
+          "sceneCounts": {
+            "activeMeshes": 2404,
+            "drawCalls": 2204,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 200,
+            "totalMs": 4273.600000020117,
+            "maxMs": 56.09999999962747
+          },
+          "observationTime": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "requestedRate": 2,
+          "startTick": 1011,
+          "endTick": 1282,
+          "achievedRate": 2.000029520730934,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 299,
+            "framesPerSecond": 66.20023911792057,
+            "p50Ms": 16.599999999998545,
+            "p95Ms": 17.599999999998545,
+            "p99Ms": 25.099999999998545,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 242,
+          "sceneCounts": {
+            "activeMeshes": 2397,
+            "drawCalls": 2400,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 299,
+            "totalMs": 3395.4000000059605,
+            "maxMs": 17.199999999254942
+          },
+          "observationTime": {
+            "count": 242,
+            "totalMs": 301.0999999977648,
+            "maxMs": 4.400000000372529
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "requestedRate": 4,
+          "startTick": 1446,
+          "endTick": 1984,
+          "achievedRate": 3.9849195238835904,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 265,
+            "framesPerSecond": 58.884963224673875,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 18.299999999995634,
+            "p99Ms": 25.10000000000582,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 263,
+          "sceneCounts": {
+            "activeMeshes": 2414,
+            "drawCalls": 2420,
+            "skeletons": 200,
+            "shadowCasters": 202
+          },
+          "renderTime": {
+            "count": 265,
+            "totalMs": 3222.1000000033528,
+            "maxMs": 16
+          },
+          "observationTime": {
+            "count": 263,
+            "totalMs": 277.6000000014901,
+            "maxMs": 4
+          }
+        }
+      ]
+    },
+    {
+      "run": "webgl-two-control",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "gpuDeviceEvidence": null,
+      "status": "complete",
+      "finalTick": 2371,
+      "baseline": {
+        "label": "paused overview",
+        "requestedRate": 0,
+        "startTick": 0,
+        "endTick": 0,
+        "achievedRate": 0,
+        "highDetailWarriors": 0,
+        "lowDetailWarriors": 200,
+        "frameTiming": {
+          "frames": 97,
+          "framesPerSecond": 21.514916269269158,
+          "p50Ms": 49.5,
+          "p95Ms": 58.30000000000109,
+          "p99Ms": 59.399999999999636,
+          "over33Ms": 91
+        },
+        "shadowMapRenders": 0,
+        "sceneCounts": {
+          "activeMeshes": 2455,
+          "drawCalls": 2255,
+          "skeletons": 200,
+          "shadowCasters": 2402
+        },
+        "renderTime": {
+          "count": 97,
+          "totalMs": 4462.10000000149,
+          "maxMs": 57.399999998509884
+        },
+        "observationTime": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "measurements": [
+        {
+          "label": "whole field",
+          "requestedRate": 1,
+          "startTick": 56,
+          "endTick": 195,
+          "achievedRate": 1.0198616216533494,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 70,
+            "framesPerSecond": 15.407981334331176,
+            "p50Ms": 58.29999999999927,
+            "p95Ms": 107.19999999999709,
+            "p99Ms": 133.40000000000146,
+            "over33Ms": 70
+          },
+          "shadowMapRenders": 25,
+          "sceneCounts": {
+            "activeMeshes": 2405,
+            "drawCalls": 4332,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 70,
+            "totalMs": 3969.099999997765,
+            "maxMs": 124.69999999925494
+          },
+          "observationTime": {
+            "count": 25,
+            "totalMs": 195.29999999515712,
+            "maxMs": 48.5
+          }
+        },
+        {
+          "label": "close combat",
+          "requestedRate": 1,
+          "startTick": 791,
+          "endTick": 926,
+          "achievedRate": 0.9945630552977046,
+          "highDetailWarriors": 24,
+          "lowDetailWarriors": 176,
+          "frameTiming": {
+            "frames": 68,
+            "framesPerSecond": 15.028952835609758,
+            "p50Ms": 49.900000000001455,
+            "p95Ms": 141.59999999999854,
+            "p99Ms": 160,
+            "over33Ms": 52
+          },
+          "shadowMapRenders": 27,
+          "sceneCounts": {
+            "activeMeshes": 1115,
+            "drawCalls": 1039,
+            "skeletons": 200,
+            "shadowCasters": 2447
+          },
+          "renderTime": {
+            "count": 68,
+            "totalMs": 3158.0999999884516,
+            "maxMs": 95.69999999925494
+          },
+          "observationTime": {
+            "count": 27,
+            "totalMs": 832.2000000011176,
+            "maxMs": 92.60000000149012
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "requestedRate": 0,
+          "startTick": 960,
+          "endTick": 960,
+          "achievedRate": 0,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 320,
+            "framesPerSecond": 71.0937326431317,
+            "p50Ms": 8.400000000001455,
+            "p95Ms": 49.700000000004366,
+            "p99Ms": 58.69999999999709,
+            "over33Ms": 28
+          },
+          "shadowMapRenders": 0,
+          "sceneCounts": {
+            "activeMeshes": 2402,
+            "drawCalls": 2202,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 320,
+            "totalMs": 4321.399999994785,
+            "maxMs": 60.5
+          },
+          "observationTime": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "requestedRate": 2,
+          "startTick": 1033,
+          "endTick": 1304,
+          "achievedRate": 2.0037116725447124,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 228,
+            "framesPerSecond": 50.57338686422817,
+            "p50Ms": 16.80000000000291,
+            "p95Ms": 25.099999999998545,
+            "p99Ms": 25.69999999999709,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 209,
+          "sceneCounts": {
+            "activeMeshes": 2394,
+            "drawCalls": 4322,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 228,
+            "totalMs": 3539.5999999884516,
+            "maxMs": 23.699999999254942
+          },
+          "observationTime": {
+            "count": 209,
+            "totalMs": 258.19999999552965,
+            "maxMs": 5.099999999627471
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "requestedRate": 4,
+          "startTick": 1480,
+          "endTick": 2022,
+          "achievedRate": 3.99997047992266,
+          "highDetailWarriors": 0,
+          "lowDetailWarriors": 200,
+          "frameTiming": {
+            "frames": 207,
+            "framesPerSecond": 45.82992007439062,
+            "p50Ms": 25,
+            "p95Ms": 25.10000000000582,
+            "p99Ms": 25.60000000000582,
+            "over33Ms": 0
+          },
+          "shadowMapRenders": 206,
+          "sceneCounts": {
+            "activeMeshes": 2418,
+            "drawCalls": 4349,
+            "skeletons": 200,
+            "shadowCasters": 2327
+          },
+          "renderTime": {
+            "count": 207,
+            "totalMs": 3453.8999999947846,
+            "maxMs": 18.899999998509884
+          },
+          "observationTime": {
+            "count": 206,
+            "totalMs": 226.89999999850988,
+            "maxMs": 4
+          }
+        }
+      ]
+    }
+  ]
+}

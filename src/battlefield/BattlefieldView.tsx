@@ -58,10 +58,12 @@ export function BattlefieldView({
   const [reducedEffects, setReducedEffects] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
+  const [simplerDistantShadows, setSimplerDistantShadows] = useState(false);
   const [soundStatus, setSoundStatus] = useState<'off' | 'enabling' | 'on' | 'retry'>('off');
   const [soundVolume, setSoundVolume] = useState(30);
   const soundVolumeRef = useRef(0.3);
   const reducedEffectsRef = useRef(reducedEffects);
+  const simplerDistantShadowsRef = useRef(simplerDistantShadows);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
@@ -130,6 +132,11 @@ export function BattlefieldView({
     reducedEffectsRef.current = reducedEffects;
     sceneRef.current?.setReducedEffects(reducedEffects);
   }, [reducedEffects]);
+
+  useEffect(() => {
+    simplerDistantShadowsRef.current = simplerDistantShadows;
+    sceneRef.current?.setSimplerDistantShadows(simplerDistantShadows);
+  }, [simplerDistantShadows]);
 
   useEffect(() => {
     selectedGroupRef.current = selectedGroupId;
@@ -251,6 +258,7 @@ export function BattlefieldView({
         battlefield = created;
         sceneRef.current = created;
         created.setReducedEffects(reducedEffectsRef.current);
+        created.setSimplerDistantShadows(simplerDistantShadowsRef.current);
         created.setObservation(observationRef.current);
         created.setSelection(selectedGroupRef.current, selectedEntityRef.current);
         created.setMoveDestination(moveDestinationRef.current);
@@ -342,6 +350,14 @@ export function BattlefieldView({
         </button>
       </div>
       <div className="shieldwall-battlefield__settings" aria-label="Battlefield settings">
+        <button
+          className="shieldwall-battlefield__effects-toggle"
+          type="button"
+          aria-pressed={simplerDistantShadows}
+          onClick={() => setSimplerDistantShadows((value) => !value)}
+        >
+          Simpler distant shadows
+        </button>
         <button
           className="shieldwall-battlefield__effects-toggle"
           type="button"
