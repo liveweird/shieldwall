@@ -100,6 +100,76 @@ describe('S18 authoritative terrain kernel', () => {
     ]);
   });
 
+  it('reuses exact triangle coefficients for sampling and split-point heights', () => {
+    const heightsMeters = [0.1, 1.3, -0.7, 0.2];
+    const model = new TerrainModel(
+      { minX: 0, maxX: 5, minZ: 0, maxZ: 2 },
+      {
+        cellsX: 1,
+        cellsZ: 1,
+        heightsMeters,
+        cells: [{ surface: 'earth', waterSurfaceMeters: 0.4, vegetation: 'scrub' }],
+      },
+    );
+    const lower = { x: 3.75, z: 0.5 };
+    const upper = { x: 1.25, z: 1.5 };
+    const lowerU = lower.x / 5;
+    const lowerV = lower.z / 2;
+    const upperU = upper.x / 5;
+    const upperV = upper.z / 2;
+    const lowerHeight =
+      heightsMeters[0] +
+      lowerU * (heightsMeters[1] - heightsMeters[0]) +
+      lowerV * (heightsMeters[3] - heightsMeters[1]);
+    const upperHeight =
+      heightsMeters[0] +
+      upperU * (heightsMeters[3] - heightsMeters[2]) +
+      upperV * (heightsMeters[2] - heightsMeters[0]);
+
+    expect(model.sample(lower)).toEqual({
+      heightMeters: lowerHeight,
+      surface: 'earth',
+      waterSurfaceMeters: 0.4,
+      waterDepthMeters: Math.max(0, 0.4 - lowerHeight),
+      gradientX: (heightsMeters[1] - heightsMeters[0]) / 5,
+      gradientZ: (heightsMeters[3] - heightsMeters[1]) / 2,
+      vegetation: 'scrub',
+    });
+    expect(model.sample(upper)).toEqual({
+      heightMeters: upperHeight,
+      surface: 'earth',
+      waterSurfaceMeters: 0.4,
+      waterDepthMeters: Math.max(0, 0.4 - upperHeight),
+      gradientX: (heightsMeters[3] - heightsMeters[2]) / 5,
+      gradientZ: (heightsMeters[2] - heightsMeters[0]) / 2,
+      vegetation: 'scrub',
+    });
+
+    const diagonalU = 0.5;
+    const diagonalV = diagonalU + 0.5e-9;
+    const diagonalPoint = { x: diagonalU * 5, z: diagonalV * 2 };
+    expect(model.sample(diagonalPoint)?.heightMeters).toBe(
+      heightsMeters[0] +
+        diagonalU * (heightsMeters[1] - heightsMeters[0]) +
+        diagonalV * (heightsMeters[3] - heightsMeters[1]),
+    );
+
+    const sample = vi.spyOn(model, 'sample');
+    expect(model.splitGroundSegment({ from: lower, to: upper })).toEqual([
+      { ...lower, y: lowerHeight },
+      {
+        x: 2.5,
+        y:
+          heightsMeters[0] +
+          0.5 * (heightsMeters[1] - heightsMeters[0]) +
+          0.5 * (heightsMeters[3] - heightsMeters[1]),
+        z: 1,
+      },
+      { ...upper, y: upperHeight },
+    ]);
+    expect(sample).not.toHaveBeenCalled();
+  });
+
   it('skips above-ground tiles without missing the exact first contact at a tile seam', () => {
     const model = new TerrainModel(
       { minX: 0, maxX: 16, minZ: 0, maxZ: 1 },

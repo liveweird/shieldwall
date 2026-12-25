@@ -211,7 +211,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Acceptance: 100 versus 100 complete skirmishes with agreed frame/tick budgets on reference hardware, seed-based replay diagnostics, stable restart and memory, all critical checks pass. Production container serves a verified build.
   - Verify: real Mac and Windows browser test, whole-battle and close-combat frame budgets, measured fast-forward rates, time-speed invariance, continuous zoom and fog-of-war regression, cross-platform result comparison, long-running headless and rendered battles, CPU opponent scenario matrix and same-observation fairness checks, unit/terrain readability, coherent style and historical simulation/content review, clean-container release.
   - Dependencies: S20–S22.
-  - Evidence: the [sandbox preview](../docs/development/m4-sandbox-preview.md) includes the full-strength setup, dense close-inspection regression, paired perception and routing benchmarks, complete Mac Chrome runs on WebGL 2 and WebGPU, verified shadow-map reuse, paired low-detail draw measurements, and Mac Worker heap and retirement checks. Windows, full frame and tick budgets, and the remaining reference runs are open.
+  - Evidence: the [sandbox preview](../docs/development/m4-sandbox-preview.md) includes the full-strength setup, dense close-inspection regression, paired perception and routing benchmarks, complete Mac Chrome runs on WebGL 2 and WebGPU, verified shadow-map reuse, paired low-detail draw measurements, and Mac Worker heap and retirement checks through twenty restarts. Windows, full frame and tick budgets, and the remaining reference runs are open.
 
 - [ ] **M4 gate — First sandbox release**
   - Three arenas, initial Norse-inspired roster, custom scenarios, single-player AI, full tactical loop, active pause and adjustable battle speed. Verify stable release artifact, documentation, resolved high-priority defects and accepted quality evidence.
@@ -225,6 +225,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Acceptance: animals have stable individual identity and species-aware physical capabilities. Free horses and dogs move, perceive, become injured and react to hazards with independent condition.
   - Verify: profile validation, species movement/collision and terrain checks, injury and fear transitions, fog-of-war and time invariance.
   - Dependencies: M4. Core identity and command contracts originate in S06–S07.
+  - Design preparation: the [free animals proposal](../docs/design/animals.md) records the initial drill, observation policy, shared spatial requirements and verification sequence.
 
 - [ ] **S25 — Horses, mounting and mounted combat**
   - Scope: mount/dismount contracts, association state, mounted locomotion, charge/weapon contact, rider/horse rendering.

@@ -70,6 +70,8 @@ interface ClippedInterval {
 
 interface TerrainTriangle {
   readonly vertices: readonly [PositionMeters, PositionMeters, PositionMeters];
+  readonly heightStepX: number;
+  readonly heightStepZ: number;
   readonly gradientX: number;
   readonly gradientZ: number;
   readonly gradientMagnitude: number;
@@ -471,24 +473,9 @@ export class TerrainModel {
   sample(point: GroundPointMeters): TerrainSample | undefined {
     const location = this.locate(point);
     if (!location) return undefined;
-    const { xIndex, zIndex, u, v } = location;
-    const h00 = this.height(xIndex, zIndex);
-    const h10 = this.height(xIndex + 1, zIndex);
-    const h01 = this.height(xIndex, zIndex + 1);
-    const h11 = this.height(xIndex + 1, zIndex + 1);
-    let heightMeters: number;
-    let gradientX: number;
-    let gradientZ: number;
-    if (v <= u + EPSILON) {
-      heightMeters = h00 + u * (h10 - h00) + v * (h11 - h10);
-      gradientX = (h10 - h00) / this.spacingX;
-      gradientZ = (h11 - h10) / this.spacingZ;
-    } else {
-      heightMeters = h00 + u * (h11 - h01) + v * (h01 - h00);
-      gradientX = (h11 - h01) / this.spacingX;
-      gradientZ = (h01 - h00) / this.spacingZ;
-    }
-    const cell = this.cell(xIndex, zIndex);
+    const triangle = this.triangleAtLocation(location);
+    const heightMeters = this.heightAtLocation(location, triangle);
+    const cell = this.cell(location.xIndex, location.zIndex);
     return {
       heightMeters,
       surface: cell.surface,
@@ -499,8 +486,8 @@ export class TerrainModel {
         cell.waterSurfaceMeters === undefined
           ? 0
           : Math.max(0, cell.waterSurfaceMeters - heightMeters),
-      gradientX,
-      gradientZ,
+      gradientX: triangle.gradientX,
+      gradientZ: triangle.gradientZ,
       ...(cell.vegetation === undefined ? {} : { vegetation: cell.vegetation }),
     };
   }
@@ -859,30 +846,28 @@ export class TerrainModel {
         const waterSurfaceMeters = this.cell(xIndex, zIndex).waterSurfaceMeters;
         const create = (
           vertices: readonly [PositionMeters, PositionMeters, PositionMeters],
-          gradientX: number,
-          gradientZ: number,
-        ): TerrainTriangle => ({
-          vertices,
-          gradientX,
-          gradientZ,
-          gradientMagnitude: Math.hypot(gradientX, gradientZ),
-          maximumWaterDepthMeters:
-            waterSurfaceMeters === undefined
-              ? 0
-              : Math.max(0, waterSurfaceMeters - Math.min(...vertices.map(({ y }) => y))),
-          ...(waterSurfaceMeters === undefined ? {} : { waterSurfaceMeters }),
-        });
+          heightStepX: number,
+          heightStepZ: number,
+        ): TerrainTriangle => {
+          const gradientX = heightStepX / this.spacingX;
+          const gradientZ = heightStepZ / this.spacingZ;
+          return {
+            vertices,
+            heightStepX,
+            heightStepZ,
+            gradientX,
+            gradientZ,
+            gradientMagnitude: Math.hypot(gradientX, gradientZ),
+            maximumWaterDepthMeters:
+              waterSurfaceMeters === undefined
+                ? 0
+                : Math.max(0, waterSurfaceMeters - Math.min(...vertices.map(({ y }) => y))),
+            ...(waterSurfaceMeters === undefined ? {} : { waterSurfaceMeters }),
+          };
+        };
         triangles.push(
-          create(
-            [minimum, maximumX, maximum],
-            (maximumX.y - minimum.y) / this.spacingX,
-            (maximum.y - maximumX.y) / this.spacingZ,
-          ),
-          create(
-            [minimum, maximum, maximumZ],
-            (maximum.y - maximumZ.y) / this.spacingX,
-            (maximumZ.y - minimum.y) / this.spacingZ,
-          ),
+          create([minimum, maximumX, maximum], maximumX.y - minimum.y, maximum.y - maximumX.y),
+          create([minimum, maximum, maximumZ], maximum.y - maximumZ.y, maximumZ.y - minimum.y),
         );
       }
     }
@@ -938,6 +923,20 @@ export class TerrainModel {
     const xIndex = Math.min(this.cellsX - 1, Math.floor(gridX));
     const zIndex = Math.min(this.cellsZ - 1, Math.floor(gridZ));
     return { xIndex, zIndex, u: gridX - xIndex, v: gridZ - zIndex };
+  }
+
+  private triangleAtLocation(location: CellLocation): TerrainTriangle {
+    const firstTriangle = (location.zIndex * this.cellsX + location.xIndex) * 2;
+    return this.triangles[firstTriangle + (location.v <= location.u + EPSILON ? 0 : 1)];
+  }
+
+  private heightAtLocation(
+    location: CellLocation,
+    triangle = this.triangleAtLocation(location),
+  ): number {
+    return (
+      triangle.vertices[0].y + location.u * triangle.heightStepX + location.v * triangle.heightStepZ
+    );
   }
 
   private height(xIndex: number, zIndex: number): number {
@@ -1101,7 +1100,7 @@ export class TerrainModel {
       return undefined;
     return this.breakFractions(segment, 0, 1).map((fraction) => {
       const point = groundPointAt(segment, fraction);
-      return { ...point, y: this.sample(point)!.heightMeters };
+      return { ...point, y: this.heightAtLocation(this.locate(point)!) };
     });
   }
 

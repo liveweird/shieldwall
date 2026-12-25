@@ -1,0 +1,504 @@
+{
+  "browser": "159.0.8154.113",
+  "browserMode": "external-cdp",
+  "rendererPreference": "auto",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "status": "complete",
+  "fullRunMs": 110647.664875,
+  "graphics": {
+    "backend": "WebGPU",
+    "canvas": {
+      "width": 1244,
+      "height": 892
+    },
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+  },
+  "gpuDeviceEvidence": {
+    "status": "reported",
+    "devices": [
+      {
+        "vendorId": 4203,
+        "deviceId": 0,
+        "vendorString": "Google Inc. (Apple)",
+        "deviceString": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Version 27.3.1 (Build 26C91))",
+        "driverVendor": "Apple",
+        "driverVersion": "27.3.1"
+      }
+    ]
+  },
+  "loadMs": 9907.567811,
+  "loadHeap": {
+    "usedSize": 142235060,
+    "totalSize": 146374656,
+    "embedderHeapUsedSize": 6286728,
+    "backingStorageSize": 16895509
+  },
+  "openingOrders": 3,
+  "finalTick": 2371,
+  "outcome": [
+    "Draw",
+    ""
+  ],
+  "finishHeap": {
+    "usedSize": 154453908,
+    "totalSize": 159154176,
+    "embedderHeapUsedSize": 8171680,
+    "backingStorageSize": 17286958
+  },
+  "restartHeap": [
+    {
+      "usedSize": 144477336,
+      "totalSize": 148389888,
+      "embedderHeapUsedSize": 6394536,
+      "backingStorageSize": 16897108
+    },
+    {
+      "usedSize": 144770468,
+      "totalSize": 148914176,
+      "embedderHeapUsedSize": 6437240,
+      "backingStorageSize": 16897149
+    },
+    {
+      "usedSize": 144648364,
+      "totalSize": 149438464,
+      "embedderHeapUsedSize": 6350792,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144656260,
+      "totalSize": 148389888,
+      "embedderHeapUsedSize": 6351960,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144649988,
+      "totalSize": 148914176,
+      "embedderHeapUsedSize": 6404528,
+      "backingStorageSize": 16897106
+    },
+    {
+      "usedSize": 144650216,
+      "totalSize": 151011328,
+      "embedderHeapUsedSize": 6450256,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144661896,
+      "totalSize": 148914176,
+      "embedderHeapUsedSize": 6315944,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144651276,
+      "totalSize": 148914176,
+      "embedderHeapUsedSize": 6378288,
+      "backingStorageSize": 16897113
+    },
+    {
+      "usedSize": 144653688,
+      "totalSize": 148652032,
+      "embedderHeapUsedSize": 6357984,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144648896,
+      "totalSize": 149176320,
+      "embedderHeapUsedSize": 6371576,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144671472,
+      "totalSize": 148914176,
+      "embedderHeapUsedSize": 6365000,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144486820,
+      "totalSize": 149962752,
+      "embedderHeapUsedSize": 6522104,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144661852,
+      "totalSize": 148389888,
+      "embedderHeapUsedSize": 6338224,
+      "backingStorageSize": 16897108
+    },
+    {
+      "usedSize": 144651304,
+      "totalSize": 148389888,
+      "embedderHeapUsedSize": 6380936,
+      "backingStorageSize": 16897110
+    },
+    {
+      "usedSize": 144496400,
+      "totalSize": 148652032,
+      "embedderHeapUsedSize": 6326400,
+      "backingStorageSize": 16897108
+    },
+    {
+      "usedSize": 144379408,
+      "totalSize": 148652032,
+      "embedderHeapUsedSize": 6293112,
+      "backingStorageSize": 16897114
+    },
+    {
+      "usedSize": 144658628,
+      "totalSize": 150224896,
+      "embedderHeapUsedSize": 6336008,
+      "backingStorageSize": 16897118
+    },
+    {
+      "usedSize": 144673728,
+      "totalSize": 151273472,
+      "embedderHeapUsedSize": 6409568,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144504884,
+      "totalSize": 150224896,
+      "embedderHeapUsedSize": 6367624,
+      "backingStorageSize": 16897111
+    },
+    {
+      "usedSize": 144493448,
+      "totalSize": 150487040,
+      "embedderHeapUsedSize": 6367728,
+      "backingStorageSize": 16897108
+    }
+  ],
+  "restartedOpeningOrders": 3,
+  "workerMemory": {
+    "status": "complete",
+    "expectedRestarts": 20,
+    "retiredWorkers": 21,
+    "samples": [
+      {
+        "phase": "load",
+        "generation": 1,
+        "heap": {
+          "usedSize": 9177560,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22304,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "finish",
+        "generation": 1,
+        "heap": {
+          "usedSize": 12735028,
+          "totalSize": 14336000,
+          "embedderHeapUsedSize": 22304,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 2,
+        "heap": {
+          "usedSize": 9194112,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 3,
+        "heap": {
+          "usedSize": 9194340,
+          "totalSize": 10141696,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 4,
+        "heap": {
+          "usedSize": 9190896,
+          "totalSize": 10141696,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 5,
+        "heap": {
+          "usedSize": 9191120,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 6,
+        "heap": {
+          "usedSize": 9186036,
+          "totalSize": 9617408,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 7,
+        "heap": {
+          "usedSize": 9190488,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 8,
+        "heap": {
+          "usedSize": 9191024,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 9,
+        "heap": {
+          "usedSize": 9196028,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 10,
+        "heap": {
+          "usedSize": 9191596,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 11,
+        "heap": {
+          "usedSize": 9191816,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 12,
+        "heap": {
+          "usedSize": 9191332,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 13,
+        "heap": {
+          "usedSize": 9196464,
+          "totalSize": 10141696,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 14,
+        "heap": {
+          "usedSize": 9196672,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 15,
+        "heap": {
+          "usedSize": 9190844,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 16,
+        "heap": {
+          "usedSize": 9186444,
+          "totalSize": 10141696,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 17,
+        "heap": {
+          "usedSize": 9197348,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 18,
+        "heap": {
+          "usedSize": 9192084,
+          "totalSize": 10141696,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 19,
+        "heap": {
+          "usedSize": 9187072,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 20,
+        "heap": {
+          "usedSize": 9190540,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 21,
+        "heap": {
+          "usedSize": 9190840,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696599
+        }
+      }
+    ]
+  },
+  "measurements": [
+    {
+      "label": "whole field",
+      "requestedRate": 1,
+      "startTick": 59,
+      "endTick": 195,
+      "truncated": false,
+      "achievedRate": 0.9946755602363822,
+      "frameTiming": {
+        "frames": 52,
+        "framesPerSecond": 11.40951377918203,
+        "p50Ms": 75.89999999999782,
+        "p95Ms": 140.09999999999854,
+        "p99Ms": 200,
+        "over33Ms": 52
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal"
+    },
+    {
+      "label": "close combat",
+      "requestedRate": 1,
+      "startTick": 803,
+      "endTick": 940,
+      "truncated": false,
+      "achievedRate": 1.0148148148148148,
+      "frameTiming": {
+        "frames": 133,
+        "framesPerSecond": 29.555555555555557,
+        "p50Ms": 25,
+        "p95Ms": 99.19999999999709,
+        "p99Ms": 133,
+        "over33Ms": 38
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 24,
+      "lowDetailWarriors": 176,
+      "workerClock": "Normal"
+    },
+    {
+      "label": "paused camera sweep",
+      "requestedRate": 0,
+      "startTick": 951,
+      "endTick": 951,
+      "truncated": false,
+      "achievedRate": 0,
+      "frameTiming": {
+        "frames": 261,
+        "framesPerSecond": 58,
+        "p50Ms": 16.69999999999709,
+        "p95Ms": 24.900000000001455,
+        "p99Ms": 25.400000000001455,
+        "over33Ms": 0
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal"
+    },
+    {
+      "label": "accelerated field",
+      "requestedRate": 2,
+      "startTick": 1035,
+      "endTick": 1306,
+      "truncated": false,
+      "achievedRate": 1.9993655150026166,
+      "frameTiming": {
+        "frames": 139,
+        "framesPerSecond": 30.765144640446167,
+        "p50Ms": 33.30000000000291,
+        "p95Ms": 41.5,
+        "p99Ms": 41.80000000000291,
+        "over33Ms": 56
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal"
+    },
+    {
+      "label": "maximum requested rate",
+      "requestedRate": 4,
+      "startTick": 1510,
+      "endTick": 2050,
+      "truncated": false,
+      "achievedRate": 4,
+      "frameTiming": {
+        "frames": 117,
+        "framesPerSecond": 26,
+        "p50Ms": 41.5,
+        "p95Ms": 49.900000000001455,
+        "p99Ms": 50.09999999999127,
+        "over33Ms": 86
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal"
+    }
+  ],
+  "errors": []
+}

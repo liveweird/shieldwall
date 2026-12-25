@@ -1,0 +1,217 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux",
+  "architecture": "arm64",
+  "kernel": "7.3.7-orbstack",
+  "method": "Paired runs in the same tools image with reverse order on repeat. Each trace was compared byte for byte with the published reference.",
+  "runs": [
+    {
+      "pair": "one",
+      "variant": "baseline",
+      "id": "gate-wet",
+      "ticksPerSecond": 172.96939029383233,
+      "processCpuMs": 23229.909,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.787105833333303,
+        "p50Ms": 3.002,
+        "p95Ms": 12.926,
+        "p99Ms": 33.732,
+        "maxMs": 92.666,
+        "aboveTickInterval": 37
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 0.9532566666666799,
+        "p50Ms": 1,
+        "p95Ms": 1.005,
+        "p99Ms": 1.999,
+        "maxMs": 3.013,
+        "aboveTickInterval": 0
+      },
+      "traceCheck": "performed separately against the published bytes"
+    },
+    {
+      "pair": "one",
+      "variant": "cached",
+      "id": "gate-wet",
+      "ticksPerSecond": 175.39193248464355,
+      "processCpuMs": 22933.658,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.6818783333332945,
+        "p50Ms": 3.083,
+        "p95Ms": 11.968,
+        "p99Ms": 29.561,
+        "maxMs": 77.645,
+        "aboveTickInterval": 28
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 0.9806663888889002,
+        "p50Ms": 1,
+        "p95Ms": 1.006,
+        "p99Ms": 2.001,
+        "maxMs": 3.172,
+        "aboveTickInterval": 0
+      },
+      "traceCheck": "performed separately against the published bytes"
+    },
+    {
+      "pair": "two",
+      "variant": "cached",
+      "id": "gate-wet",
+      "ticksPerSecond": 176.23533514200787,
+      "processCpuMs": 22889.261,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.664747222222193,
+        "p50Ms": 3.004,
+        "p95Ms": 11.649,
+        "p99Ms": 29.746,
+        "maxMs": 78.923,
+        "aboveTickInterval": 27
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 0.9696130555555693,
+        "p50Ms": 1,
+        "p95Ms": 1.071,
+        "p99Ms": 2,
+        "maxMs": 3,
+        "aboveTickInterval": 0
+      },
+      "traceCheck": "performed separately against the published bytes"
+    },
+    {
+      "pair": "two",
+      "variant": "baseline",
+      "id": "gate-wet",
+      "ticksPerSecond": 170.5153355280332,
+      "processCpuMs": 23578.106,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.862116944444412,
+        "p50Ms": 3.252,
+        "p95Ms": 11.994,
+        "p99Ms": 33.876,
+        "maxMs": 90.768,
+        "aboveTickInterval": 39
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 0.9568022222222338,
+        "p50Ms": 1,
+        "p95Ms": 1.052,
+        "p99Ms": 1.997,
+        "maxMs": 3.06,
+        "aboveTickInterval": 0
+      },
+      "traceCheck": "performed separately against the published bytes"
+    },
+    {
+      "pair": "one",
+      "variant": "baseline",
+      "id": "ford",
+      "ticksPerSecond": 168.13180488059075,
+      "processCpuMs": 23828.602,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.869499999999963,
+        "p50Ms": 3,
+        "p95Ms": 16.979,
+        "p99Ms": 26.868,
+        "maxMs": 112.621,
+        "aboveTickInterval": 30
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.0311255555555703,
+        "p50Ms": 1,
+        "p95Ms": 1.763,
+        "p99Ms": 2.002,
+        "maxMs": 2.999,
+        "aboveTickInterval": 0
+      },
+      "traceCheck": "performed separately against the published bytes"
+    },
+    {
+      "pair": "one",
+      "variant": "cached",
+      "id": "ford",
+      "ticksPerSecond": 179.05974189616546,
+      "processCpuMs": 22562.258,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.504102777777732,
+        "p50Ms": 3,
+        "p95Ms": 14.88,
+        "p99Ms": 21.735,
+        "maxMs": 81.376,
+        "aboveTickInterval": 25
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.0376169444444567,
+        "p50Ms": 1,
+        "p95Ms": 1.951,
+        "p99Ms": 2.003,
+        "maxMs": 2.989,
+        "aboveTickInterval": 0
+      },
+      "traceCheck": "performed separately against the published bytes"
+    },
+    {
+      "pair": "two",
+      "variant": "cached",
+      "id": "ford",
+      "ticksPerSecond": 178.47035167529256,
+      "processCpuMs": 22621.87,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.536510833333301,
+        "p50Ms": 3,
+        "p95Ms": 14.793,
+        "p99Ms": 21.851,
+        "maxMs": 80.767,
+        "aboveTickInterval": 25
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.0235233333333462,
+        "p50Ms": 1,
+        "p95Ms": 1.547,
+        "p99Ms": 2.001,
+        "maxMs": 2.975,
+        "aboveTickInterval": 0
+      },
+      "traceCheck": "performed separately against the published bytes"
+    },
+    {
+      "pair": "two",
+      "variant": "baseline",
+      "id": "ford",
+      "ticksPerSecond": 167.8696469573739,
+      "processCpuMs": 23941.906,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.865527499999967,
+        "p50Ms": 3,
+        "p95Ms": 16.969,
+        "p99Ms": 25.975,
+        "maxMs": 116.737,
+        "aboveTickInterval": 30
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.0385477777777954,
+        "p50Ms": 1,
+        "p95Ms": 1.879,
+        "p99Ms": 2.003,
+        "maxMs": 2.943,
+        "aboveTickInterval": 0
+      },
+      "traceCheck": "performed separately against the published bytes"
+    }
+  ]
+}

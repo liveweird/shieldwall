@@ -164,6 +164,8 @@ Test shallow, intermediate and deep crossings, boundary depths, fatigue and trav
 
 Introduce animals as individually simulated living entities. Horses, trained attack dogs and subsequent species have their own physical dimensions, collision/locomotion, perception, stamina, injury, fear, training and decision behavior. Reuse shared simulation concepts where their meaning fits. Species-specific values, gaits, locomotion constraints, anatomy, senses, instincts and available actions come from validated profiles and behavior implementations. Human ranks, weapons and formations apply to appropriate entities and capabilities.
 
+The [free animals proposal](../docs/design/animals.md) describes the initial S24 drill, species-aware movement and observation, and compatibility checks for the existing infantry simulation.
+
 The first animal content is horses and war dogs, followed by culturally and historically appropriate camels, elephants or other species. Research use of animals (including attack-dog training and roles), tack, loads and equipment according to the particular period and culture before assigning combatant types or treating a use as historically established.
 
 **Horses and riding**

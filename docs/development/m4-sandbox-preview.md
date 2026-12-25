@@ -18,7 +18,7 @@ Open the [scenario builder on port 4173](http://localhost:4173/?mode=setup) and 
 
 Run the headless and browser workloads separately to avoid contention. Headless checks use six fixed-seed arena and weather variants, all at 100 versus 100. A case must reach the end of the battle and reproduce its exact replay. The browser check imports the same meadow fixture, uses the ordinary scenario and order controls, measures frame intervals and achieved tick rates, and restarts the match three times after its outcome. The default driver launches Chromium with software WebGL 2.
 
-The headless report breaks out one simulation tick and one Reed observation. Its throughput includes both. The browser report tracks visible-page frame intervals, achieved rates and the page's JavaScript heap after collection. Worker and GPU memory, physical display refresh rates, and cross-platform performance require separate measurements.
+The headless report breaks out one simulation tick and one Reed observation. Its throughput includes both. The browser report tracks visible-page frame intervals, achieved rates and the page's JavaScript heap after collection. It can also collect Worker heap with the option below. GPU memory, physical display refresh rates and cross-platform performance require separate measurements.
 
 For a physical GPU run, keep the test driver in the browser container and use a dedicated instance of the host's existing Chrome. Start it with a temporary user data directory and `--remote-debugging-port=0`. Set `SHIELDWALL_CHROME_PORT_FILE` to the resulting profile's `DevToolsActivePort` path. The driver reads the port and browser WebSocket path through the read-only mount and resolves the Docker host's IPv4 address. Set `SHIELDWALL_QUALIFICATION_RENDERER=auto` to exercise the game's normal renderer selection. The qualifier imports a file payload into its own browser context and closes that context at the end.
 
@@ -141,6 +141,19 @@ docker compose run --build --rm -T tools node --expose-gc --import tsx \
   scripts/qualification/headless.ts --case gate-wet --thread-cpu
 ```
 
+A fresh instrumented rainy Gate run found AI routing on 65% of sampled stacks in the 36 highest thread CPU ticks, and terrain sweeps on 57%. A prototype inserted a lone diagonal fraction directly into the sorted two-endpoint interval. Both pairs matched the published trace byte for byte. Tick p99 rose from 33.91 to 37.94 ms in the first pair and from 34.90 to 38.46 ms in reverse order, so the prototype was discarded.
+
+The terrain model now stores two height differences alongside each existing triangle gradient. It retains the same diagonal tolerance and arithmetic order. A ground-segment split can use the triangle height directly, saving the surface, water and vegetation sample allocation at each endpoint. The largest supported grid adds 16,384 numbers, or 128 KiB of numeric payload before engine object overhead. [Paired thread CPU measurements](benchmarks/m4-terrain-coefficient-timing.json).
+
+| Case and order | Tick p95 thread CPU | Tick p99 thread CPU | Ticks per wall-clock second |
+| --- | ---: | ---: | ---: |
+| Rainy Gate, baseline first | 12.93 → 11.97 ms | 33.73 → 29.56 ms | 173.0 → 175.4 |
+| Rainy Gate, candidate first | 11.99 → 11.65 ms | 33.88 → 29.75 ms | 170.5 → 176.2 |
+| Daylight Ford, baseline first | 16.98 → 14.88 ms | 26.87 → 21.74 ms | 168.1 → 179.1 |
+| Daylight Ford, candidate first | 16.97 → 14.79 ms | 25.98 → 21.85 ms | 167.9 → 178.5 |
+
+Both rainy Gate pairs reached the provisional 33.3 ms p99 thread CPU budget. Both fixtures still exceed the 10 ms p95 budget. All eight timed runs produced byte-identical copies of the published traces. The integrated build passed the full container verification and seven focused browser tests, and all six full-strength battles replayed byte for byte.
+
 ### Mac production run
 
 Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the default WebGPU path and forced WebGL 2. Both used the same 1920 × 1080 viewport, 1244 × 892 battlefield canvas, qualification sequence and production game commit `23a29a0`. Both executed the three opening orders, reached the expected draw at tick 2,371, restarted three times and executed the opening orders after restart. The sweep held the paused tick at 891 on WebGL 2 and 908 on WebGPU. [Raw WebGL 2 report](benchmarks/m4-full-field-mac-webgl.json) · [Raw WebGPU report](benchmarks/m4-full-field-mac-webgpu.json).
@@ -159,7 +172,9 @@ Both close-combat samples used 24 high-detail and 176 low-detail warriors. The c
 
 The opt-in Mac WebGPU run measured the same simulation Worker at initial load and at the draw on tick 2,371. The collected Worker JavaScript heap went from 9.193 MB to 12.721 MB. The three restarts each started a new Worker at 9.186–9.195 MB. Reported backing storage was 4.697 MB at all five checkpoints. All four Worker targets disappeared after their replacements or browser-context teardown. The qualifier completed all five performance windows with the body optimization. [Worker and page memory report](benchmarks/m4-mac-worker-memory.json).
 
-Eighteen focused tests cover Worker ownership, response deadlines, malformed replies, redaction and session cleanup. Container verification passed 480 headless tests. The Mac report measures Chrome isolate heap and backing storage for one scenario and three restarts. Resident process memory, GPU allocations and long-running sessions remain separate qualification items.
+Eighteen focused tests cover Worker ownership, response deadlines, malformed replies, redaction and session cleanup. Container verification passed 480 headless tests.
+
+A separate Mac WebGPU run used the same production game and a disposable copy of the qualifier with its restart loop and checkpoint counts raised from three to twenty. It completed all five timing windows and drew again at tick 2,371. The collected Worker heap grew from 9.178 MB to 12.735 MB over the battle. Across all twenty fresh sessions it stayed within 9.186–9.197 MB, with 4.697 MB of backing storage at every checkpoint. The page heap ranged from 144.38 to 144.77 MB across restarts. All twenty-one Worker targets retired, including the final one after context teardown. The run covered one complete battle followed by twenty restarts. Resident process memory, GPU allocations and repeated full battles remain separate qualification items. [Twenty-restart memory report](benchmarks/m4-mac-worker-soak-20.json).
 
 ### Render attribution
 
