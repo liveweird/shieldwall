@@ -157,6 +157,19 @@ On the Mac WebGPU follow-up, the paused overview retained all 3,002 casters and 
 
 The pair used Chrome 159 on the M5 Max at a 1244 × 892 render canvas with diagnostics enabled. The WebGL 2 follow-up averaged 88.7 FPS paused, 65.0 FPS in the 1× overview and 84.0 FPS in 1× close combat. Both backends completed the full battle at tick 2,371, sampled 1×, 2× and 4× and passed three restarts. [Before report](benchmarks/m4-mac-shadow-refresh-before-webgpu.json) · [WebGPU follow-up](benchmarks/m4-mac-shadow-refresh-webgpu.json) · [WebGL 2 follow-up](benchmarks/m4-mac-shadow-refresh-webgl.json).
 
+### WebGPU draw-bundle experiment
+
+A disposable Mac build compared Babylon's default WebGPU compatibility mode with its draw-bundle reuse mode. All four runs used the same build and started with the same full-strength Meadow setup. Both modes reached the draw at tick 2,371 and passed three restarts on each run. Shared-host load varied during this experiment, so use the paired samples and engine counters for this comparison. [First control](benchmarks/m4-webgpu-bundle-control-first.json) · [First bundle run](benchmarks/m4-webgpu-bundle-enabled-first.json) · [Repeat bundle run](benchmarks/m4-webgpu-bundle-enabled-repeat.json) · [Repeat control](benchmarks/m4-webgpu-bundle-control-repeat.json).
+
+| Sample | First pair, control → bundles | Reverse order, control → bundles |
+| --- | ---: | ---: |
+| Paused overview | 19.8 → 12.4 FPS | 13.6 → 26.5 FPS |
+| Whole field at 1× | 12.2 → 8.3 FPS | 8.6 → 8.4 FPS |
+| Close combat at 1× | 14.8 → 13.7 FPS | 22.0 → 18.6 FPS |
+| Maximum requested rate | 9.8 → 8.9 FPS | 9.7 → 8.2 FPS |
+
+Both paused bundle runs created 2,750 bundles and reused 105 per engine frame with 2,855 draws per scene render. The live overview and close-combat samples were slower in each pair. The production preview keeps Babylon's default compatibility mode.
+
 ## Open qualification items
 
 Spatial audio, the Windows reference GPU run, and the remaining performance budget at full strength stay open in [S22 and S23](../../tasks/todo.md). The Mac results cover one arena at the recorded canvas size. The wider reference-hardware performance, memory and cross-platform comparison still need evidence. The preview is a playable checkpoint while those release gates stay open.
