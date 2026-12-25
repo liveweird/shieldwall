@@ -1,0 +1,358 @@
+{
+  "status": "complete",
+  "browser": "159.0.8154.113",
+  "measurements": [
+    {
+      "renderer": "WebGPU",
+      "refreshEveryFrame": true,
+      "fps": 31.24584496742454,
+      "timings": {
+        "render": {
+          "count": 94,
+          "totalMs": 2992.900000002235,
+          "maxMs": 37.90000000037253
+        },
+        "observation": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "pose": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "lod": {
+          "count": 94,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "projection": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "poseSamples": {
+        "total": 0,
+        "unique": 0
+      },
+      "sceneCounts": {
+        "activeMeshes": 3055,
+        "drawCalls": 5657,
+        "skeletons": 200,
+        "shadowCasters": 3002
+      }
+    },
+    {
+      "renderer": "WebGPU",
+      "refreshEveryFrame": false,
+      "fps": 41.108606285638515,
+      "timings": {
+        "render": {
+          "count": 124,
+          "totalMs": 2998.7999999960884,
+          "maxMs": 28.700000000186265
+        },
+        "observation": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "pose": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "lod": {
+          "count": 124,
+          "totalMs": 0.09999999962747097,
+          "maxMs": 0.09999999962747097
+        },
+        "projection": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "poseSamples": {
+        "total": 0,
+        "unique": 0
+      },
+      "sceneCounts": {
+        "activeMeshes": 3055,
+        "drawCalls": 2855,
+        "skeletons": 200,
+        "shadowCasters": 3002
+      }
+    },
+    {
+      "renderer": "WebGPU",
+      "refreshEveryFrame": false,
+      "fps": 42.21793763712518,
+      "timings": {
+        "render": {
+          "count": 127,
+          "totalMs": 2989.8000000016764,
+          "maxMs": 25.700000000186265
+        },
+        "observation": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "pose": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "lod": {
+          "count": 127,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "projection": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "poseSamples": {
+        "total": 0,
+        "unique": 0
+      },
+      "sceneCounts": {
+        "activeMeshes": 3055,
+        "drawCalls": 2855,
+        "skeletons": 200,
+        "shadowCasters": 3002
+      }
+    },
+    {
+      "renderer": "WebGPU",
+      "refreshEveryFrame": true,
+      "fps": 27.182921169528623,
+      "timings": {
+        "render": {
+          "count": 82,
+          "totalMs": 3000.5000000018626,
+          "maxMs": 41.5
+        },
+        "observation": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "pose": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "lod": {
+          "count": 82,
+          "totalMs": 0.09999999962747097,
+          "maxMs": 0.09999999962747097
+        },
+        "projection": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "poseSamples": {
+        "total": 0,
+        "unique": 0
+      },
+      "sceneCounts": {
+        "activeMeshes": 3055,
+        "drawCalls": 5657,
+        "skeletons": 200,
+        "shadowCasters": 3002
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "refreshEveryFrame": false,
+      "fps": 65.30531061459924,
+      "timings": {
+        "render": {
+          "count": 197,
+          "totalMs": 2984.899999995716,
+          "maxMs": 16.700000000186265
+        },
+        "observation": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "pose": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "lod": {
+          "count": 197,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "projection": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "poseSamples": {
+        "total": 0,
+        "unique": 0
+      },
+      "sceneCounts": {
+        "activeMeshes": 3055,
+        "drawCalls": 2855,
+        "skeletons": 200,
+        "shadowCasters": 3002
+      },
+      "gpuSpan": {
+        "count": 98,
+        "meanMs": 0.906192112244898
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "refreshEveryFrame": true,
+      "fps": 45.203749252143865,
+      "timings": {
+        "render": {
+          "count": 136,
+          "totalMs": 2994.0000000009313,
+          "maxMs": 26.200000000186265
+        },
+        "observation": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "pose": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "lod": {
+          "count": 136,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "projection": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "poseSamples": {
+        "total": 0,
+        "unique": 0
+      },
+      "sceneCounts": {
+        "activeMeshes": 3055,
+        "drawCalls": 5657,
+        "skeletons": 200,
+        "shadowCasters": 3002
+      },
+      "gpuSpan": {
+        "count": 68,
+        "meanMs": 1.2590275735294119
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "refreshEveryFrame": true,
+      "fps": 44.54342984409801,
+      "timings": {
+        "render": {
+          "count": 134,
+          "totalMs": 2986.699999996461,
+          "maxMs": 25.700000000186265
+        },
+        "observation": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "pose": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "lod": {
+          "count": 134,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "projection": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "poseSamples": {
+        "total": 0,
+        "unique": 0
+      },
+      "sceneCounts": {
+        "activeMeshes": 3055,
+        "drawCalls": 5657,
+        "skeletons": 200,
+        "shadowCasters": 3002
+      },
+      "gpuSpan": {
+        "count": 67,
+        "meanMs": 1.3175336865671643
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "refreshEveryFrame": false,
+      "fps": 64.64231253729359,
+      "timings": {
+        "render": {
+          "count": 195,
+          "totalMs": 2978.000000012107,
+          "maxMs": 17.399999999441206
+        },
+        "observation": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "pose": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "lod": {
+          "count": 195,
+          "totalMs": 0.19999999925494194,
+          "maxMs": 0.09999999962747097
+        },
+        "projection": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "poseSamples": {
+        "total": 0,
+        "unique": 0
+      },
+      "sceneCounts": {
+        "activeMeshes": 3055,
+        "drawCalls": 2855,
+        "skeletons": 200,
+        "shadowCasters": 3002
+      },
+      "gpuSpan": {
+        "count": 97,
+        "meanMs": 0.9125605154639175
+      }
+    }
+  ]
+}

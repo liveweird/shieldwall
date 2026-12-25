@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
+import type { RenderQualificationSnapshot } from '../../src/battlefield/renderDiagnostics.js';
 
 const baseURL = process.env.SHIELDWALL_QUALIFICATION_BASE_URL ?? 'http://127.0.0.1:8080';
 const setupPath = fileURLToPath(
@@ -11,6 +12,13 @@ const configuredRenderer = process.env.SHIELDWALL_QUALIFICATION_RENDERER?.trim()
 const rendererPreference = configuredRenderer === 'auto' ? 'auto' : 'webgl';
 const cdpURL = process.env.SHIELDWALL_QUALIFICATION_CDP_URL?.trim();
 const browserMode = cdpURL ? 'external-cdp' : 'software-swiftshader';
+const renderDiagnostics = process.env.SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS === '1';
+type QualificationWindow = Window & {
+  __shieldwallRenderQualification?: {
+    reset?: () => void;
+    snapshot?: () => RenderQualificationSnapshot;
+  };
+};
 type QualificationBrowser = Awaited<ReturnType<typeof chromium.launch>>;
 type QualificationContext = Awaited<ReturnType<QualificationBrowser['newContext']>>;
 type QualificationPage = Awaited<ReturnType<QualificationContext['newPage']>>;
@@ -122,6 +130,8 @@ async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => P
         (async () => {
           const intervals: number[] = [];
           const start = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+          const diagnostics = (window as QualificationWindow).__shieldwallRenderQualification;
+          diagnostics?.reset?.();
           const startTick = Number(tickIndicator.textContent);
           let previous = start;
           while (previous - start < durationMs) {
@@ -134,6 +144,7 @@ async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => P
             startTick,
             endTick: Number(tickIndicator.textContent),
             wallMs: previous - start,
+            renderDiagnostics: diagnostics?.snapshot?.(),
           };
         })(),
         new Promise<never>((_, reject) => {
@@ -147,7 +158,12 @@ async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => P
       clearTimeout(timer);
     }
   }, 4500);
-  const [{ intervals, startTick, endTick, wallMs }] = await Promise.all([record, duringSample?.()]);
+  const [recorded] = await Promise.all([record, duringSample?.()]);
+  const { intervals, startTick, endTick, wallMs } = recorded;
+  if (renderDiagnostics) {
+    assert(recorded.renderDiagnostics, 'The battle renderer did not expose diagnostic samples.');
+    assert(recorded.renderDiagnostics.timings.render.count > 0, 'No battle renders were sampled.');
+  }
   const truncated = await finished();
   return {
     label,
@@ -161,6 +177,7 @@ async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => P
     highDetailWarriors: Number(await scene.getAttribute('data-high-detail-warriors')),
     lowDetailWarriors: Number(await scene.getAttribute('data-low-detail-warriors')),
     workerClock: await metric('Worker load').textContent(),
+    renderDiagnostics: recorded.renderDiagnostics,
   };
 }
 
@@ -203,6 +220,11 @@ try {
   context.setDefaultNavigationTimeout(30_000);
   page = await context.newPage();
   pageCreated = true;
+  if (renderDiagnostics) {
+    await page.addInitScript(() => {
+      (window as QualificationWindow).__shieldwallRenderQualification = {};
+    });
+  }
   cdp = await context.newCDPSession(page);
   page.on('pageerror', (error) => errors.push(error.message));
   canvas = page.getByLabel('Tactical battlefield', { exact: true });
@@ -253,6 +275,18 @@ try {
     loadMs,
     loadHeap: startHeap,
   };
+
+  if (renderDiagnostics) {
+    await byName('Overlook').click();
+    const renderBaseline = await sample('paused overview', 0);
+    assert.equal(
+      renderBaseline.startTick,
+      0,
+      'The paused render baseline started after tick zero.',
+    );
+    assert.equal(renderBaseline.endTick, 0, 'The paused render baseline advanced the battle.');
+    details.renderBaseline = renderBaseline;
+  }
 
   await submitOpening();
   await page.getByLabel('Selected group').selectOption('reed-spearmen');
@@ -345,6 +379,7 @@ try {
         browser: browserVersion,
         browserMode,
         rendererPreference,
+        renderDiagnostics: renderDiagnostics || undefined,
         viewport,
         status: failure === undefined ? 'complete' : 'incomplete',
         failure,

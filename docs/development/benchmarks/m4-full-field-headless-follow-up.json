@@ -1,0 +1,477 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux",
+  "architecture": "arm64",
+  "kernel": "7.3.7-orbstack",
+  "cpu": "unknown",
+  "forcedGarbageCollection": true,
+  "initialMemory": {
+    "heapUsed": 21943240,
+    "external": 16637130,
+    "rss": 140128256
+  },
+  "results": [
+    {
+      "id": "meadow",
+      "setup": {
+        "schemaVersion": 1,
+        "name": "Meadow at full strength",
+        "arenaId": "open-meadow",
+        "conditions": "daylight",
+        "seed": 724601,
+        "timeLimitSeconds": 120,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        }
+      },
+      "finalTick": 2371,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 2371,
+        "reason": "mutual-break"
+      },
+      "durationMs": 14582.733805,
+      "ticksPerSecond": 162.58954128251673,
+      "tickTiming": {
+        "count": 2371,
+        "meanMs": 5.189055402783626,
+        "p50Ms": 3.916418999999223,
+        "p95Ms": 12.267632999999478,
+        "p99Ms": 30.65181500000017,
+        "maxMs": 71.90309500000001,
+        "aboveTickInterval": 14
+      },
+      "observationTiming": {
+        "count": 2371,
+        "meanMs": 0.9593020936313778,
+        "p50Ms": 0.9614590000001044,
+        "p95Ms": 1.073126000001139,
+        "p99Ms": 1.6532100000003993,
+        "maxMs": 2.6897509999998874,
+        "aboveTickInterval": 0
+      },
+      "peakVisibleEnemies": 100,
+      "retainedAiDecisions": 128,
+      "executedAiOrders": 53,
+      "finalForces": [
+        {
+          "factionId": "reed",
+          "troops": 100,
+          "incapacitated": 15,
+          "wounds": 69,
+          "remainingArrows": 411
+        },
+        {
+          "factionId": "hill",
+          "troops": 100,
+          "incapacitated": 6,
+          "wounds": 37,
+          "remainingArrows": 600
+        }
+      ],
+      "replay": "exact",
+      "memoryAfterDisposal": {
+        "heapUsed": 21331352,
+        "external": 12171488,
+        "rss": 387399680
+      }
+    },
+    {
+      "id": "meadow-fog",
+      "setup": {
+        "schemaVersion": 1,
+        "name": "Qualification meadow-fog",
+        "arenaId": "open-meadow",
+        "conditions": "fog",
+        "seed": 724601,
+        "timeLimitSeconds": 120,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        }
+      },
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "durationMs": 22450.899901000004,
+      "ticksPerSecond": 160.3499198639984,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 5.477373583888837,
+        "p50Ms": 4.458462000002328,
+        "p95Ms": 13.485635999997612,
+        "p99Ms": 24.966308999999455,
+        "maxMs": 81.8930990000008,
+        "aboveTickInterval": 5
+      },
+      "observationTiming": {
+        "count": 3600,
+        "meanMs": 0.7577022150000479,
+        "p50Ms": 0.8051259999992908,
+        "p95Ms": 0.8891260000018519,
+        "p99Ms": 0.9761260000013863,
+        "maxMs": 3.328918999999587,
+        "aboveTickInterval": 0
+      },
+      "peakVisibleEnemies": 50,
+      "retainedAiDecisions": 128,
+      "executedAiOrders": 30,
+      "finalForces": [
+        {
+          "factionId": "reed",
+          "troops": 100,
+          "incapacitated": 6,
+          "wounds": 35,
+          "remainingArrows": 411
+        },
+        {
+          "factionId": "hill",
+          "troops": 100,
+          "incapacitated": 15,
+          "wounds": 68,
+          "remainingArrows": 600
+        }
+      ],
+      "replay": "exact",
+      "memoryAfterDisposal": {
+        "heapUsed": 21434656,
+        "external": 12153860,
+        "rss": 465154048
+      }
+    },
+    {
+      "id": "ford",
+      "setup": {
+        "schemaVersion": 1,
+        "name": "Qualification ford",
+        "arenaId": "reedwater-ford",
+        "conditions": "daylight",
+        "seed": 724601,
+        "timeLimitSeconds": 120,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        }
+      },
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "durationMs": 26669.605316999994,
+      "ticksPerSecond": 134.98512472193406,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 6.293600859722274,
+        "p50Ms": 3.316960999989533,
+        "p95Ms": 21.2616410000046,
+        "p99Ms": 46.15299399998912,
+        "maxMs": 169.62493400000676,
+        "aboveTickInterval": 47
+      },
+      "observationTiming": {
+        "count": 3600,
+        "meanMs": 1.1126825761110861,
+        "p50Ms": 1.0490839999984019,
+        "p95Ms": 1.5626259999989998,
+        "p99Ms": 2.0230009999941103,
+        "maxMs": 8.45067299999937,
+        "aboveTickInterval": 0
+      },
+      "peakVisibleEnemies": 100,
+      "retainedAiDecisions": 128,
+      "executedAiOrders": 26,
+      "finalForces": [
+        {
+          "factionId": "reed",
+          "troops": 100,
+          "incapacitated": 6,
+          "wounds": 58,
+          "remainingArrows": 118
+        },
+        {
+          "factionId": "hill",
+          "troops": 100,
+          "incapacitated": 17,
+          "wounds": 71,
+          "remainingArrows": 600
+        }
+      ],
+      "replay": "exact",
+      "memoryAfterDisposal": {
+        "heapUsed": 22007856,
+        "external": 12161556,
+        "rss": 499773440
+      }
+    },
+    {
+      "id": "ford-night",
+      "setup": {
+        "schemaVersion": 1,
+        "name": "Qualification ford-night",
+        "arenaId": "reedwater-ford",
+        "conditions": "moonlight",
+        "seed": 724601,
+        "timeLimitSeconds": 120,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        }
+      },
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "durationMs": 23866.423748999994,
+      "ticksPerSecond": 150.83952408876678,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 6.102537015277735,
+        "p50Ms": 4.859379000001354,
+        "p95Ms": 11.132840999998734,
+        "p99Ms": 11.687634000001708,
+        "maxMs": 29.922770999997738,
+        "aboveTickInterval": 0
+      },
+      "observationTiming": {
+        "count": 3600,
+        "meanMs": 0.5265083800004342,
+        "p50Ms": 0.515916999996989,
+        "p95Ms": 0.5590420000080485,
+        "p99Ms": 0.7193759999936447,
+        "maxMs": 2.342209999987972,
+        "aboveTickInterval": 0
+      },
+      "peakVisibleEnemies": 0,
+      "retainedAiDecisions": 128,
+      "executedAiOrders": 354,
+      "finalForces": [
+        {
+          "factionId": "reed",
+          "troops": 100,
+          "incapacitated": 0,
+          "wounds": 0,
+          "remainingArrows": 600
+        },
+        {
+          "factionId": "hill",
+          "troops": 100,
+          "incapacitated": 0,
+          "wounds": 0,
+          "remainingArrows": 600
+        }
+      ],
+      "replay": "exact",
+      "memoryAfterDisposal": {
+        "heapUsed": 21941552,
+        "external": 12153860,
+        "rss": 500015104
+      }
+    },
+    {
+      "id": "gate",
+      "setup": {
+        "schemaVersion": 1,
+        "name": "Qualification gate",
+        "arenaId": "timber-gate",
+        "conditions": "daylight",
+        "seed": 724601,
+        "timeLimitSeconds": 120,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        }
+      },
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "durationMs": 26259.371386000013,
+      "ticksPerSecond": 137.09391390531584,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 6.2993529166667415,
+        "p50Ms": 3.6099190000095405,
+        "p95Ms": 13.426425999990897,
+        "p99Ms": 77.97188900000765,
+        "maxMs": 240.27654799999436,
+        "aboveTickInterval": 83
+      },
+      "observationTiming": {
+        "count": 3600,
+        "meanMs": 0.9932611305552725,
+        "p50Ms": 0.9799589999893215,
+        "p95Ms": 1.105500999983633,
+        "p99Ms": 1.6715010000043549,
+        "maxMs": 2.4430439999850933,
+        "aboveTickInterval": 0
+      },
+      "peakVisibleEnemies": 100,
+      "retainedAiDecisions": 128,
+      "executedAiOrders": 34,
+      "finalForces": [
+        {
+          "factionId": "reed",
+          "troops": 100,
+          "incapacitated": 9,
+          "wounds": 57,
+          "remainingArrows": 34
+        },
+        {
+          "factionId": "hill",
+          "troops": 100,
+          "incapacitated": 18,
+          "wounds": 96,
+          "remainingArrows": 600
+        }
+      ],
+      "replay": "exact",
+      "memoryAfterDisposal": {
+        "heapUsed": 22902776,
+        "external": 12153860,
+        "rss": 529674240
+      }
+    },
+    {
+      "id": "gate-wet",
+      "setup": {
+        "schemaVersion": 1,
+        "name": "Qualification gate-wet",
+        "arenaId": "timber-gate",
+        "conditions": "heavy-rain",
+        "seed": 724601,
+        "timeLimitSeconds": 120,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        }
+      },
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "durationMs": 30637.678799000016,
+      "ticksPerSecond": 117.5023742372252,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 7.540868002500186,
+        "p50Ms": 3.7168360000068787,
+        "p95Ms": 26.34989400001359,
+        "p99Ms": 101.82448999999906,
+        "maxMs": 254.0388479999965,
+        "aboveTickInterval": 167
+      },
+      "observationTiming": {
+        "count": 3600,
+        "meanMs": 0.9680665466668223,
+        "p50Ms": 0.964124999998603,
+        "p95Ms": 1.0721670000057202,
+        "p99Ms": 1.4910429999872576,
+        "maxMs": 4.116169000015361,
+        "aboveTickInterval": 0
+      },
+      "peakVisibleEnemies": 100,
+      "retainedAiDecisions": 128,
+      "executedAiOrders": 29,
+      "finalForces": [
+        {
+          "factionId": "reed",
+          "troops": 100,
+          "incapacitated": 4,
+          "wounds": 27,
+          "remainingArrows": 18
+        },
+        {
+          "factionId": "hill",
+          "troops": 100,
+          "incapacitated": 18,
+          "wounds": 90,
+          "remainingArrows": 600
+        }
+      ],
+      "replay": "exact",
+      "memoryAfterDisposal": {
+        "heapUsed": 23082976,
+        "external": 12256238,
+        "rss": 532807680
+      }
+    }
+  ]
+}

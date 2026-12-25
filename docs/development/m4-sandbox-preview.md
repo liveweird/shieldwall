@@ -25,6 +25,7 @@ docker run --rm --init --shm-size=1g \
   --env SHIELDWALL_QUALIFICATION_BASE_URL \
   --env SHIELDWALL_QUALIFICATION_CDP_URL \
   --env SHIELDWALL_QUALIFICATION_RENDERER \
+  --env SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS \
   shieldwall-browser pnpm exec tsx scripts/qualification/browser.ts > gpu-qualification.json
 ```
 
@@ -90,6 +91,10 @@ Throughput includes publishing one Reed observation per tick. Meadow throughput 
 
 All six traces from the published preview replayed byte for byte with the updated simulation. Container verification passed all 440 headless tests, and the four focused browser checks passed, including dense paused reselection and fog of war. The SwiftShader retest completed all five windows, the draw at tick 2,371 and three restarts after moving the paused sweep ahead of acceleration. [Raw SwiftShader retest](benchmarks/m4-full-field-swiftshader.json).
 
+A fresh six-case headless run on the updated engine reached 117.5–162.6 ticks per wall-clock second and reproduced all six release traces byte for byte. Tick p95 ranged from 11.1 ms at moonlit Reedwater Ford to 26.3 ms at rainy Timber Gate. Rainy Timber Gate also had the highest p99 at 101.8 ms, so it remains the first case to investigate for simulation stalls. [Raw follow-up matrix](benchmarks/m4-full-field-headless-follow-up.json).
+
+A separate tick-aligned rainy Gate profile attributed 76% of sampled CPU time in the slowest 36 ticks to AI terrain routing, mostly advance feasibility. A boolean reachability shortcut preserved the tested Gate and Ford traces but was discarded after the benchmarks. Gate throughput moved from 149.1 to 138.8 ticks per second on the first pair and 149.0 to 114.6 on repeat. Ford moved from 126.7 to 102.3 ticks per second. Gate p95 improved from 16.66 to 13.95 ms on the first pair and rose from 17.02 to 19.47 ms on repeat.
+
 ### Mac production run
 
 Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the default WebGPU path and forced WebGL 2. Both used the same 1920 × 1080 viewport, 1244 × 892 battlefield canvas, qualification sequence and production game commit `23a29a0`. Both executed the three opening orders, reached the expected draw at tick 2,371, restarted three times and executed the opening orders after restart. The sweep held the paused tick at 891 on WebGL 2 and 908 on WebGPU. [Raw WebGL 2 report](benchmarks/m4-full-field-mac-webgl.json) · [Raw WebGPU report](benchmarks/m4-full-field-mac-webgpu.json).
@@ -103,6 +108,16 @@ Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the
 | Maximum requested rate | 4.00× | 39.1 | 25.6 | 33.3 / 41.8 ms |
 
 Both close-combat samples used 24 high-detail and 176 low-detail warriors. The collected page JavaScript heap across the three restarts was 141.27–141.34 MB for WebGL 2 and 154.03–154.16 MB for WebGPU. WebGL 2 exceeded 30 FPS on average in every sample. WebGPU fell below 30 FPS at 2× and 4×. The pair covers Chrome on this Mac at the recorded canvas size, and the restart readings cover the page heap alone.
+
+### Render attribution
+
+Set `SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS=1` to collect timing and scene counters alongside the five normal windows and a fixed-camera paused overview at tick zero. Observation timings include pose work, and render timings include projection callbacks. Draw calls are counted for the last measured render. Pose uniqueness counts distinct unblended targets within each observation batch. GPU spans use timestamps that complete during the sample, including delayed results from frames submitted earlier.
+
+At the paused overview, both Mac backends submitted 5,657 draws per render with 200 skeletons and zero pose applications. Mean elapsed time inside `scene.render()` was 16.75 ms on WebGL 2 and 30.28 ms on WebGPU. In the 1× overview windows, pose work took 77 ms on WebGL 2 and 57 ms on WebGPU over about 4.5 seconds per window. [WebGL 2 attribution](benchmarks/m4-mac-webgl-attribution.json) · [WebGPU attribution](benchmarks/m4-mac-webgpu-attribution.json).
+
+In a disposable build, the same tick-zero camera alternated between updating the shadow map each render and keeping its completed map fixed. The probe switched Babylon's shadow-map refresh rate between `1` and `0`, waited 700 ms and sampled for three seconds. Both variants retained the 3,002 registered shadow casters. Freezing the map reduced submissions from 5,657 to 2,855 draws per render. WebGPU rose from 27–31 FPS to 41–42 FPS across the two repeated windows. WebGL 2 rose from 45 FPS to 65 FPS. The experiment isolates repeated shadow-map work in a static view. [Raw static shadow experiment](benchmarks/m4-mac-static-shadow-experiment.json).
+
+The attribution tooling passed 442 headless tests and five focused browser tests covering presentation, warrior art and fog of war. Both physical Mac attribution runs also finished the skirmish, measured all five battle windows plus the paused overview, and restarted three times.
 
 ## Open qualification items
 

@@ -4,6 +4,7 @@ import {
   Color3,
   Color4,
   DirectionalLight,
+  EngineInstrumentation,
   HemisphericLight,
   Mesh,
   MeshBuilder,
@@ -54,6 +55,7 @@ import {
 export type { StructureVisualTelemetry } from './timberStructureVisuals.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
+import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDiagnostics.js';
 
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
 
@@ -112,6 +114,13 @@ export interface RoutePreviewTelemetry {
 
 type WarriorDetail = 'high' | 'low';
 type WarriorContainers = Readonly<Record<'reed' | 'hill', Record<WarriorDetail, AssetContainer>>>;
+type RenderQualificationHost = {
+  reset?: () => void;
+  snapshot?: () => RenderQualificationSnapshot;
+};
+type QualificationWindow = Window & {
+  __shieldwallRenderQualification?: RenderQualificationHost;
+};
 
 interface FigureSkin {
   detail: WarriorDetail;
@@ -253,6 +262,13 @@ export class BattlefieldScene {
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
   private readonly resizeObserver: ResizeObserver;
+  private readonly renderDiagnostics?: RenderDiagnostics;
+  private readonly engineInstrumentation?: EngineInstrumentation;
+  private readonly qualificationHost?: RenderQualificationHost;
+  private qualificationReset?: () => void;
+  private qualificationSnapshot?: () => RenderQualificationSnapshot;
+  private gpuCountAtReset = 0;
+  private gpuTotalAtReset = 0;
   private observation: FactionObservation | null = null;
   private selectedGroupId = '';
   private selectedEntityId: string | null = null;
@@ -292,9 +308,17 @@ export class BattlefieldScene {
     private readonly canvas: HTMLCanvasElement,
     private readonly warriorContainers: WarriorContainers,
     private readonly callbacks: BattlefieldCallbacks,
+    qualificationHost?: RenderQualificationHost,
   ) {
     this.scene = warriorContainers.reed.low.scene;
     this.engine = this.scene.getEngine();
+    if (qualificationHost) {
+      this.qualificationHost = qualificationHost;
+      this.renderDiagnostics = new RenderDiagnostics();
+      this.engineInstrumentation = new EngineInstrumentation(this.engine);
+      this.engineInstrumentation.captureGPUFrameTime = true;
+      this.resetRenderDiagnostics();
+    }
     this.scene.clearColor = new Color4(0.54, 0.66, 0.71, 1);
 
     this.camera = new ArcRotateCamera(
@@ -372,8 +396,29 @@ export class BattlefieldScene {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.canvas);
     this.engine.runRenderLoop(() => {
+      const diagnostics = this.renderDiagnostics;
+      if (!diagnostics) {
+        this.updateFigureDetails();
+        this.scene.render();
+        return;
+      }
+      let startedAt = performance.now();
       this.updateFigureDetails();
+      diagnostics.recordTiming('lod', performance.now() - startedAt);
+      const drawsBeforeRender = this.engine._drawCalls.current;
+      startedAt = performance.now();
       this.scene.render();
+      diagnostics.recordTiming('render', performance.now() - startedAt);
+      const drawsAfterRender = this.engine._drawCalls.current;
+      diagnostics.setSceneCounts({
+        activeMeshes: this.scene.getActiveMeshes().length,
+        drawCalls:
+          drawsAfterRender >= drawsBeforeRender
+            ? drawsAfterRender - drawsBeforeRender
+            : drawsAfterRender,
+        skeletons: this.scene.skeletons.length,
+        shadowCasters: this.shadows.getShadowMap()?.renderList?.length ?? 0,
+      });
     });
   }
 
@@ -381,6 +426,7 @@ export class BattlefieldScene {
     canvas: HTMLCanvasElement,
     callbacks: BattlefieldCallbacks,
   ): Promise<BattlefieldScene> {
+    const qualificationHost = (window as QualificationWindow).__shieldwallRenderQualification;
     const preference =
       new URLSearchParams(window.location.search).get('renderer') === 'webgl' ? 'webgl' : 'auto';
     const { engine } = await createGraphicsEngine(canvas, preference);
@@ -400,8 +446,10 @@ export class BattlefieldScene {
           hill: { high: enemyHigh, low: enemyLow },
         },
         callbacks,
+        qualificationHost,
       );
       battlefield.resize();
+      battlefield.publishRenderDiagnostics();
       return battlefield;
     } catch (error) {
       scene.dispose();
@@ -412,6 +460,9 @@ export class BattlefieldScene {
 
   setObservation(observation: FactionObservation | null): void {
     if (this.disposed) return;
+    const diagnostics = this.renderDiagnostics;
+    const startedAt = diagnostics ? performance.now() : 0;
+    diagnostics?.beginPoseBatch();
     if (observation?.battleId !== this.observation?.battleId) {
       for (const figure of this.figures.values()) this.disposeFigure(figure);
       this.figures.clear();
@@ -480,6 +531,8 @@ export class BattlefieldScene {
     this.updateImpactMarkers(observation);
     this.updateProjectiles(observation);
     this.queueProjection();
+    diagnostics?.endPoseBatch();
+    diagnostics?.recordTiming('observation', performance.now() - startedAt);
   }
 
   private updateImpactMarkers(observation: FactionObservation | null): void {
@@ -716,9 +769,44 @@ export class BattlefieldScene {
     this.setObservation(this.observation);
   }
 
+  private resetRenderDiagnostics(): void {
+    this.renderDiagnostics?.reset();
+    const gpuCounter = this.engineInstrumentation?.gpuFrameTimeCounter;
+    this.gpuCountAtReset = gpuCounter?.count ?? 0;
+    this.gpuTotalAtReset = gpuCounter?.total ?? 0;
+  }
+
+  private snapshotRenderDiagnostics(): RenderQualificationSnapshot {
+    const gpuCounter = this.engineInstrumentation?.gpuFrameTimeCounter;
+    const gpuCount = gpuCounter ? gpuCounter.count - this.gpuCountAtReset : 0;
+    const gpuTotal = gpuCounter ? gpuCounter.total - this.gpuTotalAtReset : 0;
+    return this.renderDiagnostics!.snapshot(
+      gpuCount > 0 && gpuTotal > 0
+        ? { count: gpuCount, meanMs: gpuTotal / gpuCount / 1_000_000 }
+        : undefined,
+    );
+  }
+
+  private publishRenderDiagnostics(): void {
+    if (!this.qualificationHost || !this.renderDiagnostics) return;
+    this.qualificationReset = () => this.resetRenderDiagnostics();
+    this.qualificationSnapshot = () => this.snapshotRenderDiagnostics();
+    this.qualificationHost.reset = this.qualificationReset;
+    this.qualificationHost.snapshot = this.qualificationSnapshot;
+  }
+
+  private unpublishRenderDiagnostics(): void {
+    if (!this.qualificationHost) return;
+    if (this.qualificationHost.reset === this.qualificationReset)
+      delete this.qualificationHost.reset;
+    if (this.qualificationHost.snapshot === this.qualificationSnapshot)
+      delete this.qualificationHost.snapshot;
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.unpublishRenderDiagnostics();
     this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.resizeHandler);
     this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
@@ -734,6 +822,7 @@ export class BattlefieldScene {
     this.fire.dispose();
     this.structures.dispose();
     this.shadows.dispose();
+    this.engineInstrumentation?.dispose();
     this.scene.dispose();
     this.engine.dispose();
   }
@@ -1406,6 +1495,8 @@ export class BattlefieldScene {
   }
 
   private updateObservedPose(figure: Figure, input: WarriorPoseInput): void {
+    const diagnostics = this.renderDiagnostics;
+    const startedAt = diagnostics ? performance.now() : 0;
     const previous = figure.pose.pose;
     figure.pose = updateWarriorPose(figure.pose, input);
     const { pose } = figure.pose;
@@ -1425,7 +1516,14 @@ export class BattlefieldScene {
     ) {
       this.applyFigurePose(figure, input.tick);
       figure.lastPoseTick = input.tick;
+      diagnostics?.recordPoseSample(
+        figure.own ? 'own' : 'enemy',
+        figure.skin.detail,
+        pose.clip,
+        pose.progress,
+      );
     }
+    diagnostics?.recordTiming('pose', performance.now() - startedAt);
   }
 
   private applyFigurePose(figure: Figure, tick: number): void {
@@ -1478,6 +1576,8 @@ export class BattlefieldScene {
     if (this.projectionPending) return;
     this.projectionPending = true;
     this.scene.onAfterRenderObservable.addOnce(() => {
+      const diagnostics = this.renderDiagnostics;
+      const startedAt = diagnostics ? performance.now() : 0;
       this.projectionPending = false;
       this.callbacks.onTerrainVisual(this.terrainVisual);
       this.callbacks.onWeatherVisual(this.weatherVisual);
@@ -1544,6 +1644,7 @@ export class BattlefieldScene {
       );
       if (!entity) {
         this.callbacks.onProjectedOwnEntity(null);
+        diagnostics?.recordTiming('projection', performance.now() - startedAt);
         return;
       }
       const width = this.engine.getRenderWidth();
@@ -1584,6 +1685,7 @@ export class BattlefieldScene {
             }
           : {}),
       });
+      diagnostics?.recordTiming('projection', performance.now() - startedAt);
     });
   }
 }
