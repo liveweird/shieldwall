@@ -29,12 +29,15 @@ docker run --rm --init --shm-size=1g \
   --env SHIELDWALL_QUALIFICATION_BASE_URL=http://127.0.0.1:4173 \
   --env SHIELDWALL_QUALIFICATION_RENDERER \
   --env SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS \
+  --env SHIELDWALL_QUALIFICATION_WORKER_MEMORY \
   shieldwall-browser pnpm exec tsx scripts/qualification/browser.ts > gpu-qualification.json
 ```
 
 Use the preview URL as seen by Chrome. The example uses OrbStack on the reference Mac, where `host.docker.internal` reaches Chrome's loopback DevTools port. For other network layouts, the qualifier accepts a reachable DevTools endpoint through `SHIELDWALL_QUALIFICATION_CDP_URL`.
 
 The port-file workflow completed the WebGPU production skirmish on the reference Mac at tick 2,371, measured all five windows and passed three restarts.
+
+Set `SHIELDWALL_QUALIFICATION_WORKER_MEMORY=1` to also measure the simulation Worker. The option uses the port file or an explicit WebSocket CDP endpoint. It collects JavaScript heap figures after garbage collection at load, finish and each restart, outside the performance windows. The qualifier checks that each replacement and closing its browser context retire the corresponding Worker target.
 
 The regular test command caps Vitest at two workers. Long deterministic simulations share the container's CPU budget, and the functional cases assert in-game ticks. The standalone workloads supply the wall-clock performance measurements.
 
@@ -151,6 +154,12 @@ Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the
 | Maximum requested rate | 4.00× | 39.1 | 25.6 | 33.3 / 41.8 ms |
 
 Both close-combat samples used 24 high-detail and 176 low-detail warriors. The collected page JavaScript heap across the three restarts was 141.27–141.34 MB for WebGL 2 and 154.03–154.16 MB for WebGPU. WebGL 2 exceeded 30 FPS on average in every sample. WebGPU fell below 30 FPS at 2× and 4×. The pair covers Chrome on this Mac at the recorded canvas size, and the restart readings cover the page heap alone.
+
+### Simulation Worker memory
+
+The opt-in Mac WebGPU run measured the same simulation Worker at initial load and at the draw on tick 2,371. The collected Worker JavaScript heap went from 9.193 MB to 12.721 MB. The three restarts each started a new Worker at 9.186–9.195 MB. Reported backing storage was 4.697 MB at all five checkpoints. All four Worker targets disappeared after their replacements or browser-context teardown. The qualifier completed all five performance windows with the body optimization. [Worker and page memory report](benchmarks/m4-mac-worker-memory.json).
+
+Eighteen focused tests cover Worker ownership, response deadlines, malformed replies, redaction and session cleanup. Container verification passed 480 headless tests. The Mac report measures Chrome isolate heap and backing storage for one scenario and three restarts. Resident process memory, GPU allocations and long-running sessions remain separate qualification items.
 
 ### Render attribution
 

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 import type { RenderQualificationSnapshot } from '../../src/battlefield/renderDiagnostics.js';
+import { WorkerMemoryProbe } from './workerMemory.js';
 
 const baseURL = process.env.SHIELDWALL_QUALIFICATION_BASE_URL ?? 'http://127.0.0.1:8080';
 const setupPath = fileURLToPath(
@@ -16,6 +17,7 @@ const cdpPortFile = process.env.SHIELDWALL_QUALIFICATION_CDP_PORT_FILE?.trim();
 const browserMode = cdpURL || cdpPortFile ? 'external-cdp' : 'software-swiftshader';
 let connectedEndpoint = cdpURL;
 const renderDiagnostics = process.env.SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS === '1';
+const measureWorkerMemory = process.env.SHIELDWALL_QUALIFICATION_WORKER_MEMORY === '1';
 type QualificationWindow = Window & {
   __shieldwallRenderQualification?: {
     reset?: () => void;
@@ -87,6 +89,16 @@ let browserCreated = false;
 let contextCreated = false;
 let pageCreated = false;
 const errors: string[] = [];
+const workerGenerations = new Set<string>();
+const workerHeapSamples: {
+  phase: 'load' | 'finish' | 'restart';
+  generation: number;
+  heap: Awaited<ReturnType<WorkerMemoryProbe['sample']>>['heap'];
+}[] = [];
+let workerProbe: WorkerMemoryProbe | undefined;
+let latestWorkerId: string | undefined;
+let workerMemoryFailure: string | undefined;
+let retiredWorkers = 0;
 const byName = (name: string) => page.getByRole('button', { name, exact: true });
 const metric = (name: string) =>
   page.getByText(name, { exact: true }).locator('..').locator('strong');
@@ -112,6 +124,47 @@ async function confirmOpeningExecuted() {
 async function heap() {
   await cdp.send('HeapProfiler.collectGarbage');
   return cdp.send('Runtime.getHeapUsage');
+}
+
+async function workerHeap(phase: 'load' | 'finish' | 'restart'): Promise<void> {
+  if (!workerProbe || workerMemoryFailure) return;
+  try {
+    if (phase === 'restart' && latestWorkerId) {
+      await workerProbe.waitForRetirement([latestWorkerId]);
+    }
+    const origin = new URL(baseURL).origin;
+    const simulationWorkers = () =>
+      page.workers().filter((worker) => {
+        const url = new URL(worker.url());
+        return (
+          url.origin === origin && /\/assets\/simulation\.worker-[\w-]+\.js$/u.test(url.pathname)
+        );
+      });
+    await expect.poll(() => simulationWorkers().length, { timeout: 10_000 }).toBe(1);
+    const [worker] = simulationWorkers();
+    assert(worker, 'Could not identify the qualification page simulation Worker.');
+    const [{ targetInfo }, { frameTree }] = await Promise.all([
+      cdp.send('Target.getTargetInfo', undefined, { timeout: 5000 }),
+      cdp.send('Page.getFrameTree', undefined, { timeout: 5000 }),
+    ]);
+    assert(targetInfo.browserContextId, 'The qualification page has no CDP browser context.');
+    const sample = await workerProbe.sample({
+      expectedScriptURL: worker.url(),
+      contextId: targetInfo.browserContextId,
+      pageTargetId: targetInfo.targetId,
+      pageFrameId: frameTree.frame.id,
+    });
+    if (phase === 'finish') {
+      assert(sample.workerId === latestWorkerId, 'The simulation Worker changed during the match.');
+    } else {
+      assert(!workerGenerations.has(sample.workerId), 'The restarted match reused its Worker.');
+      workerGenerations.add(sample.workerId);
+      latestWorkerId = sample.workerId;
+    }
+    workerHeapSamples.push({ phase, generation: workerGenerations.size, heap: sample.heap });
+  } catch (error) {
+    workerMemoryFailure = safeFailure(error);
+  }
 }
 
 async function gpuDeviceEvidence() {
@@ -227,6 +280,10 @@ try {
     configuredRenderer === undefined || configuredRenderer === '' || configuredRenderer === 'auto',
     'SHIELDWALL_QUALIFICATION_RENDERER only accepts auto when set.',
   );
+  assert(
+    !measureWorkerMemory || cdpPortFile || /^wss?:\/\//u.test(cdpURL ?? ''),
+    'Worker memory qualification requires a Chrome port file or WebSocket CDP endpoint.',
+  );
   const setupFile = {
     name: 'm4-full-field-setup.json',
     mimeType: 'application/json',
@@ -234,6 +291,17 @@ try {
   };
   browser = await openBrowser();
   browserCreated = true;
+  if (measureWorkerMemory) {
+    try {
+      assert(
+        connectedEndpoint && /^wss?:\/\//u.test(connectedEndpoint),
+        'Worker memory qualification requires a Chrome port file or WebSocket CDP endpoint.',
+      );
+      workerProbe = await WorkerMemoryProbe.connect(connectedEndpoint);
+    } catch (error) {
+      workerMemoryFailure = safeFailure(error);
+    }
+  }
   context = await browser.newContext({ baseURL, viewport: { width: 1920, height: 1080 } });
   contextCreated = true;
   context.setDefaultTimeout(20_000);
@@ -289,6 +357,7 @@ try {
     'Forced WebGL qualification did not create a WebGL 2 canvas.',
   );
   const startHeap = await heap();
+  await workerHeap('load');
   details = {
     graphics,
     gpuDeviceEvidence: graphics.backend === 'WebGPU' ? await gpuDeviceEvidence() : undefined,
@@ -329,8 +398,8 @@ try {
   );
   measurements.push(await sample('close combat', 1));
   if (!(await finished())) {
-    await byName('Overlook').click();
     await byName('Pause').click();
+    await byName('Overlook').click();
     const sweep = await measureSweep();
     assert.equal(sweep.startTick, sweep.endTick, 'Camera movement advanced a paused battle.');
     measurements.push(sweep);
@@ -349,6 +418,7 @@ try {
   const finalTick = Number(await metric('Battle tick').textContent());
   const outcome = await page.getByRole('region', { name: 'Battle objective' }).innerText();
   const finishHeap = await heap();
+  await workerHeap('finish');
   details = { ...details, finalTick, outcome: outcome.trim().split('\n').slice(0, 2), finishHeap };
   const restart = page.getByRole('link', { name: 'Restart scenario' });
   const restartHeap = [];
@@ -361,6 +431,7 @@ try {
       timeout: 90_000,
     });
     restartHeap.push(await heap());
+    await workerHeap('restart');
   }
   details.restartHeap = restartHeap;
   await submitOpening();
@@ -385,6 +456,29 @@ try {
     } catch (error) {
       recordFailure(error);
     }
+  }
+  if (workerProbe) {
+    try {
+      await workerProbe.waitForRetirement([...workerGenerations]);
+      retiredWorkers = workerGenerations.size;
+    } catch (error) {
+      workerMemoryFailure ??= safeFailure(error);
+    } finally {
+      workerProbe.close();
+    }
+  }
+  if (measureWorkerMemory) {
+    const complete = !workerMemoryFailure && workerHeapSamples.length === 5 && retiredWorkers === 4;
+    if (!complete) {
+      workerMemoryFailure ??= 'Worker memory qualification missed checkpoints.';
+      recordFailure(workerMemoryFailure);
+    }
+    details.workerMemory = {
+      status: complete ? 'complete' : 'incomplete',
+      failure: workerMemoryFailure,
+      retiredWorkers,
+      samples: workerHeapSamples,
+    };
   }
   if (browserCreated) {
     try {
