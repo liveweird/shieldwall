@@ -1,0 +1,163 @@
+{
+  "browser": "159.0.8154.113",
+  "browserMode": "external-cdp",
+  "rendererPreference": "webgl",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "status": "complete",
+  "fullRunMs": 63481.909141000004,
+  "graphics": {
+    "backend": "WebGL 2",
+    "canvas": {
+      "width": 1244,
+      "height": 892
+    },
+    "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+  },
+  "loadMs": 1982.846338,
+  "loadHeap": {
+    "usedSize": 138418604,
+    "totalSize": 144408576,
+    "embedderHeapUsedSize": 4578696,
+    "backingStorageSize": 9617464
+  },
+  "openingOrders": 3,
+  "finalTick": 2371,
+  "outcome": [
+    "Draw",
+    ""
+  ],
+  "finishHeap": {
+    "usedSize": 149309236,
+    "totalSize": 155615232,
+    "embedderHeapUsedSize": 5763088,
+    "backingStorageSize": 9619843
+  },
+  "restartHeap": [
+    {
+      "usedSize": 141332456,
+      "totalSize": 149569536,
+      "embedderHeapUsedSize": 4652056,
+      "backingStorageSize": 9618057
+    },
+    {
+      "usedSize": 141265632,
+      "totalSize": 146423808,
+      "embedderHeapUsedSize": 4600488,
+      "backingStorageSize": 9618063
+    },
+    {
+      "usedSize": 141340088,
+      "totalSize": 146685952,
+      "embedderHeapUsedSize": 4670056,
+      "backingStorageSize": 9618067
+    }
+  ],
+  "restartedOpeningOrders": 3,
+  "measurements": [
+    {
+      "label": "whole field",
+      "requestedRate": 1,
+      "startTick": 44,
+      "endTick": 179,
+      "truncated": false,
+      "achievedRate": 1,
+      "frameTiming": {
+        "frames": 225,
+        "framesPerSecond": 50,
+        "p50Ms": 16.700000000000728,
+        "p95Ms": 25.100000000000364,
+        "p99Ms": 25.599999999999454,
+        "over33Ms": 1
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal"
+    },
+    {
+      "label": "close combat",
+      "requestedRate": 1,
+      "startTick": 734,
+      "endTick": 869,
+      "truncated": false,
+      "achievedRate": 1,
+      "frameTiming": {
+        "frames": 262,
+        "framesPerSecond": 58.22222222222222,
+        "p50Ms": 16.700000000000728,
+        "p95Ms": 25,
+        "p99Ms": 25.100000000002183,
+        "over33Ms": 0
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 24,
+      "lowDetailWarriors": 176,
+      "workerClock": "Normal"
+    },
+    {
+      "label": "paused camera sweep",
+      "requestedRate": 0,
+      "startTick": 891,
+      "endTick": 891,
+      "truncated": false,
+      "achievedRate": 0,
+      "frameTiming": {
+        "frames": 270,
+        "framesPerSecond": 59.89086553391601,
+        "p50Ms": 16.69999999999709,
+        "p95Ms": 24.89999999999418,
+        "p99Ms": 25.099999999998545,
+        "over33Ms": 0
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal"
+    },
+    {
+      "label": "accelerated field",
+      "requestedRate": 2,
+      "startTick": 969,
+      "endTick": 1239,
+      "truncated": false,
+      "achievedRate": 2,
+      "frameTiming": {
+        "frames": 189,
+        "framesPerSecond": 42,
+        "p50Ms": 25,
+        "p95Ms": 25.89999999999418,
+        "p99Ms": 33.400000000001455,
+        "over33Ms": 3
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal"
+    },
+    {
+      "label": "maximum requested rate",
+      "requestedRate": 4,
+      "startTick": 1425,
+      "endTick": 1965,
+      "truncated": false,
+      "achievedRate": 3.999644476046572,
+      "frameTiming": {
+        "frames": 176,
+        "framesPerSecond": 39.107634876899816,
+        "p50Ms": 25,
+        "p95Ms": 33.299999999995634,
+        "p99Ms": 33.5,
+        "over33Ms": 6
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal"
+    }
+  ],
+  "errors": []
+}

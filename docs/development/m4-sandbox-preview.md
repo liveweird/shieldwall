@@ -10,13 +10,23 @@ Start the production container from the repository root with an existing Compose
 docker compose --profile preview up --build -d preview
 ```
 
-Open the [scenario builder on port 4173](http://localhost:4173/?mode=setup) and choose **Play battle**. Select a Reed group, issue orders while paused, then choose **1×**. Scroll to zoom, drag to orbit and use **Close inspection** on a selected warrior. **Reduced effects** keeps observed terrain, fog and fire visible with less motion. Import [Moonlit Ford](benchmarks/m4-moonlit-ford-setup.json) for a small custom matchup or [Meadow at full strength](benchmarks/m4-full-field-setup.json) for the qualification fixture.
+Open the [scenario builder on port 4173](http://localhost:4173/?mode=setup) and choose **Play battle**. Select a Reed group, issue orders while paused, then choose **1×**. Scroll to zoom, drag to orbit and use **Close inspection** on a selected warrior. **Reduced effects** keeps observed terrain, fog and fire visible with less motion. The [WebGL 2 builder](http://localhost:4173/?mode=setup&renderer=webgl) selects the backend used in the faster Mac run below. Import [Moonlit Ford](benchmarks/m4-moonlit-ford-setup.json) for a small custom matchup or [Meadow at full strength](benchmarks/m4-full-field-setup.json) for the qualification fixture.
 
 ## Repeat the scale checks
 
-Run the headless and browser workloads separately to avoid contention. Headless checks use six fixed-seed arena and weather variants, all at 100 versus 100. A case must reach the end of the battle and reproduce its exact replay. The browser check imports the same meadow fixture, uses the ordinary scenario and order controls, measures frame intervals and achieved tick rates, and restarts the match three times after its outcome. Its WebGL rendering uses Chromium's software backend.
+Run the headless and browser workloads separately to avoid contention. Headless checks use six fixed-seed arena and weather variants, all at 100 versus 100. A case must reach the end of the battle and reproduce its exact replay. The browser check imports the same meadow fixture, uses the ordinary scenario and order controls, measures frame intervals and achieved tick rates, and restarts the match three times after its outcome. The default driver launches Chromium with software WebGL 2.
 
 The headless report breaks out one simulation tick and one Reed observation. Its throughput includes both. The browser report tracks visible-page frame intervals, achieved rates and the page's JavaScript heap after collection. Worker and GPU memory, physical display refresh rates, and cross-platform performance require separate measurements.
+
+For a physical GPU run, keep the test driver in the browser container and use a dedicated instance of the host's existing Chrome. Start it with a temporary user data directory and `--remote-debugging-port=0`. Its `DevToolsActivePort` file provides the port and browser WebSocket path. Build `SHIELDWALL_QUALIFICATION_CDP_URL` from that path and the numeric host address reachable from the driver container. On this Mac, that address was the IPv4 result of resolving `host.docker.internal` inside the container. Set `SHIELDWALL_QUALIFICATION_BASE_URL` to the preview address as seen by Chrome, such as `http://127.0.0.1:4173` when the preview and Chrome are on the same host. Set `SHIELDWALL_QUALIFICATION_RENDERER=auto` to exercise the game's normal renderer selection. The qualifier imports a file payload into its own browser context and closes that context at the end.
+
+```sh
+docker run --rm --init --shm-size=1g \
+  --env SHIELDWALL_QUALIFICATION_BASE_URL \
+  --env SHIELDWALL_QUALIFICATION_CDP_URL \
+  --env SHIELDWALL_QUALIFICATION_RENDERER \
+  shieldwall-browser pnpm exec tsx scripts/qualification/browser.ts > gpu-qualification.json
+```
 
 The regular test command caps Vitest at two workers. Long deterministic simulations share the container's CPU budget, and the functional cases assert in-game ticks. The standalone workloads supply the wall-clock performance measurements.
 
@@ -78,8 +88,22 @@ A Linux arm64 Meadow CPU profile attributed 19.4% of samples to `structuredClone
 
 Throughput includes publishing one Reed observation per tick. Meadow throughput improved 8–16%, with lower p95 and higher p99 in both runs. The rainy Gate repeat was effectively flat. Both cases still exceed the provisional 10 ms p95 budget.
 
-All six traces from the published preview replayed byte for byte with the updated simulation. Container verification passed all 440 headless tests, and the four focused browser checks passed, including dense paused reselection and fog of war.
+All six traces from the published preview replayed byte for byte with the updated simulation. Container verification passed all 440 headless tests, and the four focused browser checks passed, including dense paused reselection and fog of war. The SwiftShader retest completed all five windows, the draw at tick 2,371 and three restarts after moving the paused sweep ahead of acceleration. [Raw SwiftShader retest](benchmarks/m4-full-field-swiftshader.json).
+
+### Mac production run
+
+Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the default WebGPU path and forced WebGL 2. Both used the same 1920 × 1080 viewport, 1244 × 892 battlefield canvas, qualification sequence and production game commit `23a29a0`. Both executed the three opening orders, reached the expected draw at tick 2,371, restarted three times and executed the opening orders after restart. The sweep held the paused tick at 891 on WebGL 2 and 908 on WebGPU. [Raw WebGL 2 report](benchmarks/m4-full-field-mac-webgl.json) · [Raw WebGPU report](benchmarks/m4-full-field-mac-webgpu.json).
+
+| Sample | Achieved rate on both | WebGL 2 FPS | WebGPU FPS | Frame p95, WebGL 2 / WebGPU |
+| --- | ---: | ---: | ---: | ---: |
+| Whole field | 1.00× | 50.0 | 30.4 | 25.1 / 41.6 ms |
+| Close combat | 1.00× | 58.2 | 38.2 | 25.0 / 33.4 ms |
+| Paused camera sweep | 0× | 59.9 | 36.4 | 24.9 / 33.4 ms |
+| Accelerated field | 2.00× | 42.0 | 27.3 | 25.9 / 41.7 ms |
+| Maximum requested rate | 4.00× | 39.1 | 25.6 | 33.3 / 41.8 ms |
+
+Both close-combat samples used 24 high-detail and 176 low-detail warriors. The collected page JavaScript heap across the three restarts was 141.27–141.34 MB for WebGL 2 and 154.03–154.16 MB for WebGPU. WebGL 2 exceeded 30 FPS on average in every sample. WebGPU fell below 30 FPS at 2× and 4×. The pair covers Chrome on this Mac at the recorded canvas size, and the restart readings cover the page heap alone.
 
 ## Open qualification items
 
-Spatial audio, the Mac and Windows reference GPU runs, and performance at full strength remain open in [S22 and S23](../../tasks/todo.md). Reference hardware testing still needs to measure close-combat frame pacing, sustained acceleration and rendered restarts. The preview is a playable checkpoint while those release gates stay open.
+Spatial audio, the Windows reference GPU run, and the remaining performance budget at full strength stay open in [S22 and S23](../../tasks/todo.md). The Mac results cover one arena at the recorded canvas size. The wider reference-hardware performance, memory and cross-platform comparison still need evidence. The preview is a playable checkpoint while those release gates stay open.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 
@@ -6,9 +7,33 @@ const baseURL = process.env.SHIELDWALL_QUALIFICATION_BASE_URL ?? 'http://127.0.0
 const setupPath = fileURLToPath(
   new URL('../../docs/development/benchmarks/m4-full-field-setup.json', import.meta.url),
 );
-const browser = await chromium.launch({
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
+const configuredRenderer = process.env.SHIELDWALL_QUALIFICATION_RENDERER?.trim();
+const rendererPreference = configuredRenderer === 'auto' ? 'auto' : 'webgl';
+const cdpURL = process.env.SHIELDWALL_QUALIFICATION_CDP_URL?.trim();
+const browserMode = cdpURL ? 'external-cdp' : 'software-swiftshader';
+type QualificationBrowser = Awaited<ReturnType<typeof chromium.launch>>;
+type QualificationContext = Awaited<ReturnType<QualificationBrowser['newContext']>>;
+type QualificationPage = Awaited<ReturnType<QualificationContext['newPage']>>;
+type QualificationCdpSession = Awaited<ReturnType<QualificationContext['newCDPSession']>>;
+type QualificationLocator = ReturnType<QualificationPage['locator']>;
+
+async function openBrowser(): Promise<QualificationBrowser> {
+  if (!cdpURL)
+    return chromium.launch({
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    });
+  try {
+    return await chromium.connectOverCDP(cdpURL, { timeout: 10_000 });
+  } catch {
+    throw new Error('Could not connect to the configured qualification CDP endpoint.');
+  }
+}
+
+function safeFailure(error: unknown): string {
+  let message = error instanceof Error ? error.message : String(error);
+  if (cdpURL) message = message.replaceAll(cdpURL, '[configured CDP endpoint]');
+  return message.replace(/\b(https?|wss?):\/\/[^/\s@]+@/giu, '$1://[redacted]@');
+}
 
 function timings(samples: readonly number[]) {
   const sorted = [...samples].sort((a, b) => a - b);
@@ -23,19 +48,20 @@ function timings(samples: readonly number[]) {
   };
 }
 
-const context = await browser.newContext({ baseURL, viewport: { width: 1920, height: 1080 } });
-context.setDefaultTimeout(20_000);
-context.setDefaultNavigationTimeout(30_000);
-const page = await context.newPage();
-const cdp = await context.newCDPSession(page);
+let browser!: QualificationBrowser;
+let context!: QualificationContext;
+let page!: QualificationPage;
+let cdp!: QualificationCdpSession;
+let canvas!: QualificationLocator;
+let scene!: QualificationLocator;
+let lifecycle!: QualificationLocator;
+let browserCreated = false;
+let contextCreated = false;
+let pageCreated = false;
 const errors: string[] = [];
-page.on('pageerror', (error) => errors.push(error.message));
 const byName = (name: string) => page.getByRole('button', { name, exact: true });
 const metric = (name: string) =>
   page.getByText(name, { exact: true }).locator('..').locator('strong');
-const canvas = page.getByLabel('Tactical battlefield', { exact: true });
-const scene = page.locator('[data-fallen-warriors]');
-const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
 const opening = [
   ['reed-spearmen', 'Engage nearby'],
   ['reed-axemen', 'Engage nearby'],
@@ -58,6 +84,25 @@ async function confirmOpeningExecuted() {
 async function heap() {
   await cdp.send('HeapProfiler.collectGarbage');
   return cdp.send('Runtime.getHeapUsage');
+}
+
+async function gpuDeviceEvidence() {
+  const session = await browser.newBrowserCDPSession();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const info = await Promise.race([
+      session.send('SystemInfo.getInfo'),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('SystemInfo query timed out.')), 5000);
+      }),
+    ]);
+    return { status: 'reported', devices: info.gpu.devices };
+  } catch {
+    return { status: 'unavailable' };
+  } finally {
+    clearTimeout(timer);
+    await session.detach().catch(() => undefined);
+  }
 }
 
 async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => Promise<void>) {
@@ -135,31 +180,79 @@ async function measureSweep() {
 const measurements: Awaited<ReturnType<typeof sample>>[] = [];
 let details: Record<string, unknown> = {};
 let failure: string | undefined;
+function recordFailure(error: unknown) {
+  failure ??= safeFailure(error);
+  process.exitCode = 1;
+}
 const elapsedStart = performance.now();
 try {
+  assert(
+    configuredRenderer === undefined || configuredRenderer === '' || configuredRenderer === 'auto',
+    'SHIELDWALL_QUALIFICATION_RENDERER only accepts auto when set.',
+  );
+  const setupFile = {
+    name: 'm4-full-field-setup.json',
+    mimeType: 'application/json',
+    buffer: await readFile(setupPath),
+  };
+  browser = await openBrowser();
+  browserCreated = true;
+  context = await browser.newContext({ baseURL, viewport: { width: 1920, height: 1080 } });
+  contextCreated = true;
+  context.setDefaultTimeout(20_000);
+  context.setDefaultNavigationTimeout(30_000);
+  page = await context.newPage();
+  pageCreated = true;
+  cdp = await context.newCDPSession(page);
+  page.on('pageerror', (error) => errors.push(error.message));
+  canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  scene = page.locator('[data-fallen-warriors]');
+  lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+
   process.stderr.write('Loading the full-strength scenario in the production preview\n');
-  await page.goto('/?mode=setup&renderer=webgl');
-  await page.getByLabel('Import setup JSON').setInputFiles(setupPath);
+  await page.goto(rendererPreference === 'auto' ? '/?mode=setup' : '/?mode=setup&renderer=webgl');
+  await page.getByLabel('Import setup JSON').setInputFiles(setupFile);
   await expect(page.getByText('Loaded Meadow at full strength.', { exact: true })).toBeVisible();
   const startLoading = performance.now();
   await byName('Play battle').click();
-  await page.waitForURL(/arena=custom&renderer=webgl/);
+  const expectedArenaSearch =
+    rendererPreference === 'auto'
+      ? '?mode=command&arena=custom'
+      : '?mode=command&arena=custom&renderer=webgl';
+  await page.waitForURL(
+    (url) => url.pathname === '/' && url.search === expectedArenaSearch && url.hash === '',
+  );
   await expect(scene).toHaveAttribute('data-low-detail-warriors', /^[1-2]\d{2}$/, {
     timeout: 90_000,
   });
   const loadMs = performance.now() - startLoading;
   const graphics = await canvas.evaluate((element: HTMLCanvasElement) => {
-    const gl = element.getContext('webgl2');
-    const extension = gl?.getExtension('WEBGL_debug_renderer_info');
+    const webGl = element.getContext('webgl2');
+    const webGpu = webGl
+      ? null
+      : (element.getContext as unknown as (contextId: string) => object | null)('webgpu');
+    const backend = webGl ? 'WebGL 2' : webGpu ? 'WebGPU' : null;
+    if (!backend) throw new Error('Tactical canvas has no active WebGL 2 or WebGPU context.');
+    const extension = webGl?.getExtension('WEBGL_debug_renderer_info');
     return {
+      backend,
       canvas: { width: element.width, height: element.height },
-      renderer: gl?.getParameter(extension?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) as
+      webGlRenderer: webGl?.getParameter(extension?.UNMASKED_RENDERER_WEBGL ?? webGl.RENDERER) as
         string | undefined,
       userAgent: navigator.userAgent,
     };
   });
+  assert(
+    rendererPreference !== 'webgl' || graphics.backend === 'WebGL 2',
+    'Forced WebGL qualification did not create a WebGL 2 canvas.',
+  );
   const startHeap = await heap();
-  details = { graphics, loadMs, loadHeap: startHeap };
+  details = {
+    graphics,
+    gpuDeviceEvidence: graphics.backend === 'WebGPU' ? await gpuDeviceEvidence() : undefined,
+    loadMs,
+    loadHeap: startHeap,
+  };
 
   await submitOpening();
   await page.getByLabel('Selected group').selectOption('reed-spearmen');
@@ -183,19 +276,19 @@ try {
   measurements.push(await sample('close combat', 1));
   if (!(await finished())) {
     await byName('Overlook').click();
+    await byName('Pause').click();
+    const sweep = await measureSweep();
+    assert.equal(sweep.startTick, sweep.endTick, 'Camera movement advanced a paused battle.');
+    measurements.push(sweep);
+    await byName('Overlook').click();
+  }
+  if (!(await finished())) {
     await byName('2×').click();
     measurements.push(await sample('accelerated field', 2));
   }
   if (!(await finished())) {
     await byName('4×').click();
     measurements.push(await sample('maximum requested rate', 4));
-  }
-  if (!(await finished())) {
-    await byName('Pause').click();
-    const sweep = await measureSweep();
-    assert.equal(sweep.startTick, sweep.endTick, 'Camera movement advanced a paused battle.');
-    measurements.push(sweep);
-    await byName('4×').click();
   }
   process.stderr.write('Waiting for the battle outcome\n');
   await expect(metric('Clock status')).toHaveText('Finished', { timeout: 240_000 });
@@ -228,14 +321,31 @@ try {
     'Battle ended before all five measurement windows completed.',
   );
 } catch (error) {
-  failure = error instanceof Error ? error.message : String(error);
-  process.exitCode = 1;
+  recordFailure(error);
 } finally {
+  const browserVersion = browserCreated ? browser.version() : undefined;
+  const viewport = pageCreated ? page.viewportSize() : undefined;
+  if (contextCreated) {
+    try {
+      await context.close();
+    } catch (error) {
+      recordFailure(error);
+    }
+  }
+  if (browserCreated) {
+    try {
+      await browser.close();
+    } catch (error) {
+      recordFailure(error);
+    }
+  }
   process.stdout.write(
     `${JSON.stringify(
       {
-        browser: browser.version(),
-        viewport: page.viewportSize(),
+        browser: browserVersion,
+        browserMode,
+        rendererPreference,
+        viewport,
         status: failure === undefined ? 'complete' : 'incomplete',
         failure,
         fullRunMs: performance.now() - elapsedStart,
@@ -247,5 +357,4 @@ try {
       2,
     )}\n`,
   );
-  await browser.close();
 }
