@@ -168,8 +168,25 @@ A disposable Mac build compared Babylon's default WebGPU compatibility mode with
 | Close combat at 1× | 14.8 → 13.7 FPS | 22.0 → 18.6 FPS |
 | Maximum requested rate | 9.8 → 8.9 FPS | 9.7 → 8.2 FPS |
 
-Both paused bundle runs created 2,750 bundles and reused 105 per engine frame with 2,855 draws per scene render. The live overview and close-combat samples were slower in each pair. The production preview keeps Babylon's default compatibility mode.
+Both paused bundle runs created 2,750 bundles and reused 105 per engine frame with 2,855 draws per scene render. The live overview and close-combat samples were slower in each pair, so the experiment was discarded.
+
+### Low-detail asset batching experiment
+
+An isolated set of low-detail models merged same-material parts of the shield, bow and quiver. Decoded geometry, skinning, materials and animation samples matched the originals, and all equipment dimensions passed validation. Seven browser checks covered equipment switching, pose continuity, detail selection and fog. Paused WebGPU images were pixel-identical. Both WebGL 2 views differed at 476 of 1,111,785 pixels, with a maximum RGB channel difference of 19 on a 255-point scale.
+
+The paired Mac runs used one production image with the two low-detail files swapped. Both backends went from 2,855 to 2,605 draws per paused overview render. With shadows updating at 4×, the last measured render saved around 500 draws. All eight runs reached the draw at tick 2,371 and passed three restarts. [Frame and pixel report](benchmarks/m4-low-detail-batching-experiment.json).
+
+| Backend and view | First pair, base → batched | Reverse order, base → batched |
+| --- | ---: | ---: |
+| WebGL 2, live whole field | 9.5 → 15.5 FPS | 18.2 → 19.4 FPS |
+| WebGL 2, maximum rate | 34.5 → 28.5 FPS | 36.4 → 30.1 FPS |
+| WebGPU, live whole field | 14.2 → 13.6 FPS | 12.6 → 9.4 FPS |
+| WebGPU, maximum rate | 23.3 → 25.8 FPS | 16.9 → 22.9 FPS |
+
+Frame rates varied across runs, and the draw reduction failed to deliver consistent gains across views and backends. The batched models were discarded.
 
 ## Open qualification items
 
-Spatial audio, the Windows reference GPU run, and the remaining performance budget at full strength stay open in [S22 and S23](../../tasks/todo.md). The Mac results cover one arena at the recorded canvas size. The wider reference-hardware performance, memory and cross-platform comparison still need evidence. The preview is a playable checkpoint while those release gates stay open.
+The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
+
+The Windows reference GPU run and the remaining performance budget at full strength stay open in [S23](../../tasks/todo.md). The Mac results cover one arena at the recorded canvas size. The wider reference-hardware performance, memory and cross-platform comparison still need evidence. The preview is a playable checkpoint while those release gates stay open.

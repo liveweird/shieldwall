@@ -1,0 +1,942 @@
+{
+  "pixels": [
+    {
+      "renderer": "WebGL 2",
+      "shot": "overview",
+      "width": 1245,
+      "height": 893,
+      "changedPixels": 476,
+      "pixelsOverEight": 418,
+      "maxDifference": 19
+    },
+    {
+      "renderer": "WebGL 2",
+      "shot": "close",
+      "width": 1245,
+      "height": 893,
+      "changedPixels": 476,
+      "pixelsOverEight": 279,
+      "maxDifference": 16
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "overview",
+      "width": 1245,
+      "height": 893,
+      "changedPixels": 0,
+      "pixelsOverEight": 0,
+      "maxDifference": 0
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "close",
+      "width": 1245,
+      "height": 893,
+      "changedPixels": 0,
+      "pixelsOverEight": 0,
+      "maxDifference": 0
+    }
+  ],
+  "reports": [
+    {
+      "variant": "webgl-batched-first",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "finalTick": 2371,
+      "restartedOpeningOrders": 3,
+      "windows": [
+        {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 87,
+            "framesPerSecond": 19.15750996410719,
+            "p50Ms": 50.399999999999636,
+            "p95Ms": 66.69999999999891,
+            "p99Ms": 91.90000000000146,
+            "over33Ms": 85
+          },
+          "lastFrameDraws": 2605,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "whole field",
+          "startTick": 60,
+          "endTick": 186,
+          "achievedRate": 0.9298824362919829,
+          "frameTiming": {
+            "frames": 70,
+            "framesPerSecond": 15.498040604866382,
+            "p50Ms": 58.400000000001455,
+            "p95Ms": 100.10000000000218,
+            "p99Ms": 158.29999999999927,
+            "over33Ms": 69
+          },
+          "lastFrameDraws": 2555,
+          "shadowMapRenders": 29
+        },
+        {
+          "label": "close combat",
+          "startTick": 772,
+          "endTick": 904,
+          "achievedRate": 0.975999290182335,
+          "frameTiming": {
+            "frames": 119,
+            "framesPerSecond": 26.396344439022243,
+            "p50Ms": 26.10000000000582,
+            "p95Ms": 83.09999999999854,
+            "p99Ms": 90.59999999999854,
+            "over33Ms": 48
+          },
+          "lastFrameDraws": 1183,
+          "shadowMapRenders": 33
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 952,
+          "endTick": 952,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 214,
+            "framesPerSecond": 47.55238539652909,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 41.80000000000291,
+            "p99Ms": 42.900000000001455,
+            "over33Ms": 50
+          },
+          "lastFrameDraws": 2553,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 1030,
+          "endTick": 1300,
+          "achievedRate": 1.9958751912713713,
+          "frameTiming": {
+            "frames": 170,
+            "framesPerSecond": 37.69986472401479,
+            "p50Ms": 25.099999999998545,
+            "p95Ms": 33.599999999998545,
+            "p99Ms": 34,
+            "over33Ms": 17
+          },
+          "lastFrameDraws": 5020,
+          "shadowMapRenders": 167
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1494,
+          "endTick": 2035,
+          "achievedRate": 3.9779704262531377,
+          "frameTiming": {
+            "frames": 129,
+            "framesPerSecond": 28.45609158890877,
+            "p50Ms": 33.39999999999418,
+            "p95Ms": 42.10000000000582,
+            "p99Ms": 49.69999999999709,
+            "over33Ms": 75
+          },
+          "lastFrameDraws": 5043,
+          "shadowMapRenders": 122
+        }
+      ]
+    },
+    {
+      "variant": "webgl-batched-repeat",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "finalTick": 2371,
+      "restartedOpeningOrders": 3,
+      "windows": [
+        {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 131,
+            "framesPerSecond": 28.99769789268638,
+            "p50Ms": 33.399999999999636,
+            "p95Ms": 41.79999999999927,
+            "p99Ms": 42.600000000000364,
+            "over33Ms": 69
+          },
+          "lastFrameDraws": 2605,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "whole field",
+          "startTick": 54,
+          "endTick": 188,
+          "achievedRate": 0.9871086556169429,
+          "frameTiming": {
+            "frames": 88,
+            "framesPerSecond": 19.447513812154696,
+            "p50Ms": 49.89999999999782,
+            "p95Ms": 75.5,
+            "p99Ms": 114.90000000000146,
+            "over33Ms": 73
+          },
+          "lastFrameDraws": 2555,
+          "shadowMapRenders": 33
+        },
+        {
+          "label": "close combat",
+          "startTick": 759,
+          "endTick": 896,
+          "achievedRate": 1.0113313401985753,
+          "frameTiming": {
+            "frames": 184,
+            "framesPerSecond": 40.74853283135865,
+            "p50Ms": 17.30000000000291,
+            "p95Ms": 58,
+            "p99Ms": 67,
+            "over33Ms": 32
+          },
+          "lastFrameDraws": 1181,
+          "shadowMapRenders": 35
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 925,
+          "endTick": 925,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 160,
+            "framesPerSecond": 35.42252429763775,
+            "p50Ms": 26.10000000000582,
+            "p95Ms": 49.400000000001455,
+            "p99Ms": 50.5,
+            "over33Ms": 61
+          },
+          "lastFrameDraws": 2553,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 1011,
+          "endTick": 1283,
+          "achievedRate": 2.0036832412523022,
+          "frameTiming": {
+            "frames": 137,
+            "framesPerSecond": 30.276243093922652,
+            "p50Ms": 33.30000000000291,
+            "p95Ms": 41.700000000004366,
+            "p99Ms": 49.700000000004366,
+            "over33Ms": 62
+          },
+          "lastFrameDraws": 5025,
+          "shadowMapRenders": 115
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1503,
+          "endTick": 2047,
+          "achievedRate": 4.014819406928511,
+          "frameTiming": {
+            "frames": 136,
+            "framesPerSecond": 30.111145551963826,
+            "p50Ms": 33.30000000000291,
+            "p95Ms": 41.80000000000291,
+            "p99Ms": 50,
+            "over33Ms": 58
+          },
+          "lastFrameDraws": 5045,
+          "shadowMapRenders": 130
+        }
+      ]
+    },
+    {
+      "variant": "webgl-control-first",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "finalTick": 2371,
+      "restartedOpeningOrders": 3,
+      "windows": [
+        {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 119,
+            "framesPerSecond": 26.344335967766934,
+            "p50Ms": 40.399999999999636,
+            "p95Ms": 43,
+            "p99Ms": 50.100000000000364,
+            "over33Ms": 89
+          },
+          "lastFrameDraws": 2855,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "whole field",
+          "startTick": 55,
+          "endTick": 170,
+          "achievedRate": 0.8503401360544217,
+          "frameTiming": {
+            "frames": 43,
+            "framesPerSecond": 9.538598047914817,
+            "p50Ms": 74.89999999999782,
+            "p95Ms": 267.40000000000146,
+            "p99Ms": 491.5,
+            "over33Ms": 42
+          },
+          "lastFrameDraws": 5507,
+          "shadowMapRenders": 17
+        },
+        {
+          "label": "close combat",
+          "startTick": 770,
+          "endTick": 905,
+          "achievedRate": 0.9981368112855998,
+          "frameTiming": {
+            "frames": 318,
+            "framesPerSecond": 70.53500133084906,
+            "p50Ms": 16.599999999998545,
+            "p95Ms": 25.099999999998545,
+            "p99Ms": 25.69999999999709,
+            "over33Ms": 0
+          },
+          "lastFrameDraws": 1249,
+          "shadowMapRenders": 135
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 924,
+          "endTick": 924,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 322,
+            "framesPerSecond": 71.29256520391448,
+            "p50Ms": 16.599999999998545,
+            "p95Ms": 17.099999999998545,
+            "p99Ms": 18,
+            "over33Ms": 0
+          },
+          "lastFrameDraws": 2803,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 1004,
+          "endTick": 1273,
+          "achievedRate": 1.9889241325259324,
+          "frameTiming": {
+            "frames": 172,
+            "framesPerSecond": 38.15185324845283,
+            "p50Ms": 25,
+            "p95Ms": 33.400000000001455,
+            "p99Ms": 33.599999999998545,
+            "over33Ms": 13
+          },
+          "lastFrameDraws": 5525,
+          "shadowMapRenders": 168
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1466,
+          "endTick": 2008,
+          "achievedRate": 3.99997047992266,
+          "frameTiming": {
+            "frames": 156,
+            "framesPerSecond": 34.538490490845106,
+            "p50Ms": 26.09999999999127,
+            "p95Ms": 33.700000000004366,
+            "p99Ms": 34.69999999999709,
+            "over33Ms": 30
+          },
+          "lastFrameDraws": 5536,
+          "shadowMapRenders": 154
+        }
+      ]
+    },
+    {
+      "variant": "webgl-control-repeat",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "finalTick": 2371,
+      "restartedOpeningOrders": 3,
+      "windows": [
+        {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 127,
+            "framesPerSecond": 28.014911874352016,
+            "p50Ms": 33.399999999999636,
+            "p95Ms": 42.100000000000364,
+            "p99Ms": 50.100000000000364,
+            "over33Ms": 73
+          },
+          "lastFrameDraws": 2855,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "whole field",
+          "startTick": 63,
+          "endTick": 197,
+          "achievedRate": 0.9889444862654795,
+          "frameTiming": {
+            "frames": 82,
+            "framesPerSecond": 18.155249523978206,
+            "p50Ms": 49.89999999999782,
+            "p95Ms": 101.20000000000073,
+            "p99Ms": 190.90000000000146,
+            "over33Ms": 69
+          },
+          "lastFrameDraws": 5522,
+          "shadowMapRenders": 30
+        },
+        {
+          "label": "close combat",
+          "startTick": 798,
+          "endTick": 933,
+          "achievedRate": 0.9836710603974037,
+          "frameTiming": {
+            "frames": 61,
+            "framesPerSecond": 13.33420770760925,
+            "p50Ms": 50.19999999999709,
+            "p95Ms": 149.8000000000029,
+            "p99Ms": 175.90000000000146,
+            "over33Ms": 54
+          },
+          "lastFrameDraws": 1248,
+          "shadowMapRenders": 25
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 1027,
+          "endTick": 1027,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 320,
+            "framesPerSecond": 71.11111111111111,
+            "p50Ms": 16.599999999998545,
+            "p95Ms": 17,
+            "p99Ms": 18.19999999999709,
+            "over33Ms": 0
+          },
+          "lastFrameDraws": 2800,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 1105,
+          "endTick": 1375,
+          "achievedRate": 2,
+          "frameTiming": {
+            "frames": 179,
+            "framesPerSecond": 39.77777777777778,
+            "p50Ms": 25,
+            "p95Ms": 33.400000000001455,
+            "p99Ms": 33.599999999998545,
+            "over33Ms": 10
+          },
+          "lastFrameDraws": 5540,
+          "shadowMapRenders": 178
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1565,
+          "endTick": 2106,
+          "achievedRate": 4.006873157653056,
+          "frameTiming": {
+            "frames": 164,
+            "framesPerSecond": 36.43958583300006,
+            "p50Ms": 25,
+            "p95Ms": 33.700000000004366,
+            "p99Ms": 34.69999999999709,
+            "over33Ms": 20
+          },
+          "lastFrameDraws": 5551,
+          "shadowMapRenders": 162
+        }
+      ]
+    },
+    {
+      "variant": "webgpu-batched-first",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "finalTick": 2371,
+      "restartedOpeningOrders": 3,
+      "windows": [
+        {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 87,
+            "framesPerSecond": 19.29517177138548,
+            "p50Ms": 50.70000000000073,
+            "p95Ms": 59.400000000000546,
+            "p99Ms": 67.20000000000073,
+            "over33Ms": 86
+          },
+          "lastFrameDraws": 2605,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "whole field",
+          "startTick": 66,
+          "endTick": 199,
+          "achievedRate": 0.9689075385377514,
+          "frameTiming": {
+            "frames": 62,
+            "framesPerSecond": 13.550135501355017,
+            "p50Ms": 66.69999999999709,
+            "p95Ms": 109.39999999999782,
+            "p99Ms": 124.39999999999782,
+            "over33Ms": 62
+          },
+          "lastFrameDraws": 2545,
+          "shadowMapRenders": 30
+        },
+        {
+          "label": "close combat",
+          "startTick": 794,
+          "endTick": 930,
+          "achievedRate": 0.9927152221200297,
+          "frameTiming": {
+            "frames": 75,
+            "framesPerSecond": 16.423597424779903,
+            "p50Ms": 41.900000000001455,
+            "p95Ms": 141.70000000000437,
+            "p99Ms": 200,
+            "over33Ms": 52
+          },
+          "lastFrameDraws": 1182,
+          "shadowMapRenders": 28
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 1030,
+          "endTick": 1030,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 213,
+            "framesPerSecond": 47.24514240085173,
+            "p50Ms": 23.69999999999709,
+            "p95Ms": 25.700000000004366,
+            "p99Ms": 26.19999999999709,
+            "over33Ms": 0
+          },
+          "lastFrameDraws": 2557,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 1117,
+          "endTick": 1388,
+          "achievedRate": 2.0037116725447155,
+          "frameTiming": {
+            "frames": 118,
+            "framesPerSecond": 26.173945833240936,
+            "p50Ms": 40.700000000004366,
+            "p95Ms": 42.80000000000291,
+            "p99Ms": 50,
+            "over33Ms": 91
+          },
+          "lastFrameDraws": 5040,
+          "shadowMapRenders": 117
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1612,
+          "endTick": 2150,
+          "achievedRate": 3.984830977987147,
+          "frameTiming": {
+            "frames": 116,
+            "framesPerSecond": 25.775486623411286,
+            "p50Ms": 41.60000000000582,
+            "p95Ms": 43.29999999998836,
+            "p99Ms": 50.40000000000873,
+            "over33Ms": 85
+          },
+          "lastFrameDraws": 5061,
+          "shadowMapRenders": 115
+        }
+      ]
+    },
+    {
+      "variant": "webgpu-batched-repeat",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "finalTick": 2371,
+      "restartedOpeningOrders": 3,
+      "windows": [
+        {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 105,
+            "framesPerSecond": 23.24603157032478,
+            "p50Ms": 41.70000000000073,
+            "p95Ms": 50.399999999999636,
+            "p99Ms": 58.20000000000073,
+            "over33Ms": 104
+          },
+          "lastFrameDraws": 2605,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "whole field",
+          "startTick": 59,
+          "endTick": 192,
+          "achievedRate": 0.9706257982120051,
+          "frameTiming": {
+            "frames": 43,
+            "framesPerSecond": 9.414340448823207,
+            "p50Ms": 99.80000000000291,
+            "p95Ms": 182.70000000000073,
+            "p99Ms": 316.6000000000022,
+            "over33Ms": 43
+          },
+          "lastFrameDraws": 5032,
+          "shadowMapRenders": 21
+        },
+        {
+          "label": "close combat",
+          "startTick": 796,
+          "endTick": 937,
+          "achievedRate": 1.033012440107257,
+          "frameTiming": {
+            "frames": 83,
+            "framesPerSecond": 18.242560112532406,
+            "p50Ms": 41.5,
+            "p95Ms": 108.40000000000146,
+            "p99Ms": 116.60000000000582,
+            "over33Ms": 59
+          },
+          "lastFrameDraws": 3729,
+          "shadowMapRenders": 31
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 1024,
+          "endTick": 1024,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 195,
+            "framesPerSecond": 43.32659364098914,
+            "p50Ms": 24.900000000001455,
+            "p95Ms": 26.5,
+            "p99Ms": 33.400000000001455,
+            "over33Ms": 2
+          },
+          "lastFrameDraws": 2545,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 1110,
+          "endTick": 1381,
+          "achievedRate": 1.999808136488751,
+          "frameTiming": {
+            "frames": 109,
+            "framesPerSecond": 24.13052622257644,
+            "p50Ms": 41.69999999999709,
+            "p95Ms": 50,
+            "p99Ms": 50.200000000004366,
+            "over33Ms": 101
+          },
+          "lastFrameDraws": 5040,
+          "shadowMapRenders": 102
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1614,
+          "endTick": 2154,
+          "achievedRate": 4,
+          "frameTiming": {
+            "frames": 103,
+            "framesPerSecond": 22.88888888888889,
+            "p50Ms": 41.70000000001164,
+            "p95Ms": 50.19999999999709,
+            "p99Ms": 50.80000000000291,
+            "over33Ms": 100
+          },
+          "lastFrameDraws": 5061,
+          "shadowMapRenders": 98
+        }
+      ]
+    },
+    {
+      "variant": "webgpu-control-first",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "finalTick": 2371,
+      "restartedOpeningOrders": 3,
+      "windows": [
+        {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 86,
+            "framesPerSecond": 19.075080403681934,
+            "p50Ms": 50.70000000000073,
+            "p95Ms": 65.89999999999964,
+            "p99Ms": 67.5,
+            "over33Ms": 84
+          },
+          "lastFrameDraws": 2855,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "whole field",
+          "startTick": 66,
+          "endTick": 205,
+          "achievedRate": 0.9982620186437996,
+          "frameTiming": {
+            "frames": 66,
+            "framesPerSecond": 14.219847459818153,
+            "p50Ms": 58.79999999999927,
+            "p95Ms": 116.70000000000073,
+            "p99Ms": 166.20000000000073,
+            "over33Ms": 65
+          },
+          "lastFrameDraws": 2795,
+          "shadowMapRenders": 25
+        },
+        {
+          "label": "close combat",
+          "startTick": 800,
+          "endTick": 940,
+          "achievedRate": 1.016392966560671,
+          "frameTiming": {
+            "frames": 76,
+            "framesPerSecond": 16.552685455416643,
+            "p50Ms": 41.80000000000291,
+            "p95Ms": 133.40000000000146,
+            "p99Ms": 158.3000000000029,
+            "over33Ms": 50
+          },
+          "lastFrameDraws": 1242,
+          "shadowMapRenders": 29
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 1045,
+          "endTick": 1045,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 213,
+            "framesPerSecond": 47.147884985722854,
+            "p50Ms": 24.60000000000582,
+            "p95Ms": 25.30000000000291,
+            "p99Ms": 26.400000000001455,
+            "over33Ms": 0
+          },
+          "lastFrameDraws": 2800,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 1134,
+          "endTick": 1406,
+          "achievedRate": 1.9997941388386478,
+          "frameTiming": {
+            "frames": 116,
+            "framesPerSecond": 25.585601482200346,
+            "p50Ms": 41.60000000000582,
+            "p95Ms": 42,
+            "p99Ms": 43,
+            "over33Ms": 95
+          },
+          "lastFrameDraws": 5540,
+          "shadowMapRenders": 116
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1633,
+          "endTick": 2179,
+          "achievedRate": 4.007398273736123,
+          "frameTiming": {
+            "frames": 106,
+            "framesPerSecond": 23.33979214373786,
+            "p50Ms": 41.70000000001164,
+            "p95Ms": 50.19999999999709,
+            "p99Ms": 51.19999999999709,
+            "over33Ms": 100
+          },
+          "lastFrameDraws": 5561,
+          "shadowMapRenders": 100
+        }
+      ]
+    },
+    {
+      "variant": "webgpu-control-repeat",
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "finalTick": 2371,
+      "restartedOpeningOrders": 3,
+      "windows": [
+        {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 51,
+            "framesPerSecond": 11.273209549071618,
+            "p50Ms": 91.69999999999891,
+            "p95Ms": 100.69999999999891,
+            "p99Ms": 109.60000000000036,
+            "over33Ms": 51
+          },
+          "lastFrameDraws": 2855,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "whole field",
+          "startTick": 77,
+          "endTick": 215,
+          "achievedRate": 1.0181496237273129,
+          "frameTiming": {
+            "frames": 57,
+            "framesPerSecond": 12.616201859229747,
+            "p50Ms": 73.70000000000073,
+            "p95Ms": 116.90000000000146,
+            "p99Ms": 148.8000000000029,
+            "over33Ms": 57
+          },
+          "lastFrameDraws": 5521,
+          "shadowMapRenders": 24
+        },
+        {
+          "label": "close combat",
+          "startTick": 879,
+          "endTick": 1018,
+          "achievedRate": 1.0277340313052215,
+          "frameTiming": {
+            "frames": 123,
+            "framesPerSecond": 27.283011334649405,
+            "p50Ms": 41.599999999998545,
+            "p95Ms": 50,
+            "p99Ms": 50.099999999998545,
+            "over33Ms": 88
+          },
+          "lastFrameDraws": 4017,
+          "shadowMapRenders": 99
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 1063,
+          "endTick": 1063,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 150,
+            "framesPerSecond": 33.27196504225543,
+            "p50Ms": 33.200000000004366,
+            "p95Ms": 33.60000000000582,
+            "p99Ms": 41.700000000004366,
+            "over33Ms": 37
+          },
+          "lastFrameDraws": 2799,
+          "shadowMapRenders": 0
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 1162,
+          "endTick": 1435,
+          "achievedRate": 1.9963582914683093,
+          "frameTiming": {
+            "frames": 88,
+            "framesPerSecond": 19.30544281859464,
+            "p50Ms": 50.09999999999127,
+            "p95Ms": 58.40000000000873,
+            "p99Ms": 66.59999999999127,
+            "over33Ms": 84
+          },
+          "lastFrameDraws": 5540,
+          "shadowMapRenders": 81
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1710,
+          "endTick": 2250,
+          "achievedRate": 4,
+          "frameTiming": {
+            "frames": 76,
+            "framesPerSecond": 16.88888888888889,
+            "p50Ms": 58.39999999999418,
+            "p95Ms": 66.70000000001164,
+            "p99Ms": 75,
+            "over33Ms": 76
+          },
+          "lastFrameDraws": 5568,
+          "shadowMapRenders": 72
+        }
+      ]
+    }
+  ]
+}
