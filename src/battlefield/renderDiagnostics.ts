@@ -8,6 +8,7 @@ export type RenderTimingName = 'render' | 'observation' | 'pose' | 'lod' | 'proj
 
 export interface RenderQualificationSnapshot {
   timings: Record<RenderTimingName, RenderTimingAggregate>;
+  shadowMapRenders: number;
   poseSamples: {
     total: number;
     /** Distinct unblended targets, summed independently for each observation batch. */
@@ -42,6 +43,7 @@ function emptyTimings(): RenderQualificationSnapshot['timings'] {
 
 export class RenderDiagnostics {
   private timings = emptyTimings();
+  private shadowMapRenders = 0;
   private poseSampleTotal = 0;
   private poseSampleUnique = 0;
   private readonly observationPoseSamples = new Set<string>();
@@ -54,6 +56,7 @@ export class RenderDiagnostics {
 
   reset(): void {
     this.timings = emptyTimings();
+    this.shadowMapRenders = 0;
     this.poseSampleTotal = 0;
     this.poseSampleUnique = 0;
     this.observationPoseSamples.clear();
@@ -65,6 +68,10 @@ export class RenderDiagnostics {
     timing.count += 1;
     timing.totalMs += elapsedMs;
     timing.maxMs = Math.max(timing.maxMs, elapsedMs);
+  }
+
+  recordShadowMapRender(): void {
+    this.shadowMapRenders += 1;
   }
 
   beginPoseBatch(): void {
@@ -99,6 +106,7 @@ export class RenderDiagnostics {
         lod: { ...this.timings.lod },
         projection: { ...this.timings.projection },
       },
+      shadowMapRenders: this.shadowMapRenders,
       poseSamples: { total: this.poseSampleTotal, unique: this.poseSampleUnique },
       sceneCounts: { ...this.sceneCounts },
       ...(gpuSpan ? { gpuSpan: { ...gpuSpan } } : {}),

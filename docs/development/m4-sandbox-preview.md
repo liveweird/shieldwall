@@ -119,6 +119,20 @@ In a disposable build, the same tick-zero camera alternated between updating the
 
 The attribution tooling passed 442 headless tests and five focused browser tests covering presentation, warrior art and fog of war. Both physical Mac attribution runs also finished the skirmish, measured all five battle windows plus the paused overview, and restarted three times.
 
+### Shadow refresh
+
+The directional shadow map now redraws when an observation, detail swap, vegetation opacity change, resize or graphics-context restoration affects it. Orbit and projection notifications from the renderer leave the cached map available between those changes. The fixed-camera 200-warrior regression confirms that selecting a different warrior refreshes the map when it changes detail membership, then verifies at least three paused scene renders with zero shadow-map updates.
+
+On the Mac WebGPU follow-up, the paused overview retained all 3,002 casters and submitted 2,855 draws per render, down from 5,657. The shadow map performed zero updates during the measured paused overview. Both 1245 × 893 canvas crops, overview and close inspection, matched the baseline pixel for pixel on each backend at tick zero. [Pixel comparison](benchmarks/m4-mac-shadow-pixel-comparison.json).
+
+| WebGPU sample | Before | With shadow reuse |
+| --- | ---: | ---: |
+| Paused overview | 30.2 FPS | 51.5 FPS |
+| Whole field at 1× | 24.1 FPS | 33.1 FPS |
+| Close combat at 1× | 29.7 FPS | 46.6 FPS |
+
+The pair used Chrome 159 on the M5 Max at a 1244 × 892 render canvas with diagnostics enabled. The WebGL 2 follow-up averaged 88.7 FPS paused, 65.0 FPS in the 1× overview and 84.0 FPS in 1× close combat. Both backends completed the full battle at tick 2,371, sampled 1×, 2× and 4× and passed three restarts. [Before report](benchmarks/m4-mac-shadow-refresh-before-webgpu.json) · [WebGPU follow-up](benchmarks/m4-mac-shadow-refresh-webgpu.json) · [WebGL 2 follow-up](benchmarks/m4-mac-shadow-refresh-webgl.json).
+
 ## Open qualification items
 
 Spatial audio, the Windows reference GPU run, and the remaining performance budget at full strength stay open in [S22 and S23](../../tasks/todo.md). The Mac results cover one arena at the recorded canvas size. The wider reference-hardware performance, memory and cross-platform comparison still need evidence. The preview is a playable checkpoint while those release gates stay open.

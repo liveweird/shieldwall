@@ -10,6 +10,7 @@ import {
   MeshBuilder,
   Node,
   Quaternion,
+  RenderTargetTexture,
   Scene,
   ShadowGenerator,
   StandardMaterial,
@@ -353,6 +354,11 @@ export class BattlefieldScene {
     this.shadows.bias = 0.0015;
     this.shadows.normalBias = 0.025;
     this.shadows.setDarkness(0.32);
+    const shadowMap = this.shadows.getShadowMap();
+    if (shadowMap) {
+      shadowMap.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+      shadowMap.onAfterRenderObservable.add(() => this.renderDiagnostics?.recordShadowMapRender());
+    }
     this.weather = new WeatherEffects(this.scene, ambient, sun);
     this.fire = new FireEffects(this.scene);
     this.structures = new TimberStructureVisuals(this.scene, this.shadows);
@@ -362,6 +368,7 @@ export class BattlefieldScene {
       this.fireVisual = this.fire.adaptToCamera(this.camera.radius);
       this.queueProjection();
     });
+    this.engine.onContextRestoredObservable.add(() => this.invalidateShadows());
 
     this.arenaRoot = new TransformNode('arena-root', this.scene);
     this.obstacleRoot = new TransformNode('obstacle-root', this.scene);
@@ -530,6 +537,7 @@ export class BattlefieldScene {
     this.updateSelectionRings();
     this.updateImpactMarkers(observation);
     this.updateProjectiles(observation);
+    this.invalidateShadows();
     this.queueProjection();
     diagnostics?.endPoseBatch();
     diagnostics?.recordTiming('observation', performance.now() - startedAt);
@@ -761,6 +769,12 @@ export class BattlefieldScene {
 
   resize(): void {
     this.engine.resize();
+    this.invalidateShadows();
+  }
+
+  private invalidateShadows(): void {
+    // The directional map uses caster bounds and the battlefield camera's fixed clip planes.
+    this.shadows.getShadowMap()?.resetRefreshCounter();
   }
 
   setReducedEffects(reduced: boolean): void {
@@ -1244,7 +1258,10 @@ export class BattlefieldScene {
       this.applyFigurePose(figure, figure.lastPoseTick);
       this.disposeFigureSkin(previous);
     }
-    if (changes.length > 0) this.queueProjection();
+    if (changes.length > 0) {
+      this.invalidateShadows();
+      this.queueProjection();
+    }
   }
 
   private createStowedGear(
@@ -1585,7 +1602,10 @@ export class BattlefieldScene {
       this.callbacks.onStructureVisual(this.structureVisual);
       if (this.vegetationMeshes.length) {
         const opacity = this.camera.radius < 13 ? 0.48 : 1;
-        for (const mesh of this.vegetationMeshes) mesh.visibility = opacity;
+        if (this.vegetationMeshes.some((mesh) => mesh.visibility !== opacity)) {
+          for (const mesh of this.vegetationMeshes) mesh.visibility = opacity;
+          this.invalidateShadows();
+        }
       }
       this.callbacks.onProjectileVisual(this.projectileTelemetry);
       const preview = this.routePreview;

@@ -22,6 +22,7 @@ describe('render qualification diagnostics', () => {
     const diagnostics = new RenderDiagnostics();
     diagnostics.recordTiming('render', 2);
     diagnostics.recordTiming('render', 4);
+    diagnostics.recordShadowMapRender();
     const counts = { activeMeshes: 30, drawCalls: 21, skeletons: 4, shadowCasters: 12 };
     diagnostics.setSceneCounts(counts);
     counts.drawCalls = 99;
@@ -31,10 +32,12 @@ describe('render qualification diagnostics', () => {
     diagnostics.recordTiming('render', 1);
 
     expect(previous.timings.render).toEqual({ count: 2, totalMs: 6, maxMs: 4 });
+    expect(previous.shadowMapRenders).toBe(1);
     expect(previous.sceneCounts.drawCalls).toBe(21);
     expect(previous.gpuSpan).toEqual({ count: 2, meanMs: 1.5 });
     const current = diagnostics.snapshot();
     expect(current.timings.render).toEqual({ count: 1, totalMs: 1, maxMs: 1 });
+    expect(current.shadowMapRenders).toBe(0);
     expect(current.sceneCounts.drawCalls).toBe(0);
     expect(current.gpuSpan).toBeUndefined();
   });

@@ -7,12 +7,50 @@ const fullFieldSetup = fileURLToPath(
   new URL('../../docs/development/benchmarks/m4-full-field-setup.json', import.meta.url),
 );
 
+type ShadowDiagnostics = {
+  reset?: () => void;
+  snapshot?: () => {
+    shadowMapRenders: number;
+    timings: { render: { count: number } };
+    sceneCounts: { shadowCasters: number };
+  };
+};
+
+async function shadowDiagnostics(page: Page) {
+  return page.evaluate(() => {
+    const diagnostics = (window as Window & { __shieldwallRenderQualification?: ShadowDiagnostics })
+      .__shieldwallRenderQualification;
+    return diagnostics?.snapshot?.();
+  });
+}
+
+async function resetShadowDiagnostics(page: Page) {
+  await page.evaluate(() => {
+    (
+      window as Window & { __shieldwallRenderQualification?: ShadowDiagnostics }
+    ).__shieldwallRenderQualification?.reset?.();
+  });
+}
+
+async function expectStableShadowMap(page: Page) {
+  await resetShadowDiagnostics(page);
+  await expect
+    .poll(async () => (await shadowDiagnostics(page))?.timings.render.count ?? 0)
+    .toBeGreaterThanOrEqual(3);
+  expect((await shadowDiagnostics(page))?.shadowMapRenders).toBe(0);
+}
+
 test('keeps the selected warrior in high detail during dense close inspection', async ({
   page,
 }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    (
+      window as Window & { __shieldwallRenderQualification?: ShadowDiagnostics }
+    ).__shieldwallRenderQualification = {};
+  });
   await page.goto('/?mode=setup&renderer=webgl');
   await page.getByLabel('Import setup JSON').setInputFiles(fullFieldSetup);
   await expect(page.getByText('Loaded Meadow at full strength.', { exact: true })).toBeVisible();
@@ -41,6 +79,10 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   };
   const pausedTick = (await metric(page, 'Battle tick').textContent())!;
   await expect(metric(page, 'Requested rate')).toHaveText('0×');
+  await expect
+    .poll(async () => (await shadowDiagnostics(page))?.sceneCounts.shadowCasters ?? 0)
+    .toBeGreaterThan(0);
+  await expectStableShadowMap(page);
 
   // This rear-file warrior is inside the close-detail radius but outside the camera-nearest 24.
   await page.getByLabel('Inspect warrior').selectOption('reed-spearmen-50');
@@ -52,7 +94,21 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await expect
     .poll(async () => Number(await highDetailCount.getAttribute('data-high-detail-warriors')))
     .toBe(24);
+  await expect
+    .poll(async () => (await shadowDiagnostics(page))?.shadowMapRenders ?? 0)
+    .toBeGreaterThan(0);
   await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
+  await expectStableShadowMap(page);
+  await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
+
+  await resetShadowDiagnostics(page);
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect
+    .poll(async () => Number(await metric(page, 'Battle tick').textContent()))
+    .toBeGreaterThan(Number(pausedTick));
+  await expect
+    .poll(async () => (await shadowDiagnostics(page))?.shadowMapRenders ?? 0)
+    .toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 

@@ -1,0 +1,46 @@
+{
+  "WebGL 2": {
+    "status": "complete",
+    "browser": "159.0.8154.113",
+    "comparisons": [
+      {
+        "name": "overview",
+        "width": 1245,
+        "height": 893,
+        "changed": 0,
+        "aboveFour": 0,
+        "meanChannelDelta": 0
+      },
+      {
+        "name": "close inspection",
+        "width": 1245,
+        "height": 893,
+        "changed": 0,
+        "aboveFour": 0,
+        "meanChannelDelta": 0
+      }
+    ]
+  },
+  "WebGPU": {
+    "status": "complete",
+    "browser": "159.0.8154.113",
+    "comparisons": [
+      {
+        "name": "overview",
+        "width": 1245,
+        "height": 893,
+        "changed": 0,
+        "aboveFour": 0,
+        "meanChannelDelta": 0
+      },
+      {
+        "name": "close inspection",
+        "width": 1245,
+        "height": 893,
+        "changed": 0,
+        "aboveFour": 0,
+        "meanChannelDelta": 0
+      }
+    ]
+  }
+}
