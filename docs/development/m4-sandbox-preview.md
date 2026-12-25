@@ -302,6 +302,31 @@ The final build also finished a live skirmish and three restarts on each backend
 
 Container verification passed 481 headless tests and 13 focused browser tests. All six full-strength battles replayed byte for byte against the published traces.
 
+### Disabled equipment mesh experiments
+
+After the directional shadow fit change, Babylon’s active-mesh evaluation still accounted for many WebGPU CPU samples. A low-detail kit has 20 mesh candidates including its root. A typical non-leader spear or axe figure disables 12 of them. Three renderer prototypes tried to reduce that work while retaining full shadow detail and the existing equipment silhouettes.
+
+- Filter the active-mesh candidates before Babylon evaluates readiness, using each warrior mesh’s effective enabled state.
+- Cache the filtered list and invalidate it when meshes or effective enabled states change.
+- Create both detail levels with the equipment the warrior can use, including a bowman’s fallback weapon and shield. Retain the full skin for unknown loadouts.
+
+Each prototype used the same production Worker binary as the control. The live comparison used Chrome 159 on the M5 Max, the same full-strength rainy Timber Gate setup, the 1244 × 892 WebGPU canvas and the usual opening orders. Each prototype ran in two pairs with opposite orders. Lower frame p95 is better. The target for the 4× overview is 33.3 ms.
+
+| Prototype and run order | 1× overview FPS | 4× overview FPS | 4× frame p95 |
+| --- | ---: | ---: | ---: |
+| Filter each render, control first | 32.9 → 35.8 | 29.6 → 29.8 | 41.7 → 41.7 ms |
+| Filter each render, candidate first | 34.5 → 31.4 | 29.3 → 24.8 | 41.7 → 50.0 ms |
+| Cache the list, control first | 32.7 → 35.4 | 29.1 → 26.4 | 41.7 → 42.1 ms |
+| Cache the list, candidate first | 27.7 → 31.0 | 21.0 → 27.3 | 58.3 → 42.3 ms |
+| Omit unused meshes, control first | 34.4 → 34.1 | 26.7 → 20.6 | 42.2 → 66.6 ms |
+| Omit unused meshes, candidate first | 35.1 → 33.7 | 27.4 → 28.3 | 41.8 → 41.7 ms |
+
+All 12 battles drew at tick 3,600 and passed three restarts. The cached list gained 1× overview frames in both pairs and added about 1.2–1.3 MB to the average page heap after restart. Its 4× improvement came against the slowest control. All three prototypes lost at least one 4× pair, which ruled them out for S23.
+
+The fixed-clock comparison delivered the same faction observations and camera positions at ticks 0, 480 and 1,440. All six WebGPU captures matched for the per-render filter. For each of the other two prototypes, all 12 overview and close-inspection captures matched across WebGL 2 and WebGPU, as did a thirteenth capture after forced WebGL 2 context recovery. [Timing and pixel comparisons](benchmarks/m4-disabled-equipment-mesh-experiment.json).
+
+The cached and pruned variants each passed type checking and four browser tests covering last-seen contacts, bow switching and finite arrows, the CPU ranged lifecycle, and close inspection of leader, axe and bow silhouettes. The pruned variant also passed the full-strength Meadow test for the 2,402 full-detail shadow casters, the 202 simplified casters and the close-inspection transitions.
+
 ## Open qualification items
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
