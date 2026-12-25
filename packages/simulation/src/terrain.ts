@@ -930,16 +930,7 @@ export class TerrainModel {
   }
 
   private locate(point: GroundPointMeters): CellLocation | undefined {
-    if (
-      !Number.isFinite(point.x) ||
-      !Number.isFinite(point.z) ||
-      point.x < this.bounds.minX - EPSILON ||
-      point.x > this.bounds.maxX + EPSILON ||
-      point.z < this.bounds.minZ - EPSILON ||
-      point.z > this.bounds.maxZ + EPSILON
-    ) {
-      return undefined;
-    }
+    if (!this.containsTerrainPoint(point)) return undefined;
     const boundedX = Math.min(this.bounds.maxX, Math.max(this.bounds.minX, point.x));
     const boundedZ = Math.min(this.bounds.maxZ, Math.max(this.bounds.minZ, point.z));
     const gridX = (boundedX - this.bounds.minX) / this.spacingX;
@@ -976,6 +967,12 @@ export class TerrainModel {
       point.x <= bounds.maxX + EPSILON &&
       point.z >= bounds.minZ - EPSILON &&
       point.z <= bounds.maxZ + EPSILON
+    );
+  }
+
+  private containsTerrainPoint(point: GroundPointMeters): boolean {
+    return (
+      Number.isFinite(point.x) && Number.isFinite(point.z) && this.pointInside(this.bounds, point)
     );
   }
 
@@ -1062,9 +1059,12 @@ export class TerrainModel {
       }
     }
 
-    sortAndDedupeFractions(fractions);
+    if (fractions.length !== 2 || !(exit - enter > EPSILON)) {
+      sortAndDedupeFractions(fractions);
+    }
     const gridFractionCount = fractions.length;
     const delta = dx / this.spacingX - dz / this.spacingZ;
+    let appendedDiagonal = false;
     if (Math.abs(delta) > EPSILON) {
       for (let index = 0; index + 1 < gridFractionCount; index += 1) {
         const intervalStart = fractions[index];
@@ -1088,15 +1088,17 @@ export class TerrainModel {
         const diagonal = -startSide / delta;
         if (diagonal > intervalStart + EPSILON && diagonal < intervalEnd - EPSILON) {
           fractions.push(diagonal);
+          appendedDiagonal = true;
         }
       }
     }
-    sortAndDedupeFractions(fractions);
+    if (appendedDiagonal) sortAndDedupeFractions(fractions);
     return fractions;
   }
 
   private trySplitGroundSegment(segment: Segment): PositionMeters[] | undefined {
-    if (!this.sample(segment.from) || !this.sample(segment.to)) return undefined;
+    if (!this.containsTerrainPoint(segment.from) || !this.containsTerrainPoint(segment.to))
+      return undefined;
     return this.breakFractions(segment, 0, 1).map((fraction) => {
       const point = groundPointAt(segment, fraction);
       return { ...point, y: this.sample(point)!.heightMeters };

@@ -271,6 +271,99 @@ describe('S18 authoritative terrain kernel', () => {
     expect(points.every(({ x, y, z }) => y === x + z)).toBe(true);
   });
 
+  it('preserves endpoint validity at epsilon-expanded bounds and rejects invalid coordinates', () => {
+    const model = new TerrainModel(bounds, flat());
+    const epsilonInside = model.splitGroundSegment({
+      from: { x: -0.5e-9, z: 1 },
+      to: { x: 2 + 0.5e-9, z: 1 },
+    });
+
+    expect(epsilonInside).toHaveLength(3);
+    expect(epsilonInside.map(({ y, z }) => ({ y, z }))).toEqual([
+      { y: 0, z: 1 },
+      { y: 0, z: 1 },
+      { y: 0, z: 1 },
+    ]);
+    expect(epsilonInside[0].x).toBeCloseTo(-0.5e-9, 15);
+    expect(epsilonInside[1].x).toBe(1);
+    expect(epsilonInside[2].x).toBeCloseTo(2 + 0.5e-9, 15);
+    expect(() =>
+      model.splitGroundSegment({
+        from: { x: -1.5e-9, z: 1 },
+        to: { x: 1, z: 1 },
+      }),
+    ).toThrow(/inside terrain bounds/);
+    for (const invalid of [NaN, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, '0']) {
+      expect(() =>
+        model.splitGroundSegment({
+          from: { x: invalid as number, z: 1 },
+          to: { x: 1, z: 1 },
+        }),
+      ).toThrow(/inside terrain bounds/);
+    }
+    expect(() =>
+      model.inspectSweep(
+        { from: { x: Symbol('invalid') as unknown as number, z: 1 }, to: { x: 1, z: 1 } },
+        INFANTRY_TRAVERSAL_PROFILE,
+      ),
+    ).toThrow(TypeError);
+  });
+
+  it('preserves zero-length and directional grid and diagonal splits', () => {
+    const model = new TerrainModel(bounds, flat());
+
+    expect(
+      model.splitGroundSegment({
+        from: { x: 0.5, z: 0.5 },
+        to: { x: 0.5, z: 0.5 },
+      }),
+    ).toEqual([
+      { x: 0.5, y: 0, z: 0.5 },
+      { x: 0.5, y: 0, z: 0.5 },
+    ]);
+
+    const gridForward = model.splitGroundSegment({
+      from: { x: 0.25, z: 0.25 },
+      to: { x: 1.75, z: 1.75 },
+    });
+    const gridReverse = model.splitGroundSegment({
+      from: { x: 1.75, z: 1.75 },
+      to: { x: 0.25, z: 0.25 },
+    });
+    expect(gridForward).toEqual([
+      { x: 0.25, y: 0, z: 0.25 },
+      { x: 1, y: 0, z: 1 },
+      { x: 1.75, y: 0, z: 1.75 },
+    ]);
+    expect(gridReverse).toEqual([...gridForward].reverse());
+
+    const diagonalForward = model.splitGroundSegment({
+      from: { x: 0.25, z: 0.75 },
+      to: { x: 0.75, z: 0.25 },
+    });
+    const diagonalReverse = model.splitGroundSegment({
+      from: { x: 0.75, z: 0.25 },
+      to: { x: 0.25, z: 0.75 },
+    });
+    expect(diagonalForward).toEqual([
+      { x: 0.25, y: 0, z: 0.75 },
+      { x: 0.5, y: 0, z: 0.5 },
+      { x: 0.75, y: 0, z: 0.25 },
+    ]);
+    expect(diagonalReverse).toEqual([...diagonalForward].reverse());
+  });
+
+  it('keeps nonfinite surface contact inputs empty rather than sampling invalid fractions', () => {
+    const model = new TerrainModel(bounds, flat());
+
+    expect(
+      model.firstGroundContact({
+        from: { x: NaN, y: 1, z: 0.5 },
+        to: { x: 0.5, y: -1, z: 0.5 },
+      }),
+    ).toBeUndefined();
+  });
+
   it('splits a long grid crossing at every encountered fixed diagonal', () => {
     const cellsX = 64;
     const cellsZ = 64;

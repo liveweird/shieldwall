@@ -1,0 +1,273 @@
+{
+  "profileEvidence": {
+    "gate": {
+      "instancesCreated": 1,
+      "routeCalls": 1965,
+      "searches": 1796,
+      "expandedNodes": 108368,
+      "latticeHits": 328829,
+      "latticeMisses": 165725,
+      "staticPortalEvaluations": 0,
+      "staticPortalDistinct": 0,
+      "staticPortalRepeats": 0,
+      "dynamicEndpointEvaluations": 54415,
+      "smoothingEvaluations": 8262,
+      "wetnessInvalidations": 8,
+      "invalidatedFootprintCaches": 73,
+      "invalidatedEdges": 38474,
+      "footprintCacheEvictions": 247,
+      "footprintCacheCapSaturations": 247,
+      "edgeCacheCapSaturations": 0
+    },
+    "gateWithRecency": {
+      "instancesCreated": 1,
+      "routeCalls": 1965,
+      "searches": 1796,
+      "expandedNodes": 108368,
+      "latticeHits": 351629,
+      "latticeMisses": 142925,
+      "staticPortalEvaluations": 0,
+      "staticPortalDistinct": 0,
+      "staticPortalRepeats": 0,
+      "dynamicEndpointEvaluations": 54415,
+      "smoothingEvaluations": 8262,
+      "wetnessInvalidations": 8,
+      "invalidatedFootprintCaches": 73,
+      "invalidatedEdges": 40443,
+      "footprintCacheEvictions": 222,
+      "footprintCacheCapSaturations": 222,
+      "edgeCacheCapSaturations": 0
+    },
+    "topThirtySixLatticeMisses": 69048
+  },
+  "workloads": [
+    {
+      "pair": "one",
+      "variant": "baseline",
+      "fixture": "gate-wet",
+      "node": "v24.24.0",
+      "platform": "linux",
+      "architecture": "arm64",
+      "finalTick": 3600,
+      "ticksPerSecond": 151.37045136581787,
+      "processCpuMs": 25498.962,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 5.568530021666665,
+        "p50Ms": 3.7476070000002437,
+        "p95Ms": 14.645172999998977,
+        "p99Ms": 48.563672000000224,
+        "maxMs": 116.13979399999994,
+        "aboveTickInterval": 76
+      },
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 5.506024999999988,
+        "p50Ms": 3.997,
+        "p95Ms": 13.999,
+        "p99Ms": 47.419,
+        "maxMs": 113.04,
+        "aboveTickInterval": 75
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.021182500000007,
+        "p50Ms": 1,
+        "p95Ms": 1.93,
+        "p99Ms": 2.002,
+        "maxMs": 2.503,
+        "aboveTickInterval": 0
+      }
+    },
+    {
+      "pair": "one",
+      "variant": "combined",
+      "fixture": "gate-wet",
+      "node": "v24.24.0",
+      "platform": "linux",
+      "architecture": "arm64",
+      "finalTick": 3600,
+      "ticksPerSecond": 158.12971385171147,
+      "processCpuMs": 25226.892,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 5.253863239722214,
+        "p50Ms": 3.661980000000767,
+        "p95Ms": 13.740125000000262,
+        "p99Ms": 35.212665000000015,
+        "maxMs": 94.64975699999991,
+        "aboveTickInterval": 42
+      },
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 5.188716666666638,
+        "p50Ms": 3.993,
+        "p95Ms": 13.167,
+        "p99Ms": 34.91,
+        "maxMs": 93.173,
+        "aboveTickInterval": 40
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.0484458333333437,
+        "p50Ms": 1,
+        "p95Ms": 1.998,
+        "p99Ms": 2.004,
+        "maxMs": 2.959,
+        "aboveTickInterval": 0
+      }
+    },
+    {
+      "pair": "two",
+      "variant": "baseline",
+      "fixture": "gate-wet",
+      "node": "v24.24.0",
+      "platform": "linux",
+      "architecture": "arm64",
+      "finalTick": 3600,
+      "ticksPerSecond": 137.84190752143277,
+      "processCpuMs": 28682.659,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 6.098784246111107,
+        "p50Ms": 4.074438999999984,
+        "p95Ms": 16.943728000000192,
+        "p99Ms": 51.97202399999992,
+        "maxMs": 110.84705000000008,
+        "aboveTickInterval": 88
+      },
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 5.9848783333333015,
+        "p50Ms": 4,
+        "p95Ms": 16.919,
+        "p99Ms": 51.585,
+        "maxMs": 109.961,
+        "aboveTickInterval": 81
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.1306855555555666,
+        "p50Ms": 1.001,
+        "p95Ms": 2.001,
+        "p99Ms": 2.098,
+        "maxMs": 4.003,
+        "aboveTickInterval": 0
+      }
+    },
+    {
+      "pair": "two",
+      "variant": "combined",
+      "fixture": "gate-wet",
+      "node": "v24.24.0",
+      "platform": "linux",
+      "architecture": "arm64",
+      "finalTick": 3600,
+      "ticksPerSecond": 156.8122828917391,
+      "processCpuMs": 25439.623,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 5.311441624999982,
+        "p50Ms": 3.7697729999999865,
+        "p95Ms": 13.278747999998814,
+        "p99Ms": 37.078724999999395,
+        "maxMs": 103.0028339999999,
+        "aboveTickInterval": 44
+      },
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 5.251426944444419,
+        "p50Ms": 3.998,
+        "p95Ms": 12.976,
+        "p99Ms": 36.642,
+        "maxMs": 99.321,
+        "aboveTickInterval": 41
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.034035277777785,
+        "p50Ms": 1,
+        "p95Ms": 1.997,
+        "p99Ms": 2.003,
+        "maxMs": 4.415,
+        "aboveTickInterval": 0
+      }
+    },
+    {
+      "pair": "ford",
+      "variant": "baseline",
+      "fixture": "ford",
+      "node": "v24.24.0",
+      "platform": "linux",
+      "architecture": "arm64",
+      "finalTick": 3600,
+      "ticksPerSecond": 131.94949820720254,
+      "processCpuMs": 29996.924,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 6.3717664836111085,
+        "p50Ms": 3.6855219999997644,
+        "p95Ms": 21.4701299999997,
+        "p99Ms": 57.98080899999968,
+        "maxMs": 190.40077900000006,
+        "aboveTickInterval": 59
+      },
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 6.2760861111110735,
+        "p50Ms": 3.998,
+        "p95Ms": 20.999,
+        "p99Ms": 57.052,
+        "maxMs": 186.935,
+        "aboveTickInterval": 52
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.187695833333345,
+        "p50Ms": 1.001,
+        "p95Ms": 2.001,
+        "p99Ms": 2.048,
+        "maxMs": 3.633,
+        "aboveTickInterval": 0
+      }
+    },
+    {
+      "pair": "ford",
+      "variant": "combined",
+      "fixture": "ford",
+      "node": "v24.24.0",
+      "platform": "linux",
+      "architecture": "arm64",
+      "finalTick": 3600,
+      "ticksPerSecond": 143.10176064335357,
+      "processCpuMs": 27970.269,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 5.781022991388893,
+        "p50Ms": 3.684231000001091,
+        "p95Ms": 20.265038999999888,
+        "p99Ms": 33.281575999999404,
+        "maxMs": 138.06870899999967,
+        "aboveTickInterval": 36
+      },
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 5.6868997222222,
+        "p50Ms": 3.997,
+        "p95Ms": 19.999,
+        "p99Ms": 32.851,
+        "maxMs": 137.144,
+        "aboveTickInterval": 35
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.181551111111122,
+        "p50Ms": 1.001,
+        "p95Ms": 2.001,
+        "p99Ms": 2.017,
+        "maxMs": 3.57,
+        "aboveTickInterval": 0
+      }
+    }
+  ]
+}

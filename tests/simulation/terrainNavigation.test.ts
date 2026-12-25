@@ -80,6 +80,28 @@ describe('S18 weighted terrain routes', () => {
     expect(navigation.diagnostics().cachedEdgeHits).toBeGreaterThan(0);
   });
 
+  it('retains a recently used formation footprint as a cold footprint is evicted', () => {
+    const model = grid(
+      { minX: 0, maxX: 16, minZ: 0, maxZ: 12 },
+      () => 0,
+      (x, z) => ({ surface: x > 3 && x < 13 && z > 5 && z < 7 ? 'mud' : 'grass' }),
+    );
+    const navigation = new TerrainNavigation(model, []);
+    const start = { x: 1, z: 6 };
+    const destination = { x: 15, z: 6 };
+    const route = navigation.route(start, destination, SINGLE);
+    const coldHits = navigation.diagnostics().cachedEdgeHits;
+    for (let index = 1; index <= 11; index += 1) {
+      navigation.route(start, destination, [{ x: index * 0.01, z: 0 }]);
+    }
+    navigation.route(start, destination, SINGLE);
+    navigation.route(start, destination, [{ x: 0.12, z: 0 }]);
+
+    const before = navigation.diagnostics().cachedEdgeHits;
+    expect(navigation.route(start, destination, SINGLE)).toEqual(route);
+    expect(navigation.diagnostics().cachedEdgeHits - before).toBeGreaterThan(coldHits);
+  });
+
   it('takes a formation footprint through the only shallow ford and rejects its deep endpoints', () => {
     const model = fordModel(true);
     const navigation = new TerrainNavigation(model, []);

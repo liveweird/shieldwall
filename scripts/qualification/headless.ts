@@ -47,12 +47,23 @@ function memory() {
   return { heapUsed, external, rss };
 }
 
-async function qualify(id: string, setup: SandboxConfiguration, traceDirectory?: string) {
+function cpuMilliseconds({ user, system }: NodeJS.CpuUsage): number {
+  return (user + system) / 1000;
+}
+
+async function qualify(
+  id: string,
+  setup: SandboxConfiguration,
+  traceDirectory: string | undefined,
+  includeThreadCpu: boolean,
+) {
   const scenario = createSandboxScenario(setup);
   const battleId = `qualification-${id}-${setup.seed}`;
   const session = new BattleSession(battleId, scenario, createRapierSpatialQueries);
   const tickMs: number[] = [];
   const observationMs: number[] = [];
+  const tickThreadCpuMs: number[] = [];
+  const observationThreadCpuMs: number[] = [];
   const submissions = [
     { groupId: 'reed-spearmen', order: { kind: 'engage' } },
     { groupId: 'reed-axemen', order: { kind: 'engage' } },
@@ -73,6 +84,7 @@ async function qualify(id: string, setup: SandboxConfiguration, traceDirectory?:
         throw new Error(`${id} rejected ${groupId} opening order.`);
     }
     const started = performance.now();
+    const processCpuStart = includeThreadCpu ? process.cpuUsage() : undefined;
     let peakVisibleEnemies = 0;
     for (
       let tick = 0;
@@ -80,10 +92,18 @@ async function qualify(id: string, setup: SandboxConfiguration, traceDirectory?:
       tick++
     ) {
       const beforeTick = performance.now();
+      const beforeTickCpu = includeThreadCpu ? process.threadCpuUsage() : undefined;
       session.advanceTicks(1, true);
       const beforeObservation = performance.now();
+      if (beforeTickCpu) {
+        tickThreadCpuMs.push(cpuMilliseconds(process.threadCpuUsage(beforeTickCpu)));
+      }
+      const beforeObservationCpu = includeThreadCpu ? process.threadCpuUsage() : undefined;
       const observation = session.observe('reed');
       observationMs.push(performance.now() - beforeObservation);
+      if (beforeObservationCpu) {
+        observationThreadCpuMs.push(cpuMilliseconds(process.threadCpuUsage(beforeObservationCpu)));
+      }
       tickMs.push(beforeObservation - beforeTick);
       peakVisibleEnemies = Math.max(
         peakVisibleEnemies,
@@ -91,6 +111,9 @@ async function qualify(id: string, setup: SandboxConfiguration, traceDirectory?:
       );
     }
     const durationMs = performance.now() - started;
+    const processCpuMs = processCpuStart
+      ? cpuMilliseconds(process.cpuUsage(processCpuStart))
+      : undefined;
     if (!session.battleFinished) throw new Error(`${id} did not reach a battle outcome.`);
 
     const trace = session.exportTrace();
@@ -107,6 +130,13 @@ async function qualify(id: string, setup: SandboxConfiguration, traceDirectory?:
       ticksPerSecond: (1000 * trace.finalTick) / durationMs,
       tickTiming: timing(tickMs),
       observationTiming: timing(observationMs),
+      ...(includeThreadCpu
+        ? {
+            processCpuMs,
+            tickThreadCpuTiming: timing(tickThreadCpuMs),
+            observationThreadCpuTiming: timing(observationThreadCpuMs),
+          }
+        : {}),
       peakVisibleEnemies,
       retainedAiDecisions: trace.aiDecisions?.length ?? 0,
       executedAiOrders: trace.commands.filter(
@@ -133,7 +163,11 @@ async function qualify(id: string, setup: SandboxConfiguration, traceDirectory?:
 }
 
 const { values } = parseArgs({
-  options: { case: { type: 'string' }, 'trace-dir': { type: 'string' } },
+  options: {
+    case: { type: 'string' },
+    'trace-dir': { type: 'string' },
+    'thread-cpu': { type: 'boolean', default: false },
+  },
 });
 const selected = values.case ? cases.filter(({ id }) => id === values.case) : cases;
 if (selected.length === 0)
@@ -163,6 +197,7 @@ for (const fixture of selected) {
       conditions: fixture.conditions,
     },
     traceDirectory,
+    values['thread-cpu'],
   );
   global.gc?.();
   results.push({ ...result, memoryAfterDisposal: memory() });

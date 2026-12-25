@@ -2,7 +2,7 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
-Sandbox Preview 2 ships a production web archive, a verification archive with all six full-strength replays, and SHA-256 checksums. [GitHub prerelease](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-2).
+Sandbox Preview 3 includes opt-in spatial foley and the rainy Gate routing work. It ships a production web archive, six exact full-strength replays, four listening excerpts and SHA-256 checksums. [GitHub prerelease](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-3).
 
 ## Play in a browser
 
@@ -118,6 +118,25 @@ The combined AI and terrain checks were measured against the release code with N
 | Reverse order, base → combined | 20.70 → 15.81 ms | 57.23 → 47.44 ms | 122.1 → 150.3 |
 
 Tick p95 and p99 thread time fell in both comparisons. Wall-clock throughput was mixed, and the p99 results still exceed the provisional 33.3 ms tick budget. All six full-strength preview traces replayed byte for byte with the combined changes. Container verification passed 445 headless tests and six focused browser checks for CPU battles, terrain routes and structures.
+
+### Routing follow-up after Preview 3
+
+In a new rainy Gate profile, the 36 highest thread CPU ticks accounted for 41.7% of all lattice cache misses. The run evaluated zero gate-mouth edges. Keeping the most recently used formation footprints within the existing 12-entry cache reduced lattice misses from 165,725 to 142,925 and footprint evictions from 247 to 222. Ground wetness changes clear the cache.
+
+Terrain sweeps now share an endpoint bounds check with terrain sampling and skip sorting fractions that are already ordered and deduplicated. The sweep still samples the same points and integrates the same costs. Paired measurements combine the cache policy and these sweep changes and retain the published Gate and Ford traces byte for byte. [Routing counters and timing report](benchmarks/m4-cache-sweep-timing.json).
+
+| Fixture and run order | Tick p95 thread CPU | Tick p99 thread CPU | Ticks per wall-clock second |
+| --- | ---: | ---: | ---: |
+| Rainy Gate, first pair | 14.00 → 13.17 ms | 47.42 → 34.91 ms | 151.4 → 158.1 |
+| Rainy Gate, reverse order | 16.92 → 12.98 ms | 51.59 → 36.64 ms | 137.8 → 156.8 |
+| Daylight Ford, candidate first | 21.00 → 20.00 ms | 57.05 → 32.85 ms | 131.9 → 143.1 |
+
+Each row shows Preview 3 followed by the updated code. Tick p99 fell by 26–29% in rainy Gate and 42% in daylight Ford. Rainy Gate still exceeds the provisional 33.3 ms p99 target and both fixtures exceed the 10 ms p95 target. All six full-strength traces replayed byte for byte. The integrated build passed 462 headless tests and seven focused browser checks. The headless qualifier accepts `--thread-cpu` to report per-tick simulation and observation CPU time alongside elapsed time and exact replay verification.
+
+```sh
+docker compose run --build --rm -T tools node --expose-gc --import tsx \
+  scripts/qualification/headless.ts --case gate-wet --thread-cpu
+```
 
 ### Mac production run
 

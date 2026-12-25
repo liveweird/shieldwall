@@ -286,7 +286,11 @@ export class TerrainNavigation implements MovementPlanningQueries {
   private cacheFor(offsets: readonly GroundPointMeters[]): Map<number, number> {
     const key = JSON.stringify(offsets);
     const cached = this.edgeCaches.get(key);
-    if (cached) return cached;
+    if (cached) {
+      this.edgeCaches.delete(key);
+      this.edgeCaches.set(key, cached);
+      return cached;
+    }
     if (this.edgeCaches.size >= FOOTPRINT_CACHE_LIMIT) {
       this.edgeCaches.delete(this.edgeCaches.keys().next().value!);
     }
