@@ -1,10 +1,21 @@
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 import { validateBytes } from 'gltf-validator';
 import measurements from '../packages/simulation/src/equipmentMeasurements.json' with { type: 'json' };
 
 const sides = ['reed', 'hill'];
 const levels = ['high', 'low'];
 const requiredMeshes = ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver', 'LeaderCloak'];
+const lowBodySourceMaterials = ['Cloth', 'Skin', 'LeatherWood', 'Iron'];
+const lowEquipmentMaterials = {
+  Shield: ['LeatherWood', 'Iron', 'LeatherWood', 'Accent'],
+  Spear: ['LeatherWood', 'Iron'],
+  Sword: ['Iron', 'LeatherWood'],
+  Axe: ['LeatherWood', 'Iron'],
+  Bow: ['LeatherWood', 'LeatherWood'],
+  Quiver: ['LeatherWood', 'LeatherWood', 'Accent'],
+  LeaderCloak: ['Cloak', 'Accent', 'Iron'],
+};
 const requiredAnimations = [
   'Idle',
   'March',
@@ -32,6 +43,231 @@ function readGlbJson(bytes) {
   }
   const length = bytes.readUInt32LE(12);
   return JSON.parse(bytes.toString('utf8', 20, 20 + length));
+}
+
+function binaryStart(bytes) {
+  const header = 20 + bytes.readUInt32LE(12);
+  if (bytes.readUInt32LE(header + 4) !== 0x004e4942) {
+    throw new Error('Expected the GLB JSON chunk to be followed by a binary chunk.');
+  }
+  return header + 8;
+}
+
+function bufferViewBytes(asset, bytes, bufferViewIndex) {
+  const view = asset.bufferViews[bufferViewIndex];
+  const start = binaryStart(bytes) + (view.byteOffset ?? 0);
+  return bytes.subarray(start, start + view.byteLength);
+}
+
+function readAccessor(asset, bytes, accessorIndex) {
+  const accessor = asset.accessors[accessorIndex];
+  const view = asset.bufferViews[accessor.bufferView];
+  const components = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[accessor.type];
+  const component = {
+    5123: { bytes: 2, read: 'readUInt16LE' },
+    5126: { bytes: 4, read: 'readFloatLE' },
+  }[accessor.componentType];
+  if (!components || !component || accessor.sparse) {
+    throw new Error(`Unsupported accessor ${accessorIndex} in asset validation.`);
+  }
+  const start = binaryStart(bytes) + (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+  const stride = view.byteStride ?? components * component.bytes;
+  return Array.from({ length: accessor.count }, (_, element) =>
+    Array.from({ length: components }, (_, axis) =>
+      bytes[component.read](start + element * stride + axis * component.bytes),
+    ),
+  );
+}
+
+function decodeRgbaPng(bytes) {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (!bytes.subarray(0, 8).equals(signature)) throw new Error('Expected an embedded PNG image.');
+  let offset = 8;
+  let width;
+  let height;
+  const compressed = [];
+  while (offset < bytes.length) {
+    const length = bytes.readUInt32BE(offset);
+    const type = bytes.toString('ascii', offset + 4, offset + 8);
+    const data = bytes.subarray(offset + 8, offset + 8 + length);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      if (data[8] !== 8 || data[9] !== 6) throw new Error('Expected an 8-bit RGBA palette.');
+    } else if (type === 'IDAT') {
+      compressed.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+    offset += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(compressed));
+  if (!width || !height || raw.length !== height * (1 + width * 4)) {
+    throw new Error('Unexpected embedded palette dimensions or payload length.');
+  }
+  const pixels = [];
+  for (let y = 0; y < height; y++) {
+    const row = y * (1 + width * 4);
+    if (raw[row] !== 0) throw new Error('Expected filter-0 palette rows.');
+    for (let x = 0; x < width; x++)
+      pixels.push([...raw.subarray(row + 1 + x * 4, row + 5 + x * 4)]);
+  }
+  return { width, height, pixels };
+}
+
+function assertEqual(actual, expected, message) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(message);
+}
+
+function assertVectorNear(actual, expected, tolerance, message) {
+  if (
+    actual.length !== expected.length ||
+    actual.some((component, index) => Math.abs(component - expected[index]) > tolerance)
+  ) {
+    throw new Error(message);
+  }
+}
+
+function validateLowBodyPalette(asset, bytes, filename) {
+  const body = asset.meshes.find(({ name }) => name === 'Body');
+  if (body.primitives.length !== 1)
+    throw new Error(`${filename}: low Body must use one primitive.`);
+  const primitive = body.primitives[0];
+  const attributes = primitive.attributes;
+  const requiredAttributes = [
+    ['POSITION', 5126, 'VEC3'],
+    ['NORMAL', 5126, 'VEC3'],
+    ['TEXCOORD_0', 5126, 'VEC2'],
+    ['TEXCOORD_1', 5126, 'VEC2'],
+    ['COLOR_0', 5126, 'VEC3'],
+    ['JOINTS_0', 5123, 'VEC4'],
+    ['WEIGHTS_0', 5126, 'VEC4'],
+  ];
+  const position = asset.accessors[attributes.POSITION];
+  for (const [semantic, componentType, type] of requiredAttributes) {
+    const accessor = asset.accessors[attributes[semantic]];
+    if (!accessor || accessor.componentType !== componentType || accessor.type !== type) {
+      throw new Error(`${filename}: Body ${semantic} must be ${componentType}/${type}.`);
+    }
+    if (accessor.count !== position.count) {
+      throw new Error(`${filename}: Body ${semantic} does not cover every vertex.`);
+    }
+  }
+  const indexAccessor = asset.accessors[primitive.indices];
+  if (indexAccessor.componentType !== 5123 || indexAccessor.type !== 'SCALAR') {
+    throw new Error(`${filename}: Body must retain unsigned-short triangle indices.`);
+  }
+  const material = asset.materials[primitive.material];
+  const pbr = material?.pbrMetallicRoughness;
+  assertEqual(pbr?.baseColorFactor, [1, 1, 1, 1], `${filename}: Body base factor must be white.`);
+  if ((material.alphaMode ?? 'OPAQUE') !== 'OPAQUE' || material.doubleSided) {
+    throw new Error(`${filename}: Body palette material must be opaque and single-sided.`);
+  }
+  if (pbr?.metallicFactor !== 1 || pbr?.roughnessFactor !== 1) {
+    throw new Error(`${filename}: Body PBR palette factors must both be one.`);
+  }
+  if (pbr?.metallicRoughnessTexture?.texCoord !== 1 || pbr.baseColorTexture) {
+    throw new Error(`${filename}: Body palette must be non-color PBR data on TEXCOORD_1.`);
+  }
+  const texture = asset.textures[pbr.metallicRoughnessTexture.index];
+  const sampler = asset.samplers[texture.sampler];
+  if (sampler.magFilter !== 9728 || sampler.minFilter !== 9728) {
+    throw new Error(`${filename}: Body palette must use nearest filtering without mipmaps.`);
+  }
+  const palette = decodeRgbaPng(
+    bufferViewBytes(asset, bytes, asset.images[texture.source].bufferView),
+  );
+  const ranges = primitive.extras?.sourceParts;
+  if (!Array.isArray(ranges) || ranges.length !== lowBodySourceMaterials.length) {
+    throw new Error(`${filename}: Body source ranges are missing or incomplete.`);
+  }
+  if (palette.width !== ranges.length || palette.height !== 1) {
+    throw new Error(`${filename}: Body palette must contain one texel per source part.`);
+  }
+  const colors = readAccessor(asset, bytes, attributes.COLOR_0);
+  const paletteUvs = readAccessor(asset, bytes, attributes.TEXCOORD_1);
+  const indices = readAccessor(asset, bytes, primitive.indices).flat();
+  let vertexCursor = 0;
+  let indexCursor = 0;
+  for (const [partIndex, range] of ranges.entries()) {
+    const sourceName = lowBodySourceMaterials[partIndex];
+    if (
+      range.material !== sourceName ||
+      range.paletteTexel !== partIndex ||
+      range.vertexStart !== vertexCursor ||
+      range.indexStart !== indexCursor ||
+      !Number.isInteger(range.vertexCount) ||
+      range.vertexCount <= 0 ||
+      !Number.isInteger(range.indexCount) ||
+      range.indexCount <= 0 ||
+      range.indexCount % 3 !== 0
+    ) {
+      throw new Error(`${filename}: invalid ${sourceName} Body source range.`);
+    }
+    const sourceMaterial = asset.materials.find(({ name }) => name === sourceName);
+    const sourcePbr = sourceMaterial.pbrMetallicRoughness;
+    if (
+      sourcePbr.baseColorFactor[3] !== 1 ||
+      (sourceMaterial.alphaMode ?? 'OPAQUE') !== 'OPAQUE' ||
+      sourceMaterial.doubleSided
+    ) {
+      throw new Error(`${filename}: Body palette cannot preserve ${sourceName} alpha or culling.`);
+    }
+    const expectedColor = sourcePbr.baseColorFactor.slice(0, 3);
+    const expectedUv = [(partIndex + 0.5) / ranges.length, 0.5];
+    for (let vertex = range.vertexStart; vertex < range.vertexStart + range.vertexCount; vertex++) {
+      assertVectorNear(
+        colors[vertex],
+        expectedColor,
+        1e-6,
+        `${filename}: ${sourceName} COLOR_0 changed.`,
+      );
+      assertVectorNear(
+        paletteUvs[vertex],
+        expectedUv,
+        1e-6,
+        `${filename}: ${sourceName} TEXCOORD_1 changed.`,
+      );
+    }
+    const partIndices = indices.slice(range.indexStart, range.indexStart + range.indexCount);
+    if (
+      partIndices.some(
+        (index) => index < range.vertexStart || index >= range.vertexStart + range.vertexCount,
+      )
+    ) {
+      throw new Error(`${filename}: ${sourceName} indices escaped their source vertex range.`);
+    }
+    const [red, roughness, metallic, alpha] = palette.pixels[partIndex].map((value) => value / 255);
+    if (
+      red !== 1 ||
+      alpha !== 1 ||
+      Math.abs(roughness - sourcePbr.roughnessFactor) > 0.002 ||
+      Math.abs(metallic - sourcePbr.metallicFactor) > 0.002
+    ) {
+      throw new Error(`${filename}: ${sourceName} PBR palette exceeds 8-bit tolerance.`);
+    }
+    vertexCursor += range.vertexCount;
+    indexCursor += range.indexCount;
+  }
+  if (vertexCursor !== position.count || indexCursor !== indexAccessor.count) {
+    throw new Error(`${filename}: Body source ranges do not exactly pack the primitive.`);
+  }
+  for (const [meshName, expectedMaterials] of Object.entries(lowEquipmentMaterials)) {
+    const mesh = asset.meshes.find(({ name }) => name === meshName);
+    assertEqual(
+      mesh.primitives.map((candidate) => asset.materials[candidate.material].name),
+      expectedMaterials,
+      `${filename}: ${meshName} material primitives changed.`,
+    );
+    if (
+      mesh.primitives.some(
+        (candidate) => 'COLOR_0' in candidate.attributes || 'TEXCOORD_1' in candidate.attributes,
+      )
+    ) {
+      throw new Error(`${filename}: Body palette attributes leaked into ${meshName}.`);
+    }
+  }
+  return { sourceParts: ranges.length, bodyPrimitives: body.primitives.length };
 }
 
 function triangleCount(asset) {
@@ -204,6 +440,8 @@ for (const side of sides) {
     if (canonicalRig === undefined) canonicalRig = rig;
     if (rig !== canonicalRig)
       throw new Error(`${filename}: rig or animation contract differs between factions/LODs.`);
+    const lowBodyPalette =
+      level === 'low' ? validateLowBodyPalette(asset, bytes, filename) : undefined;
     results.push({
       filename,
       side,
@@ -213,6 +451,7 @@ for (const side of sides) {
       joints: skin.joints.length,
       warnings: report.issues.numWarnings,
       equipmentSpansMeters: validateEquipmentScale(asset, bytes, filename, level),
+      ...(lowBodyPalette ? { lowBodyPalette } : {}),
     });
   }
 }

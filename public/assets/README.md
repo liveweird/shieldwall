@@ -7,7 +7,7 @@ The first Norse kit carries the S13 shieldwall poses and S21 field equipment on 
 - `warrior-hill-high.glb`
 - `warrior-hill-low.glb`
 
-Run `node tools/assets/generate-warriors.mjs` from the repository root in the project's Node 24 tools container to reproduce them. The generator uses only the Node.js standard library. The generated GLBs are self-contained; each high-detail binary embeds its small color/grain atlas PNG, while low-detail files omit the texture entirely.
+Run `node tools/assets/generate-warriors.mjs` from the repository root in the project's Node 24 tools container to reproduce them. The generator uses only the Node.js standard library. The generated GLBs are self-contained. Each high-detail binary embeds its small color/grain atlas PNG. Each low-detail binary embeds a four-texel, non-color metallic/roughness palette used only to preserve the original Body materials in one render primitive.
 
 ## Loader contract
 
@@ -17,7 +17,7 @@ Run `node tools/assets/generate-warriors.mjs` from the repository root in the pr
 - Cyclic clips are `Idle`, `March`, `Guard` and `GuardMarch`. The one-shot clips are `Melee`, `Thrust`, `Bow`, `GuardMelee`, `GuardThrust`, `Hit`, `Block` and `Fall`. Every clip animates the shared skin with quaternion rotation tracks. Guard clips place the round shield ahead and to the warrior’s left. The battlefield samples these clips from observed tick and movement data.
 - Root-level `extras.shieldwall` records faction, quality, axes, nominal 1.94 m human height, mesh names, and animation names.
 
-High-detail files use rounder silhouettes, shield-rim fittings, beard and helmet detail, wrapped shins, a layered cloak and more arrows. Cloth, leather and wood share an embedded grain and stripe atlas. Low detail uses fewer segments, fewer arrows and flat-color materials while preserving semantic mesh names, joints and clips. Both detail levels draw their equipment dimensions from [the simulation measurement table](../../packages/simulation/src/equipmentMeasurements.json). Asset validation checks the glTF binaries and the visible equipment spans against those dimensions.
+High-detail files use rounder silhouettes, shield-rim fittings, beard and helmet detail, wrapped shins, a layered cloak and more arrows. Cloth, leather and wood share an embedded grain and stripe atlas. Low detail uses fewer segments and fewer arrows while preserving semantic mesh names, joints and clips. Its Body alone combines the original Cloth, Skin, LeatherWood and Iron source parts into one primitive: linear float `COLOR_0` stores their original base-color factors, the original `TEXCOORD_0` remains intact, and texel-center `TEXCOORD_1` samples an embedded nearest-filtered, non-mipmapped palette whose G and B channels carry roughness and metallic values. Source vertex/index ranges remain in the primitive extras for validation. Equipment meshes and materials remain separate and selectable. Both detail levels draw their equipment dimensions from [the simulation measurement table](../../packages/simulation/src/equipmentMeasurements.json). Asset validation checks the glTF binaries, low-Body packing and palette equivalence, and visible equipment spans against those dimensions.
 
 ## Original source and provenance
 

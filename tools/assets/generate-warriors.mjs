@@ -702,6 +702,19 @@ function pngChunk(type, data) {
   out.writeUInt32BE(crc32(Buffer.concat([name, data])), 8 + data.length);
   return out;
 }
+function encodeRgbaPng(width, height, rows) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', deflateSync(Buffer.concat(rows))),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 function makeAtlas(faction) {
   const width = 64,
     height = 64;
@@ -737,17 +750,21 @@ function makeAtlas(faction) {
     }
     rows.push(row);
   }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', deflateSync(Buffer.concat(rows))),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ]);
+  return encodeRgbaPng(width, height, rows);
+}
+
+function makeMetallicRoughnessPalette(sourceParts, materials) {
+  const row = Buffer.alloc(1 + sourceParts.length * 4);
+  row[0] = 0;
+  for (const [index, part] of sourceParts.entries()) {
+    const pbr = materials[part.material].pbrMetallicRoughness;
+    const offset = 1 + index * 4;
+    row[offset] = 255;
+    row[offset + 1] = Math.round(pbr.roughnessFactor * 255);
+    row[offset + 2] = Math.round(pbr.metallicFactor * 255);
+    row[offset + 3] = 255;
+  }
+  return encodeRgbaPng(sourceParts.length, 1, [row]);
 }
 
 class BinaryStore {
@@ -828,6 +845,26 @@ function encodePrimitive(store, primitive) {
         'VEC2',
         GL.ARRAY_BUFFER,
       ),
+      ...(primitive.paletteUvs
+        ? {
+            TEXCOORD_1: store.accessor(
+              new Float32Array(primitive.paletteUvs),
+              GL.FLOAT,
+              'VEC2',
+              GL.ARRAY_BUFFER,
+            ),
+          }
+        : {}),
+      ...(primitive.colors
+        ? {
+            COLOR_0: store.accessor(
+              new Float32Array(primitive.colors),
+              GL.FLOAT,
+              'VEC3',
+              GL.ARRAY_BUFFER,
+            ),
+          }
+        : {}),
       JOINTS_0: store.accessor(
         new Uint16Array(primitive.joints),
         GL.UNSIGNED_SHORT,
@@ -848,7 +885,50 @@ function encodePrimitive(store, primitive) {
       GL.ELEMENT_ARRAY_BUFFER,
     ),
     material: primitive.material,
+    ...(primitive.extras ? { extras: primitive.extras } : {}),
   };
+}
+
+function mergeLowBody(sourceParts, materials, material) {
+  const usedParts = sourceParts.filter((part) => part.indices.length > 0);
+  const merged = emptyPrimitive(material);
+  merged.paletteUvs = [];
+  merged.colors = [];
+  merged.extras = { sourceParts: [] };
+  for (const [paletteTexel, part] of usedParts.entries()) {
+    const sourceMaterial = materials[part.material];
+    const vertexStart = merged.positions.length / 3;
+    const vertexCount = part.positions.length / 3;
+    const indexStart = merged.indices.length;
+    const [red, green, blue, alpha] = sourceMaterial.pbrMetallicRoughness.baseColorFactor;
+    if (
+      alpha !== 1 ||
+      (sourceMaterial.alphaMode ?? 'OPAQUE') !== 'OPAQUE' ||
+      sourceMaterial.doubleSided
+    ) {
+      throw new Error('Low Body source materials must be opaque and single-sided.');
+    }
+    const paletteU = (paletteTexel + 0.5) / usedParts.length;
+    merged.positions.push(...part.positions);
+    merged.normals.push(...part.normals);
+    merged.uvs.push(...part.uvs);
+    merged.joints.push(...part.joints);
+    merged.weights.push(...part.weights);
+    merged.indices.push(...part.indices.map((index) => index + vertexStart));
+    for (let vertexIndex = 0; vertexIndex < vertexCount; vertexIndex++) {
+      merged.colors.push(red, green, blue);
+      merged.paletteUvs.push(paletteU, 0.5);
+    }
+    merged.extras.sourceParts.push({
+      material: sourceMaterial.name,
+      vertexStart,
+      vertexCount,
+      indexStart,
+      indexCount: part.indices.length,
+      paletteTexel,
+    });
+  }
+  return { merged, usedParts };
 }
 
 function makeAnimations(store, nodeByJoint) {
@@ -1256,8 +1336,23 @@ function makeGlb(faction, quality) {
   const store = new BinaryStore();
   const imageView = high ? store.add(makeAtlas(faction)) : null;
   const { materials, id: materialIds } = makeMaterials(faction, high, 0);
-  // Low assets intentionally use fewer materials and no texture references.
   const geometry = buildGeometry(high, materialIds);
+  let lowPaletteView;
+  if (!high) {
+    const paletteMaterial = materials.length;
+    materials.push({
+      name: 'LowBodyPalette',
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        metallicFactor: 1,
+        roughnessFactor: 1,
+        metallicRoughnessTexture: { index: 0, texCoord: 1 },
+      },
+    });
+    const { merged, usedParts } = mergeLowBody(geometry.Body, materials, paletteMaterial);
+    lowPaletteView = store.add(makeMetallicRoughnessPalette(usedParts, materials));
+    geometry.Body = [merged];
+  }
   const meshes = MESH_NAMES.map((name) => ({
     name,
     primitives: geometry[name].map((p) => encodePrimitive(store, p)).filter(Boolean),
@@ -1319,7 +1414,17 @@ function makeGlb(faction, quality) {
           samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
           textures: [{ name: 'WarriorAtlas', sampler: 0, source: 0 }],
         }
-      : {}),
+      : {
+          images: [
+            {
+              name: `${faction}-low-body-metallic-roughness`,
+              bufferView: lowPaletteView,
+              mimeType: 'image/png',
+            },
+          ],
+          samplers: [{ magFilter: 9728, minFilter: 9728, wrapS: 33071, wrapT: 33071 }],
+          textures: [{ name: 'LowBodyMetallicRoughness', sampler: 0, source: 0 }],
+        }),
     accessors: store.accessors,
     bufferViews: store.bufferViews,
     buffers: [{ byteLength: binary.length }],

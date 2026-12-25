@@ -204,6 +204,23 @@ The paired Mac runs used one production image with the two low-detail files swap
 
 Frame rates varied across runs, and the draw reduction failed to deliver consistent gains across views and backends. The batched models were discarded.
 
+### Low-detail body batching
+
+The follow-up combines each low-detail warrior's body into one primitive. Its linear vertex colors preserve faction colors, and a four-texel palette preserves metallic and roughness values within 0.002. Equipment remains independently selectable. Decoded geometry, normals, original UVs, weights, joints and animations match the control. Each low-detail GLB grows by 12,524 bytes. The high-detail binaries match byte for byte.
+
+The Mac comparison used the same production image for eight runs and changed only the two low-detail files. At tick zero, the paused full field dropped from 2,855 to 2,255 draws per render on both backends. At 2× and 4× with shadows refreshing, the last measured render commonly dropped from roughly 5,540 to 4,340 draws. The same fixture completed at tick 2,371 and passed three restarts in all eight runs. Matched close views differed by at most 4 of 255 RGB levels. [Frame and pixel report](benchmarks/m4-low-detail-body-palette.json).
+
+| Backend and view | First pair, base → body batch | Reverse order, base → body batch |
+| --- | ---: | ---: |
+| WebGL 2, whole field at 1× | 4.6 → 20.4 FPS | 10.7 → 23.3 FPS |
+| WebGL 2, close combat at 1× | 38.2 → 53.8 FPS | 13.6 → 17.8 FPS |
+| WebGL 2, maximum rate | 29.3 → 38.4 FPS | 36.8 → 44.7 FPS |
+| WebGPU, whole field at 1× | 10.4 → 14.6 FPS | 8.2 → 16.6 FPS |
+| WebGPU, close combat at 1× | 15.2 → 20.0 FPS | 19.5 → 11.9 FPS |
+| WebGPU, maximum rate | 22.8 → 27.7 FPS | 20.6 → 24.0 FPS |
+
+The active overview and maximum-rate samples improved in each pair. The close-combat and paused orbit samples varied. The full-field frame budget remains open. Integration passed 462 headless tests and seven browser checks covering appearance, weapon switching, dense inspection and the removal of hidden enemies and their shadows.
+
 ## Open qualification items
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
