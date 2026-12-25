@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 2 ships a production web archive, a verification archive with all six full-strength replays, and SHA-256 checksums. [GitHub prerelease](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-2).
+
 ## Play in a browser
 
 Start the production container from the repository root with an existing Compose installation.
@@ -18,16 +20,21 @@ Run the headless and browser workloads separately to avoid contention. Headless 
 
 The headless report breaks out one simulation tick and one Reed observation. Its throughput includes both. The browser report tracks visible-page frame intervals, achieved rates and the page's JavaScript heap after collection. Worker and GPU memory, physical display refresh rates, and cross-platform performance require separate measurements.
 
-For a physical GPU run, keep the test driver in the browser container and use a dedicated instance of the host's existing Chrome. Start it with a temporary user data directory and `--remote-debugging-port=0`. Its `DevToolsActivePort` file provides the port and browser WebSocket path. Build `SHIELDWALL_QUALIFICATION_CDP_URL` from that path and the numeric host address reachable from the driver container. On this Mac, that address was the IPv4 result of resolving `host.docker.internal` inside the container. Set `SHIELDWALL_QUALIFICATION_BASE_URL` to the preview address as seen by Chrome, such as `http://127.0.0.1:4173` when the preview and Chrome are on the same host. Set `SHIELDWALL_QUALIFICATION_RENDERER=auto` to exercise the game's normal renderer selection. The qualifier imports a file payload into its own browser context and closes that context at the end.
+For a physical GPU run, keep the test driver in the browser container and use a dedicated instance of the host's existing Chrome. Start it with a temporary user data directory and `--remote-debugging-port=0`. Set `SHIELDWALL_CHROME_PORT_FILE` to the resulting profile's `DevToolsActivePort` path. The driver reads the port and browser WebSocket path through the read-only mount and resolves the Docker host's IPv4 address. Set `SHIELDWALL_QUALIFICATION_RENDERER=auto` to exercise the game's normal renderer selection. The qualifier imports a file payload into its own browser context and closes that context at the end.
 
 ```sh
 docker run --rm --init --shm-size=1g \
-  --env SHIELDWALL_QUALIFICATION_BASE_URL \
-  --env SHIELDWALL_QUALIFICATION_CDP_URL \
+  --mount "type=bind,source=$SHIELDWALL_CHROME_PORT_FILE,target=/run/shieldwall-cdp,readonly" \
+  --env SHIELDWALL_QUALIFICATION_CDP_PORT_FILE=/run/shieldwall-cdp \
+  --env SHIELDWALL_QUALIFICATION_BASE_URL=http://127.0.0.1:4173 \
   --env SHIELDWALL_QUALIFICATION_RENDERER \
   --env SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS \
   shieldwall-browser pnpm exec tsx scripts/qualification/browser.ts > gpu-qualification.json
 ```
+
+Use the preview URL as seen by Chrome. The example uses OrbStack on the reference Mac, where `host.docker.internal` reaches Chrome's loopback DevTools port. For other network layouts, the qualifier accepts a reachable DevTools endpoint through `SHIELDWALL_QUALIFICATION_CDP_URL`.
+
+The port-file workflow completed the WebGPU production skirmish on the reference Mac at tick 2,371, measured all five windows and passed three restarts.
 
 The regular test command caps Vitest at two workers. Long deterministic simulations share the container's CPU budget, and the functional cases assert in-game ticks. The standalone workloads supply the wall-clock performance measurements.
 

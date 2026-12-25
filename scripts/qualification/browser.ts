@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { lookup } from 'node:dns/promises';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
@@ -11,7 +12,9 @@ const setupPath = fileURLToPath(
 const configuredRenderer = process.env.SHIELDWALL_QUALIFICATION_RENDERER?.trim();
 const rendererPreference = configuredRenderer === 'auto' ? 'auto' : 'webgl';
 const cdpURL = process.env.SHIELDWALL_QUALIFICATION_CDP_URL?.trim();
-const browserMode = cdpURL ? 'external-cdp' : 'software-swiftshader';
+const cdpPortFile = process.env.SHIELDWALL_QUALIFICATION_CDP_PORT_FILE?.trim();
+const browserMode = cdpURL || cdpPortFile ? 'external-cdp' : 'software-swiftshader';
+let connectedEndpoint = cdpURL;
 const renderDiagnostics = process.env.SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS === '1';
 type QualificationWindow = Window & {
   __shieldwallRenderQualification?: {
@@ -26,12 +29,27 @@ type QualificationCdpSession = Awaited<ReturnType<QualificationContext['newCDPSe
 type QualificationLocator = ReturnType<QualificationPage['locator']>;
 
 async function openBrowser(): Promise<QualificationBrowser> {
-  if (!cdpURL)
+  assert(!(cdpURL && cdpPortFile), 'Choose one qualification CDP connection setting.');
+  let endpoint = cdpURL;
+  if (cdpPortFile) {
+    const [port, path] = (await readFile(cdpPortFile, 'utf8')).trim().split(/\r?\n/u);
+    assert(
+      /^\d{1,5}$/u.test(port) &&
+        Number(port) > 0 &&
+        Number(port) <= 65_535 &&
+        /^\/devtools\/browser\/[a-z\d-]+$/iu.test(path ?? ''),
+      'The Chrome DevToolsActivePort file is invalid.',
+    );
+    const host = await lookup('host.docker.internal', { family: 4 });
+    endpoint = `ws://${host.address}:${port}${path}`;
+  }
+  if (!endpoint)
     return chromium.launch({
       args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     });
+  connectedEndpoint = endpoint;
   try {
-    return await chromium.connectOverCDP(cdpURL, { timeout: 10_000 });
+    return await chromium.connectOverCDP(endpoint, { timeout: 10_000 });
   } catch {
     throw new Error('Could not connect to the configured qualification CDP endpoint.');
   }
@@ -39,7 +57,9 @@ async function openBrowser(): Promise<QualificationBrowser> {
 
 function safeFailure(error: unknown): string {
   let message = error instanceof Error ? error.message : String(error);
-  if (cdpURL) message = message.replaceAll(cdpURL, '[configured CDP endpoint]');
+  if (connectedEndpoint)
+    message = message.replaceAll(connectedEndpoint, '[configured CDP endpoint]');
+  if (cdpPortFile) message = message.replaceAll(cdpPortFile, '[DevToolsActivePort file]');
   return message.replace(/\b(https?|wss?):\/\/[^/\s@]+@/giu, '$1://[redacted]@');
 }
 
