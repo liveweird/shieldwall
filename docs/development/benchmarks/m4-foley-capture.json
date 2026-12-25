@@ -1,0 +1,76 @@
+[
+  {
+    "arena": "duel",
+    "label": "duel-close",
+    "camera": "Close inspection",
+    "rate": "1×",
+    "warrior": "reed-duelist-1",
+    "orders": [
+      [
+        null,
+        "Engage nearby"
+      ]
+    ],
+    "starts": 8,
+    "peak": 0.06845776736736298,
+    "stereoDifference": 19.22280327060417,
+    "sampleRate": 24000
+  },
+  {
+    "arena": "shieldwall",
+    "label": "shieldwall-overview",
+    "camera": "Overlook",
+    "rate": "2×",
+    "orders": [
+      [
+        "reed-wall",
+        "Engage nearby"
+      ],
+      [
+        "reed-reserve",
+        "Engage nearby"
+      ]
+    ],
+    "starts": 28,
+    "peak": 0.09822077304124832,
+    "stereoDifference": 12.282350033370381,
+    "sampleRate": 24000
+  },
+  {
+    "arena": "ranged",
+    "label": "archery-close",
+    "camera": "Close inspection",
+    "rate": "1×",
+    "warrior": "reed-archer-1",
+    "orders": [
+      [
+        "reed-archers",
+        "Shoot visible targets"
+      ]
+    ],
+    "starts": 8,
+    "peak": 0.17337647080421448,
+    "stereoDifference": 39.41323379912589,
+    "sampleRate": 24000
+  },
+  {
+    "arena": "ranged-skirmish",
+    "label": "mixed-overview",
+    "camera": "Overlook",
+    "rate": "4×",
+    "orders": [
+      [
+        "reed-wall",
+        "Engage nearby"
+      ],
+      [
+        "reed-reserve",
+        "Shoot visible targets"
+      ]
+    ],
+    "starts": 23,
+    "peak": 0.03030933067202568,
+    "stereoDifference": 3.330093760373409,
+    "sampleRate": 24000
+  }
+]

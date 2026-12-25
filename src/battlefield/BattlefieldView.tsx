@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FactionObservation, GroundPointMeters } from '../../packages/contracts/src/index.js';
+import type {
+  ClockStatus,
+  FactionObservation,
+  GroundPointMeters,
+} from '../../packages/contracts/src/index.js';
 import type { RoutePreview } from '../command/routePreview.js';
+import { BattlefieldFoley, type FoleyListener } from './foley/index.js';
 import {
   BattlefieldScene,
   type BattlefieldCameraPreset,
@@ -17,6 +22,7 @@ import './battlefield.css';
 
 export interface BattlefieldViewProps {
   observation: FactionObservation | null;
+  clock: ClockStatus | null;
   selectedGroupId: string;
   selectedEntityId: string | null;
   moveDestination?: GroundPointMeters | null;
@@ -27,6 +33,7 @@ export interface BattlefieldViewProps {
 
 export function BattlefieldView({
   observation,
+  clock,
   selectedGroupId,
   selectedEntityId,
   moveDestination = null,
@@ -36,7 +43,12 @@ export function BattlefieldView({
 }: BattlefieldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<BattlefieldScene | null>(null);
+  const foleyRef = useRef<BattlefieldFoley | null>(null);
+  const foleyListenerRef = useRef<FoleyListener | null>(null);
+  const foleyEnableRequestRef = useRef(0);
+  const soundRequestedRef = useRef(false);
   const observationRef = useRef(observation);
+  const clockRef = useRef(clock);
   const selectedGroupRef = useRef(selectedGroupId);
   const selectedEntityRef = useRef(selectedEntityId);
   const moveDestinationRef = useRef(moveDestination);
@@ -46,6 +58,9 @@ export function BattlefieldView({
   const [reducedEffects, setReducedEffects] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
+  const [soundStatus, setSoundStatus] = useState<'off' | 'enabling' | 'on' | 'retry'>('off');
+  const [soundVolume, setSoundVolume] = useState(30);
+  const soundVolumeRef = useRef(0.3);
   const reducedEffectsRef = useRef(reducedEffects);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
@@ -86,9 +101,30 @@ export function BattlefieldView({
   });
 
   useEffect(() => {
+    const foley = new BattlefieldFoley();
+    foleyRef.current = foley;
+    foley.setVolume(soundVolumeRef.current);
+    foley.setHidden(document.hidden);
+    foley.setObservation(observationRef.current, clockRef.current, foleyListenerRef.current);
+    const onVisibilityChange = () => foley.setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      soundRequestedRef.current = false;
+      foleyEnableRequestRef.current += 1;
+      if (foleyRef.current === foley) foleyRef.current = null;
+      foley.mute();
+      foley.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
     observationRef.current = observation;
+    clockRef.current = clock;
     sceneRef.current?.setObservation(observation);
-  }, [observation]);
+    foleyRef.current?.setObservation(observation, clock, foleyListenerRef.current);
+  }, [clock, observation]);
 
   useEffect(() => {
     reducedEffectsRef.current = reducedEffects;
@@ -150,6 +186,9 @@ export function BattlefieldView({
             ? current
             : next,
         ),
+      onFoleyListener: (listener) => {
+        foleyListenerRef.current = listener;
+      },
       onContactVisual: (next) =>
         setContactVisual((current) =>
           current.lastSeen === next.lastSeen &&
@@ -225,12 +264,67 @@ export function BattlefieldView({
     return () => {
       active = false;
       if (sceneRef.current === battlefield) sceneRef.current = null;
+      foleyListenerRef.current = null;
+      foleyRef.current?.setObservation(observationRef.current, clockRef.current, null);
       battlefield?.dispose();
     };
   }, []);
 
   function setCamera(preset: BattlefieldCameraPreset): void {
     sceneRef.current?.setCameraPreset(preset);
+  }
+
+  function toggleSound(): void {
+    const foley = foleyRef.current;
+    if (!foley) return;
+    if (soundRequestedRef.current) {
+      soundRequestedRef.current = false;
+      foleyEnableRequestRef.current += 1;
+      foley.mute();
+      setSoundStatus('off');
+      return;
+    }
+
+    soundRequestedRef.current = true;
+    const request = ++foleyEnableRequestRef.current;
+    setSoundStatus('enabling');
+    let enableResult: Promise<boolean>;
+    try {
+      enableResult = foley.enable();
+    } catch {
+      soundRequestedRef.current = false;
+      foley.mute();
+      setSoundStatus('retry');
+      return;
+    }
+    void enableResult
+      .then((enabled) => {
+        if (foleyRef.current !== foley || request !== foleyEnableRequestRef.current) return;
+        if (!soundRequestedRef.current) return;
+        if (!enabled) {
+          soundRequestedRef.current = false;
+          foley.mute();
+          setSoundStatus('retry');
+          return;
+        }
+        foley.setVolume(soundVolumeRef.current);
+        foley.setHidden(document.hidden);
+        foley.setObservation(observationRef.current, clockRef.current, foleyListenerRef.current);
+        setSoundStatus('on');
+      })
+      .catch(() => {
+        if (foleyRef.current !== foley || request !== foleyEnableRequestRef.current) return;
+        soundRequestedRef.current = false;
+        foley.mute();
+        setSoundStatus('retry');
+      });
+  }
+
+  function changeSoundVolume(nextVolume: number): void {
+    const fraction = nextVolume / 100;
+    soundVolumeRef.current = fraction;
+    setSoundVolume(nextVolume);
+    foleyRef.current?.setVolume(fraction);
   }
 
   return (
@@ -247,14 +341,55 @@ export function BattlefieldView({
           Close inspection
         </button>
       </div>
-      <button
-        className="shieldwall-battlefield__effects-toggle"
-        type="button"
-        aria-pressed={reducedEffects}
-        onClick={() => setReducedEffects((value) => !value)}
-      >
-        Reduced effects
-      </button>
+      <div className="shieldwall-battlefield__settings" aria-label="Battlefield settings">
+        <button
+          className="shieldwall-battlefield__effects-toggle"
+          type="button"
+          aria-pressed={reducedEffects}
+          onClick={() => setReducedEffects((value) => !value)}
+        >
+          Reduced effects
+        </button>
+        <div className="shieldwall-battlefield__sound-controls">
+          <button
+            className="shieldwall-battlefield__sound-toggle"
+            type="button"
+            aria-pressed={soundStatus === 'on'}
+            aria-describedby={soundStatus === 'retry' ? 'battlefield-sound-status' : undefined}
+            onClick={toggleSound}
+          >
+            Sound
+          </button>
+          <label className="shieldwall-battlefield__volume">
+            <span>Volume</span>
+            <input
+              type="range"
+              aria-label="Volume"
+              aria-valuetext={`${soundVolume}%`}
+              min="0"
+              max="100"
+              step="5"
+              value={soundVolume}
+              onChange={(event) => changeSoundVolume(Number(event.currentTarget.value))}
+            />
+            <output aria-hidden="true">{soundVolume}%</output>
+          </label>
+          {soundStatus === 'enabling' && (
+            <p className="shieldwall-battlefield__sound-status" role="status">
+              Starting sound…
+            </p>
+          )}
+          {soundStatus === 'retry' && (
+            <p
+              id="battlefield-sound-status"
+              className="shieldwall-battlefield__sound-status"
+              role="status"
+            >
+              Sound unavailable. Select Sound to retry.
+            </p>
+          )}
+        </div>
+      </div>
       <p
         className="shieldwall-battlefield__status"
         role="status"

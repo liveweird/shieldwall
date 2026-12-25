@@ -31,6 +31,7 @@ import type {
   GroundPointMeters,
   LivingEntity,
   MoraleStatus,
+  PositionMeters,
   Terrain,
   WeaponState,
 } from '../../packages/contracts/src/index.js';
@@ -57,6 +58,7 @@ export type { StructureVisualTelemetry } from './timberStructureVisuals.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDiagnostics.js';
+import type { FoleyListener } from './foley/index.js';
 
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
 
@@ -73,6 +75,7 @@ interface BattlefieldCallbacks {
   onWeatherVisual(telemetry: WeatherVisualTelemetry | null): void;
   onFireVisual(telemetry: FireVisualTelemetry): void;
   onStructureVisual(telemetry: StructureVisualTelemetry): void;
+  onFoleyListener(listener: FoleyListener): void;
 }
 
 export interface ProjectedOwnEntity {
@@ -303,6 +306,7 @@ export class BattlefieldScene {
   private pointerDown: { x: number; y: number; button: number } | null = null;
   private projectionPending = false;
   private figureDetailDirty = false;
+  private foleyListenerDirty = true;
   private reducedEffects = false;
 
   private constructor(
@@ -364,6 +368,7 @@ export class BattlefieldScene {
     this.structures = new TimberStructureVisuals(this.scene, this.shadows);
     this.camera.onViewMatrixChangedObservable.add(() => {
       this.figureDetailDirty = true;
+      this.foleyListenerDirty = true;
       this.weatherVisual = this.weather.adaptToCamera(this.cameraClearanceMeters());
       this.fireVisual = this.fire.adaptToCamera(this.camera.radius);
       this.queueProjection();
@@ -407,6 +412,7 @@ export class BattlefieldScene {
       if (!diagnostics) {
         this.updateFigureDetails();
         this.scene.render();
+        this.publishFoleyListener();
         return;
       }
       let startedAt = performance.now();
@@ -426,6 +432,7 @@ export class BattlefieldScene {
         skeletons: this.scene.skeletons.length,
         shadowCasters: this.shadows.getShadowMap()?.renderList?.length ?? 0,
       });
+      this.publishFoleyListener();
     });
   }
 
@@ -839,6 +846,24 @@ export class BattlefieldScene {
     this.engineInstrumentation?.dispose();
     this.scene.dispose();
     this.engine.dispose();
+  }
+
+  private publishFoleyListener(): void {
+    if (!this.foleyListenerDirty || this.disposed) return;
+    this.foleyListenerDirty = false;
+    const position = this.camera.globalPosition;
+    const screenRight = this.camera.getDirection(Vector3.Right());
+    screenRight.y = 0;
+    if (screenRight.lengthSquared() > 0) screenRight.normalize();
+    const listenerPosition: PositionMeters = {
+      x: position.x,
+      y: position.y,
+      z: position.z,
+    };
+    this.callbacks.onFoleyListener({
+      position: listenerPosition,
+      right: { x: screenRight.x, z: screenRight.z },
+    });
   }
 
   private readonly resizeHandler = () => this.resize();

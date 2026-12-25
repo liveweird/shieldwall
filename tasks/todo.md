@@ -204,7 +204,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Acceptance: motion communicates intent, condition and formation changes at overview and close-combat zoom. Near inspection shows coherent weapon, shield and foot contacts, smooth LOD transitions, and appropriate HUD detail. Sound and effects respect visibility; player can understand why orders fail and fights resolve.
   - Verify: reference playthroughs and animation/contact review, browser regression, reduced-effects configuration.
   - Dependencies: S19, S21.
-  - Evidence: the [combat presentation checkpoint](../docs/development/m4-presentation-checkpoint.md) records observed-tick poses, tactical detail levels and reduced effects. Spatial effects are pending source audio transfer.
+  - Evidence: the [combat presentation checkpoint](../docs/development/m4-presentation-checkpoint.md) records observed-tick poses, tactical detail levels, reduced effects and opt-in spatial combat foley backed by observed events. Mac playback capture and automated checks passed. Subjective listening and mix sign-off are open.
 
 - [ ] **S23 — Qualification and release**
   - Scope: performance fixture, calibration suite and AI tactical tuning, content/contract validation, browser production build, development and play documentation.

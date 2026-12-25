@@ -1431,6 +1431,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
             <BattlefieldView
               observation={observation}
+              clock={clock}
               selectedGroupId={selectedGroupId}
               selectedEntityId={selectedEntityId}
               moveDestination={battleEnded ? null : moveDestination}

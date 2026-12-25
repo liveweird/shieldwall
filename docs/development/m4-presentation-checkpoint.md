@@ -16,4 +16,10 @@ The longer simulation fixtures and the 200-warrior browser case use explicit wal
 
 ## Audio
 
-Spatial audio remains open. Sound generated original effects, but its source file host failed DNS resolution in the local transfer helper, including after a fresh result lookup. The sources could not be saved or validated for use. The browser build currently plays without audio.
+Choose **Sound** in the battlefield controls to enable short spatial effects. Sound starts off, and the volume control starts at 30%. Shield blocks, weapon contacts and arrow releases use original procedural effects generated in the browser. Distance and camera orientation govern level and stereo placement. The mix keeps the pitch and duration of each effect at 1×, 2× and 4×.
+
+Effects consume only the faction's published combat events and their observed positions. Pausing, muting, hiding the page and restarting prevent queued history from playing on resume. A fresh observed impact can finish its short tail when the battle ends. Four scheduling attempts per 100 ms and twelve active voices bound the workload at full strength. The effect clips, attenuation and initial volume are provisional.
+
+An earlier Sound export could not be transferred because its file host failed DNS resolution. The game synthesizes these effects locally. [Directional perception and tactical intelligence](../design/perception.md).
+
+The production preview captured actual stereo output in native Mac Chrome in the duel, shieldwall, archery and mixed skirmish at overview and close zoom and at 1×, 2× and 4×. The excerpts at 100% volume had nonzero audio on both channels and peaks below full scale. The automated browser test uses the real Worker and Web Audio nodes to check opt-in, playback, pause, mute, restart and narrow-window controls. Integration passed 458 headless tests and seven focused browser checks. Subjective listening and mix sign-off remain open. [Mac playback evidence](benchmarks/m4-foley-capture.json).

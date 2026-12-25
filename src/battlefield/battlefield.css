@@ -31,7 +31,8 @@
 }
 
 .shieldwall-battlefield__camera-controls button,
-.shieldwall-battlefield__effects-toggle {
+.shieldwall-battlefield__effects-toggle,
+.shieldwall-battlefield__sound-toggle {
   min-height: 2.5rem;
   padding: 0.45rem 0.75rem;
   border: 1px solid rgb(245 231 184 / 55%);
@@ -45,15 +46,61 @@
 .shieldwall-battlefield__camera-controls button:focus-visible,
 .shieldwall-battlefield__effects-toggle:hover,
 .shieldwall-battlefield__effects-toggle:focus-visible,
-.shieldwall-battlefield__effects-toggle[aria-pressed='true'] {
+.shieldwall-battlefield__effects-toggle[aria-pressed='true'],
+.shieldwall-battlefield__sound-toggle:hover,
+.shieldwall-battlefield__sound-toggle:focus-visible,
+.shieldwall-battlefield__sound-toggle[aria-pressed='true'] {
   border-color: #f3cf69;
   background: #344435;
 }
 
-.shieldwall-battlefield__effects-toggle {
+.shieldwall-battlefield__settings {
   position: absolute;
   right: 0.75rem;
   bottom: 0.75rem;
+  display: flex;
+  max-width: calc(100% - 1.5rem);
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.shieldwall-battlefield__sound-controls {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.4rem;
+  border: 1px solid rgb(245 231 184 / 35%);
+  border-radius: 0.35rem;
+  color: #fff8df;
+  background: rgb(25 31 26 / 88%);
+}
+
+.shieldwall-battlefield__volume {
+  display: grid;
+  grid-template-columns: auto minmax(4.5rem, 8rem) 2.75rem;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.shieldwall-battlefield__volume input {
+  min-width: 0;
+  accent-color: #f3cf69;
+}
+
+.shieldwall-battlefield__volume output {
+  text-align: right;
+}
+
+.shieldwall-battlefield__sound-status {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+  text-align: right;
 }
 
 .shieldwall-battlefield__camera-controls button:disabled {
@@ -94,4 +141,20 @@
   border-radius: 0.35rem;
   color: #fff;
   background: rgb(112 24 24 / 92%);
+}
+
+@media (max-width: 32rem) {
+  .shieldwall-battlefield__settings {
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: 0.5rem;
+  }
+
+  .shieldwall-battlefield__sound-controls {
+    width: 100%;
+  }
+
+  .shieldwall-battlefield__volume {
+    flex: 1 1 11rem;
+  }
 }
