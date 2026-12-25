@@ -102,6 +102,23 @@ A fresh six-case headless run on the updated engine reached 117.5–162.6 ticks 
 
 A separate tick-aligned rainy Gate profile attributed 76% of sampled CPU time in the slowest 36 ticks to AI terrain routing, mostly advance feasibility. A boolean reachability shortcut preserved the tested Gate and Ford traces but was discarded after the benchmarks. Gate throughput moved from 149.1 to 138.8 ticks per second on the first pair and 149.0 to 114.6 on repeat. Ford moved from 126.7 to 102.3 ticks per second. Gate p95 improved from 16.66 to 13.95 ms on the first pair and rose from 17.02 to 19.47 ms on repeat.
 
+### Routing work and tick tails
+
+The AI now skips an advance route query when its tactical state makes advance infeasible, including when a group can already engage. Weighted routing still runs for eligible advances. Separate instrumented full-strength runs recorded 2,356 → 1,965 route queries and 166,562 → 108,368 expanded nodes at rainy Timber Gate. Daylight Ford recorded 1,811 → 1,287 queries and 72,262 → 39,491 expanded nodes. Both traces matched the published bytes.
+
+The terrain model precomputes the maximum triangle grade and water depth. It can skip enumerating the swept footprint when the entire heightfield is within both limits of the current traversal profile. Maps with unsafe triangles, including Ford for infantry, still check the actual footprint and shoreline. Both paths integrate the same slope, water, surface, vegetation and wetness costs.
+
+An isolated cost-only terrain variant also preserved the rainy Gate trace. Its throughput gains failed to repeat, moving from 85.6 to 108.6 ticks per wall-clock second in one pair and 151.0 to 137.3 in reverse order. The preview keeps the shared sweep calculation for navigation and movement.
+
+The combined AI and terrain checks were measured against the release code with Node 24 in the same arm64 tools image. The probe recorded time spent on the simulation thread as well as elapsed time. The median cost of publishing the unchanged Reed observation was 1.00 ms of thread CPU across all four runs. Shared-host load still affected elapsed timings. All four generated traces matched the published bytes. [First control](benchmarks/m4-gate-routing-one-baseline.json) · [First combined run](benchmarks/m4-gate-routing-one-combined.json) · [Repeat combined run](benchmarks/m4-gate-routing-two-combined.json) · [Repeat control](benchmarks/m4-gate-routing-two-baseline.json).
+
+| Rainy Gate | Tick p95 thread CPU | Tick p99 thread CPU | Ticks per wall-clock second |
+| --- | ---: | ---: | ---: |
+| First pair, base → combined | 16.61 → 14.92 ms | 51.53 → 45.59 ms | 148.6 → 146.7 |
+| Reverse order, base → combined | 20.70 → 15.81 ms | 57.23 → 47.44 ms | 122.1 → 150.3 |
+
+Tick p95 and p99 thread time fell in both comparisons. Wall-clock throughput was mixed, and the p99 results still exceed the provisional 33.3 ms tick budget. All six full-strength preview traces replayed byte for byte with the combined changes. Container verification passed 445 headless tests and six focused browser checks for CPU battles, terrain routes and structures.
+
 ### Mac production run
 
 Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the default WebGPU path and forced WebGL 2. Both used the same 1920 × 1080 viewport, 1244 × 892 battlefield canvas, qualification sequence and production game commit `23a29a0`. Both executed the three opening orders, reached the expected draw at tick 2,371, restarted three times and executed the opening orders after restart. The sweep held the paused tick at 891 on WebGL 2 and 908 on WebGPU. [Raw WebGL 2 report](benchmarks/m4-full-field-mac-webgl.json) · [Raw WebGPU report](benchmarks/m4-full-field-mac-webgpu.json).

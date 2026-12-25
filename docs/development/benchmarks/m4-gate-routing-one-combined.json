@@ -1,0 +1,111 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux",
+  "architecture": "arm64",
+  "kernel": "7.3.7-orbstack",
+  "cpu": "unknown",
+  "forcedGarbageCollection": true,
+  "initialMemory": {
+    "heapUsed": 21925968,
+    "external": 16572573,
+    "rss": 153210880
+  },
+  "results": [
+    {
+      "id": "gate-wet",
+      "setup": {
+        "schemaVersion": 1,
+        "name": "Qualification gate-wet",
+        "arenaId": "timber-gate",
+        "conditions": "heavy-rain",
+        "seed": 724601,
+        "timeLimitSeconds": 120,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        }
+      },
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "durationMs": 24540.463094,
+      "processCpuMs": 26381.739,
+      "ticksPerSecond": 146.6964981960825,
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 5.73724561222224,
+        "p50Ms": 3.7116040000000794,
+        "p95Ms": 16.15467499999977,
+        "p99Ms": 46.85330800000065,
+        "maxMs": 109.6417469999999,
+        "aboveTickInterval": 73
+      },
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 5.518932499999977,
+        "p50Ms": 3.993,
+        "p95Ms": 14.92,
+        "p99Ms": 45.593,
+        "maxMs": 106.327,
+        "aboveTickInterval": 68
+      },
+      "observationTiming": {
+        "count": 3600,
+        "meanMs": 1.06990757777779,
+        "p50Ms": 0.9843389999987266,
+        "p95Ms": 1.5051759999987553,
+        "p99Ms": 2.710014999998748,
+        "maxMs": 8.047671999998784,
+        "aboveTickInterval": 0
+      },
+      "observationThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 1.0204575000000138,
+        "p50Ms": 1,
+        "p95Ms": 1.979,
+        "p99Ms": 2.004,
+        "maxMs": 3.274,
+        "aboveTickInterval": 0
+      },
+      "peakVisibleEnemies": 100,
+      "retainedAiDecisions": 128,
+      "executedAiOrders": 29,
+      "finalForces": [
+        {
+          "factionId": "reed",
+          "troops": 100,
+          "incapacitated": 4,
+          "wounds": 27,
+          "remainingArrows": 18
+        },
+        {
+          "factionId": "hill",
+          "troops": 100,
+          "incapacitated": 18,
+          "wounds": 90,
+          "remainingArrows": 600
+        }
+      ],
+      "traceCheck": "performed separately against the published bytes",
+      "memoryAfterDisposal": {
+        "heapUsed": 20601304,
+        "external": 12657838,
+        "rss": 346890240
+      }
+    }
+  ]
+}

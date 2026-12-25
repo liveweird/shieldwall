@@ -695,9 +695,28 @@ function candidateSet(
         Number.POSITIVE_INFINITY,
       )
     : Number.POSITIVE_INFINITY;
-  const advance = target
-    ? advanceOrder(observation, groupMetrics, target, map.planning)
-    : undefined;
+  const rally =
+    !groupMetrics.recovered && groupMetrics.nearestThreatDistance >= SAFETY_RADIUS_METERS;
+  const canAct = (!isReserve || reserveReleased) && plan === 'advance' && !rally;
+  const geometry = map.sight;
+  const eligibleSteady = groupMetrics.members.filter((member) =>
+    visible.some(
+      (contact) =>
+        inMeleeReach(member, contact) &&
+        (!geometry ||
+          canSeeContact(member, contact, geometry, map.ambientSightRangeMeters, map.dynamicSight)),
+    ),
+  ).length;
+  const stopped = group.movement?.status !== 'moving';
+  const engage =
+    canAct &&
+    target !== undefined &&
+    (eligibleSteady >= Math.max(1, Math.ceil(groupMetrics.members.length * 0.35)) ||
+      (eligibleSteady > 0 && stopped));
+  const advance =
+    target && canAct && !engage
+      ? advanceOrder(observation, groupMetrics, target, map.planning)
+      : undefined;
   const withdrawal =
     groupMetrics.pressureRetreat || plan === 'withdraw'
       ? withdrawalOrder(observation, groupMetrics, visible, map.planning)
@@ -714,32 +733,14 @@ function candidateSet(
           facingToward(member.positionMeters, target.positionMeters),
         ) > 0.15,
     ).length >= Math.max(1, Math.ceil(groupMetrics.members.length / 2));
-  const rally =
-    !groupMetrics.recovered && groupMetrics.nearestThreatDistance >= SAFETY_RADIUS_METERS;
   const shotTarget =
     plan === 'advance' && !rally
       ? rangedOpportunity(observation, groupMetrics, visible, map)
       : undefined;
-  const canAct = (!isReserve || reserveReleased) && plan === 'advance' && !rally;
   const reconnaissance =
     map.sight && canAct && !target
       ? reconnaissanceOrder(observation, group, groupMetrics, previous, map.planning)
       : undefined;
-  const geometry = map.sight;
-  const eligibleSteady = groupMetrics.members.filter((member) =>
-    visible.some(
-      (contact) =>
-        inMeleeReach(member, contact) &&
-        (!geometry ||
-          canSeeContact(member, contact, geometry, map.ambientSightRangeMeters, map.dynamicSight)),
-    ),
-  ).length;
-  const stopped = group.movement?.status !== 'moving';
-  const engage =
-    canAct &&
-    target !== undefined &&
-    (eligibleSteady >= Math.max(1, Math.ceil(groupMetrics.members.length * 0.35)) ||
-      (eligibleSteady > 0 && stopped));
   const scores: Record<AiAction, Candidate> = {
     hold: {
       action: 'hold',

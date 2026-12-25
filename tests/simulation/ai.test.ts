@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   parseCommand,
@@ -7,6 +7,7 @@ import {
   type LivingEntity,
 } from '../../packages/contracts/src/index.js';
 import { createAiCommanderState, decideAi } from '../../packages/simulation/src/ai.js';
+import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 
 function warrior(
   entityId: string,
@@ -339,6 +340,44 @@ describe('S15 observation-based tactical commander', () => {
 
     const result = decideAi(input, createAiCommanderState(), []);
     expect(result.decisions.find(({ groupId }) => groupId === 'blue-front')?.action).toBe('engage');
+  });
+
+  it('skips only the infeasible advance route query when an adjacent target can be engaged', () => {
+    const input = observation();
+    input.ownEntities = input.ownEntities.slice(0, 4);
+    input.ownGroups = input.ownGroups.slice(0, 1);
+    input.enemyContacts[0].positionMeters.z = 1.4;
+    input.terrain = {
+      cellsX: 1,
+      cellsZ: 1,
+      heightsMeters: [0, 0, 0, 0],
+      cells: [{ surface: 'grass' }],
+    };
+    const route = vi.fn((_start, destination: { x: number; z: number }) => [destination]);
+    const knownTerrain = {
+      model: new TerrainModel(input.arenaBoundsMeters!, input.terrain),
+      navigation: { sweepIsClear: vi.fn(() => true), route },
+    };
+
+    const engaging = decideAi(input, createAiCommanderState(), [], knownTerrain);
+
+    expect(route).not.toHaveBeenCalled();
+    expect(engaging.decisions[0]).toMatchObject({ action: 'engage' });
+    expect(
+      engaging.decisions[0].candidates.find(({ action }) => action === 'advance'),
+    ).toMatchObject({ feasible: false });
+    expect(
+      engaging.decisions[0].candidates.find(({ action }) => action === 'engage'),
+    ).toMatchObject({ feasible: true });
+    expect(engaging.commands[0]?.order).toEqual({ kind: 'engage' });
+
+    route.mockClear();
+    input.enemyContacts[0].positionMeters.z = 20;
+    const advancing = decideAi(input, createAiCommanderState(), [], knownTerrain);
+
+    expect(route).toHaveBeenCalledTimes(1);
+    expect(advancing.decisions[0]).toMatchObject({ action: 'advance' });
+    expect(advancing.commands[0]?.order.kind).toBe('move');
   });
 
   it('resumes approach when an engage order no longer has enough eligible targets', () => {

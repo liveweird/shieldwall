@@ -305,6 +305,8 @@ export class TerrainModel {
   readonly spacingX: number;
   readonly spacingZ: number;
   private readonly triangles: readonly TerrainTriangle[];
+  private readonly maximumTriangleGradientMagnitude: number;
+  private readonly maximumTriangleWaterDepthMeters: number;
   private readonly maximumHeightMeters: number;
   private readonly heightTiles: readonly HeightTile[];
   private readonly lowestWaterSurfaceMeters: number | undefined;
@@ -390,6 +392,20 @@ export class TerrainModel {
     this.maximumHeightMeters = Math.max(...this.terrain.heightsMeters);
     this.heightTiles = this.buildHeightTiles();
     this.triangles = this.buildTriangles();
+    let maximumTriangleGradientMagnitude = 0;
+    let maximumTriangleWaterDepthMeters = 0;
+    for (const triangle of this.triangles) {
+      maximumTriangleGradientMagnitude = Math.max(
+        maximumTriangleGradientMagnitude,
+        triangle.gradientMagnitude,
+      );
+      maximumTriangleWaterDepthMeters = Math.max(
+        maximumTriangleWaterDepthMeters,
+        triangle.maximumWaterDepthMeters,
+      );
+    }
+    this.maximumTriangleGradientMagnitude = maximumTriangleGradientMagnitude;
+    this.maximumTriangleWaterDepthMeters = maximumTriangleWaterDepthMeters;
     let lowestWaterSurfaceMeters: number | undefined;
     let highestWaterSurfaceMeters: number | undefined;
     let waterBounds: ArenaBoundsMeters | undefined;
@@ -532,34 +548,39 @@ export class TerrainModel {
       this.pointInside(inset, segment.from) &&
       this.pointInside(inset, segment.to);
 
-    let footprint: GroundPointMeters[] | undefined;
-    hardChecks: for (const [xIndex, zIndex] of this.footprintCells(segment, radius)) {
-      const firstTriangle = (zIndex * this.cellsX + xIndex) * 2;
-      for (
-        let triangleIndex = firstTriangle;
-        triangleIndex < firstTriangle + 2;
-        triangleIndex += 1
-      ) {
-        const triangle = this.triangles[triangleIndex];
-        const unsafeGrade = triangle.gradientMagnitude > profile.maxGradient + EPSILON;
-        const unsafeDepth =
-          triangle.maximumWaterDepthMeters > profile.maxWadingDepthMeters + EPSILON;
-        // Most authored triangles are wholly safe for infantry and need no polygon clipping.
-        if (!unsafeGrade && !unsafeDepth) continue;
-        footprint ??= sweptSquare(segment, radius);
-        const intersection = triangleFootprintIntersection(triangle, footprint);
-        if (intersection.length === 0) continue;
-        if (unsafeGrade) {
-          traversable = false;
-          break hardChecks;
-        }
-        const minimumTouchedHeight = Math.min(
-          ...intersection.map((point) => triangleHeight(triangle, point)),
-        );
-        const touchedDepth = Math.max(0, triangle.waterSurfaceMeters! - minimumTouchedHeight);
-        if (touchedDepth > profile.maxWadingDepthMeters + EPSILON) {
-          traversable = false;
-          break hardChecks;
+    if (
+      this.maximumTriangleGradientMagnitude > profile.maxGradient + EPSILON ||
+      this.maximumTriangleWaterDepthMeters > profile.maxWadingDepthMeters + EPSILON
+    ) {
+      let footprint: GroundPointMeters[] | undefined;
+      hardChecks: for (const [xIndex, zIndex] of this.footprintCells(segment, radius)) {
+        const firstTriangle = (zIndex * this.cellsX + xIndex) * 2;
+        for (
+          let triangleIndex = firstTriangle;
+          triangleIndex < firstTriangle + 2;
+          triangleIndex += 1
+        ) {
+          const triangle = this.triangles[triangleIndex];
+          const unsafeGrade = triangle.gradientMagnitude > profile.maxGradient + EPSILON;
+          const unsafeDepth =
+            triangle.maximumWaterDepthMeters > profile.maxWadingDepthMeters + EPSILON;
+          // Most authored triangles are wholly safe for infantry and need no polygon clipping.
+          if (!unsafeGrade && !unsafeDepth) continue;
+          footprint ??= sweptSquare(segment, radius);
+          const intersection = triangleFootprintIntersection(triangle, footprint);
+          if (intersection.length === 0) continue;
+          if (unsafeGrade) {
+            traversable = false;
+            break hardChecks;
+          }
+          const minimumTouchedHeight = Math.min(
+            ...intersection.map((point) => triangleHeight(triangle, point)),
+          );
+          const touchedDepth = Math.max(0, triangle.waterSurfaceMeters! - minimumTouchedHeight);
+          if (touchedDepth > profile.maxWadingDepthMeters + EPSILON) {
+            traversable = false;
+            break hardChecks;
+          }
         }
       }
     }

@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ArenaBoundsMeters, Terrain } from '../../packages/contracts/src/index.js';
+import { createStructureScenario } from '../../packages/simulation/src/structureScenario.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import {
   INFANTRY_TRAVERSAL_PROFILE,
   type TerrainTraversalProfile,
 } from '../../packages/simulation/src/terrainProfiles.js';
+import { createFordScenario } from '../../packages/simulation/src/terrainScenario.js';
 import { CHARACTER_RADIUS_METERS } from '../../packages/simulation/src/spatial.js';
 
 const bounds: ArenaBoundsMeters = { minX: 0, maxX: 2, minZ: 0, maxZ: 2 };
@@ -22,6 +24,17 @@ function terrain(
 }
 
 const flat = () => terrain([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+type TerrainFootprintProbe = {
+  footprintCells: (
+    segment: Parameters<TerrainModel['inspectSweep']>[0],
+    radius: number,
+  ) => readonly (readonly [number, number])[];
+};
+
+function spyOnFootprintCells(model: TerrainModel) {
+  return vi.spyOn(model as unknown as TerrainFootprintProbe, 'footprintCells');
+}
 
 describe('S18 authoritative terrain kernel', () => {
   it('validates exact row-major lengths, finite bounded values and minimum spacing', () => {
@@ -350,5 +363,89 @@ describe('S18 authoritative terrain kernel', () => {
     });
     expect(through).toBeGreaterThan(0);
     expect(above).toBe(0);
+  });
+});
+
+describe('S23 global terrain traversal bounds', () => {
+  it('skips footprint enumeration when both maxima are within the existing epsilon limits', () => {
+    const model = new TerrainModel(
+      { minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
+      {
+        cellsX: 1,
+        cellsZ: 1,
+        heightsMeters: [0, 0.65, 0, 0.65],
+        cells: [{ surface: 'earth', waterSurfaceMeters: 0.6500000005 }],
+      },
+    );
+    const footprintCells = spyOnFootprintCells(model);
+
+    expect(
+      model.inspectSweep(
+        { from: { x: 0.5, z: 0.5 }, to: { x: 0.5, z: 0.5 } },
+        INFANTRY_TRAVERSAL_PROFILE,
+      ).traversable,
+    ).toBe(true);
+    expect(footprintCells).not.toHaveBeenCalled();
+
+    const overLimitModel = new TerrainModel(
+      { minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
+      {
+        cellsX: 1,
+        cellsZ: 1,
+        heightsMeters: [0, 0, 0, 0],
+        cells: [{ surface: 'earth', waterSurfaceMeters: 0.6500000015 }],
+      },
+    );
+    const overLimitFootprintCells = spyOnFootprintCells(overLimitModel);
+    expect(
+      overLimitModel.inspectSweep(
+        { from: { x: 0.5, z: 0.5 }, to: { x: 0.5, z: 0.5 } },
+        INFANTRY_TRAVERSAL_PROFILE,
+      ).traversable,
+    ).toBe(false);
+    expect(overLimitFootprintCells).toHaveBeenCalledOnce();
+  });
+
+  it('skips wet Gate enumeration but preserves precise Ford and partly unsafe checks', () => {
+    const gate = createStructureScenario('wet');
+    const gateModel = new TerrainModel(gate.arenaBoundsMeters, gate.terrain!);
+    const gateFootprintCells = spyOnFootprintCells(gateModel);
+    expect(
+      gateModel.inspectSweep(
+        { from: { x: -0.5, z: 10 }, to: { x: 0.5, z: 9 } },
+        INFANTRY_TRAVERSAL_PROFILE,
+        gate.environment!.initialWetnessFraction,
+      ).traversable,
+    ).toBe(true);
+    expect(gateFootprintCells).not.toHaveBeenCalled();
+
+    const ford = createFordScenario();
+    const fordModel = new TerrainModel(ford.arenaBoundsMeters, ford.terrain!);
+    const fordFootprintCells = spyOnFootprintCells(fordModel);
+    expect(
+      fordModel.inspectSweep(
+        { from: { x: 20, z: 0 }, to: { x: 20, z: 0 } },
+        INFANTRY_TRAVERSAL_PROFILE,
+      ).traversable,
+    ).toBe(false);
+    expect(fordFootprintCells).toHaveBeenCalledOnce();
+
+    const partlyDeep = new TerrainModel(
+      { minX: 0, maxX: 4, minZ: 0, maxZ: 4 },
+      {
+        cellsX: 1,
+        cellsZ: 1,
+        heightsMeters: [0.4, 0.4, 0.4, -1.6],
+        cells: [{ surface: 'earth', waterSurfaceMeters: 0.5 }],
+      },
+    );
+    const partlyDeepFootprintCells = spyOnFootprintCells(partlyDeep);
+    expect(
+      partlyDeep.inspectSweep(
+        { from: { x: 0.4, z: 0.4 }, to: { x: 0.6, z: 0.6 } },
+        INFANTRY_TRAVERSAL_PROFILE,
+      ).traversable,
+    ).toBe(true);
+    expect(partlyDeepFootprintCells).toHaveBeenCalledOnce();
   });
 });
