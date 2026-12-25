@@ -594,6 +594,7 @@ export class BattlefieldScene {
   setSelection(groupId: string, entityId: string | null): void {
     this.selectedGroupId = groupId;
     this.selectedEntityId = entityId;
+    this.figureDetailDirty = true;
     this.updateSelectionRings();
     this.queueProjection();
   }
@@ -1124,7 +1125,11 @@ export class BattlefieldScene {
         figure.skin.detail === 'high' ? HIGH_DETAIL_EXIT_METERS : HIGH_DETAIL_ENTER_METERS;
       if (distance <= threshold * threshold) candidates.push({ figure, distance });
     }
-    candidates.sort((a, b) => a.distance - b.distance);
+    candidates.sort((a, b) => {
+      const aSelected = a.figure.entityId === this.selectedEntityId;
+      const bSelected = b.figure.entityId === this.selectedEntityId;
+      return Number(bSelected) - Number(aSelected) || a.distance - b.distance;
+    });
     const close = new Set(
       candidates.slice(0, HIGH_DETAIL_WARRIOR_LIMIT).map(({ figure }) => figure),
     );

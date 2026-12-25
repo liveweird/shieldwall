@@ -1,7 +1,60 @@
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 const metric = (page: Page, name: string) =>
   page.getByText(name, { exact: true }).locator('..').locator('strong');
+const fullFieldSetup = fileURLToPath(
+  new URL('../../docs/development/benchmarks/m4-full-field-setup.json', import.meta.url),
+);
+
+test('keeps the selected warrior in high detail during dense close inspection', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?mode=setup&renderer=webgl');
+  await page.getByLabel('Import setup JSON').setInputFiles(fullFieldSetup);
+  await expect(page.getByText('Loaded Meadow at full strength.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play battle' }).click();
+  await expect(page).toHaveURL(/mode=command&arena=custom&renderer=webgl/);
+  await expect(page.getByText('Visible warriors: 200', { exact: true })).toBeVisible({
+    timeout: 45_000,
+  });
+
+  await page.getByLabel('Selected group').selectOption('reed-spearmen');
+  await page.getByLabel('Inspect warrior').selectOption('reed-spearmen-45');
+  await page.getByRole('button', { name: 'Close inspection' }).click();
+
+  const projection = page.locator('[data-warrior-detail]');
+  const highDetailCount = page.locator('[data-high-detail-warriors]');
+  await expect(projection).toHaveAttribute('data-entity-id', 'reed-spearmen-45');
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
+  await expect
+    .poll(async () => Number(await highDetailCount.getAttribute('data-high-detail-warriors')))
+    .toBe(24);
+
+  const settledCamera = {
+    x: (await projection.getAttribute('data-camera-x'))!,
+    y: (await projection.getAttribute('data-camera-y'))!,
+    z: (await projection.getAttribute('data-camera-z'))!,
+  };
+  const pausedTick = (await metric(page, 'Battle tick').textContent())!;
+  await expect(metric(page, 'Requested rate')).toHaveText('0×');
+
+  // This rear-file warrior is inside the close-detail radius but outside the camera-nearest 24.
+  await page.getByLabel('Inspect warrior').selectOption('reed-spearmen-50');
+  await expect(projection).toHaveAttribute('data-entity-id', 'reed-spearmen-50');
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(projection).toHaveAttribute('data-camera-x', settledCamera.x);
+  await expect(projection).toHaveAttribute('data-camera-y', settledCamera.y);
+  await expect(projection).toHaveAttribute('data-camera-z', settledCamera.z);
+  await expect
+    .poll(async () => Number(await highDetailCount.getAttribute('data-high-detail-warriors')))
+    .toBe(24);
+  await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
+  expect(errors).toEqual([]);
+});
 
 test('preserves the observed combat pose through pause and tactical detail changes', async ({
   page,

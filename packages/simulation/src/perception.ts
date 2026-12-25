@@ -267,21 +267,19 @@ export function canSeeContact(
 }
 
 function contactAtTick(entity: LivingEntity, tick: number): EnemyContact {
-  return deepFreeze(
-    clone<EnemyContact>({
-      entityId: entity.entityId,
-      observedTick: tick,
-      visibility: 'visible',
-      positionMeters: entity.positionMeters,
-      facingRadians: entity.facingRadians,
-      ...(entity.equipment ? { equipment: entity.equipment } : {}),
-      ...(entity.meleeState ? { meleeState: entity.meleeState } : {}),
-      ...(entity.shieldBraced === undefined ? {} : { shieldBraced: entity.shieldBraced }),
-      ...(entity.moraleState ? { moraleStatus: entity.moraleState.status } : {}),
-      ...(entity.weaponState ? { weaponState: entity.weaponState } : {}),
-      ...(entity.rangedState ? { rangedState: entity.rangedState } : {}),
-    }),
-  );
+  return {
+    entityId: entity.entityId,
+    observedTick: tick,
+    visibility: 'visible',
+    positionMeters: entity.positionMeters,
+    facingRadians: entity.facingRadians,
+    ...(entity.equipment ? { equipment: entity.equipment } : {}),
+    ...(entity.meleeState ? { meleeState: entity.meleeState } : {}),
+    ...(entity.shieldBraced === undefined ? {} : { shieldBraced: entity.shieldBraced }),
+    ...(entity.moraleState ? { moraleStatus: entity.moraleState.status } : {}),
+    ...(entity.weaponState ? { weaponState: entity.weaponState } : {}),
+    ...(entity.rangedState ? { rangedState: entity.rangedState } : {}),
+  };
 }
 
 /**
@@ -297,9 +295,12 @@ export function createVisualFrame(
   sightRangeMeters = MAXIMUM_AMBIENT_SIGHT_METERS,
   dynamicSight?: DynamicSightConditions,
 ): VisualFrame {
+  const contacts = clone(entities.map((entity) => contactAtTick(entity, tick))).map((contact) =>
+    deepFreeze(contact),
+  );
   const snapshot: FrameEntity[] = entities
-    .map((entity) => {
-      const contact = contactAtTick(entity, tick);
+    .map((entity, index) => {
+      const contact = contacts[index];
       return {
         entityId: entity.entityId,
         factionId: entity.factionId,

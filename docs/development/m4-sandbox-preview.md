@@ -63,6 +63,23 @@ GitHub verified the game code in `7438cfd` with 440 headless tests, 38 automated
 
 The software WebGL run loaded the 200-warrior production scene and executed all three opening orders. Its 1× overview sample rendered about 0.4 frames per second on a 1,244 × 892 canvas. Close inspection moved the camera, but the selected warrior stayed at low detail through the 30-second check. The runner preserved the partial report and stopped before the acceleration and restart samples. The release evidence archive includes that report and the six exact headless traces.
 
+## Qualification follow-up
+
+At full strength, 24 other figures could be closer to the camera than the inspected warrior, even with the camera centered on that warrior. Close inspection now gives the selected warrior priority within the usual distance thresholds. A browser regression imports the full-strength Meadow, checks that the detail budget fills, and selects another warrior at the same camera position and paused battle tick. The baseline renderer fails at the initial selected warrior, which stays at low detail.
+
+A Linux arm64 Meadow CPU profile attributed 19.4% of samples to `structuredClone`, with visual-contact snapshot creation accounting for 12.9% of inclusive samples. The simulation now clones the contact payloads together and freezes each contact before publishing it. The internal frame can share a frozen value when two inputs share that value. Faction observations receive detached copies. Both runs use the same Node 24.24.0 tools image and workloads, with the second run reversing the order of the variants. Each variant finished and replayed exactly with byte-identical exported traces.
+
+| Full-strength case and run | Ticks per second before → after | Tick p95 before → after | Tick p99 before → after |
+| --- | ---: | ---: | ---: |
+| Meadow, daylight, first | 138.8 → 149.3 | 14.66 → 12.89 ms | 35.26 → 37.66 ms |
+| Meadow, daylight, repeat | 128.0 → 148.4 | 16.10 → 13.02 ms | 34.11 → 36.48 ms |
+| Timber Gate, heavy rain, first | 139.4 → 148.4 | 18.74 → 17.40 ms | 56.20 → 53.26 ms |
+| Timber Gate, heavy rain, repeat | 147.7 → 148.5 | 17.28 → 17.19 ms | 50.67 → 50.73 ms |
+
+Throughput includes publishing one Reed observation per tick. Meadow throughput improved 8–16%, with lower p95 and higher p99 in both runs. The rainy Gate repeat was effectively flat. Both cases still exceed the provisional 10 ms p95 budget.
+
+All six traces from the published preview replayed byte for byte with the updated simulation. Container verification passed all 440 headless tests, and the four focused browser checks passed, including dense paused reselection and fog of war.
+
 ## Open qualification items
 
-Spatial audio, the Mac and Windows reference GPU runs, and performance at full strength remain open in [S22 and S23](../../tasks/todo.md). Full-strength testing still needs to confirm close-detail promotion, sustained acceleration and rendered restarts on reference hardware. The preview is a playable checkpoint while those release gates stay open.
+Spatial audio, the Mac and Windows reference GPU runs, and performance at full strength remain open in [S22 and S23](../../tasks/todo.md). Reference hardware testing still needs to measure close-combat frame pacing, sustained acceleration and rendered restarts. The preview is a playable checkpoint while those release gates stay open.
