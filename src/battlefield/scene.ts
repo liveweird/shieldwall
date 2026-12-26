@@ -4,6 +4,7 @@ import {
   Color3,
   Color4,
   DirectionalLight,
+  DynamicTexture,
   EngineInstrumentation,
   HemisphericLight,
   Mesh,
@@ -48,6 +49,7 @@ import {
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
 import { COVER_ROUTE_BUILDING_ID } from '../../packages/simulation/src/coverRouteScenario.js';
+import { BARRICADE_OBSTACLE_ID } from '../../packages/simulation/src/barricadeScenario.js';
 import { arenaAppearance, createTerrainMeshes, type ArenaArtKind } from './terrainMesh.js';
 import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
@@ -201,6 +203,35 @@ function material(scene: Scene, name: string, color: Color3): StandardMaterial {
   value.specularColor = new Color3(0.06, 0.06, 0.06);
   value.roughness = 0.9;
   return value;
+}
+
+function barricadeTexture(scene: Scene, widthMeters: number): DynamicTexture {
+  const width = 512;
+  const height = 128;
+  const texture = new DynamicTexture('barricade-boards', { width, height }, scene, true);
+  const paint = texture.getContext();
+  const count = Math.max(1, Math.round(widthMeters / 0.45));
+  const boardWidth = width / count;
+  for (let board = 0; board < count; board++) {
+    const x = board * boardWidth;
+    const shade = 27 + ((board * 13) % 12);
+    paint.fillStyle = `hsl(32 40% ${shade}%)`;
+    paint.fillRect(x, 0, boardWidth + 1, height);
+    paint.fillStyle = '#35271a';
+    paint.fillRect(x, 0, 2, height);
+    paint.fillStyle = '#ffffff22';
+    paint.fillRect(x + 4, 7 + ((board * 11) % 17), 2, 70);
+  }
+  for (const y of [26, 91]) {
+    paint.fillStyle = '#4f3722';
+    paint.fillRect(0, y, width, 9);
+    paint.fillStyle = '#231f1b';
+    for (let board = 0; board < count; board++) {
+      paint.fillRect((board + 0.5) * boardWidth - 1, y + 3, 3, 3);
+    }
+  }
+  texture.update();
+  return texture;
 }
 
 function boundsKey(bounds: ArenaBoundsMeters, obstacles: readonly ArenaObstacle[]): string {
@@ -1212,6 +1243,7 @@ export class BattlefieldScene {
       const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
       const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
+      const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
       const isFlankingTree = obstacle.obstacleId === FLANKING_TREE_ID;
       const isFlankingBuilding =
         obstacle.obstacleId === FLANKING_BUILDING_ID ||
@@ -1227,7 +1259,7 @@ export class BattlefieldScene {
         this.scene,
       );
       rock.position.set(centerX, baseElevation + obstacleBodyHeight / 2, centerZ);
-      rock.material = material(
+      const obstacleMaterial = material(
         this.scene,
         `${isRidgeFence || isFlankingTree ? 'timber' : isFlankingBuilding ? 'plaster' : 'stone'}-${obstacle.obstacleId}`,
         isFlankingTree
@@ -1238,6 +1270,11 @@ export class BattlefieldScene {
               ? new Color3(0.27, 0.15, 0.075)
               : arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
       );
+      if (isBarricade) {
+        obstacleMaterial.diffuseColor = Color3.White();
+        obstacleMaterial.diffuseTexture = barricadeTexture(this.scene, obstacleWidth);
+      }
+      rock.material = obstacleMaterial;
       rock.parent = this.obstacleRoot;
       rock.isPickable = true;
       rock.checkCollisions = true;

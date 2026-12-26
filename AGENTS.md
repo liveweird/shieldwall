@@ -45,6 +45,7 @@ Follow the owner's global development and delegation workflow.
 - [M4 combat presentation checkpoint](docs/development/m4-presentation-checkpoint.md) covers battle-time poses, tactical detail and reduced effects.
 - [M4 sandbox preview](docs/development/m4-sandbox-preview.md) records what shipped and how to repeat the scale checks.
 - [M4 Cliff Hamlet checkpoint](docs/development/m4-cliff-hamlet-checkpoint.md) covers the courtyard climb, exterior landmarks, revised Norse kit and camera workload.
+- [M4 Barricade Trial checkpoint](docs/development/m4-barricade-trial-checkpoint.md) covers matched infantry detours, sight and arrow interception.
 - [M4 tactical flanking trial](docs/development/m4-flanking-trial-checkpoint.md) records matched open and sheltered advances, cover geometry, CPU behavior and replays.
 - [M4 CPU cover route trial](docs/development/m4-cover-route-checkpoint.md) records observed-threat route comparisons and exact replays.
 - [M4 Ridge and Fence checkpoint](docs/development/m4-ridge-fence-checkpoint.md) records matched formation, elevation and cover trials in the playable drill.
