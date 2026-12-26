@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 9 ships the formation route cutoff. It includes all six exact Preview 8 replays and eight native Mac battles across daylight Ford and rainy Gate on both renderers. The sustained 4× repeats measured 25.1–25.5 ms frame p95 on the M5 Max, and all 20 simulation Workers retired. [Sandbox Preview 9](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-9).
+
 Sandbox Preview 8 adds WebGPU spear batching and reduces terrain routing and morale work. The release includes the six exact replays, native Mac results from both renderers, and the smoke-tested static web archive. GitHub checks passed on `25c0dc9`, and the three published asset digests matched the local files. [Sandbox Preview 8](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-8).
 
 Sandbox Preview 7 adds WebGPU shield batching and constant-height terrain sweeps. It ships the six exact full-strength replays, native rendering and recovery evidence, and a checksum-verified web bundle. [Sandbox Preview 7](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-7).
@@ -31,13 +33,13 @@ Open the [scenario builder on port 4173](http://localhost:4173/?mode=setup) and 
 Run the archive qualifier from a checkout with the target commit available locally. Use a new output directory.
 
 ```sh
-bash scripts/qualification/package-static-web.sh m4-sandbox-preview-8 \
-  "$PWD/test-results/preview-8-rebuild"
+bash scripts/qualification/package-static-web.sh m4-sandbox-preview-9 \
+  "$PWD/test-results/preview-9-rebuild"
 ```
 
 The script builds the archive from the selected commit and compares the static production files with a fresh container build. It normalizes the archive with the commit timestamp, checks its SHA-256 digest, and exercises the command, builder and warrior art tests against the extracted archive. The output includes source and tooling provenance, logs and any browser artifacts. A failed run keeps its evidence and an `INCOMPLETE` marker.
 
-The Mac container run reproduced Preview 7's published web archive byte for byte. Preview 8 used the same helper and passed all five tests against the extracted archive. [Preview 8 checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-8/SHA256SUMS).
+The Mac container run reproduced Preview 7's published web archive byte for byte. Preview 9 used the same helper and passed all five tests against the extracted archive. [Preview 9 checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-9/SHA256SUMS).
 
 ## Repeat the scale checks
 
