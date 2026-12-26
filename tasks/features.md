@@ -17,7 +17,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | SW-007 | Engine-level adjustable time rate, including acceleration across large spaces; provisional 2× and 4× and optional slow motion. Physics, AI and gameplay timers use the same fixed-step clock at every speed. | S06–S08, S23 |
 | SW-008 | Total War-inspired selection, movement and tactical orders in a slightly isometric/elevated 3D view. | S08–S10 |
 | SW-009 | Units are virtual, mutable command groups. Split and join them according to current tactical needs with independent, persistent warriors. | S06–S10 |
-| SW-010 | Credible formations and tactics, especially shieldwalls, including spacing, facing, flanks, changing formations and maintaining cohesion. | S09, S10, S13, S14 |
+| SW-010 | Credible formations and tactics, especially shieldwalls. Orders set preferred spacing, facing and stance. Uneven ground, wounds and missing warriors produce irregular ranks, exposed flanks and persistent gaps. Re-forming takes physical movement, space and time. | S09, S10, S13, S14, S23 |
 | SW-011 | Leaders with faction-specific roles/titles, improving formation change speed, cohesion, morale and resistance to panic when with their groups. Leadership expertise belongs to individual characters. | S14, S21, L04 |
 | SW-012 | Optional player-character commander with immediate voice-range orders; more distant groups may require messengers. Communication takes time and a messenger can be intercepted or killed before delivery. | L06 |
 
@@ -37,6 +37,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | SW-022 | Deeper water may be passable by a suitable mounted warrior when foot units cannot cross; deeper still needs a boat/ferry or suitable crossing. | L01, L02 |
 | SW-023 | Fire causes physical damage/injuries, affects fear and can cause panic and withdrawal. Spread, weather, smoke and firelight interact with the simulation. | S19a |
 | SW-024 | Fire can destroy structures, changing physical obstacles, navigation and visibility on the battlefield. | S19b |
+| SW-047 | Tactical battlefields mix higher and lower ground, isolated trees, buildings, fences and barricades. Use elevation, firing lanes, cover and barriers for attack and defense. Actual shape and placement govern visibility, projectile interception, passage and, when acoustics are available, what warriors can hear. | S17, S18, S19b, S23, S25, L05 |
 
 ## Camera, visuals, UI and awareness
 
@@ -54,7 +55,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | ID | Idea / requirement | Planned delivery |
 |---|---|---|
 | SW-031 | Independent animal entities with physical, perception, condition and behavior characteristics appropriate to the species. | S06, S24 |
-| SW-032 | Rideable horses, mounted movement/combat, separate rider and mount state, fatigue, wounds and fear. | S25 |
+| SW-032 | Rideable horses, mounted movement/combat, separate rider and mount state, fatigue, wounds and fear. A solid barricade can stop a running horse. Mounted route and contact checks account for the obstacle, the horse's footprint and its gait. | S25 |
 | SW-033 | Horses can pull carts and carriages. Physical mass, load, traction and attachment affect transport. | S26 |
 | SW-034 | Aggressive trained war dogs that can attack the opposing party, with handlers, species-specific attacks, condition and behavior. | S27 |
 | SW-035 | Additional animal types later, especially camels and elephants, where appropriate to period and culture. | L03 |

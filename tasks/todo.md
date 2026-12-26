@@ -211,6 +211,9 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Acceptance: 100 versus 100 complete skirmishes with agreed frame/tick budgets on reference hardware, seed-based replay diagnostics, stable restart and memory, all critical checks pass. Production container serves a verified build.
   - Verify: real Mac and Windows browser test, whole-battle and close-combat frame budgets, measured fast-forward rates, time-speed invariance, continuous zoom and fog-of-war regression, cross-platform result comparison, long-running headless and rendered battles, CPU opponent scenario matrix and same-observation fairness checks, unit/terrain readability, coherent style and historical simulation/content review, clean-container release.
   - Dependencies: S20–S22.
+  - [ ] Run matched infantry trials for SW-010 and SW-047. Replay each seeded case, review both camera scales and check that the CPU evaluates terrain from its faction observation.
+    - Compare an intact line with wounded, depleted and reforming lines on uneven ground. Check that actual gaps and shield coverage affect combat and that reforming takes space and time. [Shieldwall design](../docs/design/shieldwall.md#formation-under-pressure).
+    - Compare uphill and downhill engagements and covered versus exposed archers. Use trees, buildings, fences and barricades to check that sight, shots and blocked routes follow their geometry. [Terrain design](../docs/design/terrain.md#tactical-ground-and-cover).
   - Slow-tick profiles, exact battle results and the remaining tick budget are documented in the simulation evidence. [Sweep midpoints](../docs/development/m4-sandbox-preview.md#sweep-midpoint-cost) · [Sight and routing](../docs/development/m4-sandbox-preview.md#sight-snapshots-and-route-work) · [Morale updates](../docs/development/m4-sandbox-preview.md#morale-update-costs) · [Constant-height terrain](../docs/development/m4-sandbox-preview.md#constant-height-terrain) · [Contact and distance](../docs/development/m4-sandbox-preview.md#ground-contact-and-pressure-distances).
   - Process-level Mac memory measurements in Preview 8 cover four full battles, six restarts and browser-context teardown. All seven Workers retired. [Chrome private footprint runs](../docs/development/m4-sandbox-preview.md#chrome-private-footprint).
   - WebGPU shield batching has full-strength timing, matched views, forced device recovery and native picking, culling, shadow and fallback checks. [Production shield qualification](../docs/development/m4-sandbox-preview.md#webgpu-shield-batching).
@@ -256,6 +259,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Scope: mount/dismount contracts, association state, mounted locomotion, charge/weapon contact, rider/horse rendering.
   - Acceptance: only eligible individuals establish an exclusive mount relationship, horse and rider have separate condition and hit geometry, mounted motion accounts for load and gait; casualty or panic resolves attachment and command ownership consistently.
   - Verify: generated mount/dismount and regroup sequences, charge/contact, terrain and obstacle trials, rider or horse loss, animation and replay.
+  - Compare a running mount on an open approach with the same approach blocked by a solid barricade. Check that planning can choose a feasible detour and that continuous collision stops a mount that reaches an impassable barrier at speed. Exercise stopping room, approach angle and the horse's condition.
   - Dependencies: S24.
 
 - [ ] **S26 — Horse-drawn carts and carriages**
@@ -298,7 +302,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 - [ ] **L05 — Optional sensing overlays and acoustic perception**
   - Scope: directional sight and hearing coverage for selected friendly warriors/groups, acoustic propagation and uncertain heard contacts, togglable tactical overlay UI.
   - Acceptance: visualize terrain/obstacle-, orientation- and weather-dependent sight and estimated hearing for a chosen sound class. Distinct unit/group overlays remain useful at different zoom levels and obey fog of war. Heard contacts expose only simulated detection information.
-  - Verify: facing and rear/peripheral response, occlusion and attenuation around terrain and obstacles, sound strength and environmental masking, group coverage, active pause and camera sweeps, hidden-enemy/unknown-obstacle leak regressions.
+  - Verify: facing and rear/peripheral response, matched open, ridge, tree, building and fence paths for the sight and sound rules, sound strength and environmental masking, group coverage, active pause and camera sweeps, hidden-enemy/unknown-obstacle leak regressions.
   - Dependencies: S17–S19 and stable camera/observation contracts.
 - [ ] **L06 — Optional commander character and delayed orders**
   - Scope: commander position, voice-based order range, localized orders, messengers, delivery and recipient lifecycle.

@@ -30,6 +30,12 @@ The original stylized warrior assets use a 0.9 m round shield and separate guard
 
 Incapacitated warriors remain at their position as collision obstacles. A casualty interrupts the affected group's engagement, changes surviving membership revision, and puts the survivors on hold. Their preferred formation bearing and stance are retained, and offsets are rebuilt from their actual positions. The gap persists until a new explicit formation order moves them through checked space. A fallen warrior may obstruct the attempted reformation. Split and merge continue to rebuild groups at actual positions while clearing formation preference. Individual wounds, stamina and recovery persist.
 
+## Formation under pressure
+
+Treat the ordered formation as a set of goals for the individual warriors. A wounded warrior may lag, hold a different angle or protect less space as their movement or shield control declines. Slopes, trees, fences and buildings can force uneven spacing, a bent line or a temporary column. A missing warrior leaves actual space in the line. Measure coverage from the shields, bodies and facing at their current elevations. A group can regain cohesion when its members have enough room and time to move into an effective position.
+
+In S23, compare an intact line with a line containing a mobile wounded fighter and a gap where another warrior went down or left. Use a slope and a nearby obstacle to test coverage and reformation. Check at overview and close zoom that the visible ranks and the actual paths of incoming attacks agree. [Terrain tactics](terrain.md#tactical-ground-and-cover).
+
 ## Verification strategy
 
 Use matched geometry probes for frontal protection, neighbouring interception, flanking, gaps and braced targeting. Exercise the normal worker commands with actual Rapier movement, including reformation, slow facing-preserving withdrawal through a constrained passage, friendly traffic coordination, cancellation and casualty gaps. Reproduce earlier traces and compare the new ruleset at equal battle ticks across rates.
