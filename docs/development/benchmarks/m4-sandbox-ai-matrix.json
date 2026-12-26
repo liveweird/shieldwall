@@ -1,0 +1,1421 @@
+{
+  "simulationSource": "25c0dc9acd8148c68bc6a24524aef91f50482eb5",
+  "roster": "m4-full-field-setup.json",
+  "runtime": "Linux arm64 tools container on the Apple M5 Max",
+  "completedCases": 6,
+  "executedCpuOrders": 418,
+  "results": [
+    {
+      "id": "meadow-player",
+      "arenaId": "open-meadow",
+      "conditions": "daylight",
+      "seed": 724601,
+      "strategy": "player-opening",
+      "authoredLimitTick": 3600,
+      "finalTick": 2371,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 2371,
+        "reason": "mutual-break"
+      },
+      "openingAcceptance": [
+        {
+          "groupId": "reed-spearmen",
+          "kind": "engage",
+          "status": "accepted"
+        },
+        {
+          "groupId": "reed-axemen",
+          "kind": "engage",
+          "status": "accepted"
+        },
+        {
+          "groupId": "reed-bowmen",
+          "kind": "shoot",
+          "status": "accepted"
+        }
+      ],
+      "orders": {
+        "player": {
+          "total": 3,
+          "acceptedAtIngress": 3,
+          "executed": 3,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {
+            "engage": {
+              "acceptedAtIngress": 2,
+              "executed": 2,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "shoot": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            }
+          }
+        },
+        "ai": {
+          "total": 53,
+          "acceptedAtIngress": 53,
+          "executed": 53,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {
+            "engage": {
+              "acceptedAtIngress": 6,
+              "executed": 6,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "move": {
+              "acceptedAtIngress": 13,
+              "executed": 13,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "rally": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "withdraw": {
+              "acceptedAtIngress": 33,
+              "executed": 33,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            }
+          },
+          "byFaction": {
+            "hill": {
+              "total": 53,
+              "acceptedAtIngress": 53,
+              "executed": 53,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0,
+              "byKind": {
+                "engage": {
+                  "acceptedAtIngress": 6,
+                  "executed": 6,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "move": {
+                  "acceptedAtIngress": 13,
+                  "executed": 13,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "rally": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "withdraw": {
+                  "acceptedAtIngress": 33,
+                  "executed": 33,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "terminalByFaction": [
+        {
+          "factionId": "reed",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 2371,
+            "reason": "mutual-break"
+          },
+          "total": 100,
+          "conscious": 85,
+          "incapacitated": 15,
+          "morale": {
+            "steady": 17,
+            "shaken": 19,
+            "routing": 27,
+            "recovering": 22
+          },
+          "arrowsRemaining": 411
+        },
+        {
+          "factionId": "hill",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 2371,
+            "reason": "mutual-break"
+          },
+          "total": 100,
+          "conscious": 94,
+          "incapacitated": 6,
+          "morale": {
+            "steady": 21,
+            "shaken": 10,
+            "routing": 35,
+            "recovering": 28
+          },
+          "arrowsRemaining": 600
+        }
+      ],
+      "replay": "exact"
+    },
+    {
+      "id": "meadow-cpu",
+      "arenaId": "open-meadow",
+      "conditions": "daylight",
+      "seed": 724601,
+      "strategy": "cpu-versus-cpu",
+      "authoredLimitTick": 3600,
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "openingAcceptance": [],
+      "orders": {
+        "player": {
+          "total": 0,
+          "acceptedAtIngress": 0,
+          "executed": 0,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {}
+        },
+        "ai": {
+          "total": 223,
+          "acceptedAtIngress": 223,
+          "executed": 223,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {
+            "engage": {
+              "acceptedAtIngress": 9,
+              "executed": 9,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "form": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "hold": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "move": {
+              "acceptedAtIngress": 97,
+              "executed": 97,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "rally": {
+              "acceptedAtIngress": 3,
+              "executed": 3,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "withdraw": {
+              "acceptedAtIngress": 112,
+              "executed": 112,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            }
+          },
+          "byFaction": {
+            "hill": {
+              "total": 115,
+              "acceptedAtIngress": 115,
+              "executed": 115,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0,
+              "byKind": {
+                "engage": {
+                  "acceptedAtIngress": 5,
+                  "executed": 5,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "form": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "hold": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "move": {
+                  "acceptedAtIngress": 46,
+                  "executed": 46,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "rally": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "withdraw": {
+                  "acceptedAtIngress": 61,
+                  "executed": 61,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                }
+              }
+            },
+            "reed": {
+              "total": 108,
+              "acceptedAtIngress": 108,
+              "executed": 108,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0,
+              "byKind": {
+                "engage": {
+                  "acceptedAtIngress": 4,
+                  "executed": 4,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "move": {
+                  "acceptedAtIngress": 51,
+                  "executed": 51,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "rally": {
+                  "acceptedAtIngress": 2,
+                  "executed": 2,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "withdraw": {
+                  "acceptedAtIngress": 51,
+                  "executed": 51,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "terminalByFaction": [
+        {
+          "factionId": "reed",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "total": 100,
+          "conscious": 99,
+          "incapacitated": 1,
+          "morale": {
+            "steady": 38,
+            "shaken": 5,
+            "routing": 44,
+            "recovering": 12
+          },
+          "arrowsRemaining": 600
+        },
+        {
+          "factionId": "hill",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "total": 100,
+          "conscious": 100,
+          "incapacitated": 0,
+          "morale": {
+            "steady": 48,
+            "shaken": 3,
+            "routing": 44,
+            "recovering": 5
+          },
+          "arrowsRemaining": 600
+        }
+      ],
+      "replay": "exact"
+    },
+    {
+      "id": "ford-player",
+      "arenaId": "reedwater-ford",
+      "conditions": "daylight",
+      "seed": 724613,
+      "strategy": "player-opening",
+      "authoredLimitTick": 3600,
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "openingAcceptance": [
+        {
+          "groupId": "reed-spearmen",
+          "kind": "engage",
+          "status": "accepted"
+        },
+        {
+          "groupId": "reed-axemen",
+          "kind": "engage",
+          "status": "accepted"
+        },
+        {
+          "groupId": "reed-bowmen",
+          "kind": "shoot",
+          "status": "accepted"
+        }
+      ],
+      "orders": {
+        "player": {
+          "total": 3,
+          "acceptedAtIngress": 3,
+          "executed": 3,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {
+            "engage": {
+              "acceptedAtIngress": 2,
+              "executed": 2,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "shoot": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            }
+          }
+        },
+        "ai": {
+          "total": 35,
+          "acceptedAtIngress": 27,
+          "executed": 27,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 8,
+            "rejectionReasons": {
+              "impassable-terrain": 8
+            }
+          },
+          "pendingAtFinish": 0,
+          "byKind": {
+            "engage": {
+              "acceptedAtIngress": 2,
+              "executed": 2,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "form": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "hold": {
+              "acceptedAtIngress": 3,
+              "executed": 3,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "move": {
+              "acceptedAtIngress": 12,
+              "executed": 12,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 8,
+                "rejectionReasons": {
+                  "impassable-terrain": 8
+                }
+              },
+              "pendingAtFinish": 0
+            },
+            "rally": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "withdraw": {
+              "acceptedAtIngress": 8,
+              "executed": 8,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            }
+          },
+          "byFaction": {
+            "hill": {
+              "total": 35,
+              "acceptedAtIngress": 27,
+              "executed": 27,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 8,
+                "rejectionReasons": {
+                  "impassable-terrain": 8
+                }
+              },
+              "pendingAtFinish": 0,
+              "byKind": {
+                "engage": {
+                  "acceptedAtIngress": 2,
+                  "executed": 2,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "form": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "hold": {
+                  "acceptedAtIngress": 3,
+                  "executed": 3,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "move": {
+                  "acceptedAtIngress": 12,
+                  "executed": 12,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 8,
+                    "rejectionReasons": {
+                      "impassable-terrain": 8
+                    }
+                  },
+                  "pendingAtFinish": 0
+                },
+                "rally": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "withdraw": {
+                  "acceptedAtIngress": 8,
+                  "executed": 8,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "terminalByFaction": [
+        {
+          "factionId": "reed",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "total": 100,
+          "conscious": 92,
+          "incapacitated": 8,
+          "morale": {
+            "steady": 92,
+            "shaken": 0,
+            "routing": 0,
+            "recovering": 0
+          },
+          "arrowsRemaining": 99
+        },
+        {
+          "factionId": "hill",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "total": 100,
+          "conscious": 80,
+          "incapacitated": 20,
+          "morale": {
+            "steady": 76,
+            "shaken": 0,
+            "routing": 3,
+            "recovering": 1
+          },
+          "arrowsRemaining": 600
+        }
+      ],
+      "replay": "exact"
+    },
+    {
+      "id": "ford-default",
+      "arenaId": "reedwater-ford",
+      "conditions": "daylight",
+      "seed": 724613,
+      "strategy": "no-order-default",
+      "authoredLimitTick": 3600,
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "openingAcceptance": [],
+      "orders": {
+        "player": {
+          "total": 0,
+          "acceptedAtIngress": 0,
+          "executed": 0,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {}
+        },
+        "ai": {
+          "total": 2,
+          "acceptedAtIngress": 2,
+          "executed": 2,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {
+            "move": {
+              "acceptedAtIngress": 2,
+              "executed": 2,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            }
+          },
+          "byFaction": {
+            "hill": {
+              "total": 2,
+              "acceptedAtIngress": 2,
+              "executed": 2,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0,
+              "byKind": {
+                "move": {
+                  "acceptedAtIngress": 2,
+                  "executed": 2,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "terminalByFaction": [
+        {
+          "factionId": "reed",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "total": 100,
+          "conscious": 100,
+          "incapacitated": 0,
+          "morale": {
+            "steady": 100,
+            "shaken": 0,
+            "routing": 0,
+            "recovering": 0
+          },
+          "arrowsRemaining": 600
+        },
+        {
+          "factionId": "hill",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "total": 100,
+          "conscious": 100,
+          "incapacitated": 0,
+          "morale": {
+            "steady": 100,
+            "shaken": 0,
+            "routing": 0,
+            "recovering": 0
+          },
+          "arrowsRemaining": 600
+        }
+      ],
+      "replay": "exact"
+    },
+    {
+      "id": "gate-player",
+      "arenaId": "timber-gate",
+      "conditions": "daylight",
+      "seed": 724631,
+      "strategy": "player-opening",
+      "authoredLimitTick": 3600,
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "openingAcceptance": [
+        {
+          "groupId": "reed-spearmen",
+          "kind": "engage",
+          "status": "accepted"
+        },
+        {
+          "groupId": "reed-axemen",
+          "kind": "engage",
+          "status": "accepted"
+        },
+        {
+          "groupId": "reed-bowmen",
+          "kind": "shoot",
+          "status": "accepted"
+        }
+      ],
+      "orders": {
+        "player": {
+          "total": 3,
+          "acceptedAtIngress": 3,
+          "executed": 3,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {
+            "engage": {
+              "acceptedAtIngress": 2,
+              "executed": 2,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "shoot": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            }
+          }
+        },
+        "ai": {
+          "total": 28,
+          "acceptedAtIngress": 28,
+          "executed": 28,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {
+            "engage": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "form": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "hold": {
+              "acceptedAtIngress": 3,
+              "executed": 3,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "move": {
+              "acceptedAtIngress": 11,
+              "executed": 11,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "rally": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "withdraw": {
+              "acceptedAtIngress": 11,
+              "executed": 11,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            }
+          },
+          "byFaction": {
+            "hill": {
+              "total": 28,
+              "acceptedAtIngress": 28,
+              "executed": 28,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0,
+              "byKind": {
+                "engage": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "form": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "hold": {
+                  "acceptedAtIngress": 3,
+                  "executed": 3,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "move": {
+                  "acceptedAtIngress": 11,
+                  "executed": 11,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "rally": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "withdraw": {
+                  "acceptedAtIngress": 11,
+                  "executed": 11,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "terminalByFaction": [
+        {
+          "factionId": "reed",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "total": 100,
+          "conscious": 98,
+          "incapacitated": 2,
+          "morale": {
+            "steady": 98,
+            "shaken": 0,
+            "routing": 0,
+            "recovering": 0
+          },
+          "arrowsRemaining": 27
+        },
+        {
+          "factionId": "hill",
+          "battleOutcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "total": 100,
+          "conscious": 78,
+          "incapacitated": 22,
+          "morale": {
+            "steady": 67,
+            "shaken": 6,
+            "routing": 1,
+            "recovering": 4
+          },
+          "arrowsRemaining": 600
+        }
+      ],
+      "replay": "exact"
+    },
+    {
+      "id": "gate-cpu",
+      "arenaId": "timber-gate",
+      "conditions": "daylight",
+      "seed": 724631,
+      "strategy": "cpu-versus-cpu",
+      "authoredLimitTick": 3600,
+      "finalTick": 2099,
+      "outcome": {
+        "status": "victory",
+        "timeLimitTick": 3600,
+        "resolvedTick": 2099,
+        "winnerFactionId": "hill",
+        "reason": "opponent-broken"
+      },
+      "openingAcceptance": [],
+      "orders": {
+        "player": {
+          "total": 0,
+          "acceptedAtIngress": 0,
+          "executed": 0,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {}
+        },
+        "ai": {
+          "total": 85,
+          "acceptedAtIngress": 85,
+          "executed": 85,
+          "failed": {
+            "cancelled": 0,
+            "rejected": 0,
+            "rejectionReasons": {}
+          },
+          "pendingAtFinish": 0,
+          "byKind": {
+            "engage": {
+              "acceptedAtIngress": 6,
+              "executed": 6,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "form": {
+              "acceptedAtIngress": 4,
+              "executed": 4,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "hold": {
+              "acceptedAtIngress": 4,
+              "executed": 4,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "move": {
+              "acceptedAtIngress": 42,
+              "executed": 42,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "rally": {
+              "acceptedAtIngress": 1,
+              "executed": 1,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            },
+            "withdraw": {
+              "acceptedAtIngress": 28,
+              "executed": 28,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0
+            }
+          },
+          "byFaction": {
+            "hill": {
+              "total": 50,
+              "acceptedAtIngress": 50,
+              "executed": 50,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0,
+              "byKind": {
+                "engage": {
+                  "acceptedAtIngress": 3,
+                  "executed": 3,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "form": {
+                  "acceptedAtIngress": 3,
+                  "executed": 3,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "hold": {
+                  "acceptedAtIngress": 2,
+                  "executed": 2,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "move": {
+                  "acceptedAtIngress": 29,
+                  "executed": 29,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "withdraw": {
+                  "acceptedAtIngress": 13,
+                  "executed": 13,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                }
+              }
+            },
+            "reed": {
+              "total": 35,
+              "acceptedAtIngress": 35,
+              "executed": 35,
+              "failed": {
+                "cancelled": 0,
+                "rejected": 0,
+                "rejectionReasons": {}
+              },
+              "pendingAtFinish": 0,
+              "byKind": {
+                "engage": {
+                  "acceptedAtIngress": 3,
+                  "executed": 3,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "form": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "hold": {
+                  "acceptedAtIngress": 2,
+                  "executed": 2,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "move": {
+                  "acceptedAtIngress": 13,
+                  "executed": 13,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "rally": {
+                  "acceptedAtIngress": 1,
+                  "executed": 1,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                },
+                "withdraw": {
+                  "acceptedAtIngress": 15,
+                  "executed": 15,
+                  "failed": {
+                    "cancelled": 0,
+                    "rejected": 0,
+                    "rejectionReasons": {}
+                  },
+                  "pendingAtFinish": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "terminalByFaction": [
+        {
+          "factionId": "reed",
+          "battleOutcome": {
+            "status": "victory",
+            "timeLimitTick": 3600,
+            "resolvedTick": 2099,
+            "winnerFactionId": "hill",
+            "reason": "opponent-broken"
+          },
+          "total": 100,
+          "conscious": 88,
+          "incapacitated": 12,
+          "morale": {
+            "steady": 25,
+            "shaken": 15,
+            "routing": 16,
+            "recovering": 32
+          },
+          "arrowsRemaining": 600
+        },
+        {
+          "factionId": "hill",
+          "battleOutcome": {
+            "status": "victory",
+            "timeLimitTick": 3600,
+            "resolvedTick": 2099,
+            "winnerFactionId": "hill",
+            "reason": "opponent-broken"
+          },
+          "total": 100,
+          "conscious": 99,
+          "incapacitated": 1,
+          "morale": {
+            "steady": 74,
+            "shaken": 3,
+            "routing": 22,
+            "recovering": 0
+          },
+          "arrowsRemaining": 600
+        }
+      ],
+      "replay": "exact"
+    }
+  ]
+}

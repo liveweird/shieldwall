@@ -1,0 +1,335 @@
+{
+  "sourceCommit": "25c0dc9acd8148c68bc6a24524aef91f50482eb5",
+  "fixture": "gate-wet",
+  "hardware": "Apple M5 Max",
+  "renderDiagnostics": false,
+  "finalObservationSha256": "e71fcbcff0a5f6f08f1151d3516e619d08d6ab48156278122d9ab1c4b9dc81b4",
+  "runs": [
+    {
+      "backend": "WebGPU",
+      "browser": "159.0.8154.113",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "referenceWindow": {
+        "achievedRate": 3.9774242289574278,
+        "frameTiming": {
+          "frames": 116,
+          "framesPerSecond": 25.775486623411265,
+          "p50Ms": 41.5,
+          "p95Ms": 49.60000000000218,
+          "p99Ms": 51.29999999999927,
+          "over33Ms": 89
+        }
+      },
+      "retiredWorkers": 6,
+      "completedBattles": 3,
+      "measuredRepeats": [
+        {
+          "run": 2,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "durationMs": 30089.9,
+            "achievedRate": 3.9880491460589766,
+            "frameTiming": {
+              "frames": 786,
+              "framesPerSecond": 26.121721906686297,
+              "p50Ms": 41.400000000001455,
+              "p95Ms": 49.80000000000018,
+              "p99Ms": 58.30000000000109,
+              "over33Ms": 584
+            }
+          }
+        },
+        {
+          "run": 3,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "durationMs": 30109.499999999996,
+            "achievedRate": 3.985453096198875,
+            "frameTiming": {
+              "frames": 1208,
+              "framesPerSecond": 40.12022783506867,
+              "p50Ms": 25,
+              "p95Ms": 41.5,
+              "p99Ms": 50,
+              "over33Ms": 119
+            }
+          }
+        }
+      ]
+    },
+    {
+      "backend": "WebGL 2",
+      "browser": "159.0.8154.113",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "referenceWindow": {
+        "achievedRate": 3.999940851151922,
+        "frameTiming": {
+          "frames": 207,
+          "framesPerSecond": 45.91429331913759,
+          "p50Ms": 24.299999999999272,
+          "p95Ms": 26,
+          "p99Ms": 26.600000000002183,
+          "over33Ms": 1
+        }
+      },
+      "retiredWorkers": 6,
+      "completedBattles": 3,
+      "measuredRepeats": [
+        {
+          "run": 2,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "durationMs": 30008.100000000002,
+            "achievedRate": 3.998920291521289,
+            "frameTiming": {
+              "frames": 1416,
+              "framesPerSecond": 47.18725943995121,
+              "p50Ms": 23.900000000001455,
+              "p95Ms": 26.100000000000364,
+              "p99Ms": 32.899999999999636,
+              "over33Ms": 6
+            }
+          }
+        },
+        {
+          "run": 3,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "durationMs": 30016.3,
+            "achievedRate": 3.9978278468698676,
+            "frameTiming": {
+              "frames": 1470,
+              "framesPerSecond": 48.973391124155874,
+              "p50Ms": 17.599999999998545,
+              "p95Ms": 25.700000000000728,
+              "p99Ms": 26.5,
+              "over33Ms": 4
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "visibilityFailureProbe": {
+    "fixture": "meadow-fog",
+    "backend": "WebGPU",
+    "browser": "159.0.8154.113",
+    "stimulus": "Synthetic visibilitychange in the native Chrome test page.",
+    "expectedFailure": "The battle page was hidden during soak timing.",
+    "completedBattles": 1,
+    "millisecondsFromRepeatStart": 385.38636200000474,
+    "retiredWorkers": 2
+  },
+  "highPixelDensityRuns": [
+    {
+      "backend": "WebGPU",
+      "browser": "159.0.8154.113",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "canvas": {
+        "width": 2488,
+        "height": 1784
+      },
+      "devicePixelRatio": 2,
+      "completedBattles": 2,
+      "retiredWorkers": 5,
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 0.9981146722856826,
+          "frameTiming": {
+            "frames": 279,
+            "framesPerSecond": 61.88310968171232,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 25,
+            "p99Ms": 26.100000000000364,
+            "over33Ms": 1
+          }
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 1.005552721277052,
+          "frameTiming": {
+            "frames": 288,
+            "framesPerSecond": 63.88217288113037,
+            "p50Ms": 16.600000000000364,
+            "p95Ms": 25,
+            "p99Ms": 26.30000000000109,
+            "over33Ms": 0
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 321,
+            "framesPerSecond": 71.0727333111923,
+            "p50Ms": 16.599999999998545,
+            "p95Ms": 17.399999999997817,
+            "p99Ms": 18.099999999998545,
+            "over33Ms": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 1.999911115061554,
+          "frameTiming": {
+            "frames": 213,
+            "framesPerSecond": 47.33122972312345,
+            "p50Ms": 24,
+            "p95Ms": 26.100000000002183,
+            "p99Ms": 26.700000000000728,
+            "over33Ms": 1
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 4.007350499258305,
+          "frameTiming": {
+            "frames": 189,
+            "framesPerSecond": 41.844709633139196,
+            "p50Ms": 25,
+            "p95Ms": 26.600000000002183,
+            "p99Ms": 33.400000000001455,
+            "over33Ms": 4
+          }
+        }
+      ],
+      "measuredRepeats": [
+        {
+          "run": 2,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "durationMs": 30008.1,
+            "achievedRate": 3.9989202915212894,
+            "frameTiming": {
+              "frames": 1372,
+              "framesPerSecond": 45.72098866639341,
+              "p50Ms": 24.899999999999636,
+              "p95Ms": 25.700000000000728,
+              "p99Ms": 33.19999999999982,
+              "over33Ms": 9
+            }
+          }
+        }
+      ]
+    },
+    {
+      "backend": "WebGL 2",
+      "browser": "159.0.8154.113",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "canvas": {
+        "width": 2488,
+        "height": 1784
+      },
+      "devicePixelRatio": 2,
+      "completedBattles": 2,
+      "retiredWorkers": 5,
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 1.0055527212770519,
+          "frameTiming": {
+            "frames": 305,
+            "framesPerSecond": 67.6529955859193,
+            "p50Ms": 16.600000000000364,
+            "p95Ms": 24.900000000000546,
+            "p99Ms": 25.5,
+            "over33Ms": 0
+          }
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 0.999977778271594,
+          "frameTiming": {
+            "frames": 383,
+            "framesPerSecond": 85.10921979511566,
+            "p50Ms": 8.399999999999636,
+            "p95Ms": 17.099999999998545,
+            "p99Ms": 24.899999999999636,
+            "over33Ms": 0
+          }
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 435,
+            "framesPerSecond": 96.66451856625403,
+            "p50Ms": 8.399999999997817,
+            "p95Ms": 16.899999999997817,
+            "p99Ms": 17.5,
+            "over33Ms": 0
+          }
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 2.0037116725447124,
+          "frameTiming": {
+            "frames": 231,
+            "framesPerSecond": 51.23882616507328,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 25.299999999999272,
+            "p99Ms": 26.600000000002183,
+            "over33Ms": 1
+          }
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 4.000059041461865,
+          "frameTiming": {
+            "frames": 209,
+            "framesPerSecond": 46.27374573794445,
+            "p50Ms": 24.700000000000728,
+            "p95Ms": 26,
+            "p99Ms": 26.599999999998545,
+            "over33Ms": 0
+          }
+        }
+      ],
+      "measuredRepeats": [
+        {
+          "run": 2,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "durationMs": 30024.8,
+            "achievedRate": 3.9966960645866085,
+            "frameTiming": {
+              "frames": 1478,
+              "framesPerSecond": 49.225973195491726,
+              "p50Ms": 17,
+              "p95Ms": 25.299999999999272,
+              "p99Ms": 26.5,
+              "over33Ms": 2
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

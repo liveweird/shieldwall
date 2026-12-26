@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 8 adds WebGPU spear batching and reduces terrain routing and morale work. The release includes the six exact replays, native Mac results from both renderers, and the smoke-tested static web archive. GitHub checks passed on `25c0dc9`, and the three published asset digests matched the local files. [Sandbox Preview 8](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-8).
+
 Sandbox Preview 7 adds WebGPU shield batching and constant-height terrain sweeps. It ships the six exact full-strength replays, native rendering and recovery evidence, and a checksum-verified web bundle. [Sandbox Preview 7](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-7).
 
 Sandbox Preview 6 reduces terrain routing, sight snapshot and morale work. It includes the container-built web archive, all six full-strength replays, paired timing evidence and an opt-in tick profiler for the headless qualifier. [Sandbox Preview 6](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-6).
@@ -29,13 +31,13 @@ Open the [scenario builder on port 4173](http://localhost:4173/?mode=setup) and 
 Run the archive qualifier from a checkout with the target commit available locally. Use a new output directory.
 
 ```sh
-bash scripts/qualification/package-static-web.sh m4-sandbox-preview-7 \
-  "$PWD/test-results/preview-7-rebuild"
+bash scripts/qualification/package-static-web.sh m4-sandbox-preview-8 \
+  "$PWD/test-results/preview-8-rebuild"
 ```
 
 The script builds the archive from the selected commit and compares the static production files with a fresh container build. It normalizes the archive with the commit timestamp, checks its SHA-256 digest, and exercises the command, builder and warrior art tests against the extracted archive. The output includes source and tooling provenance, logs and any browser artifacts. A failed run keeps its evidence and an `INCOMPLETE` marker.
 
-The Mac container run reproduced Preview 7's published web archive byte for byte. All five extracted-archive browser checks passed. [Published checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-7/SHA256SUMS).
+The Mac container run reproduced Preview 7's published web archive byte for byte. Preview 8 used the same helper and passed all five tests against the extracted archive. [Preview 8 checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-8/SHA256SUMS).
 
 ## Repeat the scale checks
 
@@ -53,8 +55,10 @@ docker run --rm --init --shm-size=1g \
   --env SHIELDWALL_QUALIFICATION_CASE \
   --env SHIELDWALL_QUALIFICATION_RENDERER \
   --env SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS \
+  --env SHIELDWALL_QUALIFICATION_DEVICE_SCALE_FACTOR \
   --env SHIELDWALL_QUALIFICATION_WORKER_MEMORY \
   --env SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS \
+  --env SHIELDWALL_QUALIFICATION_SOAK_FRAME_TIMING \
   shieldwall-browser pnpm exec tsx scripts/qualification/browser.ts > gpu-qualification.json
 ```
 
@@ -62,9 +66,13 @@ Use the preview URL as seen by Chrome. The example uses OrbStack on the referenc
 
 Set `SHIELDWALL_QUALIFICATION_CASE` to `meadow`, `meadow-fog`, `ford`, `ford-night`, `gate` or `gate-wet`. An unset value runs Meadow. The driver requires each fixture's expected opening contacts, final tick and draw reason. The paused camera checks verify contact counts in foggy Meadow, moonlit Ford and rainy Gate from overview and close inspection. Rainy Gate also checks its visible rain.
 
+Set `SHIELDWALL_QUALIFICATION_DEVICE_SCALE_FACTOR=2` to measure a higher-resolution battle canvas in the same CSS viewport. With that option the graphics report includes the browser's actual device pixel ratio alongside the canvas dimensions.
+
 Set `SHIELDWALL_QUALIFICATION_WORKER_MEMORY=1` to also measure the simulation Worker. The option uses the port file or an explicit WebSocket CDP endpoint. It collects JavaScript heap figures after garbage collection at load, finish and each restart, outside the performance windows. The qualifier checks that each replacement and closing its browser context retire the corresponding Worker target.
 
 Set `SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS` to an integer from 2 through 50 for a repeated-battle soak. This uses the same Chrome tab and Worker-memory checks. The first run measures the normal camera and speed sequence. The remaining battles run at 4×, then the qualifier checks three paused restarts. Each completed battle records the page and Worker heaps, the elapsed time, the outcome and a final faction observation digest. The digests exclude per-session battle and command IDs. An unset value or 1 runs the ordinary qualifier.
+
+Set `SHIELDWALL_QUALIFICATION_SOAK_FRAME_TIMING=1` during a soak to record frame p95, frame p99 and achieved speed over each repeat. A repeat measures the interval from the first frame reporting a 4× request through the first frame showing the finished battle. The `finish.continuous4x` record includes the observed tick bounds. Keep the test tab visible and let the requested speed stay at 4× throughout a repeat.
 
 The regular test command caps Vitest at two workers. Long deterministic simulations share the container's CPU budget, and the functional cases assert in-game ticks. The standalone workloads supply the wall-clock performance measurements.
 
@@ -137,6 +145,27 @@ All cases averaged above 30 ticks per second. One averaged at least 60, and all 
 GitHub verified the game code in `7438cfd` with 440 headless tests, 38 automated browser tests and the production-container smoke test. The rebuilt production preview also passed a 12-versus-12 play check covering accepted and executed orders, 2×, active pause, close inspection and restart. [GitHub Actions run](https://github.com/liveweird/shieldwall/actions/runs/51549330251).
 
 The software WebGL run loaded the 200-warrior production scene and executed all three opening orders. Its 1× overview sample rendered about 0.4 frames per second on a 1,244 × 892 canvas. Close inspection moved the camera, but the selected warrior stayed at low detail through the 30-second check. The runner preserved the partial report and stopped before the acceleration and restart samples. The release evidence archive includes that report and the six exact headless traces.
+
+### Full-strength CPU matchups
+
+Run the AI matrix separately from timing work. It uses ordinary command ingress, the full sandbox roster and Rapier. Each arena pair keeps its seed, conditions and roster fixed. The second setup either lets both factions use the CPU policy or leaves Reed without player orders. The report includes executed, rejected, cancelled and pending orders by faction and order kind, the terminal force state and exact replay verification.
+
+```sh
+docker compose run --build --rm -T tools pnpm exec tsx scripts/qualification/aiMatrix.ts
+```
+
+Use `--case gate-cpu` to repeat one matchup.
+
+| Arena | Strategy | Seed | Final tick | Outcome | Executed CPU orders |
+| --- | --- | ---: | ---: | --- | ---: |
+| Meadow | Player opening | 724601 | 2371 | Mutual break | 53 |
+| Meadow | CPU versus CPU | 724601 | 3600 | Time limit | 223 |
+| Ford | Player opening | 724613 | 3600 | Time limit | 27 |
+| Ford | Reed without orders | 724613 | 3600 | Time limit | 2 |
+| Gate | Player opening | 724631 | 3600 | Time limit | 28 |
+| Gate | CPU versus CPU | 724631 | 2099 | Hill victory | 85 |
+
+All six traces replayed exactly. CPU archers retained their full allowance of 600 arrows per faction in all six matchups. The Ford player-opening case rejected eight Hill move submissions as `impassable-terrain`. The matrix gives dense-formation fire, screening and route choice concrete calibration cases. [CPU matchup report](benchmarks/m4-sandbox-ai-matrix.json).
 
 ## Qualification follow-up
 
@@ -317,6 +346,27 @@ The current terrain build also completed a 200-warrior Timber Gate draw at tick 
 | Maximum requested rate at 4× | 4.00× / 4.00× | 29.8 | 44.4 | 41.7 / 25.1 ms |
 
 These are short windows within one battle per backend. The 1× overview ran below the requested speed in both. The close sample shows selected-warrior detail during early movement. WebGL 2 met the provisional 30 FPS floor in the later 2× and 4× samples.
+
+### Preview 8 Mac renderer comparison
+
+Native Chrome on the M5 Max ran two full 100-versus-100 battles per fixture on each renderer using the exact Preview 8 archive. The first battle on each renderer measured overview and close inspection at 1×, a paused camera sweep and 2× and 4× overview. The repeat ran at 4×. The 1920 × 1080 browser viewport gave each renderer a 1244 × 892 battle canvas. Renderer diagnostics were off.
+
+| Fixture | WebGPU 1× overview | WebGPU 1× close | WebGPU 4× overview | WebGL 2 1× overview | WebGL 2 1× close | WebGL 2 4× overview |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Meadow | 17.8 ms | 17.0 ms | 25.4 ms | 16.9 ms | 9.9 ms | 25.1 ms |
+| Foggy Meadow | 9.2 ms | 9.9 ms | 17.0 ms | 8.6 ms | 9.2 ms | 16.8 ms |
+| Daylight Ford | 17.8 ms | 10.1 ms | 25.5 ms | 17.0 ms | 9.6 ms | 25.3 ms |
+| Moonlit Ford | 9.1 ms | 9.3 ms | 9.3 ms | 9.0 ms | 8.5 ms | 9.0 ms |
+| Dry Gate | 24.8 ms | 10.0 ms | 25.9 ms | 17.1 ms | 9.6 ms | 25.6 ms |
+| Rainy Gate | 24.9 ms | 24.9 ms | 25.9 ms | 17.8 ms | 16.7 ms | 25.9 ms |
+
+The table gives frame p95 within the sampled windows. Every listed window met the 33.3 ms frame target, and the maximum-rate windows advanced at 3.99×–4.02×. The four final faction observations for each fixture matched across its two runs on each renderer. All 24 battles ended as expected and Chrome retired all 60 simulation Workers across battle replacement, restarts and context teardown. The release evidence contains `benchmarks/m4-preview-8-mac-renderers.json` and the 12 individual reports. [Preview 8 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-8/shieldwall-sandbox-preview-8-evidence.tar.gz).
+
+### Preview 8 Linux architecture comparison
+
+The exact Preview 8 commit built in Linux arm64 and emulated Linux x86-64 containers on the Mac. The 87 static files produced by the two builds had matching SHA-256 digests. Both Node runtimes replayed all six of their own traces exactly. Across architectures, the terminal outcomes, command streams and retained AI decisions matched in all six fixtures. Three trace files matched byte for byte.
+
+Foggy Meadow, daylight Ford and rainy Gate differed in nine numeric fields across their final observations, including wound severity, morale, position and facing. The largest absolute difference was about 2.6 × 10⁻¹⁴. Strict replay still requires exact data. Physical Windows browser qualification is open. [Architecture comparison](benchmarks/m4-preview-8-linux-platforms.json).
 
 ### Simulation Worker memory
 
@@ -546,6 +596,12 @@ The same Mac completed eight full-strength Meadow battles in one Chrome tab usin
 
 An isolated stalled-teardown probe exercised both close deadlines. The qualifier wrote an incomplete report and exited with an error after 20.1 seconds.
 
+The Preview 8 sustained-rate repeat measured two complete rainy Gate battles per renderer from tick zero through the draw at tick 3,600. At 1244 × 892, WebGPU measured 49.8 and 41.5 ms frame p95. WebGL 2 measured 26.1 and 25.7 ms. Both renderers advanced at approximately 4× and matched the final faction observation on all six battles, including each renderer's first sampled battle. The 33.3 ms WebGPU frame target stays open for this workload. [Sustained 4× measurements](benchmarks/m4-preview-8-mac-sustained-4x.json).
+
+A separate device pixel ratio 2 run used a 2488 × 1784 canvas in the same CSS viewport. One full 4× repeat per renderer measured 25.7 ms frame p95 on WebGPU and 25.3 ms on WebGL 2. All four battles reproduced the expected final observation. These unpaired runs establish that the higher-resolution canvas rendered and finished on both backends. WebGPU timing still varied across the rainy Gate runs. [Higher pixel-density measurements](benchmarks/m4-preview-8-mac-sustained-4x.json).
+
+A visibility change injected into the native Chrome test page stopped the repeat with its specific error within 0.39 seconds of starting that repeat. Both simulation Workers retired. [Visibility failure evidence](benchmarks/m4-preview-8-mac-sustained-4x.json).
+
 ### Chrome private footprint
 
 The Preview 6 bundle completed two consecutive 200-warrior rainy Gate battles on Mac WebGPU. Both finished at tick 3,600 with matching final faction observations. Chrome retired all five simulation Workers across battle replacement, three final restarts and context teardown.
@@ -553,6 +609,8 @@ The Preview 6 bundle completed two consecutive 200-warrior rainy Gate battles on
 The isolated Chrome instance reported 622 MB of private footprint before opening the battle context, 1,441 MB at load, and 1,557 and 1,502 MB after the two outcomes. The four restart readings ranged from 1,425 to 1,480 MB. Closing the context brought the total to 861 MB. These totals describe the Chrome processes in the dedicated instance, including its GPU process. [Process footprint samples](benchmarks/m4-mac-private-footprint.json).
 
 Each checkpoint used its own light memory dump through the browser DevTools connection. The report matches each process total to the requested dump window. Chrome's device allocation and resident-set measurements are separate from this private-footprint counter. [DevTools memory dump method](https://chromedevtools.github.io/devtools-protocol/tot/Tracing/#method-requestMemoryDump).
+
+The Preview 8 repeat completed four 200-warrior rainy Gate battles on Mac WebGPU with matching final observations and all seven Workers retired. Across 13 successful checkpoints, Chrome private footprint measured 629 MB before opening the battle context and 1,415 MB at load. The four outcomes measured 1,462–1,524 MB, the six restarts held within 1,421–1,434 MB, and the total after closing the context was 865 MB. [Preview 8 process footprint](benchmarks/m4-preview-8-mac-private-footprint.json).
 
 ### Simpler shadows at rainy Timber Gate
 
@@ -569,4 +627,4 @@ The simpler setting reached 33.4 ms p95 in both 4× windows, close to the 33.3 m
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
 
-The Windows reference GPU run and the remaining performance budget at full strength stay open in [S23](../../tasks/todo.md). The Mac results cover Meadow and rainy Timber Gate at the recorded canvas size. The wider reference-hardware performance, memory and cross-platform comparison still need evidence. The preview is a playable checkpoint while those release gates stay open.
+The Windows reference GPU run and consistent full-strength performance budgets stay open in [S23](../../tasks/todo.md). Mac Preview 8 results cover all six fixtures on both renderers at the recorded canvas size. Rainy Gate's headless tick p95 still varies around the 10 ms target. The preview is a playable checkpoint while those release gates stay open.

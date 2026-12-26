@@ -2,16 +2,18 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { arch, cpus, platform, release } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import {
-  type CommandOrder,
-  type SandboxConfiguration,
-} from '../../packages/contracts/src/index.js';
+import type { SandboxConfiguration } from '../../packages/contracts/src/index.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import { createSandboxScenario } from '../../packages/simulation/src/sandboxScenario.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
-import { qualificationFixtures, qualificationSetup, qualificationSetupUrl } from './fixtures.js';
+import {
+  qualificationFixtures,
+  qualificationOpening,
+  qualificationSetup,
+  qualificationSetupUrl,
+} from './fixtures.js';
 
 interface TickSample {
   tick: number;
@@ -62,13 +64,8 @@ async function qualify(
   const tickThreadCpuMs: number[] = [];
   const observationThreadCpuMs: number[] = [];
   const tickSamples: TickSample[] | undefined = tickSamplesDirectory ? [] : undefined;
-  const submissions = [
-    { groupId: 'reed-spearmen', order: { kind: 'engage' } },
-    { groupId: 'reed-axemen', order: { kind: 'engage' } },
-    { groupId: 'reed-bowmen', order: { kind: 'shoot' } },
-  ] as const satisfies readonly { groupId: string; order: CommandOrder }[];
   try {
-    for (const { groupId, order } of submissions) {
+    for (const { groupId, order } of qualificationOpening) {
       const outcome = session.submit('reed', {
         schemaVersion: 1,
         battleId,

@@ -1,0 +1,228 @@
+{
+  "sourceCommit": "25c0dc9acd8148c68bc6a24524aef91f50482eb5",
+  "host": "Apple M5 Max",
+  "amd64Emulated": true,
+  "arm64": {
+    "architecture": "arm64",
+    "platform": "linux",
+    "node": "v24.24.0",
+    "kernel": "7.3.7-orbstack",
+    "cpu": "unknown"
+  },
+  "amd64": {
+    "architecture": "x64",
+    "platform": "linux",
+    "node": "v24.24.0",
+    "kernel": "7.3.7-orbstack",
+    "cpu": "VirtualApple @ 2.50GHz"
+  },
+  "exactLocalReplaysPerArchitecture": 6,
+  "staticFilesMatching": 87,
+  "identicalCommandStreams": true,
+  "identicalRetainedAiDecisions": true,
+  "identicalOutcomes": true,
+  "byteIdenticalTraces": 3,
+  "maximumAbsoluteNumericDifference": 2.5757174171303632E-14,
+  "fixtures": [
+    {
+      "id": "meadow",
+      "byteIdentical": true,
+      "finalTick": 2371,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 2371,
+        "reason": "mutual-break"
+      },
+      "differentNumbersInFinalObservations": [],
+      "maximumAbsoluteNumericDifference": 0
+    },
+    {
+      "id": "meadow-fog",
+      "byteIdentical": false,
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "differentNumbersInFinalObservations": [
+        {
+          "path": [
+            "finalObservations",
+            1,
+            "ownEntities",
+            38,
+            "condition",
+            "morale"
+          ],
+          "arm64": 0.05046854020323529,
+          "amd64": 0.05046854020323526,
+          "absoluteDifference": 2.7755575615628914E-17
+        },
+        {
+          "path": [
+            "finalObservations",
+            1,
+            "ownEntities",
+            38,
+            "condition",
+            "wounds",
+            1,
+            "severity"
+          ],
+          "arm64": 0.5067365202555341,
+          "amd64": 0.5067365202555342,
+          "absoluteDifference": 1.1102230246251565E-16
+        }
+      ],
+      "maximumAbsoluteNumericDifference": 1.1102230246251565E-16
+    },
+    {
+      "id": "ford",
+      "byteIdentical": false,
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "differentNumbersInFinalObservations": [
+        {
+          "path": [
+            "finalObservations",
+            1,
+            "ownEntities",
+            65,
+            "condition",
+            "wounds",
+            3,
+            "severity"
+          ],
+          "arm64": 0.5063511637930183,
+          "amd64": 0.5063511637930181,
+          "absoluteDifference": 1.1102230246251565E-16
+        }
+      ],
+      "maximumAbsoluteNumericDifference": 1.1102230246251565E-16
+    },
+    {
+      "id": "ford-night",
+      "byteIdentical": true,
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "differentNumbersInFinalObservations": [],
+      "maximumAbsoluteNumericDifference": 0
+    },
+    {
+      "id": "gate",
+      "byteIdentical": true,
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "differentNumbersInFinalObservations": [],
+      "maximumAbsoluteNumericDifference": 0
+    },
+    {
+      "id": "gate-wet",
+      "byteIdentical": false,
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "differentNumbersInFinalObservations": [
+        {
+          "path": [
+            "finalObservations",
+            0,
+            "enemyContacts",
+            79,
+            "positionMeters",
+            "z"
+          ],
+          "arm64": 4.5813121984359535,
+          "amd64": 4.581312198435952,
+          "absoluteDifference": 1.7763568394002505E-15
+        },
+        {
+          "path": [
+            "finalObservations",
+            0,
+            "enemyContacts",
+            79,
+            "facingRadians"
+          ],
+          "arm64": 4.458764530715726,
+          "amd64": 4.4587645307157,
+          "absoluteDifference": 2.5757174171303632E-14
+        },
+        {
+          "path": [
+            "finalObservations",
+            0,
+            "enemyContacts",
+            92,
+            "positionMeters",
+            "z"
+          ],
+          "arm64": 3.3687813132011017,
+          "amd64": 3.3687813132011026,
+          "absoluteDifference": 8.881784197001252E-16
+        },
+        {
+          "path": [
+            "finalObservations",
+            1,
+            "ownEntities",
+            35,
+            "positionMeters",
+            "z"
+          ],
+          "arm64": 4.5813121984359535,
+          "amd64": 4.581312198435952,
+          "absoluteDifference": 1.7763568394002505E-15
+        },
+        {
+          "path": [
+            "finalObservations",
+            1,
+            "ownEntities",
+            35,
+            "facingRadians"
+          ],
+          "arm64": 4.458764530715726,
+          "amd64": 4.4587645307157,
+          "absoluteDifference": 2.5757174171303632E-14
+        },
+        {
+          "path": [
+            "finalObservations",
+            1,
+            "ownEntities",
+            47,
+            "positionMeters",
+            "z"
+          ],
+          "arm64": 3.3687813132011017,
+          "amd64": 3.3687813132011026,
+          "absoluteDifference": 8.881784197001252E-16
+        }
+      ],
+      "maximumAbsoluteNumericDifference": 2.5757174171303632E-14
+    }
+  ]
+}

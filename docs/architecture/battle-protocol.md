@@ -214,6 +214,8 @@ Each scheduler pulse permits at most eight consecutive ticks. If more are due, w
 
 The replay file includes scenario and ruleset identity, the initial scenario, the seed, simulation behavior revision, tick-stamped submission attempts and lifecycle outcomes, and the final tick. Movement traces include final observations for both factions. These are privileged headless diagnostics. The headless replay adapter validates the schema, verifies metadata and order/tick constraints, resubmits commands through normal session ingress at recorded tick boundaries and compares the resulting trace, including movement observations when present. Wall-clock rate, delays and hardware measurements are excluded. The legacy trace format remains supported.
 
+Exact replay compares numeric fields directly. Preview 8 qualification observed matching commands, AI decisions and outcomes across Linux arm64 and emulated x86-64, with small final-observation differences in three fixtures. Those traces replay exactly on their respective runtimes. [Architecture qualification](../development/m4-sandbox-preview.md#preview-8-linux-architecture-comparison).
+
 Equal-tick tests compare complete faction observations under headless and scheduled operation. Future locomotion, combat, AI and perception tests should use the same path and retain their random seeds and tick-stamped command stream.
 ## Destructible structures
 

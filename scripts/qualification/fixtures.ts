@@ -1,5 +1,6 @@
 import {
   parseSandboxConfiguration,
+  type CommandOrder,
   type SandboxArenaId,
   type SandboxConditions,
   type SandboxConfiguration,
@@ -69,6 +70,12 @@ export const qualificationFixtures: readonly QualificationFixture[] = [
 ];
 
 export const defaultQualificationFixture = qualificationFixtures[0]!;
+export const qualificationOpening = [
+  { groupId: 'reed-spearmen', order: { kind: 'engage' } },
+  { groupId: 'reed-axemen', order: { kind: 'engage' } },
+  { groupId: 'reed-bowmen', order: { kind: 'shoot' } },
+] as const satisfies readonly { groupId: string; order: CommandOrder }[];
+
 export const qualificationSetupUrl = new URL(
   '../../docs/development/benchmarks/m4-full-field-setup.json',
   import.meta.url,

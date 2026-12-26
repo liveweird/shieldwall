@@ -1,0 +1,190 @@
+{
+  "source": "25c0dc9acd8148c68bc6a24524aef91f50482eb5",
+  "fixture": "gate-wet",
+  "browser": "159.0.8154.113",
+  "backend": "WebGPU",
+  "hardware": "Apple M5 Max",
+  "canvas": {
+    "width": 1244,
+    "height": 892
+  },
+  "measurement": "chrome-private-footprint",
+  "method": "Short DevTools light memory dumps from a dedicated Chrome profile.",
+  "completedFullBattles": 4,
+  "finalTick": 3600,
+  "matchingFinalFactionObservations": true,
+  "finalFactionObservationSha256": "e71fcbcff0a5f6f08f1151d3516e619d08d6ab48156278122d9ab1c4b9dc81b4",
+  "retiredWorkers": 7,
+  "errors": [],
+  "samples": [
+    {
+      "label": "before-context",
+      "processes": 11,
+      "privateBytes": 629368832,
+      "byType": {
+        "browser": 58017792,
+        "renderer": 127130624,
+        "GPU": 416662528,
+        "storage.mojom.StorageService": 6946816,
+        "network.mojom.NetworkService": 12730368,
+        "unknown": 7880704
+      }
+    },
+    {
+      "label": "load",
+      "processes": 14,
+      "privateBytes": 1414937600,
+      "byType": {
+        "renderer": 474050560,
+        "browser": 76220416,
+        "GPU": 818906112,
+        "network.mojom.NetworkService": 23035904,
+        "storage.mojom.StorageService": 7536640,
+        "tracing.mojom.TracingService": 15187968
+      }
+    },
+    {
+      "label": "finish-1",
+      "processes": 14,
+      "privateBytes": 1523729408,
+      "byType": {
+        "renderer": 512848896,
+        "GPU": 870761472,
+        "browser": 92801024,
+        "storage.mojom.StorageService": 7520256,
+        "network.mojom.NetworkService": 22888448,
+        "tracing.mojom.TracingService": 16909312
+      }
+    },
+    {
+      "label": "restart-1",
+      "processes": 14,
+      "privateBytes": 1432109056,
+      "byType": {
+        "renderer": 494088192,
+        "browser": 94193664,
+        "GPU": 795542528,
+        "network.mojom.NetworkService": 22904832,
+        "storage.mojom.StorageService": 7340032,
+        "tracing.mojom.TracingService": 18039808
+      }
+    },
+    {
+      "label": "finish-2",
+      "processes": 14,
+      "privateBytes": 1480279040,
+      "byType": {
+        "renderer": 489452544,
+        "GPU": 825918464,
+        "browser": 118327296,
+        "network.mojom.NetworkService": 21463040,
+        "storage.mojom.StorageService": 7176192,
+        "tracing.mojom.TracingService": 17941504
+      }
+    },
+    {
+      "label": "restart-2",
+      "processes": 14,
+      "privateBytes": 1430471680,
+      "byType": {
+        "renderer": 472216576,
+        "browser": 111659008,
+        "GPU": 803603456,
+        "storage.mojom.StorageService": 7176192,
+        "network.mojom.NetworkService": 21479424,
+        "tracing.mojom.TracingService": 14337024
+      }
+    },
+    {
+      "label": "finish-3",
+      "processes": 14,
+      "privateBytes": 1461715968,
+      "byType": {
+        "renderer": 483275776,
+        "browser": 118622208,
+        "GPU": 816972800,
+        "storage.mojom.StorageService": 7176192,
+        "network.mojom.NetworkService": 21479424,
+        "tracing.mojom.TracingService": 14189568
+      }
+    },
+    {
+      "label": "restart-3",
+      "processes": 14,
+      "privateBytes": 1420755968,
+      "byType": {
+        "renderer": 473035776,
+        "browser": 119375872,
+        "GPU": 785499136,
+        "storage.mojom.StorageService": 7176192,
+        "network.mojom.NetworkService": 21430272,
+        "tracing.mojom.TracingService": 14238720
+      }
+    },
+    {
+      "label": "finish-4",
+      "processes": 14,
+      "privateBytes": 1464747008,
+      "byType": {
+        "renderer": 483668992,
+        "browser": 117917696,
+        "GPU": 820413440,
+        "storage.mojom.StorageService": 7176192,
+        "network.mojom.NetworkService": 21430272,
+        "tracing.mojom.TracingService": 14140416
+      }
+    },
+    {
+      "label": "restart-4",
+      "processes": 14,
+      "privateBytes": 1433355264,
+      "byType": {
+        "renderer": 470643712,
+        "browser": 111757312,
+        "GPU": 807666688,
+        "storage.mojom.StorageService": 7176192,
+        "network.mojom.NetworkService": 21430272,
+        "tracing.mojom.TracingService": 14681088
+      }
+    },
+    {
+      "label": "restart-5",
+      "processes": 14,
+      "privateBytes": 1434027008,
+      "byType": {
+        "renderer": 477230080,
+        "GPU": 797082624,
+        "browser": 115689472,
+        "storage.mojom.StorageService": 7520256,
+        "network.mojom.NetworkService": 21970944,
+        "tracing.mojom.TracingService": 14533632
+      }
+    },
+    {
+      "label": "restart-6",
+      "processes": 14,
+      "privateBytes": 1424933888,
+      "byType": {
+        "renderer": 470725632,
+        "browser": 112576512,
+        "GPU": 798311424,
+        "storage.mojom.StorageService": 7176192,
+        "network.mojom.NetworkService": 21413888,
+        "tracing.mojom.TracingService": 14730240
+      }
+    },
+    {
+      "label": "after-context-close",
+      "processes": 10,
+      "privateBytes": 865134592,
+      "byType": {
+        "browser": 112674816,
+        "GPU": 610386944,
+        "renderer": 106043392,
+        "storage.mojom.StorageService": 7487488,
+        "network.mojom.NetworkService": 14286848,
+        "tracing.mojom.TracingService": 14255104
+      }
+    }
+  ]
+}

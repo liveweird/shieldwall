@@ -3,11 +3,12 @@ import { lookup } from 'node:dns/promises';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
-import type { FactionObservation } from '../../packages/contracts/src/index.js';
+import { TICK_HZ, type FactionObservation } from '../../packages/contracts/src/index.js';
 import type { RenderQualificationSnapshot } from '../../src/battlefield/renderDiagnostics.js';
 import {
   defaultQualificationFixture,
   qualificationFixtures,
+  qualificationOpening,
   qualificationSetup,
   qualificationSetupUrl,
 } from './fixtures.js';
@@ -28,6 +29,8 @@ const cdpPortFile = process.env.SHIELDWALL_QUALIFICATION_CDP_PORT_FILE?.trim();
 const browserMode = cdpURL || cdpPortFile ? 'external-cdp' : 'software-swiftshader';
 let connectedEndpoint = cdpURL;
 const renderDiagnostics = process.env.SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS === '1';
+const configuredDeviceScale = process.env.SHIELDWALL_QUALIFICATION_DEVICE_SCALE_FACTOR?.trim();
+const deviceScaleFactor = configuredDeviceScale ? Number(configuredDeviceScale) : undefined;
 const configuredFullBattleRuns = process.env.SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS?.trim();
 const parsedFullBattleRuns = configuredFullBattleRuns ? Number(configuredFullBattleRuns) : 1;
 const fullBattleRunsValid =
@@ -39,6 +42,7 @@ const fullBattleRunsValid =
     parsedFullBattleRuns <= 50);
 const fullBattleRuns = fullBattleRunsValid ? parsedFullBattleRuns : 1;
 const soakEnabled = fullBattleRuns > 1;
+const measureSoakFrames = process.env.SHIELDWALL_QUALIFICATION_SOAK_FRAME_TIMING === '1';
 const measureWorkerMemory =
   process.env.SHIELDWALL_QUALIFICATION_WORKER_MEMORY === '1' || soakEnabled;
 type QualificationWindow = Window & {
@@ -136,6 +140,7 @@ type FullBattleRun = {
     outcome: string[];
     outcomeDetail: string;
     observationSha256: string;
+    continuous4x?: Awaited<ReturnType<typeof collectRepeatFrameTiming>>;
   };
   durationMs?: number;
 };
@@ -158,11 +163,7 @@ let teardownTimedOut = false;
 const byName = (name: string) => page.getByRole('button', { name, exact: true });
 const metric = (name: string) =>
   page.getByText(name, { exact: true }).locator('..').locator('strong');
-const opening = [
-  ['reed-spearmen', 'Engage nearby'],
-  ['reed-axemen', 'Engage nearby'],
-  ['reed-bowmen', 'Shoot visible targets'],
-] as const;
+const openingButtonNames = { engage: 'Engage nearby', shoot: 'Shoot visible targets' };
 const expectedDrawReason = {
   'mutual-break': 'Both forces broke',
   'time-limit': 'The battle reached its time limit',
@@ -189,15 +190,19 @@ async function expectInitialFigures() {
 }
 
 async function submitOpening() {
-  for (const [group, order] of opening) {
-    await page.getByLabel('Selected group').selectOption(group);
-    await byName(order).click();
+  for (const { groupId, order } of qualificationOpening) {
+    await page.getByLabel('Selected group').selectOption(groupId);
+    await byName(openingButtonNames[order.kind]).click();
   }
-  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(opening.length);
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(
+    qualificationOpening.length,
+  );
 }
 
 async function confirmOpeningExecuted() {
-  await expect(lifecycle.getByText('executed', { exact: true })).toHaveCount(opening.length);
+  await expect(lifecycle.getByText('executed', { exact: true })).toHaveCount(
+    qualificationOpening.length,
+  );
 }
 
 async function heap() {
@@ -371,7 +376,7 @@ async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => P
     startTick,
     endTick,
     truncated,
-    achievedRate: truncated ? null : ((endTick - startTick) * 1000) / (30 * wallMs),
+    achievedRate: truncated ? null : ((endTick - startTick) * 1000) / (TICK_HZ * wallMs),
     frameTiming: truncated ? null : timings(intervals),
     visibleEnemies: Number(await metric('Visible enemies').textContent()),
     highDetailWarriors: Number(await scene.getAttribute('data-high-detail-warriors')),
@@ -379,6 +384,134 @@ async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => P
     workerClock: await metric('Worker load').textContent(),
     renderDiagnostics: recorded.renderDiagnostics,
   };
+}
+
+type RepeatFrameCapture =
+  | { intervals: number[]; startTick: number; endTick: number; durationMs: number }
+  | { error: string };
+
+const repeatFrameCaptureTimeoutMs = 270_000;
+
+async function repeatFrameCommand<T>(
+  command: Promise<T>,
+  operation: string,
+  timeoutMs = 10_000,
+): Promise<T> {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      command,
+      new Promise<never>((_, reject) => {
+        deadline = setTimeout(() => reject(new Error(`Timed out ${operation}.`)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+function startRepeatFrameTiming() {
+  const recorder = page.evaluateHandle((timeoutMs) => {
+    const labels = [...document.querySelectorAll('[aria-label="Battle clock"] span')];
+    const clock = {
+      value(name: string) {
+        return labels
+          .find((label) => label.textContent === name)
+          ?.parentElement?.querySelector('strong');
+      },
+    };
+    const tick = clock.value('Battle tick');
+    const rate = clock.value('Requested rate');
+    const status = clock.value('Clock status');
+    if (!tick || !rate || !status)
+      throw new Error('Missing battle clock indicators for soak timing.');
+    if (document.hidden) throw new Error('The battle page is hidden at the start of soak timing.');
+
+    const result = new Promise<RepeatFrameCapture>((resolve) => {
+      const intervals: number[] = [];
+      let start: { tick: number; timeMs: number } | undefined;
+      let previous = 0;
+      let pendingFrame: number;
+      // Method syntax keeps the callbacks self-contained when Playwright serializes this closure.
+      const capture = {
+        finish(result: RepeatFrameCapture) {
+          clearTimeout(deadline);
+          cancelAnimationFrame(pendingFrame);
+          document.removeEventListener('visibilitychange', capture.visibilityChanged);
+          resolve(result);
+        },
+        visibilityChanged() {
+          if (document.hidden)
+            capture.finish({ error: 'The battle page was hidden during soak timing.' });
+        },
+        frame(now: number) {
+          // The terminal observation can reset the requested rate in the same update.
+          if (status.textContent === 'Finished') {
+            if (!start) {
+              capture.finish({ error: 'The battle finished before a 4× frame was observed.' });
+              return;
+            }
+            intervals.push(now - previous);
+            capture.finish({
+              intervals,
+              startTick: start.tick,
+              endTick: Number(tick.textContent),
+              durationMs: now - start.timeMs,
+            });
+            return;
+          }
+          if (rate.textContent === '4×') {
+            if (start) intervals.push(now - previous);
+            else start = { tick: Number(tick.textContent), timeMs: now };
+            previous = now;
+          } else if (start) {
+            capture.finish({ error: 'The requested rate changed before the battle finished.' });
+            return;
+          }
+          pendingFrame = requestAnimationFrame(capture.frame);
+        },
+      };
+      const deadline = setTimeout(
+        () => capture.finish({ error: 'The 4× frame recorder did not observe a finish in time.' }),
+        timeoutMs,
+      );
+      pendingFrame = requestAnimationFrame(capture.frame);
+      document.addEventListener('visibilitychange', capture.visibilityChanged);
+    });
+    return { result };
+  }, repeatFrameCaptureTimeoutMs);
+  return repeatFrameCommand(recorder, 'arming the 4× frame recorder');
+}
+
+async function collectRepeatFrameTiming(
+  recorder: Awaited<ReturnType<typeof startRepeatFrameTiming>>,
+) {
+  const capture = await repeatFrameCommand(
+    recorder.evaluate(({ result }) => result),
+    'collecting the 4× frame recording',
+    repeatFrameCaptureTimeoutMs + 10_000,
+  );
+  if ('error' in capture) throw new Error(capture.error);
+  await repeatFrameCommand(recorder.dispose(), 'releasing the 4× frame recorder');
+  const { intervals, startTick, endTick, durationMs } = capture;
+  assert(
+    Number.isSafeInteger(startTick) && startTick >= 0 && startTick < endTick && durationMs > 0,
+    'The 4× frame recording has no valid interval.',
+  );
+  return {
+    startTick,
+    endTick,
+    durationMs,
+    achievedRate: ((endTick - startTick) * 1000) / (TICK_HZ * durationMs),
+    frameTiming: timings(intervals),
+  };
+}
+
+async function runRepeatBattleToFinish() {
+  await byName('4×').click();
+  await confirmOpeningExecuted();
+  await expect(metric('Clock status')).toHaveText('Finished', { timeout: 240_000 });
+  return Number(await metric('Battle tick').textContent());
 }
 
 async function measureSweep() {
@@ -403,6 +536,11 @@ function recordFailure(error: unknown) {
 }
 const elapsedStart = performance.now();
 try {
+  assert(
+    deviceScaleFactor === undefined ||
+      (Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0),
+    'SHIELDWALL_QUALIFICATION_DEVICE_SCALE_FACTOR must be a positive number.',
+  );
   assert(
     fullBattleRunsValid,
     'SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS must be an integer from 1 to 50.',
@@ -446,6 +584,7 @@ try {
   context = await browser.newContext({
     baseURL,
     viewport: { width: 1920, height: 1080 },
+    ...(deviceScaleFactor === undefined ? {} : { deviceScaleFactor }),
     ...(gateWet ? { reducedMotion: 'no-preference' as const } : {}),
   });
   contextCreated = true;
@@ -516,7 +655,7 @@ try {
   await expectInitialFigures();
   if (gateWet) await expect(scene).toHaveAttribute('data-rain-streaks', /^[1-9]\d*$/);
   const loadMs = performance.now() - startLoading;
-  const graphics = await canvas.evaluate((element: HTMLCanvasElement) => {
+  const graphics = await canvas.evaluate((element: HTMLCanvasElement, recordDeviceScale) => {
     const webGl = element.getContext('webgl2');
     const webGpu = webGl
       ? null
@@ -526,12 +665,13 @@ try {
     const extension = webGl?.getExtension('WEBGL_debug_renderer_info');
     return {
       backend,
+      ...(recordDeviceScale ? { devicePixelRatio: window.devicePixelRatio } : {}),
       canvas: { width: element.width, height: element.height },
       webGlRenderer: webGl?.getParameter(extension?.UNMASKED_RENDERER_WEBGL ?? webGl.RENDERER) as
         string | undefined,
       userAgent: navigator.userAgent,
     };
-  });
+  }, deviceScaleFactor !== undefined);
   assert(
     rendererPreference !== 'webgl' || graphics.backend === 'WebGL 2',
     'Forced WebGL qualification did not create a WebGL 2 canvas.',
@@ -610,7 +750,7 @@ try {
   await byName('Overlook').click();
   await byName('1×').click();
   await confirmOpeningExecuted();
-  details.openingOrders = opening.length;
+  details.openingOrders = qualificationOpening.length;
   measurements.push(await sample('whole field', 1));
   if (meadow) {
     await expect(page.getByRole('list', { name: 'Recent melee impacts' })).toBeVisible({
@@ -691,10 +831,18 @@ try {
     fullBattleSoak.runs.push(runRecord);
     assert(runStartWorkerHeap, workerMemoryFailure ?? 'The soak missed a restarted Worker heap.');
     await submitOpening();
-    await byName('4×').click();
-    await confirmOpeningExecuted();
-    await expect(metric('Clock status')).toHaveText('Finished', { timeout: 240_000 });
-    const repeatedTick = Number(await metric('Battle tick').textContent());
+    const recorder = measureSoakFrames ? await startRepeatFrameTiming() : undefined;
+    // On either failure, the existing context teardown cancels the other pending wait.
+    const [continuous4x, repeatedTick] = recorder
+      ? await Promise.all([collectRepeatFrameTiming(recorder), runRepeatBattleToFinish()])
+      : ([undefined, await runRepeatBattleToFinish()] as const);
+    if (continuous4x) {
+      assert.equal(
+        continuous4x.endTick,
+        repeatedTick,
+        'The 4× frame recording ended at a different battle tick.',
+      );
+    }
     const repeatedOutcome = await readBattleOutcome();
     const observationSha256 = await finalObservationDigest(repeatedTick);
     const runFinishHeap = await heap();
@@ -707,6 +855,7 @@ try {
       workerHeap: runFinishWorkerHeap ?? null,
       ...repeatedOutcome,
       observationSha256,
+      ...(continuous4x ? { continuous4x } : {}),
     };
     runRecord.durationMs = finishElapsedMs - startElapsedMs;
     assert.equal(repeatedTick, finalTick, `Full-battle soak run ${run} changed the final tick.`);
@@ -736,7 +885,7 @@ try {
   await submitOpening();
   await byName('1×').click();
   await confirmOpeningExecuted();
-  details.restartedOpeningOrders = opening.length;
+  details.restartedOpeningOrders = qualificationOpening.length;
   await byName('Pause').click();
   await expect(metric('Requested rate')).toHaveText('0×');
   assert.deepEqual(errors, [], 'Browser emitted uncaught errors.');
