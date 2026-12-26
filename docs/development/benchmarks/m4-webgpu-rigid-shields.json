@@ -1,0 +1,1659 @@
+{
+  "control": "2b6aaf49a98bf72232d2e1691843053ff56fe4cf",
+  "change": "Production eager WebGPU rigid shields",
+  "hardware": "Apple M5 Max",
+  "browser": "159.0.8154.113",
+  "backend": "WebGPU",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "canvas": {
+    "width": 1244,
+    "height": 892
+  },
+  "fixture": "gate-wet",
+  "fullShadowDetail": true,
+  "workerBytesMatch": true,
+  "warriorAssetBytesMatch": true,
+  "runs": [
+    {
+      "name": "control-first",
+      "status": "complete",
+      "finalTick": 3600,
+      "outcome": [
+        "Draw",
+        ""
+      ],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "restarts": 3,
+      "errors": [],
+      "pausedOverview": {
+        "label": "paused overview",
+        "achievedRate": 0,
+        "frameTiming": {
+          "frames": 258,
+          "framesPerSecond": 57.330785298431174,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 25.099999999999454,
+          "p99Ms": 26,
+          "over33Ms": 0
+        },
+        "rigidShields": null,
+        "visibleEnemies": 100,
+        "highDetailWarriors": 0,
+        "sceneCounts": {
+          "activeMeshes": 2470,
+          "drawCalls": 2271,
+          "skeletons": 200,
+          "shadowCasters": 2413
+        },
+        "meanSceneRenderMs": 17.274418604899516,
+        "meanDetailUpdateMs": 0.00038759690500045005
+      },
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 0.9852796282407612,
+          "frameTiming": {
+            "frames": 117,
+            "framesPerSecond": 25.808443993470686,
+            "p50Ms": 41.600000000000364,
+            "p95Ms": 49.70000000000073,
+            "p99Ms": 50.399999999999636,
+            "over33Ms": 91
+          },
+          "rigidShields": null,
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 2395,
+            "drawCalls": 4334,
+            "skeletons": 200,
+            "shadowCasters": 2338
+          },
+          "meanSceneRenderMs": 33.30085470056177,
+          "meanDetailUpdateMs": 0.021367521431201544
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 1.0037492988515924,
+          "frameTiming": {
+            "frames": 119,
+            "framesPerSecond": 26.3484190948543,
+            "p50Ms": 41.400000000001455,
+            "p95Ms": 42.900000000001455,
+            "p99Ms": 50.29999999999927,
+            "over33Ms": 88
+          },
+          "rigidShields": null,
+          "visibleEnemies": 100,
+          "highDetailWarriors": 24,
+          "sceneCounts": {
+            "activeMeshes": 1607,
+            "drawCalls": 3748,
+            "skeletons": 200,
+            "shadowCasters": 2458
+          },
+          "meanSceneRenderMs": 31.96386554643136,
+          "meanDetailUpdateMs": 0.03025210097807796
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 179,
+            "framesPerSecond": 39.558885279232676,
+            "p50Ms": 25,
+            "p95Ms": 33.39999999999782,
+            "p99Ms": 33.900000000001455,
+            "over33Ms": 10
+          },
+          "rigidShields": null,
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 2396,
+            "drawCalls": 2196,
+            "skeletons": 200,
+            "shadowCasters": 2338
+          },
+          "meanSceneRenderMs": 24.79050279342096,
+          "meanDetailUpdateMs": 0.015642458000662607
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 1.9887917905040746,
+          "frameTiming": {
+            "frames": 116,
+            "framesPerSecond": 25.728607550015536,
+            "p50Ms": 41.5,
+            "p95Ms": 49.900000000001455,
+            "p99Ms": 50,
+            "over33Ms": 96
+          },
+          "rigidShields": null,
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 2380,
+            "drawCalls": 4296,
+            "skeletons": 198,
+            "shadowCasters": 2308
+          },
+          "meanSceneRenderMs": 32.032758620856654,
+          "meanDetailUpdateMs": 0.030172413728874307
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 4.0073664825046045,
+          "frameTiming": {
+            "frames": 107,
+            "framesPerSecond": 23.646408839779006,
+            "p50Ms": 41.69999999999709,
+            "p95Ms": 50.099999999998545,
+            "p99Ms": 51.099999999998545,
+            "over33Ms": 100
+          },
+          "rigidShields": null,
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 2390,
+            "drawCalls": 4306,
+            "skeletons": 198,
+            "shadowCasters": 2308
+          },
+          "meanSceneRenderMs": 32.546728972171515,
+          "meanDetailUpdateMs": 0.028037383177570093
+        }
+      ]
+    },
+    {
+      "name": "candidate-first",
+      "status": "complete",
+      "finalTick": 3600,
+      "outcome": [
+        "Draw",
+        ""
+      ],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "restarts": 3,
+      "errors": [],
+      "pausedOverview": {
+        "label": "paused overview",
+        "achievedRate": 0,
+        "frameTiming": {
+          "frames": 297,
+          "framesPerSecond": 65.8784907836657,
+          "p50Ms": 16.600000000000364,
+          "p95Ms": 18,
+          "p99Ms": 25.5,
+          "over33Ms": 0
+        },
+        "rigidShields": {
+          "mode": "active",
+          "factions": 2,
+          "batchMeshes": 8,
+          "instances": 200,
+          "hiddenProxies": 800,
+          "reconciliations": 297
+        },
+        "visibleEnemies": 100,
+        "highDetailWarriors": 0,
+        "sceneCounts": {
+          "activeMeshes": 1678,
+          "drawCalls": 1479,
+          "skeletons": 200,
+          "shadowCasters": 2413
+        },
+        "meanSceneRenderMs": 14.070370370616214,
+        "meanDetailUpdateMs": 0.9023569023318162
+      },
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 0.9999555575307761,
+          "frameTiming": {
+            "frames": 224,
+            "framesPerSecond": 49.77556553042086,
+            "p50Ms": 17.5,
+            "p95Ms": 26.100000000000364,
+            "p99Ms": 33.399999999999636,
+            "over33Ms": 3
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 175,
+            "hiddenProxies": 800,
+            "reconciliations": 224
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 1703,
+            "drawCalls": 2950,
+            "skeletons": 200,
+            "shadowCasters": 2338
+          },
+          "meanSceneRenderMs": 16.770089285681024,
+          "meanDetailUpdateMs": 0.7736607145717633
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 0.9999777782715935,
+          "frameTiming": {
+            "frames": 202,
+            "framesPerSecond": 44.887891380191526,
+            "p50Ms": 24.69999999999709,
+            "p95Ms": 33.400000000001455,
+            "p99Ms": 34.400000000001455,
+            "over33Ms": 12
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 151,
+            "hiddenProxies": 704,
+            "reconciliations": 202
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 24,
+          "sceneCounts": {
+            "activeMeshes": 1328,
+            "drawCalls": 1214,
+            "skeletons": 200,
+            "shadowCasters": 2458
+          },
+          "meanSceneRenderMs": 18.51089108871794,
+          "meanDetailUpdateMs": 0.7470297032948767
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 279,
+            "framesPerSecond": 61.88036462838511,
+            "p50Ms": 16.599999999998545,
+            "p95Ms": 25,
+            "p99Ms": 25.5,
+            "over33Ms": 0
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 175,
+            "hiddenProxies": 800,
+            "reconciliations": 279
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 1729,
+            "drawCalls": 1529,
+            "skeletons": 200,
+            "shadowCasters": 2338
+          },
+          "meanSceneRenderMs": 15.03082437265838,
+          "meanDetailUpdateMs": 0.7627240142461219
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 2.0000738034613805,
+          "frameTiming": {
+            "frames": 175,
+            "framesPerSecond": 38.74681722572785,
+            "p50Ms": 25.099999999998545,
+            "p95Ms": 33.400000000001455,
+            "p99Ms": 35.10000000000218,
+            "over33Ms": 12
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 173,
+            "hiddenProxies": 792,
+            "reconciliations": 175
+          },
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 1677,
+            "drawCalls": 2908,
+            "skeletons": 198,
+            "shadowCasters": 2308
+          },
+          "meanSceneRenderMs": 20.0154285712753,
+          "meanDetailUpdateMs": 0.8080000004172325
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 3.999970479922654,
+          "frameTiming": {
+            "frames": 170,
+            "framesPerSecond": 37.63809861181833,
+            "p50Ms": 25.099999999998545,
+            "p95Ms": 33.69999999999709,
+            "p99Ms": 35,
+            "over33Ms": 16
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 173,
+            "hiddenProxies": 792,
+            "reconciliations": 170
+          },
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 1706,
+            "drawCalls": 2937,
+            "skeletons": 198,
+            "shadowCasters": 2308
+          },
+          "meanSceneRenderMs": 19.527647058665753,
+          "meanDetailUpdateMs": 0.788823529552011
+        }
+      ]
+    },
+    {
+      "name": "candidate-second",
+      "status": "complete",
+      "finalTick": 3600,
+      "outcome": [
+        "Draw",
+        ""
+      ],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "restarts": 3,
+      "errors": [],
+      "pausedOverview": {
+        "label": "paused overview",
+        "achievedRate": 0,
+        "frameTiming": {
+          "frames": 318,
+          "framesPerSecond": 70.53813051772326,
+          "p50Ms": 16.399999999999636,
+          "p95Ms": 17.899999999999636,
+          "p99Ms": 18.199999999999818,
+          "over33Ms": 0
+        },
+        "rigidShields": {
+          "mode": "active",
+          "factions": 2,
+          "batchMeshes": 8,
+          "instances": 200,
+          "hiddenProxies": 800,
+          "reconciliations": 318
+        },
+        "visibleEnemies": 100,
+        "highDetailWarriors": 0,
+        "sceneCounts": {
+          "activeMeshes": 1678,
+          "drawCalls": 1479,
+          "skeletons": 200,
+          "shadowCasters": 2413
+        },
+        "meanSceneRenderMs": 13.150314465258857,
+        "meanDetailUpdateMs": 0.8584905660845948
+      },
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 1.0055081143026137,
+          "frameTiming": {
+            "frames": 167,
+            "framesPerSecond": 37.041144504824224,
+            "p50Ms": 25.100000000000364,
+            "p95Ms": 33.70000000000073,
+            "p99Ms": 34.5,
+            "over33Ms": 27
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 175,
+            "hiddenProxies": 800,
+            "reconciliations": 167
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 1703,
+            "drawCalls": 1504,
+            "skeletons": 200,
+            "shadowCasters": 2338
+          },
+          "meanSceneRenderMs": 22.210179640370573,
+          "meanDetailUpdateMs": 0.9191616768697779
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 0.9963026103128396,
+          "frameTiming": {
+            "frames": 180,
+            "framesPerSecond": 39.85210441251358,
+            "p50Ms": 25,
+            "p95Ms": 33.70000000000073,
+            "p99Ms": 34.599999999998545,
+            "over33Ms": 24
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 151,
+            "hiddenProxies": 704,
+            "reconciliations": 180
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 24,
+          "sceneCounts": {
+            "activeMeshes": 1353,
+            "drawCalls": 2898,
+            "skeletons": 200,
+            "shadowCasters": 2458
+          },
+          "meanSceneRenderMs": 20.667777778042687,
+          "meanDetailUpdateMs": 0.7983333330187533
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 241,
+            "framesPerSecond": 53.47474926777315,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 25.200000000000728,
+            "p99Ms": 26.5,
+            "over33Ms": 0
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 175,
+            "hiddenProxies": 800,
+            "reconciliations": 241
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 1716,
+            "drawCalls": 1516,
+            "skeletons": 200,
+            "shadowCasters": 2338
+          },
+          "meanSceneRenderMs": 17.458091286146296,
+          "meanDetailUpdateMs": 0.8477178424040311
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 1.996495042037313,
+          "frameTiming": {
+            "frames": 157,
+            "framesPerSecond": 34.82774684442869,
+            "p50Ms": 26.299999999995634,
+            "p95Ms": 33.79999999999927,
+            "p99Ms": 40.29999999999927,
+            "over33Ms": 31
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 173,
+            "hiddenProxies": 792,
+            "reconciliations": 157
+          },
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 1675,
+            "drawCalls": 2907,
+            "skeletons": 198,
+            "shadowCasters": 2308
+          },
+          "meanSceneRenderMs": 22.40445859867866,
+          "meanDetailUpdateMs": 0.8541401273031144
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 4.000147606922765,
+          "frameTiming": {
+            "frames": 150,
+            "framesPerSecond": 33.211557622052474,
+            "p50Ms": 33,
+            "p95Ms": 34.19999999999709,
+            "p99Ms": 34.80000000000291,
+            "over33Ms": 44
+          },
+          "rigidShields": {
+            "mode": "active",
+            "factions": 2,
+            "batchMeshes": 8,
+            "instances": 173,
+            "hiddenProxies": 792,
+            "reconciliations": 150
+          },
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 1709,
+            "drawCalls": 2941,
+            "skeletons": 198,
+            "shadowCasters": 2308
+          },
+          "meanSceneRenderMs": 22.325333333462478,
+          "meanDetailUpdateMs": 0.8886666663487752
+        }
+      ]
+    },
+    {
+      "name": "control-second",
+      "status": "complete",
+      "finalTick": 3600,
+      "outcome": [
+        "Draw",
+        ""
+      ],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "restarts": 3,
+      "errors": [],
+      "pausedOverview": {
+        "label": "paused overview",
+        "achievedRate": 0,
+        "frameTiming": {
+          "frames": 183,
+          "framesPerSecond": 40.51899743158267,
+          "p50Ms": 25,
+          "p95Ms": 26.199999999999818,
+          "p99Ms": 33.5,
+          "over33Ms": 5
+        },
+        "rigidShields": null,
+        "visibleEnemies": 100,
+        "highDetailWarriors": 0,
+        "sceneCounts": {
+          "activeMeshes": 2470,
+          "drawCalls": 2271,
+          "skeletons": 200,
+          "shadowCasters": 2413
+        },
+        "meanSceneRenderMs": 24.485792349596494,
+        "meanDetailUpdateMs": 0.000546448095574405
+      },
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 1.0000294126297835,
+          "frameTiming": {
+            "frames": 100,
+            "framesPerSecond": 22.059472337421695,
+            "p50Ms": 49.60000000000218,
+            "p95Ms": 50.400000000001455,
+            "p99Ms": 51.5,
+            "over33Ms": 93
+          },
+          "rigidShields": null,
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 2420,
+            "drawCalls": 4359,
+            "skeletons": 200,
+            "shadowCasters": 2338
+          },
+          "meanSceneRenderMs": 38.61899999968708,
+          "meanDetailUpdateMs": 0.018000000044703483
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 0.9981578116857855,
+          "frameTiming": {
+            "frames": 109,
+            "framesPerSecond": 23.999823854503816,
+            "p50Ms": 41.70000000000073,
+            "p95Ms": 50.10000000000218,
+            "p99Ms": 50.400000000001455,
+            "over33Ms": 103
+          },
+          "rigidShields": null,
+          "visibleEnemies": 100,
+          "highDetailWarriors": 24,
+          "sceneCounts": {
+            "activeMeshes": 1600,
+            "drawCalls": 3741,
+            "skeletons": 200,
+            "shadowCasters": 2458
+          },
+          "meanSceneRenderMs": 34.945871559783406,
+          "meanDetailUpdateMs": 0.0330275228127427
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 182,
+            "framesPerSecond": 40.22366123720906,
+            "p50Ms": 25,
+            "p95Ms": 33.39999999999782,
+            "p99Ms": 33.69999999999709,
+            "over33Ms": 12
+          },
+          "rigidShields": null,
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 2396,
+            "drawCalls": 2196,
+            "skeletons": 200,
+            "shadowCasters": 2338
+          },
+          "meanSceneRenderMs": 24.377472527570777,
+          "meanDetailUpdateMs": 0.006593406650718752
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 1.996316758747698,
+          "frameTiming": {
+            "frames": 106,
+            "framesPerSecond": 23.425414364640883,
+            "p50Ms": 41.700000000004366,
+            "p95Ms": 50.099999999998545,
+            "p99Ms": 50.599999999998545,
+            "over33Ms": 97
+          },
+          "rigidShields": null,
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 2364,
+            "drawCalls": 4280,
+            "skeletons": 198,
+            "shadowCasters": 2308
+          },
+          "meanSceneRenderMs": 34.7801886792734,
+          "meanDetailUpdateMs": 0.02641509438179574
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 4.000029575080035,
+          "frameTiming": {
+            "frames": 107,
+            "framesPerSecond": 23.734001730142168,
+            "p50Ms": 41.69999999999709,
+            "p95Ms": 50.099999999998545,
+            "p99Ms": 58.30000000000291,
+            "over33Ms": 98
+          },
+          "rigidShields": null,
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0,
+          "sceneCounts": {
+            "activeMeshes": 2391,
+            "drawCalls": 4307,
+            "skeletons": 198,
+            "shadowCasters": 2308
+          },
+          "meanSceneRenderMs": 32.38785046701119,
+          "meanDetailUpdateMs": 0.03271028044346337
+        }
+      ]
+    }
+  ],
+  "fixedTickComparisons": [
+    {
+      "renderer": "WebGL 2",
+      "shot": "0-overview",
+      "visibleEnemies": "100",
+      "rain": "72",
+      "lod": "0",
+      "camera": [
+        "2.204511385267169e-15",
+        "41.048592811092874",
+        "-36.002403089642435"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 0,
+      "maximumChannelDelta": 0,
+      "controlTiming": {
+        "fps": 86.14679812767653,
+        "renderMeanMs": 11.474566474212388,
+        "shadowMapRenders": 0,
+        "drawCalls": 2271,
+        "registeredCasters": 2413
+      },
+      "candidateTiming": {
+        "fps": 74.69747522533737,
+        "renderMeanMs": 13.216666666716337,
+        "shadowMapRenders": 0,
+        "drawCalls": 2271,
+        "registeredCasters": 2413,
+        "rigidShields": {
+          "mode": "disabled",
+          "reason": "webgpu-only",
+          "factions": 0,
+          "batchMeshes": 0,
+          "instances": 0,
+          "hiddenProxies": 0,
+          "reconciliations": 0
+        }
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "shot": "0-close",
+      "visibleEnemies": "100",
+      "rain": "72",
+      "lod": "24",
+      "camera": [
+        "-9.64262768354667",
+        "4.411365158774073",
+        "5.924080064796312"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 0,
+      "maximumChannelDelta": 0,
+      "controlTiming": {
+        "fps": 120.115629984051,
+        "renderMeanMs": 3.904149377618093,
+        "shadowMapRenders": 0,
+        "drawCalls": 655,
+        "registeredCasters": 2533
+      },
+      "candidateTiming": {
+        "fps": 119.99004232013941,
+        "renderMeanMs": 6.421161826097125,
+        "shadowMapRenders": 0,
+        "drawCalls": 655,
+        "registeredCasters": 2533,
+        "rigidShields": {
+          "mode": "disabled",
+          "reason": "webgpu-only",
+          "factions": 0,
+          "batchMeshes": 0,
+          "instances": 0,
+          "hiddenProxies": 0,
+          "reconciliations": 0
+        }
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "shot": "480-overview",
+      "visibleEnemies": "100",
+      "rain": "72",
+      "lod": "0",
+      "camera": [
+        "-30.675716646630203",
+        "41.048592811092874",
+        "18.84604564476988"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 0,
+      "maximumChannelDelta": 0,
+      "controlTiming": {
+        "fps": 92.10395300209099,
+        "renderMeanMs": 10.66918918917308,
+        "shadowMapRenders": 0,
+        "drawCalls": 2209,
+        "registeredCasters": 2338
+      },
+      "candidateTiming": {
+        "fps": 65.99670016499168,
+        "renderMeanMs": 14.989393939461673,
+        "shadowMapRenders": 0,
+        "drawCalls": 2209,
+        "registeredCasters": 2338,
+        "rigidShields": {
+          "mode": "disabled",
+          "reason": "webgpu-only",
+          "factions": 0,
+          "batchMeshes": 0,
+          "instances": 0,
+          "hiddenProxies": 0,
+          "reconciliations": 0
+        }
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "shot": "480-close",
+      "visibleEnemies": "100",
+      "rain": "72",
+      "lod": "24",
+      "camera": [
+        "-19.534169533742144",
+        "4.411365158774073",
+        "16.030377951229056"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 0,
+      "maximumChannelDelta": 0,
+      "controlTiming": {
+        "fps": 120.00796733393106,
+        "renderMeanMs": 6.7120331947796075,
+        "shadowMapRenders": 0,
+        "drawCalls": 1499,
+        "registeredCasters": 2458
+      },
+      "candidateTiming": {
+        "fps": 91.1082345912575,
+        "renderMeanMs": 10.777049180547722,
+        "shadowMapRenders": 0,
+        "drawCalls": 1499,
+        "registeredCasters": 2458,
+        "rigidShields": {
+          "mode": "disabled",
+          "reason": "webgpu-only",
+          "factions": 0,
+          "batchMeshes": 0,
+          "instances": 0,
+          "hiddenProxies": 0,
+          "reconciliations": 0
+        }
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "shot": "1440-overview",
+      "visibleEnemies": "98",
+      "rain": "72",
+      "lod": "0",
+      "camera": [
+        "-27.830863208273918",
+        "41.048592811092874",
+        "22.838915939935504"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 0,
+      "maximumChannelDelta": 0,
+      "controlTiming": {
+        "fps": 86.5,
+        "renderMeanMs": 11.437572254007952,
+        "shadowMapRenders": 0,
+        "drawCalls": 2195,
+        "registeredCasters": 2308
+      },
+      "candidateTiming": {
+        "fps": 65.22605058753231,
+        "renderMeanMs": 15.229770991979665,
+        "shadowMapRenders": 0,
+        "drawCalls": 2195,
+        "registeredCasters": 2308,
+        "rigidShields": {
+          "mode": "disabled",
+          "reason": "webgpu-only",
+          "factions": 0,
+          "batchMeshes": 0,
+          "instances": 0,
+          "hiddenProxies": 0,
+          "reconciliations": 0
+        }
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "shot": "1440-close",
+      "visibleEnemies": "98",
+      "rain": "72",
+      "lod": "24",
+      "camera": [
+        "-18.78777933749192",
+        "4.411365158774073",
+        "17.944437482046503"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 0,
+      "maximumChannelDelta": 0,
+      "controlTiming": {
+        "fps": 94.9952502374882,
+        "renderMeanMs": 10.40631578960701,
+        "shadowMapRenders": 0,
+        "drawCalls": 1930,
+        "registeredCasters": 2428
+      },
+      "candidateTiming": {
+        "fps": 70.681931309109,
+        "renderMeanMs": 14.008450703879058,
+        "shadowMapRenders": 0,
+        "drawCalls": 1930,
+        "registeredCasters": 2428,
+        "rigidShields": {
+          "mode": "disabled",
+          "reason": "webgpu-only",
+          "factions": 0,
+          "batchMeshes": 0,
+          "instances": 0,
+          "hiddenProxies": 0,
+          "reconciliations": 0
+        }
+      }
+    },
+    {
+      "renderer": "WebGL 2",
+      "shot": "1440-close-restored",
+      "visibleEnemies": "98",
+      "rain": "72",
+      "lod": "24",
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 0,
+      "maximumChannelDelta": 0
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "0-overview",
+      "visibleEnemies": "100",
+      "rain": "72",
+      "lod": "0",
+      "camera": [
+        "2.204511385267169e-15",
+        "41.048592811092874",
+        "-36.002403089642435"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 7,
+      "maximumChannelDelta": 1,
+      "controlTiming": {
+        "fps": 40.49999999999998,
+        "renderMeanMs": 24.50123456745972,
+        "shadowMapRenders": 0,
+        "drawCalls": 2271,
+        "registeredCasters": 2413
+      },
+      "candidateTiming": {
+        "fps": 69.461672041677,
+        "renderMeanMs": 13.341428571141192,
+        "shadowMapRenders": 0,
+        "drawCalls": 1479,
+        "registeredCasters": 2413,
+        "rigidShields": {
+          "mode": "active",
+          "factions": 2,
+          "batchMeshes": 8,
+          "instances": 200,
+          "hiddenProxies": 800,
+          "reconciliations": 140
+        }
+      }
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "0-close",
+      "visibleEnemies": "100",
+      "rain": "72",
+      "lod": "24",
+      "camera": [
+        "-9.64262768354667",
+        "4.411365158774073",
+        "5.924080064796312"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 0,
+      "maximumChannelDelta": 0,
+      "controlTiming": {
+        "fps": 118.01025743165866,
+        "renderMeanMs": 8.266244725650372,
+        "shadowMapRenders": 0,
+        "drawCalls": 655,
+        "registeredCasters": 2533
+      },
+      "candidateTiming": {
+        "fps": 120,
+        "renderMeanMs": 6.206666666579744,
+        "shadowMapRenders": 0,
+        "drawCalls": 549,
+        "registeredCasters": 2533,
+        "rigidShields": {
+          "mode": "active",
+          "factions": 2,
+          "batchMeshes": 8,
+          "instances": 176,
+          "hiddenProxies": 704,
+          "reconciliations": 240
+        }
+      }
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "480-overview",
+      "visibleEnemies": "100",
+      "rain": "72",
+      "lod": "0",
+      "camera": [
+        "-30.675716646630203",
+        "41.048592811092874",
+        "18.84604564476988"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 5,
+      "maximumChannelDelta": 1,
+      "controlTiming": {
+        "fps": 39.83468605288056,
+        "renderMeanMs": 24.907500000298022,
+        "shadowMapRenders": 0,
+        "drawCalls": 2209,
+        "registeredCasters": 2338
+      },
+      "candidateTiming": {
+        "fps": 63.49999999999994,
+        "renderMeanMs": 14.818110236208739,
+        "shadowMapRenders": 0,
+        "drawCalls": 1517,
+        "registeredCasters": 2338,
+        "rigidShields": {
+          "mode": "active",
+          "factions": 2,
+          "batchMeshes": 8,
+          "instances": 175,
+          "hiddenProxies": 800,
+          "reconciliations": 127
+        }
+      }
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "480-close",
+      "visibleEnemies": "100",
+      "rain": "72",
+      "lod": "24",
+      "camera": [
+        "-19.534169533742144",
+        "4.411365158774073",
+        "16.030377951229056"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 19,
+      "maximumChannelDelta": 7,
+      "controlTiming": {
+        "fps": 72,
+        "renderMeanMs": 13.750694444868714,
+        "shadowMapRenders": 0,
+        "drawCalls": 1499,
+        "registeredCasters": 2458
+      },
+      "candidateTiming": {
+        "fps": 78.99605019749018,
+        "renderMeanMs": 11.741139240798693,
+        "shadowMapRenders": 0,
+        "drawCalls": 1225,
+        "registeredCasters": 2458,
+        "rigidShields": {
+          "mode": "active",
+          "factions": 2,
+          "batchMeshes": 8,
+          "instances": 151,
+          "hiddenProxies": 704,
+          "reconciliations": 158
+        }
+      }
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "1440-overview",
+      "visibleEnemies": "98",
+      "rain": "72",
+      "lod": "0",
+      "camera": [
+        "-27.830863208273918",
+        "41.048592811092874",
+        "22.838915939935504"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 22,
+      "maximumChannelDelta": 2,
+      "controlTiming": {
+        "fps": 60,
+        "renderMeanMs": 16.52166666680326,
+        "shadowMapRenders": 0,
+        "drawCalls": 2195,
+        "registeredCasters": 2308
+      },
+      "candidateTiming": {
+        "fps": 69.96129800535869,
+        "renderMeanMs": 13.388652482459731,
+        "shadowMapRenders": 0,
+        "drawCalls": 1511,
+        "registeredCasters": 2308,
+        "rigidShields": {
+          "mode": "active",
+          "factions": 2,
+          "batchMeshes": 8,
+          "instances": 173,
+          "hiddenProxies": 792,
+          "reconciliations": 141
+        }
+      }
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "1440-close",
+      "visibleEnemies": "98",
+      "rain": "72",
+      "lod": "24",
+      "camera": [
+        "-18.78777933749192",
+        "4.411365158774073",
+        "17.944437482046503"
+      ],
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 9,
+      "maximumChannelDelta": 4,
+      "controlTiming": {
+        "fps": 63.9936006399361,
+        "renderMeanMs": 15.509375000139698,
+        "shadowMapRenders": 0,
+        "drawCalls": 1930,
+        "registeredCasters": 2428
+      },
+      "candidateTiming": {
+        "fps": 71.20450131952413,
+        "renderMeanMs": 13.14685314612372,
+        "shadowMapRenders": 0,
+        "drawCalls": 1478,
+        "registeredCasters": 2428,
+        "rigidShields": {
+          "mode": "active",
+          "factions": 2,
+          "batchMeshes": 8,
+          "instances": 149,
+          "hiddenProxies": 696,
+          "reconciliations": 143
+        }
+      }
+    },
+    {
+      "renderer": "WebGPU",
+      "shot": "1440-close-restored",
+      "visibleEnemies": "98",
+      "rain": "72",
+      "lod": "24",
+      "width": 1244,
+      "height": 893,
+      "changedPixels": 10,
+      "maximumChannelDelta": 4
+    }
+  ],
+  "recovery": {
+    "checkedUnchangedActiveBatchCounts": true,
+    "pixelComparisons": [
+      {
+        "renderer": "WebGL 2",
+        "variant": "control",
+        "shot": "1440-close-restored",
+        "width": 1244,
+        "height": 893,
+        "changedPixels": 0,
+        "maximumChannelDelta": 0
+      },
+      {
+        "renderer": "WebGL 2",
+        "variant": "candidate",
+        "shot": "1440-close-restored",
+        "width": 1244,
+        "height": 893,
+        "changedPixels": 0,
+        "maximumChannelDelta": 0
+      },
+      {
+        "renderer": "WebGPU",
+        "variant": "control",
+        "shot": "1440-close-restored",
+        "width": 1244,
+        "height": 893,
+        "changedPixels": 175,
+        "maximumChannelDelta": 1
+      },
+      {
+        "renderer": "WebGPU",
+        "variant": "candidate",
+        "shot": "1440-close-restored",
+        "width": 1244,
+        "height": 893,
+        "changedPixels": 172,
+        "maximumChannelDelta": 1
+      }
+    ]
+  },
+  "deferredRefreshTrial": {
+    "control": "b71c7551947749df2c0528e334dbdf073dea8733",
+    "description": "Refresh rigid shield batches only after observation, membership or restore changes, with defensive disposed checks",
+    "runs": [
+      {
+        "name": "control-first",
+        "status": "complete",
+        "finalTick": 3600,
+        "restarts": 3,
+        "frameP95Ms": [
+          {
+            "label": "whole field",
+            "p95": 34.69999999999891
+          },
+          {
+            "label": "close inspection",
+            "p95": 34.099999999998545
+          },
+          {
+            "label": "paused camera sweep",
+            "p95": 26.399999999997817
+          },
+          {
+            "label": "accelerated field",
+            "p95": 41.700000000004366
+          },
+          {
+            "label": "maximum requested rate",
+            "p95": 42.099999999998545
+          }
+        ]
+      },
+      {
+        "name": "candidate-first",
+        "status": "complete",
+        "finalTick": 3600,
+        "restarts": 3,
+        "frameP95Ms": [
+          {
+            "label": "whole field",
+            "p95": 26.100000000000364
+          },
+          {
+            "label": "close inspection",
+            "p95": 32.70000000000073
+          },
+          {
+            "label": "paused camera sweep",
+            "p95": 25.100000000002183
+          },
+          {
+            "label": "accelerated field",
+            "p95": 41.70000000000073
+          },
+          {
+            "label": "maximum requested rate",
+            "p95": 50
+          }
+        ]
+      },
+      {
+        "name": "candidate-second",
+        "status": "complete",
+        "finalTick": 3600,
+        "restarts": 3,
+        "frameP95Ms": [
+          {
+            "label": "whole field",
+            "p95": 41.79999999999927
+          },
+          {
+            "label": "close inspection",
+            "p95": 41.70000000000073
+          },
+          {
+            "label": "paused camera sweep",
+            "p95": 25.399999999997817
+          },
+          {
+            "label": "accelerated field",
+            "p95": 50
+          },
+          {
+            "label": "maximum requested rate",
+            "p95": 50
+          }
+        ]
+      },
+      {
+        "name": "control-second",
+        "status": "complete",
+        "finalTick": 3600,
+        "restarts": 3,
+        "frameP95Ms": [
+          {
+            "label": "whole field",
+            "p95": 50.399999999999636
+          },
+          {
+            "label": "close inspection",
+            "p95": 42
+          },
+          {
+            "label": "paused camera sweep",
+            "p95": 33.400000000001455
+          },
+          {
+            "label": "accelerated field",
+            "p95": 51.30000000000291
+          },
+          {
+            "label": "maximum requested rate",
+            "p95": 58.400000000001455
+          }
+        ]
+      }
+    ]
+  },
+  "nativeBehavior": {
+    "fixture": "meadow",
+    "picked": {
+      "name": "own-reed-spearmen-45-low-Shield_primitive3",
+      "enabled": true,
+      "pickable": true,
+      "visibility": 0,
+      "metadata": {
+        "ownEntityId": "reed-spearmen-45"
+      }
+    },
+    "overview": [
+      {
+        "name": "reed-rigid-shield-batch-0",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "reed-rigid-shield-batch-1",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "reed-rigid-shield-batch-2",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "reed-rigid-shield-batch-3",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "hill-rigid-shield-batch-0",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "hill-rigid-shield-batch-1",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "hill-rigid-shield-batch-2",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "hill-rigid-shield-batch-3",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 6
+      }
+    ],
+    "close": [
+      {
+        "name": "reed-rigid-shield-batch-0",
+        "instances": 76,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "reed-rigid-shield-batch-1",
+        "instances": 76,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "reed-rigid-shield-batch-2",
+        "instances": 76,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "reed-rigid-shield-batch-3",
+        "instances": 76,
+        "inFrustum": true,
+        "mainRenders": 6
+      },
+      {
+        "name": "hill-rigid-shield-batch-0",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      },
+      {
+        "name": "hill-rigid-shield-batch-1",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      },
+      {
+        "name": "hill-rigid-shield-batch-2",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      },
+      {
+        "name": "hill-rigid-shield-batch-3",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      }
+    ],
+    "culled": [
+      {
+        "name": "reed-rigid-shield-batch-0",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 27
+      },
+      {
+        "name": "reed-rigid-shield-batch-1",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 27
+      },
+      {
+        "name": "reed-rigid-shield-batch-2",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 27
+      },
+      {
+        "name": "reed-rigid-shield-batch-3",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 27
+      },
+      {
+        "name": "hill-rigid-shield-batch-0",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      },
+      {
+        "name": "hill-rigid-shield-batch-1",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      },
+      {
+        "name": "hill-rigid-shield-batch-2",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      },
+      {
+        "name": "hill-rigid-shield-batch-3",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      }
+    ],
+    "laterCulled": [
+      {
+        "name": "reed-rigid-shield-batch-0",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 27
+      },
+      {
+        "name": "reed-rigid-shield-batch-1",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 27
+      },
+      {
+        "name": "reed-rigid-shield-batch-2",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 27
+      },
+      {
+        "name": "reed-rigid-shield-batch-3",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 27
+      },
+      {
+        "name": "hill-rigid-shield-batch-0",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      },
+      {
+        "name": "hill-rigid-shield-batch-1",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      },
+      {
+        "name": "hill-rigid-shield-batch-2",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      },
+      {
+        "name": "hill-rigid-shield-batch-3",
+        "instances": 100,
+        "inFrustum": false,
+        "mainRenders": 0
+      }
+    ],
+    "returned": [
+      {
+        "name": "reed-rigid-shield-batch-0",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 45
+      },
+      {
+        "name": "reed-rigid-shield-batch-1",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 45
+      },
+      {
+        "name": "reed-rigid-shield-batch-2",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 45
+      },
+      {
+        "name": "reed-rigid-shield-batch-3",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 45
+      },
+      {
+        "name": "hill-rigid-shield-batch-0",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 18
+      },
+      {
+        "name": "hill-rigid-shield-batch-1",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 18
+      },
+      {
+        "name": "hill-rigid-shield-batch-2",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 18
+      },
+      {
+        "name": "hill-rigid-shield-batch-3",
+        "instances": 100,
+        "inFrustum": true,
+        "mainRenders": 18
+      }
+    ],
+    "fullShadows": {
+      "active": {
+        "count": 2402,
+        "proxyCount": 800,
+        "batchCount": 0
+      },
+      "effective": {
+        "count": 1610,
+        "proxyCount": 0,
+        "batchCount": 8
+      }
+    },
+    "fullSimplerFullPassed": true,
+    "fallbackShadows": {
+      "active": {
+        "count": 2402,
+        "proxyCount": 800,
+        "batchCount": 0
+      },
+      "effective": {
+        "count": 2402,
+        "proxyCount": 800,
+        "batchCount": 0
+      }
+    },
+    "fallbackPick": {
+      "name": "own-reed-spearmen-45-low-Shield_primitive1",
+      "enabled": true,
+      "pickable": true,
+      "visibility": 1,
+      "metadata": {
+        "ownEntityId": "reed-spearmen-45"
+      }
+    },
+    "pageErrors": []
+  }
+}

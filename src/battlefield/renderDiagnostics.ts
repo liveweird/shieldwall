@@ -1,3 +1,5 @@
+import type { RigidShieldBatchSnapshot } from './rigidShieldBatches.js';
+
 export interface RenderTimingAggregate {
   count: number;
   totalMs: number;
@@ -20,6 +22,7 @@ export interface RenderQualificationSnapshot {
     skeletons: number;
     shadowCasters: number;
   };
+  rigidShields?: RigidShieldBatchSnapshot;
   /** GPU timestamps completed during the window. Their frames may have started earlier. */
   gpuSpan?: {
     count: number;

@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import type { RenderQualificationSnapshot } from '../../src/battlefield/renderDiagnostics.js';
+
+type RenderQualificationHost = {
+  snapshot?: () => RenderQualificationSnapshot;
+};
 
 test('uses the observed 3D battlefield for camera inspection, paused orders and real formation travel', async ({
   page,
@@ -6,6 +11,11 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    (
+      window as Window & { __shieldwallRenderQualification?: RenderQualificationHost }
+    ).__shieldwallRenderQualification = {};
+  });
   await page.goto('/?mode=command&renderer=webgl');
 
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
@@ -14,6 +24,7 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
   const motion = page.getByText('Movement', { exact: true }).locator('..').locator('dd');
   const selectedGroup = page.getByLabel('Selected group');
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  const projection = page.locator('.shieldwall-battlefield__projection');
 
   await expect(canvas).toBeVisible();
   await expect(page.getByText('Visible warriors: 24', { exact: true })).toBeVisible({
@@ -26,7 +37,7 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
   expect(originalPosition).toMatch(/X -5\.00, Z 14\.00/);
 
   await page.getByRole('button', { name: 'Overlook' }).click();
-  const projection = page.locator('.shieldwall-battlefield__projection');
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'low');
   await expect(projection).toHaveAttribute('data-entity-id', 'reed-9');
   const arenaRect = await canvas.boundingBox();
   if (!arenaRect) throw new Error('The tactical camera did not produce a canvas.');
@@ -37,6 +48,7 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
   await page.mouse.wheel(0, -1800);
   await expect.poll(cameraHeight).toBeLessThan(overviewHeight * 0.9);
   await page.getByRole('button', { name: 'Close inspection' }).click();
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
   await expect.poll(cameraHeight).toBeLessThan(8);
   await page.mouse.move(arenaRect.x + arenaRect.width / 2, arenaRect.y + arenaRect.height / 2);
   const closeHeight = await cameraHeight();
@@ -120,6 +132,20 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
   await page.getByRole('button', { name: 'Overlook' }).click();
   await expect(tick).toHaveText(pausedTick!);
   await expect(position).toHaveText('X -5.00, Z 20.00 m');
+  const rigidShields = await page.evaluate(() => {
+    return (
+      window as Window & { __shieldwallRenderQualification?: RenderQualificationHost }
+    ).__shieldwallRenderQualification?.snapshot?.().rigidShields;
+  });
+  expect(rigidShields).toEqual({
+    mode: 'disabled',
+    reason: 'webgpu-only',
+    factions: 0,
+    batchMeshes: 0,
+    instances: 0,
+    hiddenProxies: 0,
+    reconciliations: 0,
+  });
   expect(errors).toEqual([]);
 });
 

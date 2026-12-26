@@ -463,6 +463,18 @@ A WebGPU prototype batches the low-detail handheld shields by faction and primit
 
 Both builds used the same production Worker and warrior files. All four 200-warrior matches drew at tick 3,600 and passed three restarts. Fixed-tick images matched exactly on WebGL 2 and after forced WebGL 2 context recovery. The WebGPU comparisons differed by up to 31 of 1,111,785 pixels per view and up to four RGB levels per channel. Contact counts, detail levels and registered caster counts matched. [Mac timing and image comparisons](benchmarks/m4-webgpu-rigid-shields-experiment.json).
 
+#### WebGPU shield batching
+
+The production implementation batches the four shield primitives for each faction's distant warriors. The original meshes support directional shadow fitting, picking and WebGL 2 rendering. A failed upload restores the source mesh visibility and the previous shadow rendering callback. Batch diagnostics are available through the existing opt-in renderer qualification.
+
+The paired Mac WebGPU matches used identical Worker and warrior files. All four reached the draw at tick 3,600 and passed three restarts. The paused overview retained 2,413 registered casters and dropped from 2,271 to 1,479 draws. At 4× both controls measured 50.1 ms frame p95. The candidate measured 33.7 and 34.2 ms across the two orders. The 33.3 ms frame budget stays open for this workload.
+
+An alternate version refreshed batches only after observation, membership or restore changes. Its 4× windows both measured 50.0 ms p95, against 42.1 and 58.4 ms for its controls. The production implementation refreshes before each render.
+
+The 14 matched views included overview, close inspection and forced recovery on both backends. All seven WebGL 2 views matched exactly. WebGPU changed at most 22 of 1,111,785 pixels per view and by up to seven RGB levels. After Chrome recreated the WebGPU device, the batch mode and counts matched their values before loss. The candidate's recovery image changed 172 pixels by one RGB level at most. [Production shield qualification](benchmarks/m4-webgpu-rigid-shields.json).
+
+A paused full-field Meadow probe selected a warrior by clicking a shield proxy, moved all eight shield batches outside the camera, then returned them to view with the same instance counts. Simplified shadows removed the eight shield batches from the shadow pass. Returning to full detail restored them. A forced upload failure restored all 800 source shield casters and the original picking path. [Native behavior evidence](benchmarks/m4-webgpu-rigid-shields.json).
+
 ### Repeated full battles
 
 The M5 Max ran 12 consecutive 200-warrior rainy Timber Gate battles in the same Chrome tab using WebGPU. Every battle drew at tick 3,600 and matched the normalized final Reed observation digest. Chrome retired all 15 Worker targets across the battles, three additional restarts and context teardown.

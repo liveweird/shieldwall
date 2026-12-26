@@ -59,6 +59,7 @@ import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDiagnostics.js';
 import type { FoleyListener } from './foley/index.js';
+import { RigidShieldBatches, type RigidShieldHandle } from './rigidShieldBatches.js';
 
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
 
@@ -135,6 +136,7 @@ interface FigureSkin {
   meshes: Mesh[];
   leaderCloak?: Node;
   rig: WarriorRig;
+  rigidShield?: RigidShieldHandle;
 }
 
 interface Figure {
@@ -269,6 +271,7 @@ export class BattlefieldScene {
   private readonly formationRouteMaterial: StandardMaterial;
   private readonly singleFileRouteMaterial: StandardMaterial;
   private readonly shadows: ShadowGenerator;
+  private readonly rigidShieldBatches: RigidShieldBatches;
   private readonly weather: WeatherEffects;
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
@@ -330,7 +333,6 @@ export class BattlefieldScene {
       this.renderDiagnostics = new RenderDiagnostics();
       this.engineInstrumentation = new EngineInstrumentation(this.engine);
       this.engineInstrumentation.captureGPUFrameTime = true;
-      this.resetRenderDiagnostics();
     }
     this.scene.clearColor = new Color4(0.54, 0.66, 0.71, 1);
 
@@ -383,6 +385,8 @@ export class BattlefieldScene {
       });
       shadowMap.onAfterRenderObservable.add(() => this.renderDiagnostics?.recordShadowMapRender());
     }
+    this.rigidShieldBatches = new RigidShieldBatches(this.engine.isWebGPU, shadowMap);
+    if (this.renderDiagnostics) this.resetRenderDiagnostics();
     this.weather = new WeatherEffects(this.scene, ambient, sun);
     this.fire = new FireEffects(this.scene);
     this.structures = new TimberStructureVisuals(this.scene, this.shadows);
@@ -393,7 +397,10 @@ export class BattlefieldScene {
       this.fireVisual = this.fire.adaptToCamera(this.camera.radius);
       this.queueProjection();
     });
-    this.engine.onContextRestoredObservable.add(() => this.invalidateShadows());
+    this.engine.onContextRestoredObservable.add(() => {
+      this.rigidShieldBatches.contextRestored();
+      this.invalidateShadows();
+    });
 
     this.arenaRoot = new TransformNode('arena-root', this.scene);
     this.obstacleRoot = new TransformNode('obstacle-root', this.scene);
@@ -431,12 +438,14 @@ export class BattlefieldScene {
       const diagnostics = this.renderDiagnostics;
       if (!diagnostics) {
         this.updateFigureDetails();
+        this.rigidShieldBatches.update();
         this.scene.render();
         this.publishFoleyListener();
         return;
       }
       let startedAt = performance.now();
       this.updateFigureDetails();
+      this.rigidShieldBatches.update();
       diagnostics.recordTiming('lod', performance.now() - startedAt);
       const drawsBeforeRender = this.engine._drawCalls.current;
       startedAt = performance.now();
@@ -822,6 +831,7 @@ export class BattlefieldScene {
 
   private resetRenderDiagnostics(): void {
     this.renderDiagnostics?.reset();
+    this.rigidShieldBatches.resetQualification();
     const gpuCounter = this.engineInstrumentation?.gpuFrameTimeCounter;
     this.gpuCountAtReset = gpuCounter?.count ?? 0;
     this.gpuTotalAtReset = gpuCounter?.total ?? 0;
@@ -831,11 +841,12 @@ export class BattlefieldScene {
     const gpuCounter = this.engineInstrumentation?.gpuFrameTimeCounter;
     const gpuCount = gpuCounter ? gpuCounter.count - this.gpuCountAtReset : 0;
     const gpuTotal = gpuCounter ? gpuCounter.total - this.gpuTotalAtReset : 0;
-    return this.renderDiagnostics!.snapshot(
+    const snapshot = this.renderDiagnostics!.snapshot(
       gpuCount > 0 && gpuTotal > 0
         ? { count: gpuCount, meanMs: gpuTotal / gpuCount / 1_000_000 }
         : undefined,
     );
+    return { ...snapshot, rigidShields: this.rigidShieldBatches.snapshot() };
   }
 
   private publishRenderDiagnostics(): void {
@@ -865,6 +876,7 @@ export class BattlefieldScene {
     this.canvas.removeEventListener('contextmenu', this.contextMenuHandler);
     for (const figure of this.figures.values()) this.disposeFigure(figure);
     this.figures.clear();
+    this.rigidShieldBatches.dispose();
     for (const containers of Object.values(this.warriorContainers)) {
       containers.high.dispose();
       containers.low.dispose();
@@ -1256,7 +1268,7 @@ export class BattlefieldScene {
     for (const node of equipmentNodes) node.setEnabled(visible.nodes.has(sourceName(node.name)));
     const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
     for (const mesh of meshes) this.setupWarriorMesh(mesh, entityId, own);
-    return {
+    const skin: FigureSkin = {
       detail,
       rootNodes: instance.rootNodes,
       animations: instance.animationGroups,
@@ -1266,6 +1278,11 @@ export class BattlefieldScene {
       rig: new WarriorRig(instance.animationGroups, prefix),
       ...(leaderCloak ? { leaderCloak } : {}),
     };
+    if (detail === 'low') {
+      const rigidShield = this.rigidShieldBatches.attach(own ? 'reed' : 'hill', skin);
+      if (rigidShield) skin.rigidShield = rigidShield;
+    }
+    return skin;
   }
 
   private setupWarriorMesh(mesh: Mesh, entityId: string, own: boolean): void {
@@ -1575,6 +1592,7 @@ export class BattlefieldScene {
   }
 
   private disposeFigureSkin(skin: FigureSkin): void {
+    this.rigidShieldBatches.detach(skin.rigidShield);
     for (const mesh of skin.meshes) this.shadows.removeShadowCaster(mesh, false);
     for (const animation of skin.animations) animation.dispose();
     for (const skeleton of skin.skeletons) skeleton.dispose();
