@@ -1,0 +1,1043 @@
+{
+  "browser": "159.0.8154.113",
+  "browserMode": "external-cdp",
+  "rendererPreference": "webgl",
+  "renderDiagnostics": true,
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "status": "complete",
+  "fullRunMs": 331717.89463299996,
+  "graphics": {
+    "backend": "WebGL 2",
+    "canvas": {
+      "width": 1244,
+      "height": 892
+    },
+    "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+  },
+  "loadMs": 3859.9054200000005,
+  "loadHeap": {
+    "usedSize": 130772144,
+    "totalSize": 133709824,
+    "embedderHeapUsedSize": 4538024,
+    "backingStorageSize": 9659982
+  },
+  "fullBattleSoak": {
+    "status": "complete",
+    "expectedRuns": 8,
+    "completedRuns": 8,
+    "runs": [
+      {
+        "run": 1,
+        "start": {
+          "tick": 0,
+          "elapsedMs": 4753.811734999999,
+          "pageHeap": {
+            "usedSize": 130772144,
+            "totalSize": 133709824,
+            "embedderHeapUsedSize": 4538024,
+            "backingStorageSize": 9659982
+          },
+          "workerHeap": {
+            "phase": "load",
+            "generation": 1,
+            "heap": {
+              "usedSize": 9200520,
+              "totalSize": 10141696,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          }
+        },
+        "finish": {
+          "tick": 2371,
+          "elapsedMs": 73844.334719,
+          "pageHeap": {
+            "usedSize": 141640968,
+            "totalSize": 146751488,
+            "embedderHeapUsedSize": 6435656,
+            "backingStorageSize": 9662408
+          },
+          "workerHeap": {
+            "phase": "finish",
+            "generation": 1,
+            "heap": {
+              "usedSize": 12699732,
+              "totalSize": 13811712,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          },
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb"
+        },
+        "durationMs": 69090.52298400001
+      },
+      {
+        "run": 2,
+        "start": {
+          "tick": 0,
+          "elapsedMs": 78702.438086,
+          "pageHeap": {
+            "usedSize": 134382252,
+            "totalSize": 137822208,
+            "embedderHeapUsedSize": 4758456,
+            "backingStorageSize": 9660670
+          },
+          "workerHeap": {
+            "phase": "restart",
+            "generation": 2,
+            "heap": {
+              "usedSize": 9200192,
+              "totalSize": 10403840,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          }
+        },
+        "finish": {
+          "tick": 2371,
+          "elapsedMs": 109353.153787,
+          "pageHeap": {
+            "usedSize": 139764496,
+            "totalSize": 144130048,
+            "embedderHeapUsedSize": 5211640,
+            "backingStorageSize": 9661648
+          },
+          "workerHeap": {
+            "phase": "finish",
+            "generation": 2,
+            "heap": {
+              "usedSize": 12635140,
+              "totalSize": 14073856,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          },
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb"
+        },
+        "durationMs": 30650.71570100001
+      },
+      {
+        "run": 3,
+        "start": {
+          "tick": 0,
+          "elapsedMs": 112599.054726,
+          "pageHeap": {
+            "usedSize": 134367972,
+            "totalSize": 138084352,
+            "embedderHeapUsedSize": 4772128,
+            "backingStorageSize": 9660674
+          },
+          "workerHeap": {
+            "phase": "restart",
+            "generation": 3,
+            "heap": {
+              "usedSize": 9194836,
+              "totalSize": 10665984,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          }
+        },
+        "finish": {
+          "tick": 2371,
+          "elapsedMs": 141555.676816,
+          "pageHeap": {
+            "usedSize": 139885920,
+            "totalSize": 143867904,
+            "embedderHeapUsedSize": 4451904,
+            "backingStorageSize": 9661623
+          },
+          "workerHeap": {
+            "phase": "finish",
+            "generation": 3,
+            "heap": {
+              "usedSize": 12642544,
+              "totalSize": 14860288,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          },
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb"
+        },
+        "durationMs": 28956.62208999999
+      },
+      {
+        "run": 4,
+        "start": {
+          "tick": 0,
+          "elapsedMs": 143897.726776,
+          "pageHeap": {
+            "usedSize": 134243328,
+            "totalSize": 137822208,
+            "embedderHeapUsedSize": 4797176,
+            "backingStorageSize": 9660638
+          },
+          "workerHeap": {
+            "phase": "restart",
+            "generation": 4,
+            "heap": {
+              "usedSize": 9208324,
+              "totalSize": 10665984,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          }
+        },
+        "finish": {
+          "tick": 2371,
+          "elapsedMs": 173342.164912,
+          "pageHeap": {
+            "usedSize": 139898540,
+            "totalSize": 144654336,
+            "embedderHeapUsedSize": 4714848,
+            "backingStorageSize": 9661615
+          },
+          "workerHeap": {
+            "phase": "finish",
+            "generation": 4,
+            "heap": {
+              "usedSize": 12656908,
+              "totalSize": 13549568,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          },
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb"
+        },
+        "durationMs": 29444.43813600001
+      },
+      {
+        "run": 5,
+        "start": {
+          "tick": 0,
+          "elapsedMs": 177968.632525,
+          "pageHeap": {
+            "usedSize": 134216852,
+            "totalSize": 139132928,
+            "embedderHeapUsedSize": 4809824,
+            "backingStorageSize": 9660645
+          },
+          "workerHeap": {
+            "phase": "restart",
+            "generation": 5,
+            "heap": {
+              "usedSize": 9194548,
+              "totalSize": 10403840,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          }
+        },
+        "finish": {
+          "tick": 2371,
+          "elapsedMs": 209845.97872400002,
+          "pageHeap": {
+            "usedSize": 139769976,
+            "totalSize": 145178624,
+            "embedderHeapUsedSize": 5118640,
+            "backingStorageSize": 9661612
+          },
+          "workerHeap": {
+            "phase": "finish",
+            "generation": 5,
+            "heap": {
+              "usedSize": 12626172,
+              "totalSize": 13549568,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          },
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb"
+        },
+        "durationMs": 31877.34619900002
+      },
+      {
+        "run": 6,
+        "start": {
+          "tick": 0,
+          "elapsedMs": 214576.557192,
+          "pageHeap": {
+            "usedSize": 134211420,
+            "totalSize": 138084352,
+            "embedderHeapUsedSize": 4834120,
+            "backingStorageSize": 9660646
+          },
+          "workerHeap": {
+            "phase": "restart",
+            "generation": 6,
+            "heap": {
+              "usedSize": 9195324,
+              "totalSize": 10665984,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          }
+        },
+        "finish": {
+          "tick": 2371,
+          "elapsedMs": 245617.575582,
+          "pageHeap": {
+            "usedSize": 139619528,
+            "totalSize": 143343616,
+            "embedderHeapUsedSize": 4634416,
+            "backingStorageSize": 9661562
+          },
+          "workerHeap": {
+            "phase": "finish",
+            "generation": 6,
+            "heap": {
+              "usedSize": 12613728,
+              "totalSize": 14073856,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          },
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb"
+        },
+        "durationMs": 31041.018389999983
+      },
+      {
+        "run": 7,
+        "start": {
+          "tick": 0,
+          "elapsedMs": 249607.194771,
+          "pageHeap": {
+            "usedSize": 134109404,
+            "totalSize": 137297920,
+            "embedderHeapUsedSize": 4700464,
+            "backingStorageSize": 9660400
+          },
+          "workerHeap": {
+            "phase": "restart",
+            "generation": 7,
+            "heap": {
+              "usedSize": 9197260,
+              "totalSize": 10403840,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          }
+        },
+        "finish": {
+          "tick": 2371,
+          "elapsedMs": 279439.13160499994,
+          "pageHeap": {
+            "usedSize": 139612712,
+            "totalSize": 144654336,
+            "embedderHeapUsedSize": 5068584,
+            "backingStorageSize": 9661603
+          },
+          "workerHeap": {
+            "phase": "finish",
+            "generation": 7,
+            "heap": {
+              "usedSize": 12635948,
+              "totalSize": 13811712,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          },
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb"
+        },
+        "durationMs": 29831.936833999935
+      },
+      {
+        "run": 8,
+        "start": {
+          "tick": 0,
+          "elapsedMs": 284453.92599699995,
+          "pageHeap": {
+            "usedSize": 134102520,
+            "totalSize": 137822208,
+            "embedderHeapUsedSize": 4831936,
+            "backingStorageSize": 9660394
+          },
+          "workerHeap": {
+            "phase": "restart",
+            "generation": 8,
+            "heap": {
+              "usedSize": 9195636,
+              "totalSize": 10403840,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          }
+        },
+        "finish": {
+          "tick": 2371,
+          "elapsedMs": 315530.542401,
+          "pageHeap": {
+            "usedSize": 139622052,
+            "totalSize": 145178624,
+            "embedderHeapUsedSize": 5218064,
+            "backingStorageSize": 9661622
+          },
+          "workerHeap": {
+            "phase": "finish",
+            "generation": 8,
+            "heap": {
+              "usedSize": 12616580,
+              "totalSize": 14336000,
+              "embedderHeapUsedSize": 22472,
+              "backingStorageSize": 4696661
+            }
+          },
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb"
+        },
+        "durationMs": 31076.61640400003
+      }
+    ]
+  },
+  "renderBaseline": {
+    "label": "paused overview",
+    "requestedRate": 0,
+    "startTick": 0,
+    "endTick": 0,
+    "truncated": false,
+    "achievedRate": 0,
+    "frameTiming": {
+      "frames": 146,
+      "framesPerSecond": 32.38471264112859,
+      "p50Ms": 32.900000000000546,
+      "p95Ms": 41.69999999999982,
+      "p99Ms": 41.80000000000109,
+      "over33Ms": 52
+    },
+    "visibleEnemies": 100,
+    "highDetailWarriors": 0,
+    "lowDetailWarriors": 200,
+    "workerClock": "Normal",
+    "renderDiagnostics": {
+      "timings": {
+        "render": {
+          "count": 146,
+          "totalMs": 4459.69999999553,
+          "maxMs": 43
+        },
+        "observation": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "pose": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        },
+        "lod": {
+          "count": 146,
+          "totalMs": 0.10000000149011612,
+          "maxMs": 0.10000000149011612
+        },
+        "projection": {
+          "count": 0,
+          "totalMs": 0,
+          "maxMs": 0
+        }
+      },
+      "shadowMapRenders": 0,
+      "poseSamples": {
+        "total": 0,
+        "unique": 0
+      },
+      "sceneCounts": {
+        "activeMeshes": 2455,
+        "drawCalls": 2255,
+        "skeletons": 200,
+        "shadowCasters": 2402
+      },
+      "gpuSpan": {
+        "count": 73,
+        "meanMs": 0.8920492602739727
+      }
+    }
+  },
+  "openingOrders": 3,
+  "finalTick": 2371,
+  "outcome": [
+    "Draw",
+    ""
+  ],
+  "finishHeap": {
+    "usedSize": 141640968,
+    "totalSize": 146751488,
+    "embedderHeapUsedSize": 6435656,
+    "backingStorageSize": 9662408
+  },
+  "restartHeap": [
+    {
+      "usedSize": 134063900,
+      "totalSize": 137297920,
+      "embedderHeapUsedSize": 4664032,
+      "backingStorageSize": 9660308
+    },
+    {
+      "usedSize": 134042392,
+      "totalSize": 137560064,
+      "embedderHeapUsedSize": 4611472,
+      "backingStorageSize": 9660299
+    },
+    {
+      "usedSize": 134161380,
+      "totalSize": 137560064,
+      "embedderHeapUsedSize": 4748328,
+      "backingStorageSize": 9660389
+    }
+  ],
+  "restartedOpeningOrders": 3,
+  "workerMemory": {
+    "status": "complete",
+    "retiredWorkers": 11,
+    "samples": [
+      {
+        "phase": "load",
+        "generation": 1,
+        "heap": {
+          "usedSize": 9200520,
+          "totalSize": 10141696,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "finish",
+        "generation": 1,
+        "heap": {
+          "usedSize": 12699732,
+          "totalSize": 13811712,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 2,
+        "heap": {
+          "usedSize": 9200192,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "finish",
+        "generation": 2,
+        "heap": {
+          "usedSize": 12635140,
+          "totalSize": 14073856,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 3,
+        "heap": {
+          "usedSize": 9194836,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "finish",
+        "generation": 3,
+        "heap": {
+          "usedSize": 12642544,
+          "totalSize": 14860288,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 4,
+        "heap": {
+          "usedSize": 9208324,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "finish",
+        "generation": 4,
+        "heap": {
+          "usedSize": 12656908,
+          "totalSize": 13549568,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 5,
+        "heap": {
+          "usedSize": 9194548,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "finish",
+        "generation": 5,
+        "heap": {
+          "usedSize": 12626172,
+          "totalSize": 13549568,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 6,
+        "heap": {
+          "usedSize": 9195324,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "finish",
+        "generation": 6,
+        "heap": {
+          "usedSize": 12613728,
+          "totalSize": 14073856,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 7,
+        "heap": {
+          "usedSize": 9197260,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "finish",
+        "generation": 7,
+        "heap": {
+          "usedSize": 12635948,
+          "totalSize": 13811712,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 8,
+        "heap": {
+          "usedSize": 9195636,
+          "totalSize": 10403840,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "finish",
+        "generation": 8,
+        "heap": {
+          "usedSize": 12616580,
+          "totalSize": 14336000,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 9,
+        "heap": {
+          "usedSize": 9197980,
+          "totalSize": 10141696,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 10,
+        "heap": {
+          "usedSize": 9201228,
+          "totalSize": 10665984,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      },
+      {
+        "phase": "restart",
+        "generation": 11,
+        "heap": {
+          "usedSize": 9195084,
+          "totalSize": 10141696,
+          "embedderHeapUsedSize": 22472,
+          "backingStorageSize": 4696661
+        }
+      }
+    ]
+  },
+  "measurements": [
+    {
+      "label": "whole field",
+      "requestedRate": 1,
+      "startTick": 65,
+      "endTick": 196,
+      "truncated": false,
+      "achievedRate": 0.9668039380655065,
+      "frameTiming": {
+        "frames": 86,
+        "framesPerSecond": 19.04087145197715,
+        "p50Ms": 49.5,
+        "p95Ms": 89.89999999999782,
+        "p99Ms": 123.90000000000146,
+        "over33Ms": 71
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal",
+      "renderDiagnostics": {
+        "timings": {
+          "render": {
+            "count": 86,
+            "totalMs": 3825.3000000193715,
+            "maxMs": 75.5
+          },
+          "observation": {
+            "count": 32,
+            "totalMs": 201.00000000745058,
+            "maxMs": 46.5
+          },
+          "pose": {
+            "count": 6400,
+            "totalMs": 65.19999995827675,
+            "maxMs": 1.1000000014901161
+          },
+          "lod": {
+            "count": 86,
+            "totalMs": 2.099999997764826,
+            "maxMs": 0.19999999925494194
+          },
+          "projection": {
+            "count": 32,
+            "totalMs": 31.799999993294477,
+            "maxMs": 1.8999999985098839
+          }
+        },
+        "shadowMapRenders": 32,
+        "poseSamples": {
+          "total": 6400,
+          "unique": 194
+        },
+        "sceneCounts": {
+          "activeMeshes": 2405,
+          "drawCalls": 2205,
+          "skeletons": 200,
+          "shadowCasters": 2327
+        },
+        "gpuSpan": {
+          "count": 43,
+          "meanMs": 1.0912862325581396
+        }
+      }
+    },
+    {
+      "label": "close combat",
+      "requestedRate": 1,
+      "startTick": 770,
+      "endTick": 904,
+      "truncated": false,
+      "achievedRate": 0.9889882797508336,
+      "frameTiming": {
+        "frames": 101,
+        "framesPerSecond": 22.362943937649447,
+        "p50Ms": 32.799999999995634,
+        "p95Ms": 116.40000000000146,
+        "p99Ms": 132.59999999999854,
+        "over33Ms": 45
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 24,
+      "lowDetailWarriors": 176,
+      "workerClock": "Normal",
+      "renderDiagnostics": {
+        "timings": {
+          "render": {
+            "count": 101,
+            "totalMs": 3188.2999999821186,
+            "maxMs": 67.10000000149012
+          },
+          "observation": {
+            "count": 30,
+            "totalMs": 729.399999987334,
+            "maxMs": 69.89999999850988
+          },
+          "pose": {
+            "count": 6000,
+            "totalMs": 64.19999999552965,
+            "maxMs": 0.3999999985098839
+          },
+          "lod": {
+            "count": 101,
+            "totalMs": 6.7000000067055225,
+            "maxMs": 0.4000000022351742
+          },
+          "projection": {
+            "count": 30,
+            "totalMs": 32.20000000298023,
+            "maxMs": 1.7000000029802322
+          }
+        },
+        "shadowMapRenders": 30,
+        "poseSamples": {
+          "total": 6000,
+          "unique": 679
+        },
+        "sceneCounts": {
+          "activeMeshes": 1116,
+          "drawCalls": 1040,
+          "skeletons": 200,
+          "shadowCasters": 2447
+        },
+        "gpuSpan": {
+          "count": 51,
+          "meanMs": 1.0425518039215687
+        }
+      }
+    },
+    {
+      "label": "paused camera sweep",
+      "requestedRate": 0,
+      "startTick": 920,
+      "endTick": 920,
+      "truncated": false,
+      "achievedRate": 0,
+      "frameTiming": {
+        "frames": 119,
+        "framesPerSecond": 26.305900037579875,
+        "p50Ms": 40.599999999998545,
+        "p95Ms": 50,
+        "p99Ms": 51.30000000000291,
+        "over33Ms": 81
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal",
+      "renderDiagnostics": {
+        "timings": {
+          "render": {
+            "count": 119,
+            "totalMs": 4324.699999984354,
+            "maxMs": 47
+          },
+          "observation": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "pose": {
+            "count": 0,
+            "totalMs": 0,
+            "maxMs": 0
+          },
+          "lod": {
+            "count": 119,
+            "totalMs": 10.199999995529652,
+            "maxMs": 0.30000000074505806
+          },
+          "projection": {
+            "count": 82,
+            "totalMs": 67.40000000223517,
+            "maxMs": 1.2000000029802322
+          }
+        },
+        "shadowMapRenders": 0,
+        "poseSamples": {
+          "total": 0,
+          "unique": 0
+        },
+        "sceneCounts": {
+          "activeMeshes": 2403,
+          "drawCalls": 2203,
+          "skeletons": 200,
+          "shadowCasters": 2327
+        },
+        "gpuSpan": {
+          "count": 59,
+          "meanMs": 0.949202186440678
+        }
+      }
+    },
+    {
+      "label": "accelerated field",
+      "requestedRate": 2,
+      "startTick": 1009,
+      "endTick": 1267,
+      "truncated": false,
+      "achievedRate": 1.9041293036643419,
+      "frameTiming": {
+        "frames": 63,
+        "framesPerSecond": 13.948854201262039,
+        "p50Ms": 66.69999999999709,
+        "p95Ms": 117.39999999999418,
+        "p99Ms": 151.5,
+        "over33Ms": 60
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Normal",
+      "renderDiagnostics": {
+        "timings": {
+          "render": {
+            "count": 63,
+            "totalMs": 3310.4000000096858,
+            "maxMs": 109.39999999850988
+          },
+          "observation": {
+            "count": 29,
+            "totalMs": 583.7000000067055,
+            "maxMs": 47.599999997764826
+          },
+          "pose": {
+            "count": 5800,
+            "totalMs": 64.6000000089407,
+            "maxMs": 3.5
+          },
+          "lod": {
+            "count": 63,
+            "totalMs": 5.0999999940395355,
+            "maxMs": 0.30000000074505806
+          },
+          "projection": {
+            "count": 29,
+            "totalMs": 30.700000002980232,
+            "maxMs": 1.5999999977648258
+          }
+        },
+        "shadowMapRenders": 29,
+        "poseSamples": {
+          "total": 5800,
+          "unique": 546
+        },
+        "sceneCounts": {
+          "activeMeshes": 2393,
+          "drawCalls": 2194,
+          "skeletons": 200,
+          "shadowCasters": 2327
+        },
+        "gpuSpan": {
+          "count": 31,
+          "meanMs": 1.0966352580645162
+        }
+      }
+    },
+    {
+      "label": "maximum requested rate",
+      "requestedRate": 4,
+      "startTick": 1474,
+      "endTick": 1850,
+      "truncated": false,
+      "achievedRate": 2.7553054285379277,
+      "frameTiming": {
+        "frames": 68,
+        "framesPerSecond": 14.948997537812161,
+        "p50Ms": 66.89999999999418,
+        "p95Ms": 100.19999999999709,
+        "p99Ms": 123.90000000000146,
+        "over33Ms": 67
+      },
+      "visibleEnemies": 100,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "workerClock": "Overloaded",
+      "renderDiagnostics": {
+        "timings": {
+          "render": {
+            "count": 68,
+            "totalMs": 3662.10000000149,
+            "maxMs": 99.59999999776483
+          },
+          "observation": {
+            "count": 40,
+            "totalMs": 352.4000000022352,
+            "maxMs": 27.600000001490116
+          },
+          "pose": {
+            "count": 8000,
+            "totalMs": 80.7000000178814,
+            "maxMs": 0.5
+          },
+          "lod": {
+            "count": 68,
+            "totalMs": 5.000000011175871,
+            "maxMs": 0.20000000298023224
+          },
+          "projection": {
+            "count": 40,
+            "totalMs": 38.099999994039536,
+            "maxMs": 1.5
+          }
+        },
+        "shadowMapRenders": 40,
+        "poseSamples": {
+          "total": 8000,
+          "unique": 1480
+        },
+        "sceneCounts": {
+          "activeMeshes": 2401,
+          "drawCalls": 4332,
+          "skeletons": 200,
+          "shadowCasters": 2327
+        },
+        "gpuSpan": {
+          "count": 34,
+          "meanMs": 1.1770387647058824
+        }
+      }
+    }
+  ],
+  "errors": []
+}

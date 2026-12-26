@@ -3,7 +3,10 @@ import { lookup } from 'node:dns/promises';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
-import { parseSandboxConfiguration } from '../../packages/contracts/src/index.js';
+import {
+  parseSandboxConfiguration,
+  type FactionObservation,
+} from '../../packages/contracts/src/index.js';
 import type { RenderQualificationSnapshot } from '../../src/battlefield/renderDiagnostics.js';
 import { WorkerMemoryProbe } from './workerMemory.js';
 
@@ -21,12 +24,25 @@ const cdpPortFile = process.env.SHIELDWALL_QUALIFICATION_CDP_PORT_FILE?.trim();
 const browserMode = cdpURL || cdpPortFile ? 'external-cdp' : 'software-swiftshader';
 let connectedEndpoint = cdpURL;
 const renderDiagnostics = process.env.SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS === '1';
-const measureWorkerMemory = process.env.SHIELDWALL_QUALIFICATION_WORKER_MEMORY === '1';
+const configuredFullBattleRuns = process.env.SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS?.trim();
+const parsedFullBattleRuns = configuredFullBattleRuns ? Number(configuredFullBattleRuns) : 1;
+const fullBattleRunsValid =
+  configuredFullBattleRuns === undefined ||
+  configuredFullBattleRuns === '' ||
+  (/^\d+$/u.test(configuredFullBattleRuns) &&
+    Number.isSafeInteger(parsedFullBattleRuns) &&
+    parsedFullBattleRuns >= 1 &&
+    parsedFullBattleRuns <= 50);
+const fullBattleRuns = fullBattleRunsValid ? parsedFullBattleRuns : 1;
+const soakEnabled = fullBattleRuns > 1;
+const measureWorkerMemory =
+  process.env.SHIELDWALL_QUALIFICATION_WORKER_MEMORY === '1' || soakEnabled;
 type QualificationWindow = Window & {
   __shieldwallRenderQualification?: {
     reset?: () => void;
     snapshot?: () => RenderQualificationSnapshot;
   };
+  __shieldwallSoakFinalObservation?: { tick: number; sha256: string };
 };
 type QualificationBrowser = Awaited<ReturnType<typeof chromium.launch>>;
 type QualificationContext = Awaited<ReturnType<QualificationBrowser['newContext']>>;
@@ -99,10 +115,41 @@ const workerHeapSamples: {
   generation: number;
   heap: Awaited<ReturnType<WorkerMemoryProbe['sample']>>['heap'];
 }[] = [];
+type WorkerHeapSample = (typeof workerHeapSamples)[number];
+type FullBattleRun = {
+  run: number;
+  start: {
+    tick: number;
+    elapsedMs: number;
+    pageHeap: Awaited<ReturnType<typeof heap>>;
+    workerHeap: WorkerHeapSample | null;
+  };
+  finish?: {
+    tick: number;
+    elapsedMs: number;
+    pageHeap: Awaited<ReturnType<typeof heap>>;
+    workerHeap: WorkerHeapSample | null;
+    outcome: string[];
+    observationSha256: string;
+  };
+  durationMs?: number;
+};
+const fullBattleSoak: {
+  status: 'complete' | 'incomplete';
+  expectedRuns: number;
+  completedRuns: number;
+  runs: FullBattleRun[];
+} = {
+  status: 'incomplete',
+  expectedRuns: fullBattleRuns,
+  completedRuns: 0,
+  runs: [],
+};
 let workerProbe: WorkerMemoryProbe | undefined;
 let latestWorkerId: string | undefined;
 let workerMemoryFailure: string | undefined;
 let retiredWorkers = 0;
+let teardownTimedOut = false;
 const byName = (name: string) => page.getByRole('button', { name, exact: true });
 const metric = (name: string) =>
   page.getByText(name, { exact: true }).locator('..').locator('strong');
@@ -126,11 +173,47 @@ async function confirmOpeningExecuted() {
 }
 
 async function heap() {
-  await cdp.send('HeapProfiler.collectGarbage');
-  return cdp.send('Runtime.getHeapUsage');
+  await cdp.send('HeapProfiler.collectGarbage', undefined, { timeout: 10_000 });
+  return cdp.send('Runtime.getHeapUsage', undefined, { timeout: 10_000 });
 }
 
-async function workerHeap(phase: 'load' | 'finish' | 'restart'): Promise<void> {
+async function finalObservationDigest(tick: number): Promise<string> {
+  await page.waitForFunction(
+    (expected) =>
+      (window as QualificationWindow).__shieldwallSoakFinalObservation?.tick === expected,
+    tick,
+    { timeout: 10_000 },
+  );
+  const { result } = await cdp.send(
+    'Runtime.evaluate',
+    { expression: 'globalThis.__shieldwallSoakFinalObservation', returnByValue: true },
+    { timeout: 10_000 },
+  );
+  const checkpoint = result.value as QualificationWindow['__shieldwallSoakFinalObservation'];
+  assert(checkpoint?.tick === tick && /^[a-f0-9]{64}$/u.test(checkpoint.sha256));
+  return checkpoint.sha256;
+}
+
+async function closeWithinDeadline(close: () => Promise<void>, label: string): Promise<void> {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      close(),
+      new Promise<never>((_, reject) => {
+        deadline = setTimeout(() => {
+          teardownTimedOut = true;
+          reject(new Error(`Timed out closing the ${label}.`));
+        }, 10_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+async function workerHeap(
+  phase: 'load' | 'finish' | 'restart',
+): Promise<WorkerHeapSample | undefined> {
   if (!workerProbe || workerMemoryFailure) return;
   try {
     if (phase === 'restart' && latestWorkerId) {
@@ -165,10 +248,26 @@ async function workerHeap(phase: 'load' | 'finish' | 'restart'): Promise<void> {
       workerGenerations.add(sample.workerId);
       latestWorkerId = sample.workerId;
     }
-    workerHeapSamples.push({ phase, generation: workerGenerations.size, heap: sample.heap });
+    const checkpoint = { phase, generation: workerGenerations.size, heap: sample.heap };
+    workerHeapSamples.push(checkpoint);
+    return checkpoint;
   } catch (error) {
     workerMemoryFailure = safeFailure(error);
   }
+}
+
+async function restartCheckpoint(restart: QualificationLocator) {
+  await restart.click();
+  await expect(metric('Battle tick')).toHaveText('0');
+  await expect(metric('Requested rate')).toHaveText('0×');
+  await expect(scene).toHaveAttribute(
+    'data-low-detail-warriors',
+    gateWet ? '200' : /^[1-2]\d{2}$/,
+    { timeout: 90_000 },
+  );
+  const pageHeap = await heap();
+  const restartedWorkerHeap = await workerHeap('restart');
+  return { pageHeap, restartedWorkerHeap };
 }
 
 async function gpuDeviceEvidence() {
@@ -281,6 +380,10 @@ function recordFailure(error: unknown) {
 const elapsedStart = performance.now();
 try {
   assert(
+    fullBattleRunsValid,
+    'SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS must be an integer from 1 to 50.',
+  );
+  assert(
     configuredCase === undefined || configuredCase === '' || gateWet,
     'SHIELDWALL_QUALIFICATION_CASE only accepts gate-wet when set.',
   );
@@ -319,6 +422,8 @@ try {
     } catch (error) {
       workerMemoryFailure = safeFailure(error);
     }
+    if (soakEnabled)
+      assert(workerProbe, workerMemoryFailure ?? 'The soak needs the Worker memory connection.');
   }
   context = await browser.newContext({
     baseURL,
@@ -333,6 +438,42 @@ try {
   if (renderDiagnostics) {
     await page.addInitScript(() => {
       (window as QualificationWindow).__shieldwallRenderQualification = {};
+    });
+  }
+  if (soakEnabled) {
+    await page.addInitScript(() => {
+      const OriginalWorker = window.Worker;
+      window.Worker = class extends OriginalWorker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          if (
+            !/\/assets\/simulation\.worker-[\w-]+\.js$/u.test(new URL(url, location.href).pathname)
+          )
+            return;
+          let captured = false;
+          this.addEventListener('message', (event) => {
+            if (captured || event.data?.payload?.kind !== 'frame') return;
+            const observation = event.data.payload.observation as FactionObservation;
+            if (!observation.battleOutcome || observation.battleOutcome.status === 'ongoing')
+              return;
+            captured = true;
+            const normalized = JSON.stringify(observation, (key, value: unknown) =>
+              key === 'battleId' || key === 'commandId' ? undefined : value,
+            );
+            void crypto.subtle
+              .digest('SHA-256', new TextEncoder().encode(normalized))
+              .then((hash) => {
+                const sha256 = Array.from(new Uint8Array(hash), (byte) =>
+                  byte.toString(16).padStart(2, '0'),
+                ).join('');
+                (window as QualificationWindow).__shieldwallSoakFinalObservation = {
+                  tick: observation.tick,
+                  sha256,
+                };
+              });
+          });
+        }
+      };
     });
   }
   cdp = await context.newCDPSession(page);
@@ -382,12 +523,25 @@ try {
     'Forced WebGL qualification did not create a WebGL 2 canvas.',
   );
   const startHeap = await heap();
-  await workerHeap('load');
+  const loadWorkerHeap = await workerHeap('load');
+  if (soakEnabled) {
+    fullBattleSoak.runs.push({
+      run: 1,
+      start: {
+        tick: Number(await metric('Battle tick').textContent()),
+        elapsedMs: performance.now() - elapsedStart,
+        pageHeap: startHeap,
+        workerHeap: loadWorkerHeap ?? null,
+      },
+    });
+    assert(loadWorkerHeap, workerMemoryFailure ?? 'The soak missed the opening Worker heap.');
+  }
   details = {
     graphics,
     gpuDeviceEvidence: graphics.backend === 'WebGPU' ? await gpuDeviceEvidence() : undefined,
     loadMs,
     loadHeap: startHeap,
+    ...(soakEnabled ? { fullBattleSoak } : {}),
   };
 
   if (gateWet) {
@@ -478,23 +632,91 @@ try {
     assert.equal(finalTick, 3600);
     assert.match(outcome, /^Draw/u);
   }
+  const outcomeLines = outcome.trim().split('\n').slice(0, 2);
+  const initialDigest = soakEnabled ? await finalObservationDigest(finalTick) : undefined;
   const finishHeap = await heap();
-  await workerHeap('finish');
-  details = { ...details, finalTick, outcome: outcome.trim().split('\n').slice(0, 2), finishHeap };
+  const finishWorkerHeap = await workerHeap('finish');
+  if (soakEnabled) {
+    const firstRun = fullBattleSoak.runs[0];
+    assert(firstRun, 'The full-battle soak missed its initial checkpoint.');
+    assert(initialDigest, 'The full-battle soak missed the final observation digest.');
+    const finishElapsedMs = performance.now() - elapsedStart;
+    firstRun.finish = {
+      tick: finalTick,
+      elapsedMs: finishElapsedMs,
+      pageHeap: finishHeap,
+      workerHeap: finishWorkerHeap ?? null,
+      outcome: outcomeLines,
+      observationSha256: initialDigest,
+    };
+    firstRun.durationMs = finishElapsedMs - firstRun.start.elapsedMs;
+    assert(finishWorkerHeap, workerMemoryFailure ?? 'The soak missed the final Worker heap.');
+    fullBattleSoak.completedRuns = 1;
+  }
+  details = { ...details, finalTick, outcome: outcomeLines, finishHeap };
   const restart = page.getByRole('link', { name: 'Restart scenario' });
-  const restartHeap = [];
+  for (let run = 2; run <= fullBattleRuns; run++) {
+    process.stderr.write(`Running full-battle soak ${run} of ${fullBattleRuns}\n`);
+    const { pageHeap: runStartHeap, restartedWorkerHeap: runStartWorkerHeap } =
+      await restartCheckpoint(restart);
+    const startElapsedMs = performance.now() - elapsedStart;
+    const runRecord: FullBattleRun = {
+      run,
+      start: {
+        tick: 0,
+        elapsedMs: startElapsedMs,
+        pageHeap: runStartHeap,
+        workerHeap: runStartWorkerHeap ?? null,
+      },
+    };
+    fullBattleSoak.runs.push(runRecord);
+    assert(runStartWorkerHeap, workerMemoryFailure ?? 'The soak missed a restarted Worker heap.');
+    await submitOpening();
+    await byName('4×').click();
+    await confirmOpeningExecuted();
+    await expect(metric('Clock status')).toHaveText('Finished', { timeout: 240_000 });
+    const repeatedTick = Number(await metric('Battle tick').textContent());
+    const repeatedOutcome = (
+      await page.getByRole('region', { name: 'Battle objective' }).innerText()
+    )
+      .trim()
+      .split('\n')
+      .slice(0, 2);
+    const observationSha256 = await finalObservationDigest(repeatedTick);
+    const runFinishHeap = await heap();
+    const runFinishWorkerHeap = await workerHeap('finish');
+    const finishElapsedMs = performance.now() - elapsedStart;
+    runRecord.finish = {
+      tick: repeatedTick,
+      elapsedMs: finishElapsedMs,
+      pageHeap: runFinishHeap,
+      workerHeap: runFinishWorkerHeap ?? null,
+      outcome: repeatedOutcome,
+      observationSha256,
+    };
+    runRecord.durationMs = finishElapsedMs - startElapsedMs;
+    assert.equal(repeatedTick, finalTick, `Full-battle soak run ${run} changed the final tick.`);
+    assert.deepEqual(
+      repeatedOutcome,
+      outcomeLines,
+      `Full-battle soak run ${run} changed the outcome.`,
+    );
+    assert.equal(
+      observationSha256,
+      initialDigest,
+      `Full-battle soak run ${run} changed the final faction observation.`,
+    );
+    assert(runFinishWorkerHeap, workerMemoryFailure ?? 'The soak missed a finished Worker heap.');
+    fullBattleSoak.completedRuns = run;
+  }
+  const restartHeap: Awaited<ReturnType<typeof heap>>[] = [];
+  if (soakEnabled) details.restartHeap = restartHeap;
   for (let attempt = 0; attempt < 3; attempt++) {
     process.stderr.write(`Checking restart ${attempt + 1} of 3\n`);
-    await restart.click();
-    await expect(metric('Battle tick')).toHaveText('0');
-    await expect(metric('Requested rate')).toHaveText('0×');
-    await expect(scene).toHaveAttribute(
-      'data-low-detail-warriors',
-      gateWet ? '200' : /^[1-2]\d{2}$/,
-      { timeout: 90_000 },
-    );
-    restartHeap.push(await heap());
-    await workerHeap('restart');
+    const { pageHeap, restartedWorkerHeap } = await restartCheckpoint(restart);
+    restartHeap.push(pageHeap);
+    if (soakEnabled)
+      assert(restartedWorkerHeap, workerMemoryFailure ?? 'The soak missed a final restart heap.');
   }
   details.restartHeap = restartHeap;
   await submitOpening();
@@ -515,7 +737,7 @@ try {
   const viewport = pageCreated ? page.viewportSize() : undefined;
   if (contextCreated) {
     try {
-      await context.close();
+      await closeWithinDeadline(() => context.close(), 'browser context');
     } catch (error) {
       recordFailure(error);
     }
@@ -531,7 +753,12 @@ try {
     }
   }
   if (measureWorkerMemory) {
-    const complete = !workerMemoryFailure && workerHeapSamples.length === 5 && retiredWorkers === 4;
+    const expectedWorkerGenerations = fullBattleRuns + 3;
+    const expectedWorkerSamples = fullBattleRuns * 2 + 3;
+    const complete =
+      !workerMemoryFailure &&
+      workerHeapSamples.length === expectedWorkerSamples &&
+      retiredWorkers === expectedWorkerGenerations;
     if (!complete) {
       workerMemoryFailure ??= 'Worker memory qualification missed checkpoints.';
       recordFailure(workerMemoryFailure);
@@ -545,10 +772,15 @@ try {
   }
   if (browserCreated) {
     try {
-      await browser.close();
+      await closeWithinDeadline(() => browser.close(), 'browser connection');
     } catch (error) {
       recordFailure(error);
     }
+  }
+  if (soakEnabled) {
+    fullBattleSoak.status =
+      !failure && fullBattleSoak.completedRuns === fullBattleRuns ? 'complete' : 'incomplete';
+    details = { ...details, fullBattleSoak };
   }
   process.stdout.write(
     `${JSON.stringify(
@@ -568,5 +800,8 @@ try {
       null,
       2,
     )}\n`,
+    () => {
+      if (teardownTimedOut) process.exit(1);
+    },
   );
 }

@@ -1,0 +1,452 @@
+{
+  "fixture": "Full-strength rainy Timber Gate",
+  "baseline": "ffce0611f37a3ecb148ecbff6be4eb18810353e2",
+  "candidate": {
+    "cadence": "at least two simulation ticks between ordinary unsolicited frames at 4×",
+    "workerAsset": "simulation.worker-pUFGph4d.js"
+  },
+  "order": [
+    "control",
+    "candidate",
+    "candidate",
+    "control"
+  ],
+  "reports": [
+    {
+      "renderer": "WebGPU",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "finalTick": 3600,
+      "outcome": [
+        "Draw",
+        ""
+      ],
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "startTick": 48,
+          "endTick": 184,
+          "requestedRate": 1,
+          "achievedRate": 1.0036826296484895,
+          "workerFrames": 130,
+          "frameTiming": {
+            "frames": 134,
+            "framesPerSecond": 29.667677729315646,
+            "p50Ms": 33.399999999999636,
+            "p95Ms": 41.70000000000073,
+            "p99Ms": 50,
+            "over33Ms": 69
+          },
+          "meanRenderMs": 29.307462686617207
+        },
+        {
+          "label": "close inspection",
+          "startTick": 248,
+          "endTick": 384,
+          "requestedRate": 1,
+          "achievedRate": 1.00559733220943,
+          "workerFrames": 135,
+          "frameTiming": {
+            "frames": 182,
+            "framesPerSecond": 40.37177524899623,
+            "p50Ms": 25,
+            "p95Ms": 33.599999999998545,
+            "p99Ms": 41.70000000000073,
+            "over33Ms": 26
+          },
+          "meanRenderMs": 21.435714285759317
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 398,
+          "endTick": 398,
+          "requestedRate": 0,
+          "achievedRate": 0,
+          "workerFrames": 0,
+          "frameTiming": {
+            "frames": 193,
+            "framesPerSecond": 42.73031195341731,
+            "p50Ms": 25,
+            "p95Ms": 25.299999999999272,
+            "p99Ms": 33.400000000001455,
+            "over33Ms": 3
+          },
+          "meanRenderMs": 22.993264248565687
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 483,
+          "endTick": 754,
+          "requestedRate": 2,
+          "achievedRate": 2.0037116725447155,
+          "workerFrames": 262,
+          "frameTiming": {
+            "frames": 118,
+            "framesPerSecond": 26.173945833240936,
+            "p50Ms": 41.599999999998545,
+            "p95Ms": 41.80000000000291,
+            "p99Ms": 42.400000000001455,
+            "over33Ms": 84
+          },
+          "meanRenderMs": 31.7516949150585
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 979,
+          "endTick": 1521,
+          "requestedRate": 4,
+          "achievedRate": 4.007423345089425,
+          "workerFrames": 379,
+          "frameTiming": {
+            "frames": 105,
+            "framesPerSecond": 23.29037552957876,
+            "p50Ms": 41.69999999999709,
+            "p95Ms": 50.099999999998545,
+            "p99Ms": 58.400000000001455,
+            "over33Ms": 91
+          },
+          "meanRenderMs": 33.25333333341848
+        }
+      ]
+    },
+    {
+      "renderer": "WebGPU",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "finalTick": 3600,
+      "outcome": [
+        "Draw",
+        ""
+      ],
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "startTick": 45,
+          "endTick": 180,
+          "requestedRate": 1,
+          "achievedRate": 0.9999999999999996,
+          "workerFrames": 128,
+          "frameTiming": {
+            "frames": 133,
+            "framesPerSecond": 29.555555555555543,
+            "p50Ms": 33.39999999999782,
+            "p95Ms": 42,
+            "p99Ms": 50,
+            "over33Ms": 67
+          },
+          "meanRenderMs": 29.464661654000892
+        },
+        {
+          "label": "close inspection",
+          "startTick": 246,
+          "endTick": 381,
+          "requestedRate": 1,
+          "achievedRate": 1,
+          "workerFrames": 135,
+          "frameTiming": {
+            "frames": 159,
+            "framesPerSecond": 35.333333333333336,
+            "p50Ms": 33.20000000000073,
+            "p95Ms": 34,
+            "p99Ms": 41.70000000000073,
+            "over33Ms": 37
+          },
+          "meanRenderMs": 24.386163522167212
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 397,
+          "endTick": 397,
+          "requestedRate": 0,
+          "achievedRate": 0,
+          "workerFrames": 0,
+          "frameTiming": {
+            "frames": 173,
+            "framesPerSecond": 38.37451754580542,
+            "p50Ms": 25,
+            "p95Ms": 33.400000000001455,
+            "p99Ms": 33.5,
+            "over33Ms": 25
+          },
+          "meanRenderMs": 25.549710982882907
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 488,
+          "endTick": 760,
+          "requestedRate": 2,
+          "achievedRate": 1.99631562337157,
+          "workerFrames": 261,
+          "frameTiming": {
+            "frames": 103,
+            "framesPerSecond": 22.678732633154965,
+            "p50Ms": 41.700000000004366,
+            "p95Ms": 50.099999999998545,
+            "p99Ms": 50.10000000000582,
+            "over33Ms": 100
+          },
+          "meanRenderMs": 36.28349514551533
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 997,
+          "endTick": 1547,
+          "requestedRate": 4,
+          "achievedRate": 4.043433831043282,
+          "workerFrames": 225,
+          "frameTiming": {
+            "frames": 100,
+            "framesPerSecond": 22.05509362387244,
+            "p50Ms": 49.900000000001455,
+            "p95Ms": 50.299999999995634,
+            "p99Ms": 58.299999999995634,
+            "over33Ms": 94
+          },
+          "meanRenderMs": 36.54399999987334
+        }
+      ]
+    },
+    {
+      "renderer": "WebGPU",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "finalTick": 3600,
+      "outcome": [
+        "Draw",
+        ""
+      ],
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "startTick": 53,
+          "endTick": 188,
+          "requestedRate": 1,
+          "achievedRate": 1,
+          "workerFrames": 125,
+          "frameTiming": {
+            "frames": 104,
+            "framesPerSecond": 23.11111111111111,
+            "p50Ms": 41.70000000000073,
+            "p95Ms": 51.599999999998545,
+            "p99Ms": 58.400000000001455,
+            "over33Ms": 87
+          },
+          "meanRenderMs": 37.06153846163159
+        },
+        {
+          "label": "close inspection",
+          "startTick": 264,
+          "endTick": 399,
+          "requestedRate": 1,
+          "achievedRate": 0.9981810922319327,
+          "workerFrames": 135,
+          "frameTiming": {
+            "frames": 112,
+            "framesPerSecond": 24.843618295550325,
+            "p50Ms": 41.69999999999709,
+            "p95Ms": 50,
+            "p99Ms": 50.400000000001455,
+            "over33Ms": 90
+          },
+          "meanRenderMs": 33.86696428559454
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 420,
+          "endTick": 420,
+          "requestedRate": 0,
+          "achievedRate": 0,
+          "workerFrames": 0,
+          "frameTiming": {
+            "frames": 179,
+            "framesPerSecond": 39.70454495042481,
+            "p50Ms": 25,
+            "p95Ms": 33.400000000001455,
+            "p99Ms": 33.70000000000073,
+            "over33Ms": 13
+          },
+          "meanRenderMs": 24.732960893850585
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 513,
+          "endTick": 783,
+          "requestedRate": 2,
+          "achievedRate": 1.9911063914515175,
+          "workerFrames": 253,
+          "frameTiming": {
+            "frames": 95,
+            "framesPerSecond": 21.017234131988236,
+            "p50Ms": 49.900000000001455,
+            "p95Ms": 58.599999999998545,
+            "p99Ms": 59.599999999998545,
+            "over33Ms": 91
+          },
+          "meanRenderMs": 38.97368421080081
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1025,
+          "endTick": 1571,
+          "requestedRate": 4,
+          "achievedRate": 4.015266838749533,
+          "workerFrames": 202,
+          "frameTiming": {
+            "frames": 93,
+            "framesPerSecond": 20.517572307895968,
+            "p50Ms": 50,
+            "p95Ms": 58.69999999999709,
+            "p99Ms": 59.89999999999418,
+            "over33Ms": 88
+          },
+          "meanRenderMs": 39.40107526886527
+        }
+      ]
+    },
+    {
+      "renderer": "WebGPU",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "finalTick": 3600,
+      "outcome": [
+        "Draw",
+        ""
+      ],
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "startTick": 50,
+          "endTick": 186,
+          "requestedRate": 1,
+          "achievedRate": 1.0036826296484895,
+          "workerFrames": 126,
+          "frameTiming": {
+            "frames": 110,
+            "framesPerSecond": 24.354063807647172,
+            "p50Ms": 41.70000000000073,
+            "p95Ms": 50.20000000000073,
+            "p99Ms": 51.19999999999891,
+            "over33Ms": 90
+          },
+          "meanRenderMs": 35.575454545156525
+        },
+        {
+          "label": "close inspection",
+          "startTick": 263,
+          "endTick": 399,
+          "requestedRate": 1,
+          "achievedRate": 1.0018637612617585,
+          "workerFrames": 136,
+          "frameTiming": {
+            "frames": 120,
+            "framesPerSecond": 26.519923092223024,
+            "p50Ms": 41.5,
+            "p95Ms": 42.5,
+            "p99Ms": 49.89999999999782,
+            "over33Ms": 92
+          },
+          "meanRenderMs": 31.860833333432673
+        },
+        {
+          "label": "paused camera sweep",
+          "startTick": 419,
+          "endTick": 419,
+          "requestedRate": 0,
+          "achievedRate": 0,
+          "workerFrames": 0,
+          "frameTiming": {
+            "frames": 165,
+            "framesPerSecond": 36.666666666666664,
+            "p50Ms": 25.19999999999709,
+            "p95Ms": 33.79999999999927,
+            "p99Ms": 34.80000000000291,
+            "over33Ms": 31
+          },
+          "meanRenderMs": 26.733939394106468
+        },
+        {
+          "label": "accelerated field",
+          "startTick": 514,
+          "endTick": 786,
+          "requestedRate": 2,
+          "achievedRate": 2.000014705990487,
+          "workerFrames": 257,
+          "frameTiming": {
+            "frames": 102,
+            "framesPerSecond": 22.50016544239298,
+            "p50Ms": 41.799999999995634,
+            "p95Ms": 50.200000000004366,
+            "p99Ms": 58.30000000000291,
+            "over33Ms": 95
+          },
+          "meanRenderMs": 36.263725489998855
+        },
+        {
+          "label": "maximum requested rate",
+          "startTick": 1028,
+          "endTick": 1569,
+          "requestedRate": 4,
+          "achievedRate": 3.9925904605870035,
+          "workerFrames": 385,
+          "frameTiming": {
+            "frames": 104,
+            "framesPerSecond": 23.025660327230035,
+            "p50Ms": 41.700000000004366,
+            "p95Ms": 50.69999999999709,
+            "p99Ms": 58.400000000001455,
+            "over33Ms": 90
+          },
+          "meanRenderMs": 33.82307692298379
+        }
+      ]
+    }
+  ],
+  "targetedSessionChecks": {
+    "workerLifecycleAndCadencePassed": 11,
+    "equalTickUnsolicitedCaptureFailures": [
+      {
+        "case": "terrain march",
+        "expectedTick": 100,
+        "capturedTick": 101
+      },
+      {
+        "case": "weather front",
+        "expectedTick": 130,
+        "capturedTick": 131
+      },
+      {
+        "case": "structure collapse",
+        "expectedTick": 350,
+        "capturedTick": 351
+      }
+    ]
+  }
+}

@@ -35,6 +35,7 @@ docker run --rm --init --shm-size=1g \
   --env SHIELDWALL_QUALIFICATION_RENDERER \
   --env SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS \
   --env SHIELDWALL_QUALIFICATION_WORKER_MEMORY \
+  --env SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS \
   shieldwall-browser pnpm exec tsx scripts/qualification/browser.ts > gpu-qualification.json
 ```
 
@@ -45,6 +46,8 @@ The port-file workflow completed the WebGPU production skirmish on the reference
 Set `SHIELDWALL_QUALIFICATION_CASE=gate-wet` for the heavy-rain Timber Gate case. It uses the same seed and forces as the six-case headless workload, checks the paused overview and close-inspection contact counts, and requires the time-limit draw at tick 3,600. An unset case uses the ordinary Meadow exercise.
 
 Set `SHIELDWALL_QUALIFICATION_WORKER_MEMORY=1` to also measure the simulation Worker. The option uses the port file or an explicit WebSocket CDP endpoint. It collects JavaScript heap figures after garbage collection at load, finish and each restart, outside the performance windows. The qualifier checks that each replacement and closing its browser context retire the corresponding Worker target.
+
+Set `SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS` to an integer from 2 through 50 for a repeated-battle soak. This uses the same Chrome tab and Worker-memory checks. The first run measures the normal camera and speed sequence. The remaining battles run at 4×, then the qualifier checks three paused restarts. Each completed battle records the page and Worker heaps, the elapsed time, the outcome and a final faction observation digest. The digests exclude per-session battle and command IDs. An unset value or 1 runs the ordinary qualifier.
 
 The regular test command caps Vitest at two workers. Long deterministic simulations share the container's CPU budget, and the functional cases assert in-game ticks. The standalone workloads supply the wall-clock performance measurements.
 
@@ -326,6 +329,44 @@ All 12 battles drew at tick 3,600 and passed three restarts. The cached list gai
 The fixed-clock comparison delivered the same faction observations and camera positions at ticks 0, 480 and 1,440. All six WebGPU captures matched for the per-render filter. For each of the other two prototypes, all 12 overview and close-inspection captures matched across WebGL 2 and WebGPU, as did a thirteenth capture after forced WebGL 2 context recovery. [Timing and pixel comparisons](benchmarks/m4-disabled-equipment-mesh-experiment.json).
 
 The cached and pruned variants each passed type checking and four browser tests covering last-seen contacts, bow switching and finite arrows, the CPU ranged lifecycle, and close inspection of leader, axe and bow silhouettes. The pruned variant also passed the full-strength Meadow test for the 2,402 full-detail shadow casters, the 202 simplified casters and the close-inspection transitions.
+
+### WebGPU CPU and Worker attribution
+
+Two Chrome traces sampled the 4× rainy Timber Gate overview on each backend. The lighter trace measured 4.50 CPU seconds on the WebGPU page thread, 2.99 on its simulation Worker and 1.03 on Chrome’s GPU process main thread over 4.52 seconds of wall time. Page animation callbacks used 3.55 CPU seconds and Worker message handling used another 0.38. The WebGL 2 sample used 4.50, 3.25 and 1.01 CPU seconds on the same thread types. Chrome’s tracing added frame overhead. GPU process CPU time measures submission and service work on the CPU. Per-pass GPU timestamps reported separately averaged 0.82 ms for the main pass and 0.39 ms for the shadow pass in the earlier hardware probe.
+
+The playback probe held the camera at overview and delivered frames at the same 450 battle ticks from 961 through 1,500 in each run. Playback reused observations captured from the production Worker. Generating them live increased WebGPU frame p95 from 58.4 to 108.3 ms in one pair and from 91.8 to 99.9 ms in the reverse order. Playback delivered the series in about 4.5 seconds, and live generation took 6.2–7.1 seconds. This test forced one observation per 10 ms of virtual time, so it measured contention under a heavier publication workload than the ordinary skirmish.
+
+Two prototypes then ran in ordinary full-strength WebGPU skirmishes with the same production Worker binary. All six battles drew at tick 3,600 and passed three restarts. The second control was slower than the first.
+
+| Prototype and run order | 1× overview FPS | 4× overview FPS | 4× frame p95 |
+| --- | ---: | ---: | ---: |
+| Per-warrior materials, control first | 34.9 → 34.8 | 28.5 → 27.6 | 41.8 → 41.8 ms |
+| Per-warrior materials, candidate first | 22.4 → 28.3 | 19.4 → 26.1 | 58.8 → 50.0 ms |
+| Early-exit validation, control first | 34.9 → 28.7 | 28.5 → 24.0 | 41.8 → 50.1 ms |
+| Early-exit validation, candidate first | 22.4 → 28.4 | 19.4 → 20.3 | 58.8 → 58.4 ms |
+
+Giving each distant warrior its own WebGPU materials increased average restart page heap by about 20.5 MB. Early-exit response validation passed the same schema and cut median thread CPU per response from 0.73 ms to 0.32 ms in a container microbenchmark using 450 captured frames. The live comparison yielded no repeatable 4× improvement for either prototype. [Thread traces, playback and measurements](benchmarks/m4-renderer-worker-attribution.json).
+
+### Fast-forward observation publication experiment
+
+A disposable Worker variant required two advancing ticks between routine unsolicited observations at 4×. The simulation still ran each consecutive tick. Explicit observations, rate controls, observable command completions, clock changes and the battle’s final tick still produced frames.
+
+| WebGPU run order | 4× delivered observations | 4× frame p95 | Achieved battle speed |
+| --- | ---: | ---: | ---: |
+| Control first | 379 → 225 | 50.1 → 50.3 ms | 4.01× → 4.04× |
+| Candidate first | 385 → 202 | 50.7 → 58.7 ms | 3.99× → 4.02× |
+
+All four 200-warrior Gate battles reached tick 3,600 and passed three restarts. The candidate passed the 11 Worker lifecycle and cadence tests. Three equal-tick terrain, weather and structure checks relied on a frame at their target tick and received the next published tick instead. The extra protocol behavior and the frame timings ruled out the variant. [Live samples and compatibility results](benchmarks/m4-fast-forward-publication-experiment.json).
+
+### Repeated full battles
+
+The M5 Max ran 12 consecutive 200-warrior rainy Timber Gate battles in the same Chrome tab using WebGPU. Every battle drew at tick 3,600 and matched the normalized final Reed observation digest. Chrome retired all 15 Worker targets across the battles, three additional restarts and context teardown.
+
+Across battles two through twelve, collected page heap ranged from 145.16 to 145.72 MB after load and from 148.68 to 149.09 MB at the outcome. The simulation Worker ranged from 9.389 to 9.396 MB after load and from 12.882 to 12.959 MB at the outcome. Its backing storage stayed at 4.697 MB at all battle checkpoints. The three final restart page heaps were 145.15–145.59 MB. The first run used the normal camera and rate sequence, and the remaining runs used 4×. [Rainy Gate soak measurements](benchmarks/m4-mac-webgpu-gate-soak.json).
+
+The same Mac completed eight full-strength Meadow battles in one Chrome tab using WebGL 2. Each battle drew at tick 2,371 and matched its fixture’s final Reed digest. All 11 Workers retired. Across battles two through eight, collected page heap ranged from 134.10 to 134.38 MB after load and from 139.61 to 139.90 MB at the outcome. Worker heap ranged from 9.195 to 9.208 MB after load and from 12.614 to 12.700 MB at the outcome, with 4.697 MB of backing storage throughout. The three final restart page heaps were 134.04–134.16 MB. [Meadow soak measurements](benchmarks/m4-mac-webgl-meadow-soak.json).
+
+An isolated stalled-teardown probe exercised both close deadlines. The qualifier wrote an incomplete report and exited with an error after 20.1 seconds.
 
 ## Open qualification items
 

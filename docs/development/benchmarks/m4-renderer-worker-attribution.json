@@ -1,0 +1,3278 @@
+{
+  "fixture": "Full-strength rainy Timber Gate",
+  "controlCommit": "ffce0611f37a3ecb148ecbff6be4eb18810353e2",
+  "chromeVersion": "159.0.8154.113",
+  "macHardware": "Apple M5 Max",
+  "rendererMode": "full shadow detail",
+  "workerSha256": "c3bbfdb6060a903b03435de8cb24364ed9b8757a0389ba66128dd1ac5eef73c8",
+  "traceProfiles": {
+    "cpuOnly": [
+      {
+        "capture": "auto-0x-light-trace.json",
+        "windowMs": 4507.484,
+        "mainThreadClockDeltaMs": 4501.382,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 1713,
+              "wallMs": 4502.958,
+              "p95WallMs": 20.387,
+              "measuredThreadMs": 4498.793,
+              "threadDurationCount": 1466
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 441,
+                "wallMs": 4470.402,
+                "p95WallMs": 21.943,
+                "measuredThreadMs": 4468.011,
+                "threadDurationCount": 441
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 2187,
+              "wallMs": 1831.241,
+              "p95WallMs": 4.354,
+              "measuredThreadMs": 1025.431,
+              "threadDurationCount": 2176
+            },
+            "events": {},
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 253,
+                "wallMs": 941.776,
+                "p95WallMs": 4.78,
+                "measuredThreadMs": 941.331,
+                "threadDurationCount": 253
+              },
+              "RunNextTask": {
+                "count": 710,
+                "wallMs": 880.824,
+                "p95WallMs": 4.023,
+                "measuredThreadMs": 76.314,
+                "threadDurationCount": 710
+              },
+              "ScheduleDelayedWork": {
+                "count": 457,
+                "wallMs": 3.469,
+                "p95WallMs": 0.012,
+                "measuredThreadMs": 3.195,
+                "threadDurationCount": 446
+              },
+              "Flush": {
+                "count": 220,
+                "wallMs": 1.471,
+                "p95WallMs": 0.009,
+                "measuredThreadMs": 1.331,
+                "threadDurationCount": 220
+              },
+              "CVDisplayLinkCallback": {
+                "count": 541,
+                "wallMs": 1.761,
+                "p95WallMs": 0.006,
+                "measuredThreadMs": 1.323,
+                "threadDurationCount": 541
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 1.052,
+                "p95WallMs": 1.052,
+                "measuredThreadMs": 1.052,
+                "threadDurationCount": 1
+              },
+              "ScheduleCleanUpAllResources": {
+                "count": 1,
+                "wallMs": 0.876,
+                "p95WallMs": 0.876,
+                "measuredThreadMs": 0.875,
+                "threadDurationCount": 1
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 2070,
+              "wallMs": 39.083,
+              "p95WallMs": 0.052,
+              "measuredThreadMs": 36.172,
+              "threadDurationCount": 1960
+            },
+            "events": {}
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 451,
+              "wallMs": 13.715,
+              "p95WallMs": 0.041,
+              "measuredThreadMs": 12.257,
+              "threadDurationCount": 451
+            },
+            "events": {
+              "TimerFire": {
+                "count": 451,
+                "wallMs": 10.975,
+                "p95WallMs": 0.032,
+                "measuredThreadMs": 10.317,
+                "threadDurationCount": 451
+              }
+            }
+          }
+        ]
+      },
+      {
+        "capture": "auto-1x-light-trace.json",
+        "windowMs": 4526.925,
+        "mainThreadClockDeltaMs": 4513.133,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 1451,
+              "wallMs": 4521.755,
+              "p95WallMs": 33.742,
+              "measuredThreadMs": 4509.637,
+              "threadDurationCount": 1334
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 255,
+                "wallMs": 3944.86,
+                "p95WallMs": 34.909,
+                "measuredThreadMs": 3939.161,
+                "threadDurationCount": 255
+              },
+              "Paint": {
+                "count": 215,
+                "wallMs": 73.769,
+                "p95WallMs": 0.401,
+                "measuredThreadMs": 73.399,
+                "threadDurationCount": 215
+              },
+              "TimerFire": {
+                "count": 165,
+                "wallMs": 1.114,
+                "p95WallMs": 0.013,
+                "measuredThreadMs": 0.897,
+                "threadDurationCount": 137
+              },
+              "Layout": {
+                "count": 107,
+                "wallMs": 103.268,
+                "p95WallMs": 1.11,
+                "measuredThreadMs": 102.729,
+                "threadDurationCount": 107
+              },
+              "HandlePostMessage": {
+                "count": 135,
+                "wallMs": 116.473,
+                "p95WallMs": 1.077,
+                "measuredThreadMs": 114.729,
+                "threadDurationCount": 135
+              },
+              "UpdateLayoutTree": {
+                "count": 5,
+                "wallMs": 0.282,
+                "p95WallMs": 0.065,
+                "measuredThreadMs": 0.281,
+                "threadDurationCount": 5
+              }
+            }
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 524,
+              "wallMs": 1253.44,
+              "p95WallMs": 5.029,
+              "measuredThreadMs": 1240.92,
+              "threadDurationCount": 479
+            },
+            "events": {
+              "TimerFire": {
+                "count": 403,
+                "wallMs": 1237.907,
+                "p95WallMs": 5.569,
+                "measuredThreadMs": 1228.032,
+                "threadDurationCount": 403
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 2246,
+              "wallMs": 1608.455,
+              "p95WallMs": 4.696,
+              "measuredThreadMs": 1130.812,
+              "threadDurationCount": 2173
+            },
+            "events": {},
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 178,
+                "wallMs": 1024.259,
+                "p95WallMs": 9.466,
+                "measuredThreadMs": 1021.506,
+                "threadDurationCount": 178
+              },
+              "RunNextTask": {
+                "count": 1163,
+                "wallMs": 579.792,
+                "p95WallMs": 3.993,
+                "measuredThreadMs": 105.632,
+                "threadDurationCount": 1156
+              },
+              "CVDisplayLinkCallback": {
+                "count": 540,
+                "wallMs": 1.893,
+                "p95WallMs": 0.006,
+                "measuredThreadMs": 1.479,
+                "threadDurationCount": 538
+              },
+              "ScheduleDelayedWork": {
+                "count": 228,
+                "wallMs": 1.286,
+                "p95WallMs": 0.011,
+                "measuredThreadMs": 1.079,
+                "threadDurationCount": 164
+              },
+              "Flush": {
+                "count": 127,
+                "wallMs": 0.842,
+                "p95WallMs": 0.009,
+                "measuredThreadMs": 0.761,
+                "threadDurationCount": 127
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 0.279,
+                "p95WallMs": 0.279,
+                "measuredThreadMs": 0.278,
+                "threadDurationCount": 1
+              },
+              "RunThreadCachePeriodicPurge": {
+                "count": 1,
+                "wallMs": 0.048,
+                "p95WallMs": 0.048,
+                "measuredThreadMs": 0.047,
+                "threadDurationCount": 1
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 1781,
+              "wallMs": 29.892,
+              "p95WallMs": 0.052,
+              "measuredThreadMs": 27.595,
+              "threadDurationCount": 1727
+            },
+            "events": {}
+          }
+        ]
+      },
+      {
+        "capture": "auto-4x-light-trace.json",
+        "windowMs": 4516.674,
+        "mainThreadClockDeltaMs": 4497.738,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 1987,
+              "wallMs": 4510.233,
+              "p95WallMs": 24.406,
+              "measuredThreadMs": 4493.545,
+              "threadDurationCount": 1619
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 225,
+                "wallMs": 3551.535,
+                "p95WallMs": 34.789,
+                "measuredThreadMs": 3549.475,
+                "threadDurationCount": 225
+              },
+              "Paint": {
+                "count": 196,
+                "wallMs": 76.407,
+                "p95WallMs": 0.465,
+                "measuredThreadMs": 76.079,
+                "threadDurationCount": 196
+              },
+              "TimerFire": {
+                "count": 550,
+                "wallMs": 2.449,
+                "p95WallMs": 0.012,
+                "measuredThreadMs": 1.642,
+                "threadDurationCount": 258
+              },
+              "HandlePostMessage": {
+                "count": 416,
+                "wallMs": 393.138,
+                "p95WallMs": 1.334,
+                "measuredThreadMs": 384.464,
+                "threadDurationCount": 416
+              },
+              "Layout": {
+                "count": 98,
+                "wallMs": 98.181,
+                "p95WallMs": 1.159,
+                "measuredThreadMs": 97.937,
+                "threadDurationCount": 98
+              },
+              "UpdateLayoutTree": {
+                "count": 34,
+                "wallMs": 2.005,
+                "p95WallMs": 0.086,
+                "measuredThreadMs": 1.978,
+                "threadDurationCount": 34
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 2068,
+              "wallMs": 1450.338,
+              "p95WallMs": 4.699,
+              "measuredThreadMs": 1033.745,
+              "threadDurationCount": 2006
+            },
+            "events": {},
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 162,
+                "wallMs": 922.279,
+                "p95WallMs": 9.231,
+                "measuredThreadMs": 920.027,
+                "threadDurationCount": 162
+              },
+              "RunNextTask": {
+                "count": 1042,
+                "wallMs": 523.47,
+                "p95WallMs": 3.941,
+                "measuredThreadMs": 109.873,
+                "threadDurationCount": 1035
+              },
+              "CVDisplayLinkCallback": {
+                "count": 538,
+                "wallMs": 1.895,
+                "p95WallMs": 0.006,
+                "measuredThreadMs": 1.405,
+                "threadDurationCount": 532
+              },
+              "ScheduleDelayedWork": {
+                "count": 203,
+                "wallMs": 1.257,
+                "p95WallMs": 0.012,
+                "measuredThreadMs": 1.087,
+                "threadDurationCount": 154
+              },
+              "Flush": {
+                "count": 112,
+                "wallMs": 0.736,
+                "p95WallMs": 0.01,
+                "measuredThreadMs": 0.659,
+                "threadDurationCount": 112
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 0.654,
+                "p95WallMs": 0.654,
+                "measuredThreadMs": 0.654,
+                "threadDurationCount": 1
+              },
+              "ScheduleCleanUpAllResources": {
+                "count": 5,
+                "wallMs": 0.026,
+                "p95WallMs": 0.006,
+                "measuredThreadMs": 0.021,
+                "threadDurationCount": 5
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 1716,
+              "wallMs": 29.409,
+              "p95WallMs": 0.053,
+              "measuredThreadMs": 26.582,
+              "threadDurationCount": 1659
+            },
+            "events": {}
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 711,
+              "wallMs": 3006.163,
+              "p95WallMs": 13.744,
+              "measuredThreadMs": 2989.132,
+              "threadDurationCount": 641
+            },
+            "events": {
+              "TimerFire": {
+                "count": 428,
+                "wallMs": 2960.767,
+                "p95WallMs": 17.182,
+                "measuredThreadMs": 2948.73,
+                "threadDurationCount": 428
+              }
+            }
+          }
+        ]
+      },
+      {
+        "capture": "webgl-0x-light-trace.json",
+        "windowMs": 4516.474,
+        "mainThreadClockDeltaMs": 4510.85,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 2133,
+              "wallMs": 4509.557,
+              "p95WallMs": 12.331,
+              "measuredThreadMs": 4507.143,
+              "threadDurationCount": 1606
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 739,
+                "wallMs": 4467.841,
+                "p95WallMs": 12.486,
+                "measuredThreadMs": 4467.793,
+                "threadDurationCount": 739
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 8589,
+              "wallMs": 1282.238,
+              "p95WallMs": 0.305,
+              "measuredThreadMs": 1228.335,
+              "threadDurationCount": 8580
+            },
+            "events": {},
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 6799,
+                "wallMs": 1098.33,
+                "p95WallMs": 0.644,
+                "measuredThreadMs": 1093.589,
+                "threadDurationCount": 6799
+              },
+              "RunNextTask": {
+                "count": 1058,
+                "wallMs": 179.288,
+                "p95WallMs": 0.31,
+                "measuredThreadMs": 130.496,
+                "threadDurationCount": 1058
+              },
+              "MaybeScheduleTask": {
+                "count": 2,
+                "wallMs": 2.037,
+                "p95WallMs": 1.347,
+                "measuredThreadMs": 2.036,
+                "threadDurationCount": 2
+              },
+              "ScheduleCleanUpAllResources": {
+                "count": 1,
+                "wallMs": 0.87,
+                "p95WallMs": 0.87,
+                "measuredThreadMs": 0.87,
+                "threadDurationCount": 1
+              },
+              "CVDisplayLinkCallback": {
+                "count": 540,
+                "wallMs": 1.136,
+                "p95WallMs": 0.003,
+                "measuredThreadMs": 0.86,
+                "threadDurationCount": 531
+              },
+              "ScheduleDelayedWork": {
+                "count": 184,
+                "wallMs": 0.492,
+                "p95WallMs": 0.004,
+                "measuredThreadMs": 0.402,
+                "threadDurationCount": 184
+              },
+              "RunThreadCachePeriodicPurge": {
+                "count": 1,
+                "wallMs": 0.07,
+                "p95WallMs": 0.07,
+                "measuredThreadMs": 0.069,
+                "threadDurationCount": 1
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 2293,
+              "wallMs": 45.483,
+              "p95WallMs": 0.05,
+              "measuredThreadMs": 42.914,
+              "threadDurationCount": 2204
+            },
+            "events": {}
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 452,
+              "wallMs": 11.733,
+              "p95WallMs": 0.035,
+              "measuredThreadMs": 10.444,
+              "threadDurationCount": 452
+            },
+            "events": {
+              "TimerFire": {
+                "count": 452,
+                "wallMs": 9.659,
+                "p95WallMs": 0.03,
+                "measuredThreadMs": 8.944,
+                "threadDurationCount": 452
+              }
+            }
+          }
+        ]
+      },
+      {
+        "capture": "webgl-1x-light-trace.json",
+        "windowMs": 4527.427,
+        "mainThreadClockDeltaMs": 4521.311,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 1878,
+              "wallMs": 4520.714,
+              "p95WallMs": 21.669,
+              "measuredThreadMs": 4516.731,
+              "threadDurationCount": 1696
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 433,
+                "wallMs": 3890.854,
+                "p95WallMs": 22.428,
+                "measuredThreadMs": 3889.719,
+                "threadDurationCount": 433
+              },
+              "Layout": {
+                "count": 125,
+                "wallMs": 116.617,
+                "p95WallMs": 1.063,
+                "measuredThreadMs": 116.503,
+                "threadDurationCount": 125
+              },
+              "Paint": {
+                "count": 249,
+                "wallMs": 78.613,
+                "p95WallMs": 0.389,
+                "measuredThreadMs": 78.325,
+                "threadDurationCount": 249
+              },
+              "HandlePostMessage": {
+                "count": 135,
+                "wallMs": 114.828,
+                "p95WallMs": 1.049,
+                "measuredThreadMs": 114.102,
+                "threadDurationCount": 135
+              },
+              "TimerFire": {
+                "count": 183,
+                "wallMs": 1.341,
+                "p95WallMs": 0.018,
+                "measuredThreadMs": 1.093,
+                "threadDurationCount": 153
+              },
+              "UpdateLayoutTree": {
+                "count": 4,
+                "wallMs": 0.264,
+                "p95WallMs": 0.082,
+                "measuredThreadMs": 0.263,
+                "threadDurationCount": 4
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 6706,
+              "wallMs": 1160.841,
+              "p95WallMs": 0.484,
+              "measuredThreadMs": 1133.049,
+              "threadDurationCount": 6705
+            },
+            "events": {},
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 5449,
+                "wallMs": 1032.073,
+                "p95WallMs": 0.574,
+                "measuredThreadMs": 1029.157,
+                "threadDurationCount": 5449
+              },
+              "RunNextTask": {
+                "count": 595,
+                "wallMs": 126.397,
+                "p95WallMs": 0.451,
+                "measuredThreadMs": 101.938,
+                "threadDurationCount": 594
+              },
+              "CVDisplayLinkCallback": {
+                "count": 544,
+                "wallMs": 1.469,
+                "p95WallMs": 0.005,
+                "measuredThreadMs": 1.122,
+                "threadDurationCount": 544
+              },
+              "ScheduleDelayedWork": {
+                "count": 108,
+                "wallMs": 0.511,
+                "p95WallMs": 0.011,
+                "measuredThreadMs": 0.447,
+                "threadDurationCount": 108
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 0.348,
+                "p95WallMs": 0.348,
+                "measuredThreadMs": 0.347,
+                "threadDurationCount": 1
+              },
+              "PostReleaseOverlays": {
+                "count": 5,
+                "wallMs": 0.025,
+                "p95WallMs": 0.006,
+                "measuredThreadMs": 0.023,
+                "threadDurationCount": 5
+              },
+              "ScheduleCleanUpAllResources": {
+                "count": 4,
+                "wallMs": 0.018,
+                "p95WallMs": 0.005,
+                "measuredThreadMs": 0.015,
+                "threadDurationCount": 4
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 2059,
+              "wallMs": 38.387,
+              "p95WallMs": 0.056,
+              "measuredThreadMs": 36.179,
+              "threadDurationCount": 1970
+            },
+            "events": {}
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 525,
+              "wallMs": 1188.543,
+              "p95WallMs": 4.921,
+              "measuredThreadMs": 1178.924,
+              "threadDurationCount": 485
+            },
+            "events": {
+              "TimerFire": {
+                "count": 406,
+                "wallMs": 1172.859,
+                "p95WallMs": 5.049,
+                "measuredThreadMs": 1164.724,
+                "threadDurationCount": 406
+              }
+            }
+          }
+        ]
+      },
+      {
+        "capture": "webgl-4x-light-trace.json",
+        "windowMs": 4521.763,
+        "mainThreadClockDeltaMs": 4497.011,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 2090,
+              "wallMs": 4513.948,
+              "p95WallMs": 24.786,
+              "measuredThreadMs": 4491.642,
+              "threadDurationCount": 1724
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 295,
+                "wallMs": 3328.269,
+                "p95WallMs": 24.967,
+                "measuredThreadMs": 3315.555,
+                "threadDurationCount": 295
+              },
+              "Paint": {
+                "count": 258,
+                "wallMs": 106.24,
+                "p95WallMs": 0.471,
+                "measuredThreadMs": 104.824,
+                "threadDurationCount": 258
+              },
+              "HandlePostMessage": {
+                "count": 406,
+                "wallMs": 405.626,
+                "p95WallMs": 1.22,
+                "measuredThreadMs": 401.874,
+                "threadDurationCount": 406
+              },
+              "TimerFire": {
+                "count": 583,
+                "wallMs": 3.008,
+                "p95WallMs": 0.013,
+                "measuredThreadMs": 2.137,
+                "threadDurationCount": 315
+              },
+              "Layout": {
+                "count": 128,
+                "wallMs": 133.32,
+                "p95WallMs": 1.205,
+                "measuredThreadMs": 134.057,
+                "threadDurationCount": 128
+              },
+              "UpdateLayoutTree": {
+                "count": 43,
+                "wallMs": 2.502,
+                "p95WallMs": 0.075,
+                "measuredThreadMs": 2.494,
+                "threadDurationCount": 43
+              }
+            }
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 634,
+              "wallMs": 3277.904,
+              "p95WallMs": 16.777,
+              "measuredThreadMs": 3251.871,
+              "threadDurationCount": 594
+            },
+            "events": {
+              "TimerFire": {
+                "count": 416,
+                "wallMs": 3225.552,
+                "p95WallMs": 20.259,
+                "measuredThreadMs": 3205.57,
+                "threadDurationCount": 416
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 5503,
+              "wallMs": 1029.37,
+              "p95WallMs": 0.544,
+              "measuredThreadMs": 1011.012,
+              "threadDurationCount": 5503
+            },
+            "events": {},
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 4359,
+                "wallMs": 905.731,
+                "p95WallMs": 0.591,
+                "measuredThreadMs": 897.507,
+                "threadDurationCount": 4359
+              },
+              "RunNextTask": {
+                "count": 513,
+                "wallMs": 120.24,
+                "p95WallMs": 0.547,
+                "measuredThreadMs": 110.623,
+                "threadDurationCount": 513
+              },
+              "CVDisplayLinkCallback": {
+                "count": 542,
+                "wallMs": 1.86,
+                "p95WallMs": 0.006,
+                "measuredThreadMs": 1.435,
+                "threadDurationCount": 542
+              },
+              "ScheduleDelayedWork": {
+                "count": 77,
+                "wallMs": 0.898,
+                "p95WallMs": 0.015,
+                "measuredThreadMs": 0.812,
+                "threadDurationCount": 77
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 0.483,
+                "p95WallMs": 0.483,
+                "measuredThreadMs": 0.483,
+                "threadDurationCount": 1
+              },
+              "RunThreadCachePeriodicPurge": {
+                "count": 1,
+                "wallMs": 0.097,
+                "p95WallMs": 0.097,
+                "measuredThreadMs": 0.097,
+                "threadDurationCount": 1
+              },
+              "PostReleaseOverlays": {
+                "count": 5,
+                "wallMs": 0.04,
+                "p95WallMs": 0.013,
+                "measuredThreadMs": 0.035,
+                "threadDurationCount": 5
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 1899,
+              "wallMs": 34.662,
+              "p95WallMs": 0.06,
+              "measuredThreadMs": 31.806,
+              "threadDurationCount": 1817
+            },
+            "events": {}
+          }
+        ]
+      }
+    ],
+    "detailedSubmission": [
+      {
+        "capture": "auto-0x-trace.json",
+        "windowMs": 4503.956,
+        "mainThreadClockDeltaMs": 4492.229,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 1525,
+              "wallMs": 4499.504,
+              "p95WallMs": 24.527,
+              "measuredThreadMs": 4489.699,
+              "threadDurationCount": 1296
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 369,
+                "wallMs": 4468.154,
+                "p95WallMs": 25.199,
+                "measuredThreadMs": 4461.971,
+                "threadDurationCount": 369
+              },
+              "CommandBufferHelper::Flush": {
+                "count": 426,
+                "wallMs": 4.853,
+                "p95WallMs": 0.02,
+                "measuredThreadMs": 2.951,
+                "threadDurationCount": 425
+              },
+              "CommandBufferProxyImpl::Flush": {
+                "count": 425,
+                "wallMs": 3.932,
+                "p95WallMs": 0.016,
+                "measuredThreadMs": 2.702,
+                "threadDurationCount": 425
+              },
+              "GpuChannel::Flush": {
+                "count": 119,
+                "wallMs": 0.119,
+                "p95WallMs": 0.001,
+                "measuredThreadMs": 0.002,
+                "threadDurationCount": 2
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 1913,
+              "wallMs": 1962.546,
+              "p95WallMs": 5.497,
+              "measuredThreadMs": 1074.74,
+              "threadDurationCount": 1898
+            },
+            "events": {
+              "CommandBufferService:PutChanged": {
+                "count": 608,
+                "wallMs": 1032.217,
+                "p95WallMs": 5.757,
+                "measuredThreadMs": 1026.998,
+                "threadDurationCount": 608
+              },
+              "IOSurfaceImageBacking::WaitForCommandsToBeScheduled::Dawn": {
+                "count": 184,
+                "wallMs": 879.192,
+                "p95WallMs": 5.276,
+                "measuredThreadMs": 4.387,
+                "threadDurationCount": 184
+              }
+            },
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 214,
+                "wallMs": 994.073,
+                "p95WallMs": 6.039,
+                "measuredThreadMs": 987.875,
+                "threadDurationCount": 214
+              },
+              "RunNextTask": {
+                "count": 590,
+                "wallMs": 958.47,
+                "p95WallMs": 5.216,
+                "measuredThreadMs": 78.582,
+                "threadDurationCount": 589
+              },
+              "ScheduleDelayedWork": {
+                "count": 379,
+                "wallMs": 3.621,
+                "p95WallMs": 0.015,
+                "measuredThreadMs": 3.064,
+                "threadDurationCount": 365
+              },
+              "CVDisplayLinkCallback": {
+                "count": 540,
+                "wallMs": 3.031,
+                "p95WallMs": 0.009,
+                "measuredThreadMs": 2.059,
+                "threadDurationCount": 540
+              },
+              "Flush": {
+                "count": 184,
+                "wallMs": 1.412,
+                "p95WallMs": 0.01,
+                "measuredThreadMs": 1.278,
+                "threadDurationCount": 184
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 1.016,
+                "p95WallMs": 1.016,
+                "measuredThreadMs": 1.016,
+                "threadDurationCount": 1
+              },
+              "ScheduleCleanUpAllResources": {
+                "count": 1,
+                "wallMs": 0.899,
+                "p95WallMs": 0.899,
+                "measuredThreadMs": 0.844,
+                "threadDurationCount": 1
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 2082,
+              "wallMs": 41.283,
+              "p95WallMs": 0.061,
+              "measuredThreadMs": 37.783,
+              "threadDurationCount": 1997
+            },
+            "events": {}
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 451,
+              "wallMs": 15.84,
+              "p95WallMs": 0.047,
+              "measuredThreadMs": 13.941,
+              "threadDurationCount": 451
+            },
+            "events": {
+              "TimerFire": {
+                "count": 451,
+                "wallMs": 12.48,
+                "p95WallMs": 0.034,
+                "measuredThreadMs": 11.512,
+                "threadDurationCount": 451
+              }
+            }
+          }
+        ]
+      },
+      {
+        "capture": "auto-1x-trace.json",
+        "windowMs": 4487.654,
+        "mainThreadClockDeltaMs": 4456.746,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 1324,
+              "wallMs": 4482.613,
+              "p95WallMs": 38.493,
+              "measuredThreadMs": 4453.22,
+              "threadDurationCount": 1184
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 221,
+                "wallMs": 3897.393,
+                "p95WallMs": 39.633,
+                "measuredThreadMs": 3876.429,
+                "threadDurationCount": 221
+              },
+              "Paint": {
+                "count": 184,
+                "wallMs": 72.208,
+                "p95WallMs": 0.449,
+                "measuredThreadMs": 71.942,
+                "threadDurationCount": 184
+              },
+              "CommandBufferHelper::Flush": {
+                "count": 374,
+                "wallMs": 4.09,
+                "p95WallMs": 0.018,
+                "measuredThreadMs": 2.659,
+                "threadDurationCount": 369
+              },
+              "CommandBufferProxyImpl::Flush": {
+                "count": 374,
+                "wallMs": 3.487,
+                "p95WallMs": 0.015,
+                "measuredThreadMs": 2.438,
+                "threadDurationCount": 369
+              },
+              "TimerFire": {
+                "count": 151,
+                "wallMs": 1.128,
+                "p95WallMs": 0.012,
+                "measuredThreadMs": 0.905,
+                "threadDurationCount": 123
+              },
+              "Layout": {
+                "count": 91,
+                "wallMs": 104.424,
+                "p95WallMs": 1.388,
+                "measuredThreadMs": 104.282,
+                "threadDurationCount": 91
+              },
+              "GpuChannel::Flush": {
+                "count": 107,
+                "wallMs": 0.114,
+                "p95WallMs": 0.001,
+                "measuredThreadMs": 0.007,
+                "threadDurationCount": 3
+              },
+              "HandlePostMessage": {
+                "count": 128,
+                "wallMs": 131.493,
+                "p95WallMs": 1.682,
+                "measuredThreadMs": 129.27,
+                "threadDurationCount": 128
+              },
+              "UpdateLayoutTree": {
+                "count": 4,
+                "wallMs": 0.252,
+                "p95WallMs": 0.068,
+                "measuredThreadMs": 0.251,
+                "threadDurationCount": 4
+              }
+            }
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 521,
+              "wallMs": 1485.859,
+              "p95WallMs": 6.29,
+              "measuredThreadMs": 1465.881,
+              "threadDurationCount": 467
+            },
+            "events": {
+              "TimerFire": {
+                "count": 384,
+                "wallMs": 1468.084,
+                "p95WallMs": 9.661,
+                "measuredThreadMs": 1450.801,
+                "threadDurationCount": 384
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 2016,
+              "wallMs": 1656.072,
+              "p95WallMs": 5.446,
+              "measuredThreadMs": 1174.984,
+              "threadDurationCount": 1832
+            },
+            "events": {
+              "CommandBufferService:PutChanged": {
+                "count": 1045,
+                "wallMs": 1146.424,
+                "p95WallMs": 9.559,
+                "measuredThreadMs": 1136.035,
+                "threadDurationCount": 910
+              },
+              "IOSurfaceImageBacking::WaitForCommandsToBeScheduled::Dawn": {
+                "count": 326,
+                "wallMs": 467.622,
+                "p95WallMs": 4.768,
+                "measuredThreadMs": 6.178,
+                "threadDurationCount": 256
+              }
+            },
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 149,
+                "wallMs": 1034.676,
+                "p95WallMs": 11.454,
+                "measuredThreadMs": 1026.169,
+                "threadDurationCount": 149
+              },
+              "RunNextTask": {
+                "count": 1021,
+                "wallMs": 615.76,
+                "p95WallMs": 4.589,
+                "measuredThreadMs": 144.526,
+                "threadDurationCount": 908
+              },
+              "CVDisplayLinkCallback": {
+                "count": 539,
+                "wallMs": 3.151,
+                "p95WallMs": 0.009,
+                "measuredThreadMs": 2.173,
+                "threadDurationCount": 523
+              },
+              "ScheduleDelayedWork": {
+                "count": 187,
+                "wallMs": 1.277,
+                "p95WallMs": 0.013,
+                "measuredThreadMs": 0.983,
+                "threadDurationCount": 132
+              },
+              "Flush": {
+                "count": 110,
+                "wallMs": 0.842,
+                "p95WallMs": 0.011,
+                "measuredThreadMs": 0.774,
+                "threadDurationCount": 110
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 0.314,
+                "p95WallMs": 0.314,
+                "measuredThreadMs": 0.313,
+                "threadDurationCount": 1
+              },
+              "PostReleaseOverlays": {
+                "count": 5,
+                "wallMs": 0.035,
+                "p95WallMs": 0.014,
+                "measuredThreadMs": 0.03,
+                "threadDurationCount": 5
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 1701,
+              "wallMs": 32.243,
+              "p95WallMs": 0.059,
+              "measuredThreadMs": 29.043,
+              "threadDurationCount": 1648
+            },
+            "events": {}
+          }
+        ]
+      },
+      {
+        "capture": "auto-4x-trace.json",
+        "windowMs": 4495.651,
+        "mainThreadClockDeltaMs": 4450.052,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 1760,
+              "wallMs": 4488.323,
+              "p95WallMs": 12.568,
+              "measuredThreadMs": 4444.97,
+              "threadDurationCount": 1555
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 171,
+                "wallMs": 3518.015,
+                "p95WallMs": 46.669,
+                "measuredThreadMs": 3498.847,
+                "threadDurationCount": 171
+              },
+              "HandlePostMessage": {
+                "count": 309,
+                "wallMs": 423.238,
+                "p95WallMs": 1.737,
+                "measuredThreadMs": 412.062,
+                "threadDurationCount": 309
+              },
+              "TimerFire": {
+                "count": 491,
+                "wallMs": 2.758,
+                "p95WallMs": 0.016,
+                "measuredThreadMs": 1.987,
+                "threadDurationCount": 408
+              },
+              "CommandBufferHelper::Flush": {
+                "count": 292,
+                "wallMs": 3.928,
+                "p95WallMs": 0.022,
+                "measuredThreadMs": 2.637,
+                "threadDurationCount": 289
+              },
+              "CommandBufferProxyImpl::Flush": {
+                "count": 291,
+                "wallMs": 3.327,
+                "p95WallMs": 0.018,
+                "measuredThreadMs": 2.4,
+                "threadDurationCount": 289
+              },
+              "GpuChannel::Flush": {
+                "count": 105,
+                "wallMs": 0.111,
+                "p95WallMs": 0.001,
+                "measuredThreadMs": 0.005,
+                "threadDurationCount": 2
+              },
+              "UpdateLayoutTree": {
+                "count": 27,
+                "wallMs": 1.963,
+                "p95WallMs": 0.095,
+                "measuredThreadMs": 1.933,
+                "threadDurationCount": 27
+              },
+              "Layout": {
+                "count": 76,
+                "wallMs": 110.338,
+                "p95WallMs": 1.876,
+                "measuredThreadMs": 107.229,
+                "threadDurationCount": 76
+              },
+              "Paint": {
+                "count": 150,
+                "wallMs": 77.269,
+                "p95WallMs": 0.6,
+                "measuredThreadMs": 76.811,
+                "threadDurationCount": 150
+              }
+            }
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 486,
+              "wallMs": 4068.138,
+              "p95WallMs": 28.651,
+              "measuredThreadMs": 4007.256,
+              "threadDurationCount": 460
+            },
+            "events": {
+              "TimerFire": {
+                "count": 316,
+                "wallMs": 4024.035,
+                "p95WallMs": 33.388,
+                "measuredThreadMs": 3966.322,
+                "threadDurationCount": 316
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 1704,
+              "wallMs": 1565.016,
+              "p95WallMs": 6.415,
+              "measuredThreadMs": 1108.056,
+              "threadDurationCount": 1576
+            },
+            "events": {
+              "CommandBufferService:PutChanged": {
+                "count": 831,
+                "wallMs": 1095.26,
+                "p95WallMs": 11.334,
+                "measuredThreadMs": 1073.801,
+                "threadDurationCount": 762
+              },
+              "IOSurfaceImageBacking::WaitForCommandsToBeScheduled::Dawn": {
+                "count": 281,
+                "wallMs": 427.962,
+                "p95WallMs": 5.442,
+                "measuredThreadMs": 2.215,
+                "threadDurationCount": 207
+              }
+            },
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 121,
+                "wallMs": 990.596,
+                "p95WallMs": 14.014,
+                "measuredThreadMs": 972.788,
+                "threadDurationCount": 121
+              },
+              "RunNextTask": {
+                "count": 803,
+                "wallMs": 567.446,
+                "p95WallMs": 5.351,
+                "measuredThreadMs": 129.87,
+                "threadDurationCount": 739
+              },
+              "CVDisplayLinkCallback": {
+                "count": 526,
+                "wallMs": 4.024,
+                "p95WallMs": 0.014,
+                "measuredThreadMs": 2.763,
+                "threadDurationCount": 506
+              },
+              "ScheduleDelayedWork": {
+                "count": 159,
+                "wallMs": 1.243,
+                "p95WallMs": 0.015,
+                "measuredThreadMs": 1.001,
+                "threadDurationCount": 115
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 0.888,
+                "p95WallMs": 0.888,
+                "measuredThreadMs": 0.888,
+                "threadDurationCount": 1
+              },
+              "Flush": {
+                "count": 85,
+                "wallMs": 0.765,
+                "p95WallMs": 0.012,
+                "measuredThreadMs": 0.698,
+                "threadDurationCount": 85
+              },
+              "PostReleaseOverlays": {
+                "count": 5,
+                "wallMs": 0.029,
+                "p95WallMs": 0.009,
+                "measuredThreadMs": 0.025,
+                "threadDurationCount": 5
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 1573,
+              "wallMs": 34.245,
+              "p95WallMs": 0.067,
+              "measuredThreadMs": 30.226,
+              "threadDurationCount": 1531
+            },
+            "events": {}
+          }
+        ]
+      },
+      {
+        "capture": "webgl-0x-trace.json",
+        "windowMs": 4516.659,
+        "mainThreadClockDeltaMs": 4512.158,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 2229,
+              "wallMs": 4510.636,
+              "p95WallMs": 12.981,
+              "measuredThreadMs": 4508.54,
+              "threadDurationCount": 1652
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 707,
+                "wallMs": 4465.358,
+                "p95WallMs": 13.476,
+                "measuredThreadMs": 4469.922,
+                "threadDurationCount": 707
+              },
+              "CommandBufferHelper::Flush": {
+                "count": 6803,
+                "wallMs": 33.855,
+                "p95WallMs": 0.008,
+                "measuredThreadMs": 16.549,
+                "threadDurationCount": 6802
+              },
+              "CommandBufferProxyImpl::Flush": {
+                "count": 6802,
+                "wallMs": 29.004,
+                "p95WallMs": 0.007,
+                "measuredThreadMs": 16.39,
+                "threadDurationCount": 6802
+              },
+              "GpuChannel::Flush": {
+                "count": 1212,
+                "wallMs": 1.269,
+                "p95WallMs": 0.001,
+                "measuredThreadMs": 0.053,
+                "threadDurationCount": 24
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 8264,
+              "wallMs": 1277.651,
+              "p95WallMs": 0.32,
+              "measuredThreadMs": 1185.223,
+              "threadDurationCount": 8235
+            },
+            "events": {
+              "CommandBufferService:PutChanged": {
+                "count": 7154,
+                "wallMs": 1133.521,
+                "p95WallMs": 0.233,
+                "measuredThreadMs": 1127.572,
+                "threadDurationCount": 7154
+              }
+            },
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 6552,
+                "wallMs": 1098.075,
+                "p95WallMs": 0.646,
+                "measuredThreadMs": 1062.566,
+                "threadDurationCount": 6552
+              },
+              "RunNextTask": {
+                "count": 986,
+                "wallMs": 175.841,
+                "p95WallMs": 0.329,
+                "measuredThreadMs": 119.87,
+                "threadDurationCount": 985
+              },
+              "CVDisplayLinkCallback": {
+                "count": 542,
+                "wallMs": 1.734,
+                "p95WallMs": 0.005,
+                "measuredThreadMs": 0.988,
+                "threadDurationCount": 521
+              },
+              "ScheduleCleanUpAllResources": {
+                "count": 1,
+                "wallMs": 0.7,
+                "p95WallMs": 0.7,
+                "measuredThreadMs": 0.7,
+                "threadDurationCount": 1
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 0.683,
+                "p95WallMs": 0.683,
+                "measuredThreadMs": 0.676,
+                "threadDurationCount": 1
+              },
+              "ScheduleDelayedWork": {
+                "count": 177,
+                "wallMs": 0.596,
+                "p95WallMs": 0.006,
+                "measuredThreadMs": 0.403,
+                "threadDurationCount": 170
+              },
+              "PostReleaseOverlays": {
+                "count": 5,
+                "wallMs": 0.022,
+                "p95WallMs": 0.005,
+                "measuredThreadMs": 0.02,
+                "threadDurationCount": 5
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 2258,
+              "wallMs": 44.772,
+              "p95WallMs": 0.05,
+              "measuredThreadMs": 41.686,
+              "threadDurationCount": 2164
+            },
+            "events": {}
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 451,
+              "wallMs": 11.93,
+              "p95WallMs": 0.035,
+              "measuredThreadMs": 10.704,
+              "threadDurationCount": 451
+            },
+            "events": {
+              "TimerFire": {
+                "count": 451,
+                "wallMs": 9.897,
+                "p95WallMs": 0.029,
+                "measuredThreadMs": 9.226,
+                "threadDurationCount": 451
+              }
+            }
+          }
+        ]
+      },
+      {
+        "capture": "webgl-1x-trace.json",
+        "windowMs": 4497.671,
+        "mainThreadClockDeltaMs": 4489.418,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 1893,
+              "wallMs": 4491.014,
+              "p95WallMs": 22.705,
+              "measuredThreadMs": 4484.836,
+              "threadDurationCount": 1660
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 405,
+                "wallMs": 3868.041,
+                "p95WallMs": 23.621,
+                "measuredThreadMs": 3869.995,
+                "threadDurationCount": 405
+              },
+              "CommandBufferHelper::Flush": {
+                "count": 5133,
+                "wallMs": 31.449,
+                "p95WallMs": 0.01,
+                "measuredThreadMs": 16.177,
+                "threadDurationCount": 5133
+              },
+              "CommandBufferProxyImpl::Flush": {
+                "count": 5133,
+                "wallMs": 26.659,
+                "p95WallMs": 0.009,
+                "measuredThreadMs": 15.865,
+                "threadDurationCount": 5133
+              },
+              "TimerFire": {
+                "count": 182,
+                "wallMs": 1.308,
+                "p95WallMs": 0.014,
+                "measuredThreadMs": 1.06,
+                "threadDurationCount": 152
+              },
+              "GpuChannel::Flush": {
+                "count": 1008,
+                "wallMs": 1.044,
+                "p95WallMs": 0.001,
+                "measuredThreadMs": 0.037,
+                "threadDurationCount": 19
+              },
+              "Layout": {
+                "count": 123,
+                "wallMs": 114.154,
+                "p95WallMs": 1.103,
+                "measuredThreadMs": 113.666,
+                "threadDurationCount": 123
+              },
+              "Paint": {
+                "count": 244,
+                "wallMs": 78.82,
+                "p95WallMs": 0.388,
+                "measuredThreadMs": 78.572,
+                "threadDurationCount": 244
+              },
+              "HandlePostMessage": {
+                "count": 132,
+                "wallMs": 112.16,
+                "p95WallMs": 1.029,
+                "measuredThreadMs": 111.296,
+                "threadDurationCount": 132
+              },
+              "UpdateLayoutTree": {
+                "count": 4,
+                "wallMs": 0.272,
+                "p95WallMs": 0.089,
+                "measuredThreadMs": 0.27,
+                "threadDurationCount": 4
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 6394,
+              "wallMs": 1142.262,
+              "p95WallMs": 0.51,
+              "measuredThreadMs": 1083.509,
+              "threadDurationCount": 6356
+            },
+            "events": {
+              "CommandBufferService:PutChanged": {
+                "count": 5520,
+                "wallMs": 1033.787,
+                "p95WallMs": 0.559,
+                "measuredThreadMs": 1030.086,
+                "threadDurationCount": 5480
+              },
+              "IOSurfaceImageBacking::WaitForCommandsToBeScheduled::Dawn": {
+                "count": 242,
+                "wallMs": 2.725,
+                "p95WallMs": 0.046,
+                "measuredThreadMs": 0.549,
+                "threadDurationCount": 180
+              }
+            },
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 5166,
+                "wallMs": 1015.505,
+                "p95WallMs": 0.593,
+                "measuredThreadMs": 985.103,
+                "threadDurationCount": 5166
+              },
+              "RunNextTask": {
+                "count": 573,
+                "wallMs": 123.219,
+                "p95WallMs": 0.45,
+                "measuredThreadMs": 95.844,
+                "threadDurationCount": 535
+              },
+              "CVDisplayLinkCallback": {
+                "count": 540,
+                "wallMs": 2.359,
+                "p95WallMs": 0.007,
+                "measuredThreadMs": 1.559,
+                "threadDurationCount": 540
+              },
+              "ScheduleDelayedWork": {
+                "count": 102,
+                "wallMs": 0.722,
+                "p95WallMs": 0.015,
+                "measuredThreadMs": 0.567,
+                "threadDurationCount": 102
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 0.381,
+                "p95WallMs": 0.381,
+                "measuredThreadMs": 0.371,
+                "threadDurationCount": 1
+              },
+              "PostReleaseOverlays": {
+                "count": 5,
+                "wallMs": 0.028,
+                "p95WallMs": 0.007,
+                "measuredThreadMs": 0.026,
+                "threadDurationCount": 5
+              },
+              "Notify": {
+                "count": 2,
+                "wallMs": 0.032,
+                "p95WallMs": 0.02,
+                "measuredThreadMs": 0.025,
+                "threadDurationCount": 2
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 2041,
+              "wallMs": 37.479,
+              "p95WallMs": 0.056,
+              "measuredThreadMs": 34.49,
+              "threadDurationCount": 1948
+            },
+            "events": {}
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 522,
+              "wallMs": 1176.771,
+              "p95WallMs": 5.057,
+              "measuredThreadMs": 1167.285,
+              "threadDurationCount": 478
+            },
+            "events": {
+              "TimerFire": {
+                "count": 404,
+                "wallMs": 1161.488,
+                "p95WallMs": 5.395,
+                "measuredThreadMs": 1154.215,
+                "threadDurationCount": 404
+              }
+            }
+          }
+        ]
+      },
+      {
+        "capture": "webgl-4x-trace.json",
+        "windowMs": 4505.732,
+        "mainThreadClockDeltaMs": 4491.809,
+        "threads": [
+          {
+            "name": "CrRendererMain",
+            "topLevelTasks": {
+              "count": 2148,
+              "wallMs": 4497.898,
+              "p95WallMs": 25.734,
+              "measuredThreadMs": 4486.474,
+              "threadDurationCount": 1729
+            },
+            "events": {
+              "FireAnimationFrame": {
+                "count": 283,
+                "wallMs": 3328.236,
+                "p95WallMs": 25.343,
+                "measuredThreadMs": 3316.084,
+                "threadDurationCount": 283
+              },
+              "Paint": {
+                "count": 250,
+                "wallMs": 104.772,
+                "p95WallMs": 0.469,
+                "measuredThreadMs": 104.302,
+                "threadDurationCount": 250
+              },
+              "TimerFire": {
+                "count": 599,
+                "wallMs": 3.059,
+                "p95WallMs": 0.013,
+                "measuredThreadMs": 2.116,
+                "threadDurationCount": 326
+              },
+              "HandlePostMessage": {
+                "count": 405,
+                "wallMs": 411.471,
+                "p95WallMs": 1.244,
+                "measuredThreadMs": 413.525,
+                "threadDurationCount": 405
+              },
+              "Layout": {
+                "count": 125,
+                "wallMs": 134.037,
+                "p95WallMs": 1.238,
+                "measuredThreadMs": 136.095,
+                "threadDurationCount": 125
+              },
+              "CommandBufferHelper::Flush": {
+                "count": 4240,
+                "wallMs": 29.989,
+                "p95WallMs": 0.012,
+                "measuredThreadMs": 15.919,
+                "threadDurationCount": 4240
+              },
+              "CommandBufferProxyImpl::Flush": {
+                "count": 4240,
+                "wallMs": 25.524,
+                "p95WallMs": 0.01,
+                "measuredThreadMs": 15.493,
+                "threadDurationCount": 4240
+              },
+              "GpuChannel::Flush": {
+                "count": 994,
+                "wallMs": 1.057,
+                "p95WallMs": 0.001,
+                "measuredThreadMs": 0.049,
+                "threadDurationCount": 20
+              },
+              "UpdateLayoutTree": {
+                "count": 40,
+                "wallMs": 2.364,
+                "p95WallMs": 0.08,
+                "measuredThreadMs": 2.351,
+                "threadDurationCount": 40
+              }
+            }
+          },
+          {
+            "name": "DedicatedWorker thread",
+            "topLevelTasks": {
+              "count": 562,
+              "wallMs": 3291.311,
+              "p95WallMs": 18.382,
+              "measuredThreadMs": 3270.247,
+              "threadDurationCount": 556
+            },
+            "events": {
+              "TimerFire": {
+                "count": 414,
+                "wallMs": 3247.626,
+                "p95WallMs": 19.816,
+                "measuredThreadMs": 3232.097,
+                "threadDurationCount": 414
+              }
+            }
+          },
+          {
+            "name": "CrGpuMain",
+            "topLevelTasks": {
+              "count": 5326,
+              "wallMs": 1030.854,
+              "p95WallMs": 0.571,
+              "measuredThreadMs": 986.098,
+              "threadDurationCount": 5306
+            },
+            "events": {
+              "CommandBufferService:PutChanged": {
+                "count": 4554,
+                "wallMs": 940.715,
+                "p95WallMs": 0.596,
+                "measuredThreadMs": 935.537,
+                "threadDurationCount": 4529
+              },
+              "IOSurfaceImageBacking::WaitForCommandsToBeScheduled::Dawn": {
+                "count": 280,
+                "wallMs": 4.166,
+                "p95WallMs": 0.071,
+                "measuredThreadMs": 0.865,
+                "threadDurationCount": 213
+              }
+            },
+            "topTaskSources": {
+              "TryScheduleSequence": {
+                "count": 4227,
+                "wallMs": 909.814,
+                "p95WallMs": 0.615,
+                "measuredThreadMs": 880.223,
+                "threadDurationCount": 4227
+              },
+              "RunNextTask": {
+                "count": 478,
+                "wallMs": 116.94,
+                "p95WallMs": 0.564,
+                "measuredThreadMs": 102.921,
+                "threadDurationCount": 458
+              },
+              "CVDisplayLinkCallback": {
+                "count": 541,
+                "wallMs": 2.811,
+                "p95WallMs": 0.009,
+                "measuredThreadMs": 1.822,
+                "threadDurationCount": 541
+              },
+              "ScheduleDelayedWork": {
+                "count": 70,
+                "wallMs": 0.858,
+                "p95WallMs": 0.016,
+                "measuredThreadMs": 0.736,
+                "threadDurationCount": 70
+              },
+              "MaybeScheduleTask": {
+                "count": 1,
+                "wallMs": 0.392,
+                "p95WallMs": 0.392,
+                "measuredThreadMs": 0.359,
+                "threadDurationCount": 1
+              },
+              "PostReleaseOverlays": {
+                "count": 5,
+                "wallMs": 0.021,
+                "p95WallMs": 0.005,
+                "measuredThreadMs": 0.021,
+                "threadDurationCount": 5
+              },
+              "ScheduleCleanUpAllResources": {
+                "count": 4,
+                "wallMs": 0.018,
+                "p95WallMs": 0.005,
+                "measuredThreadMs": 0.016,
+                "threadDurationCount": 4
+              }
+            }
+          },
+          {
+            "name": "VizCompositorThread",
+            "topLevelTasks": {
+              "count": 1866,
+              "wallMs": 33.895,
+              "p95WallMs": 0.06,
+              "measuredThreadMs": 30.686,
+              "threadDurationCount": 1794
+            },
+            "events": {}
+          }
+        ]
+      }
+    ],
+    "earlierPerPassGpuTimes": {
+      "mainPass": {
+        "count": 146,
+        "meanMs": 0.8223421369863014
+      },
+      "shadowPass": {
+        "count": 125,
+        "meanMs": 0.38797312
+      },
+      "render": {
+        "count": 147,
+        "totalMs": 3749.7999999932945,
+        "maxMs": 31.600000001490116
+      }
+    },
+    "profiledRuns": [
+      {
+        "trace": "detailed",
+        "report": {
+          "backend": "WebGPU",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "finalTick": 3600,
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "openingOrders": 3,
+          "restartedOpeningOrders": 3,
+          "restarts": 3,
+          "averageRestartPageHeapBytes": 145405237.33333334,
+          "baseline": {
+            "label": "paused overview",
+            "startTick": 0,
+            "endTick": 0,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 184,
+              "framesPerSecond": 40.888888888888886,
+              "p50Ms": 25,
+              "p95Ms": 25.599999999999454,
+              "p99Ms": 33.30000000000018,
+              "over33Ms": 0
+            },
+            "meanRenderMs": 24.177173913274284,
+            "shadowMapRenders": 0
+          },
+          "windows": [
+            {
+              "label": "whole field",
+              "startTick": 49,
+              "endTick": 183,
+              "achievedRate": 0.9907651812582716,
+              "frameTiming": {
+                "frames": 110,
+                "framesPerSecond": 24.399441030987283,
+                "p50Ms": 41.69999999999709,
+                "p95Ms": 50.20000000000073,
+                "p99Ms": 58.29999999999927,
+                "over33Ms": 93
+              },
+              "meanRenderMs": 35.289090909334746,
+              "shadowMapRenders": 92
+            },
+            {
+              "label": "close inspection",
+              "startTick": 285,
+              "endTick": 420,
+              "achievedRate": 0.996324668998804,
+              "frameTiming": {
+                "frames": 138,
+                "framesPerSecond": 30.55395651596332,
+                "p50Ms": 33.30000000000291,
+                "p95Ms": 41.70000000000073,
+                "p99Ms": 42.20000000000073,
+                "over33Ms": 61
+              },
+              "meanRenderMs": 28.036231884030975,
+              "shadowMapRenders": 123
+            },
+            {
+              "label": "paused camera sweep",
+              "startTick": 438,
+              "endTick": 438,
+              "achievedRate": 0,
+              "frameTiming": {
+                "frames": 187,
+                "framesPerSecond": 41.55555555555552,
+                "p50Ms": 25,
+                "p95Ms": 33.30000000000291,
+                "p99Ms": 33.5,
+                "over33Ms": 8
+              },
+              "meanRenderMs": 23.55080213899759,
+              "shadowMapRenders": 0
+            },
+            {
+              "label": "accelerated field",
+              "startTick": 525,
+              "endTick": 794,
+              "achievedRate": 1.9888359025544342,
+              "frameTiming": {
+                "frames": 94,
+                "framesPerSecond": 20.84950648774537,
+                "p50Ms": 50,
+                "p95Ms": 58.400000000001455,
+                "p99Ms": 66.80000000000291,
+                "over33Ms": 91
+              },
+              "meanRenderMs": 39.19042553201793,
+              "shadowMapRenders": 86
+            },
+            {
+              "label": "maximum requested rate",
+              "startTick": 1071,
+              "endTick": 1627,
+              "achievedRate": 4.088265354892319,
+              "frameTiming": {
+                "frames": 85,
+                "framesPerSecond": 18.75013786866082,
+                "p50Ms": 50,
+                "p95Ms": 66.69999999999709,
+                "p99Ms": 84,
+                "over33Ms": 85
+              },
+              "meanRenderMs": 41.20470588246689,
+              "shadowMapRenders": 75
+            }
+          ]
+        }
+      },
+      {
+        "trace": "detailed",
+        "report": {
+          "backend": "WebGL 2",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "finalTick": 3600,
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "openingOrders": 3,
+          "restartedOpeningOrders": 3,
+          "restarts": 3,
+          "averageRestartPageHeapBytes": 134744777.33333334,
+          "baseline": {
+            "label": "paused overview",
+            "startTick": 0,
+            "endTick": 0,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 353,
+              "framesPerSecond": 78.2982876408482,
+              "p50Ms": 16.199999999999818,
+              "p95Ms": 16.800000000000182,
+              "p99Ms": 17.5,
+              "over33Ms": 0
+            },
+            "meanRenderMs": 12.58385269122235,
+            "shadowMapRenders": 0
+          },
+          "windows": [
+            {
+              "label": "whole field",
+              "startTick": 44,
+              "endTick": 179,
+              "achievedRate": 0.9981589512676616,
+              "frameTiming": {
+                "frames": 202,
+                "framesPerSecond": 44.80624625690392,
+                "p50Ms": 24.899999999999636,
+                "p95Ms": 33.29999999999927,
+                "p99Ms": 33.69999999999891,
+                "over33Ms": 6
+              },
+              "meanRenderMs": 19.061386138680252,
+              "shadowMapRenders": 121
+            },
+            {
+              "label": "close inspection",
+              "startTick": 303,
+              "endTick": 438,
+              "achievedRate": 0.9998222538215431,
+              "frameTiming": {
+                "frames": 216,
+                "framesPerSecond": 47.991468183434066,
+                "p50Ms": 24.899999999997817,
+                "p95Ms": 25.799999999999272,
+                "p99Ms": 33.30000000000291,
+                "over33Ms": 2
+              },
+              "meanRenderMs": 17.582407407428104,
+              "shadowMapRenders": 135
+            },
+            {
+              "label": "paused camera sweep",
+              "startTick": 451,
+              "endTick": 451,
+              "achievedRate": 0,
+              "frameTiming": {
+                "frames": 300,
+                "framesPerSecond": 66.54393008451075,
+                "p50Ms": 16.600000000002183,
+                "p95Ms": 16.900000000001455,
+                "p99Ms": 17.5,
+                "over33Ms": 0
+              },
+              "meanRenderMs": 14.58666666670392,
+              "shadowMapRenders": 0
+            },
+            {
+              "label": "accelerated field",
+              "startTick": 530,
+              "endTick": 803,
+              "achievedRate": 2.007367701233096,
+              "frameTiming": {
+                "frames": 154,
+                "framesPerSecond": 33.97083802086778,
+                "p50Ms": 33.200000000004366,
+                "p95Ms": 34,
+                "p99Ms": 41.69999999999709,
+                "over33Ms": 37
+              },
+              "meanRenderMs": 23.346103896229685,
+              "shadowMapRenders": 142
+            },
+            {
+              "label": "maximum requested rate",
+              "startTick": 1004,
+              "endTick": 1545,
+              "achievedRate": 4.000029575080035,
+              "frameTiming": {
+                "frames": 141,
+                "framesPerSecond": 31.27564713972005,
+                "p50Ms": 33.30000000000291,
+                "p95Ms": 41.599999999998545,
+                "p99Ms": 49.900000000001455,
+                "over33Ms": 52
+              },
+              "meanRenderMs": 23.48226950346684,
+              "shadowMapRenders": 125
+            }
+          ]
+        }
+      },
+      {
+        "trace": "CPU only",
+        "report": {
+          "backend": "WebGPU",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "finalTick": 3600,
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "openingOrders": 3,
+          "restartedOpeningOrders": 3,
+          "restarts": 3,
+          "averageRestartPageHeapBytes": 145309457.33333334,
+          "baseline": {
+            "label": "paused overview",
+            "startTick": 0,
+            "endTick": 0,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 220,
+              "framesPerSecond": 48.79996450911671,
+              "p50Ms": 17,
+              "p95Ms": 25.299999999999272,
+              "p99Ms": 25.600000000000364,
+              "over33Ms": 0
+            },
+            "meanRenderMs": 20.22909090925347,
+            "shadowMapRenders": 0
+          },
+          "windows": [
+            {
+              "label": "whole field",
+              "startTick": 49,
+              "endTick": 184,
+              "achievedRate": 0.9944971159583638,
+              "frameTiming": {
+                "frames": 127,
+                "framesPerSecond": 28.066918605936046,
+                "p50Ms": 33.60000000000218,
+                "p95Ms": 42.30000000000291,
+                "p99Ms": 42.5,
+                "over33Ms": 77
+              },
+              "meanRenderMs": 30.944094488118576,
+              "shadowMapRenders": 107
+            },
+            {
+              "label": "close inspection",
+              "startTick": 263,
+              "endTick": 398,
+              "achievedRate": 0.9980925342678433,
+              "frameTiming": {
+                "frames": 150,
+                "framesPerSecond": 33.26975114226144,
+                "p50Ms": 33.29999999999927,
+                "p95Ms": 41.599999999998545,
+                "p99Ms": 41.70000000000073,
+                "over33Ms": 46
+              },
+              "meanRenderMs": 25.850000000198683,
+              "shadowMapRenders": 119
+            },
+            {
+              "label": "paused camera sweep",
+              "startTick": 416,
+              "endTick": 416,
+              "achievedRate": 0,
+              "frameTiming": {
+                "frames": 200,
+                "framesPerSecond": 44.44345681207082,
+                "p50Ms": 24.900000000001455,
+                "p95Ms": 25.399999999997817,
+                "p99Ms": 25.799999999999272,
+                "over33Ms": 0
+              },
+              "meanRenderMs": 22.015499999988823,
+              "shadowMapRenders": 0
+            },
+            {
+              "label": "accelerated field",
+              "startTick": 505,
+              "endTick": 778,
+              "achievedRate": 2.0040080160320635,
+              "frameTiming": {
+                "frames": 119,
+                "framesPerSecond": 26.20625867118852,
+                "p50Ms": 41.30000000000291,
+                "p95Ms": 42.400000000001455,
+                "p99Ms": 42.599999999998545,
+                "over33Ms": 94
+              },
+              "meanRenderMs": 32.025210084190135,
+              "shadowMapRenders": 111
+            },
+            {
+              "label": "maximum requested rate",
+              "startTick": 1000,
+              "endTick": 1540,
+              "achievedRate": 3.9779884638334533,
+              "frameTiming": {
+                "frames": 112,
+                "framesPerSecond": 24.751928219408157,
+                "p50Ms": 41.69999999999709,
+                "p95Ms": 50,
+                "p99Ms": 50.30000000000291,
+                "over33Ms": 95
+              },
+              "meanRenderMs": 31.585714285627805,
+              "shadowMapRenders": 98
+            }
+          ]
+        }
+      },
+      {
+        "trace": "CPU only",
+        "report": {
+          "backend": "WebGL 2",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "finalTick": 3600,
+          "outcome": [
+            "Draw",
+            ""
+          ],
+          "openingOrders": 3,
+          "restartedOpeningOrders": 3,
+          "restarts": 3,
+          "averageRestartPageHeapBytes": 134741100,
+          "baseline": {
+            "label": "paused overview",
+            "startTick": 0,
+            "endTick": 0,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 369,
+              "framesPerSecond": 81.69862285790195,
+              "p50Ms": 8.600000000000364,
+              "p95Ms": 16.799999999999272,
+              "p99Ms": 17.5,
+              "over33Ms": 0
+            },
+            "meanRenderMs": 12.047967479723257,
+            "shadowMapRenders": 0
+          },
+          "windows": [
+            {
+              "label": "whole field",
+              "startTick": 43,
+              "endTick": 179,
+              "achievedRate": 1.0018637612617585,
+              "frameTiming": {
+                "frames": 216,
+                "framesPerSecond": 47.73586156600145,
+                "p50Ms": 24.599999999998545,
+                "p95Ms": 25.900000000001455,
+                "p99Ms": 33.39999999999782,
+                "over33Ms": 3
+              },
+              "meanRenderMs": 17.930092592671926,
+              "shadowMapRenders": 124
+            },
+            {
+              "label": "close inspection",
+              "startTick": 249,
+              "endTick": 384,
+              "achievedRate": 0.9981589512676612,
+              "frameTiming": {
+                "frames": 297,
+                "framesPerSecond": 65.87849078366564,
+                "p50Ms": 16.600000000002183,
+                "p95Ms": 25.099999999998545,
+                "p99Ms": 25.80000000000291,
+                "over33Ms": 0
+              },
+              "meanRenderMs": 12.981818181697768,
+              "shadowMapRenders": 134
+            },
+            {
+              "label": "paused camera sweep",
+              "startTick": 393,
+              "endTick": 393,
+              "achievedRate": 0,
+              "frameTiming": {
+                "frames": 340,
+                "framesPerSecond": 75.41478129713427,
+                "p50Ms": 16.5,
+                "p95Ms": 17.099999999998545,
+                "p99Ms": 17.5,
+                "over33Ms": 0
+              },
+              "meanRenderMs": 12.851470588125727,
+              "shadowMapRenders": 0
+            },
+            {
+              "label": "accelerated field",
+              "startTick": 470,
+              "endTick": 740,
+              "achievedRate": 1.9963179025353224,
+              "frameTiming": {
+                "frames": 172,
+                "framesPerSecond": 38.15185324845283,
+                "p50Ms": 25,
+                "p95Ms": 33.400000000001455,
+                "p99Ms": 33.69999999999709,
+                "over33Ms": 15
+              },
+              "meanRenderMs": 20.885465116196766,
+              "shadowMapRenders": 162
+            },
+            {
+              "label": "maximum requested rate",
+              "startTick": 929,
+              "endTick": 1465,
+              "achievedRate": 3.9630607250330905,
+              "frameTiming": {
+                "frames": 147,
+                "framesPerSecond": 32.606525741410316,
+                "p50Ms": 33.299999999995634,
+                "p95Ms": 41.599999999998545,
+                "p99Ms": 41.700000000004366,
+                "over33Ms": 44
+              },
+              "meanRenderMs": 22.529931972601585,
+              "shadowMapRenders": 129
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "controlledPlayback": {
+    "virtualPulseMs": 10,
+    "durationInVirtualMs": 4500,
+    "series": [
+      {
+        "operation": "live",
+        "renderer": "WebGPU",
+        "firstTick": 961,
+        "lastTick": 1500,
+        "deliveredFrames": 450,
+        "renderFrames": 92,
+        "framesPerSecond": 14.632439482138878,
+        "frameP95Ms": 108.29999999999927,
+        "renderMeanMs": 48.752173912913904,
+        "deliveryWallMs": 6188.5,
+        "workerProgramWallMs": 6201.599999997765,
+        "shadowMapRenders": 64
+      },
+      {
+        "operation": "playback",
+        "renderer": "WebGPU",
+        "firstTick": 961,
+        "lastTick": 1500,
+        "deliveredFrames": 450,
+        "renderFrames": 100,
+        "framesPerSecond": 21.975124159451507,
+        "frameP95Ms": 58.400000000001455,
+        "renderMeanMs": 34.579999999888244,
+        "deliveryWallMs": 4512.699999999255,
+        "workerProgramWallMs": 4505,
+        "shadowMapRenders": 82
+      },
+      {
+        "operation": "playback",
+        "renderer": "WebGPU",
+        "firstTick": 961,
+        "lastTick": 1500,
+        "deliveredFrames": 450,
+        "renderFrames": 70,
+        "framesPerSecond": 15.413070283600499,
+        "frameP95Ms": 91.79999999999927,
+        "renderMeanMs": 43.19000000011708,
+        "deliveryWallMs": 4486,
+        "workerProgramWallMs": 4502.699999999255,
+        "shadowMapRenders": 48
+      },
+      {
+        "operation": "live",
+        "renderer": "WebGPU",
+        "firstTick": 961,
+        "lastTick": 1500,
+        "deliveredFrames": 450,
+        "renderFrames": 101,
+        "framesPerSecond": 14.060390071415647,
+        "frameP95Ms": 99.90000000000146,
+        "renderMeanMs": 51.01980198038244,
+        "deliveryWallMs": 7093.5,
+        "workerProgramWallMs": 7110.5,
+        "shadowMapRenders": 70
+      }
+    ]
+  },
+  "parserMicrobenchmark": {
+    "node": "v24.24.0",
+    "clock": "one response each 10 virtual milliseconds",
+    "windows": [
+      {
+        "strategy": "original",
+        "responses": 1350,
+        "elapsedWallMs": 1009.9988130000002,
+        "threadCpuMs": 997.583,
+        "tickChecksum": 1660770
+      },
+      {
+        "strategy": "earlyExit",
+        "responses": 1350,
+        "elapsedWallMs": 453.9026240000003,
+        "threadCpuMs": 429.269,
+        "tickChecksum": 1660770
+      },
+      {
+        "strategy": "earlyExit",
+        "responses": 1350,
+        "elapsedWallMs": 459.3431969999997,
+        "threadCpuMs": 454.915,
+        "tickChecksum": 1660770
+      },
+      {
+        "strategy": "original",
+        "responses": 1350,
+        "elapsedWallMs": 1002.7341879999999,
+        "threadCpuMs": 991.32,
+        "tickChecksum": 1660770
+      },
+      {
+        "strategy": "original",
+        "responses": 1350,
+        "elapsedWallMs": 980.2752650000002,
+        "threadCpuMs": 978.908,
+        "tickChecksum": 1660770
+      },
+      {
+        "strategy": "earlyExit",
+        "responses": 1350,
+        "elapsedWallMs": 425.35593100000006,
+        "threadCpuMs": 422.506,
+        "tickChecksum": 1660770
+      },
+      {
+        "strategy": "earlyExit",
+        "responses": 1350,
+        "elapsedWallMs": 439.8987480000005,
+        "threadCpuMs": 430.993,
+        "tickChecksum": 1660770
+      },
+      {
+        "strategy": "original",
+        "responses": 1350,
+        "elapsedWallMs": 984.1144199999999,
+        "threadCpuMs": 975.834,
+        "tickChecksum": 1660770
+      }
+    ]
+  },
+  "liveWebGpuPrototypes": [
+    {
+      "build": "control",
+      "order": 1,
+      "report": {
+        "backend": "WebGPU",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "outcome": [
+          "Draw",
+          ""
+        ],
+        "openingOrders": 3,
+        "restartedOpeningOrders": 3,
+        "restarts": 3,
+        "averageRestartPageHeapBytes": 145297294.66666666,
+        "baseline": {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 270,
+            "framesPerSecond": 59.99466714069861,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 17.69999999999891,
+            "p99Ms": 25,
+            "over33Ms": 0
+          },
+          "meanRenderMs": 16.484444444433407,
+          "shadowMapRenders": 0
+        },
+        "windows": [
+          {
+            "label": "whole field",
+            "startTick": 45,
+            "endTick": 180,
+            "achievedRate": 0.994475138121547,
+            "frameTiming": {
+              "frames": 158,
+              "framesPerSecond": 34.9171270718232,
+              "p50Ms": 32.900000000001455,
+              "p95Ms": 33.80000000000291,
+              "p99Ms": 34.30000000000109,
+              "over33Ms": 37
+            },
+            "meanRenderMs": 25.06518987358748,
+            "shadowMapRenders": 117
+          },
+          {
+            "label": "close inspection",
+            "startTick": 242,
+            "endTick": 377,
+            "achievedRate": 0.9981589512676621,
+            "frameTiming": {
+              "frames": 193,
+              "framesPerSecond": 42.809928354368616,
+              "p50Ms": 25,
+              "p95Ms": 33.400000000001455,
+              "p99Ms": 34.099999999998545,
+              "over33Ms": 13
+            },
+            "meanRenderMs": 20.23730569962084,
+            "shadowMapRenders": 135
+          },
+          {
+            "label": "paused camera sweep",
+            "startTick": 390,
+            "endTick": 390,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 232,
+              "framesPerSecond": 51.46063926535498,
+              "p50Ms": 16.700000000000728,
+              "p95Ms": 25.19999999999709,
+              "p99Ms": 25.700000000000728,
+              "over33Ms": 0
+            },
+            "meanRenderMs": 18.993103448333667,
+            "shadowMapRenders": 0
+          },
+          {
+            "label": "accelerated field",
+            "startTick": 472,
+            "endTick": 744,
+            "achievedRate": 2.0036832412523022,
+            "frameTiming": {
+              "frames": 138,
+              "framesPerSecond": 30.497237569060772,
+              "p50Ms": 33.30000000000291,
+              "p95Ms": 41.599999999998545,
+              "p99Ms": 41.80000000000291,
+              "over33Ms": 57
+            },
+            "meanRenderMs": 27.447826086934924,
+            "shadowMapRenders": 135
+          },
+          {
+            "label": "maximum requested rate",
+            "startTick": 949,
+            "endTick": 1494,
+            "achievedRate": 4.014732965009208,
+            "frameTiming": {
+              "frames": 129,
+              "framesPerSecond": 28.50828729281768,
+              "p50Ms": 33.400000000001455,
+              "p95Ms": 41.80000000000291,
+              "p99Ms": 42.19999999999709,
+              "over33Ms": 77
+            },
+            "meanRenderMs": 27.8767441861447,
+            "shadowMapRenders": 122
+          }
+        ]
+      }
+    },
+    {
+      "build": "per-warrior WebGPU material",
+      "order": 2,
+      "report": {
+        "backend": "WebGPU",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "outcome": [
+          "Draw",
+          ""
+        ],
+        "openingOrders": 3,
+        "restartedOpeningOrders": 3,
+        "restarts": 3,
+        "averageRestartPageHeapBytes": 165788032,
+        "baseline": {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 254,
+            "framesPerSecond": 56.34052747155247,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 25,
+            "p99Ms": 25.100000000000364,
+            "over33Ms": 0
+          },
+          "meanRenderMs": 17.60511811005729,
+          "shadowMapRenders": 0
+        },
+        "windows": [
+          {
+            "label": "whole field",
+            "startTick": 44,
+            "endTick": 180,
+            "achievedRate": 1.0036826296484895,
+            "frameTiming": {
+              "frames": 157,
+              "framesPerSecond": 34.7598910709146,
+              "p50Ms": 33.29999999999927,
+              "p95Ms": 33.80000000000109,
+              "p99Ms": 41.69999999999891,
+              "over33Ms": 35
+            },
+            "meanRenderMs": 25.224203821485208,
+            "shadowMapRenders": 114
+          },
+          {
+            "label": "close inspection",
+            "startTick": 240,
+            "endTick": 376,
+            "achievedRate": 1.0037048517321294,
+            "frameTiming": {
+              "frames": 185,
+              "framesPerSecond": 40.96001416995086,
+              "p50Ms": 25,
+              "p95Ms": 33.400000000001455,
+              "p99Ms": 33.900000000001455,
+              "over33Ms": 28
+            },
+            "meanRenderMs": 21.118918918999466,
+            "shadowMapRenders": 130
+          },
+          {
+            "label": "paused camera sweep",
+            "startTick": 389,
+            "endTick": 389,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 240,
+              "framesPerSecond": 53.23632491903641,
+              "p50Ms": 16.700000000000728,
+              "p95Ms": 25.100000000002183,
+              "p99Ms": 25.299999999999272,
+              "over33Ms": 0
+            },
+            "meanRenderMs": 18.356666666890185,
+            "shadowMapRenders": 0
+          },
+          {
+            "label": "accelerated field",
+            "startTick": 473,
+            "endTick": 745,
+            "achievedRate": 2.0074541495996145,
+            "frameTiming": {
+              "frames": 131,
+              "framesPerSecond": 29.004760323259138,
+              "p50Ms": 33.30000000000291,
+              "p95Ms": 41.700000000004366,
+              "p99Ms": 42.299999999995634,
+              "over33Ms": 64
+            },
+            "meanRenderMs": 28.541984732938175,
+            "shadowMapRenders": 123
+          },
+          {
+            "label": "maximum requested rate",
+            "startTick": 950,
+            "endTick": 1492,
+            "achievedRate": 3.9930747412237078,
+            "frameTiming": {
+              "frames": 125,
+              "framesPerSecond": 27.627362139462925,
+              "p50Ms": 33.400000000001455,
+              "p95Ms": 41.80000000000291,
+              "p99Ms": 49.5,
+              "over33Ms": 79
+            },
+            "meanRenderMs": 28.15919999989867,
+            "shadowMapRenders": 113
+          }
+        ]
+      }
+    },
+    {
+      "build": "early-exit Worker response validation",
+      "order": 3,
+      "report": {
+        "backend": "WebGPU",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "outcome": [
+          "Draw",
+          ""
+        ],
+        "openingOrders": 3,
+        "restartedOpeningOrders": 3,
+        "restarts": 3,
+        "averageRestartPageHeapBytes": 145226982.66666666,
+        "baseline": {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 242,
+            "framesPerSecond": 53.77777777777778,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 25.100000000000364,
+            "p99Ms": 25.5,
+            "over33Ms": 0
+          },
+          "meanRenderMs": 18.484297520642684,
+          "shadowMapRenders": 0
+        },
+        "windows": [
+          {
+            "label": "whole field",
+            "startTick": 45,
+            "endTick": 180,
+            "achievedRate": 0.9944971159583633,
+            "frameTiming": {
+              "frames": 130,
+              "framesPerSecond": 28.72991668324161,
+              "p50Ms": 33.399999999999636,
+              "p95Ms": 41.70000000000073,
+              "p99Ms": 50,
+              "over33Ms": 75
+            },
+            "meanRenderMs": 30.655384615522166,
+            "shadowMapRenders": 107
+          },
+          {
+            "label": "close inspection",
+            "startTick": 247,
+            "endTick": 382,
+            "achievedRate": 0.9980703972320178,
+            "frameTiming": {
+              "frames": 165,
+              "framesPerSecond": 36.59591456517399,
+              "p50Ms": 32.400000000001455,
+              "p95Ms": 33.5,
+              "p99Ms": 34.20000000000073,
+              "over33Ms": 37
+            },
+            "meanRenderMs": 23.789696969724062,
+            "shadowMapRenders": 127
+          },
+          {
+            "label": "paused camera sweep",
+            "startTick": 397,
+            "endTick": 397,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 204,
+              "framesPerSecond": 45.24987245746735,
+              "p50Ms": 25,
+              "p95Ms": 25.099999999998545,
+              "p99Ms": 25.5,
+              "over33Ms": 0
+            },
+            "meanRenderMs": 21.671568627250107,
+            "shadowMapRenders": 0
+          },
+          {
+            "label": "accelerated field",
+            "startTick": 483,
+            "endTick": 757,
+            "achievedRate": 2.022125297968282,
+            "frameTiming": {
+              "frames": 107,
+              "framesPerSecond": 23.689862067438632,
+              "p50Ms": 41.69999999999709,
+              "p95Ms": 50,
+              "p99Ms": 50.19999999999709,
+              "over33Ms": 96
+            },
+            "meanRenderMs": 35.39719626164743,
+            "shadowMapRenders": 101
+          },
+          {
+            "label": "maximum requested rate",
+            "startTick": 983,
+            "endTick": 1529,
+            "achievedRate": 4.007574756682966,
+            "frameTiming": {
+              "frames": 109,
+              "framesPerSecond": 24.001409257057325,
+              "p50Ms": 41.69999999999709,
+              "p95Ms": 50.099999999998545,
+              "p99Ms": 50.099999999998545,
+              "over33Ms": 97
+            },
+            "meanRenderMs": 33.58532110112933,
+            "shadowMapRenders": 101
+          }
+        ]
+      }
+    },
+    {
+      "build": "early-exit Worker response validation",
+      "order": 4,
+      "report": {
+        "backend": "WebGPU",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "outcome": [
+          "Draw",
+          ""
+        ],
+        "openingOrders": 3,
+        "restartedOpeningOrders": 3,
+        "restarts": 3,
+        "averageRestartPageHeapBytes": 145120214.66666666,
+        "baseline": {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 231,
+            "framesPerSecond": 51.192270188813055,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 25.099999999999454,
+            "p99Ms": 25.299999999999272,
+            "over33Ms": 0
+          },
+          "meanRenderMs": 19.370129870307267,
+          "shadowMapRenders": 0
+        },
+        "windows": [
+          {
+            "label": "whole field",
+            "startTick": 48,
+            "endTick": 181,
+            "achievedRate": 0.9761181323117122,
+            "frameTiming": {
+              "frames": 129,
+              "framesPerSecond": 28.40283588004756,
+              "p50Ms": 33.399999999999636,
+              "p95Ms": 50,
+              "p99Ms": 50.00000000000182,
+              "over33Ms": 66
+            },
+            "meanRenderMs": 30.879069767314796,
+            "shadowMapRenders": 102
+          },
+          {
+            "label": "close inspection",
+            "startTick": 264,
+            "endTick": 400,
+            "achievedRate": 1.000029412629783,
+            "frameTiming": {
+              "frames": 114,
+              "framesPerSecond": 25.14779846466072,
+              "p50Ms": 41.599999999998545,
+              "p95Ms": 46.89999999999782,
+              "p99Ms": 50.099999999998545,
+              "over33Ms": 98
+            },
+            "meanRenderMs": 33.87105263155281,
+            "shadowMapRenders": 107
+          },
+          {
+            "label": "paused camera sweep",
+            "startTick": 423,
+            "endTick": 423,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 159,
+              "framesPerSecond": 35.2682829447907,
+              "p50Ms": 25.100000000002183,
+              "p95Ms": 34.20000000000073,
+              "p99Ms": 34.29999999999927,
+              "over33Ms": 30
+            },
+            "meanRenderMs": 27.886163522073495,
+            "shadowMapRenders": 0
+          },
+          {
+            "label": "accelerated field",
+            "startTick": 519,
+            "endTick": 789,
+            "achievedRate": 1.9999555565431888,
+            "frameTiming": {
+              "frames": 93,
+              "framesPerSecond": 20.66620741761295,
+              "p50Ms": 50,
+              "p95Ms": 58.400000000001455,
+              "p99Ms": 66.60000000000582,
+              "over33Ms": 87
+            },
+            "meanRenderMs": 40.16774193545984,
+            "shadowMapRenders": 84
+          },
+          {
+            "label": "maximum requested rate",
+            "startTick": 1042,
+            "endTick": 1585,
+            "achievedRate": 3.9927644930733224,
+            "frameTiming": {
+              "frames": 92,
+              "framesPerSecond": 20.294714550427933,
+              "p50Ms": 50,
+              "p95Ms": 58.400000000001455,
+              "p99Ms": 59.10000000000582,
+              "over33Ms": 82
+            },
+            "meanRenderMs": 39.930434782543905,
+            "shadowMapRenders": 80
+          }
+        ]
+      }
+    },
+    {
+      "build": "per-warrior WebGPU material",
+      "order": 5,
+      "report": {
+        "backend": "WebGPU",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "outcome": [
+          "Draw",
+          ""
+        ],
+        "openingOrders": 3,
+        "restartedOpeningOrders": 3,
+        "restarts": 3,
+        "averageRestartPageHeapBytes": 165882284,
+        "baseline": {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 301,
+            "framesPerSecond": 66.76722416929151,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 16.899999999999636,
+            "p99Ms": 17.5,
+            "over33Ms": 0
+          },
+          "meanRenderMs": 14.830232558221219,
+          "shadowMapRenders": 0
+        },
+        "windows": [
+          {
+            "label": "whole field",
+            "startTick": 46,
+            "endTick": 181,
+            "achievedRate": 0.9943213204587138,
+            "frameTiming": {
+              "frames": 128,
+              "framesPerSecond": 28.282917559714527,
+              "p50Ms": 33.399999999999636,
+              "p95Ms": 41.79999999999927,
+              "p99Ms": 50.100000000000364,
+              "over33Ms": 71
+            },
+            "meanRenderMs": 30.63203125016298,
+            "shadowMapRenders": 101
+          },
+          {
+            "label": "close inspection",
+            "startTick": 253,
+            "endTick": 388,
+            "achievedRate": 0.9963026103128388,
+            "frameTiming": {
+              "frames": 135,
+              "framesPerSecond": 29.889078309385166,
+              "p50Ms": 33.39999999999782,
+              "p95Ms": 41.79999999999927,
+              "p99Ms": 42,
+              "over33Ms": 70
+            },
+            "meanRenderMs": 28.384444444461,
+            "shadowMapRenders": 114
+          },
+          {
+            "label": "paused camera sweep",
+            "startTick": 408,
+            "endTick": 408,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 196,
+              "framesPerSecond": 43.4763320172131,
+              "p50Ms": 25,
+              "p95Ms": 33.29999999999927,
+              "p99Ms": 33.400000000001455,
+              "over33Ms": 7
+            },
+            "meanRenderMs": 22.54336734686275,
+            "shadowMapRenders": 0
+          },
+          {
+            "label": "accelerated field",
+            "startTick": 493,
+            "endTick": 763,
+            "achievedRate": 1.988950276243094,
+            "frameTiming": {
+              "frames": 118,
+              "framesPerSecond": 26.07734806629834,
+              "p50Ms": 41.599999999998545,
+              "p95Ms": 41.80000000000291,
+              "p99Ms": 50,
+              "over33Ms": 91
+            },
+            "meanRenderMs": 31.472881355970088,
+            "shadowMapRenders": 110
+          },
+          {
+            "label": "maximum requested rate",
+            "startTick": 987,
+            "endTick": 1540,
+            "achievedRate": 4.07366482504604,
+            "frameTiming": {
+              "frames": 118,
+              "framesPerSecond": 26.07734806629834,
+              "p50Ms": 41.599999999998545,
+              "p95Ms": 50,
+              "p99Ms": 50.099999999998545,
+              "over33Ms": 78
+            },
+            "meanRenderMs": 29.427966101726486,
+            "shadowMapRenders": 103
+          }
+        ]
+      }
+    },
+    {
+      "build": "control",
+      "order": 6,
+      "report": {
+        "backend": "WebGPU",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "outcome": [
+          "Draw",
+          ""
+        ],
+        "openingOrders": 3,
+        "restartedOpeningOrders": 3,
+        "restarts": 3,
+        "averageRestartPageHeapBytes": 145354188,
+        "baseline": {
+          "label": "paused overview",
+          "startTick": 0,
+          "endTick": 0,
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 183,
+            "framesPerSecond": 40.59900166389351,
+            "p50Ms": 25,
+            "p95Ms": 25.400000000000546,
+            "p99Ms": 33.30000000000018,
+            "over33Ms": 0
+          },
+          "meanRenderMs": 24.399453551900354,
+          "shadowMapRenders": 0
+        },
+        "windows": [
+          {
+            "label": "whole field",
+            "startTick": 51,
+            "endTick": 188,
+            "achievedRate": 1.0129240233046457,
+            "frameTiming": {
+              "frames": 101,
+              "framesPerSecond": 22.402626208854574,
+              "p50Ms": 49.899999999999636,
+              "p95Ms": 50.900000000001455,
+              "p99Ms": 58.900000000001455,
+              "over33Ms": 86
+            },
+            "meanRenderMs": 38.18316831646284,
+            "shadowMapRenders": 81
+          },
+          {
+            "label": "close inspection",
+            "startTick": 270,
+            "endTick": 407,
+            "achievedRate": 1.005519347072985,
+            "frameTiming": {
+              "frames": 109,
+              "framesPerSecond": 24.00035229874935,
+              "p50Ms": 41.70000000000073,
+              "p95Ms": 50.099999999998545,
+              "p99Ms": 58.29999999999927,
+              "over33Ms": 97
+            },
+            "meanRenderMs": 34.85871559661736,
+            "shadowMapRenders": 98
+          },
+          {
+            "label": "paused camera sweep",
+            "startTick": 429,
+            "endTick": 429,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 153,
+              "framesPerSecond": 33.93740434310051,
+              "p50Ms": 33.20000000000073,
+              "p95Ms": 33.400000000001455,
+              "p99Ms": 33.5,
+              "over33Ms": 31
+            },
+            "meanRenderMs": 28.915686274592588,
+            "shadowMapRenders": 0
+          },
+          {
+            "label": "accelerated field",
+            "startTick": 524,
+            "endTick": 797,
+            "achievedRate": 2.0018038232253232,
+            "frameTiming": {
+              "frames": 86,
+              "framesPerSecond": 18.918146021689868,
+              "p50Ms": 50.099999999998545,
+              "p95Ms": 66.59999999999854,
+              "p99Ms": 67.20000000000437,
+              "over33Ms": 81
+            },
+            "meanRenderMs": 42.43720930251618,
+            "shadowMapRenders": 79
+          },
+          {
+            "label": "maximum requested rate",
+            "startTick": 1042,
+            "endTick": 1586,
+            "achievedRate": 4.007455045047034,
+            "frameTiming": {
+              "frames": 88,
+              "framesPerSecond": 19.44794360096355,
+              "p50Ms": 50,
+              "p95Ms": 58.80000000000291,
+              "p99Ms": 75.10000000000582,
+              "over33Ms": 87
+            },
+            "meanRenderMs": 40.10113636374643,
+            "shadowMapRenders": 78
+          }
+        ]
+      }
+    }
+  ]
+}
