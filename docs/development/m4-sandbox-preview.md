@@ -249,7 +249,7 @@ The queue-cutoff candidate leaves accepted costs and predecessors in place and o
 
 An instrumented comparison estimated that trying the previous most expensive member first could skip 7,759 and 17,377 more AI search sweeps before counting work the new order could add. A smoothing budget could skip 3,379 and 1,644 AI smoothing sweeps. These are small opportunities relative to the member sweeps already performed during search.
 
-A separate candidate reused the same temporary sweep points within a route. It cut allocation by 3.9% in Ford and 5.3–5.5% in rainy Gate over 384,000 calls per sample. Both comparison orders took more thread CPU time on the recorded sweep inputs. The battle comparisons lowered thread CPU p99 in all four pairs on a heavily loaded host. Wall-clock p99 rose in three pairs, including both Ford runs. All eight battle exports from these comparisons matched the published traces byte for byte. The candidate stays isolated pending a reproducible wall-clock gain on a quiet host.
+A separate candidate reused the same temporary sweep points within a route. It cut allocation by 3.9% in Ford and 5.3–5.5% in rainy Gate over 384,000 calls per sample. Both comparison orders took more thread CPU time on the recorded sweep inputs. The battle comparisons lowered thread CPU p99 in all four pairs on a heavily loaded host. Wall-clock p99 rose in three pairs, including both Ford runs. All eight battle exports from these comparisons matched the published traces byte for byte.
 
 | Fixture and initial tick order | Thread CPU p99 before → after | Wall-clock p99 before → after |
 | --- | ---: | ---: |
@@ -258,7 +258,44 @@ A separate candidate reused the same temporary sweep points within a route. It c
 | Daylight Ford, control first | 37.59 → 31.22 ms | 62.05 → 67.28 ms |
 | Daylight Ford, candidate first | 40.61 → 37.28 ms | 91.06 → 97.25 ms |
 
+The lower-load repeat sampled a one-minute host load of 7.79–12.54 over 22 readings. Both maps changed direction with the initial tick order. Thread CPU p99 followed the same direction as wall-clock p99 in each pair. The candidate stayed isolated because the wall-clock gain did not repeat. All eight exports again matched Preview 12 byte for byte.
+
+| Fixture and initial tick order | Thread CPU p99 before → after | Wall-clock p99 before → after |
+| --- | ---: | ---: |
+| Rainy Gate, control first | 16.34 → 15.87 ms | 17.12 → 16.38 ms |
+| Rainy Gate, candidate first | 23.83 → 24.69 ms | 25.89 → 26.08 ms |
+| Daylight Ford, control first | 22.57 → 22.22 ms | 23.86 → 23.49 ms |
+| Daylight Ford, candidate first | 19.09 → 19.73 ms | 19.73 → 20.85 ms |
+
 A scalar travel-cost prototype skipped the fatigue calculations that route planning discards. It matched all 8,003 recorded and boundary sweeps per fixture. Six controlled pairs measured mixed thread CPU timings, so it remains experimental. [Route work counters and measurements](benchmarks/m4-route-search-work.json).
+
+### Preview 12 tick budget repeat
+
+The six published 100-versus-100 fixtures each ran in a single timed session and replayed byte for byte. One-minute host load ranged from 9.33 to 40.19 across the matrix. Every fixture exceeded the provisional 10 ms p95 budget under both clocks. All thread CPU p99 values were below 33.3 ms. Under wall time, both Meadow conditions and daylight Ford exceeded that p99 target. The changing host load leaves reference acceptance open.
+
+| Fixture | Wall p95 | Wall p99 | Thread CPU p95 | Thread CPU p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Daylight Open Meadow | 51.95 ms | 81.30 ms | 17.17 ms | 24.79 ms |
+| Foggy Open Meadow | 54.45 ms | 90.99 ms | 18.03 ms | 27.61 ms |
+| Daylight Reedwater Ford | 21.91 ms | 37.65 ms | 20.69 ms | 30.55 ms |
+| Moonlit Reedwater Ford | 17.84 ms | 25.44 ms | 15.00 ms | 18.84 ms |
+| Daylight Timber Gate | 15.83 ms | 31.23 ms | 15.38 ms | 29.51 ms |
+| Rainy Timber Gate | 20.10 ms | 30.48 ms | 18.97 ms | 28.00 ms |
+
+AI updates are scheduled every ten ticks. They coincided with 35 of the 36 highest thread CPU ticks in daylight Timber Gate, 34 in daylight Ford and rainy Gate, and 32 in foggy Meadow.
+
+A separate V8 profile aligned samples to the 36 highest thread CPU ticks after tick 30. Both daylight fixtures replayed byte for byte. The AI formation-route stack appeared in 44.0% of those samples at Timber Gate and 39.2% at Ford. Observation appeared in 5.1% and 6.2%. Terrain sweep inspection had the highest self sample count in both fixtures, which makes the sweep kernel the next profiling target. Inclusive shares overlap. [Tick budget, cadence and profile evidence](benchmarks/m4-route-search-work.json).
+
+### Preview 12 sustained rainy Gate repeat
+
+Native Mac Chrome completed two 100-versus-100 battles on WebGL 2 and two on WebGPU from the extracted Preview 12 archive. Final faction observations matched the published native results byte for byte, and Chrome retired all ten Workers. At 1244 × 892, the second battle on each renderer held almost 4× from tick 0 through 3,600. Whole-battle frame p95 exceeded the provisional 33.3 ms target on both renderers in this repeat. The one-minute host load ranged from 9.00 to 20.08.
+
+| Renderer | Achieved rate | Sustained frame p95 | Sustained frame p99 |
+| --- | ---: | ---: | ---: |
+| WebGL 2 | 3.97× | 41.8 ms | 50.6 ms |
+| WebGPU | 3.99× | 58.4 ms | 75.1 ms |
+
+The 1× overview and close-inspection windows also exceeded 33.3 ms on both renderers. [Native repeat measurements](benchmarks/m4-route-search-work.json).
 
 ## Qualification follow-up
 

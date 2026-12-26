@@ -595,5 +595,855 @@
         }
       ]
     }
-  ]
+  ],
+  "quietSweepRetest": {
+    "checkout": "d0913f8267c83c74c3d295999d8e9f04e9db6975",
+    "image": "sha256:2f8c3e80371a1952e8feceaf95939245db1cacbcec2eae561b6224573b066b4b linux/arm64",
+    "oneMinuteHostLoad": {
+      "samples": 22,
+      "minimum": 7.79,
+      "maximum": 12.54
+    },
+    "exports": "Both sessions in each pair matched the published trace byte for byte.",
+    "pairs": [
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "replay": "trace-match",
+        "initialOrder": "candidate-first",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 3.425807999999961,
+              "p95": 14.118152000000919,
+              "p99": 19.7283860000025
+            },
+            "threadMs": {
+              "p50": 3.004,
+              "p95": 13.827,
+              "p99": 19.094
+            }
+          },
+          {
+            "variant": "sweep",
+            "wallMs": {
+              "p50": 3.395183000000543,
+              "p95": 13.961735000000772,
+              "p99": 20.852058999998917
+            },
+            "threadMs": {
+              "p50": 3.003,
+              "p95": 13.571,
+              "p99": 19.731
+            }
+          }
+        ]
+      },
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "replay": "trace-match",
+        "initialOrder": "control-first",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 4.713730999999825,
+              "p95": 16.171494000000166,
+              "p99": 23.8642809999983
+            },
+            "threadMs": {
+              "p50": 4.576,
+              "p95": 15.752,
+              "p99": 22.567
+            }
+          },
+          {
+            "variant": "sweep",
+            "wallMs": {
+              "p50": 4.728689999999915,
+              "p95": 16.109827000000223,
+              "p99": 23.490945999999894
+            },
+            "threadMs": {
+              "p50": 4.681,
+              "p95": 15.789,
+              "p99": 22.215
+            }
+          }
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "replay": "trace-match",
+        "initialOrder": "candidate-first",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 5.657859999999346,
+              "p95": 16.030910000001313,
+              "p99": 25.8925409999938
+            },
+            "threadMs": {
+              "p50": 5.682,
+              "p95": 15.085,
+              "p99": 23.826
+            }
+          },
+          {
+            "variant": "sweep",
+            "wallMs": {
+              "p50": 5.608859999999822,
+              "p95": 15.736533999999665,
+              "p99": 26.079083000004175
+            },
+            "threadMs": {
+              "p50": 5.585,
+              "p95": 15.214,
+              "p99": 24.689
+            }
+          }
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "replay": "trace-match",
+        "initialOrder": "control-first",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 3.8374350000012782,
+              "p95": 10.273298000000068,
+              "p99": 17.12491500000033
+            },
+            "threadMs": {
+              "p50": 3.999,
+              "p95": 10,
+              "p99": 16.337
+            }
+          },
+          {
+            "variant": "sweep",
+            "wallMs": {
+              "p50": 3.8325599999998303,
+              "p95": 10.232424000001629,
+              "p99": 16.377787000001263
+            },
+            "threadMs": {
+              "p50": 3.998,
+              "p95": 10,
+              "p99": 15.871
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "preview12SingleSessionReference": {
+    "image": "sha256:2f8c3e80371a1952e8feceaf95939245db1cacbcec2eae561b6224573b066b4b linux/arm64",
+    "oneMinuteHostLoad": {
+      "samples": 54,
+      "minimum": 9.33,
+      "maximum": 40.19
+    },
+    "runtime": {
+      "node": "v24.24.0",
+      "platform": "linux",
+      "architecture": "arm64",
+      "kernel": "7.3.7-orbstack",
+      "forcedGarbageCollection": true
+    },
+    "timingMethod": "One timed session at a time with tick sidecars. Tick wall and thread timing are separate. Throughput includes one Reed observation per tick. The AI cadence count identifies ticks scheduled for an AI update among the slowest 1 percent.",
+    "targetsMs": {
+      "p95": 10,
+      "p99": 33.3
+    },
+    "results": [
+      {
+        "fixture": "meadow",
+        "finalTick": 2371,
+        "replay": "exact",
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 2371,
+          "reason": "mutual-break"
+        },
+        "ticksPerSecond": 41.391708675862766,
+        "wallMs": {
+          "p95Ms": 51.95366400000057,
+          "p99Ms": 81.30376200000319,
+          "aboveTickInterval": 337
+        },
+        "threadMs": {
+          "p95Ms": 17.174,
+          "p99Ms": 24.793,
+          "aboveTickInterval": 7
+        },
+        "cadence": {
+          "scheduledAiTicks": 237,
+          "slowestOnePercent": {
+            "wall": {
+              "ticks": 24,
+              "scheduledAiTicks": 9
+            },
+            "thread": {
+              "ticks": 24,
+              "scheduledAiTicks": 18
+            }
+          }
+        }
+      },
+      {
+        "fixture": "meadow-fog",
+        "finalTick": 3600,
+        "replay": "exact",
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "ticksPerSecond": 42.305129904505094,
+        "wallMs": {
+          "p95Ms": 54.44621900000493,
+          "p99Ms": 90.9914759999956,
+          "aboveTickInterval": 541
+        },
+        "threadMs": {
+          "p95Ms": 18.026,
+          "p99Ms": 27.611,
+          "aboveTickInterval": 9
+        },
+        "cadence": {
+          "scheduledAiTicks": 360,
+          "slowestOnePercent": {
+            "wall": {
+              "ticks": 36,
+              "scheduledAiTicks": 22
+            },
+            "thread": {
+              "ticks": 36,
+              "scheduledAiTicks": 32
+            }
+          }
+        }
+      },
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "replay": "exact",
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "ticksPerSecond": 96.5380455239266,
+        "wallMs": {
+          "p95Ms": 21.90811100002611,
+          "p99Ms": 37.65119800000684,
+          "aboveTickInterval": 53
+        },
+        "threadMs": {
+          "p95Ms": 20.685,
+          "p99Ms": 30.548,
+          "aboveTickInterval": 31
+        },
+        "cadence": {
+          "scheduledAiTicks": 360,
+          "slowestOnePercent": {
+            "wall": {
+              "ticks": 36,
+              "scheduledAiTicks": 34
+            },
+            "thread": {
+              "ticks": 36,
+              "scheduledAiTicks": 34
+            }
+          }
+        }
+      },
+      {
+        "fixture": "ford-night",
+        "finalTick": 3600,
+        "replay": "exact",
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "ticksPerSecond": 80.03039957217588,
+        "wallMs": {
+          "p95Ms": 17.83542400004808,
+          "p99Ms": 25.440746999986004,
+          "aboveTickInterval": 13
+        },
+        "threadMs": {
+          "p95Ms": 14.997,
+          "p99Ms": 18.836,
+          "aboveTickInterval": 4
+        },
+        "cadence": {
+          "scheduledAiTicks": 360,
+          "slowestOnePercent": {
+            "wall": {
+              "ticks": 36,
+              "scheduledAiTicks": 12
+            },
+            "thread": {
+              "ticks": 36,
+              "scheduledAiTicks": 19
+            }
+          }
+        }
+      },
+      {
+        "fixture": "gate",
+        "finalTick": 3600,
+        "replay": "exact",
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "ticksPerSecond": 101.81856078933347,
+        "wallMs": {
+          "p95Ms": 15.8326689999667,
+          "p99Ms": 31.234881000011228,
+          "aboveTickInterval": 29
+        },
+        "threadMs": {
+          "p95Ms": 15.376,
+          "p99Ms": 29.511,
+          "aboveTickInterval": 27
+        },
+        "cadence": {
+          "scheduledAiTicks": 360,
+          "slowestOnePercent": {
+            "wall": {
+              "ticks": 36,
+              "scheduledAiTicks": 35
+            },
+            "thread": {
+              "ticks": 36,
+              "scheduledAiTicks": 35
+            }
+          }
+        }
+      },
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "replay": "exact",
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "ticksPerSecond": 90.10143096735268,
+        "wallMs": {
+          "p95Ms": 20.100272999959998,
+          "p99Ms": 30.481329999980517,
+          "aboveTickInterval": 29
+        },
+        "threadMs": {
+          "p95Ms": 18.969,
+          "p99Ms": 28.004,
+          "aboveTickInterval": 19
+        },
+        "cadence": {
+          "scheduledAiTicks": 360,
+          "slowestOnePercent": {
+            "wall": {
+              "ticks": 36,
+              "scheduledAiTicks": 32
+            },
+            "thread": {
+              "ticks": 36,
+              "scheduledAiTicks": 34
+            }
+          }
+        }
+      }
+    ]
+  },
+  "preview12NativeRainyGateRepeat": {
+    "artifact": "Extracted m4-sandbox-preview-12 web archive",
+    "oneMinuteHostLoad": {
+      "samples": 22,
+      "minimum": 9.00,
+      "maximum": 20.08
+    },
+    "terminalObservations": "Exact match across both renderers and the published native reports.",
+    "results": [
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "outcomeDetail": "The battle reached its time limit · 120.0 s",
+        "graphics": {
+          "backend": "WebGL 2",
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "webGlRenderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+          "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        },
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "continuous4x": {
+          "startTick": 0,
+          "endTick": 3600,
+          "durationMs": 30241.4,
+          "achievedRate": 3.968070261297427,
+          "frameTiming": {
+            "frames": 931,
+            "framesPerSecond": 30.785611777232536,
+            "p50Ms": 33.29999999999927,
+            "p95Ms": 41.80000000000291,
+            "p99Ms": 50.60000000000218,
+            "over33Ms": 360
+          }
+        },
+        "measurements": [
+          {
+            "label": "whole field",
+            "requestedRate": 1,
+            "achievedRate": 1.003704851732129,
+            "frameTiming": {
+              "frames": 94,
+              "framesPerSecond": 20.812115307975024,
+              "p50Ms": 49.899999999999636,
+              "p95Ms": 59.29999999999927,
+              "p99Ms": 91.80000000000109,
+              "over33Ms": 90
+            }
+          },
+          {
+            "label": "close inspection",
+            "requestedRate": 1,
+            "achievedRate": 0.9981810922319327,
+            "frameTiming": {
+              "frames": 97,
+              "framesPerSecond": 21.51634798811055,
+              "p50Ms": 49.900000000001455,
+              "p95Ms": 66.70000000000073,
+              "p99Ms": 75,
+              "over33Ms": 83
+            }
+          },
+          {
+            "label": "paused camera sweep",
+            "requestedRate": 0,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 219,
+              "framesPerSecond": 48.57706896169289,
+              "p50Ms": 16.700000000000728,
+              "p95Ms": 33.29999999999927,
+              "p99Ms": 41.599999999998545,
+              "over33Ms": 9
+            }
+          },
+          {
+            "label": "accelerated field",
+            "requestedRate": 2,
+            "achievedRate": 2.0000295207309327,
+            "frameTiming": {
+              "frames": 113,
+              "framesPerSecond": 25.018819465969965,
+              "p50Ms": 41.60000000000218,
+              "p95Ms": 50,
+              "p99Ms": 58.29999999999927,
+              "over33Ms": 93
+            }
+          },
+          {
+            "label": "maximum requested rate",
+            "requestedRate": 4,
+            "achievedRate": 4.000118302944261,
+            "frameTiming": {
+              "frames": 134,
+              "framesPerSecond": 29.723614746461973,
+              "p50Ms": 33.30000000000291,
+              "p95Ms": 41.700000000004366,
+              "p99Ms": 50,
+              "over33Ms": 63
+            }
+          }
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "outcomeDetail": "The battle reached its time limit · 120.0 s",
+        "graphics": {
+          "backend": "WebGPU",
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+        },
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "continuous4x": {
+          "startTick": 0,
+          "endTick": 3600,
+          "durationMs": 30095.6,
+          "achievedRate": 3.987293823681867,
+          "frameTiming": {
+            "frames": 745,
+            "framesPerSecond": 24.75444915535826,
+            "p50Ms": 41.599999999998545,
+            "p95Ms": 58.400000000001455,
+            "p99Ms": 75.10000000000218,
+            "over33Ms": 538
+          }
+        },
+        "measurements": [
+          {
+            "label": "whole field",
+            "requestedRate": 1,
+            "achievedRate": 0.9981810922319327,
+            "frameTiming": {
+              "frames": 144,
+              "framesPerSecond": 31.941794951421848,
+              "p50Ms": 33.30000000000018,
+              "p95Ms": 41.600000000000364,
+              "p99Ms": 42.399999999999636,
+              "over33Ms": 49
+            }
+          },
+          {
+            "label": "close inspection",
+            "requestedRate": 1,
+            "achievedRate": 0.9999111190116434,
+            "frameTiming": {
+              "frames": 168,
+              "framesPerSecond": 37.33001510976803,
+              "p50Ms": 25,
+              "p95Ms": 33.899999999999636,
+              "p99Ms": 41.69999999999891,
+              "over33Ms": 40
+            }
+          },
+          {
+            "label": "paused camera sweep",
+            "requestedRate": 0,
+            "achievedRate": 0,
+            "frameTiming": {
+              "frames": 224,
+              "framesPerSecond": 49.5948279679405,
+              "p50Ms": 16.80000000000291,
+              "p95Ms": 25.100000000002183,
+              "p99Ms": 25.599999999998545,
+              "over33Ms": 0
+            }
+          },
+          {
+            "label": "accelerated field",
+            "requestedRate": 2,
+            "achievedRate": 2.007409703464257,
+            "frameTiming": {
+              "frames": 112,
+              "framesPerSecond": 24.79741398397023,
+              "p50Ms": 41.60000000000218,
+              "p95Ms": 50,
+              "p99Ms": 58.29999999999927,
+              "over33Ms": 89
+            }
+          },
+          {
+            "label": "maximum requested rate",
+            "requestedRate": 4,
+            "achievedRate": 4.088621234261762,
+            "frameTiming": {
+              "frames": 111,
+              "framesPerSecond": 24.576008501970517,
+              "p50Ms": 41.599999999998545,
+              "p95Ms": 58.400000000001455,
+              "p99Ms": 66.70000000000437,
+              "over33Ms": 82
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "preview12DaylightTailProfiles": {
+    "image": "sha256:2f8c3e80371a1952e8feceaf95939245db1cacbcec2eae561b6224573b066b4b linux/arm64",
+    "timingMethod": "V8 CPU samples aligned to the 36 highest thread CPU ticks after tick 30. Inclusive percentages overlap. This profiled run is for attribution.",
+    "results": [
+      {
+        "fixture": "gate",
+        "hostLoadStart": "19:01  up 1 day, 36 mins, 2 users, load averages: 27.68 19.74 16.61",
+        "hostLoadEnd": "19:04  up 1 day, 40 mins, 2 users, load averages: 35.63 28.09 20.95",
+        "replay": "exact",
+        "tickCount": 3600,
+        "scheduledAiTicksInTail": 34,
+        "samples": {
+          "count": 1225,
+          "inclusive": [
+            {
+              "symbol": "advanceTicks [session.ts]",
+              "samples": 1121,
+              "share": 0.9151020408163265
+            },
+            {
+              "symbol": "advanceSkirmish [session.ts]",
+              "samples": 719,
+              "share": 0.5869387755102041
+            },
+            {
+              "symbol": "decideAi [ai.ts]",
+              "samples": 653,
+              "share": 0.5330612244897959
+            },
+            {
+              "symbol": "planFormationRoute [movement.ts]",
+              "samples": 580,
+              "share": 0.47346938775510206
+            },
+            {
+              "symbol": "route [terrainNavigation.ts]",
+              "samples": 576,
+              "share": 0.47020408163265304
+            },
+            {
+              "symbol": "formationRoute [ai.ts]",
+              "samples": 539,
+              "share": 0.44
+            },
+            {
+              "symbol": "inspectSweep [terrain.ts]",
+              "samples": 404,
+              "share": 0.32979591836734695
+            },
+            {
+              "symbol": "advanceRangedBattle [session.ts]",
+              "samples": 286,
+              "share": 0.23346938775510204
+            },
+            {
+              "symbol": "trySplitGroundSegment [terrain.ts]",
+              "samples": 174,
+              "share": 0.14204081632653062
+            },
+            {
+              "symbol": "breakFractions [terrain.ts]",
+              "samples": 120,
+              "share": 0.09795918367346938
+            },
+            {
+              "symbol": "advanceMovement [session.ts]",
+              "samples": 81,
+              "share": 0.06612244897959184
+            },
+            {
+              "symbol": "observe [session.ts]",
+              "samples": 63,
+              "share": 0.05142857142857143
+            },
+            {
+              "symbol": "sortAndDedupeFractions [terrain.ts]",
+              "samples": 51,
+              "share": 0.04163265306122449
+            }
+          ],
+          "topSelf": [
+            {
+              "symbol": "inspectSweep [terrain.ts]",
+              "samples": 187,
+              "share": 0.1526530612244898
+            },
+            {
+              "symbol": "(anonymous) [terrainNavigation.ts]",
+              "samples": 148,
+              "share": 0.12081632653061225
+            },
+            {
+              "symbol": "(garbage collector)",
+              "samples": 89,
+              "share": 0.07265306122448979
+            },
+            {
+              "symbol": "breakFractions [terrain.ts]",
+              "samples": 68,
+              "share": 0.05551020408163265
+            },
+            {
+              "symbol": "structuredClone [js_transferable]",
+              "samples": 60,
+              "share": 0.04897959183673469
+            },
+            {
+              "symbol": "sortAndDedupeFractions [terrain.ts]",
+              "samples": 51,
+              "share": 0.04163265306122449
+            },
+            {
+              "symbol": "(anonymous) [perception.ts]",
+              "samples": 39,
+              "share": 0.03183673469387755
+            },
+            {
+              "symbol": "(anonymous) [ai.ts]",
+              "samples": 38,
+              "share": 0.031020408163265307
+            },
+            {
+              "symbol": "locate [terrain.ts]",
+              "samples": 38,
+              "share": 0.031020408163265307
+            },
+            {
+              "symbol": "trySplitGroundSegment [terrain.ts]",
+              "samples": 28,
+              "share": 0.022857142857142857
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "ford",
+        "hostLoadStart": "19:04  up 1 day, 40 mins, 2 users, load averages: 35.63 28.09 20.95",
+        "hostLoadEnd": "19:05  up 1 day, 41 mins, 2 users, load averages: 26.58 26.88 21.09",
+        "replay": "exact",
+        "tickCount": 3600,
+        "scheduledAiTicksInTail": 34,
+        "samples": {
+          "count": 1084,
+          "inclusive": [
+            {
+              "symbol": "advanceTicks [session.ts]",
+              "samples": 1003,
+              "share": 0.9252767527675276
+            },
+            {
+              "symbol": "advanceSkirmish [session.ts]",
+              "samples": 682,
+              "share": 0.6291512915129152
+            },
+            {
+              "symbol": "decideAi [ai.ts]",
+              "samples": 607,
+              "share": 0.5599630996309963
+            },
+            {
+              "symbol": "planFormationRoute [movement.ts]",
+              "samples": 459,
+              "share": 0.42343173431734316
+            },
+            {
+              "symbol": "route [terrainNavigation.ts]",
+              "samples": 457,
+              "share": 0.4215867158671587
+            },
+            {
+              "symbol": "formationRoute [ai.ts]",
+              "samples": 425,
+              "share": 0.39206642066420666
+            },
+            {
+              "symbol": "inspectSweep [terrain.ts]",
+              "samples": 387,
+              "share": 0.3570110701107011
+            },
+            {
+              "symbol": "trySplitGroundSegment [terrain.ts]",
+              "samples": 209,
+              "share": 0.19280442804428044
+            },
+            {
+              "symbol": "advanceRangedBattle [session.ts]",
+              "samples": 201,
+              "share": 0.18542435424354242
+            },
+            {
+              "symbol": "breakFractions [terrain.ts]",
+              "samples": 115,
+              "share": 0.10608856088560886
+            },
+            {
+              "symbol": "advanceMovement [session.ts]",
+              "samples": 85,
+              "share": 0.07841328413284133
+            },
+            {
+              "symbol": "sortAndDedupeFractions [terrain.ts]",
+              "samples": 74,
+              "share": 0.06826568265682657
+            },
+            {
+              "symbol": "observe [session.ts]",
+              "samples": 67,
+              "share": 0.061808118081180814
+            }
+          ],
+          "topSelf": [
+            {
+              "symbol": "inspectSweep [terrain.ts]",
+              "samples": 122,
+              "share": 0.11254612546125461
+            },
+            {
+              "symbol": "trySplitGroundSegment [terrain.ts]",
+              "samples": 79,
+              "share": 0.07287822878228782
+            },
+            {
+              "symbol": "structuredClone [js_transferable]",
+              "samples": 72,
+              "share": 0.06642066420664207
+            },
+            {
+              "symbol": "sortAndDedupeFractions [terrain.ts]",
+              "samples": 69,
+              "share": 0.06365313653136531
+            },
+            {
+              "symbol": "(anonymous) [terrainNavigation.ts]",
+              "samples": 65,
+              "share": 0.05996309963099631
+            },
+            {
+              "symbol": "(garbage collector)",
+              "samples": 63,
+              "share": 0.058118081180811805
+            },
+            {
+              "symbol": "locate [terrain.ts]",
+              "samples": 59,
+              "share": 0.0544280442804428
+            },
+            {
+              "symbol": "breakFractions [terrain.ts]",
+              "samples": 41,
+              "share": 0.03782287822878229
+            },
+            {
+              "symbol": "(anonymous) [ai.ts]",
+              "samples": 33,
+              "share": 0.03044280442804428
+            },
+            {
+              "symbol": "(anonymous) [terrain.ts]",
+              "samples": 23,
+              "share": 0.021217712177121772
+            }
+          ]
+        }
+      }
+    ]
+  }
 }
