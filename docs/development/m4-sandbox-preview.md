@@ -288,7 +288,7 @@ A follow-up skipped unit-valued grade and wading factors on level, dry spans. It
 
 The terrain search skips evaluating an edge when the neighbor already has a route that would beat even a zero-cost edge. This avoids unnecessary terrain sweeps while preserving route costs and tie handling. The interleaved rainy Gate pairs recorded p99 of 22.99 → 20.94 ms and 19.60 → 17.93 ms. Daylight Ford p95 moved from 8.89 to 8.00 ms and from 8.00 to 7.98 ms. All four battles reproduced the published traces and 42 focused terrain and AI tests passed. [Route cost timings](benchmarks/m4-route-cost-cutoff.json).
 
-The first integrated run met both tick targets in all six cases while reproducing every published replay. Tick p95 ranged from 5.98 to 8.98 ms and p99 from 10.16 to 22.93 ms. Rainy Gate measured 8.84 ms p95 and 22.93 ms p99 in that run.
+The first integrated run met both tick targets in all six cases while reproducing every published replay. Tick p95 ranged from 5.98 to 8.98 ms and p99 from 10.16 to 22.93 ms. Rainy Gate measured 8.84 ms p95 and 22.93 ms p99 in that run. Two isolated rainy Gate repeats stayed exact and recorded p95 of 10.98 and 7.93 ms, with p99 of 23.95 and 17.33 ms. The combined checkout passed 500 headless and eight focused browser tests.
 
 ### Mac production run
 
@@ -518,6 +518,23 @@ An alternate version refreshed batches only after observation, membership or res
 The 14 matched views included overview, close inspection and forced recovery on both backends. All seven WebGL 2 views matched exactly. WebGPU changed at most 22 of 1,111,785 pixels per view and by up to seven RGB levels. After Chrome recreated the WebGPU device, the batch mode and counts matched their values before loss. The candidate's recovery image changed 172 pixels by one RGB level at most. [Production shield qualification](benchmarks/m4-webgpu-rigid-shields.json).
 
 A paused full-field Meadow probe selected a warrior by clicking a shield proxy, moved all eight shield batches outside the camera, then returned them to view with the same instance counts. Simplified shadows removed the eight shield batches from the shadow pass. Returning to full detail restored them. A forced upload failure restored all 800 source shield casters and the original picking path. [Native behavior evidence](benchmarks/m4-webgpu-rigid-shields.json).
+
+#### WebGPU spear batching
+
+Distant spears use the right-hand transform shared by the two rigid spear primitives in each owned low-detail warrior asset. The opt-in snapshot includes per-item evidence alongside the original shield counts. Normal picking and directional shadow fitting use source geometry. Simpler distant shadows use the body's caster.
+
+The Mac rainy Gate pairs used the same Worker and warrior files. All four 200-warrior matches finished at tick 3,600 and passed three restarts. At the paused opening, 100 spears batched and draws fell from 1,479 to 1,283.
+
+| WebGPU pair | 1× overview frame p95 | Close inspection frame p95 | 4× overview frame p95 |
+| ----------- | --------------------: | --------------------------: | --------------------: |
+| Control first | 33.6 → 25.6 ms | 33.4 → 25.0 ms | 34.5 → 33.4 ms |
+| Candidate first | 34.6 → 25.1 ms | 34.8 → 26.2 ms | 33.6 → 33.6 ms |
+
+The production build matched all seven WebGL 2 views and changed up to 102 of 1,111,785 pixels by up to five RGB levels in WebGPU. The WebGPU device-recreation test retained the exact active shield and spear batch counts. A paused native probe selected a warrior by clicking its spear, verified both shadow settings, then forced an upload failure that restored all 800 shield and 200 spear source casters. [Spear qualification report](benchmarks/m4-webgpu-spear-qualification.json).
+
+The integrated build passed 504 headless tests and nine focused browser checks. Its six published replay files matched byte for byte. All six headless fixtures met both tick targets in this run, with rainy Gate at 8.93 ms p95 and 22.85 ms p99.
+
+An additional axe and sword batching trial lowered paused draws from 1,283 to 1,091. Its 4× frame p95 moved from 33.4 to 26.4 ms, then from 33.8 to 35.0 ms in the reverse order. The reverse-order p99 also rose from 34.5 to 42.6 ms. The trial stays isolated for further measurement. [Additional equipment trial](benchmarks/m4-webgpu-spear-qualification.json).
 
 ### Repeated full battles
 

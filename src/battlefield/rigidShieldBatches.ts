@@ -10,18 +10,42 @@ import {
 } from '@babylonjs/core';
 
 type Faction = 'reed' | 'hill';
+type RigidItemKind = 'shield' | 'spear';
+
+interface RigidItemDescriptor {
+  kind: RigidItemKind;
+  sourceNode: 'Shield' | 'Spear';
+  handBone: 'Hand.L' | 'Hand.R';
+  primitiveCount: number;
+}
+
+const RIGID_ITEMS: readonly RigidItemDescriptor[] = [
+  { kind: 'shield', sourceNode: 'Shield', handBone: 'Hand.L', primitiveCount: 4 },
+  { kind: 'spear', sourceNode: 'Spear', handBone: 'Hand.R', primitiveCount: 2 },
+];
 
 export interface RigidShieldSkin {
   skeletons: Skeleton[];
   meshes: Mesh[];
 }
 
-export interface RigidShieldHandle {
-  readonly faction: Faction;
+interface RigidItemHandle {
+  readonly descriptor: RigidItemDescriptor;
   readonly proxies: readonly Mesh[];
   readonly hand: TransformNode;
   readonly inverseBind: Matrix;
   readonly originalVisibility: readonly number[];
+}
+
+export interface RigidShieldHandle {
+  readonly faction: Faction;
+  readonly items: readonly RigidItemHandle[];
+}
+
+interface RigidItemBatchCounts {
+  batchMeshes: number;
+  instances: number;
+  hiddenProxies: number;
 }
 
 export interface RigidShieldBatchSnapshot {
@@ -31,13 +55,16 @@ export interface RigidShieldBatchSnapshot {
   batchMeshes: number;
   instances: number;
   hiddenProxies: number;
+  items?: Record<RigidItemKind, RigidItemBatchCounts>;
   reconciliations: number;
 }
 
 type BatchGroup = {
+  faction: Faction;
+  descriptor: RigidItemDescriptor;
   meshes: Mesh[];
   signatures: string[];
-  handles: Set<RigidShieldHandle>;
+  handles: Set<RigidItemHandle>;
   matrices: Float32Array;
   capacity: number;
   count: number;
@@ -50,22 +77,22 @@ function sourceName(name: string): string {
   return separator < 0 ? name : name.slice(separator + 1);
 }
 
-function belongsToShield(node: Node): boolean {
+function belongsToItem(node: Node, descriptor: RigidItemDescriptor): boolean {
   for (let current: Node | null = node; current; current = current.parent) {
-    if (sourceName(current.name) === 'Shield') return true;
+    if (sourceName(current.name) === descriptor.sourceNode) return true;
   }
   return false;
 }
 
-function isHandBoneName(name: string): boolean {
-  return name === 'Hand.L' || name.endsWith('-Hand.L');
+function isBoneName(name: string, expected: string): boolean {
+  return name === expected || name.endsWith(`-${expected}`);
 }
 
 function primitiveSignature(mesh: Mesh): string {
   return `${mesh.getTotalVertices()}:${mesh.getTotalIndices()}:${mesh.material?.name ?? ''}`;
 }
 
-function handleIsVisible(handle: RigidShieldHandle): boolean {
+function handleIsVisible(handle: RigidItemHandle): boolean {
   for (const proxy of handle.proxies) {
     if (proxy.isEnabled(true)) return true;
   }
@@ -76,8 +103,19 @@ function matrixFromPalette(skeleton: Skeleton, mesh: Mesh, index: number, result
   Matrix.FromArrayToRef(skeleton.getTransformMatrices(mesh), index * 16, result);
 }
 
+function groupKey(faction: Faction, kind: RigidItemKind): string {
+  return `${faction}:${kind}`;
+}
+
+function emptyItemCounts(): Record<RigidItemKind, RigidItemBatchCounts> {
+  return {
+    shield: { batchMeshes: 0, instances: 0, hiddenProxies: 0 },
+    spear: { batchMeshes: 0, instances: 0, hiddenProxies: 0 },
+  };
+}
+
 export class RigidShieldBatches {
-  private readonly groups = new Map<Faction, BatchGroup>();
+  private readonly groups = new Map<string, BatchGroup>();
   private readonly proxyPrimitive = new Map<Mesh, { group: BatchGroup; primitive: number }>();
   private readonly previousCustomRenderList;
   private readonly customRenderList;
@@ -130,23 +168,33 @@ export class RigidShieldBatches {
   attach(faction: Faction, skin: RigidShieldSkin): RigidShieldHandle | undefined {
     if (this.mode !== 'active' || this.disposed) return undefined;
     try {
-      const handle = this.validate(faction, skin);
-      let group = this.groups.get(faction);
-      if (!group) {
-        group = this.createGroup(faction, handle.proxies);
-        this.groups.set(faction, group);
-      } else {
-        const signatures = handle.proxies.map(primitiveSignature);
-        if (signatures.some((signature, index) => signature !== group!.signatures[index])) {
-          throw new Error('shield primitive layout changed between low-detail instances');
+      const items = RIGID_ITEMS.map((descriptor) => this.validateItem(descriptor, skin));
+      const groups = items.map((item) => {
+        const key = groupKey(faction, item.descriptor.kind);
+        let group = this.groups.get(key);
+        if (!group) {
+          group = this.createGroup(faction, item);
+          this.groups.set(key, group);
+        } else {
+          const signatures = item.proxies.map(primitiveSignature);
+          const expected = group.signatures;
+          if (signatures.some((signature, index) => signature !== expected[index])) {
+            throw new Error(
+              `${item.descriptor.sourceNode} primitive layout changed between instances`,
+            );
+          }
         }
-      }
-      group.handles.add(handle);
-      handle.proxies.forEach((proxy, primitive) => {
-        this.proxyPrimitive.set(proxy, { group: group!, primitive });
-        proxy.visibility = 0;
+        return group;
       });
-      return handle;
+      items.forEach((item, itemIndex) => {
+        const group = groups[itemIndex];
+        group.handles.add(item);
+        item.proxies.forEach((proxy, primitive) => {
+          this.proxyPrimitive.set(proxy, { group, primitive });
+          proxy.visibility = 0;
+        });
+      });
+      return { faction, items };
     } catch (error) {
       this.fallback(error instanceof Error ? error.message : String(error));
       return undefined;
@@ -155,11 +203,13 @@ export class RigidShieldBatches {
 
   detach(handle: RigidShieldHandle | undefined): void {
     if (!handle) return;
-    this.groups.get(handle.faction)?.handles.delete(handle);
-    handle.proxies.forEach((proxy, index) => {
-      this.proxyPrimitive.delete(proxy);
-      if (!proxy.isDisposed()) proxy.visibility = handle.originalVisibility[index];
-    });
+    for (const item of handle.items) {
+      this.groups.get(groupKey(handle.faction, item.descriptor.kind))?.handles.delete(item);
+      item.proxies.forEach((proxy, index) => {
+        this.proxyPrimitive.delete(proxy);
+        if (!proxy.isDisposed()) proxy.visibility = item.originalVisibility[index];
+      });
+    }
   }
 
   update(): void {
@@ -192,21 +242,24 @@ export class RigidShieldBatches {
   }
 
   snapshot(): RigidShieldBatchSnapshot {
-    let batchMeshes = 0;
-    let instances = 0;
-    let hiddenProxies = 0;
+    const items = emptyItemCounts();
+    const shieldFactions = new Set<Faction>();
     for (const group of this.groups.values()) {
-      batchMeshes += group.meshes.length;
-      instances += group.count;
-      if (this.mode === 'active') hiddenProxies += group.handles.size * 4;
+      if (group.descriptor.kind === 'shield') shieldFactions.add(group.faction);
+      const counts = items[group.descriptor.kind];
+      counts.batchMeshes += group.meshes.length;
+      counts.instances += group.count;
+      if (this.mode === 'active')
+        counts.hiddenProxies += group.handles.size * group.descriptor.primitiveCount;
     }
     return {
       mode: this.mode,
       ...(this.reason ? { reason: this.reason } : {}),
-      factions: this.groups.size,
-      batchMeshes,
-      instances,
-      hiddenProxies,
+      factions: shieldFactions.size,
+      batchMeshes: items.shield.batchMeshes,
+      instances: items.shield.instances,
+      hiddenProxies: items.shield.hiddenProxies,
+      ...(this.mode === 'active' ? { items } : {}),
       reconciliations: this.reconciliations,
     };
   }
@@ -224,10 +277,13 @@ export class RigidShieldBatches {
     this.proxyPrimitive.clear();
   }
 
-  private validate(faction: Faction, skin: RigidShieldSkin): RigidShieldHandle {
-    const proxies = skin.meshes.filter(belongsToShield);
-    if (proxies.length !== 4)
-      throw new Error(`expected 4 Shield primitives, found ${proxies.length}`);
+  private validateItem(descriptor: RigidItemDescriptor, skin: RigidShieldSkin): RigidItemHandle {
+    const proxies = skin.meshes.filter((mesh) => belongsToItem(mesh, descriptor));
+    if (proxies.length !== descriptor.primitiveCount) {
+      throw new Error(
+        `expected ${descriptor.primitiveCount} ${descriptor.sourceNode} primitives, found ${proxies.length}`,
+      );
+    }
     const originalVisibility = proxies.map((mesh) => mesh.visibility);
     let commonHand: TransformNode | null = null;
     let commonInverseBind: Matrix | null = null;
@@ -249,15 +305,19 @@ export class RigidShieldBatches {
       const skeleton = mesh.skeleton;
       if (!skeleton || !skin.skeletons.includes(skeleton))
         throw new Error(`${mesh.name} has no instance-local skeleton`);
-      const handBone = skeleton.bones.find((bone) => isHandBoneName(bone.name));
+      const handBone = skeleton.bones.find((bone) => isBoneName(bone.name, descriptor.handBone));
       const hand = handBone?.getTransformNode();
-      if (!handBone || !hand) throw new Error(`${mesh.name} has no linked Hand.L`);
-      this.validateWeights(mesh, handBone.getIndex());
+      if (!handBone || !hand) throw new Error(`${mesh.name} has no linked ${descriptor.handBone}`);
+      this.validateWeights(mesh, handBone.getIndex(), descriptor.handBone);
       const inverseBind = handBone.getAbsoluteInverseBindMatrix();
-      if (commonHand && hand !== commonHand)
-        throw new Error('Shield primitives use different Hand.L nodes');
-      if (commonInverseBind && !inverseBind.equalsWithEpsilon(commonInverseBind, MATRIX_EPSILON))
-        throw new Error('Shield primitives use different inverse bind matrices');
+      if (commonHand && hand !== commonHand) {
+        throw new Error(
+          `${descriptor.sourceNode} primitives use different ${descriptor.handBone} nodes`,
+        );
+      }
+      if (commonInverseBind && !inverseBind.equalsWithEpsilon(commonInverseBind, MATRIX_EPSILON)) {
+        throw new Error(`${descriptor.sourceNode} primitives use different inverse bind matrices`);
+      }
       commonHand = hand;
       commonInverseBind = inverseBind;
 
@@ -266,12 +326,16 @@ export class RigidShieldBatches {
       palette.multiplyToRef(mesh.computeWorldMatrix(true), reference);
       inverseBind.multiplyToRef(hand.getWorldMatrix(), candidate);
       if (!candidate.equalsWithEpsilon(reference, MATRIX_EPSILON)) {
-        throw new Error(`${mesh.name} linked-hand transform does not match Babylon's skin palette`);
+        throw new Error(
+          `${mesh.name} linked-${descriptor.handBone} transform does not match Babylon's skin palette`,
+        );
       }
     }
-    if (!commonHand || !commonInverseBind) throw new Error('Shield validation produced no Hand.L');
+    if (!commonHand || !commonInverseBind) {
+      throw new Error(`${descriptor.sourceNode} validation produced no ${descriptor.handBone}`);
+    }
     return {
-      faction,
+      descriptor,
       proxies,
       hand: commonHand,
       inverseBind: commonInverseBind.clone(),
@@ -279,7 +343,7 @@ export class RigidShieldBatches {
     };
   }
 
-  private validateWeights(mesh: Mesh, handIndex: number): void {
+  private validateWeights(mesh: Mesh, handIndex: number, handBone: string): void {
     const indices = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind);
     const weights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
     const extraWeights = mesh.getVerticesData(VertexBuffer.MatricesWeightsExtraKind);
@@ -294,18 +358,18 @@ export class RigidShieldBatches {
         if (indices[offset + lane] === handIndex) handWeight += weight;
       }
       if (total !== 1 || handWeight !== 1)
-        throw new Error(`${mesh.name} is not weighted exactly 1.0 to Hand.L`);
+        throw new Error(`${mesh.name} is not weighted exactly 1.0 to ${handBone}`);
     }
     if (extraWeights?.some((weight) => weight !== 0))
       throw new Error(`${mesh.name} has extra skin influences`);
   }
 
-  private createGroup(faction: Faction, proxies: readonly Mesh[]): BatchGroup {
+  private createGroup(faction: Faction, handle: RigidItemHandle): BatchGroup {
     const meshes: Mesh[] = [];
     try {
-      for (let primitive = 0; primitive < proxies.length; primitive += 1) {
-        const mesh = proxies[primitive].clone(
-          `${faction}-rigid-shield-batch-${primitive}`,
+      for (let primitive = 0; primitive < handle.proxies.length; primitive += 1) {
+        const mesh = handle.proxies[primitive].clone(
+          `${faction}-rigid-${handle.descriptor.kind}-batch-${primitive}`,
           null,
           true,
           false,
@@ -326,8 +390,10 @@ export class RigidShieldBatches {
         meshes.push(mesh);
       }
       return {
+        faction,
+        descriptor: handle.descriptor,
         meshes,
-        signatures: proxies.map(primitiveSignature),
+        signatures: handle.proxies.map(primitiveSignature),
         handles: new Set(),
         matrices: new Float32Array(0),
         capacity: 0,

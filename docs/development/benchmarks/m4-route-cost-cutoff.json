@@ -199,6 +199,39 @@
           "aboveTickInterval": 14
         }
       }
+    ],
+    "focusedBrowserTests": 8,
+    "rainyGateRepeats": [
+      {
+        "id": "gate-wet",
+        "finalTick": 3600,
+        "ticksPerSecond": 169.9682850228086,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 4.352193055555563,
+          "p50Ms": 3.003,
+          "p95Ms": 10.976,
+          "p99Ms": 23.946,
+          "maxMs": 60.475,
+          "aboveTickInterval": 22
+        },
+        "exact": true
+      },
+      {
+        "id": "gate-wet",
+        "finalTick": 3600,
+        "ticksPerSecond": 263.22627449623286,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 2.7607927777777856,
+          "p50Ms": 2,
+          "p95Ms": 7.932,
+          "p99Ms": 17.333,
+          "maxMs": 41.536,
+          "aboveTickInterval": 6
+        },
+        "exact": true
+      }
     ]
   }
 }
