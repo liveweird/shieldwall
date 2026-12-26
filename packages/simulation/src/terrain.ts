@@ -322,6 +322,7 @@ export class TerrainModel {
   private readonly maximumTriangleGradientMagnitude: number;
   private readonly maximumTriangleWaterDepthMeters: number;
   private readonly maximumHeightMeters: number;
+  private readonly uniformHeightMeters: number | undefined;
   private readonly heightTiles: readonly HeightTile[];
   private readonly lowestWaterSurfaceMeters: number | undefined;
   private readonly highestWaterSurfaceMeters: number | undefined;
@@ -403,6 +404,13 @@ export class TerrainModel {
     this.cellsZ = terrain.cellsZ;
     this.spacingX = spacingX;
     this.spacingZ = spacingZ;
+    const firstHeightMeters = this.terrain.heightsMeters[0];
+    // Interpolation can normalize negative zero to positive zero.
+    this.uniformHeightMeters =
+      !Object.is(firstHeightMeters, -0) &&
+      this.terrain.heightsMeters.every((height) => Object.is(height, firstHeightMeters))
+        ? firstHeightMeters
+        : undefined;
     this.maximumHeightMeters = Math.max(...this.terrain.heightsMeters);
     this.heightTiles = this.buildHeightTiles();
     this.triangles = this.buildTriangles();
@@ -1141,7 +1149,11 @@ export class TerrainModel {
       return undefined;
     return this.breakFractions(segment, 0, 1).map((fraction) => {
       const point = groundPointAt(segment, fraction);
-      return { ...point, y: this.heightAtLocation(this.locate(point)!) };
+      const heightMeters =
+        this.uniformHeightMeters !== undefined && this.containsTerrainPoint(point)
+          ? this.uniformHeightMeters
+          : this.heightAtLocation(this.locate(point)!);
+      return { ...point, y: heightMeters };
     });
   }
 

@@ -238,6 +238,14 @@ These are separate interleaved comparisons against Preview 5, with a second orde
 
 The combined build passed 488 headless tests and ten focused browser tests, and matched the legacy morale replay and all six full-strength traces. In its independent matrix, four cases met the provisional 10 ms p95 budget. Daylight Ford and rainy Gate recorded 11.88 and 11.62 ms. All six p99 measurements were within 33.3 ms, with rainy Gate the highest at 32.70 ms.
 
+#### Constant-height terrain
+
+Rainy Gate has 729 identical height samples. On that terrain a sweep can read the validated constant height at contained points while keeping the same grid crossings, arithmetic and footing checks. The change reproduced all captured sweep outputs and battle traces. Rainy Gate p95 fell from 14.98 to 13.99 ms and from 15.71 to 13.89 ms in the two interleaved comparisons. Daylight Ford p95 moved from 14.93 to 14.73 ms. [Sweep and battle timings](benchmarks/m4-uniform-height-sweep-timing.json).
+
+Against Preview 6, the two interleaved rainy Gate pairs recorded p95 of 17.92 → 16.85 ms and 11.88 → 10.98 ms. The candidate reached the 33.3 ms p99 target in both pairs. Daylight Ford p95 was within 0.09 ms of its control in each pair. The separate six-case run reproduced all six published traces and measured 10.78–18.00 ms p95. Rainy Gate was the only case above the 33.3 ms p99 target in that matrix, at 44.30 ms.
+
+Tick-aligned profiles in the same build put terrain sweeps on 40.4% of sampled stacks in the slowest 180 rainy Gate ticks. In daylight Ford, ground contact appears on 17.0% of those stacks and terrain sweeps on 25.5%. These profiles were captured separately from the benchmark.
+
 ### Mac production run
 
 Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the default WebGPU path and forced WebGL 2. Both used the same 1920 × 1080 viewport, 1244 × 892 battlefield canvas, qualification sequence and production game commit `23a29a0`. Both executed the three opening orders, reached the expected draw at tick 2,371, restarted three times and executed the opening orders after restart. The sweep held the paused tick at 891 on WebGL 2 and 908 on WebGPU. [Raw WebGL 2 report](benchmarks/m4-full-field-mac-webgl.json) · [Raw WebGPU report](benchmarks/m4-full-field-mac-webgpu.json).
@@ -464,6 +472,14 @@ Across battles two through twelve, collected page heap ranged from 145.16 to 145
 The same Mac completed eight full-strength Meadow battles in one Chrome tab using WebGL 2. Each battle drew at tick 2,371 and matched its fixture’s final Reed digest. All 11 Workers retired. Across battles two through eight, collected page heap ranged from 134.10 to 134.38 MB after load and from 139.61 to 139.90 MB at the outcome. Worker heap ranged from 9.195 to 9.208 MB after load and from 12.614 to 12.700 MB at the outcome, with 4.697 MB of backing storage throughout. The three final restart page heaps were 134.04–134.16 MB. [Meadow soak measurements](benchmarks/m4-mac-webgl-meadow-soak.json).
 
 An isolated stalled-teardown probe exercised both close deadlines. The qualifier wrote an incomplete report and exited with an error after 20.1 seconds.
+
+### Chrome private footprint
+
+The Preview 6 bundle completed two consecutive 200-warrior rainy Gate battles on Mac WebGPU. Both finished at tick 3,600 with matching final faction observations. Chrome retired all five simulation Workers across battle replacement, three final restarts and context teardown.
+
+The isolated Chrome instance reported 622 MB of private footprint before opening the battle context, 1,441 MB at load, and 1,557 and 1,502 MB after the two outcomes. The four restart readings ranged from 1,425 to 1,480 MB. Closing the context brought the total to 861 MB. These totals describe the Chrome processes in the dedicated instance, including its GPU process. [Process footprint samples](benchmarks/m4-mac-private-footprint.json).
+
+Each checkpoint used its own light memory dump through the browser DevTools connection. The report matches each process total to the requested dump window. Chrome's device allocation and resident-set measurements are separate from this private-footprint counter. [DevTools memory dump method](https://chromedevtools.github.io/devtools-protocol/tot/Tracing/#method-requestMemoryDump).
 
 ### Simpler shadows at rainy Timber Gate
 

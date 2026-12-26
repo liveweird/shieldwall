@@ -1,0 +1,720 @@
+{
+  "control": "b71c7551947749df2c0528e334dbdf073dea8733",
+  "gateHeightNodes": 729,
+  "method": "Eight thousand exact comparisons per fixture over recorded sweeps. For full battles the two sessions advanced in alternating order at every tick and produced the release trace bytes.",
+  "isolated": [
+    {
+      "fixture": "gate-wet",
+      "node": "v24.24.0",
+      "deckLength": 8000,
+      "exactAllSweepResults": true,
+      "results": [
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 72.785,
+          "wallMs": 71.57359199999996,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 59.924,
+          "wallMs": 60.018731,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 77.145,
+          "wallMs": 88.75832000000003,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 90.207,
+          "wallMs": 91.27058899999997,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 74.406,
+          "wallMs": 75.06524100000001,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 75.696,
+          "wallMs": 76.47391700000003,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 62.537,
+          "wallMs": 62.8213760000001,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 87.62,
+          "wallMs": 92.14142700000002,
+          "checksum": 484077.2489998016
+        }
+      ]
+    },
+    {
+      "fixture": "ford",
+      "node": "v24.24.0",
+      "deckLength": 8000,
+      "exactAllSweepResults": true,
+      "results": [
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 96.507,
+          "wallMs": 97.69804299999998,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 95.038,
+          "wallMs": 163.1039330000001,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 113.078,
+          "wallMs": 139.35791599999993,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 105.002,
+          "wallMs": 110.56536800000003,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 91.059,
+          "wallMs": 101.66510700000003,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 107.155,
+          "wallMs": 150.93119300000012,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 90.079,
+          "wallMs": 91.22779500000001,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 106.1,
+          "wallMs": 120.674804,
+          "checksum": 484485.206579083
+        }
+      ]
+    }
+  ],
+  "battles": [
+    {
+      "fixture": "gate-wet",
+      "order": "ordinary",
+      "finalTick": 3600,
+      "exact": true,
+      "baseline": {
+        "meanMs": 5.872673888888856,
+        "p95": 14.984,
+        "p99": 35.87,
+        "aboveTickInterval": 40
+      },
+      "candidate": {
+        "meanMs": 5.785156111111076,
+        "p95": 13.991,
+        "p99": 31.685,
+        "aboveTickInterval": 30
+      },
+      "p95WallMs": [
+        16.157596000000012,
+        16.01821999999811
+      ]
+    },
+    {
+      "fixture": "gate-wet",
+      "order": "reverse",
+      "finalTick": 3600,
+      "exact": true,
+      "baseline": {
+        "meanMs": 6.121555277777764,
+        "p95": 15.714,
+        "p99": 35.874,
+        "aboveTickInterval": 41
+      },
+      "candidate": {
+        "meanMs": 5.630956388888866,
+        "p95": 13.888,
+        "p99": 30.55,
+        "aboveTickInterval": 32
+      },
+      "p95WallMs": [
+        18.599109999995562,
+        16.458848000000216
+      ]
+    },
+    {
+      "fixture": "ford",
+      "order": "ordinary",
+      "finalTick": 3600,
+      "exact": true,
+      "baseline": {
+        "meanMs": 5.515257222222197,
+        "p95": 14.93,
+        "p99": 27.994,
+        "aboveTickInterval": 24
+      },
+      "candidate": {
+        "meanMs": 5.352986666666628,
+        "p95": 14.728,
+        "p99": 27.012,
+        "aboveTickInterval": 24
+      },
+      "p95WallMs": [
+        22.347008000000642,
+        21.47566900000038
+      ]
+    }
+  ],
+  "preview6Comparison": {
+    "control": "008483875507a31818adca7da51559a1b3e86b26",
+    "battles": [
+      {
+        "fixture": "gate-wet",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 6.701076666666688,
+          "p50": 5.019,
+          "p95": 17.921,
+          "p99": 37.747,
+          "aboveTickInterval": 64
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 6.097982222222225,
+          "p50": 4.886,
+          "p95": 16.85,
+          "p99": 32.815,
+          "aboveTickInterval": 34
+        },
+        "p95WallMs": [
+          26.909866000001784,
+          25.05360500000097
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 5.209294166666672,
+          "p50": 3.999,
+          "p95": 11.878,
+          "p99": 35.717,
+          "aboveTickInterval": 44
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 4.914106944444447,
+          "p50": 3.998,
+          "p95": 10.983,
+          "p99": 30.627,
+          "aboveTickInterval": 31
+        },
+        "p95WallMs": [
+          12.208529999996244,
+          11.117981999996118
+        ]
+      },
+      {
+        "fixture": "ford",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.9312936111111174,
+          "p50": 3.001,
+          "p95": 10.773,
+          "p99": 15.739,
+          "aboveTickInterval": 6
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 3.873562499999997,
+          "p50": 3,
+          "p95": 10.858,
+          "p99": 15.972,
+          "aboveTickInterval": 5
+        },
+        "p95WallMs": [
+          11.952525000000605,
+          11.654193000000305
+        ]
+      },
+      {
+        "fixture": "ford",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.1677327777777853,
+          "p50": 2.001,
+          "p95": 10.954,
+          "p99": 14.994,
+          "aboveTickInterval": 6
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 3.1567447222222182,
+          "p50": 2,
+          "p95": 10.953,
+          "p99": 15.927,
+          "aboveTickInterval": 7
+        },
+        "p95WallMs": [
+          10.809397999999419,
+          10.670813000000635
+        ]
+      }
+    ]
+  },
+  "integrated": {
+    "exactAllReplays": true,
+    "node": "v24.24.0",
+    "architecture": "arm64",
+    "kernel": "7.3.7-orbstack",
+    "results": [
+      {
+        "id": "meadow",
+        "finalTick": 2371,
+        "ticksPerSecond": 67.37297374601509,
+        "tickThreadCpuTiming": {
+          "count": 2371,
+          "meanMs": 6.6578393083087475,
+          "p50Ms": 5.664,
+          "p95Ms": 13.29,
+          "p99Ms": 27.156,
+          "maxMs": 67.661,
+          "aboveTickInterval": 10
+        }
+      },
+      {
+        "id": "meadow-fog",
+        "finalTick": 3600,
+        "ticksPerSecond": 88.0296094571179,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 6.616665555555542,
+          "p50Ms": 6.112,
+          "p95Ms": 12,
+          "p99Ms": 17.949,
+          "maxMs": 46.062,
+          "aboveTickInterval": 1
+        }
+      },
+      {
+        "id": "ford",
+        "finalTick": 3600,
+        "ticksPerSecond": 155.77277850474584,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 4.254914444444441,
+          "p50Ms": 2.999,
+          "p95Ms": 14.104,
+          "p99Ms": 23.365,
+          "maxMs": 69.512,
+          "aboveTickInterval": 18
+        }
+      },
+      {
+        "id": "ford-night",
+        "finalTick": 3600,
+        "ticksPerSecond": 108.32343423741838,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 6.347296111111097,
+          "p50Ms": 6.108,
+          "p95Ms": 11.019,
+          "p99Ms": 12.704,
+          "maxMs": 28.58,
+          "aboveTickInterval": 0
+        }
+      },
+      {
+        "id": "gate",
+        "finalTick": 3600,
+        "ticksPerSecond": 92.65500088557212,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 5.804480000000017,
+          "p50Ms": 4.997,
+          "p95Ms": 10.779,
+          "p99Ms": 26.769,
+          "maxMs": 58.587,
+          "aboveTickInterval": 15
+        }
+      },
+      {
+        "id": "gate-wet",
+        "finalTick": 3600,
+        "ticksPerSecond": 80.90929512351836,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 6.63102805555557,
+          "p50Ms": 4.999,
+          "p95Ms": 18.001,
+          "p99Ms": 44.302,
+          "maxMs": 100.272,
+          "aboveTickInterval": 77
+        }
+      }
+    ]
+  },
+  "tickProfiles": [
+    {
+      "fixture": "gate-wet",
+      "tickCount": 3600,
+      "topCpuTicksThatRanAi": 34,
+      "slowest180After30": {
+        "samples": 2645,
+        "topSelf": [
+          {
+            "symbol": "inspectSweep [terrain.ts]",
+            "samples": 394,
+            "share": 0.14896030245746691
+          },
+          {
+            "symbol": "(anonymous) [terrainNavigation.ts]",
+            "samples": 347,
+            "share": 0.13119092627599244
+          },
+          {
+            "symbol": "trySplitGroundSegment [terrain.ts]",
+            "samples": 256,
+            "share": 0.09678638941398866
+          },
+          {
+            "symbol": "(garbage collector)",
+            "samples": 214,
+            "share": 0.08090737240075614
+          },
+          {
+            "symbol": "breakFractions [terrain.ts]",
+            "samples": 179,
+            "share": 0.06767485822306238
+          },
+          {
+            "symbol": "sortAndDedupeFractions [terrain.ts]",
+            "samples": 164,
+            "share": 0.06200378071833648
+          },
+          {
+            "symbol": "structuredClone [js_transferable]",
+            "samples": 154,
+            "share": 0.05822306238185255
+          },
+          {
+            "symbol": "(anonymous) [ai.ts]",
+            "samples": 76,
+            "share": 0.028733459357277884
+          }
+        ],
+        "topInclusive": [
+          {
+            "symbol": "(root)",
+            "samples": 2645,
+            "share": 1
+          },
+          {
+            "symbol": "qualify [headless.ts]",
+            "samples": 2403,
+            "share": 0.9085066162570888
+          },
+          {
+            "symbol": "(anonymous) [headless.ts]",
+            "samples": 2403,
+            "share": 0.9085066162570888
+          },
+          {
+            "symbol": "advanceTicks [session.ts]",
+            "samples": 2402,
+            "share": 0.9081285444234405
+          },
+          {
+            "symbol": "advanceSkirmish [session.ts]",
+            "samples": 1773,
+            "share": 0.6703213610586012
+          },
+          {
+            "symbol": "decideAi [ai.ts]",
+            "samples": 1609,
+            "share": 0.6083175803402646
+          },
+          {
+            "symbol": "candidateSet [ai.ts]",
+            "samples": 1547,
+            "share": 0.5848771266540643
+          },
+          {
+            "symbol": "planFormationRoute [movement.ts]",
+            "samples": 1463,
+            "share": 0.5531190926275993
+          },
+          {
+            "symbol": "route [terrainNavigation.ts]",
+            "samples": 1459,
+            "share": 0.5516068052930057
+          },
+          {
+            "symbol": "(anonymous) [terrainNavigation.ts]",
+            "samples": 1416,
+            "share": 0.5353497164461247
+          },
+          {
+            "symbol": "formationRoute [ai.ts]",
+            "samples": 1383,
+            "share": 0.5228733459357278
+          },
+          {
+            "symbol": "routeExists [ai.ts]",
+            "samples": 1383,
+            "share": 0.5228733459357278
+          },
+          {
+            "symbol": "advanceOrder [ai.ts]",
+            "samples": 1378,
+            "share": 0.5209829867674858
+          },
+          {
+            "symbol": "inspectSweep [terrain.ts]",
+            "samples": 1068,
+            "share": 0.40378071833648393
+          },
+          {
+            "symbol": "trySplitGroundSegment [terrain.ts]",
+            "samples": 651,
+            "share": 0.24612476370510397
+          },
+          {
+            "symbol": "advanceRangedBattle [session.ts]",
+            "samples": 381,
+            "share": 0.1440453686200378
+          },
+          {
+            "symbol": "breakFractions [terrain.ts]",
+            "samples": 349,
+            "share": 0.13194706994328922
+          },
+          {
+            "symbol": "(garbage collector)",
+            "samples": 214,
+            "share": 0.08090737240075614
+          },
+          {
+            "symbol": "sortAndDedupeFractions [terrain.ts]",
+            "samples": 172,
+            "share": 0.06502835538752363
+          },
+          {
+            "symbol": "structuredClone [js_transferable]",
+            "samples": 159,
+            "share": 0.06011342155009452
+          },
+          {
+            "symbol": "(anonymous) [ai.ts]",
+            "samples": 157,
+            "share": 0.05935727788279773
+          }
+        ]
+      }
+    },
+    {
+      "fixture": "ford",
+      "tickCount": 3600,
+      "topCpuTicksThatRanAi": 34,
+      "slowest180After30": {
+        "samples": 2928,
+        "topSelf": [
+          {
+            "symbol": "sample [terrain.ts]",
+            "samples": 555,
+            "share": 0.18954918032786885
+          },
+          {
+            "symbol": "inspectSweep [terrain.ts]",
+            "samples": 246,
+            "share": 0.08401639344262295
+          },
+          {
+            "symbol": "(garbage collector)",
+            "samples": 214,
+            "share": 0.07308743169398907
+          },
+          {
+            "symbol": "structuredClone [js_transferable]",
+            "samples": 161,
+            "share": 0.054986338797814206
+          },
+          {
+            "symbol": "trySplitGroundSegment [terrain.ts]",
+            "samples": 154,
+            "share": 0.05259562841530055
+          },
+          {
+            "symbol": "(anonymous) [terrainNavigation.ts]",
+            "samples": 151,
+            "share": 0.05157103825136612
+          },
+          {
+            "symbol": "sortAndDedupeFractions [terrain.ts]",
+            "samples": 134,
+            "share": 0.045765027322404374
+          },
+          {
+            "symbol": "breakFractions [terrain.ts]",
+            "samples": 107,
+            "share": 0.036543715846994534
+          }
+        ],
+        "topInclusive": [
+          {
+            "symbol": "(root)",
+            "samples": 2928,
+            "share": 1
+          },
+          {
+            "symbol": "qualify [headless.ts]",
+            "samples": 2667,
+            "share": 0.9108606557377049
+          },
+          {
+            "symbol": "(anonymous) [headless.ts]",
+            "samples": 2667,
+            "share": 0.9108606557377049
+          },
+          {
+            "symbol": "advanceTicks [session.ts]",
+            "samples": 2665,
+            "share": 0.9101775956284153
+          },
+          {
+            "symbol": "advanceSkirmish [session.ts]",
+            "samples": 1642,
+            "share": 0.5607923497267759
+          },
+          {
+            "symbol": "decideAi [ai.ts]",
+            "samples": 1479,
+            "share": 0.5051229508196722
+          },
+          {
+            "symbol": "candidateSet [ai.ts]",
+            "samples": 1408,
+            "share": 0.4808743169398907
+          },
+          {
+            "symbol": "planFormationRoute [movement.ts]",
+            "samples": 929,
+            "share": 0.3172814207650273
+          },
+          {
+            "symbol": "route [terrainNavigation.ts]",
+            "samples": 922,
+            "share": 0.31489071038251365
+          },
+          {
+            "symbol": "formationRoute [ai.ts]",
+            "samples": 891,
+            "share": 0.3043032786885246
+          },
+          {
+            "symbol": "routeExists [ai.ts]",
+            "samples": 891,
+            "share": 0.3043032786885246
+          },
+          {
+            "symbol": "(anonymous) [terrainNavigation.ts]",
+            "samples": 883,
+            "share": 0.3015710382513661
+          },
+          {
+            "symbol": "advanceOrder [ai.ts]",
+            "samples": 868,
+            "share": 0.296448087431694
+          },
+          {
+            "symbol": "(anonymous) [perception.ts]",
+            "samples": 861,
+            "share": 0.29405737704918034
+          },
+          {
+            "symbol": "advanceRangedBattle [session.ts]",
+            "samples": 832,
+            "share": 0.28415300546448086
+          },
+          {
+            "symbol": "inspectSweep [terrain.ts]",
+            "samples": 748,
+            "share": 0.25546448087431695
+          },
+          {
+            "symbol": "blocksVision [perception.ts]",
+            "samples": 738,
+            "share": 0.2520491803278688
+          },
+          {
+            "symbol": "hasClearSightline [perception.ts]",
+            "samples": 735,
+            "share": 0.2510245901639344
+          },
+          {
+            "symbol": "sample [terrain.ts]",
+            "samples": 561,
+            "share": 0.1915983606557377
+          },
+          {
+            "symbol": "(anonymous) [ai.ts]",
+            "samples": 503,
+            "share": 0.1717896174863388
+          },
+          {
+            "symbol": "firstGroundContact [terrain.ts]",
+            "samples": 499,
+            "share": 0.17042349726775957
+          }
+        ]
+      }
+    }
+  ]
+}

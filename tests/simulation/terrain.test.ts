@@ -175,6 +175,17 @@ describe('S18 authoritative terrain kernel', () => {
     expect(sample).not.toHaveBeenCalled();
   });
 
+  it('preserves computed positive-zero heights for uniformly negative-zero terrain', () => {
+    const model = new TerrainModel(bounds, terrain(Array(9).fill(-0)));
+
+    const points = model.splitGroundSegment({
+      from: { x: 0.25, z: 0.25 },
+      to: { x: 1.75, z: 1.75 },
+    });
+
+    expect(points.every(({ y }) => Object.is(y, 0))).toBe(true);
+  });
+
   it('skips above-ground tiles without missing the exact first contact at a tile seam', () => {
     const model = new TerrainModel(
       { minX: 0, maxX: 16, minZ: 0, maxZ: 1 },
