@@ -126,6 +126,25 @@ describe('S14 morale and leadership domain', () => {
     ).toBe('leader-a');
   });
 
+  it('keeps leader influence on inactive members while excluding their support and cohesion', () => {
+    const leader = warrior('leader', 'blue', 0, 0, { leadershipExpertise: 0.8 });
+    const follower = warrior('follower', 'blue', 1, 0);
+    const fallen = warrior('fallen', 'blue', 2, 0, {
+      condition: { stamina: 1, wounds: [], incapacitated: true, morale: 0.7 },
+    });
+
+    const projected = projectMorale(
+      [fallen, follower, leader],
+      [group('g', ['fallen', 'follower', 'leader'])],
+    );
+
+    expect(projected.supportByEntity.get('leader')).toBe(0.5);
+    expect(projected.supportByEntity.get('follower')).toBe(0.5);
+    expect(projected.supportByEntity.get('fallen')).toBe(0);
+    expect(projected.influenceByEntity.get('fallen')).toBeGreaterThan(0);
+    expect(projected.cohesionByGroup.get('g')).toBeCloseTo(0.6);
+  });
+
   it('infers initial phases before leadership and counts routers against active cohesion', () => {
     const routingExpert = warrior('routing-expert', 'blue', 0, 0, {
       leadershipExpertise: 1,
@@ -157,6 +176,64 @@ describe('S14 morale and leadership domain', () => {
       withoutRouter.cohesionByGroup.get('g')!,
     );
   });
+
+  it('reuses a stable same-tick projection equal to a fresh projection', () => {
+    const leader = warrior('leader', 'blue', 0, 0, { leadershipExpertise: 1 });
+    const follower = warrior('follower', 'blue', 1, 0);
+    const entities = [leader, follower];
+    const groups = [group('g', ['leader', 'follower'])];
+    const system = new MoraleSystem();
+    system.initialize(entities, groups);
+
+    const reused = system.advance(1, entities, groups, 'hidden', noCasualties);
+
+    expect(reused).toEqual(projectMorale(entities, groups));
+  });
+
+  it('invalidates the projection when a steady leader becomes shaken', () => {
+    const leader = warrior('leader', 'blue', 0, 0, {
+      leadershipExpertise: 1,
+      condition: { stamina: 1, wounds: [], morale: 0.46 },
+    });
+    const follower = warrior('follower', 'blue', 1, 0);
+    const entities = [leader, follower];
+    const groups = [group('g', ['leader', 'follower'])];
+    const system = new MoraleSystem();
+    system.initialize(entities, groups);
+    leader.condition!.wounds.push({
+      woundId: 'new-wound',
+      region: 'left-arm',
+      kind: 'cut',
+      severity: 0.1,
+    });
+
+    const reused = system.advance(1, entities, groups, 'hidden', noCasualties);
+
+    expect(leader.moraleState?.status).toBe('shaken');
+    expect(reused).toBeUndefined();
+  });
+
+  it.each([
+    { activity: 'active', incapacitated: false },
+    { activity: 'inactive', incapacitated: true },
+  ])(
+    'invalidates inferred routing for an $activity initialized entity with missing state',
+    ({ incapacitated }) => {
+      const entity = warrior('router', 'blue', 0, 0, {
+        condition: { stamina: 1, wounds: [], incapacitated, morale: 0.1 },
+      });
+      const entities = [entity];
+      const groups = [group('g', ['router'])];
+      const system = new MoraleSystem();
+      system.initialize(entities, groups);
+      delete entity.moraleState;
+
+      const reused = system.advance(1, entities, groups, 'hidden', noCasualties);
+
+      expect(entity).toMatchObject({ moraleState: { status: 'routing' } });
+      expect(reused).toBeUndefined();
+    },
+  );
 
   it('keeps legacy agency while restricting shaken, routing, and recovering entities', () => {
     const legacy = warrior('legacy', 'blue', 0, 0);
@@ -221,6 +298,44 @@ describe('S14 morale and leadership domain', () => {
 
     expect(threatened.condition!.morale).toBe(alone.condition!.morale);
     expect(threatened.moraleState).toEqual(alone.moraleState);
+  });
+
+  it('caps visible threat and routing pressure after three full-strength sources', () => {
+    function moraleAfterThreats(count: number): number {
+      const recipient = warrior('recipient', 'blue', 0, 0);
+      const enemies = Array.from({ length: count }, (_, index) =>
+        warrior(`enemy-${index}`, 'red', 0, 0),
+      );
+      const entities = [recipient, ...enemies];
+      const groups = [group('blue', ['recipient'])];
+      const system = new MoraleSystem();
+      system.initialize(entities, groups);
+      system.advance(1, entities, groups, 'all-visible-sandbox', noCasualties);
+      return recipient.condition!.morale!;
+    }
+
+    function moraleAfterRouters(count: number): number {
+      const recipient = warrior('recipient', 'blue', 0, 0);
+      const routers = Array.from({ length: count }, (_, index) =>
+        warrior(`router-${index}`, 'blue', 0, 0, {
+          condition: { stamina: 1, wounds: [], morale: 0.1 },
+        }),
+      );
+      const entities = [recipient, ...routers];
+      const groups = [
+        group(
+          'blue',
+          entities.map(({ entityId }) => entityId),
+        ),
+      ];
+      const system = new MoraleSystem();
+      system.initialize(entities, groups);
+      system.advance(1, entities, groups, 'hidden', noCasualties);
+      return recipient.condition!.morale!;
+    }
+
+    expect(moraleAfterThreats(4)).toBe(moraleAfterThreats(3));
+    expect(moraleAfterRouters(4)).toBe(moraleAfterRouters(3));
   });
 
   it('applies new wound and casualty shock once, including stronger pre-casualty leader loss', () => {

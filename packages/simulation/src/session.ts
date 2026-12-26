@@ -2779,7 +2779,7 @@ export class BattleSession {
     const incapacitatedIds = [...casualties].sort();
     if (incapacitatedIds.length) this.removeIncapacitatedMembers(incapacitatedIds);
     this.refreshShieldBraces();
-    morale.advance(
+    const reusableMoraleProjection = morale.advance(
       tick,
       this.entities,
       this.moraleGroups(),
@@ -2788,7 +2788,8 @@ export class BattleSession {
       actionSight,
       fireExposure?.pressure,
     );
-    this.refreshMoraleProjection();
+    if (reusableMoraleProjection) this.moraleProjection = reusableMoraleProjection;
+    else this.refreshMoraleProjection();
     this.reconcileMovementParticipants();
     this.refreshShieldBraces();
     const shooting = this.shootingEntityIds();
@@ -2822,7 +2823,7 @@ export class BattleSession {
       },
       this.moraleSystem && previousLeaders
         ? (incapacitatedIds) => {
-            this.moraleSystem!.advance(
+            const reusableMoraleProjection = this.moraleSystem!.advance(
               this.currentTick,
               this.entities,
               this.moraleGroups(),
@@ -2833,7 +2834,8 @@ export class BattleSession {
                 previousLeaders,
               },
             );
-            this.refreshMoraleProjection();
+            if (reusableMoraleProjection) this.moraleProjection = reusableMoraleProjection;
+            else this.refreshMoraleProjection();
             this.reconcileMovementParticipants();
             this.refreshShieldBraces();
             return this.engagedEntityIds();

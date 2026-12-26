@@ -501,5 +501,151 @@
       },
       "publishedTraceBytesMatch": true
     }
+  ],
+  "memberEdgeCacheProbe": {
+    "capacities": [
+      {
+        "offsets": 128,
+        "edgesPerOffset": 1024
+      },
+      {
+        "offsets": 256,
+        "edgesPerOffset": 2048
+      }
+    ],
+    "fixtures": [
+      {
+        "fixture": "gate-wet",
+        "exact": true,
+        "totals": {
+          "latticeSweeps": 3292109,
+          "potentialHits": [
+            60788,
+            135199
+          ],
+          "maximumEntries": [
+            106137,
+            220356
+          ],
+          "distinctOffsetKeys": 6518
+        },
+        "slowest36": {
+          "sweeps": 1471598,
+          "potentialHits": [
+            16485,
+            44528
+          ]
+        }
+      },
+      {
+        "fixture": "ford",
+        "exact": true,
+        "totals": {
+          "latticeSweeps": 745218,
+          "potentialHits": [
+            16005,
+            17158
+          ],
+          "maximumEntries": [
+            73144,
+            139528
+          ],
+          "distinctOffsetKeys": 3167
+        },
+        "slowest36": {
+          "sweeps": 498596,
+          "potentialHits": [
+            1731,
+            1994
+          ]
+        }
+      }
+    ]
+  },
+  "additionalTrials": [
+    {
+      "trial": "stream ground sweep points",
+      "fixture": "gate-wet",
+      "exact": true,
+      "meanThreadCpuMs": [
+        5.988469166666624,
+        6.102943055555536
+      ],
+      "p95ThreadCpuMs": [
+        14.301,
+        13.995
+      ],
+      "p99ThreadCpuMs": [
+        41.844,
+        41.783
+      ],
+      "ticksAbove33_3Ms": [
+        63,
+        71
+      ]
+    },
+    {
+      "trial": "stream ground sweep points",
+      "fixture": "ford",
+      "exact": true,
+      "meanThreadCpuMs": [
+        7.760119722222272,
+        7.665293611111127
+      ],
+      "p95ThreadCpuMs": [
+        22.128,
+        21.578
+      ],
+      "p99ThreadCpuMs": [
+        29.57,
+        30.971
+      ],
+      "ticksAbove33_3Ms": [
+        30,
+        32
+      ]
+    },
+    {
+      "trial": "flat position copy",
+      "fixture": "gate-wet",
+      "exact": true,
+      "meanThreadCpuMs": [
+        7.598880833333364,
+        7.476518333333335
+      ],
+      "p95ThreadCpuMs": [
+        16.445,
+        15.854
+      ],
+      "p99ThreadCpuMs": [
+        36.902,
+        35.703
+      ],
+      "ticksAbove33_3Ms": [
+        48,
+        44
+      ]
+    },
+    {
+      "trial": "flat position copy",
+      "fixture": "meadow-fog",
+      "exact": true,
+      "meanThreadCpuMs": [
+        9.139713055555548,
+        9.138747222222245
+      ],
+      "p95ThreadCpuMs": [
+        15.959,
+        15.873
+      ],
+      "p99ThreadCpuMs": [
+        23.57,
+        23.934
+      ],
+      "ticksAbove33_3Ms": [
+        6,
+        3
+      ]
+    }
   ]
 }

@@ -1,0 +1,370 @@
+{
+  "baseline": "m4-sandbox-preview-5",
+  "combinedAfter": "b71c7551947749df2c0528e334dbdf073dea8733",
+  "method": "One baseline and one candidate session advanced in alternating order at every tick. Each observed Reed after the timed tick and both exported the published trace bytes.",
+  "legacyMeleeMoraleExact": true,
+  "interleavedRuns": [
+    {
+      "change": "same-tick projection reuse",
+      "fixture": "gate-wet",
+      "order": "ordinary",
+      "finalTick": 3600,
+      "matchesPublishedTraceBytes": true,
+      "baseline": {
+        "allTicks": {
+          "meanMs": 7.572551388888922,
+          "p95": 18.909,
+          "p99": 43.098,
+          "aboveTickInterval": 82
+        },
+        "ordinaryTickMeanMs": 5.833539197530882,
+        "decisionTickMeanMs": 23.22366111111112
+      },
+      "candidate": {
+        "allTicks": {
+          "meanMs": 6.957692777777779,
+          "p95": 17.85,
+          "p99": 43.649,
+          "aboveTickInterval": 74
+        },
+        "ordinaryTickMeanMs": 5.2418493827160395,
+        "decisionTickMeanMs": 22.400283333333352
+      }
+    },
+    {
+      "change": "same-tick projection reuse",
+      "fixture": "gate-wet",
+      "order": "reverse",
+      "finalTick": 3600,
+      "matchesPublishedTraceBytes": true,
+      "baseline": {
+        "allTicks": {
+          "meanMs": 6.754636388888866,
+          "p95": 17.003,
+          "p99": 40.896,
+          "aboveTickInterval": 71
+        },
+        "ordinaryTickMeanMs": 5.167952777777759,
+        "decisionTickMeanMs": 21.034788888888873
+      },
+      "candidate": {
+        "allTicks": {
+          "meanMs": 6.334124999999964,
+          "p95": 16.234,
+          "p99": 42.737,
+          "aboveTickInterval": 70
+        },
+        "ordinaryTickMeanMs": 4.749793827160476,
+        "decisionTickMeanMs": 20.593105555555532
+      }
+    },
+    {
+      "change": "same-tick projection reuse",
+      "fixture": "meadow",
+      "order": "ordinary",
+      "finalTick": 2371,
+      "matchesPublishedTraceBytes": true,
+      "baseline": {
+        "allTicks": {
+          "meanMs": 5.436706452973413,
+          "p95": 9.975,
+          "p99": 21.427,
+          "aboveTickInterval": 1
+        },
+        "ordinaryTickMeanMs": 4.6968255977496485,
+        "decisionTickMeanMs": 12.067655462184872
+      },
+      "candidate": {
+        "allTicks": {
+          "meanMs": 5.176743146351739,
+          "p95": 9.923,
+          "p99": 20.793,
+          "aboveTickInterval": 3
+        },
+        "ordinaryTickMeanMs": 4.44969714017815,
+        "decisionTickMeanMs": 11.692663865546214
+      }
+    },
+    {
+      "change": "same-tick projection reuse",
+      "fixture": "meadow",
+      "order": "reverse",
+      "finalTick": 2371,
+      "matchesPublishedTraceBytes": true,
+      "baseline": {
+        "allTicks": {
+          "meanMs": 6.299484605651621,
+          "p95": 12.022,
+          "p99": 20.908,
+          "aboveTickInterval": 3
+        },
+        "ordinaryTickMeanMs": 5.526544772620713,
+        "decisionTickMeanMs": 13.226714285714284
+      },
+      "candidate": {
+        "allTicks": {
+          "meanMs": 5.954678616617448,
+          "p95": 11.84,
+          "p99": 20.783,
+          "aboveTickInterval": 1
+        },
+        "ordinaryTickMeanMs": 5.179859821847152,
+        "decisionTickMeanMs": 12.898747899159659
+      }
+    },
+    {
+      "change": "companion support",
+      "fixture": "gate-wet",
+      "order": "ordinary",
+      "finalTick": 3600,
+      "matchesPublishedTraceBytes": true,
+      "baseline": {
+        "allTicks": {
+          "meanMs": 7.3824099999999975,
+          "p95": 17.962,
+          "p99": 49.285,
+          "aboveTickInterval": 95
+        },
+        "ordinaryTickMeanMs": 5.540646913580243,
+        "decisionTickMeanMs": 23.95827777777778
+      },
+      "candidate": {
+        "allTicks": {
+          "meanMs": 6.801302499999996,
+          "p95": 17,
+          "p99": 48.751,
+          "aboveTickInterval": 89
+        },
+        "ordinaryTickMeanMs": 4.98030308641974,
+        "decisionTickMeanMs": 23.19029722222224
+      }
+    },
+    {
+      "change": "companion support",
+      "fixture": "meadow",
+      "order": "ordinary",
+      "finalTick": 2371,
+      "matchesPublishedTraceBytes": true,
+      "baseline": {
+        "allTicks": {
+          "meanMs": 5.6642846900042105,
+          "p95": 10.576,
+          "p99": 22.702,
+          "aboveTickInterval": 2
+        },
+        "ordinaryTickMeanMs": 4.899026254102194,
+        "decisionTickMeanMs": 12.52267226890755
+      },
+      "candidate": {
+        "allTicks": {
+          "meanMs": 5.351665120202433,
+          "p95": 10.372,
+          "p99": 21.919,
+          "aboveTickInterval": 3
+        },
+        "ordinaryTickMeanMs": 4.581319268635713,
+        "decisionTickMeanMs": 12.255647058823524
+      }
+    },
+    {
+      "change": "threat and rout pressure",
+      "fixture": "gate-wet",
+      "order": "ordinary",
+      "finalTick": 3600,
+      "matchesPublishedTraceBytes": true,
+      "baseline": {
+        "allTicks": {
+          "meanMs": 6.941307222222248,
+          "p95": 15.946,
+          "p99": 40.331,
+          "aboveTickInterval": 77
+        },
+        "ordinaryTickMeanMs": 5.349542592592596,
+        "decisionTickMeanMs": 21.26718888888889
+      },
+      "candidate": {
+        "allTicks": {
+          "meanMs": 6.420748611111118,
+          "p95": 14.982,
+          "p99": 38.565,
+          "aboveTickInterval": 66
+        },
+        "ordinaryTickMeanMs": 4.84954320987653,
+        "decisionTickMeanMs": 20.561597222222225
+      }
+    },
+    {
+      "change": "threat and rout pressure",
+      "fixture": "meadow",
+      "order": "ordinary",
+      "finalTick": 2371,
+      "matchesPublishedTraceBytes": true,
+      "baseline": {
+        "allTicks": {
+          "meanMs": 5.529303669337807,
+          "p95": 10.462,
+          "p99": 21.917,
+          "aboveTickInterval": 5
+        },
+        "ordinaryTickMeanMs": 4.7543305203937924,
+        "decisionTickMeanMs": 12.474756302521
+      },
+      "candidate": {
+        "allTicks": {
+          "meanMs": 5.14436862083508,
+          "p95": 9.956,
+          "p99": 21.87,
+          "aboveTickInterval": 4
+        },
+        "ordinaryTickMeanMs": 4.392600093764644,
+        "decisionTickMeanMs": 11.88185714285714
+      }
+    }
+  ],
+  "integratedMatrix": [
+    {
+      "id": "meadow",
+      "finalTick": 2371,
+      "ticksPerSecond": 209.66834206148022,
+      "tickThreadCpuTiming": {
+        "count": 2371,
+        "meanMs": 3.561080978490083,
+        "p50Ms": 2.999,
+        "p95Ms": 7.992,
+        "p99Ms": 16.275,
+        "maxMs": 42.971,
+        "aboveTickInterval": 1
+      },
+      "tickTiming": {
+        "count": 2371,
+        "meanMs": 3.6433271480388068,
+        "p50Ms": 2.9080590000003212,
+        "p95Ms": 8.027379999999539,
+        "p99Ms": 16.153719000000365,
+        "maxMs": 53.02714199999997,
+        "aboveTickInterval": 1
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "meadow-fog",
+      "finalTick": 3600,
+      "ticksPerSecond": 204.00663681803135,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.016352499999988,
+        "p50Ms": 3.874,
+        "p95Ms": 8.006,
+        "p99Ms": 13.978,
+        "maxMs": 28.746,
+        "aboveTickInterval": 0
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 4.04427430000001,
+        "p50Ms": 3.5100209999982326,
+        "p95Ms": 8.520176000001811,
+        "p99Ms": 14.727841999996599,
+        "maxMs": 32.24035499999809,
+        "aboveTickInterval": 0
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "ford",
+      "finalTick": 3600,
+      "ticksPerSecond": 213.27214231396695,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 3.390292222222217,
+        "p50Ms": 2.001,
+        "p95Ms": 11.875,
+        "p99Ms": 16.834,
+        "maxMs": 60.472,
+        "aboveTickInterval": 16
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 3.4427417413889008,
+        "p50Ms": 2.079763000001549,
+        "p95Ms": 11.858152999993763,
+        "p99Ms": 17.99285599999712,
+        "maxMs": 62.02031600000191,
+        "aboveTickInterval": 17
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "ford-night",
+      "finalTick": 3600,
+      "ticksPerSecond": 171.11034584216466,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.769695555555541,
+        "p50Ms": 4.001,
+        "p95Ms": 7.509,
+        "p99Ms": 10.185,
+        "maxMs": 25.877,
+        "aboveTickInterval": 0
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 5.149591457222325,
+        "p50Ms": 4.073608000006061,
+        "p95Ms": 9.055386000007275,
+        "p99Ms": 16.166720000008354,
+        "maxMs": 39.102522000001045,
+        "aboveTickInterval": 2
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "gate",
+      "finalTick": 3600,
+      "ticksPerSecond": 206.3356285195996,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 3.572590555555566,
+        "p50Ms": 2.998,
+        "p95Ms": 7.001,
+        "p99Ms": 20.954,
+        "maxMs": 61.913,
+        "aboveTickInterval": 16
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 3.6480303497220223,
+        "p50Ms": 2.8037659999972675,
+        "p95Ms": 7.504168999992544,
+        "p99Ms": 21.67571099998895,
+        "maxMs": 63.05787099999725,
+        "aboveTickInterval": 17
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "gate-wet",
+      "finalTick": 3600,
+      "ticksPerSecond": 190.1238417965103,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.019906111111095,
+        "p50Ms": 2.997,
+        "p95Ms": 11.616,
+        "p99Ms": 32.697,
+        "maxMs": 77.65,
+        "aboveTickInterval": 36
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 4.087993481667008,
+        "p50Ms": 2.76535000000149,
+        "p95Ms": 11.903404000011506,
+        "p99Ms": 33.04090299998643,
+        "maxMs": 79.92255200000363,
+        "aboveTickInterval": 36
+      },
+      "publishedTraceBytesMatch": true
+    }
+  ]
+}

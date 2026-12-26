@@ -137,19 +137,28 @@ export function projectMorale(
     if (leader) leaderByGroup.set(group.groupId, leader.entityId);
 
     const coordinated = members.filter((member) => active(member));
+    const commandable = members.filter(canFollowOrders);
+    const leaderStrength = leader
+      ? clamp(leader.leadershipExpertise ?? 0) * leaderConditionFactor(leader)
+      : 0;
     let cohesionTotal = 0;
     for (const member of members) {
-      const companions = members.filter(
-        (candidate) =>
-          candidate.entityId !== member.entityId &&
-          canFollowOrders(candidate) &&
-          horizontalDistance(member, candidate) <= SUPPORT_RADIUS_METERS,
-      ).length;
-      const support = active(member) ? Math.min(companions, 2) / 2 : 0;
+      let companions = 0;
+      if (active(member)) {
+        for (const candidate of commandable) {
+          if (
+            candidate.entityId !== member.entityId &&
+            horizontalDistance(member, candidate) <= SUPPORT_RADIUS_METERS
+          ) {
+            companions += 1;
+            if (companions === 2) break;
+          }
+        }
+      }
+      const support = companions / 2;
       const influence = leader
         ? clamp(
-            clamp(leader.leadershipExpertise ?? 0) *
-              leaderConditionFactor(leader) *
+            leaderStrength *
               clamp(1 - horizontalDistance(member, leader) / LEADERSHIP_RADIUS_METERS),
           )
         : 0;
@@ -253,7 +262,7 @@ export class MoraleSystem {
     casualties: CasualtyInput,
     sight?: VisualFrame,
     firePressure?: ReadonlyMap<string, number>,
-  ): void {
+  ): MoraleProjection | undefined {
     if (!Number.isSafeInteger(tick) || tick <= this.lastTick) {
       throw new RangeError('Morale tick must be a strictly increasing safe integer.');
     }
@@ -263,6 +272,7 @@ export class MoraleSystem {
     const byId = new Map(sorted.map((entity) => [entity.entityId, entity] as const));
     this.registerNewEntities(sorted, tick);
 
+    const statusBeforeProjection = sorted.map(statusOf);
     const projection = projectMorale(sorted, groups);
     const currentMembership = membershipByEntity(groups);
     const previousMembership = membershipByEntity(casualties.previousGroups);
@@ -274,6 +284,7 @@ export class MoraleSystem {
         .filter((entity) => entity.moraleState?.status === 'routing' && active(entity))
         .map(({ entityId }) => entityId),
     );
+    const previousRouting = sorted.filter(({ entityId }) => previousRoutingIds.has(entityId));
     const woundShock = this.collectWoundShock(sorted);
     const casualtyShock = this.collectCasualtyShock(
       casualties,
@@ -303,9 +314,8 @@ export class MoraleSystem {
           : 0;
       const routingDrain = this.routingAllyDrain(
         entity,
-        sorted,
+        previousRouting,
         currentMembership,
-        previousRoutingIds,
         influence,
         support,
         sight,
@@ -356,6 +366,10 @@ export class MoraleSystem {
         support,
       };
     }
+
+    return sorted.every((entity, index) => statusOf(entity) === statusBeforeProjection[index])
+      ? projection
+      : undefined;
   }
 
   private registerNewEntities(entities: readonly LivingEntity[], tick: number): void {
@@ -442,6 +456,7 @@ export class MoraleSystem {
       if (distance < THREAT_RADIUS_METERS) {
         if (sight && !sight.canSeeEntity(entity.entityId, enemy.entityId)) continue;
         exposure += 1 - distance / THREAT_RADIUS_METERS;
+        if (exposure >= 3) break;
       }
     }
     if (exposure === 0) return 0;
@@ -457,9 +472,8 @@ export class MoraleSystem {
 
   private routingAllyDrain(
     entity: LivingEntity,
-    entities: readonly LivingEntity[],
+    routingAllies: readonly LivingEntity[],
     membership: ReadonlyMap<string, string>,
-    routingIds: ReadonlySet<string>,
     influence: number,
     support: number,
     sight?: VisualFrame,
@@ -468,13 +482,9 @@ export class MoraleSystem {
     if (status !== 'steady' && status !== 'shaken') return 0;
     const groupId = membership.get(entity.entityId);
     let pressure = 0;
-    for (const ally of entities) {
-      if (
-        ally.entityId === entity.entityId ||
-        ally.factionId !== entity.factionId ||
-        !routingIds.has(ally.entityId)
-      )
-        continue;
+    const maximumPressure = ROUTING_ALLY_DRAIN_PER_TICK * 3;
+    for (const ally of routingAllies) {
+      if (ally.entityId === entity.entityId || ally.factionId !== entity.factionId) continue;
       const distance = horizontalDistance(entity, ally);
       if (distance < THREAT_RADIUS_METERS) {
         if (sight && !sight.canSeeEntity(entity.entityId, ally.entityId)) continue;
@@ -483,10 +493,11 @@ export class MoraleSystem {
             ? ROUTING_ALLY_DRAIN_PER_TICK
             : NEARBY_GROUP_ROUTING_DRAIN_PER_TICK;
         pressure += rate * (1 - distance / THREAT_RADIUS_METERS);
+        if (pressure >= maximumPressure) break;
       }
     }
     const reassurance = clamp(1 - influence * 0.4 - support * 0.2, 0.4, 1);
-    return clamp(pressure, 0, ROUTING_ALLY_DRAIN_PER_TICK * 3) * reassurance;
+    return clamp(pressure, 0, maximumPressure) * reassurance;
   }
 
   private transition(

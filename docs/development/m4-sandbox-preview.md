@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 6 reduces terrain routing, sight snapshot and morale work. It includes the container-built web archive, all six full-strength replays, paired timing evidence and an opt-in tick profiler for the headless qualifier. [Sandbox Preview 6](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-6).
+
 Sandbox Preview 5 reuses the directional-light fit when sampling the shadow map. It ships the production web archive, six exact full-strength replays, and evidence from 20 full-battle soak runs and the rainy Gate shadow comparison. [Sandbox Preview 5](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-5).
 
 Sandbox Preview 4 includes simpler distant shadows, the batched distant warriors, and the full-strength rainy Gate checks. It ships the production web archive, six exact full-strength replays, performance evidence and SHA-256 checksums. [Sandbox Preview 4](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-4).
@@ -216,7 +218,25 @@ Each row shows Preview 5 followed by one change. The two sessions advanced in al
 
 Using the 12-footprint cache as the baseline, larger simulated capacities reduced rainy Gate's lattice sweep count by at most 0.7% across the battle and saved zero in its 36 slowest ticks. At Ford the best capacity saved 1.6% of the lattice sweeps in those ticks. The probe reproduced both published traces.
 
+A separate probe counted exact member sweeps that different formation footprints could share. Its larger simulated cache peaked at about 220,000 entries at rainy Gate and covered 3.0% of lattice sweeps in the slowest 36 ticks. Ford covered 0.4% of those sweeps. The measured reuse was too small to justify the extra cache lookup and storage.
+
+Two follow-up trials streamed sweep points and copied flat projectile start positions directly. Each preserved the compared replays byte for byte. Thread CPU p95 fell slightly, while mean and tail timings varied across the fixtures. Both trials were set aside.
+
 The combined build passed container verification with 482 headless tests and 14 focused browser tests, including ranged combat, fire and fog of war. It reproduced all six published traces. In its independent matrix, simulation thread CPU p99 ranged from 8.00 to 28.42 ms. Foggy Meadow, daylight Ford and rainy Gate exceeded the provisional 10 ms p95 budget at 10.19, 11.94 and 10.96 ms respectively.
+
+#### Morale update costs
+
+The battle now reuses the current tick's morale projection when every warrior finishes the update with the same effective morale status. A status transition still triggers a fresh projection, including the influence change when a leader becomes shaken. Companion checks stop after two eligible nearby allies. Threat and routing pressure stop accumulating once their existing limits are reached, and the routing check uses the previous routing roster.
+
+| Candidate                  | Ordinary tick mean thread CPU, rainy Gate | Ordinary tick mean thread CPU, daylight Meadow |
+| -------------------------- | -----------------------------------------: | ----------------------------------------------: |
+| Same-tick projection reuse |       5.83 → 5.24 ms and 5.17 → 4.75 ms     |            4.70 → 4.45 ms and 5.53 → 5.18 ms     |
+| Companion support          |                          5.54 → 4.98 ms    |                               4.90 → 4.58 ms    |
+| Threat and rout pressure   |                          5.35 → 4.85 ms    |                               4.75 → 4.39 ms    |
+
+These are separate interleaved comparisons against Preview 5, with a second order schedule for projection reuse. All 16 full-strength runs reproduced the published traces, and the legacy melee morale scenario also matched its control. Tick p95 improved in each comparison. Rainy Gate p99 rose slightly in both projection reuse runs, while fewer ticks exceeded 33.3 ms. [Morale timings](benchmarks/m4-morale-timing.json).
+
+The combined build passed 488 headless tests and ten focused browser tests, and matched the legacy morale replay and all six full-strength traces. In its independent matrix, four cases met the provisional 10 ms p95 budget. Daylight Ford and rainy Gate recorded 11.88 and 11.62 ms. All six p99 measurements were within 33.3 ms, with rainy Gate the highest at 32.70 ms.
 
 ### Mac production run
 
@@ -415,6 +435,25 @@ All four 200-warrior Gate battles reached tick 3,600 and passed three restarts. 
 A disposable session change removed redundant copies during faction observation assembly. The two ordered pairs moved mean observation thread CPU from 0.924 to 0.783 ms and from 1.096 to 0.847 ms in the container. Both factions’ sampled observations serialized identically across all four runs. Sixty focused simulation tests passed.
 
 The follow-up used the production renderer and assets at one origin, swapping the simulation Worker binary at load and on each restart. The four live matches all drew at tick 3,600. WebGPU 4× frame p95 rose from 50.0 to 58.4 ms in the first pair and fell from 66.6 to 58.4 ms in reverse order. Paused overview performance varied from 35.7 to 62.8 FPS while the Worker clock was stopped. The isolated copy savings did not yield a repeatable frame-pacing improvement. [Observation CPU and hardware runs](benchmarks/m4-observation-copy-experiment.json).
+
+### WebGPU bone matrix experiment
+
+A disposable renderer build changed the WebGPU warrior bone palettes from textures to shader uniforms. The Mac comparison used the same Preview 5 Worker and warrior files, a full-detail 1244 × 892 canvas, and the 200-warrior rainy Timber Gate setup. All four battles drew at tick 3,600 and passed three restarts.
+
+At 4×, frame p95 rose from 50.0 to 58.4 ms in the first pair and from 42.1 to 59.3 ms in reverse order. Time inside each scene render rose from 30.6 to 36.0 ms and from 28.4 to 39.8 ms respectively. Close inspection also slowed in both pairs, so the variant was set aside. [Mac timing report](benchmarks/m4-webgpu-bone-palette-experiment.json).
+
+Eleven fixed-tick canvas captures matched pixel for pixel, including WebGL 2 after context recovery. At tick 1,440 the two WebGPU captures differed in three pixels each by at most one RGB level. Visible contacts, rain counts and detail membership matched at every captured view.
+
+### Low-detail shield draw experiment
+
+A WebGPU prototype batches the low-detail handheld shields by faction and primitive. It reuses the warrior geometry and materials and keeps the original meshes for picking and directional shadow fitting. At the paused rainy Gate opening it submitted 1,479 draws per render, down from 2,271, with 2,413 registered shadow casters in both builds.
+
+| Rainy Gate WebGPU pair | 1× overview frame p95 | Close inspection frame p95 | 4× overview frame p95 |
+| ---------------------- | --------------------: | --------------------------: | --------------------: |
+| Control first          |        50.0 → 33.5 ms |              41.9 → 33.4 ms |        50.8 → 34.4 ms |
+| Candidate first        |        51.5 → 26.6 ms |              50.0 → 26.1 ms |        59.8 → 34.0 ms |
+
+Both builds used the same production Worker and warrior files. All four 200-warrior matches drew at tick 3,600 and passed three restarts. Fixed-tick images matched exactly on WebGL 2 and after forced WebGL 2 context recovery. The WebGPU comparisons differed by up to 31 of 1,111,785 pixels per view and up to four RGB levels per channel. Contact counts, detail levels and registered caster counts matched. [Mac timing and image comparisons](benchmarks/m4-webgpu-rigid-shields-experiment.json).
 
 ### Repeated full battles
 
