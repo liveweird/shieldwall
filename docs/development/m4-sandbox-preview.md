@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 5 reuses the directional-light fit when sampling the shadow map. It ships the production web archive, six exact full-strength replays, and evidence from 20 full-battle soak runs and the rainy Gate shadow comparison. [Sandbox Preview 5](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-5).
+
 Sandbox Preview 4 includes simpler distant shadows, the batched distant warriors, and the full-strength rainy Gate checks. It ships the production web archive, six exact full-strength replays, performance evidence and SHA-256 checksums. [Sandbox Preview 4](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-4).
 
 Sandbox Preview 3 introduced opt-in spatial foley and includes four listening excerpts. [Sandbox Preview 3](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-3).
@@ -358,6 +360,12 @@ A disposable Worker variant required two advancing ticks between routine unsolic
 
 All four 200-warrior Gate battles reached tick 3,600 and passed three restarts. The candidate passed the 11 Worker lifecycle and cadence tests. Three equal-tick terrain, weather and structure checks relied on a frame at their target tick and received the next published tick instead. The extra protocol behavior and the frame timings ruled out the variant. [Live samples and compatibility results](benchmarks/m4-fast-forward-publication-experiment.json).
 
+### Observation copy experiment
+
+A disposable session change removed redundant copies during faction observation assembly. The two ordered pairs moved mean observation thread CPU from 0.924 to 0.783 ms and from 1.096 to 0.847 ms in the container. Both factions’ sampled observations serialized identically across all four runs. Sixty focused simulation tests passed.
+
+The follow-up used the production renderer and assets at one origin, swapping the simulation Worker binary at load and on each restart. The four live matches all drew at tick 3,600. WebGPU 4× frame p95 rose from 50.0 to 58.4 ms in the first pair and fell from 66.6 to 58.4 ms in reverse order. Paused overview performance varied from 35.7 to 62.8 FPS while the Worker clock was stopped. The isolated copy savings did not yield a repeatable frame-pacing improvement. [Observation CPU and hardware runs](benchmarks/m4-observation-copy-experiment.json).
+
 ### Repeated full battles
 
 The M5 Max ran 12 consecutive 200-warrior rainy Timber Gate battles in the same Chrome tab using WebGPU. Every battle drew at tick 3,600 and matched the normalized final Reed observation digest. Chrome retired all 15 Worker targets across the battles, three additional restarts and context teardown.
@@ -367,6 +375,17 @@ Across battles two through twelve, collected page heap ranged from 145.16 to 145
 The same Mac completed eight full-strength Meadow battles in one Chrome tab using WebGL 2. Each battle drew at tick 2,371 and matched its fixture’s final Reed digest. All 11 Workers retired. Across battles two through eight, collected page heap ranged from 134.10 to 134.38 MB after load and from 139.61 to 139.90 MB at the outcome. Worker heap ranged from 9.195 to 9.208 MB after load and from 12.614 to 12.700 MB at the outcome, with 4.697 MB of backing storage throughout. The three final restart page heaps were 134.04–134.16 MB. [Meadow soak measurements](benchmarks/m4-mac-webgl-meadow-soak.json).
 
 An isolated stalled-teardown probe exercised both close deadlines. The qualifier wrote an incomplete report and exited with an error after 20.1 seconds.
+
+### Simpler shadows at rainy Timber Gate
+
+The existing **Simpler distant shadows** option lowered the opening full-field caster count from 2,413 to 213. Close inspection kept the detailed warrior shadows. Four WebGPU runs on the production preview finished at tick 3,600 and passed three restarts. The restarts restored the default full-detail setting.
+
+| Run order | 4× overview FPS, full → simpler | 4× frame p95, full → simpler | Achieved speed, full → simpler |
+| --- | ---: | ---: | ---: |
+| Full detail first | 18.8 → 37.5 | 66.6 → 33.4 ms | 3.97× → 3.98× |
+| Simpler detail first | 30.1 → 37.2 | 41.6 → 33.4 ms | 4.01× → 3.99× |
+
+The simpler setting reached 33.4 ms p95 in both 4× windows, close to the 33.3 ms target on this Mac. The 1× and close-inspection gains from the first pair did not repeat. [Paired rainy Gate runs](benchmarks/m4-mac-rainy-gate-simpler-shadows.json).
 
 ## Open qualification items
 
