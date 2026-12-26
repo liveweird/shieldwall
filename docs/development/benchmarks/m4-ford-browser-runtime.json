@@ -1,0 +1,345 @@
+{
+  "source": "ba8dfccb69e6bb4b2773e54b7de2dbb8509f9c60",
+  "fixture": "ford",
+  "chrome": "159.0.8154.113",
+  "node": "v24.24.0",
+  "sameOutcome": true,
+  "matchingRepeatedChromeObservations": true,
+  "exactNormalizedText": false,
+  "numericDifferences": 99,
+  "otherDifferences": 0,
+  "maximumAbsoluteNumericDifference": 6.394884621840902e-14,
+  "examples": {
+    "numeric": [
+      {
+        "path": [
+          "ownEntities",
+          54,
+          "positionMeters",
+          "x"
+        ],
+        "headless": 1.6091162113548796,
+        "chrome": 1.6091162113548814,
+        "absoluteDifference": 1.7763568394002505e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          54,
+          "positionMeters",
+          "z"
+        ],
+        "headless": 20.0885053529286,
+        "chrome": 20.088505352928603,
+        "absoluteDifference": 3.552713678800501e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          54,
+          "facingRadians"
+        ],
+        "headless": 1.2544215452783618,
+        "chrome": 1.2544215452783638,
+        "absoluteDifference": 1.9984014443252818e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          57,
+          "condition",
+          "morale"
+        ],
+        "headless": 0.4772974797526385,
+        "chrome": 0.47729747975263837,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "ownEntities",
+          57,
+          "condition",
+          "wounds",
+          1,
+          "severity"
+        ],
+        "headless": 0.5062686308455218,
+        "chrome": 0.5062686308455221,
+        "absoluteDifference": 3.3306690738754696e-16
+      },
+      {
+        "path": [
+          "ownEntities",
+          58,
+          "condition",
+          "wounds",
+          1,
+          "severity"
+        ],
+        "headless": 0.5058727660791036,
+        "chrome": 0.5058727660791035,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "ownEntities",
+          62,
+          "positionMeters",
+          "x"
+        ],
+        "headless": -3.0650136911962007,
+        "chrome": -3.0650136911961963,
+        "absoluteDifference": 4.440892098500626e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          64,
+          "positionMeters",
+          "x"
+        ],
+        "headless": -7.2319902270509,
+        "chrome": -7.2319902270508925,
+        "absoluteDifference": 7.993605777301127e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          64,
+          "positionMeters",
+          "z"
+        ],
+        "headless": 20.664256063029576,
+        "chrome": 20.664256063029583,
+        "absoluteDifference": 7.105427357601002e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          64,
+          "facingRadians"
+        ],
+        "headless": 5.423810425776505,
+        "chrome": 5.423810425776569,
+        "absoluteDifference": 6.394884621840902e-14
+      },
+      {
+        "path": [
+          "ownEntities",
+          71,
+          "positionMeters",
+          "x"
+        ],
+        "headless": -6.103072808933221,
+        "chrome": -6.103072808933216,
+        "absoluteDifference": 5.329070518200751e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          71,
+          "positionMeters",
+          "z"
+        ],
+        "headless": 22.161058992310203,
+        "chrome": 22.161058992310206,
+        "absoluteDifference": 3.552713678800501e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          73,
+          "condition",
+          "morale"
+        ],
+        "headless": 0.6700085772588663,
+        "chrome": 0.6700085772588664,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "ownEntities",
+          76,
+          "facingRadians"
+        ],
+        "headless": 4.184381096384119,
+        "chrome": 4.18438109638412,
+        "absoluteDifference": 1.7763568394002505e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          76,
+          "condition",
+          "morale"
+        ],
+        "headless": 0.8153952111178137,
+        "chrome": 0.8153952111178138,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "ownEntities",
+          76,
+          "condition",
+          "wounds",
+          2,
+          "severity"
+        ],
+        "headless": 0.5062069867420441,
+        "chrome": 0.506206986742044,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "ownEntities",
+          79,
+          "facingRadians"
+        ],
+        "headless": 4.281851869274206,
+        "chrome": 4.281851869274208,
+        "absoluteDifference": 1.7763568394002505e-15
+      },
+      {
+        "path": [
+          "ownEntities",
+          88,
+          "condition",
+          "wounds",
+          2,
+          "severity"
+        ],
+        "headless": 0.5064279665921942,
+        "chrome": 0.5064279665921941,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "ownEntities",
+          96,
+          "condition",
+          "wounds",
+          1,
+          "severity"
+        ],
+        "headless": 0.5062588257021828,
+        "chrome": 0.506258825702183,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          7,
+          "positionMeters",
+          "x"
+        ],
+        "headless": 1.049518809822981,
+        "chrome": 1.0495188098229815,
+        "absoluteDifference": 4.440892098500626e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          7,
+          "positionMeters",
+          "z"
+        ],
+        "headless": 13.52556807124834,
+        "chrome": 13.525568071248335,
+        "absoluteDifference": 5.329070518200751e-15
+      },
+      {
+        "path": [
+          "enemyContacts",
+          13,
+          "positionMeters",
+          "x"
+        ],
+        "headless": -4.091585843829252,
+        "chrome": -4.091585843829251,
+        "absoluteDifference": 8.881784197001252e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          45,
+          "facingRadians"
+        ],
+        "headless": 1.702904954661634,
+        "chrome": 1.7029049546616337,
+        "absoluteDifference": 2.220446049250313e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          50,
+          "facingRadians"
+        ],
+        "headless": 0.7378150601204508,
+        "chrome": 0.7378150601204507,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          51,
+          "facingRadians"
+        ],
+        "headless": 0.7378150601204508,
+        "chrome": 0.7378150601204507,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          52,
+          "facingRadians"
+        ],
+        "headless": 0.7378150601204508,
+        "chrome": 0.7378150601204507,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          53,
+          "facingRadians"
+        ],
+        "headless": 0.7378150601204508,
+        "chrome": 0.7378150601204507,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          54,
+          "facingRadians"
+        ],
+        "headless": 0.7378150601204508,
+        "chrome": 0.7378150601204507,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          55,
+          "facingRadians"
+        ],
+        "headless": 0.7378150601204508,
+        "chrome": 0.7378150601204507,
+        "absoluteDifference": 1.1102230246251565e-16
+      },
+      {
+        "path": [
+          "enemyContacts",
+          56,
+          "facingRadians"
+        ],
+        "headless": 0.7378150601204508,
+        "chrome": 0.7378150601204507,
+        "absoluteDifference": 1.1102230246251565e-16
+      }
+    ],
+    "other": []
+  }
+}

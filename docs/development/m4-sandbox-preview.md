@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 10 ships destination preflight for new Reedwater Ford CPU orders. The measured daylight battle went from eight rejected Hill orders to zero. The revised daylight and moonlit traces matched between Linux arm64 and emulated x86-64, and all six archived Preview 9 traces replayed byte for byte. GitHub checks passed on `ba8dfcc`, and all three published asset digests matched the local files. [Sandbox Preview 10](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-10).
+
 Sandbox Preview 9 ships the formation route cutoff. It includes all six exact Preview 8 replays and eight native Mac battles across daylight Ford and rainy Gate on both renderers. The sustained 4× repeats measured 25.1–25.5 ms frame p95 on the M5 Max, and all 20 simulation Workers retired. [Sandbox Preview 9](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-9).
 
 Sandbox Preview 8 adds WebGPU spear batching and reduces terrain routing and morale work. The release includes the six exact replays, native Mac results from both renderers, and the smoke-tested static web archive. GitHub checks passed on `25c0dc9`, and the three published asset digests matched the local files. [Sandbox Preview 8](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-8).
@@ -28,18 +30,28 @@ Open the [scenario builder on port 4173](http://localhost:4173/?mode=setup) and 
 
 **Simpler distant shadows** is a per-battle setting for crowded overviews. It uses body shadows on low-detail warriors and keeps full shadows on close figures. Battles start with full shadow detail.
 
+### Play a downloaded archive
+
+Extract the static web archive into `shieldwall-web`. From its parent directory, serve the contents with the same pinned nginx image used by the production build.
+
+```sh
+docker run --rm --init -p 127.0.0.1:4174:8080 --mount "type=bind,source=$PWD/shieldwall-web,target=/usr/share/nginx/html,readonly" nginx/nginx-unprivileged:1.31.9-alpine@sha256:60214a103e6f38e953ff957f34b1f2e97a9db801ab2df3821da955d0fe6cadd6
+```
+
+Open the [scenario builder on port 4174](http://localhost:4174/?mode=setup). The standalone container check verified the builder page, simulation Worker and warrior asset from the extracted archive.
+
 ## Rebuild a release archive
 
 Run the archive qualifier from a checkout with the target commit available locally. Use a new output directory.
 
 ```sh
-bash scripts/qualification/package-static-web.sh m4-sandbox-preview-9 \
-  "$PWD/test-results/preview-9-rebuild"
+bash scripts/qualification/package-static-web.sh m4-sandbox-preview-10 \
+  "$PWD/test-results/preview-10-rebuild"
 ```
 
 The script builds the archive from the selected commit and compares the static production files with a fresh container build. It normalizes the archive with the commit timestamp, checks its SHA-256 digest, and exercises the command, builder and warrior art tests against the extracted archive. The output includes source and tooling provenance, logs and any browser artifacts. A failed run keeps its evidence and an `INCOMPLETE` marker.
 
-The Mac container run reproduced Preview 7's published web archive byte for byte. Preview 9 used the same helper and passed all five tests against the extracted archive. [Preview 9 checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-9/SHA256SUMS).
+The Mac container run reproduced Preview 7's published web archive byte for byte. Preview 10 used the same helper and passed all five tests against the extracted archive. Its static files matched the bundle tested on the native Mac and the files served by the production container. [Preview 10 checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-10/SHA256SUMS).
 
 ## Repeat the scale checks
 
@@ -178,6 +190,8 @@ New Reedwater Ford sandbox battles use `m3-weather-v2`. The CPU checks where its
 In the daylight matrix matchup at seed 724613, the first changed command was at tick 851. Hill changed from an impassable move to an executed formation order. The revised battle had 45 executed CPU orders and zero rejections, compared with 27 executions and eight rejections in weather v1. Both battles reached the time limit and replayed exactly. All six published legacy traces still replayed byte for byte from their recorded scenarios. [Ford comparison](benchmarks/m4-ford-destination-preflight.json).
 
 At qualification seed 724601, the new daylight and moonlit Ford fixtures both reached a draw at tick 3,600. They recorded 9.28 and 5.41 ms tick p95. All 514 headless tests and four focused browser tests passed. Native Chrome completed both fixtures twice on each renderer and retired all 20 Workers. Both renderers matched the final observation within each fixture. The moonlit observation also matched Node. The daylight Node and Chrome digests differ, as they did in the previous two previews. [Ford rollout evidence](benchmarks/m4-ford-destination-preflight.json).
+
+Both revised Ford traces matched byte for byte between Linux arm64 and emulated x86-64. The x86-64 container also reproduced its six earlier recorded traces. The separate daylight Node and Chrome comparison found 99 final numeric differences, all within about 6.4 × 10⁻¹⁴. The outcome and all nonnumeric fields matched. [Linux architecture comparison](benchmarks/m4-ford-rollout-linux-amd64.json) · [Daylight Chrome comparison](benchmarks/m4-ford-browser-runtime.json).
 
 ## Qualification follow-up
 

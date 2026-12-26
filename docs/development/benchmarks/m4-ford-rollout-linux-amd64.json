@@ -1,0 +1,118 @@
+{
+  "sourceCommit": "ba8dfccb69e6bb4b2773e54b7de2dbb8509f9c60",
+  "runtime": {
+    "architecture": "x64",
+    "platform": "linux",
+    "node": "v24.24.0",
+    "kernel": "7.3.7-orbstack"
+  },
+  "runner": "Emulated Linux x86-64 container on the Apple M5 Max",
+  "sameRuntimeExactReplays": 6,
+  "earlierRecordedX86TraceMatches": 6,
+  "current": [
+    {
+      "id": "meadow",
+      "finalTick": 2371,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 2371,
+        "reason": "mutual-break"
+      },
+      "executedAiOrders": 53,
+      "replay": "exact"
+    },
+    {
+      "id": "meadow-fog",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "executedAiOrders": 30,
+      "replay": "exact"
+    },
+    {
+      "id": "ford",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "executedAiOrders": 33,
+      "replay": "exact"
+    },
+    {
+      "id": "ford-night",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "executedAiOrders": 354,
+      "replay": "exact"
+    },
+    {
+      "id": "gate",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "executedAiOrders": 34,
+      "replay": "exact"
+    },
+    {
+      "id": "gate-wet",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "executedAiOrders": 29,
+      "replay": "exact"
+    }
+  ],
+  "comparisons": [
+    {
+      "fixture": "meadow",
+      "currentArm64AndAmd64ByteIdentical": true,
+      "matchingEarlierX86Trace": true
+    },
+    {
+      "fixture": "meadow-fog",
+      "currentArm64AndAmd64ByteIdentical": false,
+      "matchingEarlierX86Trace": true
+    },
+    {
+      "fixture": "ford",
+      "currentArm64AndAmd64ByteIdentical": true,
+      "matchingEarlierX86Trace": true
+    },
+    {
+      "fixture": "ford-night",
+      "currentArm64AndAmd64ByteIdentical": true,
+      "matchingEarlierX86Trace": true
+    },
+    {
+      "fixture": "gate",
+      "currentArm64AndAmd64ByteIdentical": true,
+      "matchingEarlierX86Trace": true
+    },
+    {
+      "fixture": "gate-wet",
+      "currentArm64AndAmd64ByteIdentical": false,
+      "matchingEarlierX86Trace": true
+    }
+  ]
+}
