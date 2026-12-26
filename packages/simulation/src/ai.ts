@@ -13,6 +13,7 @@ import type {
   ObservedFireEffect,
   ObservedGroup,
 } from '../../contracts/src/index.js';
+import { selectCoverRoute, type CoverRouteSelection } from './aiRoutes.js';
 import { getWeaponProfile } from './equipment.js';
 import { createFormationPlan } from './formation.js';
 import { bodyWithinReach, handPosition, signedFacingDelta } from './meleeGeometry.js';
@@ -37,10 +38,11 @@ import {
   type VisibilityGeometry,
 } from './perception.js';
 import {
+  COVER_ROUTING_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
+  supportsMoveDestinationOffsets,
   supportsPerceptionRuleset,
   supportsTerrainTrafficRuleset,
-  WEATHER_V2_RULESET_ID,
 } from './rulesets.js';
 import { TerrainModel } from './terrain.js';
 import { TerrainNavigation } from './terrainNavigation.js';
@@ -66,6 +68,17 @@ interface GroupCommitment {
   readonly lastOrder?: string;
   readonly pendingCommandId?: string;
   readonly investigatedSight?: readonly string[];
+  readonly coverRoute?: CoverRouteCommitment;
+}
+
+interface CoverRouteCommitment {
+  readonly waypoints: readonly [GroundPointMeters, GroundPointMeters, GroundPointMeters];
+  readonly legIndex: number;
+  readonly startedTick: number;
+  readonly lastProgressTick: number;
+  readonly lastDistanceMeters: number;
+  readonly reason: string;
+  readonly commandId?: string;
 }
 
 /** Bounded observation-derived memory. It deliberately contains no authoritative entities. */
@@ -97,6 +110,8 @@ interface Candidate {
   readonly order?: CommandOrder;
   readonly targetId?: string;
   readonly investigatedSight?: string;
+  readonly coverRoute?: CoverRouteCommitment;
+  readonly reason?: string;
 }
 
 interface Evaluation {
@@ -370,7 +385,7 @@ function freshMoveRouteExists(
   map: KnownMap,
 ): boolean {
   // Only the ingress preflight uses desired slots. Route planning uses current positions.
-  if (observation.rulesetId === WEATHER_V2_RULESET_ID) {
+  if (supportsMoveDestinationOffsets(observation.rulesetId)) {
     const bounds = observation.arenaBoundsMeters;
     const offsets = group.moveDestinationOffsetsMeters;
     if (!bounds || !offsets || !map.terrain) return false;
@@ -463,13 +478,21 @@ function fireSafetyChoice(
   return [hold, { action: 'withdraw', feasible: false, score: 0 }];
 }
 
+interface AdvanceChoice {
+  readonly order: CommandOrder;
+  readonly coverRoute?: CoverRouteCommitment;
+  readonly reason?: string;
+}
+
 function advanceOrder(
   observation: FactionObservation,
   group: ObservedGroup,
   metrics: GroupMetrics,
   target: EnemyContact,
   map: KnownMap,
-): CommandOrder | undefined {
+  contacts: readonly EnemyContact[] = [],
+  allowCoverRoute = true,
+): AdvanceChoice | undefined {
   const distance = horizontalDistance(metrics.centroid, target.positionMeters);
   if (distance <= 1e-9) return undefined;
   const standOff = Math.max(0.5, maximumReach(metrics.members) * 0.55);
@@ -478,9 +501,59 @@ function advanceOrder(
     x: metrics.centroid.x + (target.positionMeters.x - metrics.centroid.x) * scale,
     z: metrics.centroid.z + (target.positionMeters.z - metrics.centroid.z) * scale,
   });
+  if (
+    observation.rulesetId === COVER_ROUTING_RULESET_ID &&
+    allowCoverRoute &&
+    map.planning &&
+    observation.arenaBoundsMeters
+  ) {
+    const selection = selectCoverRoute({
+      start: metrics.centroid,
+      destination,
+      formationOffsets: translatedOffsets(metrics),
+      obstacles: observation.obstacles ?? [],
+      contacts,
+      navigation: map.planning,
+      terrain: map.terrain,
+    });
+    const first = selection?.waypoints[0];
+    const endpointOffsets = group.moveDestinationOffsetsMeters;
+    if (
+      selection &&
+      first &&
+      endpointOffsets &&
+      map.terrain &&
+      !moveDestinationRejection(first, endpointOffsets, observation.arenaBoundsMeters, map.terrain)
+    ) {
+      return {
+        order: { kind: 'move', destinationMeters: quantizedPoint(first) },
+        coverRoute: coverCommitment(selection, observation.tick, metrics.centroid),
+        reason: selection.reason,
+      };
+    }
+  }
   return freshMoveRouteExists(observation, group, metrics, destination, map)
-    ? { kind: 'move', destinationMeters: destination }
+    ? { order: { kind: 'move', destinationMeters: destination } }
     : undefined;
+}
+
+function coverCommitment(
+  selection: CoverRouteSelection,
+  tick: number,
+  start: GroundPointMeters,
+): CoverRouteCommitment {
+  return {
+    waypoints: selection.waypoints.map(quantizedPoint) as [
+      GroundPointMeters,
+      GroundPointMeters,
+      GroundPointMeters,
+    ],
+    legIndex: 0,
+    startedTick: tick,
+    lastProgressTick: tick,
+    lastDistanceMeters: horizontalDistance(start, selection.waypoints[0]),
+    reason: selection.reason,
+  };
 }
 
 function reconnaissanceOrder(
@@ -510,10 +583,10 @@ function reconnaissanceOrder(
   );
   const remembered = nearestContact(metrics.centroid, memories);
   if (remembered && horizontalDistance(metrics.centroid, remembered.positionMeters) > 2) {
-    const order = advanceOrder(observation, group, metrics, remembered, map);
-    if (order) {
+    const advance = advanceOrder(observation, group, metrics, remembered, map);
+    if (advance) {
       return {
-        order,
+        order: advance.order,
         investigatedSight: `${remembered.entityId}:${remembered.observedTick}`,
       };
     }
@@ -709,6 +782,7 @@ function candidateSet(
   visible: readonly EnemyContact[],
   map: KnownMap,
   previous?: GroupCommitment,
+  allowCoverRoute = true,
 ): readonly Candidate[] {
   const reach = maximumReach(groupMetrics.members);
   const targetDistance = target
@@ -738,7 +812,7 @@ function candidateSet(
       (eligibleSteady > 0 && stopped));
   const advance =
     target && canAct && !engage
-      ? advanceOrder(observation, group, groupMetrics, target, map)
+      ? advanceOrder(observation, group, groupMetrics, target, map, visible, allowCoverRoute)
       : undefined;
   const withdrawal =
     groupMetrics.pressureRetreat || plan === 'withdraw'
@@ -778,9 +852,11 @@ function candidateSet(
         ((target !== undefined && advance !== undefined && !engage) ||
           reconnaissance !== undefined),
       score: cleanScore(0.7 + Math.min(0.12, groupMetrics.meanStamina * 0.12)),
-      order: advance ?? reconnaissance?.order,
+      order: advance?.order ?? reconnaissance?.order,
       targetId: target?.entityId,
       investigatedSight: reconnaissance?.investigatedSight,
+      coverRoute: advance?.coverRoute,
+      reason: advance?.reason,
     },
     engage: {
       action: 'engage',
@@ -891,6 +967,132 @@ function invalidationReason(
   if (group.movement?.status === 'arrived' && previous.action === 'advance')
     return 'arrival observed';
   return undefined;
+}
+
+const COVER_ROUTE_STUCK_TICKS = 120;
+const COVER_ROUTE_PROGRESS_METERS = 0.25;
+
+function coverCombatOverride(
+  observation: FactionObservation,
+  metrics: GroupMetrics,
+  visible: readonly EnemyContact[],
+  map: KnownMap,
+): boolean {
+  const melee = metrics.members.some((member) =>
+    visible.some(
+      (contact) =>
+        inMeleeReach(member, contact) &&
+        (!map.sight ||
+          canSeeContact(member, contact, map.sight, map.ambientSightRangeMeters, map.dynamicSight)),
+    ),
+  );
+  return melee || rangedOpportunity(observation, metrics, visible, map) !== undefined;
+}
+
+function continueCoverRoute(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  metrics: GroupMetrics,
+  previous: GroupCommitment | undefined,
+  visible: readonly EnemyContact[],
+  failed: ReadonlySet<string>,
+  map: KnownMap,
+  plan: AiPlan,
+): { candidate?: Candidate; cancellation?: string } | undefined {
+  const route = previous?.coverRoute;
+  if (observation.rulesetId !== COVER_ROUTING_RULESET_ID || !route) return undefined;
+  if (plan !== 'advance') return { cancellation: 'screened route commander changed plan' };
+  if (previous.pendingCommandId && failed.has(previous.pendingCommandId)) {
+    return { cancellation: 'screened route command failed' };
+  }
+  if (previous.revision !== group.revision) {
+    return { cancellation: 'screened route group changed revision' };
+  }
+  if (previous.participants !== participants(group).join('\u0000')) {
+    return { cancellation: 'screened route roster changed' };
+  }
+  if (metrics.pressureRetreat) return { cancellation: 'screened route safety override' };
+  if (coverCombatOverride(observation, metrics, visible, map)) {
+    return { cancellation: 'screened route combat opportunity' };
+  }
+  const movement = group.movement;
+  if (
+    route.commandId &&
+    movement?.commandId === route.commandId &&
+    movement.status === 'blocked' &&
+    movement.reason === 'no-route'
+  ) {
+    return { cancellation: 'screened route blocked with no route' };
+  }
+  if (route.commandId && movement?.commandId === route.commandId && movement.status === 'arrived') {
+    const nextLeg = route.legIndex + 1;
+    if (nextLeg >= route.waypoints.length) {
+      return { cancellation: 'screened route complete' };
+    }
+    const destinationMeters = route.waypoints[nextLeg];
+    const endpointOffsets = group.moveDestinationOffsetsMeters;
+    if (
+      !endpointOffsets ||
+      !observation.arenaBoundsMeters ||
+      !map.terrain ||
+      moveDestinationRejection(
+        destinationMeters,
+        endpointOffsets,
+        observation.arenaBoundsMeters,
+        map.terrain,
+      ) ||
+      !formationRoute(observation, metrics, destinationMeters, map.planning)
+    ) {
+      return { cancellation: 'screened route next leg has no route' };
+    }
+    return {
+      candidate: {
+        action: 'advance',
+        score: previous.score,
+        feasible: true,
+        order: { kind: 'move', destinationMeters },
+        targetId: previous.targetId,
+        reason: route.reason,
+        coverRoute: {
+          ...route,
+          legIndex: nextLeg,
+          lastProgressTick: observation.tick,
+          lastDistanceMeters: horizontalDistance(metrics.centroid, destinationMeters),
+          commandId: undefined,
+        },
+      },
+    };
+  }
+  if (
+    route.commandId &&
+    movement?.commandId &&
+    movement.commandId !== route.commandId &&
+    observation.tick - route.startedTick > GROUP_EVALUATION_INTERVAL
+  ) {
+    return { cancellation: 'screened route command was replaced' };
+  }
+  const destinationMeters = route.waypoints[route.legIndex];
+  const remaining = horizontalDistance(metrics.centroid, destinationMeters);
+  const progressed = remaining + COVER_ROUTE_PROGRESS_METERS < route.lastDistanceMeters;
+  const lastProgressTick = progressed ? observation.tick : route.lastProgressTick;
+  if (observation.tick - lastProgressTick > COVER_ROUTE_STUCK_TICKS) {
+    return { cancellation: 'screened route stopped making progress' };
+  }
+  return {
+    candidate: {
+      action: 'advance',
+      score: previous.score,
+      feasible: true,
+      order: { kind: 'move', destinationMeters },
+      targetId: previous.targetId,
+      reason: route.reason,
+      coverRoute: {
+        ...route,
+        lastProgressTick,
+        lastDistanceMeters: progressed ? remaining : route.lastDistanceMeters,
+      },
+    },
+  };
 }
 
 function commanderPlan(
@@ -1025,7 +1227,6 @@ export function decideAi(
   const evaluations: Evaluation[] = [];
   for (const group of groups) {
     const old = previousByGroup.get(group.groupId);
-    const initialInvalidation = invalidationReason(group, old, visible, failed);
     const value = metricByGroup.get(group.groupId)!;
     const fireChoice = fireSafetyChoice(observation, group, value, map);
     if (fireChoice) {
@@ -1041,6 +1242,21 @@ export function decideAi(
       continue;
     }
     const safetyOverride = value.pressureRetreat;
+    const cover = continueCoverRoute(observation, group, value, old, visible, failed, map, plan);
+    if (cover?.candidate) {
+      evaluations.push({
+        group,
+        previous: old,
+        candidate: cover.candidate,
+        candidates: [cover.candidate],
+        reason: cover.candidate.reason ?? 'following screened route',
+        plan,
+        invalidated: false,
+      });
+      continue;
+    }
+    const initialInvalidation =
+      cover?.cancellation ?? invalidationReason(group, old, visible, failed);
     if (!scheduled && !initialInvalidation && !safetyOverride && !planChanged) continue;
     const isReserve = frontline !== undefined && group.groupId !== frontline.groupId;
     const target = tacticalTarget(
@@ -1060,6 +1276,8 @@ export function decideAi(
       visible,
       map,
       old,
+      cover?.cancellation !== 'screened route blocked with no route' &&
+        cover?.cancellation !== 'screened route stopped making progress',
     );
     let selected = chooseCandidate(candidates);
     const engageIneffective =
@@ -1069,6 +1287,7 @@ export function decideAi(
       initialInvalidation ?? (engageIneffective ? 'engage has no eligible target' : undefined);
     const activeMove = group.activeOrder.kind === 'move' ? group.activeOrder : undefined;
     const hardMovementInvalidation =
+      cover?.cancellation !== undefined ||
       invalidation === 'command failed' ||
       invalidation === 'lost target' ||
       invalidation === 'group changed participation';
@@ -1117,9 +1336,11 @@ export function decideAi(
         : candidates,
       reason: retainMovement
         ? 'committed movement remains in progress'
-        : map.sight && selected.action === 'advance' && selected.targetId === undefined
-          ? 'reconnoitre known terrain or a recent sighting'
-          : decisionReason(selected.action, invalidation, isReserve, reserveReleased),
+        : selected.reason
+          ? selected.reason
+          : map.sight && selected.action === 'advance' && selected.targetId === undefined
+            ? 'reconnoitre known terrain or a recent sighting'
+            : decisionReason(selected.action, invalidation, isReserve, reserveReleased),
       plan,
       invalidated: invalidation !== undefined,
     });
@@ -1137,9 +1358,10 @@ export function decideAi(
     const key = orderKey(candidate.order);
     const failedPrevious = old?.pendingCommandId !== undefined && failed.has(old.pendingCommandId);
     const previousOutcome = feedback.find((outcome) => outcome.commandId === old?.pendingCommandId);
+    const invalidatedCoverRoute = evaluation.invalidated && old?.coverRoute !== undefined;
     const shouldCommand =
       candidate.order !== undefined &&
-      !matchingOrder(group, candidate.order) &&
+      (!matchingOrder(group, candidate.order) || invalidatedCoverRoute) &&
       (key !== old?.lastOrder ||
         failedPrevious ||
         evaluation.invalidated ||
@@ -1188,6 +1410,14 @@ export function decideAi(
       score: candidate.score,
       committedUntilTick,
       ...(candidate.targetId ? { targetId: candidate.targetId } : {}),
+      ...(candidate.coverRoute && (commandId || candidate.coverRoute.commandId)
+        ? {
+            coverRoute: {
+              ...candidate.coverRoute,
+              commandId: commandId ?? candidate.coverRoute.commandId,
+            },
+          }
+        : {}),
       ...(candidate.investigatedSight || old?.investigatedSight
         ? {
             investigatedSight: [

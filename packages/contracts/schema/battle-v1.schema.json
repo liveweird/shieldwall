@@ -1430,7 +1430,7 @@
       "type": "object",
       "if": {
         "required": ["rulesetId"],
-        "properties": { "rulesetId": { "const": "m3-weather-v2" } }
+        "properties": { "rulesetId": { "enum": ["m3-weather-v2", "m4-cover-routing-v1"] } }
       },
       "else": {
         "properties": {

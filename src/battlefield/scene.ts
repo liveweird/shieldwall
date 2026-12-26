@@ -47,6 +47,7 @@ import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
+import { COVER_ROUTE_BUILDING_ID } from '../../packages/simulation/src/coverRouteScenario.js';
 import { arenaAppearance, createTerrainMeshes, type ArenaArtKind } from './terrainMesh.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
@@ -1186,7 +1187,9 @@ export class BattlefieldScene {
       const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isFlankingTree = obstacle.obstacleId === FLANKING_TREE_ID;
-      const isFlankingBuilding = obstacle.obstacleId === FLANKING_BUILDING_ID;
+      const isFlankingBuilding =
+        obstacle.obstacleId === FLANKING_BUILDING_ID ||
+        obstacle.obstacleId === COVER_ROUTE_BUILDING_ID;
       const centerX = (obstacle.boundsMeters.minX + obstacle.boundsMeters.maxX) / 2;
       const centerZ = (obstacle.boundsMeters.minZ + obstacle.boundsMeters.maxZ) / 2;
       const baseElevation = obstacle.baseElevationMeters ?? 0;

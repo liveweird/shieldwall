@@ -206,6 +206,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S19, S21.
   - Evidence: the [combat presentation checkpoint](../docs/development/m4-presentation-checkpoint.md) records observed-tick poses, tactical detail levels, reduced effects and opt-in spatial combat foley backed by observed events. Mac playback capture and automated checks passed. Subjective listening and mix sign-off are open.
 
+- [ ] **S22a — Irregular terrain and character art pass**
+  - Start immediately after the S23 CPU route-choice trial, before the infantry barricade trial.
+  - Scope: one reference arena with a small hamlet below a cliffside tower, pronounced relief and a narrow uphill approach. Upgrade the stylized spear/shield, axe/shield and archer silhouettes, with visible leader cues and shared equipment and rig assets. Use Voxel Strike's layered relief and authored landmarks as a terrain reference.
+  - Acceptance: the terrain reads at both camera scales and changes route choice, line of sight and where ranks can hold. Characters, equipment and sides read at overview and close inspection. The terrain, visible props and gear agree with movement, sight and collision. Verify before extending the look to other arenas and profiles.
+  - Verify: paired overview and close inspection captures, single-file movement up the path and reformation above it, blocked cliff faces, crest and hollow sightlines, asset provenance and validation, and 200-warrior frame timings at both camera scales. Qualify tower interiors and overlapping walkable levels under L10.
+
 - [ ] **S23 — Qualification and release**
   - Scope: performance fixture, calibration suite and AI tactical tuning, content/contract validation, browser production build, development and play documentation.
   - Acceptance: 100 versus 100 complete skirmishes with agreed frame/tick budgets on reference hardware, seed-based replay diagnostics, stable restart and memory, all critical checks pass. Production container serves a verified build.
@@ -216,7 +222,8 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
     - Compare uphill and downhill engagements and covered versus exposed archers. Use trees, buildings, fences and barricades to check that sight, shots and blocked routes follow their geometry. [Terrain design](../docs/design/terrain.md#tactical-ground-and-cover).
     - Evidence: Ridge and Fence covers the three line openings, physical reformation, a matched spear engagement in each direction on the same slope, arrow interception by the fence, and an AI reserve's observed firing opportunity. Three fixed-seed full battles replay exactly. [Ridge and Fence checkpoint](../docs/development/m4-ridge-fence-checkpoint.md).
     - Evidence: Flanking Trial compares two matched advances past open ground, a solid tree trunk and a building corner. It measures the wounded march, faction sight exposure, projectile contacts and the Hill CPU's responses to observed movement. [Flanking Trial checkpoint](../docs/development/m4-flanking-trial-checkpoint.md).
-    - Still qualify infantry barricades and the CPU's choice between two feasible routes with different exposure. Use the same faction observations and compare motive, movement and actual losses. Acoustic cover and mounted barriers remain tracked under L05 and S25.
+    - Evidence: Cover Route Trial compares the original and screened-route CPU policies with common objectives and visible, hidden and absent archers. Both fixed seeds use the west side under a visible threat and preserve the original east approach when the archers are hidden or absent. [Cover Route Trial checkpoint](../docs/development/m4-cover-route-checkpoint.md).
+    - Qualify infantry barricades after S22a. Acoustic cover and mounted barriers remain tracked under L05 and S25.
   - Slow-tick profiles, exact battle results and the remaining tick budget are documented in the simulation evidence. [Sweep midpoints](../docs/development/m4-sandbox-preview.md#sweep-midpoint-cost) · [Sight and routing](../docs/development/m4-sandbox-preview.md#sight-snapshots-and-route-work) · [Morale updates](../docs/development/m4-sandbox-preview.md#morale-update-costs) · [Constant-height terrain](../docs/development/m4-sandbox-preview.md#constant-height-terrain) · [Contact and distance](../docs/development/m4-sandbox-preview.md#ground-contact-and-pressure-distances).
   - Process-level Mac memory measurements in Preview 8 cover four full battles, six restarts and browser-context teardown. All seven Workers retired. [Chrome private footprint runs](../docs/development/m4-sandbox-preview.md#chrome-private-footprint).
   - WebGPU shield batching has full-strength timing, matched views, forced device recovery and native picking, culling, shadow and fallback checks. [Production shield qualification](../docs/development/m4-sandbox-preview.md#webgpu-shield-batching).
@@ -328,3 +335,9 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Scope: snow accumulation, winter surface cover, reduced traction, snowfall visibility and the weather presentation for cold conditions.
   - Verify: dry and snow-covered traversals, sight and accuracy in snowfall, presentation at both camera scales and equal-tick time controls.
   - Dependencies: S19, S20 and terrain traversal profiles.
+
+- [ ] **L10 — Walkable 3D structures and overlapping surfaces**
+  - Scope: enterable towers and strongholds, stair and ramp connections, elevated walkways and platforms sharing a horizontal position with walkable ground below them.
+  - Acceptance: movement and orders identify the intended surface. Warriors use supported connections, retain the correct elevation, and wait or adapt formations in narrow passages. Floors, walls and openings affect sight and projectile trajectories. Targeting, picking and camera inspection resolve the same surfaces.
+  - Verify: a tower with a ground entrance, a climb and a fighting platform, plus an overlapping walkway and ground route. Check route selection, contact across elevations, projectile and sight obstruction, browser selection and deterministic replay.
+  - Dependencies: S18, S19b and the S22a cliff approach.

@@ -38,14 +38,15 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | SW-023 | Fire causes physical damage/injuries, affects fear and can cause panic and withdrawal. Spread, weather, smoke and firelight interact with the simulation. | S19a |
 | SW-024 | Fire can destroy structures, changing physical obstacles, navigation and visibility on the battlefield. | S19b |
 | SW-047 | Tactical battlefields mix higher and lower ground, isolated trees, buildings, fences and barricades. Use elevation, firing lanes, cover and barriers for attack and defense. Actual shape and placement govern visibility, projectile interception, passage and, when acoustics are available, what warriors can hear. | S17, S18, S19b, S23, S25, L05 |
+| SW-048 | Playable vertical battlefields, including a hamlet, a knight's tower and a cliff stronghold reached by a narrow uphill path. Elevation changes navigation, formation, sight and combat. Enterable towers, elevated walkways and overlapping traversable surfaces need explicit 3D connections and cover. | S22a, L10 |
 
 ## Camera, visuals, UI and awareness
 
 | ID | Idea / requirement | Planned delivery |
 |---|---|---|
-| SW-025 | Visually appealing, coherent stylized 3D graphics. References for level of simplification and tactical readability include The Settlers, Age of Empires and Northgard. Distinguishable characters, leaders, weapons and sides. | S02, S03, S21, S22 |
+| SW-025 | Visually appealing, coherent stylized 3D graphics. References for level of simplification and tactical readability include The Settlers, Age of Empires and Northgard. Distinguishable characters, leaders, weapons and sides, with a richer terrain and character pass after the first CPU route-choice trial. | S02, S03, S21, S22, S22a |
 | SW-026 | Smooth, freely movable, rotatable and tiltable camera, continuously zoomable from whole-battle strategic overview down to near one-on-one combat. | S02, S03, S08, S22, S23 |
-| SW-027 | Readable terrain, lighting, weather, equipment and character motion at overview and close combat. Gameplay physics and historical content drive realism; graphics use stylized simplification. | S02, S03, S21, S22 |
+| SW-027 | Readable terrain, lighting, weather, equipment and character motion at overview and close combat. Pronounced irregular relief creates meaningful crests, hollows and approaches. Voxel Strike is a reference for the variation and readability of its terrain. Shieldwall's historical content and gameplay physics drive realism, with simplified stylized models. | S02, S03, S21, S22, S22a |
 | SW-028 | Realistic fog of war determined by what actual characters can perceive. Direction, line of sight, terrain, obstacles and conditions govern detection; cameras and all zoom levels respect observation limits. | S17–S19, S23 |
 | SW-029 | Optional player-facing sight-range overlay for a selected character or group, showing direction and terrain/obstacle/condition-limited coverage. | L05 |
 | SW-030 | Optional player-facing hearing-range overlay for individuals/groups, accounting for orientation, sound type and volume, terrain/obstacles and context. Sound detection can provide uncertain information. | L05 |

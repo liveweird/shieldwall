@@ -45,6 +45,7 @@ Follow the owner's global development and delegation workflow.
 - [M4 combat presentation checkpoint](docs/development/m4-presentation-checkpoint.md) covers battle-time poses, tactical detail and reduced effects.
 - [M4 sandbox preview](docs/development/m4-sandbox-preview.md) records what shipped and how to repeat the scale checks.
 - [M4 tactical flanking trial](docs/development/m4-flanking-trial-checkpoint.md) records matched open and sheltered advances, cover geometry, CPU behavior and replays.
+- [M4 CPU cover route trial](docs/development/m4-cover-route-checkpoint.md) records observed-threat route comparisons and exact replays.
 - [M4 Ridge and Fence checkpoint](docs/development/m4-ridge-fence-checkpoint.md) records matched formation, elevation and cover trials in the playable drill.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
@@ -73,6 +74,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Pass `--structures` or `--structures-wet` to record the dry and wet Timber Gate matches. Pass `structures-200` to measure the collider rebuild during a 200-warrior volley.
 - Pass `--sandbox-settings` to the headless runner and pipe in an exported builder setup to record the resulting seeded match.
 - Pass `--flanking-trial open` or `--flanking-trial sheltered` to the headless runner for the matched flanking trials. Run `docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/flanking.ts` to sample both openings tick by tick.
+- Pass `--cover-route visible`, `--cover-route hidden` or `--cover-route absent` and an optional seed to export the CPU route trial. Run `docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/coverRoutes.ts` with an optional seed for the matched comparison.
 - Pass `--ridge-fence intact`, `--ridge-fence wounded` or `--ridge-fence gap` to record the Ridge and Fence tactical drill.
 - `docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/terrainTrafficBenchmark.ts` measures two interacting gate exchanges and concurrent wing traffic with 200 warriors.
 - `docker compose run --build --rm tools pnpm benchmark:physics` runs the wide headless feasibility fixture. Add `--layout column` for the preordered column fixture.

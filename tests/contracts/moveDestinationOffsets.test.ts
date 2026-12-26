@@ -19,17 +19,20 @@ const group = {
 };
 const v2Observation = { ...observation, rulesetId: 'm3-weather-v2' };
 
-it('allows omitted, empty and bounded X/Z endpoint offsets in an own group', () => {
-  const maximumOffsets = Array.from({ length: 200 }, (_, x) => ({ x: x - 100, z: 0.25 }));
-  for (const ownGroup of [
-    group,
-    { ...group, moveDestinationOffsetsMeters: [] },
-    { ...group, moveDestinationOffsetsMeters: maximumOffsets },
-  ]) {
-    const input = { ...v2Observation, ownGroups: [ownGroup] };
-    expect(parseFactionObservation(input)).toEqual(input);
-  }
-});
+it.each(['m3-weather-v2', 'm4-cover-routing-v1'])(
+  'allows own endpoint offsets for %s',
+  (rulesetId) => {
+    const maximumOffsets = Array.from({ length: 200 }, (_, x) => ({ x: x - 100, z: 0.25 }));
+    for (const ownGroup of [
+      group,
+      { ...group, moveDestinationOffsetsMeters: [] },
+      { ...group, moveDestinationOffsetsMeters: maximumOffsets },
+    ]) {
+      const input = { ...observation, rulesetId, ownGroups: [ownGroup] };
+      expect(parseFactionObservation(input)).toEqual(input);
+    }
+  },
+);
 
 it('rejects malformed or oversized offsets and offsets on enemy contacts', () => {
   for (const moveDestinationOffsetsMeters of [
@@ -62,7 +65,7 @@ it('rejects malformed or oversized offsets and offsets on enemy contacts', () =>
   ).toThrow(ContractError);
 });
 
-it('keeps endpoint offsets exclusive to v2 faction observations', () => {
+it('rejects endpoint offsets for rulesets without the preflight capability', () => {
   const ownGroups = [{ ...group, moveDestinationOffsetsMeters: [{ x: 0, z: 0 }] }];
   expect(() => parseFactionObservation({ ...observation, ownGroups })).toThrow(ContractError);
   expect(() =>

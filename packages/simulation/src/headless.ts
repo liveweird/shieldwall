@@ -9,6 +9,7 @@ import {
   type FactionObservation,
   type HeadlessRun,
   type ReplayTrace,
+  type Scenario,
 } from '../../contracts/src/index.js';
 import {
   createChokepointScenario,
@@ -34,6 +35,7 @@ import {
   FLANKING_WAYPOINTS,
   type FlankingApproach,
 } from './flankingScenario.js';
+import { COVER_ROUTE_ARCHER_STATES, createCoverRouteScenario } from './coverRouteScenario.js';
 import {
   createRidgeFenceScenario,
   RIDGE_FENCE_LINE_PRESETS,
@@ -53,6 +55,7 @@ import {
 } from './session.js';
 import { initializeRapier } from './rapier.js';
 import { createRapierSpatialQueries } from './rapierSpatial.js';
+import { WEATHER_V2_RULESET_ID } from './rulesets.js';
 import type { StaticSpatialFactory } from './spatial.js';
 
 export function runHeadless(value: unknown, spatialFactory?: StaticSpatialFactory): ReplayTrace {
@@ -302,6 +305,25 @@ export function runFlankingTrial(
       battle.advanceTicks(1);
     }
     throw new Error(`${battleId} did not resolve within its time limit.`);
+  } finally {
+    battle.dispose();
+  }
+}
+
+export function runCoverRouteTrial(
+  scenario: Scenario,
+  observeTick?: (hill: FactionObservation, reed: FactionObservation) => void,
+): ReplayTrace {
+  const timeLimit = scenario.skirmish?.timeLimitTicks;
+  if (timeLimit === undefined) throw new Error('Cover route trials require a skirmish time limit.');
+  const battle = new BattleSession(scenario.scenarioId, scenario, createRapierSpatialQueries);
+  try {
+    while (battle.tick <= timeLimit) {
+      observeTick?.(battle.observe('hill'), battle.observe('reed'));
+      if (battle.battleFinished) return battle.exportTrace();
+      battle.advanceTicks(1);
+    }
+    throw new Error(`${scenario.scenarioId} did not resolve within its time limit.`);
   } finally {
     battle.dispose();
   }
@@ -582,6 +604,20 @@ async function main(): Promise<void> {
       throw new Error(`Unknown flanking approach. Choose ${FLANKING_APPROACHES.join(', ')}.`);
     await initializeRapier();
     process.stdout.write(`${JSON.stringify(runFlankingTrial(approach))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--cover-route') {
+    const requested = process.argv[3] ?? 'visible';
+    const archers = COVER_ROUTE_ARCHER_STATES.find((state) => state === requested);
+    if (!archers)
+      throw new Error(`Unknown archer state. Choose ${COVER_ROUTE_ARCHER_STATES.join(', ')}.`);
+    const args = process.argv.slice(4);
+    const seedArgument = args.find((argument) => argument !== '--baseline');
+    const seed = seedArgument === undefined ? undefined : Number(seedArgument);
+    const scenario = createCoverRouteScenario(archers, seed);
+    if (args.includes('--baseline')) scenario.rulesetId = WEATHER_V2_RULESET_ID;
+    await initializeRapier();
+    process.stdout.write(`${JSON.stringify(runCoverRouteTrial(scenario))}\n`);
     return;
   }
   if (process.argv[2] === '--ford' || process.argv[2] === '--terrain-sight') {

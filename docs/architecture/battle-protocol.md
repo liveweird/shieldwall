@@ -194,7 +194,9 @@ The session advances weather once before due orders and keeps that snapshot for 
 
 ### Formation destination preflight
 
-`m3-weather-v2` inherits `m3-weather-v1` and uses a distinct replay identity. The sandbox builder selects it for new Reedwater Ford battles. Its faction observation includes `moveDestinationOffsetsMeters` on each own group. Each detached X/Z pair gives a desired movement slot relative to the submitted destination. Groups without movement participants report an empty array. The observation schema permits this field only for v2.
+`m3-weather-v2` inherits `m3-weather-v1` and uses a distinct replay identity. The sandbox builder selects it for new Reedwater Ford battles. Its faction observation includes `moveDestinationOffsetsMeters` on each own group. Each detached X/Z pair gives a desired movement slot relative to the submitted destination. Groups without movement participants report an empty array. The observation schema permits this field for Weather V2 and the Cover Route Trial.
+
+`m4-cover-routing-v1` inherits Weather V2's simulation and projection features. The Cover Route Trial selects it for CPU decisions that compare routes under observed archer threat. The commander submits ordinary move commands and advances its chosen path after each matching movement arrival. Replay regenerates those commands from the same observation history and ruleset identity.
 
 Fresh CPU advances and reconnaissance candidates use the same arena-bound and stationary destination-footprint check as ordinary move ingress. Those checks use public terrain and the group's owned slots. Route search uses offsets derived from current movement members. Commands enter the existing lifecycle and execute on their scheduled tick. Earlier traces replay with the ruleset recorded in their initial scenario. [Ford qualification](../development/m4-sandbox-preview.md#ford-destination-preflight).
 

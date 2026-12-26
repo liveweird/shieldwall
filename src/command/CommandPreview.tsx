@@ -46,6 +46,11 @@ import {
   type FlankingApproach,
 } from '../../packages/simulation/src/flankingScenario.js';
 import {
+  COVER_ROUTE_ARCHER_STATES,
+  createCoverRouteScenario,
+  type CoverRouteArcherState,
+} from '../../packages/simulation/src/coverRouteScenario.js';
+import {
   createWeatherFordScenario,
   createWeatherScenario,
   WEATHER_PRESETS,
@@ -150,6 +155,7 @@ const isFordArena = query.get('arena') === 'ford';
 const isTerrainSightArena = query.get('arena') === 'terrain-sight';
 const isRidgeFenceArena = query.get('arena') === 'ridge-fence';
 const isFlankingTrial = query.get('arena') === 'flanking-trial';
+const isCoverRouteTrial = query.get('arena') === 'cover-route';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
@@ -183,6 +189,12 @@ const flankingApproach: FlankingApproach = FLANKING_APPROACHES.includes(
 )
   ? (requestedFlankingApproach as FlankingApproach)
   : 'open';
+const requestedCoverRouteArchers = query.get('archers');
+const coverRouteArchers: CoverRouteArcherState = COVER_ROUTE_ARCHER_STATES.includes(
+  requestedCoverRouteArchers as CoverRouteArcherState,
+)
+  ? (requestedCoverRouteArchers as CoverRouteArcherState)
+  : 'visible';
 const hasTerrain =
   isFordArena ||
   isTerrainSightArena ||
@@ -193,6 +205,7 @@ const hasTerrain =
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
+  isCoverRouteTrial ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -216,6 +229,7 @@ const commandArenas = [
   'terrain-sight',
   'ridge-fence',
   'flanking-trial',
+  'cover-route',
   'terrain-traffic',
   'weather',
   'weather-ford',
@@ -243,6 +257,7 @@ function commandArenaHref(
   if (arena === 'structures') params.set('structures', selectedStructures);
   if (arena === 'ridge-fence') params.set('line', selectedRidgeFenceLine);
   if (arena === 'flanking-trial') params.set('approach', selectedFlankingApproach);
+  if (arena === 'cover-route') params.set('archers', coverRouteArchers);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -251,6 +266,8 @@ function commandArenaHref(
 }
 function createCommandScenario() {
   switch (currentArena) {
+    case 'cover-route':
+      return createCoverRouteScenario(coverRouteArchers);
     case 'flanking-trial':
       return createFlankingScenario(flankingApproach);
     case 'structures':
@@ -1155,6 +1172,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('flanking-trial')}>
             {isFlankingTrial ? 'Restart Flanking Trial' : 'Flanking Trial →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('cover-route')}>
+            {isCoverRouteTrial ? 'Restart Cover Route Trial' : 'Cover Route Trial →'}
+          </a>
           <a className="command-preview__back" href={commandArenaHref('terrain-traffic')}>
             {isTerrainTrafficArena ? 'Restart Stone Gates' : 'Stone Gates →'}
           </a>
@@ -1180,7 +1200,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               isFireArena ||
               isStructuresArena ||
               isRidgeFenceArena ||
-              isFlankingTrial
+              isFlankingTrial ||
+              isCoverRouteTrial
                 ? 'Shieldwall'
                 : 'Command engine')}
           </h1>
@@ -1209,6 +1230,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               `Ridge and Fence · ${ridgeFenceLinePreset === 'intact' ? 'Intact line' : ridgeFenceLinePreset === 'wounded' ? 'Wounded line' : 'Gap in the line'} · ${ridgeFenceLinePreset === 'gap' ? '11' : '12'} versus 12`
             ) : isFlankingTrial ? (
               `Flanking Trial · ${flankingApproach === 'open' ? 'Open approach' : 'Sheltered approach'}`
+            ) : isCoverRouteTrial ? (
+              `Cover Route Trial · Reed archers ${coverRouteArchers === 'visible' ? 'visible to Hill at opening' : coverRouteArchers === 'hidden' ? 'hidden from Hill at opening' : 'absent at Hill opening'}`
             ) : isPerceptionDrill ? (
               'Sight drill · Scout around cover'
             ) : isPerceptionSkirmish ? (
@@ -1396,6 +1419,31 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             Changing approach restarts the same forces and conditions with its suggested first
             waypoint.
           </span>
+        </section>
+      )}
+
+      {isCoverRouteTrial && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Cover Route Trial controls"
+        >
+          <label htmlFor="cover-route-archers-setting">
+            Reed archers at Hill opening
+            <select
+              id="cover-route-archers-setting"
+              value={coverRouteArchers}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('cover-route'), window.location.origin);
+                next.searchParams.set('archers', event.target.value);
+                window.location.assign(next);
+              }}
+            >
+              <option value="visible">Visible to Hill</option>
+              <option value="hidden">Hidden from Hill</option>
+              <option value="absent">Absent</option>
+            </select>
+          </label>
+          <span>Changing the archer state restarts the fixed battle for Hill's approach.</span>
         </section>
       )}
 

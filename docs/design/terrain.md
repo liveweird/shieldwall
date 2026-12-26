@@ -46,3 +46,9 @@ Author arenas with crests, slopes and lower ground alongside open areas. Place i
 Evaluate the advantage of higher ground through actual eye and weapon elevations, lines of approach, footing and fatigue. Calibrate matched uphill and downhill attacks against those variables. An archer can use a fence or wall for protection when it intercepts incoming shots and the archer still has personal sight and a viable outgoing trajectory. Which body zones are protected depends on the obstacle height, openings and shot angle. Formations must also fit and move around those features at the current members' pace. [Formation under pressure](shieldwall.md#formation-under-pressure).
 
 The acoustic slice will evaluate sound along paths shaped by terrain and obstacles. A crest, building or fence can attenuate a sound even when a warrior might still hear it. S23 covers the infantry movement, sight and combat interactions. L05 adds acoustic verification, and S25 covers mounted obstruction. The AI and player use the same physical rules and faction observations. [Perception design](perception.md#terrain-and-acoustics).
+
+## Vertical battlefields
+
+The current heightfield gives each ground position one walkable elevation. Use it for a hamlet below a cliff stronghold in S22a. The cliff face blocks movement and sight, and an engineered path climbs to the courtyard. Its grade and width determine footing, formation and fatigue. Warriors at the crest and foot use their actual elevations for vision, weapons and cover.
+
+Enterable tower floors, stairs and walkways above traversable ground need explicitly connected walkable surfaces in L10. Identify the surface in navigation, movement destinations, camera picking and replays. Resolve floors, walls and openings from shared 3D geometry for sight, projectiles and passage. The first fixture should let a player order one group to walk under a platform and another to climb onto it. [Implementation backlog](../../tasks/todo.md).

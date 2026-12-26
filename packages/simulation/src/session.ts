@@ -69,6 +69,7 @@ import {
   TERRAIN_TRAFFIC_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
+  COVER_ROUTING_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -78,6 +79,7 @@ import {
   supportsTerrainRuleset,
   supportsTerrainTrafficRuleset,
   supportsWeatherRuleset,
+  supportsMoveDestinationOffsets,
 } from './rulesets.js';
 import { EnvironmentSystem, weatherDispersionScale } from './environment.js';
 import { FireSystem } from './fire.js';
@@ -147,6 +149,7 @@ export const TERRAIN_SESSION_BUILD = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
+export const COVER_ROUTING_SESSION_BUILD = COVER_ROUTING_RULESET_ID;
 export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
 export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
@@ -169,6 +172,7 @@ export {
   TERRAIN_TRAFFIC_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
+  COVER_ROUTING_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -213,6 +217,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return WEATHER_SESSION_BUILD;
     case WEATHER_V2_RULESET_ID:
       return WEATHER_V2_SESSION_BUILD;
+    case COVER_ROUTING_RULESET_ID:
+      return COVER_ROUTING_SESSION_BUILD;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
@@ -1069,7 +1075,7 @@ export class BattleSession {
         activeOrder: clone(group.activeOrder),
         ...(group.movement === undefined ? {} : { movement: clone(group.movement) }),
         ...(group.formation === undefined ? {} : { formation: clone(group.formation) }),
-        ...(this.scenario.rulesetId === WEATHER_V2_RULESET_ID
+        ...(supportsMoveDestinationOffsets(this.scenario.rulesetId)
           ? { moveDestinationOffsetsMeters: group.offsets }
           : {}),
         ...(this.moraleProjection
