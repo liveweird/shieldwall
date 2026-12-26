@@ -167,6 +167,8 @@ Use `--case gate-cpu` to repeat one matchup.
 
 All six traces replayed exactly. CPU archers retained their full allowance of 600 arrows per faction in all six matchups. The Ford player-opening case rejected eight Hill move submissions as `impassable-terrain`. The matrix gives dense-formation fire, screening and route choice concrete calibration cases. [CPU matchup report](benchmarks/m4-sandbox-ai-matrix.json).
 
+An instrumented repeat preserved the outcomes and exact replay for all three player openings. In 303 Hill bow group decisions, a later friendly obstruction vetoed the group after an earlier archer's candidate lane had cleared the CPU check. All eight Ford rejections came from the Hill axemen. Each planned endpoint passed with offsets from current positions and blocked one slot in the intended formation. [AI diagnosis](benchmarks/m4-sandbox-ai-diagnostics.json).
+
 ## Qualification follow-up
 
 At full strength, 24 other figures could be closer to the camera than the inspected warrior, even with the camera centered on that warrior. Close inspection now gives the selected warrior priority within the usual distance thresholds. A browser regression imports the full-strength Meadow, checks that the detail budget fills, and selects another warrior at the same camera position and paused battle tick. The baseline renderer fails at the initial selected warrior, which stays at low detail.
@@ -384,6 +386,8 @@ The table gives frame p95 within the sampled windows. Every listed window met th
 The exact Preview 8 commit built in Linux arm64 and emulated Linux x86-64 containers on the Mac. The 87 static files produced by the two builds had matching SHA-256 digests. Both Node runtimes replayed all six of their own traces exactly. Across architectures, the terminal outcomes, command streams and retained AI decisions matched in all six fixtures. Three trace files matched byte for byte.
 
 Foggy Meadow, daylight Ford and rainy Gate differed in nine numeric fields across their final observations, including wound severity, morale, position and facing. The largest absolute difference was about 2.6 × 10⁻¹⁴. Strict replay still requires exact data. Physical Windows browser qualification is open. [Architecture comparison](benchmarks/m4-preview-8-linux-platforms.json).
+
+A targeted Foggy Meadow replay traced the wound difference to one projectile launched at tick 3,183. Both architectures used the same binary64 yaw and horizontal speed. Node's `Math.cos` returned values one representable step apart, and the difference reached the impact severity at tick 3,193. The diagnostic runs reproduced their respective reference traces byte for byte. [Projectile reproduction](benchmarks/m4-preview-8-fog-arrow-platform.json).
 
 ### Simulation Worker memory
 

@@ -1,0 +1,299 @@
+{
+  "simulationSource": "25c0dc9acd8148c68bc6a24524aef91f50482eb5",
+  "scope": "Diagnostics for the first blocking lane in the Hill bow group and the destination footprint in every failed Ford move.",
+  "distinctBowDecisions": 957,
+  "groupsVetoedAfterEarlierClearLane": 303,
+  "comparisons": [
+    {
+      "fixture": "meadow-player",
+      "observedBowDecisions": 237,
+      "sameReportAndExactReplay": true,
+      "shotGates": [
+        {
+          "reason": "friendly-lane",
+          "count": 82
+        },
+        {
+          "reason": "plan-gate",
+          "count": 38
+        },
+        {
+          "reason": "threat-too-close",
+          "count": 117
+        }
+      ],
+      "groupRejectsWithEarlierClearLane": 32,
+      "selectedShoot": 0,
+      "fordRejections": []
+    },
+    {
+      "fixture": "ford-player",
+      "observedBowDecisions": 360,
+      "sameReportAndExactReplay": true,
+      "shotGates": [
+        {
+          "reason": "friendly-lane",
+          "count": 168
+        },
+        {
+          "reason": "plan-gate",
+          "count": 192
+        }
+      ],
+      "groupRejectsWithEarlierClearLane": 61,
+      "selectedShoot": 0,
+      "fordRejections": [
+        {
+          "probe": "s23-shadow-ford-move",
+          "battleId": "ai-matrix-ford-player-724613",
+          "tick": 851,
+          "group": "hill-axemen",
+          "commandId": "ai-851-0",
+          "destination": {
+            "x": -4.62,
+            "z": 14.93
+          },
+          "stored": {
+            "checked": 22,
+            "blocked": 1,
+            "firstBlockingOffsets": [
+              {
+                "index": 7,
+                "offset": {
+                  "x": -2.812500779027961,
+                  "z": -15.292743120606769
+                }
+              }
+            ]
+          },
+          "projected": {
+            "checked": 22,
+            "blocked": 0,
+            "firstBlockingOffsets": []
+          }
+        },
+        {
+          "probe": "s23-shadow-ford-move",
+          "battleId": "ai-matrix-ford-player-724613",
+          "tick": 861,
+          "group": "hill-axemen",
+          "commandId": "ai-861-0",
+          "destination": {
+            "x": -4.62,
+            "z": 14.93
+          },
+          "stored": {
+            "checked": 22,
+            "blocked": 1,
+            "firstBlockingOffsets": [
+              {
+                "index": 7,
+                "offset": {
+                  "x": -2.812500779027961,
+                  "z": -15.292743120606769
+                }
+              }
+            ]
+          },
+          "projected": {
+            "checked": 22,
+            "blocked": 0,
+            "firstBlockingOffsets": []
+          }
+        },
+        {
+          "probe": "s23-shadow-ford-move",
+          "battleId": "ai-matrix-ford-player-724613",
+          "tick": 871,
+          "group": "hill-axemen",
+          "commandId": "ai-871-0",
+          "destination": {
+            "x": -4.61,
+            "z": 14.94
+          },
+          "stored": {
+            "checked": 22,
+            "blocked": 1,
+            "firstBlockingOffsets": [
+              {
+                "index": 7,
+                "offset": {
+                  "x": -2.812500779027961,
+                  "z": -15.292743120606769
+                }
+              }
+            ]
+          },
+          "projected": {
+            "checked": 22,
+            "blocked": 0,
+            "firstBlockingOffsets": []
+          }
+        },
+        {
+          "probe": "s23-shadow-ford-move",
+          "battleId": "ai-matrix-ford-player-724613",
+          "tick": 881,
+          "group": "hill-axemen",
+          "commandId": "ai-881-0",
+          "destination": {
+            "x": -4.61,
+            "z": 14.94
+          },
+          "stored": {
+            "checked": 22,
+            "blocked": 1,
+            "firstBlockingOffsets": [
+              {
+                "index": 7,
+                "offset": {
+                  "x": -2.812500779027961,
+                  "z": -15.292743120606769
+                }
+              }
+            ]
+          },
+          "projected": {
+            "checked": 22,
+            "blocked": 0,
+            "firstBlockingOffsets": []
+          }
+        },
+        {
+          "probe": "s23-shadow-ford-move",
+          "battleId": "ai-matrix-ford-player-724613",
+          "tick": 891,
+          "group": "hill-axemen",
+          "commandId": "ai-891-0",
+          "destination": {
+            "x": -4.61,
+            "z": 14.94
+          },
+          "stored": {
+            "checked": 22,
+            "blocked": 1,
+            "firstBlockingOffsets": [
+              {
+                "index": 7,
+                "offset": {
+                  "x": -2.812500779027961,
+                  "z": -15.292743120606769
+                }
+              }
+            ]
+          },
+          "projected": {
+            "checked": 22,
+            "blocked": 0,
+            "firstBlockingOffsets": []
+          }
+        },
+        {
+          "probe": "s23-shadow-ford-move",
+          "battleId": "ai-matrix-ford-player-724613",
+          "tick": 901,
+          "group": "hill-axemen",
+          "commandId": "ai-901-0",
+          "destination": {
+            "x": -4.6,
+            "z": 14.94
+          },
+          "stored": {
+            "checked": 22,
+            "blocked": 1,
+            "firstBlockingOffsets": [
+              {
+                "index": 7,
+                "offset": {
+                  "x": -2.812500779027961,
+                  "z": -15.292743120606769
+                }
+              }
+            ]
+          },
+          "projected": {
+            "checked": 22,
+            "blocked": 0,
+            "firstBlockingOffsets": []
+          }
+        },
+        {
+          "probe": "s23-shadow-ford-move",
+          "battleId": "ai-matrix-ford-player-724613",
+          "tick": 911,
+          "group": "hill-axemen",
+          "commandId": "ai-911-0",
+          "destination": {
+            "x": -4.6,
+            "z": 14.94
+          },
+          "stored": {
+            "checked": 22,
+            "blocked": 1,
+            "firstBlockingOffsets": [
+              {
+                "index": 7,
+                "offset": {
+                  "x": -2.812500779027961,
+                  "z": -15.292743120606769
+                }
+              }
+            ]
+          },
+          "projected": {
+            "checked": 22,
+            "blocked": 0,
+            "firstBlockingOffsets": []
+          }
+        },
+        {
+          "probe": "s23-shadow-ford-move",
+          "battleId": "ai-matrix-ford-player-724613",
+          "tick": 921,
+          "group": "hill-axemen",
+          "commandId": "ai-921-0",
+          "destination": {
+            "x": -4.59,
+            "z": 14.94
+          },
+          "stored": {
+            "checked": 22,
+            "blocked": 1,
+            "firstBlockingOffsets": [
+              {
+                "index": 7,
+                "offset": {
+                  "x": -2.812500779027961,
+                  "z": -15.292743120606769
+                }
+              }
+            ]
+          },
+          "projected": {
+            "checked": 22,
+            "blocked": 0,
+            "firstBlockingOffsets": []
+          }
+        }
+      ]
+    },
+    {
+      "fixture": "gate-player",
+      "observedBowDecisions": 360,
+      "sameReportAndExactReplay": true,
+      "shotGates": [
+        {
+          "reason": "friendly-lane",
+          "count": 210
+        },
+        {
+          "reason": "plan-gate",
+          "count": 150
+        }
+      ],
+      "groupRejectsWithEarlierClearLane": 210,
+      "selectedShoot": 0,
+      "fordRejections": []
+    }
+  ]
+}

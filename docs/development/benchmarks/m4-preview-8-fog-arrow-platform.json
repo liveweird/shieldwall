@@ -1,0 +1,74 @@
+{
+  "sourceCommit": "25c0dc9acd8148c68bc6a24524aef91f50482eb5",
+  "fixture": "meadow-fog",
+  "traceExportExactOnEachRuntime": true,
+  "method": "Trace one projectile in the real battle, then reproduce the first differing operation in both pinned Node containers using the recorded operands.",
+  "projectile": {
+    "id": "arrow-46-5",
+    "releasedTick": 3183,
+    "impactedTick": 3193,
+    "shooter": "reed-bowmen-6",
+    "target": "hill-spearmen-39",
+    "wound": "arrow-1mesmf4"
+  },
+  "diagnosticRowsPerArchitecture": 192,
+  "firstDivergentStage": {
+    "row": 4,
+    "stage": "launch.dispersion.velocity",
+    "values": [
+      {
+        "path": [
+          "dispersed",
+          "z"
+        ],
+        "arm64": -26.04848993325469,
+        "amd64": -26.048489933254697,
+        "delta": -7.105427357601002E-15
+      }
+    ]
+  },
+  "expectedBinary64Order": [
+    "yaw",
+    "horizontal",
+    "cosine",
+    "launchedZ"
+  ],
+  "mathCosReproduction": [
+    {
+      "architecture": "arm64",
+      "node": "v24.24.0",
+      "yaw": -2.1883991352762275,
+      "horizontal": 44.982349258460665,
+      "cosine": -0.5790824704059953,
+      "launchedZ": -26.04848993325469,
+      "bits": [
+        "c00181d767e4d93f",
+        "40467dbd9ed92b51",
+        "bfe287d7f6029495",
+        "c03a0c69d615839d"
+      ]
+    },
+    {
+      "architecture": "x64",
+      "node": "v24.24.0",
+      "yaw": -2.1883991352762275,
+      "horizontal": 44.982349258460665,
+      "cosine": -0.5790824704059954,
+      "launchedZ": -26.048489933254697,
+      "bits": [
+        "c00181d767e4d93f",
+        "40467dbd9ed92b51",
+        "bfe287d7f6029496",
+        "c03a0c69d615839f"
+      ]
+    }
+  ],
+  "impactSeverity": {
+    "path": [
+      "severity"
+    ],
+    "arm64": 0.5067365202555341,
+    "amd64": 0.5067365202555342,
+    "delta": 1.1102230246251565E-16
+  }
+}
