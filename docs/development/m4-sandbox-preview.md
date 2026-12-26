@@ -234,6 +234,32 @@ V8 recorded about 20% fewer allocated bytes in both archer-heavy pairs with verb
 
 Eight native Mac battles matched the Preview 11 final observations and retired all 20 Workers. Sustained 4× frame p95 measured 25.7–26.2 ms on WebGL 2 and 33.4 ms on WebGPU at 1244 × 892. Both Linux x86-64 Timber Gate traces matched their Preview 11 equivalents byte for byte. [Preview 12 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-12/shieldwall-sandbox-preview-12-evidence.tar.gz).
 
+### Formation route search work
+
+Two full-strength Preview 12 probes counted work in successful CPU formation routes. Both completed at tick 3,600 and matched the release traces byte for byte. Over 99% of CPU lattice expansions came from successful advances in each fixture. There were no identical routes within an AI decision, so the follow-up measured work inside the searches.
+
+| Work during AI route search | Rainy Timber Gate | Daylight Reedwater Ford |
+| --- | ---: | ---: |
+| Lattice nodes expanded | 116,399 | 47,734 |
+| Exact edge costs reused | 213,271 | 111,213 |
+| Member sweeps evaluated | 1,539,485 | 1,016,611 |
+| Frontier entries with estimates strictly above a queued destination | 15,895 | 15,811 |
+
+The queue-cutoff candidate leaves accepted costs and predecessors in place and omits entries whose estimates strictly exceed the queued destination. A directed-cost regression confirmed that equal estimates still permit a node to expand before the destination. Both paired traces stayed exact. The rainy Gate thread CPU p95 fell from 18.79 to 18.08 ms. Ford rose from 22.82 to 23.07 ms at p95 and from 33.71 to 35.01 ms at p99. The host was busy during both pairs. A separate heuristic distance cache also produced mixed results.
+
+An instrumented comparison estimated that trying the previous most expensive member first could skip 7,759 and 17,377 more AI search sweeps before counting work the new order could add. A smoothing budget could skip 3,379 and 1,644 AI smoothing sweeps. These are small opportunities relative to the member sweeps already performed during search.
+
+A separate candidate reused the same temporary sweep points within a route. It cut allocation by 3.9% in Ford and 5.3–5.5% in rainy Gate over 384,000 calls per sample. Both comparison orders took more thread CPU time on the recorded sweep inputs. The battle comparisons lowered thread CPU p99 in all four pairs on a heavily loaded host. Wall-clock p99 rose in three pairs, including both Ford runs. All eight battle exports from these comparisons matched the published traces byte for byte. The candidate stays isolated pending a reproducible wall-clock gain on a quiet host.
+
+| Fixture and initial tick order | Thread CPU p99 before → after | Wall-clock p99 before → after |
+| --- | ---: | ---: |
+| Rainy Gate, control first | 44.05 → 40.93 ms | 150.54 → 145.01 ms |
+| Rainy Gate, candidate first | 28.76 → 28.18 ms | 77.13 → 78.55 ms |
+| Daylight Ford, control first | 37.59 → 31.22 ms | 62.05 → 67.28 ms |
+| Daylight Ford, candidate first | 40.61 → 37.28 ms | 91.06 → 97.25 ms |
+
+A scalar travel-cost prototype skipped the fatigue calculations that route planning discards. It matched all 8,003 recorded and boundary sweeps per fixture. Six controlled pairs measured mixed thread CPU timings, so it remains experimental. [Route work counters and measurements](benchmarks/m4-route-search-work.json).
+
 ## Qualification follow-up
 
 At full strength, 24 other figures could be closer to the camera than the inspected warrior, even with the camera centered on that warrior. Close inspection now gives the selected warrior priority within the usual distance thresholds. A browser regression imports the full-strength Meadow, checks that the detail budget fills, and selects another warrior at the same camera position and paused battle tick. The baseline renderer fails at the initial selected warrior, which stays at low detail.
