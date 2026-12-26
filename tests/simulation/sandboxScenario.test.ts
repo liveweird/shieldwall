@@ -13,6 +13,7 @@ import { createRapierSpatialQueries } from '../../packages/simulation/src/rapier
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import {
   STRUCTURES_RULESET_ID,
+  STRUCTURES_V3_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
 } from '../../packages/simulation/src/rulesets.js';
@@ -23,6 +24,7 @@ import {
   SANDBOX_CONDITIONS,
 } from '../../packages/simulation/src/sandboxScenario.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
+import { createStructureScenario } from '../../packages/simulation/src/structureScenario.js';
 
 beforeAll(async () => initializeRapier());
 
@@ -110,9 +112,37 @@ describe('S20 portable sandbox configuration', () => {
   });
 
   it.each([
+    { conditions: 'daylight', preset: 'dry' },
+    { conditions: 'heavy-rain', preset: 'wet' },
+  ] as const)(
+    'selects screened archery only for new $preset Timber Gate sandbox battles',
+    ({ conditions, preset }) => {
+      const configuration = setup();
+      configuration.arenaId = 'timber-gate';
+      configuration.conditions = conditions;
+
+      const authored = createStructureScenario(preset);
+      const sandbox = createSandboxScenario(configuration);
+
+      expect(authored.rulesetId).toBe(STRUCTURES_RULESET_ID);
+      expect(sandbox).toMatchObject({
+        rulesetId: STRUCTURES_V3_RULESET_ID,
+        arenaBoundsMeters: authored.arenaBoundsMeters,
+        terrain: authored.terrain,
+        obstacles: authored.obstacles,
+        structures: authored.structures,
+        fire: authored.fire,
+        skirmish: {
+          breakGraceTicks: authored.skirmish?.breakGraceTicks,
+        },
+      });
+    },
+  );
+
+  it.each([
     { arenaId: 'open-meadow', rulesetId: WEATHER_RULESET_ID },
     { arenaId: 'reedwater-ford', rulesetId: WEATHER_V2_RULESET_ID },
-    { arenaId: 'timber-gate', rulesetId: STRUCTURES_RULESET_ID },
+    { arenaId: 'timber-gate', rulesetId: STRUCTURES_V3_RULESET_ID },
   ] as const)('starts a full 100-versus-100 roster in $arenaId', ({ arenaId, rulesetId }) => {
     const configuration = setup();
     configuration.arenaId = arenaId;
@@ -143,47 +173,57 @@ describe('S20 portable sandbox configuration', () => {
     }
   });
 
-  it('replays a custom seeded battle using the normal observation-bound CPU', () => {
-    const configuration = setup();
-    configuration.seed = 420_301;
-    const battleId = 'sandbox-replay-test';
-    const session = new BattleSession(
-      battleId,
-      createSandboxScenario(configuration),
-      createRapierSpatialQueries,
-    );
-    try {
-      const observation = session.observe('reed');
-      const bowmen = observation.ownGroups.find(({ groupId }) => groupId === 'reed-bowmen')!;
-      expect(
-        session.submit('reed', {
-          schemaVersion: 1,
-          battleId,
-          commandId: 'shoot-at-visible-targets',
-          issuerFactionId: 'reed',
-          groupId: bowmen.groupId,
-          groupRevision: bowmen.revision,
-          order: { kind: 'shoot' },
-        }).status,
-      ).toBe('accepted');
-      session.advanceTicks(600);
-      const trace = session.exportTrace();
-      expect(
-        trace.commands.some(
-          ({ origin, outcome }) => origin === 'ai' && outcome.status === 'executed',
-        ),
-      ).toBe(true);
-      const reconstructed = replayTrace(
-        JSON.parse(JSON.stringify(trace)),
+  it.each([
+    { arenaId: 'open-meadow', rulesetId: WEATHER_RULESET_ID },
+    { arenaId: 'timber-gate', rulesetId: STRUCTURES_V3_RULESET_ID },
+  ] as const)(
+    'replays a custom seeded $arenaId battle using the normal observation-bound CPU',
+    ({ arenaId, rulesetId }) => {
+      const configuration = setup();
+      configuration.arenaId = arenaId;
+      configuration.seed = 420_301;
+      const battleId = 'sandbox-replay-test';
+      const session = new BattleSession(
+        battleId,
+        createSandboxScenario(configuration),
         createRapierSpatialQueries,
       );
       try {
-        expect(reconstructed.exportTrace()).toEqual(trace);
+        const observation = session.observe('reed');
+        const bowmen = observation.ownGroups.find(({ groupId }) => groupId === 'reed-bowmen')!;
+        expect(
+          session.submit('reed', {
+            schemaVersion: 1,
+            battleId,
+            commandId: 'shoot-at-visible-targets',
+            issuerFactionId: 'reed',
+            groupId: bowmen.groupId,
+            groupRevision: bowmen.revision,
+            order: { kind: 'shoot' },
+          }).status,
+        ).toBe('accepted');
+        session.advanceTicks(600);
+        const trace = session.exportTrace();
+        expect(trace.rulesetId).toBe(rulesetId);
+        expect(trace.initialScenario.rulesetId).toBe(rulesetId);
+        expect(
+          trace.commands.some(
+            ({ origin, outcome }) => origin === 'ai' && outcome.status === 'executed',
+          ),
+        ).toBe(true);
+        const reconstructed = replayTrace(
+          JSON.parse(JSON.stringify(trace)),
+          createRapierSpatialQueries,
+        );
+        try {
+          expect(reconstructed.exportTrace()).toEqual(trace);
+        } finally {
+          reconstructed.dispose();
+        }
       } finally {
-        reconstructed.dispose();
+        session.dispose();
       }
-    } finally {
-      session.dispose();
-    }
-  }, 15_000);
+    },
+    15_000,
+  );
 });

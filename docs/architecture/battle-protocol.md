@@ -229,6 +229,14 @@ Equal-tick tests compare complete faction observations under headless and schedu
 
 A faction observation includes remembered `structures` with the original obstacle geometry, visible condition and the tick of the last sighting. The existing `obstacles` field gives that faction's current route-planning solids. It removes a destroyed footprint once a conscious warrior can see the cleared ground. Faction observations carry neither the linked fuel identifier nor a global collapse timestamp. Navigation previews and the CPU use the faction's geometry, while accepted physical steps, projectiles, heat screening and sight use the actual geometry.
 
+### Screened archery
+
+New Timber Gate sandbox battles select `m3-structures-v3`. It adds individual firing lanes to the structures ruleset with the same command and observation shapes. The authored structures drills use `m3-structures-v1`. Replay validates the behavior identity recorded in the initial scenario.
+
+A group Shoot order authorizes each archer to draw when their preferred personally visible target has a clear nominal lane. Target selection skips known static obstacles and public ground or water. An allied body or shield screening the preferred target delays the draw. Each draw or release phase uses one pre-turn allied pose snapshot, and a release projects the archer's aim after that archer turns. A shot cancelled at release preserves its ammunition and release stamina. The usual deterministic dispersion and physical flight resolve actual impacts.
+
+The CPU estimates each archer's personal sight from its faction observation and may choose Shoot when one archer has a clear lane. The authoritative ranged system uses each archer's current personal sight for acquisition and release. A moving warrior or changing visibility can alter the target or lane between the order and the shot.
+
 ## Custom skirmish setup
 
 The [sandbox setup schema](../../packages/contracts/schema/sandbox-v1.schema.json) defines portable version 1 setup files. Each file names an arena, environment, seed, duration and two rosters. Both rosters must contain between one and 100 warriors. The setup parser validates JSON types and totals, then the scenario factory derives complete terrain, groups, grounded positions, equipment and CPU control. A browser match sends the resulting `Scenario` through the usual Worker initialization contract. Headless `--sandbox-settings` accepts the same setup document.

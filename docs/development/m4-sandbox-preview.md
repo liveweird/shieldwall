@@ -179,7 +179,7 @@ Use `--case gate-cpu` to repeat one matchup.
 | Gate | Player opening | 724631 | 3600 | Time limit | 28 |
 | Gate | CPU versus CPU | 724631 | 2099 | Hill victory | 85 |
 
-All six traces replayed exactly. CPU archers retained their full allowance of 600 arrows per faction in all six matchups. The Ford player-opening case rejected eight Hill move submissions as `impassable-terrain`. The matrix gives dense-formation fire, screening and route choice concrete calibration cases. [CPU matchup report](benchmarks/m4-sandbox-ai-matrix.json).
+All six traces in this baseline replayed exactly. CPU archers retained their full allowance of 600 arrows per faction in all six matchups. The Ford player-opening case rejected eight Hill move submissions as `impassable-terrain`. The matrix was recorded before the ruleset updates below. [CPU matchup report](benchmarks/m4-sandbox-ai-matrix.json).
 
 An instrumented repeat preserved the outcomes and exact replay for all three player openings. In 303 Hill bow group decisions, a later friendly obstruction vetoed the group after an earlier archer's candidate lane had cleared the CPU check. All eight Ford rejections came from the Hill axemen. Each planned endpoint passed with offsets from current positions and blocked one slot in the intended formation. [AI diagnosis](benchmarks/m4-sandbox-ai-diagnostics.json).
 
@@ -192,6 +192,23 @@ In the daylight matrix matchup at seed 724613, the first changed command was at 
 At qualification seed 724601, the new daylight and moonlit Ford fixtures both reached a draw at tick 3,600. They recorded 9.28 and 5.41 ms tick p95. All 514 headless tests and four focused browser tests passed. Native Chrome completed both fixtures twice on each renderer and retired all 20 Workers. Both renderers matched the final observation within each fixture. The moonlit observation also matched Node. The daylight Node and Chrome digests differ, as they did in the previous two previews. [Ford rollout evidence](benchmarks/m4-ford-destination-preflight.json).
 
 Both revised Ford traces matched byte for byte between Linux arm64 and emulated x86-64. The x86-64 container also reproduced its six earlier recorded traces. The separate daylight Node and Chrome comparison found 99 final numeric differences, all within about 6.4 × 10⁻¹⁴. The outcome and all nonnumeric fields matched. [Linux architecture comparison](benchmarks/m4-ford-rollout-linux-amd64.json) · [Daylight Chrome comparison](benchmarks/m4-ford-browser-runtime.json).
+
+### Timber Gate screened archery
+
+New Timber Gate sandbox battles use `m3-structures-v3`. Each archer checks that their own firing lane is clear before drawing and again at release. The CPU can order Shoot when one archer has a clear lane. Players use the same group Shoot order and lane checks. Arrows in flight still collide with warriors, shields and terrain. [Battle protocol](../architecture/battle-protocol.md#screened-archery).
+
+The full-strength formation matrix issued ordinary form orders at tick zero and confirmed arrival before starting the attack at tick 180. The wide opening used 12 files of Reed bowmen. The deep opening used four files of bowmen and eight files of spearmen. Each pair kept the weather, seed, roster and orders fixed. [Formation data](benchmarks/m4-screened-archery-formations.json).
+
+| Opening | Weather | Hill arrows before → after | Friendly body hits before → after | Tick p95 with v3 |
+| --- | --- | ---: | ---: | ---: |
+| Wide | Daylight | 0 → 229 | 55 → 0 | 8.05 ms |
+| Deep | Daylight | 0 → 236 | 35 → 0 | 8.54 ms |
+| Wide | Heavy rain | 0 → 175 | 34 → 0 | 8.86 ms |
+| Deep | Heavy rain | 0 → 148 | 60 → 0 | 7.69 ms |
+
+All eight battles drew at tick 3,600 and replayed exactly with zero rejected CPU orders. Two screened cases recorded one friendly shield block each. Tick timing measures the complete battles, including changes in tactics and projectile flight after the opening.
+
+In the ordinary full-strength builder qualification, Hill released 163 arrows in daylight and 204 in heavy rain. Both Gate battles reached a draw at tick 3,600. The four current Meadow and Ford traces matched the published Preview 10 traces byte for byte, and all six archived Preview 10 scenarios replayed to their original bytes. Container verification passed 524 headless tests and six focused browser checks.
 
 ## Qualification follow-up
 

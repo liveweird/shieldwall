@@ -6,9 +6,10 @@ export const WEATHER_RULESET_ID = 'm3-weather-v1';
 export const WEATHER_V2_RULESET_ID = 'm3-weather-v2';
 export const FIRE_RULESET_ID = 'm3-fire-v1';
 export const STRUCTURES_RULESET_ID = 'm3-structures-v1';
+export const STRUCTURES_V3_RULESET_ID = 'm3-structures-v3';
 
 export function supportsStructuresRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === STRUCTURES_RULESET_ID;
+  return rulesetId === STRUCTURES_RULESET_ID || rulesetId === STRUCTURES_V3_RULESET_ID;
 }
 
 export function supportsFireRuleset(rulesetId: string | undefined): boolean {

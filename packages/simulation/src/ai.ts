@@ -15,16 +15,7 @@ import type {
 } from '../../contracts/src/index.js';
 import { getWeaponProfile } from './equipment.js';
 import { createFormationPlan } from './formation.js';
-import {
-  bodyWithinReach,
-  fallenBodyContact,
-  firstBodyContact,
-  handPosition,
-  obstacleContact,
-  shieldContact,
-  shieldCoverageRadius,
-  signedFacingDelta,
-} from './meleeGeometry.js';
+import { bodyWithinReach, handPosition, signedFacingDelta } from './meleeGeometry.js';
 import { meleeProfile } from './meleeProfiles.js';
 import { moveDestinationRejection, planFormationRoute } from './movement.js';
 import {
@@ -32,6 +23,12 @@ import {
   segmentsWithinDistance,
   type MovementPlanningQueries,
 } from './spatial.js';
+import {
+  friendlyBlocksArrowLane,
+  nominalArrowLane,
+  preferredClearArrowTarget,
+  staticBlocksArrowLane,
+} from './rangedLane.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
 import {
   canSeeContact,
@@ -40,6 +37,7 @@ import {
   type VisibilityGeometry,
 } from './perception.js';
 import {
+  STRUCTURES_V3_RULESET_ID,
   supportsPerceptionRuleset,
   supportsTerrainTrafficRuleset,
   WEATHER_V2_RULESET_ID,
@@ -652,8 +650,31 @@ function rangedOpportunity(
       (member.moraleState?.status === undefined || member.moraleState.status === 'steady'),
   );
   const geometry = map.sight;
+  const individualLanes = observation.rulesetId === STRUCTURES_V3_RULESET_ID;
   let opportunity: EnemyContact | undefined;
   for (const archer of archers) {
+    if (individualLanes) {
+      const preferred = preferredClearArrowTarget(
+        archer.positionMeters,
+        visible,
+        (contact) =>
+          !geometry ||
+          canSeeContact(archer, contact, geometry, map.ambientSightRangeMeters, map.dynamicSight),
+        observation.obstacles ?? [],
+        map.terrain,
+      );
+      if (
+        preferred &&
+        !friendlyBlocksArrowLane(
+          nominalArrowLane(archer.positionMeters, preferred.positionMeters),
+          archer,
+          observation.ownEntities,
+        )
+      ) {
+        return preferred;
+      }
+      continue;
+    }
     const target = nearestContact(
       archer.positionMeters,
       geometry
@@ -668,29 +689,9 @@ function rangedOpportunity(
         RANGED_PROFILE.maximumAimRangeMeters
     )
       continue;
-    const facing = facingToward(archer.positionMeters, target.positionMeters);
-    const segment = {
-      from: {
-        x: archer.positionMeters.x + Math.sin(facing) * 0.45,
-        y: archer.positionMeters.y + 1.25,
-        z: archer.positionMeters.z + Math.cos(facing) * 0.45,
-      },
-      to: { ...target.positionMeters, y: target.positionMeters.y + 1.18 },
-    };
-    const obstructed =
-      (observation.obstacles ?? []).some(
-        (obstacle) => obstacleContact(segment, obstacle) !== undefined,
-      ) ||
-      map.terrain?.firstGroundContact(segment) !== undefined ||
-      map.terrain?.firstWaterContact(segment) !== undefined;
-    const friendlyInLane = observation.ownEntities.some(
-      (entity) =>
-        entity.entityId !== archer.entityId &&
-        (entity.condition?.incapacitated
-          ? fallenBodyContact(segment, entity) !== undefined
-          : firstBodyContact(segment, entity) !== undefined ||
-            shieldContact(segment, entity, shieldCoverageRadius(entity)) !== undefined),
-    );
+    const segment = nominalArrowLane(archer.positionMeters, target.positionMeters);
+    const obstructed = staticBlocksArrowLane(segment, observation.obstacles ?? [], map.terrain);
+    const friendlyInLane = friendlyBlocksArrowLane(segment, archer, observation.ownEntities);
     if (obstructed || friendlyInLane) return undefined;
     opportunity ??= target;
   }

@@ -71,6 +71,7 @@ import {
   WEATHER_V2_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
+  STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
   supportsPerceptionRuleset,
   supportsStructuresRuleset,
@@ -148,6 +149,7 @@ export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
+export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -169,6 +171,7 @@ export {
   WEATHER_V2_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
+  STRUCTURES_V3_RULESET_ID,
 };
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
@@ -214,6 +217,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FIRE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
+    case STRUCTURES_V3_RULESET_ID:
+      return STRUCTURES_V3_SESSION_BUILD;
   }
 }
 
@@ -604,7 +609,15 @@ export class BattleSession {
       this.meleeCombat.initialize(this.entities);
     }
     if (this.rangedEnabled) {
-      this.rangedCombat = new RangedCombat(this.scenario.seed);
+      this.rangedCombat = new RangedCombat(
+        this.scenario.seed,
+        this.scenario.rulesetId === STRUCTURES_V3_RULESET_ID
+          ? {
+              terrain: this.terrain,
+              obstaclesForFaction: (factionId) => this.knownLayouts.get(factionId)?.obstacles ?? [],
+            }
+          : undefined,
+      );
       this.rangedCombat.initialize(this.entities);
       this.projectiles = new ProjectileSystem(
         this.observationProjection ? (event) => this.currentRangedEvents.push(event) : undefined,

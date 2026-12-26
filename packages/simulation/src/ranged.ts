@@ -1,11 +1,24 @@
-import type { EnemyContact, LivingEntity, PositionMeters } from '../../contracts/src/index.js';
+import type {
+  ArenaObstacle,
+  EnemyContact,
+  LivingEntity,
+  PositionMeters,
+} from '../../contracts/src/index.js';
 import { characterReadiness } from './characterCondition.js';
 import { disperseVelocity, lowArcVelocity } from './ballistics.js';
 import { isIncapacitated } from './combatDamage.js';
 import { resolveEquipment } from './equipment.js';
+import type { Segment3 } from './meleeGeometry.js';
 import type { ArrowLaunch } from './projectiles.js';
 import type { VisualFrame } from './perception.js';
+import {
+  friendlyBlocksArrowLane,
+  nominalArrowLane,
+  preferredClearArrowTarget,
+  staticBlocksArrowLane,
+} from './rangedLane.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
+import type { TerrainModel } from './terrain.js';
 
 const TURN_PER_TICK_RADIANS = Math.PI / 12;
 const FULL_TURN = Math.PI * 2;
@@ -13,6 +26,22 @@ const FULL_TURN = Math.PI * 2;
 interface ShooterState {
   readonly ordinal: number;
   sequence: number;
+}
+
+interface KnownArrowLaneWorld {
+  readonly terrain?: TerrainModel;
+  obstaclesForFaction(factionId: string): readonly ArenaObstacle[];
+}
+
+function snapshotLanePoses(entities: readonly LivingEntity[]): LivingEntity[] {
+  // Both phases can turn shooters and spend stamina. Loadouts and wounds stay fixed.
+  return entities.map((entity) => ({
+    ...entity,
+    positionMeters: { ...entity.positionMeters },
+    condition: entity.condition && { ...entity.condition },
+    ammunition: entity.ammunition && { ...entity.ammunition },
+    weaponState: entity.weaponState && { ...entity.weaponState },
+  }));
 }
 
 function compareIdentifiers(a: string, b: string): number {
@@ -53,7 +82,10 @@ export class RangedCombat {
   private readonly shooters = new Map<string, ShooterState>();
   private readonly targets = new Map<string, string>();
 
-  constructor(private readonly seed: number) {
+  constructor(
+    private readonly seed: number,
+    private readonly laneWorld?: KnownArrowLaneWorld,
+  ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Ranged seed must be a safe integer.');
   }
 
@@ -126,7 +158,15 @@ export class RangedCombat {
   ): readonly ArrowLaunch[] {
     this.validateTick(tick);
     const launches: ArrowLaunch[] = [];
-    for (const entity of this.sortedShooters(entities)) {
+    const shooters = this.sortedShooters(entities);
+    const releasePoses =
+      this.laneWorld &&
+      shooters.some(
+        ({ rangedState }) => rangedState?.phase === 'aiming' && tick >= rangedState.phaseEndsTick,
+      )
+        ? snapshotLanePoses(entities)
+        : undefined;
+    for (const entity of shooters) {
       const state = entity.rangedState;
       if (state?.phase !== 'drawing' && state?.phase !== 'aiming') continue;
       if (!this.canContinueAttack(entity, shootIds)) {
@@ -152,7 +192,7 @@ export class RangedCombat {
         this.cancelAttack(tick, entity);
         continue;
       }
-      const launch = this.release(tick, entity, target, dispersionScale);
+      const launch = this.release(tick, entity, target, releasePoses, dispersionScale);
       if (launch) launches.push(launch);
       else this.cancelAttack(tick, entity);
     }
@@ -190,7 +230,20 @@ export class RangedCombat {
             .map((entity) => entity.entityId),
         )
       : undefined;
-    for (const entity of this.sortedShooters(entities)) {
+    const shooters = this.sortedShooters(entities);
+    const drawPoses =
+      this.laneWorld &&
+      shooters.some(
+        ({ entityId, weaponState, rangedState }) =>
+          shootIds.has(entityId) &&
+          weaponState?.mode === 'bow' &&
+          (!rangedState ||
+            rangedState.phase === 'ready' ||
+            (rangedState.phase === 'recovery' && tick >= rangedState.phaseEndsTick)),
+      )
+        ? snapshotLanePoses(entities)
+        : undefined;
+    for (const entity of shooters) {
       this.ensureState(entity, tick);
       if (this.cancelForAgencyLoss(tick, entity)) continue;
       this.completeRecovery(tick, entity);
@@ -204,6 +257,11 @@ export class RangedCombat {
       }
       const target = this.selectTarget(entity, contacts, sight, consciousIds);
       if (!target) continue;
+      if (drawPoses) {
+        // A screen delays the draw against the existing preferred target.
+        const lane = nominalArrowLane(entity.positionMeters, target.positionMeters);
+        if (friendlyBlocksArrowLane(lane, entity, drawPoses)) continue;
+      }
       const control = this.bowControl(entity);
       const drawTicks = Math.ceil(RANGED_PROFILE.drawTicks / control);
       entity.condition!.stamina = clamp(
@@ -332,6 +390,20 @@ export class RangedCombat {
     sight?: VisualFrame,
     consciousIds?: ReadonlySet<string>,
   ): EnemyContact | undefined {
+    const world = this.laneWorld;
+    if (world) {
+      const available =
+        sight?.contactsForFaction(entity.factionId) ?? contacts.get(entity.factionId) ?? [];
+      return preferredClearArrowTarget(
+        entity.positionMeters,
+        available,
+        (candidate) =>
+          (!consciousIds || consciousIds.has(candidate.entityId)) &&
+          (!sight || sight.canSeeEntity(entity.entityId, candidate.entityId)),
+        world.obstaclesForFaction(entity.factionId),
+        world.terrain,
+      );
+    }
     return this.visibleContacts(entity, contacts, sight)
       .filter((candidate) => !consciousIds || consciousIds.has(candidate.entityId))
       .sort((a, b) => {
@@ -393,10 +465,23 @@ export class RangedCombat {
     );
   }
 
+  private laneBlocked(
+    lane: Segment3,
+    entity: LivingEntity,
+    poses: readonly LivingEntity[],
+  ): boolean {
+    const world = this.laneWorld!;
+    return (
+      staticBlocksArrowLane(lane, world.obstaclesForFaction(entity.factionId), world.terrain) ||
+      friendlyBlocksArrowLane(lane, entity, poses)
+    );
+  }
+
   private release(
     tick: number,
     entity: LivingEntity,
     target: EnemyContact,
+    releasePoses: readonly LivingEntity[] | undefined,
     dispersionScale: number,
   ): ArrowLaunch | undefined {
     const equipment = resolveEquipment(entity.equipment!, entity.ammunition);
@@ -412,18 +497,13 @@ export class RangedCombat {
     ) {
       return undefined;
     }
-    const forwardX = Math.sin(entity.facingRadians);
-    const forwardZ = Math.cos(entity.facingRadians);
-    const origin = {
-      x: entity.positionMeters.x + forwardX * 0.45,
-      y: entity.positionMeters.y + 1.25,
-      z: entity.positionMeters.z + forwardZ * 0.45,
-    };
-    const aim = {
-      x: target.positionMeters.x,
-      y: target.positionMeters.y + 1.18,
-      z: target.positionMeters.z,
-    };
+    const lane = nominalArrowLane(
+      entity.positionMeters,
+      target.positionMeters,
+      entity.facingRadians,
+    );
+    if (releasePoses && this.laneBlocked(lane, entity, releasePoses)) return undefined;
+    const { from: origin, to: aim } = lane;
     const baseVelocity = lowArcVelocity(origin, aim, RANGED_PROFILE.launchSpeedMetersPerSecond);
     if (!baseVelocity) return undefined;
 

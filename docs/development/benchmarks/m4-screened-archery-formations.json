@@ -1,0 +1,424 @@
+{
+  "sourceCommit": "3b275022fb7ef6e83eee1339c79219a1f2a063eb",
+  "runtime": "Node 24.24.0 on Linux arm64, Apple M5 Max",
+  "forceSizePerFaction": 100,
+  "formedAtTick": 180,
+  "cases": [
+    {
+      "id": "deep-day",
+      "seed": 724633,
+      "conditions": "daylight",
+      "archerFiles": 4,
+      "spearFiles": 8,
+      "runs": [
+        {
+          "rulesetId": "m3-structures-v1",
+          "openingGroups": [
+            {
+              "groupId": "reed-bowmen",
+              "filesPerRank": 4,
+              "cohesion": 0.5999999999999998
+            },
+            {
+              "groupId": "reed-spearmen",
+              "filesPerRank": 8,
+              "cohesion": 0.7966096002678964
+            }
+          ],
+          "finalTick": 3600,
+          "outcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "aiOrders": 21,
+          "aiShootOrders": 0,
+          "aiRejections": [],
+          "threadMs": {
+            "p95": 4.992,
+            "p99": 9.967,
+            "max": 39.167
+          },
+          "wallMs": {
+            "p95": 5.111,
+            "p99": 10.241416,
+            "max": 43.45104
+          },
+          "replay": "exact",
+          "rangedContacts": {
+            "reed": {
+              "releases": 550,
+              "friendlyBodyHits": 35,
+              "enemyBodyHits": 69,
+              "friendlyShieldBlocks": 371
+            },
+            "hill": {
+              "releases": 0,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 0,
+              "friendlyShieldBlocks": 0
+            }
+          }
+        },
+        {
+          "rulesetId": "m3-structures-v3",
+          "openingGroups": [
+            {
+              "groupId": "reed-bowmen",
+              "filesPerRank": 4,
+              "cohesion": 0.5999999999999998
+            },
+            {
+              "groupId": "reed-spearmen",
+              "filesPerRank": 8,
+              "cohesion": 0.7966096002678964
+            }
+          ],
+          "finalTick": 3600,
+          "outcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "aiOrders": 17,
+          "aiShootOrders": 1,
+          "aiRejections": [],
+          "threadMs": {
+            "p95": 8.687,
+            "p99": 12.82,
+            "max": 39.301
+          },
+          "wallMs": {
+            "p95": 8.536499,
+            "p99": 13.224916,
+            "max": 41.357124
+          },
+          "replay": "exact",
+          "rangedContacts": {
+            "reed": {
+              "releases": 45,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 28,
+              "friendlyShieldBlocks": 0
+            },
+            "hill": {
+              "releases": 236,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 96,
+              "friendlyShieldBlocks": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "deep-rain",
+      "seed": 724639,
+      "conditions": "heavy-rain",
+      "archerFiles": 4,
+      "spearFiles": 8,
+      "runs": [
+        {
+          "rulesetId": "m3-structures-v1",
+          "openingGroups": [
+            {
+              "groupId": "reed-bowmen",
+              "filesPerRank": 4,
+              "cohesion": 0.5999999999999998
+            },
+            {
+              "groupId": "reed-spearmen",
+              "filesPerRank": 8,
+              "cohesion": 0.7966096002678964
+            }
+          ],
+          "finalTick": 3600,
+          "outcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "aiOrders": 28,
+          "aiShootOrders": 0,
+          "aiRejections": [],
+          "threadMs": {
+            "p95": 6.853,
+            "p99": 12.005,
+            "max": 38.955
+          },
+          "wallMs": {
+            "p95": 6.848781,
+            "p99": 12.580741,
+            "max": 40.179564
+          },
+          "replay": "exact",
+          "rangedContacts": {
+            "reed": {
+              "releases": 580,
+              "friendlyBodyHits": 60,
+              "enemyBodyHits": 41,
+              "friendlyShieldBlocks": 397
+            },
+            "hill": {
+              "releases": 0,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 0,
+              "friendlyShieldBlocks": 0
+            }
+          }
+        },
+        {
+          "rulesetId": "m3-structures-v3",
+          "openingGroups": [
+            {
+              "groupId": "reed-bowmen",
+              "filesPerRank": 4,
+              "cohesion": 0.5999999999999998
+            },
+            {
+              "groupId": "reed-spearmen",
+              "filesPerRank": 8,
+              "cohesion": 0.7966096002678964
+            }
+          ],
+          "finalTick": 3600,
+          "outcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "aiOrders": 20,
+          "aiShootOrders": 1,
+          "aiRejections": [],
+          "threadMs": {
+            "p95": 6.003,
+            "p99": 12.936,
+            "max": 36.511
+          },
+          "wallMs": {
+            "p95": 7.692688,
+            "p99": 13.362693,
+            "max": 38.357539
+          },
+          "replay": "exact",
+          "rangedContacts": {
+            "reed": {
+              "releases": 71,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 43,
+              "friendlyShieldBlocks": 1
+            },
+            "hill": {
+              "releases": 148,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 61,
+              "friendlyShieldBlocks": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wide-day",
+      "seed": 724633,
+      "conditions": "daylight",
+      "archerFiles": 12,
+      "spearFiles": 10,
+      "runs": [
+        {
+          "rulesetId": "m3-structures-v1",
+          "openingGroups": [
+            {
+              "groupId": "reed-bowmen",
+              "filesPerRank": 12,
+              "cohesion": 0.5999999999999998
+            }
+          ],
+          "finalTick": 3600,
+          "outcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "aiOrders": 31,
+          "aiShootOrders": 0,
+          "aiRejections": [],
+          "threadMs": {
+            "p95": 6.997,
+            "p99": 10.12,
+            "max": 34.791
+          },
+          "wallMs": {
+            "p95": 7.328833,
+            "p99": 10.473291,
+            "max": 39.360374
+          },
+          "replay": "exact",
+          "rangedContacts": {
+            "reed": {
+              "releases": 550,
+              "friendlyBodyHits": 55,
+              "enemyBodyHits": 37,
+              "friendlyShieldBlocks": 362
+            },
+            "hill": {
+              "releases": 0,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 0,
+              "friendlyShieldBlocks": 0
+            }
+          }
+        },
+        {
+          "rulesetId": "m3-structures-v3",
+          "openingGroups": [
+            {
+              "groupId": "reed-bowmen",
+              "filesPerRank": 12,
+              "cohesion": 0.5999999999999998
+            }
+          ],
+          "finalTick": 3600,
+          "outcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "aiOrders": 28,
+          "aiShootOrders": 2,
+          "aiRejections": [],
+          "threadMs": {
+            "p95": 7.901,
+            "p99": 11,
+            "max": 38.221
+          },
+          "wallMs": {
+            "p95": 8.049291,
+            "p99": 11.330541,
+            "max": 39.170582
+          },
+          "replay": "exact",
+          "rangedContacts": {
+            "reed": {
+              "releases": 106,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 44,
+              "friendlyShieldBlocks": 0
+            },
+            "hill": {
+              "releases": 229,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 86,
+              "friendlyShieldBlocks": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wide-rain",
+      "seed": 724639,
+      "conditions": "heavy-rain",
+      "archerFiles": 12,
+      "spearFiles": 10,
+      "runs": [
+        {
+          "rulesetId": "m3-structures-v1",
+          "openingGroups": [
+            {
+              "groupId": "reed-bowmen",
+              "filesPerRank": 12,
+              "cohesion": 0.5999999999999998
+            }
+          ],
+          "finalTick": 3600,
+          "outcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "aiOrders": 31,
+          "aiShootOrders": 0,
+          "aiRejections": [],
+          "threadMs": {
+            "p95": 8.628,
+            "p99": 13.707,
+            "max": 36.642
+          },
+          "wallMs": {
+            "p95": 8.63181,
+            "p99": 13.870109,
+            "max": 37.404657
+          },
+          "replay": "exact",
+          "rangedContacts": {
+            "reed": {
+              "releases": 578,
+              "friendlyBodyHits": 34,
+              "enemyBodyHits": 42,
+              "friendlyShieldBlocks": 416
+            },
+            "hill": {
+              "releases": 0,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 0,
+              "friendlyShieldBlocks": 0
+            }
+          }
+        },
+        {
+          "rulesetId": "m3-structures-v3",
+          "openingGroups": [
+            {
+              "groupId": "reed-bowmen",
+              "filesPerRank": 12,
+              "cohesion": 0.5999999999999998
+            }
+          ],
+          "finalTick": 3600,
+          "outcome": {
+            "status": "draw",
+            "timeLimitTick": 3600,
+            "resolvedTick": 3600,
+            "reason": "time-limit"
+          },
+          "aiOrders": 23,
+          "aiShootOrders": 2,
+          "aiRejections": [],
+          "threadMs": {
+            "p95": 8.719,
+            "p99": 12.693,
+            "max": 36.33
+          },
+          "wallMs": {
+            "p95": 8.856195,
+            "p99": 12.743626,
+            "max": 40.812506
+          },
+          "replay": "exact",
+          "rangedContacts": {
+            "reed": {
+              "releases": 134,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 74,
+              "friendlyShieldBlocks": 0
+            },
+            "hill": {
+              "releases": 175,
+              "friendlyBodyHits": 0,
+              "enemyBodyHits": 53,
+              "friendlyShieldBlocks": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
