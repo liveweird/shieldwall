@@ -28,6 +28,17 @@ const cases: readonly {
   { id: 'gate-wet', arenaId: 'timber-gate', conditions: 'heavy-rain' },
 ];
 
+interface TickSample {
+  tick: number;
+  startMicros: number;
+  endMicros: number;
+  threadCpuMicroseconds?: number;
+}
+
+function monotonicMicros(): number {
+  return Number(process.hrtime.bigint() / 1000n);
+}
+
 function timing(samples: readonly number[]) {
   const sorted = [...samples].sort((a, b) => a - b);
   const percentile = (fraction: number) => sorted[Math.ceil(sorted.length * fraction) - 1];
@@ -55,6 +66,7 @@ async function qualify(
   id: string,
   setup: SandboxConfiguration,
   traceDirectory: string | undefined,
+  tickSamplesDirectory: string | undefined,
   includeThreadCpu: boolean,
 ) {
   const scenario = createSandboxScenario(setup);
@@ -64,6 +76,7 @@ async function qualify(
   const observationMs: number[] = [];
   const tickThreadCpuMs: number[] = [];
   const observationThreadCpuMs: number[] = [];
+  const tickSamples: TickSample[] | undefined = tickSamplesDirectory ? [] : undefined;
   const submissions = [
     { groupId: 'reed-spearmen', order: { kind: 'engage' } },
     { groupId: 'reed-axemen', order: { kind: 'engage' } },
@@ -93,18 +106,28 @@ async function qualify(
     ) {
       const beforeTick = performance.now();
       const beforeTickCpu = includeThreadCpu ? process.threadCpuUsage() : undefined;
+      const tickSampleStartMicros = tickSamples ? monotonicMicros() : undefined;
       session.advanceTicks(1, true);
-      const beforeObservation = performance.now();
-      if (beforeTickCpu) {
-        tickThreadCpuMs.push(cpuMilliseconds(process.threadCpuUsage(beforeTickCpu)));
+      const tickSampleEndMicros = tickSamples ? monotonicMicros() : undefined;
+      const afterTick = performance.now();
+      const tickCpu = beforeTickCpu ? process.threadCpuUsage(beforeTickCpu) : undefined;
+      if (tickCpu) tickThreadCpuMs.push(cpuMilliseconds(tickCpu));
+      if (tickSamples && tickSampleStartMicros !== undefined && tickSampleEndMicros !== undefined) {
+        tickSamples.push({
+          tick: session.tick,
+          startMicros: tickSampleStartMicros,
+          endMicros: tickSampleEndMicros,
+          ...(tickCpu ? { threadCpuMicroseconds: tickCpu.user + tickCpu.system } : {}),
+        });
       }
+      const beforeObservation = tickSamples ? performance.now() : afterTick;
       const beforeObservationCpu = includeThreadCpu ? process.threadCpuUsage() : undefined;
       const observation = session.observe('reed');
       observationMs.push(performance.now() - beforeObservation);
       if (beforeObservationCpu) {
         observationThreadCpuMs.push(cpuMilliseconds(process.threadCpuUsage(beforeObservationCpu)));
       }
-      tickMs.push(beforeObservation - beforeTick);
+      tickMs.push(afterTick - beforeTick);
       peakVisibleEnemies = Math.max(
         peakVisibleEnemies,
         observation.enemyContacts.filter(({ visibility }) => visibility === 'visible').length,
@@ -119,6 +142,18 @@ async function qualify(
     const trace = session.exportTrace();
     const serialized = `${JSON.stringify(trace)}\n`;
     if (traceDirectory) await writeFile(join(traceDirectory, `${id}-trace.json`), serialized);
+    if (tickSamplesDirectory && tickSamples) {
+      const tickSamplesFile = {
+        version: 1,
+        fixtureId: id,
+        tickHz: scenario.tickHz,
+        rows: tickSamples,
+      };
+      await writeFile(
+        join(tickSamplesDirectory, `${id}-tick-samples.json`),
+        `${JSON.stringify(tickSamplesFile)}\n`,
+      );
+    }
     session.dispose();
     replayTrace(JSON.parse(serialized), createRapierSpatialQueries).dispose();
     return {
@@ -166,6 +201,7 @@ const { values } = parseArgs({
   options: {
     case: { type: 'string' },
     'trace-dir': { type: 'string' },
+    'tick-samples-dir': { type: 'string' },
     'thread-cpu': { type: 'boolean', default: false },
   },
 });
@@ -174,6 +210,8 @@ if (selected.length === 0)
   throw new Error(`Unknown case. Choose ${cases.map(({ id }) => id).join(', ')}.`);
 const traceDirectory = values['trace-dir'];
 if (traceDirectory) await mkdir(traceDirectory, { recursive: true });
+const tickSamplesDirectory = values['tick-samples-dir'];
+if (tickSamplesDirectory) await mkdir(tickSamplesDirectory, { recursive: true });
 const baseSetup = parseSandboxConfiguration(
   JSON.parse(
     await readFile(
@@ -197,6 +235,7 @@ for (const fixture of selected) {
       conditions: fixture.conditions,
     },
     traceDirectory,
+    tickSamplesDirectory,
     values['thread-cpu'],
   );
   global.gc?.();

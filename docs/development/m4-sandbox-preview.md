@@ -75,6 +75,18 @@ docker compose run --build --rm -T \
   pnpm exec tsx scripts/qualification/headless.ts --case meadow --trace-dir /reports
 ```
 
+To match a CPU profile to individual ticks, collect the profile and tick samples in the same process. Profiling adds overhead, so run this separately from performance comparisons.
+
+```sh
+docker compose run --build --rm -T \
+  -v "$PWD/test-results/qualification:/reports" tools \
+  node --cpu-prof --cpu-prof-dir=/reports --cpu-prof-name=gate-wet.cpuprofile \
+  --expose-gc --import tsx scripts/qualification/headless.ts \
+  --case gate-wet --thread-cpu --tick-samples-dir /reports
+```
+
+The `gate-wet-tick-samples.json` sidecar has a version, fixture identifier, tick frequency and one row per completed simulation tick. Each row has the tick number and monotonic `startMicros` and `endMicros` in the same time base as the CPU profile in the tools container. These windows exclude observation, trace export and replay. With `--thread-cpu`, each row also includes `threadCpuMicroseconds` for ranking busy ticks. The standard qualification report keeps the same fields.
+
 See the [scenario builder checkpoint](m4-sandbox-checkpoint.md) for running a saved setup through the ordinary replay CLI.
 
 ## Full-strength results
@@ -167,6 +179,25 @@ The terrain model now stores two height differences alongside each existing tria
 Both rainy Gate pairs reached the provisional 33.3 ms p99 thread CPU budget. Both fixtures still exceed the 10 ms p95 budget. All eight timed runs produced byte-identical copies of the published traces. The integrated build passed the full container verification and seven focused browser tests, and all six full-strength battles replayed byte for byte.
 
 An additional prototype cached lattice centers and ordered neighbor lists. The rainy Gate traces stayed exact in both pairs, but tick p95 thread time moved from 10.99 to 11.00 ms and from 11.00 to 11.88 ms, with little throughput change. The prototype was discarded.
+
+#### Sweep midpoint cost
+
+On Preview 5, AI decisions ran on 34 of rainy Gate's 36 slowest ticks and 35 of daylight Ford's. Routing appeared on 71% of rainy Gate's sampled stacks in those ticks and 62% of Ford's. A prototype that reused route endpoint costs would have skipped 51 terrain sweeps in the whole rainy Gate battle and zero in its slowest 36 ticks. Ford had 1,041 repeated sweeps, including 654 in its slowest ticks. The endpoint cache was set aside before timing.
+
+The sweep now reads the cell directly at each midpoint and calculates height only where the cell has water. It uses the same height, shoreline and movement calculations. The old and new implementations returned identical results for 8,000 sampled requests from each fixture. Across two isolated runs, mean thread CPU time fell by 12–13% in rainy Gate and 39–43% in Ford.
+
+| Case and order                    | Tick p95 thread CPU | Tick p99 thread CPU | Ticks per wall-clock second |
+| --------------------------------- | ------------------: | ------------------: | --------------------------: |
+| Rainy Gate, baseline first        |    12.37 → 11.01 ms |    30.89 → 29.86 ms |               164.5 → 169.3 |
+| Rainy Gate, midpoint first        |    17.93 → 15.94 ms |    47.55 → 38.61 ms |                 92.5 → 83.6 |
+| Daylight Ford, baseline first     |    20.85 → 25.34 ms |    41.88 → 39.41 ms |                 79.8 → 47.2 |
+| Daylight Ford, midpoint first     |    26.94 → 18.94 ms |    43.26 → 33.83 ms |                 46.4 → 66.0 |
+
+The table shows Preview 5 followed by the midpoint change. All eight timed runs matched the published traces byte for byte. Rainy Gate p95 fell by 11% in both orders. Ford p95 and overall throughput varied with run order, and neither fixture consistently reached the tick budgets. [Profiles and timing samples](benchmarks/m4-midpoint-sweep-timing.json).
+
+The integrated six-case matrix reproduced all published traces byte for byte. Its thread CPU p99 ranged from 8.39 to 31.38 ms and met the provisional 33.3 ms budget in this run. Four cases exceeded the 10 ms p95 budget. Rainy Gate recorded 11.00 ms p95 and 28.95 ms p99. The optional profile aligned 8,851 samples to its 3,600 tick windows. Meadow produced 2,371 windows with CPU fields omitted when thread timing was disabled. [Integrated timings](benchmarks/m4-midpoint-sweep-timing.json).
+
+Container verification passed 481 headless tests and nine focused browser tests covering CPU skirmishes, terrain, weather, perception and destructible structures.
 
 ### Mac production run
 

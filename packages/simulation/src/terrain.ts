@@ -592,15 +592,21 @@ export class TerrainModel {
       const groundDistance = Math.hypot(horizontalDistance, to.y - from.y);
       if (groundDistance <= EPSILON) continue;
       const midpoint = { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 };
-      const sample = this.sample(midpoint)!;
-      const vegetation: TerrainVegetation = sample.vegetation ?? 'none';
+      const location = this.locate(midpoint)!;
+      const cell = this.cell(location.xIndex, location.zIndex);
+      const vegetation: TerrainVegetation = cell.vegetation ?? 'none';
+      const waterSurfaceMeters = cell.waterSurfaceMeters;
+      const waterDepthMeters =
+        waterSurfaceMeters === undefined
+          ? 0
+          : Math.max(0, waterSurfaceMeters - this.heightAtLocation(location));
       const directionalGradient =
         horizontalDistance <= EPSILON ? 0 : (to.y - from.y) / horizontalDistance;
       const uphill = Math.max(0, directionalGradient);
       const downhill = Math.max(0, -directionalGradient);
       const waterSpeed = Math.max(
         MIN_SPEED_FACTOR,
-        1 - sample.waterDepthMeters * profile.waterSpeedPenaltyPerMeter,
+        1 - waterDepthMeters * profile.waterSpeedPenaltyPerMeter,
       );
       const gradeSpeed =
         1 /
@@ -609,22 +615,22 @@ export class TerrainModel {
           downhill * profile.downhillSpeedPenaltyPerGradient);
       const speed = Math.min(
         1,
-        profile.surfaceSpeedFactors[sample.surface] *
+        profile.surfaceSpeedFactors[cell.surface] *
           profile.vegetationSpeedFactors[vegetation] *
           waterSpeed *
           gradeSpeed,
       );
       const effort =
-        profile.surfaceEffortFactors[sample.surface] *
+        profile.surfaceEffortFactors[cell.surface] *
         profile.vegetationEffortFactors[vegetation] *
-        (1 + sample.waterDepthMeters * profile.waterEffortPerMeter) *
+        (1 + waterDepthMeters * profile.waterEffortPerMeter) *
         (1 +
           uphill * profile.uphillEffortPerGradient +
           downhill * profile.downhillEffortPerGradient);
       let exposedFraction = 1;
-      if (groundWetnessFraction > 0 && sample.waterSurfaceMeters !== undefined) {
-        const fromDepth = sample.waterSurfaceMeters - from.y;
-        const toDepth = sample.waterSurfaceMeters - to.y;
+      if (groundWetnessFraction > 0 && waterSurfaceMeters !== undefined) {
+        const fromDepth = waterSurfaceMeters - from.y;
+        const toDepth = waterSurfaceMeters - to.y;
         if (fromDepth > 0 && toDepth > 0) exposedFraction = 0;
         else if (fromDepth > 0 || toDepth > 0) {
           const shorelineFraction = fromDepth / (fromDepth - toDepth);
@@ -638,9 +644,9 @@ export class TerrainModel {
       } else {
         const submergedFraction = 1 - exposedFraction;
         const wetSpeedFactor =
-          1 - WET_SURFACE_SPEED_REDUCTIONS[sample.surface] * groundWetnessFraction;
+          1 - WET_SURFACE_SPEED_REDUCTIONS[cell.surface] * groundWetnessFraction;
         const wetEffortFactor =
-          1 + WET_SURFACE_EFFORT_INCREASES[sample.surface] * groundWetnessFraction;
+          1 + WET_SURFACE_EFFORT_INCREASES[cell.surface] * groundWetnessFraction;
         effortDistanceMeters +=
           groundDistance * effort * (submergedFraction + exposedFraction * wetEffortFactor);
         travelCostMeters +=

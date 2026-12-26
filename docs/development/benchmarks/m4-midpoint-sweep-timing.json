@@ -1,0 +1,714 @@
+{
+  "baseline": "m4-sandbox-preview-5",
+  "environment": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "architecture": "arm64",
+    "kernel": "7.3.7-orbstack"
+  },
+  "profileMethod": "Collected V8 CPU stacks within monotonic simulation tick windows. Ranked the 36 highest thread CPU ticks after tick 30. Stack shares are inclusive and overlap.",
+  "profiles": [
+    {
+      "fixture": "gate-wet",
+      "tickCount": 3600,
+      "aiDecisionTicks": 34,
+      "slowestTickSamples": {
+        "samples": 1489,
+        "inclusiveStacks": [
+          {
+            "symbol": "route [terrainNavigation.ts]",
+            "samples": 1058,
+            "share": 0.7105439892545332
+          },
+          {
+            "symbol": "inspectSweep [terrain.ts]",
+            "samples": 881,
+            "share": 0.5916722632639355
+          },
+          {
+            "symbol": "breakFractions [terrain.ts]",
+            "samples": 308,
+            "share": 0.2068502350570853
+          },
+          {
+            "symbol": "sortAndDedupeFractions [terrain.ts]",
+            "samples": 229,
+            "share": 0.15379449294828745
+          }
+        ]
+      },
+      "repeatedRouteEndpointSweeps": {
+        "allTicks": 51,
+        "slowest36": 0
+      }
+    },
+    {
+      "fixture": "ford",
+      "tickCount": 3600,
+      "aiDecisionTicks": 35,
+      "slowestTickSamples": {
+        "samples": 727,
+        "inclusiveStacks": [
+          {
+            "symbol": "route [terrainNavigation.ts]",
+            "samples": 453,
+            "share": 0.6231086657496562
+          },
+          {
+            "symbol": "inspectSweep [terrain.ts]",
+            "samples": 414,
+            "share": 0.5694635488308115
+          },
+          {
+            "symbol": "breakFractions [terrain.ts]",
+            "samples": 95,
+            "share": 0.13067400275103164
+          },
+          {
+            "symbol": "sortAndDedupeFractions [terrain.ts]",
+            "samples": 72,
+            "share": 0.09903713892709766
+          }
+        ]
+      },
+      "repeatedRouteEndpointSweeps": {
+        "allTicks": 1041,
+        "slowest36": 654
+      }
+    }
+  ],
+  "sweepMethod": "Compared 8,000 sampled requests from the opening portion of each battle. Tested every result for exact equality. Eight timed rounds alternated baseline and midpoint candidate with equal request order and checksums.",
+  "sweepRuns": [
+    {
+      "fixture": "gate-wet",
+      "node": "v24.24.0",
+      "deckLength": 8000,
+      "exactAllSweepResults": true,
+      "results": [
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 71.189,
+          "wallMs": 74.33216700000003,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 62.003,
+          "wallMs": 62.173974000000044,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 79.479,
+          "wallMs": 81.9716269999999,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 93.141,
+          "wallMs": 94.33952899999997,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 82.859,
+          "wallMs": 83.89084500000001,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 85.913,
+          "wallMs": 86.88094500000011,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 72.831,
+          "wallMs": 74.47562599999992,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 96.59,
+          "wallMs": 102.25607400000013,
+          "checksum": 484077.2489998016
+        }
+      ]
+    },
+    {
+      "fixture": "ford",
+      "node": "v24.24.0",
+      "deckLength": 8000,
+      "exactAllSweepResults": true,
+      "results": [
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 222.207,
+          "wallMs": 245.10750099999996,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 132.181,
+          "wallMs": 135.05584099999987,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 140.129,
+          "wallMs": 140.66945599999985,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 219.157,
+          "wallMs": 221.85636999999997,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 206.154,
+          "wallMs": 207.33612199999993,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 131.756,
+          "wallMs": 134.92233999999985,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 116.563,
+          "wallMs": 117.33165899999995,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 210.466,
+          "wallMs": 216.03992100000005,
+          "checksum": 484485.206579083
+        }
+      ]
+    }
+  ],
+  "battleMethod": "Ran two baseline and midpoint pairs per fixture in opposite order on the same host. Each simulated 200 warriors, observed Reed every tick and produced an exact published trace.",
+  "battlePairs": [
+    {
+      "fixture": "gate-wet",
+      "order": "baseline-first",
+      "runs": [
+        {
+          "variant": "baseline",
+          "id": "gate-wet",
+          "finalTick": 3600,
+          "ticksPerSecond": 164.50455054176166,
+          "tickThreadCpuTiming": {
+            "count": 3600,
+            "meanMs": 4.9685244444444,
+            "p50Ms": 3.991,
+            "p95Ms": 12.368,
+            "p99Ms": 30.885,
+            "maxMs": 80.82,
+            "aboveTickInterval": 31
+          },
+          "tickTiming": {
+            "count": 3600,
+            "meanMs": 5.022006737222228,
+            "p50Ms": 3.724640000000363,
+            "p95Ms": 12.118564000000333,
+            "p99Ms": 31.805829999999332,
+            "maxMs": 85.54883500000005,
+            "aboveTickInterval": 32
+          },
+          "publishedTraceBytesMatch": true
+        },
+        {
+          "variant": "midpoint",
+          "id": "gate-wet",
+          "finalTick": 3600,
+          "ticksPerSecond": 169.31779402340632,
+          "tickThreadCpuTiming": {
+            "count": 3600,
+            "meanMs": 4.824771666666632,
+            "p50Ms": 3.988,
+            "p95Ms": 11.011,
+            "p99Ms": 29.859,
+            "maxMs": 78.485,
+            "aboveTickInterval": 30
+          },
+          "tickTiming": {
+            "count": 3600,
+            "meanMs": 4.878983156666666,
+            "p50Ms": 3.6688709999998537,
+            "p95Ms": 11.453037999999651,
+            "p99Ms": 31.20554700000139,
+            "maxMs": 84.2920250000002,
+            "aboveTickInterval": 31
+          },
+          "publishedTraceBytesMatch": true
+        }
+      ]
+    },
+    {
+      "fixture": "gate-wet",
+      "order": "midpoint-first",
+      "runs": [
+        {
+          "variant": "midpoint",
+          "id": "gate-wet",
+          "finalTick": 3600,
+          "ticksPerSecond": 83.55315758678212,
+          "tickThreadCpuTiming": {
+            "count": 3600,
+            "meanMs": 7.279500277777766,
+            "p50Ms": 5.786,
+            "p95Ms": 15.94,
+            "p99Ms": 38.614,
+            "maxMs": 108.436,
+            "aboveTickInterval": 48
+          },
+          "tickTiming": {
+            "count": 3600,
+            "meanMs": 9.867245081944443,
+            "p50Ms": 6.447871000000305,
+            "p95Ms": 25.265073999999913,
+            "p99Ms": 57.38415899999973,
+            "maxMs": 127.07682,
+            "aboveTickInterval": 96
+          },
+          "publishedTraceBytesMatch": true
+        },
+        {
+          "variant": "baseline",
+          "id": "gate-wet",
+          "finalTick": 3600,
+          "ticksPerSecond": 92.54399702568037,
+          "tickThreadCpuTiming": {
+            "count": 3600,
+            "meanMs": 7.501801944444474,
+            "p50Ms": 5.932,
+            "p95Ms": 17.93,
+            "p99Ms": 47.546,
+            "maxMs": 123.883,
+            "aboveTickInterval": 86
+          },
+          "tickTiming": {
+            "count": 3600,
+            "meanMs": 9.00709280666667,
+            "p50Ms": 6.175617999997485,
+            "p95Ms": 21.901498000001084,
+            "p99Ms": 57.425318999998126,
+            "maxMs": 245.51912999999968,
+            "aboveTickInterval": 101
+          },
+          "publishedTraceBytesMatch": true
+        }
+      ]
+    },
+    {
+      "fixture": "ford",
+      "order": "baseline-first",
+      "runs": [
+        {
+          "variant": "baseline",
+          "id": "ford",
+          "finalTick": 3600,
+          "ticksPerSecond": 79.83892482191332,
+          "tickThreadCpuTiming": {
+            "count": 3600,
+            "meanMs": 8.497834444444441,
+            "p50Ms": 6.491,
+            "p95Ms": 20.846,
+            "p99Ms": 41.878,
+            "maxMs": 112.771,
+            "aboveTickInterval": 106
+          },
+          "tickTiming": {
+            "count": 3600,
+            "meanMs": 10.272173173055547,
+            "p50Ms": 6.971705000003567,
+            "p95Ms": 26.9202750000004,
+            "p99Ms": 66.40691300000071,
+            "maxMs": 142.45846600000368,
+            "aboveTickInterval": 138
+          },
+          "publishedTraceBytesMatch": true
+        },
+        {
+          "variant": "midpoint",
+          "id": "ford",
+          "finalTick": 3600,
+          "ticksPerSecond": 47.218057727395745,
+          "tickThreadCpuTiming": {
+            "count": 3600,
+            "meanMs": 9.189171944444471,
+            "p50Ms": 7.041,
+            "p95Ms": 25.343,
+            "p99Ms": 39.409,
+            "maxMs": 131.393,
+            "aboveTickInterval": 67
+          },
+          "tickTiming": {
+            "count": 3600,
+            "meanMs": 17.53078388472213,
+            "p50Ms": 10.053555999998935,
+            "p95Ms": 53.425882000003185,
+            "p99Ms": 113.31221699999878,
+            "maxMs": 303.66923899999983,
+            "aboveTickInterval": 411
+          },
+          "publishedTraceBytesMatch": true
+        }
+      ]
+    },
+    {
+      "fixture": "ford",
+      "order": "midpoint-first",
+      "runs": [
+        {
+          "variant": "midpoint",
+          "id": "ford",
+          "finalTick": 3600,
+          "ticksPerSecond": 66.00136083816821,
+          "tickThreadCpuTiming": {
+            "count": 3600,
+            "meanMs": 7.761984444444432,
+            "p50Ms": 6.514,
+            "p95Ms": 18.942,
+            "p99Ms": 33.83,
+            "maxMs": 98.336,
+            "aboveTickInterval": 43
+          },
+          "tickTiming": {
+            "count": 3600,
+            "meanMs": 12.160163216388872,
+            "p50Ms": 7.890459999998711,
+            "p95Ms": 33.994315999996616,
+            "p99Ms": 69.80147499999657,
+            "maxMs": 134.32354699999996,
+            "aboveTickInterval": 187
+          },
+          "publishedTraceBytesMatch": true
+        },
+        {
+          "variant": "baseline",
+          "id": "ford",
+          "finalTick": 3600,
+          "ticksPerSecond": 46.399578859460476,
+          "tickThreadCpuTiming": {
+            "count": 3600,
+            "meanMs": 9.702756111111114,
+            "p50Ms": 6.997,
+            "p95Ms": 26.935,
+            "p99Ms": 43.263,
+            "maxMs": 173.381,
+            "aboveTickInterval": 113
+          },
+          "tickTiming": {
+            "count": 3600,
+            "meanMs": 17.936153746388868,
+            "p50Ms": 11.531690000003437,
+            "p95Ms": 50.705754999999044,
+            "p99Ms": 109.72832899999776,
+            "maxMs": 511.90814500000124,
+            "aboveTickInterval": 317
+          },
+          "publishedTraceBytesMatch": true
+        }
+      ]
+    }
+  ],
+  "sweepRepeatRuns": [
+    {
+      "fixture": "gate-wet",
+      "node": "v24.24.0",
+      "deckLength": 8000,
+      "exactAllSweepResults": true,
+      "results": [
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 62.953,
+          "wallMs": 62.157415999999955,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 54.346,
+          "wallMs": 55.18299799999994,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 65.463,
+          "wallMs": 65.96548000000007,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 74.989,
+          "wallMs": 75.13674300000002,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 61.785,
+          "wallMs": 61.94149700000003,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 64.643,
+          "wallMs": 65.47160199999996,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 57.186,
+          "wallMs": 57.18251100000009,
+          "checksum": 484077.2489998016
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 74.092,
+          "wallMs": 75.15611899999999,
+          "checksum": 484077.2489998016
+        }
+      ]
+    },
+    {
+      "fixture": "ford",
+      "node": "v24.24.0",
+      "deckLength": 8000,
+      "exactAllSweepResults": true,
+      "results": [
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 139.232,
+          "wallMs": 138.66879200000005,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 73.206,
+          "wallMs": 73.16643999999997,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 83.486,
+          "wallMs": 84.87367699999993,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 138.218,
+          "wallMs": 138.75866700000006,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 128.879,
+          "wallMs": 129.23840099999995,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 83.141,
+          "wallMs": 83.99283800000012,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "candidate",
+          "sweepCalls": 88000,
+          "threadCpuMs": 72.201,
+          "wallMs": 72.78085399999986,
+          "checksum": 484485.206579083
+        },
+        {
+          "variant": "control",
+          "sweepCalls": 88000,
+          "threadCpuMs": 137.8,
+          "wallMs": 138.74304199999983,
+          "checksum": 484485.206579083
+        }
+      ]
+    }
+  ],
+  "integratedMatrix": [
+    {
+      "id": "meadow",
+      "finalTick": 2371,
+      "ticksPerSecond": 89.00886789411899,
+      "tickThreadCpuTiming": {
+        "count": 2371,
+        "meanMs": 6.7398207507380805,
+        "p50Ms": 5,
+        "p95Ms": 14.538,
+        "p99Ms": 22.194,
+        "maxMs": 53.997,
+        "aboveTickInterval": 3
+      },
+      "tickTiming": {
+        "count": 2371,
+        "meanMs": 9.315862569380014,
+        "p50Ms": 4.956446000000142,
+        "p95Ms": 26.160538000000088,
+        "p99Ms": 39.49336099999891,
+        "maxMs": 61.10295099999894,
+        "aboveTickInterval": 50
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "meadow-fog",
+      "finalTick": 3600,
+      "ticksPerSecond": 73.04498325726179,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 9.152064166666673,
+        "p50Ms": 9.347,
+        "p95Ms": 18.646,
+        "p99Ms": 31.376,
+        "maxMs": 51.78,
+        "aboveTickInterval": 29
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 11.99755516500002,
+        "p50Ms": 10.196727000002284,
+        "p95Ms": 26.932950000002165,
+        "p99Ms": 46.98932100000093,
+        "maxMs": 118.84095800000068,
+        "aboveTickInterval": 99
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "ford",
+      "finalTick": 3600,
+      "ticksPerSecond": 176.6978870009171,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.539088611111076,
+        "p50Ms": 3.002,
+        "p95Ms": 13.003,
+        "p99Ms": 19.875,
+        "maxMs": 63.777,
+        "aboveTickInterval": 22
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 4.569665277222371,
+        "p50Ms": 3.222895000013523,
+        "p95Ms": 13.32141600002069,
+        "p99Ms": 19.96703600001638,
+        "maxMs": 66.00526799999352,
+        "aboveTickInterval": 22
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "ford-night",
+      "finalTick": 3600,
+      "ticksPerSecond": 167.74362752165786,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 5.374433333333319,
+        "p50Ms": 5,
+        "p95Ms": 7.988,
+        "p99Ms": 8.386,
+        "maxMs": 26.704,
+        "aboveTickInterval": 0
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 5.409490535555661,
+        "p50Ms": 4.858944999985397,
+        "p95Ms": 7.701128999993671,
+        "p99Ms": 8.500259000022197,
+        "maxMs": 28.32874999998603,
+        "aboveTickInterval": 0
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "gate",
+      "finalTick": 3600,
+      "ticksPerSecond": 192.9075183165476,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.1967974999999615,
+        "p50Ms": 3.003,
+        "p95Ms": 7.96,
+        "p99Ms": 20.979,
+        "maxMs": 64.735,
+        "aboveTickInterval": 15
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 4.21932870249998,
+        "p50Ms": 3.407271000003675,
+        "p95Ms": 7.4767529999953695,
+        "p99Ms": 20.85037500000908,
+        "maxMs": 64.7818059999845,
+        "aboveTickInterval": 15
+      },
+      "publishedTraceBytesMatch": true
+    },
+    {
+      "id": "gate-wet",
+      "finalTick": 3600,
+      "ticksPerSecond": 179.40874642884629,
+      "tickThreadCpuTiming": {
+        "count": 3600,
+        "meanMs": 4.571805833333305,
+        "p50Ms": 3.061,
+        "p95Ms": 10.996,
+        "p99Ms": 28.953,
+        "maxMs": 71.868,
+        "aboveTickInterval": 27
+      },
+      "tickTiming": {
+        "count": 3600,
+        "meanMs": 4.595324910277898,
+        "p50Ms": 3.505353999993531,
+        "p95Ms": 11.300734000018565,
+        "p99Ms": 29.10100799999782,
+        "maxMs": 72.72968499999843,
+        "aboveTickInterval": 29
+      },
+      "publishedTraceBytesMatch": true
+    }
+  ]
+}

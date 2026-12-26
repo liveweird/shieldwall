@@ -168,6 +168,9 @@ describe('S18 authoritative terrain kernel', () => {
       { ...upper, y: upperHeight },
     ]);
     expect(sample).not.toHaveBeenCalled();
+
+    model.inspectSweep({ from: lower, to: upper }, INFANTRY_TRAVERSAL_PROFILE);
+    expect(sample).not.toHaveBeenCalled();
   });
 
   it('skips above-ground tiles without missing the exact first contact at a tile seam', () => {
