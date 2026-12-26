@@ -74,3 +74,4 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - `docker compose run --build --rm assets pnpm assets:generate` regenerates the owned GLBs in `public/assets`.
 - `docker compose up --build -d dev` starts the local preview on port 5173.
 - `docker compose --profile preview up --build preview` serves the production bundle at port 4173.
+- `bash scripts/qualification/package-static-web.sh <local-commit> <new-output-directory>` builds and verifies a static archive from that commit. [Archive rebuild](docs/development/m4-sandbox-preview.md#rebuild-a-release-archive).

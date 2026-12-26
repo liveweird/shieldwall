@@ -24,6 +24,19 @@ Open the [scenario builder on port 4173](http://localhost:4173/?mode=setup) and 
 
 **Simpler distant shadows** is a per-battle setting for crowded overviews. It uses body shadows on low-detail warriors and keeps full shadows on close figures. Battles start with full shadow detail.
 
+## Rebuild a release archive
+
+Run the archive qualifier from a checkout with the target commit available locally. Use a new output directory.
+
+```sh
+bash scripts/qualification/package-static-web.sh m4-sandbox-preview-7 \
+  "$PWD/test-results/preview-7-rebuild"
+```
+
+The script builds the archive from the selected commit and compares the static production files with a fresh container build. It normalizes the archive with the commit timestamp, checks its SHA-256 digest, and exercises the command, builder and warrior art tests against the extracted archive. The output includes source and tooling provenance, logs and any browser artifacts. A failed run keeps its evidence and an `INCOMPLETE` marker.
+
+The Mac container run reproduced Preview 7's published web archive byte for byte. All five extracted-archive browser checks passed. [Published checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-7/SHA256SUMS).
+
 ## Repeat the scale checks
 
 Run the headless and browser workloads separately to avoid contention. Both use the same six fixed-seed arena and weather variants, all at 100 versus 100. The headless check requires a complete battle and exact replay. The browser check imports the chosen fixture, uses the ordinary scenario and order controls, measures frame intervals and achieved tick rates, and restarts the match three times after its outcome. The default driver launches Chromium with software WebGL 2.
@@ -270,6 +283,12 @@ Flat movement spans use their horizontal distance for travel and effort. The two
 The combined container run passed 494 headless tests and 14 focused browser tests and reproduced all six full-strength traces. Five fixtures reached the 10 ms p95 target, including daylight Ford at 9.00 ms. Rainy Gate measured 14.23 ms p95 and 36.20 ms p99. Its AI decision ticks accounted for 210 of the 223 ticks above 10 ms and 40 of the 42 above 33.3 ms.
 
 A follow-up skipped unit-valued grade and wading factors on level, dry spans. It matched every captured sweep and all four battle comparisons. Tick p95 moved by less than 0.1 ms in each pair, so the change was set aside. [Level and dry footing trial](benchmarks/m4-contact-and-distance-timing.json).
+
+#### Route cost cutoff
+
+The terrain search skips evaluating an edge when the neighbor already has a route that would beat even a zero-cost edge. This avoids unnecessary terrain sweeps while preserving route costs and tie handling. The interleaved rainy Gate pairs recorded p99 of 22.99 → 20.94 ms and 19.60 → 17.93 ms. Daylight Ford p95 moved from 8.89 to 8.00 ms and from 8.00 to 7.98 ms. All four battles reproduced the published traces and 42 focused terrain and AI tests passed. [Route cost timings](benchmarks/m4-route-cost-cutoff.json).
+
+The first integrated run met both tick targets in all six cases while reproducing every published replay. Tick p95 ranged from 5.98 to 8.98 ms and p99 from 10.16 to 22.93 ms. Rainy Gate measured 8.84 ms p95 and 22.93 ms p99 in that run.
 
 ### Mac production run
 
