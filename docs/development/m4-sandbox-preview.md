@@ -286,9 +286,11 @@ AI updates are scheduled every ten ticks. They coincided with 35 of the 36 highe
 
 A separate V8 profile aligned samples to the 36 highest thread CPU ticks after tick 30. Both daylight fixtures replayed byte for byte. The AI formation-route stack appeared in 44.0% of those samples at Timber Gate and 39.2% at Ford. Observation appeared in 5.1% and 6.2%. Terrain sweep inspection had the highest self sample count in both fixtures, which makes the sweep kernel the next profiling target. Inclusive shares overlap. [Tick budget, cadence and profile evidence](benchmarks/m4-route-search-work.json).
 
+A geometry probe counted about 1.28 million AI search sweeps at daylight Gate and 1.02 million at daylight Ford. Only 0.44% and 0.75% stayed strictly inside one terrain triangle with the probe's margin. Endpoints fell in neighboring cells on one grid axis in 32.5% and 26.2% of those sweeps. Both complete traces matched Preview 12 byte for byte. Use the neighboring-cell cases when testing whether a simpler segment split saves time. [Sweep geometry counts](benchmarks/m4-route-search-work.json).
+
 ### Preview 12 sustained rainy Gate repeat
 
-Native Mac Chrome completed two 100-versus-100 battles on WebGL 2 and two on WebGPU from the extracted Preview 12 archive. Final faction observations matched the published native results byte for byte, and Chrome retired all ten Workers. At 1244 × 892, the second battle on each renderer held almost 4× from tick 0 through 3,600. Whole-battle frame p95 exceeded the provisional 33.3 ms target on both renderers in this repeat. The one-minute host load ranged from 9.00 to 20.08.
+Native Mac Chrome completed two 100-versus-100 battles on WebGL 2 and two on WebGPU from the extracted Preview 12 archive. Final faction observations matched the published native results byte for byte after removing per-run battle and command IDs. Chrome retired all ten Workers. At 1244 × 892, the second battle on each renderer held almost 4× from tick 0 through 3,600. Whole-battle frame p95 exceeded the provisional 33.3 ms target on both renderers in this repeat. The one-minute host load ranged from 9.00 to 20.08.
 
 | Renderer | Achieved rate | Sustained frame p95 | Sustained frame p99 |
 | --- | ---: | ---: | ---: |

@@ -983,7 +983,7 @@
       "minimum": 9.00,
       "maximum": 20.08
     },
-    "terminalObservations": "Exact match across both renderers and the published native reports.",
+    "terminalObservations": "Exact match across both renderers and the published native reports after removing per-run battle and command IDs.",
     "results": [
       {
         "fixture": "gate-wet",
@@ -1442,6 +1442,121 @@
               "share": 0.021217712177121772
             }
           ]
+        }
+      }
+    ]
+  },
+  "preview12DaylightSweepGeometry": {
+    "method": "Counts actual route member sweeps. One-triangle classification excludes stationary segments and uses a 1e-6 cell-relative margin from all triangle edges. The adjacent count means the endpoint cell indices differ by one on a single grid axis. Classifiers did not choose or price any route.",
+    "results": [
+      {
+        "fixture": "gate",
+        "finalTick": 3600,
+        "replay": "exact",
+        "ai": {
+          "searchMemberSweeps": 1276298,
+          "endpointAndDirectSweeps": 40291,
+          "smoothingSweeps": 26524,
+          "sweepGeometry": {
+            "endpoint": {
+              "stationary": 34837,
+              "sameCell": 1,
+              "strictlyInsideOneTriangle": 0,
+              "adjacentAcrossOneAxis": 260
+            },
+            "search": {
+              "stationary": 0,
+              "sameCell": 17387,
+              "strictlyInsideOneTriangle": 5598,
+              "adjacentAcrossOneAxis": 414649
+            },
+            "smoothing": {
+              "stationary": 0,
+              "sameCell": 0,
+              "strictlyInsideOneTriangle": 0,
+              "adjacentAcrossOneAxis": 0
+            }
+          }
+        },
+        "movement": {
+          "searchMemberSweeps": 97432,
+          "endpointAndDirectSweeps": 6064,
+          "smoothingSweeps": 745,
+          "sweepGeometry": {
+            "endpoint": {
+              "stationary": 4202,
+              "sameCell": 172,
+              "strictlyInsideOneTriangle": 105,
+              "adjacentAcrossOneAxis": 350
+            },
+            "search": {
+              "stationary": 0,
+              "sameCell": 1626,
+              "strictlyInsideOneTriangle": 576,
+              "adjacentAcrossOneAxis": 28874
+            },
+            "smoothing": {
+              "stationary": 0,
+              "sameCell": 0,
+              "strictlyInsideOneTriangle": 0,
+              "adjacentAcrossOneAxis": 0
+            }
+          }
+        }
+      },
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "replay": "exact",
+        "ai": {
+          "searchMemberSweeps": 1016611,
+          "endpointAndDirectSweeps": 51961,
+          "smoothingSweeps": 48008,
+          "sweepGeometry": {
+            "endpoint": {
+              "stationary": 46882,
+              "sameCell": 0,
+              "strictlyInsideOneTriangle": 0,
+              "adjacentAcrossOneAxis": 0
+            },
+            "search": {
+              "stationary": 0,
+              "sameCell": 23453,
+              "strictlyInsideOneTriangle": 7601,
+              "adjacentAcrossOneAxis": 266598
+            },
+            "smoothing": {
+              "stationary": 0,
+              "sameCell": 0,
+              "strictlyInsideOneTriangle": 0,
+              "adjacentAcrossOneAxis": 0
+            }
+          }
+        },
+        "movement": {
+          "searchMemberSweeps": 49859,
+          "endpointAndDirectSweeps": 3534,
+          "smoothingSweeps": 1018,
+          "sweepGeometry": {
+            "endpoint": {
+              "stationary": 2451,
+              "sameCell": 173,
+              "strictlyInsideOneTriangle": 108,
+              "adjacentAcrossOneAxis": 261
+            },
+            "search": {
+              "stationary": 0,
+              "sameCell": 676,
+              "strictlyInsideOneTriangle": 148,
+              "adjacentAcrossOneAxis": 16781
+            },
+            "smoothing": {
+              "stationary": 0,
+              "sameCell": 0,
+              "strictlyInsideOneTriangle": 0,
+              "adjacentAcrossOneAxis": 0
+            }
+          }
         }
       }
     ]
