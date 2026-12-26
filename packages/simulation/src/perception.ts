@@ -267,18 +267,26 @@ export function canSeeContact(
 }
 
 function contactAtTick(entity: LivingEntity, tick: number): EnemyContact {
+  // Keep nested copies case-specific; equipment.ranged is the only one in this contract.
   return {
     entityId: entity.entityId,
     observedTick: tick,
     visibility: 'visible',
-    positionMeters: entity.positionMeters,
+    positionMeters: { ...entity.positionMeters },
     facingRadians: entity.facingRadians,
-    ...(entity.equipment ? { equipment: entity.equipment } : {}),
-    ...(entity.meleeState ? { meleeState: entity.meleeState } : {}),
+    ...(entity.equipment
+      ? {
+          equipment: {
+            ...entity.equipment,
+            ...(entity.equipment.ranged ? { ranged: { ...entity.equipment.ranged } } : {}),
+          },
+        }
+      : {}),
+    ...(entity.meleeState ? { meleeState: { ...entity.meleeState } } : {}),
     ...(entity.shieldBraced === undefined ? {} : { shieldBraced: entity.shieldBraced }),
     ...(entity.moraleState ? { moraleStatus: entity.moraleState.status } : {}),
-    ...(entity.weaponState ? { weaponState: entity.weaponState } : {}),
-    ...(entity.rangedState ? { rangedState: entity.rangedState } : {}),
+    ...(entity.weaponState ? { weaponState: { ...entity.weaponState } } : {}),
+    ...(entity.rangedState ? { rangedState: { ...entity.rangedState } } : {}),
   };
 }
 
@@ -295,12 +303,9 @@ export function createVisualFrame(
   sightRangeMeters = MAXIMUM_AMBIENT_SIGHT_METERS,
   dynamicSight?: DynamicSightConditions,
 ): VisualFrame {
-  const contacts = clone(entities.map((entity) => contactAtTick(entity, tick))).map((contact) =>
-    deepFreeze(contact),
-  );
   const snapshot: FrameEntity[] = entities
-    .map((entity, index) => {
-      const contact = contacts[index];
+    .map((entity) => {
+      const contact = deepFreeze(contactAtTick(entity, tick));
       return {
         entityId: entity.entityId,
         factionId: entity.factionId,

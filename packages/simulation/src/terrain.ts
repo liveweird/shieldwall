@@ -108,7 +108,19 @@ function groundPointAt(segment: Segment, fraction: number): GroundPointMeters {
 }
 
 function sortAndDedupeFractions(fractions: number[]): void {
-  fractions.sort((left, right) => left - right);
+  if (fractions.length <= 6) {
+    for (let read = 1; read < fractions.length; read += 1) {
+      const fraction = fractions[read];
+      let write = read;
+      while (write > 0 && fractions[write - 1] - fraction > 0) {
+        fractions[write] = fractions[write - 1];
+        write -= 1;
+      }
+      fractions[write] = fraction;
+    }
+  } else {
+    fractions.sort((left, right) => left - right);
+  }
   let write = 1;
   for (let read = 1; read < fractions.length; read += 1) {
     if (fractions[read] - fractions[write - 1] > EPSILON) {
@@ -534,13 +546,20 @@ export class TerrainModel {
       inset.minZ <= inset.maxZ &&
       this.pointInside(inset, segment.from) &&
       this.pointInside(inset, segment.to);
+    const maximumGradient = profile.maxGradient + EPSILON;
+    const maximumWadingDepthMeters = profile.maxWadingDepthMeters + EPSILON;
 
     if (
-      this.maximumTriangleGradientMagnitude > profile.maxGradient + EPSILON ||
-      this.maximumTriangleWaterDepthMeters > profile.maxWadingDepthMeters + EPSILON
+      this.maximumTriangleGradientMagnitude > maximumGradient ||
+      this.maximumTriangleWaterDepthMeters > maximumWadingDepthMeters
     ) {
       let footprint: GroundPointMeters[] | undefined;
-      hardChecks: for (const [xIndex, zIndex] of this.footprintCells(segment, radius)) {
+      hardChecks: for (const [xIndex, zIndex] of this.potentiallyUnsafeFootprintCells(
+        segment,
+        radius,
+        maximumGradient,
+        maximumWadingDepthMeters,
+      )) {
         const firstTriangle = (zIndex * this.cellsX + xIndex) * 2;
         for (
           let triangleIndex = firstTriangle;
@@ -548,9 +567,8 @@ export class TerrainModel {
           triangleIndex += 1
         ) {
           const triangle = this.triangles[triangleIndex];
-          const unsafeGrade = triangle.gradientMagnitude > profile.maxGradient + EPSILON;
-          const unsafeDepth =
-            triangle.maximumWaterDepthMeters > profile.maxWadingDepthMeters + EPSILON;
+          const unsafeGrade = triangle.gradientMagnitude > maximumGradient;
+          const unsafeDepth = triangle.maximumWaterDepthMeters > maximumWadingDepthMeters;
           // Most authored triangles are wholly safe for infantry and need no polygon clipping.
           if (!unsafeGrade && !unsafeDepth) continue;
           footprint ??= sweptSquare(segment, radius);
@@ -564,7 +582,7 @@ export class TerrainModel {
             ...intersection.map((point) => triangleHeight(triangle, point)),
           );
           const touchedDepth = Math.max(0, triangle.waterSurfaceMeters! - minimumTouchedHeight);
-          if (touchedDepth > profile.maxWadingDepthMeters + EPSILON) {
+          if (touchedDepth > maximumWadingDepthMeters) {
             traversable = false;
             break hardChecks;
           }
@@ -981,7 +999,12 @@ export class TerrainModel {
     );
   }
 
-  private footprintCells(segment: Segment, radius: number): readonly (readonly [number, number])[] {
+  private potentiallyUnsafeFootprintCells(
+    segment: Segment,
+    radius: number,
+    maximumGradient: number,
+    maximumWadingDepthMeters: number,
+  ): readonly (readonly [number, number])[] {
     const minimumX = Math.max(
       0,
       Math.floor(
@@ -1009,6 +1032,18 @@ export class TerrainModel {
     const result: [number, number][] = [];
     for (let zIndex = minimumZ; zIndex <= maximumZ; zIndex += 1) {
       for (let xIndex = minimumX; xIndex <= maximumX; xIndex += 1) {
+        const firstTriangle = (zIndex * this.cellsX + xIndex) * 2;
+        const first = this.triangles[firstTriangle];
+        const second = this.triangles[firstTriangle + 1];
+        // Whole-triangle maxima bound every clipped footprint subset.
+        if (
+          first.gradientMagnitude <= maximumGradient &&
+          first.maximumWaterDepthMeters <= maximumWadingDepthMeters &&
+          second.gradientMagnitude <= maximumGradient &&
+          second.maximumWaterDepthMeters <= maximumWadingDepthMeters
+        ) {
+          continue;
+        }
         const cellMinX = this.bounds.minX + xIndex * this.spacingX;
         const cellMinZ = this.bounds.minZ + zIndex * this.spacingZ;
         if (

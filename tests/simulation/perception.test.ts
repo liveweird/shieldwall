@@ -166,20 +166,73 @@ describe('S17 deterministic visual perception', () => {
   it('detaches frame poses and memory contacts from mutable simulation and caller values', () => {
     const observer = warrior('observer', 'blue', 0, 0);
     const target = warrior('target', 'red', 0, 5);
+    const equipment = {
+      weaponProfileId: 'norse-spear',
+      shieldProfileId: 'norse-round-shield',
+      ranged: {
+        bowProfileId: 'norse-hunting-bow',
+        arrowProfileId: 'norse-bodkin-arrow',
+        quiverProfileId: 'norse-quiver',
+      },
+    };
+    const meleeState = { phase: 'wind-up' as const, phaseStartedTick: 9, phaseEndsTick: 13 };
+    const weaponState = {
+      mode: 'switching' as const,
+      from: 'melee' as const,
+      to: 'bow' as const,
+      phaseStartedTick: 8,
+      phaseEndsTick: 12,
+    };
+    const rangedState = { phase: 'aiming' as const, phaseStartedTick: 7, phaseEndsTick: 14 };
+    target.equipment = equipment;
+    target.meleeState = meleeState;
+    target.weaponState = weaponState;
+    target.rangedState = rangedState;
     const frame = createVisualFrame(11, [observer, target], createObstacleVisibilityGeometry([]));
     const memory = new PerceptionMemory();
     memory.capture(frame, [observer, target]);
+    const frameContact = frame.contactFor('observer', 'target')!;
 
     target.positionMeters.z = 50;
-    target.equipment!.weaponProfileId = 'mutated';
+    equipment.weaponProfileId = 'mutated';
+    equipment.ranged.bowProfileId = 'mutated';
+    meleeState.phaseEndsTick = 99;
+    weaponState.phaseEndsTick = 99;
+    rangedState.phaseEndsTick = 99;
     expect(frame.canSeeEntity('observer', 'target')).toBe(true);
+    expect(frameContact).toMatchObject({
+      positionMeters: { x: 0, y: 0, z: 5 },
+      equipment: {
+        weaponProfileId: 'norse-spear',
+        ranged: { bowProfileId: 'norse-hunting-bow' },
+      },
+      meleeState: { phase: 'wind-up', phaseEndsTick: 13 },
+      weaponState: { mode: 'switching', phaseEndsTick: 12 },
+      rangedState: { phase: 'aiming', phaseEndsTick: 14 },
+    });
+    for (const nested of [
+      frameContact.positionMeters,
+      frameContact.equipment,
+      frameContact.equipment?.ranged,
+      frameContact.meleeState,
+      frameContact.weaponState,
+      frameContact.rangedState,
+    ]) {
+      expect(Object.isFrozen(nested)).toBe(true);
+    }
     const first = memory.observe('blue', frame);
     expect(first[0]).toMatchObject({
       entityId: 'target',
       observedTick: 11,
       visibility: 'visible',
       positionMeters: { x: 0, y: 0, z: 5 },
-      equipment: { weaponProfileId: 'norse-spear' },
+      equipment: {
+        weaponProfileId: 'norse-spear',
+        ranged: { bowProfileId: 'norse-hunting-bow' },
+      },
+      meleeState: { phase: 'wind-up', phaseEndsTick: 13 },
+      weaponState: { mode: 'switching', phaseEndsTick: 12 },
+      rangedState: { phase: 'aiming', phaseEndsTick: 14 },
     });
     expect(first[0]).not.toHaveProperty('condition');
     expect(first[0]).not.toHaveProperty('ammunition');

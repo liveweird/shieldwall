@@ -199,6 +199,25 @@ The integrated six-case matrix reproduced all published traces byte for byte. It
 
 Container verification passed 481 headless tests and nine focused browser tests covering CPU skirmishes, terrain, weather, perception and destructible structures.
 
+#### Sight snapshots and route work
+
+The sight frame now copies the observed contact fields as it builds each snapshot. Positions, equipment and weapon states remain detached and frozen, including the nested ranged loadout. This saves the extra generic deep clone of every contact and keeps last-seen memory and the faction observation boundary intact.
+
+About 96% of the rainy Gate terrain sorts had six values or fewer. Stable insertion sort handles these short lists, with the established order and tolerance for deduplication. At daylight Ford, only 1.9% of the footprint candidates exceeded the gradient or depth limit of the current traversal profile. The sweep skips rectangle intersection checks for cells whose two triangles are within both limits. Potentially unsafe cells still receive the same exact footprint clipping.
+
+| Candidate and fixture                    | Metric                        | First run         | Reversed order    |
+| ---------------------------------------- | ----------------------------- | ----------------: | ----------------: |
+| Short sort, rainy Gate                   | Tick p95 thread CPU           | 11.93 → 10.95 ms  | 12.00 → 11.00 ms  |
+| Footprint prefilter, daylight Ford       | Tick p95 thread CPU           | 14.93 → 13.95 ms  | 15.64 → 14.60 ms  |
+| Sight snapshot, rainy Gate               | Mean ordinary tick thread CPU |   3.60 → 2.94 ms  |   4.97 → 4.01 ms  |
+| Sight snapshot, daylight Ford            | Mean ordinary tick thread CPU |   3.48 → 2.86 ms  |   4.63 → 3.88 ms  |
+
+Each row shows Preview 5 followed by one change. The two sessions advanced in alternating order at every tick and exercised the opposite order schedule on the repeat. Both sessions in every comparison reproduced the published traces byte for byte. The independent qualification matrix times a single session at a time. [Sweep counts and battle timings](benchmarks/m4-sight-and-route-timing.json).
+
+Using the 12-footprint cache as the baseline, larger simulated capacities reduced rainy Gate's lattice sweep count by at most 0.7% across the battle and saved zero in its 36 slowest ticks. At Ford the best capacity saved 1.6% of the lattice sweeps in those ticks. The probe reproduced both published traces.
+
+The combined build passed container verification with 482 headless tests and 14 focused browser tests, including ranged combat, fire and fog of war. It reproduced all six published traces. In its independent matrix, simulation thread CPU p99 ranged from 8.00 to 28.42 ms. Foggy Meadow, daylight Ford and rainy Gate exceeded the provisional 10 ms p95 budget at 10.19, 11.94 and 10.96 ms respectively.
+
 ### Mac production run
 
 Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the default WebGPU path and forced WebGL 2. Both used the same 1920 × 1080 viewport, 1244 × 892 battlefield canvas, qualification sequence and production game commit `23a29a0`. Both executed the three opening orders, reached the expected draw at tick 2,371, restarted three times and executed the opening orders after restart. The sweep held the paused tick at 891 on WebGL 2 and 908 on WebGPU. [Raw WebGL 2 report](benchmarks/m4-full-field-mac-webgl.json) · [Raw WebGPU report](benchmarks/m4-full-field-mac-webgpu.json).

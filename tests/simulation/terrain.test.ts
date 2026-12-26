@@ -26,14 +26,16 @@ function terrain(
 const flat = () => terrain([0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
 type TerrainFootprintProbe = {
-  footprintCells: (
+  potentiallyUnsafeFootprintCells: (
     segment: Parameters<TerrainModel['inspectSweep']>[0],
     radius: number,
+    maximumGradient: number,
+    maximumWadingDepthMeters: number,
   ) => readonly (readonly [number, number])[];
 };
 
 function spyOnFootprintCells(model: TerrainModel) {
-  return vi.spyOn(model as unknown as TerrainFootprintProbe, 'footprintCells');
+  return vi.spyOn(model as unknown as TerrainFootprintProbe, 'potentiallyUnsafeFootprintCells');
 }
 
 describe('S18 authoritative terrain kernel', () => {
@@ -533,6 +535,32 @@ describe('S18 authoritative terrain kernel', () => {
 });
 
 describe('S23 global terrain traversal bounds', () => {
+  it('prefilters exact-limit cells while retaining intersected unsafe cells in scan order', () => {
+    const maximumGradient = INFANTRY_TRAVERSAL_PROFILE.maxGradient + 1e-9;
+    const maximumWadingDepthMeters = INFANTRY_TRAVERSAL_PROFILE.maxWadingDepthMeters + 1e-9;
+    const model = new TerrainModel(bounds, {
+      ...flat(),
+      cells: [
+        { surface: 'earth', waterSurfaceMeters: maximumWadingDepthMeters },
+        { surface: 'earth', waterSurfaceMeters: 1 },
+        { surface: 'earth', waterSurfaceMeters: 1 },
+        { surface: 'earth', waterSurfaceMeters: 1 },
+      ],
+    });
+
+    expect(
+      (model as unknown as TerrainFootprintProbe).potentiallyUnsafeFootprintCells(
+        { from: { x: 0.2, z: 0.2 }, to: { x: 1.8, z: 1.4 } },
+        0,
+        maximumGradient,
+        maximumWadingDepthMeters,
+      ),
+    ).toEqual([
+      [1, 0],
+      [1, 1],
+    ]);
+  });
+
   it('skips footprint enumeration when both maxima are within the existing epsilon limits', () => {
     const model = new TerrainModel(
       { minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
