@@ -49,6 +49,7 @@ import {
 } from '../../packages/simulation/src/flankingScenario.js';
 import { COVER_ROUTE_BUILDING_ID } from '../../packages/simulation/src/coverRouteScenario.js';
 import { arenaAppearance, createTerrainMeshes, type ArenaArtKind } from './terrainMesh.js';
+import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
@@ -528,6 +529,7 @@ export class BattlefieldScene {
       observedStructures.map(({ obstacle }) => obstacle.obstacleId),
       observation?.terrain,
       observation?.battleId,
+      observation?.scenarioId,
     );
     this.structureVisual = this.structures.update(observedStructures, obstacles);
     const effectTick =
@@ -737,9 +739,14 @@ export class BattlefieldScene {
       this.camera.setTarget(target);
       this.camera.radius = Math.max(
         50,
-        Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) * 1.05,
+        Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) *
+          (this.observation?.scenarioId === 'cliff-hamlet' ? 1.45 : 1.05),
       );
-      this.camera.beta = 0.72;
+      this.camera.beta = this.observation?.scenarioId === 'cliff-hamlet' ? 0.68 : 0.72;
+      if (this.observation?.scenarioId === 'cliff-hamlet') {
+        target.z -= 3;
+        this.camera.setTarget(target);
+      }
       this.queueProjection();
       return;
     }
@@ -1099,16 +1106,23 @@ export class BattlefieldScene {
     structureIds: readonly string[],
     specification?: Terrain,
     battleId?: string,
+    scenarioId?: string,
   ): void {
-    const terrainKey = JSON.stringify([battleId, bounds, specification !== undefined]);
+    const terrainKey = JSON.stringify([battleId, scenarioId, bounds, specification !== undefined]);
     if (terrainKey !== this.currentTerrainKey) {
+      const enteringCliffHamlet = scenarioId === 'cliff-hamlet' && this.arenaArt !== 'cliff-hamlet';
       this.currentTerrainKey = terrainKey;
       this.arenaArt =
-        structureIds.length > 0
-          ? 'timber'
-          : specification?.cells.some(({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined)
-            ? 'ford'
-            : 'meadow';
+        scenarioId === 'cliff-hamlet'
+          ? 'cliff-hamlet'
+          : structureIds.length > 0
+            ? 'timber'
+            : specification?.cells.some(
+                  ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                )
+              ? 'ford'
+              : 'meadow';
+      if (enteringCliffHamlet) this.camera.alpha = -1.08;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
       this.terrainVisual = null;
@@ -1173,8 +1187,8 @@ export class BattlefieldScene {
     }
 
     const structureIdSet = new Set(structureIds);
-    const ordinaryObstacles = obstacles.filter(({ obstacleId }) => !structureIdSet.has(obstacleId));
-    const obstacleKey = `${battleId}:${boundsKey(bounds, ordinaryObstacles)}`;
+    const observedObstacles = obstacles.filter(({ obstacleId }) => !structureIdSet.has(obstacleId));
+    const obstacleKey = `${battleId}:${scenarioId}:${boundsKey(bounds, observedObstacles)}`;
     if (obstacleKey === this.currentObstacleKey) return;
     this.currentObstacleKey = obstacleKey;
     this.authoredCanopy = null;
@@ -1182,6 +1196,18 @@ export class BattlefieldScene {
       if (child instanceof Mesh) this.shadows.removeShadowCaster(child, false);
       child.dispose(false, true);
     }
+    const cliffHamletObstacles =
+      scenarioId === 'cliff-hamlet'
+        ? observedObstacles.filter(({ obstacleId }) => isCliffHamletObstacle(obstacleId))
+        : [];
+    if (cliffHamletObstacles.length > 0) {
+      const hamlet = createCliffHamletArt(this.scene, this.obstacleRoot, cliffHamletObstacles);
+      for (const mesh of hamlet.decoration) this.shadows.addShadowCaster(mesh, false);
+    }
+    const ordinaryObstacles =
+      scenarioId === 'cliff-hamlet'
+        ? observedObstacles.filter(({ obstacleId }) => !isCliffHamletObstacle(obstacleId))
+        : observedObstacles;
     for (const obstacle of ordinaryObstacles) {
       const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
       const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;

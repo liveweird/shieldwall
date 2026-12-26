@@ -226,6 +226,7 @@ function tube(
   secondaryJoint = null,
   secondaryWeight = 0,
 ) {
+  const radii = Array.isArray(radius) ? radius : [radius, radius];
   const axis = norm3(sub3(to, from));
   const helper = Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const sideA = norm3(cross3(axis, helper));
@@ -233,12 +234,13 @@ function tube(
   const start = p.positions.length / 3;
   for (let ring = 0; ring < 2; ring++) {
     const c = ring ? to : from;
+    const ringRadius = radii[ring];
     for (let i = 0; i <= sides; i++) {
       const angle = (i / sides) * Math.PI * 2;
       const normal = add3(mul3(sideA, Math.cos(angle)), mul3(sideB, Math.sin(angle)));
       vertex(
         p,
-        add3(c, mul3(normal, radius)),
+        add3(c, mul3(normal, ringRadius)),
         normal,
         [i / sides, ring],
         joint,
@@ -265,7 +267,7 @@ function tube(
         rim.push(
           vertex(
             p,
-            add3(c, mul3(offset, radius)),
+            add3(c, mul3(offset, radii[reverse ? 0 : 1])),
             normal,
             [0.5 + Math.cos(angle) * 0.5, 0.5 + Math.sin(angle) * 0.5],
             joint,
@@ -279,6 +281,48 @@ function tube(
         p.indices.push(centerIndex, reverse ? next : rim[i], reverse ? rim[i] : next);
       }
     }
+  }
+}
+
+function extrudedPolygon(p, points, depth, joint, secondaryJoint = null, secondaryWeight = 0) {
+  const signedArea = points.reduce((area, [x, y], index) => {
+    const [nextX, nextY] = points[(index + 1) % points.length];
+    return area + x * nextY - y * nextX;
+  }, 0);
+  const outline = signedArea < 0 ? points.toReversed() : points;
+  const front = depth / 2;
+  for (const [z, normal, reverse] of [
+    [front, [0, 0, 1], false],
+    [-front, [0, 0, -1], true],
+  ]) {
+    const start = p.positions.length / 3;
+    for (const [x, y] of outline)
+      vertex(p, [x, y, z], normal, [x, y], joint, secondaryJoint, secondaryWeight);
+    for (let i = 1; i < outline.length - 1; i++)
+      p.indices.push(start, start + (reverse ? i + 1 : i), start + (reverse ? i : i + 1));
+  }
+  for (let i = 0; i < outline.length; i++) {
+    const next = (i + 1) % outline.length;
+    const [x0, y0] = outline[i];
+    const [x1, y1] = outline[next];
+    const normal = norm3([y1 - y0, x0 - x1, 0]);
+    const start = p.positions.length / 3;
+    for (const position of [
+      [x0, y0, front],
+      [x0, y0, -front],
+      [x1, y1, -front],
+      [x1, y1, front],
+    ])
+      vertex(
+        p,
+        position,
+        normal,
+        [position[2] > 0 ? 1 : 0, position[1]],
+        joint,
+        secondaryJoint,
+        secondaryWeight,
+      );
+    p.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
   }
 }
 
@@ -356,14 +400,14 @@ function cloakStrip(primitive, upper, lower, chestWeight) {
 function makeMaterials(faction, high, textureIndex) {
   const reed = faction === 'reed';
   const colors = {
-    cloth: reed ? [0.12, 0.31, 0.42, 1] : [0.48, 0.12, 0.09, 1],
-    accent: reed ? [0.82, 0.55, 0.14, 1] : [0.4, 0.46, 0.52, 1],
-    skin: [0.68, 0.45, 0.31, 1],
-    leather: [0.2, 0.105, 0.055, 1],
-    wood: reed ? [0.32, 0.18, 0.08, 1] : [0.25, 0.13, 0.055, 1],
-    metal: reed ? [0.46, 0.52, 0.54, 1] : [0.58, 0.61, 0.62, 1],
-    fur: reed ? [0.32, 0.27, 0.21, 1] : [0.24, 0.2, 0.17, 1],
-    cloak: reed ? [0.19, 0.32, 0.34, 1] : [0.42, 0.17, 0.105, 1],
+    cloth: reed ? [0.075, 0.29, 0.38, 1] : [0.45, 0.085, 0.065, 1],
+    accent: reed ? [0.9, 0.57, 0.12, 1] : [0.42, 0.51, 0.61, 1],
+    skin: [0.72, 0.48, 0.33, 1],
+    leather: [0.18, 0.08, 0.035, 1],
+    wood: reed ? [0.35, 0.19, 0.065, 1] : [0.28, 0.13, 0.045, 1],
+    metal: reed ? [0.48, 0.56, 0.58, 1] : [0.62, 0.65, 0.66, 1],
+    fur: reed ? [0.34, 0.27, 0.18, 1] : [0.22, 0.18, 0.15, 1],
+    cloak: reed ? [0.14, 0.34, 0.35, 1] : [0.43, 0.13, 0.075, 1],
   };
   const source = high
     ? [
@@ -427,15 +471,15 @@ function buildGeometry(high, mat) {
       high ? 5 : 3,
     );
   }
-  tube(cloth, [-0.14, 0.16, 0], [-0.14, 0.52, 0], 0.095, 'LowerLeg.L', sides);
-  tube(cloth, [0.14, 0.16, 0], [0.14, 0.52, 0], 0.095, 'LowerLeg.R', sides);
-  tube(cloth, [-0.14, 0.52, 0], [-0.14, 0.91, 0], 0.12, 'UpperLeg.L', sides);
-  tube(cloth, [0.14, 0.52, 0], [0.14, 0.91, 0], 0.12, 'UpperLeg.R', sides);
+  tube(cloth, [-0.14, 0.16, 0], [-0.14, 0.52, 0], [0.082, 0.102], 'LowerLeg.L', sides);
+  tube(cloth, [0.14, 0.16, 0], [0.14, 0.52, 0], [0.082, 0.102], 'LowerLeg.R', sides);
+  tube(cloth, [-0.14, 0.52, 0], [-0.14, 0.91, 0], [0.105, 0.135], 'UpperLeg.L', sides);
+  tube(cloth, [0.14, 0.52, 0], [0.14, 0.91, 0], [0.105, 0.135], 'UpperLeg.R', sides);
   for (const [suffix, x] of [
     ['L', -0.14],
     ['R', 0.14],
   ]) {
-    tube(leather, [x, 0.2, 0], [x, 0.39, 0], 0.103, `LowerLeg.${suffix}`, sides);
+    tube(leather, [x, 0.2, 0], [x, 0.39, 0], [0.105, 0.112], `LowerLeg.${suffix}`, sides);
     if (high) {
       for (const y of [0.24, 0.31, 0.38]) {
         tube(fur, [x, y, 0], [x, y + 0.025, 0], 0.107, `LowerLeg.${suffix}`, sides);
@@ -454,12 +498,27 @@ function buildGeometry(high, mat) {
     'Chest',
     0.35,
   );
+  // The split tunic hem breaks the old capsule torso into a readable layered garment.
+  extrudedPolygon(
+    cloth,
+    [
+      [-0.29, 1.08],
+      [0.29, 1.08],
+      [0.245, 0.85],
+      [-0.245, 0.85],
+    ],
+    0.3,
+    'Hips',
+    'Spine',
+    0.35,
+  );
   box(leather, [0, 0.97, 0], [0.53, 0.075, 0.33], 'Hips');
   if (high) {
     box(accent, [0.02, 0.97, 0.172], [0.095, 0.069, 0.03], 'Hips');
+    box(accent, [0, 0.875, 0.156], [0.46, 0.038, 0.024], 'Hips');
     ellipsoid(fur, [0, 1.45, -0.01], [0.35, 0.11, 0.21], 'Chest', sphereSegments, 4);
   }
-  ellipsoid(skin, [0, 1.68, 0.015], [0.16, 0.19, 0.145], 'Head', sphereSegments, sphereRings);
+  ellipsoid(skin, [0, 1.675, 0.015], [0.155, 0.185, 0.14], 'Head', sphereSegments, sphereRings);
   // Nose establishes front +Z; beard and helmet make the Norse-inspired silhouette explicit without horns.
   wedge(skin, [0, 1.69, 0.165], [0.055, 0.075, 0.07], 'Head');
   ellipsoid(
@@ -470,10 +529,18 @@ function buildGeometry(high, mat) {
     sphereSegments,
     Math.max(4, sphereRings / 2),
   );
-  box(iron, [0, 1.79, 0.153], [0.045, 0.17, 0.025], 'Head');
+  box(iron, [0, 1.785, 0.153], [0.038, 0.165, 0.024], 'Head');
+  box(iron, [0, 1.765, 0.145], [0.29, 0.035, 0.035], 'Head');
+  box(iron, [-0.137, 1.72, 0.08], [0.04, 0.15, 0.105], 'Head');
+  box(iron, [0.137, 1.72, 0.08], [0.04, 0.15, 0.105], 'Head');
+  wedge(leather, [0, 1.565, 0.125], [0.17, high ? 0.205 : 0.15, 0.07], 'Head');
   if (high) {
-    wedge(leather, [0, 1.57, 0.13], [0.18, 0.2, 0.075], 'Head');
+    ellipsoid(skin, [-0.16, 1.68, 0.01], [0.025, 0.045, 0.025], 'Head', 8, 4);
+    ellipsoid(skin, [0.16, 1.68, 0.01], [0.025, 0.045, 0.025], 'Head', 8, 4);
     tube(iron, [-0.175, 1.78, 0], [0.175, 1.78, 0], 0.018, 'Head', 8);
+    tube(iron, [0, 1.875, 0.13], [0, 1.875, -0.13], 0.012, 'Head', 8);
+    tube(leather, [-0.07, 1.635, 0.148], [-0.01, 1.625, 0.165], 0.012, 'Head', 6);
+    tube(leather, [0.01, 1.625, 0.165], [0.07, 1.635, 0.148], 0.012, 'Head', 6);
   }
   // Relaxed bind-pose arms; joint rotations supply motion.
   const arms = [
@@ -481,9 +548,9 @@ function buildGeometry(high, mat) {
     ['R', [0.34, 1.5, 0], [0.51, 1.34, 0], [0.68, 1.16, 0]],
   ];
   for (const [side, shoulder, elbow, hand] of arms) {
-    tube(cloth, shoulder, elbow, 0.105, `UpperArm.${side}`, sides);
-    tube(skin, elbow, hand, 0.075, `LowerArm.${side}`, sides);
-    ellipsoid(skin, hand, [0.085, 0.09, 0.075], `Hand.${side}`, sphereSegments, sphereRings);
+    tube(cloth, shoulder, elbow, [0.115, 0.095], `UpperArm.${side}`, sides);
+    tube(skin, elbow, hand, [0.082, 0.064], `LowerArm.${side}`, sides);
+    ellipsoid(skin, hand, [0.075, 0.085, 0.067], `Hand.${side}`, sphereSegments, sphereRings);
   }
 
   const shield = [
@@ -520,6 +587,28 @@ function buildGeometry(high, mat) {
     sides,
     high ? 5 : 3,
   );
+  const rimSegments = high ? 24 : 12;
+  const rimRadius = shieldRadius - 0.017;
+  for (let i = 0; i < rimSegments; i++) {
+    const fromAngle = (i / rimSegments) * Math.PI * 2;
+    const toAngle = ((i + 1) / rimSegments) * Math.PI * 2;
+    tube(
+      shield[1],
+      [
+        -0.68 + Math.cos(fromAngle) * rimRadius,
+        1.16 + Math.sin(fromAngle) * rimRadius,
+        shieldFace + 0.006,
+      ],
+      [
+        -0.68 + Math.cos(toAngle) * rimRadius,
+        1.16 + Math.sin(toAngle) * rimRadius,
+        shieldFace + 0.006,
+      ],
+      0.014,
+      'Hand.L',
+      high ? 6 : 4,
+    );
+  }
   tube(
     shield[2],
     [-0.8, 1.16, shieldBack - 0.022],
@@ -555,6 +644,14 @@ function buildGeometry(high, mat) {
     sides,
   );
   wedge(spear[1], [0.68, spearTip - spearHead / 2, 0], [0.105, spearHead, 0.045], 'Hand.R');
+  tube(
+    spear[1],
+    [0.68, spearTip - spearHead, 0],
+    [0.68, spearTip - spearHead + 0.075, 0],
+    [0.028, 0.022],
+    'Hand.R',
+    sides,
+  );
 
   const sword = [group('Iron'), group(high ? 'Leather' : 'LeatherWood')];
   const swordTip = gripY + measurements.sword.reachMeters;
@@ -570,13 +667,43 @@ function buildGeometry(high, mat) {
     sides,
   );
   tube(sword[0], [0.57, gripY, 0.02], [0.79, gripY, 0.02], 0.018, 'Hand.R', sides);
+  const swordButt = swordTip - measurements.sword.lengthMeters;
+  ellipsoid(
+    sword[0],
+    [0.68, swordButt + 0.026, 0.02],
+    [0.045, 0.026, 0.038],
+    'Hand.R',
+    sides,
+    high ? 4 : 3,
+  );
+  for (const y of [swordButt + 0.075, swordButt + 0.135])
+    tube(sword[0], [0.68, y, 0.02], [0.68, y + 0.012, 0.02], 0.03, 'Hand.R', sides);
 
   const axe = [group(high ? 'Wood' : 'LeatherWood'), group('Iron')];
   const axeButt = gripY - 0.1;
   const axeTop = axeButt + measurements.axe.lengthMeters;
   const axeHeadLength = measurements.axe.headLengthMeters;
   tube(axe[0], [0.68, axeButt, -0.015], [0.68, axeTop, -0.015], 0.025, 'Hand.R', sides);
-  wedge(axe[1], [0.77, axeTop - axeHeadLength / 2, -0.015], [0.22, axeHeadLength, 0.055], 'Hand.R');
+  extrudedPolygon(
+    axe[1],
+    [
+      [0.66, axeTop - axeHeadLength],
+      [0.865, axeTop - axeHeadLength + 0.018],
+      [0.925, axeTop - 0.014],
+      [0.735, axeTop],
+      [0.665, axeTop],
+    ],
+    0.064,
+    'Hand.R',
+  );
+  tube(
+    axe[1],
+    [0.68, axeTop - axeHeadLength + 0.018, -0.015],
+    [0.68, axeTop - 0.018, -0.015],
+    0.034,
+    'Hand.R',
+    sides,
+  );
 
   const bow = [group(high ? 'Wood' : 'LeatherWood'), group(high ? 'Leather' : 'LeatherWood')];
   const bowHalfLength = measurements.selfBow.lengthMeters / 2;
@@ -594,9 +721,18 @@ function buildGeometry(high, mat) {
   const bowPoints = bowShape.map((point) =>
     add3(bowGrip, mul3(sub3(point, bowGrip), measurements.selfBow.lengthMeters / bowLength)),
   );
+  const bowRadii = [0.012, 0.019, 0.024, 0.019, 0.012];
   for (let i = 0; i < bowPoints.length - 1; i++)
-    tube(bow[0], bowPoints[i], bowPoints[i + 1], 0.018, 'Hand.L', sides);
+    tube(bow[0], bowPoints[i], bowPoints[i + 1], bowRadii.slice(i, i + 2), 'Hand.L', sides);
   tube(bow[1], bowPoints[0], bowPoints.at(-1), 0.006, 'Hand.L', 4);
+  tube(
+    bow[1],
+    [bowGrip[0], bowGrip[1] - 0.09, bowGrip[2]],
+    [bowGrip[0], bowGrip[1] + 0.09, bowGrip[2]],
+    0.031,
+    'Hand.L',
+    sides,
+  );
 
   const quiver = [
     group(high ? 'Leather' : 'LeatherWood'),
@@ -608,6 +744,15 @@ function buildGeometry(high, mat) {
   const quiverAxis = norm3(sub3(quiverMouth, quiverBottom));
   const acrossQuiver = cross3(quiverAxis, [0, 0, 1]);
   tube(quiver[0], quiverBottom, quiverMouth, 0.075, 'Chest', sides);
+  tube(
+    quiver[0],
+    add3(quiverMouth, mul3(quiverAxis, -0.025)),
+    add3(quiverMouth, mul3(quiverAxis, 0.025)),
+    0.09,
+    'Chest',
+    sides,
+  );
+  if (high) tube(quiver[0], [-0.16, 1.46, -0.2], [0.25, 1.08, -0.205], 0.018, 'Chest', 8);
   const arrowCount = high ? 5 : 3;
   for (let i = 0; i < arrowCount; i++) {
     const offset = (i - (arrowCount - 1) / 2) * 0.021;
@@ -654,6 +799,10 @@ function buildGeometry(high, mat) {
   cloakStrip(cloak[0], shoulders, folds, [1, 0.62]);
   cloakStrip(cloak[0], folds, hem, [0.62, 0.25]);
   cloakStrip(cloak[1], hem, border, [0.25, 0.25]);
+  if (high) {
+    tube(cloak[1], [-0.26, 1.31, -0.188], [-0.18, 1.04, -0.236], 0.012, 'Chest', 6);
+    tube(cloak[1], [0.26, 1.31, -0.188], [0.18, 1.04, -0.236], 0.012, 'Chest', 6);
+  }
   cloakStrip(
     cloak[0],
     [
@@ -1389,7 +1538,7 @@ function makeGlb(faction, quality) {
   const gltf = {
     asset: {
       version: '2.0',
-      generator: 'Shieldwall original procedural warrior generator',
+      generator: 'Shieldwall original procedural warrior generator (S22a)',
       copyright: 'Original project-owned procedural asset',
     },
     scene: 0,
@@ -1430,6 +1579,7 @@ function makeGlb(faction, quality) {
     buffers: [{ byteLength: binary.length }],
     extras: {
       shieldwall: {
+        artRevision: 'S22a',
         faction,
         quality,
         upAxis: 'Y',

@@ -188,6 +188,7 @@ function buildVegetation(
   root: TransformNode,
   model: TerrainModel,
   specification: Terrain,
+  art: ArenaArtKind,
   appearance: ArenaAppearance,
   suppressedCellIndices: ReadonlySet<number>,
 ): Mesh[] {
@@ -204,17 +205,36 @@ function buildVegetation(
   const stride = Math.max(1, Math.ceil(candidates.length / 100));
   for (let ordinal = 0; ordinal < candidates.length; ordinal += stride) {
     const { cell, index } = candidates[ordinal];
+    const placementHash = (index * 47 + 31) % 101;
+    if (art === 'cliff-hamlet' && placementHash < 37) continue;
     const column = index % model.cellsX;
     const row = Math.floor(index / model.cellsX);
+    const spread = art === 'cliff-hamlet' ? 0.76 : 0.32;
+    const inset = (1 - spread) / 2;
     const x =
-      model.bounds.minX + (column + 0.34 + (0.32 * ((index * 17) % 13)) / 12) * model.spacingX;
-    const z = model.bounds.minZ + (row + 0.34 + (0.32 * ((index * 11) % 19)) / 18) * model.spacingZ;
+      model.bounds.minX + (column + inset + (spread * ((index * 17) % 13)) / 12) * model.spacingX;
+    const z =
+      model.bounds.minZ + (row + inset + (spread * ((index * 11) % 19)) / 18) * model.spacingZ;
     const sample = model.sample({ x, z });
     if (!sample) continue;
     const height = sample.heightMeters;
-    const size = 0.8 + ((index * 19) % 17) / 40;
+    const size =
+      art === 'cliff-hamlet' ? 0.68 + ((index * 19) % 23) / 25 : 0.8 + ((index * 19) % 17) / 40;
     if (cell.vegetation === 'scrub') {
       addPrism(scrubData, x, height, z, 0.6 * size, 0.14 * size, 0.95 * size, 6, index * 0.31);
+      if (art === 'cliff-hamlet' && placementHash > 76) {
+        addPrism(
+          scrubData,
+          x + model.spacingX * 0.24,
+          height,
+          z - model.spacingZ * 0.16,
+          0.42 * size,
+          0.1 * size,
+          0.7 * size,
+          6,
+          index * 0.31 + 0.8,
+        );
+      }
     } else {
       addPrism(trunkData, x, height, z, 0.13 * size, 0.06 * size, 2 * size, 6, index * 0.23);
       addPrism(
@@ -246,6 +266,70 @@ function buildVegetation(
     mesh.receiveShadows = true;
   }
   return meshes;
+}
+
+function cliffCornerColor(
+  specification: Terrain,
+  appearance: ArenaAppearance,
+  cellX: number,
+  cellZ: number,
+  corner: number,
+): Color3 {
+  const gridX = cellX + (corner === 1 || corner === 3 ? 1 : 0);
+  const gridZ = cellZ + (corner >= 2 ? 1 : 0);
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  let weight = 0;
+  for (const neighborZ of [gridZ - 1, gridZ]) {
+    if (neighborZ < 0 || neighborZ >= specification.cellsZ) continue;
+    for (const neighborX of [gridX - 1, gridX]) {
+      if (neighborX < 0 || neighborX >= specification.cellsX) continue;
+      const color =
+        appearance.ground[
+          specification.cells[neighborZ * specification.cellsX + neighborX].surface
+        ];
+      const neighborWeight = neighborX === cellX && neighborZ === cellZ ? 1.75 : 1;
+      red += color.r * neighborWeight;
+      green += color.g * neighborWeight;
+      blue += color.b * neighborWeight;
+      weight += neighborWeight;
+    }
+  }
+  return new Color3(red / weight, green / weight, blue / weight);
+}
+
+function midpoint(a: PositionMeters, b: PositionMeters): PositionMeters {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
+}
+
+function addStratifiedCliffFace(
+  data: MeshData,
+  a: PositionMeters,
+  b: PositionMeters,
+  c: PositionMeters,
+  appearance: ArenaAppearance,
+  depth = 3,
+): void {
+  if (depth > 0) {
+    const ab = midpoint(a, b);
+    const bc = midpoint(b, c);
+    const ca = midpoint(c, a);
+    addStratifiedCliffFace(data, a, ab, ca, appearance, depth - 1);
+    addStratifiedCliffFace(data, ab, b, bc, appearance, depth - 1);
+    addStratifiedCliffFace(data, ca, bc, c, appearance, depth - 1);
+    addStratifiedCliffFace(data, ab, bc, ca, appearance, depth - 1);
+    return;
+  }
+  const centerY = (a.y + b.y + c.y) / 3;
+  const centerX = (a.x + b.x + c.x) / 3;
+  const centerZ = (a.z + b.z + c.z) / 3;
+  const band = Math.floor((centerY + 0.25) / 0.9);
+  const bandShade = [0.71, 0.84, 0.76, 0.9][Math.abs(band) % 4];
+  const broadVariation = 0.04 * Math.sin(centerX * 0.21 + centerZ * 0.14);
+  const color = appearance.ground.stone.scale(bandShade + broadVariation);
+  const indices = [a, b, c].map((point) => vertex(data, point, color));
+  data.indices.push(...indices);
 }
 
 function cellPoint(model: TerrainModel, index: number, salt: number): { x: number; z: number } {
@@ -377,6 +461,59 @@ function buildArtDetails(
         mineralClusters += 1;
       }
     }
+    if (art === 'cliff-hamlet') {
+      if (
+        organicClusters < ARENA_ART_DETAIL_BUDGET.organicClusters &&
+        cell.surface === 'grass' &&
+        !cell.vegetation &&
+        hash < 16
+      ) {
+        addCrossedQuads(
+          organic,
+          point.x,
+          sample.heightMeters + 0.008,
+          point.z,
+          0.2,
+          0.3 + (hash % 4) * 0.04,
+          index * 0.47,
+        );
+        organicClusters += 1;
+      }
+      if (
+        mineralClusters < ARENA_ART_DETAIL_BUDGET.mineralClusters &&
+        cell.surface === 'stone' &&
+        hash < 32
+      ) {
+        addPrism(
+          mineral,
+          point.x,
+          sample.heightMeters + 0.006,
+          point.z,
+          0.12 + (hash % 5) * 0.035,
+          0.08,
+          0.08 + (hash % 3) * 0.035,
+          6,
+          index * 0.37,
+        );
+        mineralClusters += 1;
+      }
+      if (
+        groundMarks < ARENA_ART_DETAIL_BUDGET.groundMarks &&
+        (cell.surface === 'earth' || cell.surface === 'mud') &&
+        hash < 38
+      ) {
+        addGroundMark(
+          marks,
+          point.x,
+          sample.heightMeters + 0.012,
+          point.z,
+          0.52 + (hash % 4) * 0.11,
+          0.065,
+          (index % 5) * 0.08,
+        );
+        groundMarks += 1;
+      }
+    }
   }
   const result: Mesh[] = [];
   for (const [name, data, color] of [
@@ -412,15 +549,45 @@ export function createTerrainMeshes(
       const cell = specification.cells[z * model.cellsX + x];
       const corners = model.cellCorners(x, z);
       const groundColor = appearance.ground[cell.surface];
-      const groundIndices = corners.map((corner) => {
-        const shade =
-          0.94 +
-          0.065 * Math.sin(corner.x * 0.64 + corner.z * 0.39) +
-          0.04 * Math.cos(corner.x * 1.3 - corner.z * 0.76);
-        return vertex(groundData, corner, groundColor.scale(shade));
-      });
+      const shadeAt = (corner: PositionMeters) =>
+        art === 'cliff-hamlet'
+          ? 0.94 +
+            0.065 * Math.sin(corner.x * 0.18 + corner.z * 0.13) +
+            0.025 * Math.cos(corner.x * 0.41 - corner.z * 0.27)
+          : 0.94 +
+            0.065 * Math.sin(corner.x * 0.64 + corner.z * 0.39) +
+            0.04 * Math.cos(corner.x * 1.3 - corner.z * 0.76);
+      const groundIndices =
+        art === 'cliff-hamlet'
+          ? undefined
+          : corners.map((corner) => vertex(groundData, corner, groundColor.scale(shadeAt(corner))));
       for (const triangle of CELL_TRIANGLES) {
-        groundData.indices.push(...triangle.map((index) => groundIndices[index]));
+        if (art === 'cliff-hamlet') {
+          const [a, b, c] = triangle.map((index) => corners[index]) as [
+            PositionMeters,
+            PositionMeters,
+            PositionMeters,
+          ];
+          const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+          const ac = { x: c.x - a.x, y: c.y - a.y, z: c.z - a.z };
+          const normalX = ab.y * ac.z - ab.z * ac.y;
+          const normalY = ab.z * ac.x - ab.x * ac.z;
+          const normalZ = ab.x * ac.y - ab.y * ac.x;
+          const normalLength = Math.hypot(normalX, normalY, normalZ);
+          const upward = normalLength > 0 ? Math.abs(normalY) / normalLength : 1;
+          if (upward < 0.72) {
+            addStratifiedCliffFace(groundData, a, b, c, appearance);
+          } else {
+            const triangleIndices = triangle.map((cornerIndex) => {
+              const corner = corners[cornerIndex];
+              const color = cliffCornerColor(specification, appearance, x, z, cornerIndex);
+              return vertex(groundData, corner, color.scale(shadeAt(corner)));
+            });
+            groundData.indices.push(...triangleIndices);
+          }
+        } else {
+          groundData.indices.push(...triangle.map((index) => groundIndices![index]));
+        }
         if (cell.waterSurfaceMeters === undefined) continue;
         const surface = cell.waterSurfaceMeters;
         const wet = wetPolygon(
@@ -476,7 +643,7 @@ export function createTerrainMeshes(
   return {
     ground,
     vegetation: [
-      ...buildVegetation(scene, root, model, specification, appearance, suppressedCellIndices),
+      ...buildVegetation(scene, root, model, specification, art, appearance, suppressedCellIndices),
       ...buildArtDetails(scene, root, model, specification, art, appearance),
     ],
     waterTriangles: waterData.indices.length / 3,

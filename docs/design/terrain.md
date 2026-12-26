@@ -49,6 +49,6 @@ The acoustic slice will evaluate sound along paths shaped by terrain and obstacl
 
 ## Vertical battlefields
 
-The current heightfield gives each ground position one walkable elevation. Use it for a hamlet below a cliff stronghold in S22a. The cliff face blocks movement and sight, and an engineered path climbs to the courtyard. Its grade and width determine footing, formation and fatigue. Warriors at the crest and foot use their actual elevations for vision, weapons and cover.
+The current heightfield gives each ground position one walkable elevation. Cliff Hamlet uses it for a valley settlement below a tower courtyard. The steep face blocks movement and sight. The central 3 m path rises 8 m over an 18 m horizontal run, leaving a level apron below it and room to reform at the top. Its grade and width determine footing, formation and fatigue. Warriors at the crest and foot use their actual elevations for vision, weapons and cover.
 
 Enterable tower floors, stairs and walkways above traversable ground need explicitly connected walkable surfaces in L10. Identify the surface in navigation, movement destinations, camera picking and replays. Resolve floors, walls and openings from shared 3D geometry for sight, projectiles and passage. The first fixture should let a player order one group to walk under a platform and another to climb onto it. [Implementation backlog](../../tasks/todo.md).

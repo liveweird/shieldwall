@@ -46,6 +46,8 @@ Open the [traffic training arena](http://localhost:5173/?mode=command&arena=traf
 
 The [Stone Gates drill](http://localhost:5173/?mode=command&arena=terrain-traffic) queues four formations through two offset gates on uneven ground. The [traffic checkpoint](docs/development/m3-terrain-traffic-checkpoint.md) lists the four destinations and the deterministic replay.
 
+Open [Cliff Hamlet](http://localhost:5173/?mode=command&arena=cliff-hamlet) to assault a hilltop tower above four cottages. While paused, select Reed wall and issue **Advance up the path** to queue the courtyard move. Resume and use **Overlook** to follow the column or inspect a warrior up close. The Hill CPU defends the upper ground. [Cliff Hamlet checkpoint](docs/development/m4-cliff-hamlet-checkpoint.md).
+
 All training arenas support splitting and merging friendly groups. Open **Manage groups** under the order panel, select a subset of warriors and issue Split, or choose another friendly group and issue Merge. The affected groups hold once the next battle tick executes the order. The selected group's move destination is marked on the 3D terrain. Enter coordinates and choose **Preview route** to see a terrain-only estimate before issuing an order. Amber shows formation-width travel, cyan shows a single-file corridor, and an unreachable destination gets an explicit status. The estimate uses friendly observations and known static terrain.
 
 Open **Formation** to choose a line or column preset, set the number of files per rank and facing in degrees, then issue the formation order. Warriors physically reform around their current centroid. Facing 0° points along +Z and 90° along +X. The group shows its preferred formation and progress; subsequent movement retains the assigned formation where space permits.
@@ -105,6 +107,8 @@ docker compose run --rm -T tools \
 ```
 
 For a 600-tick scenario with formation travel around a wall, add `--tactical` to the headless command in place of the standard input redirection. Use `--chokepoint` for the adaptive movement training arena, `--regroup` for a sequence of split, move, merge and stale-group cancellation commands, or `--formation` for column formation, crossing the gate, line reformation and facing/width changes. Use `--spatial` for the same formation exercise with Rapier-backed movement, `--traffic` for the two-formation exchange drill, `--condition` for the movement and condition exercise, `--duel` for the melee fixture, `--shieldwall` for engagement, formation and withdrawal, `--morale` for routing and rally, `--skirmish` for a 12v12 match, `--skirmish-large` for a 40v40 match, `--ranged` for the archery drill, `--ranged-skirmish` for the mixed CPU battle, `--perception` for the directional sight drill, `--perception-skirmish` for the fog skirmish, `--ford` for the terrain CPU battle, `--terrain-sight` for the ridge and woodland drill, `--terrain-traffic` for the two-gate exchange, `--weather` for the rain front, and `--weather-ford` for a full weather skirmish. Replay any of these traces with the same `--replay` command.
+
+Use `--cliff-hamlet` to record the six-warrior climb from the hamlet to the tower courtyard with the Hill defenders held in position. Use `--cliff-hamlet-skirmish` to record the same opening against the Hill CPU through the battle outcome.
 
 Use `--fire`, `--fire-wet` and `--fire-night` to record the Ember Meadow drills. Pass `fire-200` to the terrain benchmark to compare a daylight volley with and without active fire.
 

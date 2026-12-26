@@ -44,6 +44,7 @@ Follow the owner's global development and delegation workflow.
 - [M4 Norse kit and arena checkpoint](docs/development/m4-assets-checkpoint.md) records the historical art references, measured equipment, arena geometry and browser captures.
 - [M4 combat presentation checkpoint](docs/development/m4-presentation-checkpoint.md) covers battle-time poses, tactical detail and reduced effects.
 - [M4 sandbox preview](docs/development/m4-sandbox-preview.md) records what shipped and how to repeat the scale checks.
+- [M4 Cliff Hamlet checkpoint](docs/development/m4-cliff-hamlet-checkpoint.md) covers the courtyard climb, exterior landmarks, revised Norse kit and camera workload.
 - [M4 tactical flanking trial](docs/development/m4-flanking-trial-checkpoint.md) records matched open and sheltered advances, cover geometry, CPU behavior and replays.
 - [M4 CPU cover route trial](docs/development/m4-cover-route-checkpoint.md) records observed-threat route comparisons and exact replays.
 - [M4 Ridge and Fence checkpoint](docs/development/m4-ridge-fence-checkpoint.md) records matched formation, elevation and cover trials in the playable drill.
@@ -73,6 +74,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Pass `--fire`, `--fire-wet` or `--fire-night` to the headless runner to export the Ember Meadow drills. Pass `fire-200` to the terrain benchmark to measure a 200-warrior volley with and without active fire.
 - Pass `--structures` or `--structures-wet` to record the dry and wet Timber Gate matches. Pass `structures-200` to measure the collider rebuild during a 200-warrior volley.
 - Pass `--sandbox-settings` to the headless runner and pipe in an exported builder setup to record the resulting seeded match.
+- Pass `--cliff-hamlet` to the headless runner to record the column ascent and courtyard reformation, or `--cliff-hamlet-skirmish` to record the opening against Hill's CPU.
 - Pass `--flanking-trial open` or `--flanking-trial sheltered` to the headless runner for the matched flanking trials. Run `docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/flanking.ts` to sample both openings tick by tick.
 - Pass `--cover-route visible`, `--cover-route hidden` or `--cover-route absent` and an optional seed to export the CPU route trial. Run `docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/coverRoutes.ts` with an optional seed for the matched comparison.
 - Pass `--ridge-fence intact`, `--ridge-fence wounded` or `--ridge-fence gap` to record the Ridge and Fence tactical drill.

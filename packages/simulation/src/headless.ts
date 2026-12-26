@@ -37,6 +37,10 @@ import {
 } from './flankingScenario.js';
 import { COVER_ROUTE_ARCHER_STATES, createCoverRouteScenario } from './coverRouteScenario.js';
 import {
+  CLIFF_HAMLET_ASCENT_DESTINATION,
+  createCliffHamletScenario,
+} from './cliffHamletScenario.js';
+import {
   createRidgeFenceScenario,
   RIDGE_FENCE_LINE_PRESETS,
   type RidgeFenceLinePreset,
@@ -210,6 +214,31 @@ function trainingCommander(battleId: string) {
       order,
     },
   });
+}
+
+export function cliffHamletRun(mode: 'ascent' | 'skirmish'): HeadlessRun {
+  const scenario = createCliffHamletScenario();
+  const battleId = `cliff-hamlet-${mode}-battle`;
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario:
+      mode === 'skirmish'
+        ? scenario
+        : {
+            ...scenario,
+            scenarioId: 'cliff-hamlet-ascent',
+            groups: scenario.groups.map((group) => ({ ...group, initialOrder: { kind: 'hold' } })),
+            skirmish: { ...scenario.skirmish!, aiFactionIds: [] },
+          },
+    commands: [
+      trainingCommander(battleId)(0, 'climb-to-courtyard', 'reed-wall', 1, {
+        kind: 'move',
+        destinationMeters: CLIFF_HAMLET_ASCENT_DESTINATION,
+      }),
+    ],
+    finalTick: mode === 'skirmish' ? scenario.skirmish!.timeLimitTicks : 1_800,
+  };
 }
 
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
@@ -618,6 +647,14 @@ async function main(): Promise<void> {
     if (args.includes('--baseline')) scenario.rulesetId = WEATHER_V2_RULESET_ID;
     await initializeRapier();
     process.stdout.write(`${JSON.stringify(runCoverRouteTrial(scenario))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--cliff-hamlet' || process.argv[2] === '--cliff-hamlet-skirmish') {
+    await initializeRapier();
+    const mode = process.argv[2] === '--cliff-hamlet' ? 'ascent' : 'skirmish';
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(cliffHamletRun(mode), createRapierSpatialQueries))}\n`,
+    );
     return;
   }
   if (process.argv[2] === '--ford' || process.argv[2] === '--terrain-sight') {

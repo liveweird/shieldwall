@@ -206,11 +206,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S19, S21.
   - Evidence: the [combat presentation checkpoint](../docs/development/m4-presentation-checkpoint.md) records observed-tick poses, tactical detail levels, reduced effects and opt-in spatial combat foley backed by observed events. Mac playback capture and automated checks passed. Subjective listening and mix sign-off are open.
 
-- [ ] **S22a — Irregular terrain and character art pass**
+- [x] **S22a — Irregular terrain and character art pass**
   - Start immediately after the S23 CPU route-choice trial, before the infantry barricade trial.
   - Scope: one reference arena with a small hamlet below a cliffside tower, pronounced relief and a narrow uphill approach. Upgrade the stylized spear/shield, axe/shield and archer silhouettes, with visible leader cues and shared equipment and rig assets. Use Voxel Strike's layered relief and authored landmarks as a terrain reference.
   - Acceptance: the terrain reads at both camera scales and changes route choice, line of sight and where ranks can hold. Characters, equipment and sides read at overview and close inspection. The terrain, visible props and gear agree with movement, sight and collision. Verify before extending the look to other arenas and profiles.
   - Verify: paired overview and close inspection captures, single-file movement up the path and reformation above it, blocked cliff faces, crest and hollow sightlines, asset provenance and validation, and 200-warrior frame timings at both camera scales. Qualify tower interiors and overlapping walkable levels under L10.
+  - Evidence: Cliff Hamlet adds a 12 versus 12 CPU skirmish, an 8 m climb and the revised Norse kit. The controlled ascent and CPU skirmish replay exactly. The checkpoint records the terrain and roof geometry checks, paired browser captures, and full-strength camera measurements. [Cliff Hamlet checkpoint](../docs/development/m4-cliff-hamlet-checkpoint.md).
 
 - [ ] **S23 — Qualification and release**
   - Scope: performance fixture, calibration suite and AI tactical tuning, content/contract validation, browser production build, development and play documentation.

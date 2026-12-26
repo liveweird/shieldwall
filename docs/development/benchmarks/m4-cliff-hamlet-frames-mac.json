@@ -1,0 +1,39 @@
+{
+  "arena": "cliff-hamlet",
+  "browser": "159.0.8154.113",
+  "browserMode": "host-chrome",
+  "graphics": {
+    "backend": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "adapter": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+    "width": 1244,
+    "height": 892
+  },
+  "fixture": "Paused 100 versus 100 muster with line of sight",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "budgetMs": 33.3,
+  "views": [
+    {
+      "camera": "Overlook",
+      "visibleWarriors": 200,
+      "highDetailWarriors": 0,
+      "lowDetailWarriors": 200,
+      "frames": 335,
+      "framesPerSecond": 55.75620391791356,
+      "p50Ms": 16.699999999999818,
+      "p95Ms": 25.099999999999454
+    },
+    {
+      "camera": "Close inspection",
+      "visibleWarriors": 200,
+      "highDetailWarriors": 24,
+      "lowDetailWarriors": 176,
+      "frames": 520,
+      "framesPerSecond": 86.66088927404837,
+      "p50Ms": 8.400000000001455,
+      "p95Ms": 16.700000000000728
+    }
+  ]
+}
