@@ -216,6 +216,20 @@ Native Chrome completed two battles per condition and renderer. Each fixture mat
 
 The daylight Gate trace matched byte for byte across Linux arm64 and emulated x86-64. The rainy traces matched in commands, AI decisions and outcomes. Eleven numbers differed by at most 2.5 × 10⁻¹⁴. Node and Chrome matched outcomes and all nonnumeric fields for both fixtures.
 
+### Screened archery target selection cost
+
+Each target search calculates a contact's distance once and reuses it when sorting. The selector still ranks by observation time, distance and entity identifier. It checks personal sight and known static obstructions in that order. The focused tests cover range boundaries, distance ties, sight checks and empty contact slots.
+
+The paired runs alternated which session advanced first on each tick to reduce the effect of host load. The archer-heavy match used 75 bowmen, 20 spearmen and five axemen per faction. Each pair reproduced the same trace byte for byte. The host was busier in the final series, so the timings compare the implementations within each pair. The full-field reference budgets remain open. [Target selection qualification](benchmarks/m4-screened-target-distance.json).
+
+| Timber Gate workload | Wall tick p95 before → after | Wall tick p99 before → after |
+| --- | ---: | ---: |
+| Daylight | 16.73 → 16.04 ms | 28.64 → 26.40 ms |
+| Heavy rain | 15.93 → 15.33 ms | 29.70 → 28.57 ms |
+| Archer-heavy daylight | 18.76 → 15.34 ms | 34.95 → 26.10 ms |
+
+V8 recorded about 20% fewer allocated bytes in both archer-heavy pairs with verbose GC tracing. The traced collection pauses varied substantially across runs. A separate observer run without verbose tracing recorded 512 → 360 ms and 1,551 → 465 ms of total collection pauses in the two opposite-order comparisons. Every observed battle reproduced the same trace. The six current fixtures matched Preview 11 byte for byte, and both archived Timber Gate v1 fixtures replayed exactly. Container verification passed 530 headless tests.
+
 ## Qualification follow-up
 
 At full strength, 24 other figures could be closer to the camera than the inspected warrior, even with the camera centered on that warrior. Close inspection now gives the selected warrior priority within the usual distance thresholds. A browser regression imports the full-strength Meadow, checks that the detail budget fills, and selects another warrior at the same camera position and paused battle tick. The baseline renderer fails at the initial selected warrior, which stays at low detail.

@@ -1,0 +1,841 @@
+{
+  "source": "b283e273483d6da55614cbb35b1b257966f6afbf",
+  "selectedImplementation": "wrapper",
+  "hardware": "Apple M5 Max",
+  "exploratory": {
+    "independent": [
+      {
+        "id": "archers-first-candidate",
+        "runtime": {
+          "platform": "linux",
+          "architecture": "arm64",
+          "node": "v24.24.0"
+        },
+        "finalTick": 3600,
+        "peakVisibleEnemies": 100,
+        "replay": "exact",
+        "wallP95Ms": 9.107845999998972,
+        "wallP99Ms": 13.068142999999509,
+        "threadP95Ms": 8.984,
+        "threadP99Ms": 12.896
+      },
+      {
+        "id": "archers-first-control",
+        "runtime": {
+          "platform": "linux",
+          "architecture": "arm64",
+          "node": "v24.24.0"
+        },
+        "finalTick": 3600,
+        "peakVisibleEnemies": 100,
+        "replay": "exact",
+        "wallP95Ms": 10.869599000001472,
+        "wallP99Ms": 13.848659999999654,
+        "threadP95Ms": 10.907,
+        "threadP99Ms": 13.815
+      },
+      {
+        "id": "archers-second-candidate",
+        "runtime": {
+          "platform": "linux",
+          "architecture": "arm64",
+          "node": "v24.24.0"
+        },
+        "finalTick": 3600,
+        "peakVisibleEnemies": 100,
+        "replay": "exact",
+        "wallP95Ms": 10.59355499999947,
+        "wallP99Ms": 16.510398000000123,
+        "threadP95Ms": 10.394,
+        "threadP99Ms": 15.693
+      },
+      {
+        "id": "archers-second-control",
+        "runtime": {
+          "platform": "linux",
+          "architecture": "arm64",
+          "node": "v24.24.0"
+        },
+        "finalTick": 3600,
+        "peakVisibleEnemies": 100,
+        "replay": "exact",
+        "wallP95Ms": 12.500267999999778,
+        "wallP99Ms": 17.601731999999174,
+        "threadP95Ms": 12.005,
+        "threadP99Ms": 16.94
+      },
+      {
+        "id": "dry-first-candidate",
+        "runtime": {
+          "platform": "linux",
+          "architecture": "arm64",
+          "node": "v24.24.0"
+        },
+        "finalTick": 3600,
+        "peakVisibleEnemies": 100,
+        "replay": "exact",
+        "wallP95Ms": 7.844153000000006,
+        "wallP99Ms": 14.7815599999999,
+        "threadP95Ms": 7.681,
+        "threadP99Ms": 13.999
+      },
+      {
+        "id": "dry-first-control",
+        "runtime": {
+          "platform": "linux",
+          "architecture": "arm64",
+          "node": "v24.24.0"
+        },
+        "finalTick": 3600,
+        "peakVisibleEnemies": 100,
+        "replay": "exact",
+        "wallP95Ms": 7.246462999999494,
+        "wallP99Ms": 14.140800000000127,
+        "threadP95Ms": 7,
+        "threadP99Ms": 13.999
+      },
+      {
+        "id": "dry-second-candidate",
+        "runtime": {
+          "platform": "linux",
+          "architecture": "arm64",
+          "node": "v24.24.0"
+        },
+        "finalTick": 3600,
+        "peakVisibleEnemies": 100,
+        "replay": "exact",
+        "wallP95Ms": 9.215642000001026,
+        "wallP99Ms": 18.29108700000006,
+        "threadP95Ms": 8.985,
+        "threadP99Ms": 17.888
+      },
+      {
+        "id": "dry-second-control",
+        "runtime": {
+          "platform": "linux",
+          "architecture": "arm64",
+          "node": "v24.24.0"
+        },
+        "finalTick": 3600,
+        "peakVisibleEnemies": 100,
+        "replay": "exact",
+        "wallP95Ms": 9.739330000000336,
+        "wallP99Ms": 18.44474199999968,
+        "threadP95Ms": 9.098,
+        "threadP99Ms": 17.937
+      }
+    ],
+    "interleaved": [
+      {
+        "id": "archers-index",
+        "fixture": "gate",
+        "seed": 724601,
+        "forces": {
+          "reed": {
+            "spearmen": 20,
+            "axemen": 5,
+            "bowmen": 75,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 20,
+            "axemen": 5,
+            "bowmen": 75,
+            "leader": "retinue-leader"
+          }
+        },
+        "finalTick": 3600,
+        "replay": "exact",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 5.43950799999584,
+              "p95": 11.992976000001363,
+              "p99": 20.230153000000428
+            },
+            "threadMs": {
+              "p50": 5.004,
+              "p95": 11.444,
+              "p99": 18.479
+            }
+          },
+          {
+            "variant": "index",
+            "wallMs": {
+              "p50": 4.337131000000227,
+              "p95": 10.42572199999995,
+              "p99": 17.490649999999732
+            },
+            "threadMs": {
+              "p50": 4.002,
+              "p95": 9.857,
+              "p99": 16.415
+            }
+          }
+        ]
+      },
+      {
+        "id": "archers-wrapper",
+        "fixture": "gate",
+        "seed": 724601,
+        "forces": {
+          "reed": {
+            "spearmen": 20,
+            "axemen": 5,
+            "bowmen": 75,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 20,
+            "axemen": 5,
+            "bowmen": 75,
+            "leader": "retinue-leader"
+          }
+        },
+        "finalTick": 3600,
+        "replay": "exact",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 4.964923999999883,
+              "p95": 9.58213799999794,
+              "p99": 12.459101000000373
+            },
+            "threadMs": {
+              "p50": 4.998,
+              "p95": 9.585,
+              "p99": 11.999
+            }
+          },
+          {
+            "variant": "wrapper",
+            "wallMs": {
+              "p50": 3.473213000001124,
+              "p95": 8.057761000003666,
+              "p99": 10.506097999999838
+            },
+            "threadMs": {
+              "p50": 3.239,
+              "p95": 7.996,
+              "p99": 10.003
+            }
+          }
+        ]
+      },
+      {
+        "id": "dry-index",
+        "fixture": "gate",
+        "seed": 724601,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        },
+        "finalTick": 3600,
+        "replay": "exact",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 3.059628999999404,
+              "p95": 7.577093999998397,
+              "p99": 14.163311000000249
+            },
+            "threadMs": {
+              "p50": 2.999,
+              "p95": 7.039,
+              "p99": 13.938
+            }
+          },
+          {
+            "variant": "index",
+            "wallMs": {
+              "p50": 2.7932120000004943,
+              "p95": 7.221926999998686,
+              "p99": 13.850602999999865
+            },
+            "threadMs": {
+              "p50": 2.996,
+              "p95": 7,
+              "p99": 13.788
+            }
+          }
+        ]
+      },
+      {
+        "id": "dry-wrapper",
+        "fixture": "gate",
+        "seed": 724601,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        },
+        "finalTick": 3600,
+        "replay": "exact",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 2.9350460000023304,
+              "p95": 7.116135000000213,
+              "p99": 13.492935999999645
+            },
+            "threadMs": {
+              "p50": 2.997,
+              "p95": 6.998,
+              "p99": 13.702
+            }
+          },
+          {
+            "variant": "wrapper",
+            "wallMs": {
+              "p50": 2.5771700000004785,
+              "p95": 6.69588400000066,
+              "p99": 13.323809999999867
+            },
+            "threadMs": {
+              "p50": 2.578,
+              "p95": 6.948,
+              "p99": 12.964
+            }
+          }
+        ]
+      },
+      {
+        "id": "rain-index",
+        "fixture": "gate-wet",
+        "seed": 724601,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        },
+        "finalTick": 3600,
+        "replay": "exact",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 3.541880000000674,
+              "p95": 9.173471999998583,
+              "p99": 17.94923800000015
+            },
+            "threadMs": {
+              "p50": 3.926,
+              "p95": 8.945,
+              "p99": 16.998
+            }
+          },
+          {
+            "variant": "index",
+            "wallMs": {
+              "p50": 3.3052539999989676,
+              "p95": 8.795513000000938,
+              "p99": 17.263732000000118
+            },
+            "threadMs": {
+              "p50": 3.002,
+              "p95": 8.886,
+              "p99": 16.543
+            }
+          }
+        ]
+      }
+    ],
+    "allocation": [
+      {
+        "id": "archers-first-control",
+        "collectionsByKind": {
+          "s": 889,
+          "mc": 14
+        },
+        "allocatedBytes": 61630245528,
+        "negativeAllocationCounters": 1,
+        "promotedBytes": 511307328,
+        "peakPreCollectionHeapBytes": 183783248,
+        "totalAutomaticPauseMs": 571.8000000000004,
+        "automaticPauseP95Ms": 1,
+        "maxAutomaticPauseMs": 3.9
+      },
+      {
+        "id": "archers-first-wrapper",
+        "collectionsByKind": {
+          "s": 730,
+          "mc": 14
+        },
+        "allocatedBytes": 50408768272,
+        "negativeAllocationCounters": 1,
+        "promotedBytes": 519838992,
+        "peakPreCollectionHeapBytes": 179812520,
+        "totalAutomaticPauseMs": 544.8999999999972,
+        "automaticPauseP95Ms": 1.4,
+        "maxAutomaticPauseMs": 3.6
+      },
+      {
+        "id": "archers-second-control",
+        "collectionsByKind": {
+          "s": 884,
+          "mc": 14
+        },
+        "allocatedBytes": 61444417504,
+        "negativeAllocationCounters": 1,
+        "promotedBytes": 509552424,
+        "peakPreCollectionHeapBytes": 185236528,
+        "totalAutomaticPauseMs": 568.1000000000022,
+        "automaticPauseP95Ms": 1,
+        "maxAutomaticPauseMs": 5
+      },
+      {
+        "id": "archers-second-wrapper",
+        "collectionsByKind": {
+          "s": 728,
+          "mc": 14
+        },
+        "allocatedBytes": 50560417296,
+        "negativeAllocationCounters": 0,
+        "promotedBytes": 511241672,
+        "peakPreCollectionHeapBytes": 180948456,
+        "totalAutomaticPauseMs": 544.1999999999974,
+        "automaticPauseP95Ms": 1.3,
+        "maxAutomaticPauseMs": 5.4
+      },
+      {
+        "id": "selector-first-control",
+        "collectionsByKind": {
+          "s": 166
+        },
+        "allocatedBytes": 1400163248,
+        "promotedBytes": 30696,
+        "peakPreCollectionHeapBytes": 20809080,
+        "totalAutomaticPauseMs": 17.599999999999955,
+        "automaticPauseP95Ms": 0.1,
+        "maxAutomaticPauseMs": 0.4
+      },
+      {
+        "id": "selector-first-index",
+        "collectionsByKind": {
+          "s": 87
+        },
+        "allocatedBytes": 736302288,
+        "promotedBytes": 30424,
+        "peakPreCollectionHeapBytes": 20807928,
+        "totalAutomaticPauseMs": 9.599999999999985,
+        "automaticPauseP95Ms": 0.2,
+        "maxAutomaticPauseMs": 0.3
+      },
+      {
+        "id": "selector-first-wrapper",
+        "collectionsByKind": {
+          "s": 104
+        },
+        "allocatedBytes": 871971568,
+        "promotedBytes": 30856,
+        "peakPreCollectionHeapBytes": 20802152,
+        "totalAutomaticPauseMs": 14.999999999999977,
+        "automaticPauseP95Ms": 0.2,
+        "maxAutomaticPauseMs": 0.4
+      },
+      {
+        "id": "selector-second-control",
+        "collectionsByKind": {
+          "s": 166
+        },
+        "allocatedBytes": 1400088520,
+        "promotedBytes": 31992,
+        "peakPreCollectionHeapBytes": 20818680,
+        "totalAutomaticPauseMs": 5.8000000000000025,
+        "automaticPauseP95Ms": 0.1,
+        "maxAutomaticPauseMs": 1.5
+      },
+      {
+        "id": "selector-second-index",
+        "collectionsByKind": {
+          "s": 87
+        },
+        "allocatedBytes": 735736704,
+        "promotedBytes": 30424,
+        "peakPreCollectionHeapBytes": 20803992,
+        "totalAutomaticPauseMs": 7.79999999999999,
+        "automaticPauseP95Ms": 0.1,
+        "maxAutomaticPauseMs": 0.4
+      },
+      {
+        "id": "selector-second-wrapper",
+        "collectionsByKind": {
+          "s": 104
+        },
+        "allocatedBytes": 871999352,
+        "promotedBytes": 30856,
+        "peakPreCollectionHeapBytes": 20830296,
+        "totalAutomaticPauseMs": 1.2999999999999998,
+        "automaticPauseP95Ms": 0.1,
+        "maxAutomaticPauseMs": 0.2
+      }
+    ]
+  },
+  "final": {
+    "interleaved": [
+      {
+        "id": "archers-wrapper",
+        "fixture": "gate",
+        "seed": 724601,
+        "forces": {
+          "reed": {
+            "spearmen": 20,
+            "axemen": 5,
+            "bowmen": 75,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 20,
+            "axemen": 5,
+            "bowmen": 75,
+            "leader": "retinue-leader"
+          }
+        },
+        "finalTick": 3600,
+        "replay": "exact",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 7.305968000000576,
+              "p95": 18.76023400000122,
+              "p99": 34.950048000000606
+            },
+            "threadMs": {
+              "p50": 7.001,
+              "p95": 14.552,
+              "p99": 20.973
+            }
+          },
+          {
+            "variant": "wrapper",
+            "wallMs": {
+              "p50": 5.445965999999316,
+              "p95": 15.340770999999222,
+              "p99": 26.095452999999907
+            },
+            "threadMs": {
+              "p50": 5.002,
+              "p95": 11.999,
+              "p99": 18.194
+            }
+          }
+        ]
+      },
+      {
+        "id": "dry-wrapper",
+        "fixture": "gate",
+        "seed": 724601,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        },
+        "finalTick": 3600,
+        "replay": "exact",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 6.284926000000269,
+              "p95": 16.72598199999993,
+              "p99": 28.64383099999941
+            },
+            "threadMs": {
+              "p50": 5.913,
+              "p95": 13.487,
+              "p99": 22.955
+            }
+          },
+          {
+            "variant": "wrapper",
+            "wallMs": {
+              "p50": 5.691466000000219,
+              "p95": 16.040563999998994,
+              "p99": 26.40320299999985
+            },
+            "threadMs": {
+              "p50": 5.02,
+              "p95": 13,
+              "p99": 22.235
+            }
+          }
+        ]
+      },
+      {
+        "id": "rain-wrapper",
+        "fixture": "gate-wet",
+        "seed": 724601,
+        "forces": {
+          "reed": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "hersir"
+          },
+          "hill": {
+            "spearmen": 50,
+            "axemen": 25,
+            "bowmen": 25,
+            "leader": "retinue-leader"
+          }
+        },
+        "finalTick": 3600,
+        "replay": "exact",
+        "pairs": [
+          {
+            "variant": "control",
+            "wallMs": {
+              "p50": 5.805618000000322,
+              "p95": 15.92661500000031,
+              "p99": 29.70051400000375
+            },
+            "threadMs": {
+              "p50": 5.68,
+              "p95": 13.581,
+              "p99": 23.475
+            }
+          },
+          {
+            "variant": "wrapper",
+            "wallMs": {
+              "p50": 5.337160999999469,
+              "p95": 15.330826000001252,
+              "p99": 28.56870699999854
+            },
+            "threadMs": {
+              "p50": 5,
+              "p95": 13.344,
+              "p99": 22.478
+            }
+          }
+        ]
+      }
+    ],
+    "allocation": [
+      {
+        "id": "archers-first-control",
+        "collectionsByKind": {
+          "s": 888,
+          "mc": 13
+        },
+        "allocatedBytes": 66089005976,
+        "negativeAllocationCounters": 0,
+        "promotedBytes": 504701528,
+        "peakPreCollectionHeapBytes": 236669344,
+        "totalAutomaticPauseMs": 874.9000000000004,
+        "automaticPauseP95Ms": 1.7,
+        "maxAutomaticPauseMs": 6.1
+      },
+      {
+        "id": "archers-first-wrapper",
+        "collectionsByKind": {
+          "s": 711,
+          "mc": 12
+        },
+        "allocatedBytes": 52912139720,
+        "negativeAllocationCounters": 0,
+        "promotedBytes": 504300992,
+        "peakPreCollectionHeapBytes": 213718360,
+        "totalAutomaticPauseMs": 2742.2999999999993,
+        "automaticPauseP95Ms": 8.5,
+        "maxAutomaticPauseMs": 39.1
+      },
+      {
+        "id": "archers-second-control",
+        "collectionsByKind": {
+          "s": 888,
+          "mc": 15
+        },
+        "allocatedBytes": 61594328784,
+        "negativeAllocationCounters": 0,
+        "promotedBytes": 509176480,
+        "peakPreCollectionHeapBytes": 172791152,
+        "totalAutomaticPauseMs": 1394.3999999999999,
+        "automaticPauseP95Ms": 5.1,
+        "maxAutomaticPauseMs": 16.5
+      },
+      {
+        "id": "archers-second-wrapper",
+        "collectionsByKind": {
+          "s": 709,
+          "mc": 14
+        },
+        "allocatedBytes": 49344832752,
+        "negativeAllocationCounters": 0,
+        "promotedBytes": 502055192,
+        "peakPreCollectionHeapBytes": 189861800,
+        "totalAutomaticPauseMs": 3103.7000000000003,
+        "automaticPauseP95Ms": 9.8,
+        "maxAutomaticPauseMs": 18.6
+      },
+      {
+        "id": "selector-first-control",
+        "collectionsByKind": {
+          "s": 166
+        },
+        "allocatedBytes": 1400094280,
+        "negativeAllocationCounters": 0,
+        "promotedBytes": 31344,
+        "peakPreCollectionHeapBytes": 20815296,
+        "totalAutomaticPauseMs": 22.09999999999996,
+        "automaticPauseP95Ms": 0.1,
+        "maxAutomaticPauseMs": 3.4
+      },
+      {
+        "id": "selector-first-wrapper",
+        "collectionsByKind": {
+          "s": 104
+        },
+        "allocatedBytes": 874461968,
+        "negativeAllocationCounters": 0,
+        "promotedBytes": 32568,
+        "peakPreCollectionHeapBytes": 20847328,
+        "totalAutomaticPauseMs": 24.799999999999976,
+        "automaticPauseP95Ms": 0.2,
+        "maxAutomaticPauseMs": 5.6
+      },
+      {
+        "id": "selector-second-control",
+        "collectionsByKind": {
+          "s": 166
+        },
+        "allocatedBytes": 1400295456,
+        "negativeAllocationCounters": 0,
+        "promotedBytes": 31992,
+        "peakPreCollectionHeapBytes": 20815752,
+        "totalAutomaticPauseMs": 28.299999999999958,
+        "automaticPauseP95Ms": 0.2,
+        "maxAutomaticPauseMs": 5
+      },
+      {
+        "id": "selector-second-wrapper",
+        "collectionsByKind": {
+          "s": 104
+        },
+        "allocatedBytes": 874616904,
+        "negativeAllocationCounters": 0,
+        "promotedBytes": 31944,
+        "peakPreCollectionHeapBytes": 20812776,
+        "totalAutomaticPauseMs": 33.09999999999998,
+        "automaticPauseP95Ms": 3.2,
+        "maxAutomaticPauseMs": 4.1
+      }
+    ],
+    "gcObserver": [
+      {
+        "id": "archers-first-control",
+        "finalTick": 3600,
+        "replay": "exact",
+        "durationMs": 20499.142359,
+        "wallP95Ms": 8.973523000000569,
+        "threadP95Ms": 8.991,
+        "gcTiming": {
+          "count": 939,
+          "meanMs": 0.5456048892265437,
+          "p50Ms": 0.4985850006341934,
+          "p95Ms": 0.9310439974069595,
+          "p99Ms": 1.6573370024561882,
+          "maxMs": 3.383424997329712,
+          "aboveTickInterval": 0
+        },
+        "gcTotalMs": 512.3229909837246
+      },
+      {
+        "id": "archers-first-wrapper",
+        "finalTick": 3600,
+        "replay": "exact",
+        "durationMs": 17619.807165000002,
+        "wallP95Ms": 7.8453540000009525,
+        "threadP95Ms": 7.956,
+        "gcTiming": {
+          "count": 756,
+          "meanMs": 0.4758012540165394,
+          "p50Ms": 0.3844590038061142,
+          "p95Ms": 0.9206690043210983,
+          "p99Ms": 2.3669229969382286,
+          "maxMs": 4.593469999730587,
+          "aboveTickInterval": 0
+        },
+        "gcTotalMs": 359.7057480365038
+      },
+      {
+        "id": "archers-second-control",
+        "finalTick": 3600,
+        "replay": "exact",
+        "durationMs": 31153.783730000003,
+        "wallP95Ms": 17.779920999999376,
+        "threadP95Ms": 10.771,
+        "gcTiming": {
+          "count": 940,
+          "meanMs": 1.6499222786027066,
+          "p50Ms": 1.0127940028905869,
+          "p95Ms": 5.152388997375965,
+          "p99Ms": 9.267191000282764,
+          "maxMs": 17.778338000178337,
+          "aboveTickInterval": 0
+        },
+        "gcTotalMs": 1550.9269418865442
+      },
+      {
+        "id": "archers-second-wrapper",
+        "finalTick": 3600,
+        "replay": "exact",
+        "durationMs": 17270.074417,
+        "wallP95Ms": 7.623728000000483,
+        "threadP95Ms": 7.579,
+        "gcTiming": {
+          "count": 762,
+          "meanMs": 0.6106811495903596,
+          "p50Ms": 0.5745019987225533,
+          "p95Ms": 0.9969199970364571,
+          "p99Ms": 2.0232549980282784,
+          "maxMs": 3.1326749995350838,
+          "aboveTickInterval": 0
+        },
+        "gcTotalMs": 465.339035987854
+      }
+    ]
+  }
+}

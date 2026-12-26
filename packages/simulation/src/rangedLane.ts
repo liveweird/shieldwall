@@ -73,28 +73,29 @@ export function preferredClearArrowTarget(
   obstacles: readonly ArenaObstacle[],
   terrain?: TerrainModel,
 ): EnemyContact | undefined {
-  return contacts
-    .filter((target) => {
-      const distance = horizontalDistance(archer, target.positionMeters);
-      return (
-        target.visibility === 'visible' &&
-        target.meleeState?.phase !== 'incapacitated' &&
-        distance >= RANGED_PROFILE.minimumAimRangeMeters &&
-        distance <= RANGED_PROFILE.maximumAimRangeMeters
-      );
-    })
-    .sort((left, right) => {
-      const recency = right.observedTick - left.observedTick;
-      if (recency !== 0) return recency;
-      const distance =
-        horizontalDistance(archer, left.positionMeters) -
-        horizontalDistance(archer, right.positionMeters);
-      if (Math.abs(distance) > 1e-9) return distance;
-      return left.entityId < right.entityId ? -1 : left.entityId > right.entityId ? 1 : 0;
-    })
-    .find(
-      (target) =>
-        canSee(target) &&
-        !staticBlocksArrowLane(nominalArrowLane(archer, target.positionMeters), obstacles, terrain),
-    );
+  const eligible: { target: EnemyContact; distance: number }[] = [];
+  contacts.forEach((target) => {
+    if (target.visibility !== 'visible' || target.meleeState?.phase === 'incapacitated') return;
+    const distance = horizontalDistance(archer, target.positionMeters);
+    if (
+      distance >= RANGED_PROFILE.minimumAimRangeMeters &&
+      distance <= RANGED_PROFILE.maximumAimRangeMeters
+    ) {
+      eligible.push({ target, distance });
+    }
+  });
+  eligible.sort((left, right) => {
+    const recency = right.target.observedTick - left.target.observedTick;
+    if (recency !== 0) return recency;
+    const distance = left.distance - right.distance;
+    if (Math.abs(distance) > 1e-9) return distance;
+    const leftId = left.target.entityId;
+    const rightId = right.target.entityId;
+    return leftId < rightId ? -1 : leftId > rightId ? 1 : 0;
+  });
+  return eligible.find(
+    ({ target }) =>
+      canSee(target) &&
+      !staticBlocksArrowLane(nominalArrowLane(archer, target.positionMeters), obstacles, terrain),
+  )?.target;
 }

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type {
   ArenaObstacle,
   EnemyContact,
@@ -15,12 +15,14 @@ import { RangedCombat } from '../../packages/simulation/src/ranged.js';
 import {
   friendlyBlocksArrowLane,
   nominalArrowLane,
+  preferredClearArrowTarget,
 } from '../../packages/simulation/src/rangedLane.js';
 import { RANGED_PROFILE } from '../../packages/simulation/src/rangedProfiles.js';
 import {
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
 } from '../../packages/simulation/src/rulesets.js';
+import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 
 const geometry = createBattleVisibilityGeometry([]);
 const noContacts = new Map<string, readonly EnemyContact[]>();
@@ -58,6 +60,22 @@ function lowScreen(x: number): ArenaObstacle {
     obstacleId: 'low-screen',
     boundsMeters: { minX: x - 0.4, maxX: x + 0.4, minZ: 9.5, maxZ: 10.5 },
     heightMeters: 1.35,
+  };
+}
+
+function enemyContact(
+  entityId: string,
+  x: number,
+  z: number,
+  observedTick: number,
+  visibility: EnemyContact['visibility'] = 'visible',
+): EnemyContact {
+  return {
+    entityId,
+    observedTick,
+    visibility,
+    positionMeters: { x, y: 0, z },
+    meleeState: { phase: 'ready', phaseStartedTick: 0 },
   };
 }
 
@@ -340,4 +358,132 @@ it('uses the same pre-turn ally pose at release regardless of the ordering of sh
     expect(launches[0].positionMeters.x).toBeCloseTo(0, 10);
     expect(shooter.ammunition?.arrowsRemaining).toBe(2);
   }
+});
+
+it('prefers the newest observed eligible target before distance', () => {
+  const archerPosition = { x: 0, y: 0, z: 0 };
+  const nearerOlder = enemyContact('nearer-older', 0, 10, 40);
+  const fartherNewer = enemyContact('farther-newer', 0, 30, 41);
+
+  const selected = preferredClearArrowTarget(
+    archerPosition,
+    [nearerOlder, fartherNewer],
+    () => true,
+    [],
+  );
+
+  expect(selected?.entityId).toBe(fartherNewer.entityId);
+});
+
+it('skips empty contact slots during target selection', () => {
+  const target = enemyContact('target-after-hole', 0, 10, 40);
+  const contacts = new Array<EnemyContact>(2);
+  contacts[1] = target;
+
+  expect(preferredClearArrowTarget({ x: 0, y: 0, z: 0 }, contacts, () => true, [])).toBe(target);
+});
+
+it.each([
+  ['minimum', RANGED_PROFILE.minimumAimRangeMeters, RANGED_PROFILE.minimumAimRangeMeters - 0.001],
+  ['maximum', RANGED_PROFILE.maximumAimRangeMeters, RANGED_PROFILE.maximumAimRangeMeters + 0.001],
+] as const)(
+  'filters non-visible contacts and includes the exact %s aim range',
+  (_boundary, boundaryDistance, outsideDistance) => {
+    const archerPosition = { x: 0, y: 0, z: 0 };
+    const lastSeen = enemyContact('last-seen', 0, boundaryDistance, 100, 'last-seen');
+    const outsideRange = enemyContact('outside-range', 0, outsideDistance, 99);
+    const onBoundary = enemyContact('on-boundary', 0, boundaryDistance, 1);
+    const sightChecks: string[] = [];
+
+    const selected = preferredClearArrowTarget(
+      archerPosition,
+      [lastSeen, outsideRange, onBoundary],
+      (target) => {
+        sightChecks.push(target.entityId);
+        return true;
+      },
+      [],
+    );
+
+    expect(selected?.entityId).toBe(onBoundary.entityId);
+    expect(sightChecks).toEqual([onBoundary.entityId]);
+  },
+);
+
+it('uses deterministic ID order within the distance epsilon and distance order beyond it', () => {
+  const archerPosition = { x: 0, y: 0, z: 0 };
+  const baseDistance = 32;
+  const atEpsilonDistance = baseDistance + 1e-9;
+  const beyondEpsilonDistance = baseDistance + 1.00001e-9;
+  const representedBoundaryDelta = atEpsilonDistance - baseDistance;
+  const representedBeyondDelta = beyondEpsilonDistance - baseDistance;
+
+  expect(representedBoundaryDelta).toBeGreaterThan(0);
+  expect(representedBoundaryDelta).toBeLessThanOrEqual(1e-9);
+  expect(representedBeyondDelta).toBeGreaterThan(1e-9);
+
+  const identifierTie = preferredClearArrowTarget(
+    archerPosition,
+    [
+      enemyContact('z-nearer', 0, baseDistance, 1),
+      enemyContact('a-farther', 0, atEpsilonDistance, 1),
+    ],
+    () => true,
+    [],
+  );
+  const distanceWinner = preferredClearArrowTarget(
+    archerPosition,
+    [
+      enemyContact('z-nearer', 0, baseDistance, 1),
+      enemyContact('a-farther', 0, beyondEpsilonDistance, 1),
+    ],
+    () => true,
+    [],
+  );
+
+  expect(identifierTie?.entityId).toBe('a-farther');
+  expect(distanceWinner?.entityId).toBe('z-nearer');
+});
+
+it('checks personal sight before static lanes and advances to the next known-clear target', () => {
+  const archerPosition = { x: 0, y: 0, z: 0 };
+  const unseen = enemyContact('unseen-newest', -10, 20, 3);
+  const blocked = enemyContact('seen-blocked', 0, 20, 2);
+  const clear = enemyContact('seen-clear', 10, 20, 1);
+  const checks: string[] = [];
+  const terrain = new TerrainModel(
+    { minX: -30, maxX: 30, minZ: -30, maxZ: 30 },
+    { cellsX: 1, cellsZ: 1, heightsMeters: [0, 0, 0, 0], cells: [{ surface: 'earth' }] },
+  );
+  vi.spyOn(terrain, 'firstGroundContact').mockImplementation((lane) => {
+    checks.push(`ground:${lane.to.x}`);
+    return lane.to.x === blocked.positionMeters.x
+      ? { distanceFraction: 0.5, position: lane.to }
+      : undefined;
+  });
+  vi.spyOn(terrain, 'firstWaterContact').mockImplementation((lane) => {
+    checks.push(`water:${lane.to.x}`);
+    return undefined;
+  });
+
+  const selected = preferredClearArrowTarget(
+    archerPosition,
+    [clear, blocked, unseen],
+    (target) => {
+      checks.push(`sight:${target.entityId}`);
+      return target.entityId !== unseen.entityId;
+    },
+    [],
+    terrain,
+  );
+
+  expect(selected?.entityId).toBe(clear.entityId);
+  expect(checks).toEqual([
+    `sight:${unseen.entityId}`,
+    `sight:${blocked.entityId}`,
+    `ground:${blocked.positionMeters.x}`,
+    `sight:${clear.entityId}`,
+    `ground:${clear.positionMeters.x}`,
+    `water:${clear.positionMeters.x}`,
+  ]);
 });
