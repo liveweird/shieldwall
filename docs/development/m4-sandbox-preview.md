@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 12 reduces screened archery targeting work by reusing each contact's distance during sorting. The archer-heavy qualification recorded about 20% fewer V8 allocated bytes, and all six current traces matched Preview 11 byte for byte. Hosted checks passed on `aeac265`. [Sandbox Preview 12](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-12).
+
 Sandbox Preview 11 gives Timber Gate archers individual firing-lane checks and lets the Hill CPU issue Shoot when at least one archer can fire. The formation qualification compared four full-strength openings and replayed all eight matches exactly. Hosted checks passed on `b283e27` and the extracted archive passed all five smoke tests. [Sandbox Preview 11](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-11).
 
 Sandbox Preview 10 ships destination preflight for new Reedwater Ford CPU orders. The measured daylight battle went from eight rejected Hill orders to zero. The revised daylight and moonlit traces matched between Linux arm64 and emulated x86-64, and all six archived Preview 9 traces replayed byte for byte. GitHub checks passed on `ba8dfcc`, and all three published asset digests matched the local files. [Sandbox Preview 10](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-10).
@@ -47,13 +49,13 @@ Open the [scenario builder on port 4174](http://localhost:4174/?mode=setup). The
 Run the archive qualifier from a checkout with the target commit available locally. Use a new output directory.
 
 ```sh
-bash scripts/qualification/package-static-web.sh m4-sandbox-preview-11 \
-  "$PWD/test-results/preview-11-rebuild"
+bash scripts/qualification/package-static-web.sh m4-sandbox-preview-12 \
+  "$PWD/test-results/preview-12-rebuild"
 ```
 
 The script builds the archive from the selected commit and compares the static production files with a fresh container build. It normalizes the archive with the commit timestamp, checks its SHA-256 digest, and exercises the command, builder and warrior art tests against the extracted archive. The output includes source and tooling provenance, logs and any browser artifacts. A failed run keeps its evidence and an `INCOMPLETE` marker.
 
-The Mac container run reproduced Preview 7's published web archive byte for byte. Preview 11 used the same helper and passed all five tests against the extracted archive. Its static files matched the bundle tested on the native Mac and the files served by the production container. [Preview 11 checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-11/SHA256SUMS).
+The Mac container run reproduced Preview 7's published web archive byte for byte. Preview 12 used the same helper and passed all five tests against the extracted archive. Its static files matched the bundle tested on the native Mac and the files served by the production container. [Preview 12 checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-12/SHA256SUMS).
 
 ## Repeat the scale checks
 
@@ -229,6 +231,8 @@ The paired runs alternated which session advanced first on each tick to reduce t
 | Archer-heavy daylight | 18.76 → 15.34 ms | 34.95 → 26.10 ms |
 
 V8 recorded about 20% fewer allocated bytes in both archer-heavy pairs with verbose GC tracing. The traced collection pauses varied substantially across runs. A separate observer run without verbose tracing recorded 512 → 360 ms and 1,551 → 465 ms of total collection pauses in the two opposite-order comparisons. Every observed battle reproduced the same trace. The six current fixtures matched Preview 11 byte for byte, and both archived Timber Gate v1 fixtures replayed exactly. Container verification passed 530 headless tests.
+
+Eight native Mac battles matched the Preview 11 final observations and retired all 20 Workers. Sustained 4× frame p95 measured 25.7–26.2 ms on WebGL 2 and 33.4 ms on WebGPU at 1244 × 892. Both Linux x86-64 Timber Gate traces matched their Preview 11 equivalents byte for byte. [Preview 12 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-12/shieldwall-sandbox-preview-12-evidence.tar.gz).
 
 ## Qualification follow-up
 
