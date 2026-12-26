@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 13 adds Ridge and Fence, a small skirmish with intact, wounded and depleted shieldwall openings. The depleted opening preserves the braced survivors around a genuine vacancy. The same seeded control and crest-advance trials give different battle outcomes. The release includes the four exact drill replays and camera captures. [Sandbox Preview 13](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-13) · [Drill checkpoint](m4-ridge-fence-checkpoint.md).
+
 Sandbox Preview 12 reduces screened archery targeting work by reusing each contact's distance during sorting. The archer-heavy qualification recorded about 20% fewer V8 allocated bytes, and all six current traces matched Preview 11 byte for byte. Hosted checks passed on `aeac265`. [Sandbox Preview 12](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-12).
 
 Sandbox Preview 11 gives Timber Gate archers individual firing-lane checks and lets the Hill CPU issue Shoot when at least one archer can fire. The formation qualification compared four full-strength openings and replayed all eight matches exactly. Hosted checks passed on `b283e27` and the extracted archive passed all five smoke tests. [Sandbox Preview 11](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-11).
@@ -49,13 +51,15 @@ Open the [scenario builder on port 4174](http://localhost:4174/?mode=setup). The
 Run the archive qualifier from a checkout with the target commit available locally. Use a new output directory.
 
 ```sh
-bash scripts/qualification/package-static-web.sh m4-sandbox-preview-12 \
-  "$PWD/test-results/preview-12-rebuild"
+bash scripts/qualification/package-static-web.sh m4-sandbox-preview-13 \
+  "$PWD/test-results/preview-13-rebuild"
 ```
 
 The script builds the archive from the selected commit and compares the static production files with a fresh container build. It normalizes the archive with the commit timestamp, checks its SHA-256 digest, and exercises the command, builder and warrior art tests against the extracted archive. The output includes source and tooling provenance, logs and any browser artifacts. A failed run keeps its evidence and an `INCOMPLETE` marker.
 
 The Mac container run reproduced Preview 7's published web archive byte for byte. Preview 12 used the same helper and passed all five tests against the extracted archive. Its static files matched the bundle tested on the native Mac and the files served by the production container. [Preview 12 checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-12/SHA256SUMS).
+
+Preview 13 passed the five archive smoke tests and two additional Ridge and Fence tests against the extracted bundle. Its static files matched the local production preview. Both downloaded archives and the checksum manifest matched the tested files. [Preview 13 checksums](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-13/SHA256SUMS).
 
 ## Repeat the scale checks
 
