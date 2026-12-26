@@ -43,6 +43,10 @@ import {
 } from '../../packages/simulation/src/equipment.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
+import {
+  FLANKING_BUILDING_ID,
+  FLANKING_TREE_ID,
+} from '../../packages/simulation/src/flankingScenario.js';
 import { arenaAppearance, createTerrainMeshes, type ArenaArtKind } from './terrainMesh.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
@@ -293,6 +297,7 @@ export class BattlefieldScene {
   private terrain: Mesh | null = null;
   private terrainModel?: TerrainModel;
   private vegetationMeshes: readonly Mesh[] = [];
+  private authoredCanopy: Mesh | null = null;
   private terrainVisual: TerrainVisualTelemetry | null = null;
   private weatherVisual: WeatherVisualTelemetry | null = null;
   private fireVisual: FireVisualTelemetry = {
@@ -1134,12 +1139,23 @@ export class BattlefieldScene {
       surroundings.checkCollisions = true;
       surroundings.receiveShadows = true;
       if (this.terrainModel && specification) {
+        const flankingTree = obstacles.find(({ obstacleId }) => obstacleId === FLANKING_TREE_ID);
         const meshes = createTerrainMeshes(
           this.scene,
           this.arenaRoot,
           this.terrainModel,
           specification,
           this.arenaArt,
+          flankingTree
+            ? {
+                suppressedVegetationPoints: [
+                  {
+                    x: (flankingTree.boundsMeters.minX + flankingTree.boundsMeters.maxX) / 2,
+                    z: (flankingTree.boundsMeters.minZ + flankingTree.boundsMeters.maxZ) / 2,
+                  },
+                ],
+              }
+            : undefined,
         );
         this.terrain = meshes.ground;
         this.vegetationMeshes = meshes.vegetation;
@@ -1160,6 +1176,7 @@ export class BattlefieldScene {
     const obstacleKey = `${battleId}:${boundsKey(bounds, ordinaryObstacles)}`;
     if (obstacleKey === this.currentObstacleKey) return;
     this.currentObstacleKey = obstacleKey;
+    this.authoredCanopy = null;
     for (const child of this.obstacleRoot.getChildren()) {
       if (child instanceof Mesh) this.shadows.removeShadowCaster(child, false);
       child.dispose(false, true);
@@ -1168,28 +1185,76 @@ export class BattlefieldScene {
       const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
       const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
+      const isFlankingTree = obstacle.obstacleId === FLANKING_TREE_ID;
+      const isFlankingBuilding = obstacle.obstacleId === FLANKING_BUILDING_ID;
+      const centerX = (obstacle.boundsMeters.minX + obstacle.boundsMeters.maxX) / 2;
+      const centerZ = (obstacle.boundsMeters.minZ + obstacle.boundsMeters.maxZ) / 2;
+      const baseElevation = obstacle.baseElevationMeters ?? 0;
+      const roofHeight = isFlankingBuilding ? Math.min(0.45, obstacle.heightMeters * 0.12) : 0;
+      const obstacleBodyHeight = obstacle.heightMeters - roofHeight;
       const rock = MeshBuilder.CreateBox(
         `obstacle-${obstacle.obstacleId}`,
-        { width: obstacleWidth, depth: obstacleDepth, height: obstacle.heightMeters },
+        { width: obstacleWidth, depth: obstacleDepth, height: obstacleBodyHeight },
         this.scene,
       );
-      rock.position.set(
-        (obstacle.boundsMeters.minX + obstacle.boundsMeters.maxX) / 2,
-        (obstacle.baseElevationMeters ?? 0) + obstacle.heightMeters / 2,
-        (obstacle.boundsMeters.minZ + obstacle.boundsMeters.maxZ) / 2,
-      );
+      rock.position.set(centerX, baseElevation + obstacleBodyHeight / 2, centerZ);
       rock.material = material(
         this.scene,
-        `${isRidgeFence ? 'timber' : 'stone'}-${obstacle.obstacleId}`,
-        isRidgeFence
-          ? new Color3(0.27, 0.15, 0.075)
-          : arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
+        `${isRidgeFence || isFlankingTree ? 'timber' : isFlankingBuilding ? 'plaster' : 'stone'}-${obstacle.obstacleId}`,
+        isFlankingTree
+          ? new Color3(0.3, 0.18, 0.08)
+          : isFlankingBuilding
+            ? new Color3(0.52, 0.45, 0.33)
+            : isRidgeFence
+              ? new Color3(0.27, 0.15, 0.075)
+              : arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
       );
       rock.parent = this.obstacleRoot;
       rock.isPickable = true;
       rock.checkCollisions = true;
       rock.receiveShadows = true;
       this.shadows.addShadowCaster(rock, false);
+
+      if (isFlankingTree) {
+        const canopy = MeshBuilder.CreateSphere(
+          `incidental-canopy-${obstacle.obstacleId}`,
+          { diameter: Math.max(obstacleWidth, obstacleDepth) * 2.1, segments: 10 },
+          this.scene,
+        );
+        canopy.position.set(centerX, baseElevation + obstacle.heightMeters * 0.82, centerZ);
+        canopy.scaling.y = 0.72;
+        const canopyMaterial = material(
+          this.scene,
+          `incidental-canopy-material-${obstacle.obstacleId}`,
+          new Color3(0.19, 0.34, 0.12),
+        );
+        canopyMaterial.alpha = 0.82;
+        canopy.material = canopyMaterial;
+        canopy.parent = this.obstacleRoot;
+        canopy.isPickable = false;
+        canopy.checkCollisions = false;
+        canopy.receiveShadows = false;
+        this.authoredCanopy = canopy;
+      }
+
+      if (isFlankingBuilding) {
+        const roof = MeshBuilder.CreateBox(
+          `roof-${obstacle.obstacleId}`,
+          { width: obstacleWidth, depth: obstacleDepth, height: roofHeight },
+          this.scene,
+        );
+        roof.position.set(centerX, baseElevation + obstacleBodyHeight + roofHeight / 2, centerZ);
+        roof.material = material(
+          this.scene,
+          `roof-material-${obstacle.obstacleId}`,
+          new Color3(0.22, 0.14, 0.08),
+        );
+        roof.parent = this.obstacleRoot;
+        roof.isPickable = true;
+        roof.checkCollisions = true;
+        roof.receiveShadows = true;
+        this.shadows.addShadowCaster(roof, false);
+      }
     }
   }
 
@@ -1692,12 +1757,13 @@ export class BattlefieldScene {
       this.callbacks.onWeatherVisual(this.weatherVisual);
       this.callbacks.onFireVisual(this.fireVisual);
       this.callbacks.onStructureVisual(this.structureVisual);
-      if (this.vegetationMeshes.length) {
-        const opacity = this.camera.radius < 13 ? 0.48 : 1;
-        if (this.vegetationMeshes.some((mesh) => mesh.visibility !== opacity)) {
-          for (const mesh of this.vegetationMeshes) mesh.visibility = opacity;
-          this.invalidateShadows();
-        }
+      const foliageOpacity = this.camera.radius < 13 ? 0.48 : 1;
+      if (this.authoredCanopy && this.authoredCanopy.visibility !== foliageOpacity) {
+        this.authoredCanopy.visibility = foliageOpacity;
+      }
+      if (this.vegetationMeshes.some((mesh) => mesh.visibility !== foliageOpacity)) {
+        for (const mesh of this.vegetationMeshes) mesh.visibility = foliageOpacity;
+        this.invalidateShadows();
       }
       this.callbacks.onProjectileVisual(this.projectileTelemetry);
       const preview = this.routePreview;

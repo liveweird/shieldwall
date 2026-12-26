@@ -6,6 +6,7 @@ import {
   parseHeadlessRun,
   parseReplayTrace,
   type CommandOrder,
+  type FactionObservation,
   type HeadlessRun,
   type ReplayTrace,
 } from '../../contracts/src/index.js';
@@ -26,6 +27,13 @@ import {
 } from './demoScenario.js';
 import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
+import {
+  createFlankingScenario,
+  FLANKING_APPROACHES,
+  FLANKING_CONTACT_POINT,
+  FLANKING_WAYPOINTS,
+  type FlankingApproach,
+} from './flankingScenario.js';
 import {
   createRidgeFenceScenario,
   RIDGE_FENCE_LINE_PRESETS,
@@ -215,6 +223,88 @@ export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRu
       issue(0, 'shoot-from-cover', 'reed-reserve', 1, { kind: 'shoot' }),
     ],
   };
+}
+
+export function flankingOrders(approach: FlankingApproach) {
+  return [
+    {
+      tick: 0,
+      commandId: 'take-opening-approach',
+      order: { kind: 'move', destinationMeters: FLANKING_WAYPOINTS[approach] },
+    },
+    {
+      tick: 420,
+      commandId: 'advance-to-contact-point',
+      order: { kind: 'move', destinationMeters: FLANKING_CONTACT_POINT },
+    },
+  ] satisfies { tick: number; commandId: string; order: CommandOrder }[];
+}
+
+export function runFlankingTrial(
+  approach: FlankingApproach,
+  observeTick?: (reed: FactionObservation, hill: FactionObservation) => void,
+): ReplayTrace {
+  const scenario = createFlankingScenario(approach);
+  const { timeLimitTicks } = scenario.skirmish!;
+  const battleId = `flanking-trial-${approach}-battle`;
+  const issue = trainingCommander(battleId);
+  const pending = flankingOrders(approach);
+  const approachOrder = pending[1];
+  const wallMembers = new Set(
+    scenario.groups.find(({ groupId }) => groupId === 'reed-wall')!.memberIds,
+  );
+  const battle = new BattleSession(battleId, scenario, createRapierSpatialQueries);
+  let contactPhase: 'approach' | 'reforming' | 'engaged' = 'approach';
+  try {
+    while (battle.tick <= timeLimitTicks) {
+      const { tick } = battle;
+      const next = pending[0]?.tick === tick ? pending.shift() : undefined;
+      const trackingContact = contactPhase !== 'engaged' && tick > approachOrder.tick;
+      const reed = observeTick || next || trackingContact ? battle.observe('reed') : undefined;
+      if (observeTick) observeTick(reed!, battle.observe('hill'));
+      if (battle.battleFinished) return battle.exportTrace();
+      const group = reed?.ownGroups.find(({ groupId }) => groupId === 'reed-wall');
+      if (next && group) {
+        const { command } = issue(tick, next.commandId, group.groupId, group.revision, next.order);
+        battle.submit('reed', command);
+      } else if (trackingContact && group) {
+        const reachedContact =
+          group.movement?.status === 'arrived' &&
+          group.movement.commandId === approachOrder.commandId;
+        const intercepted = reed?.meleeEvents?.some(
+          ({ result, tick: strikeTick, targetId }) =>
+            strikeTick > approachOrder.tick && result !== 'obstructed' && wallMembers.has(targetId),
+        );
+        if (
+          contactPhase === 'reforming' &&
+          group.movement?.status === 'arrived' &&
+          group.movement.commandId === 'restore-line-facing'
+        ) {
+          const { command } = issue(tick, 'engage-on-contact', group.groupId, group.revision, {
+            kind: 'engage',
+          });
+          if (battle.submit('reed', command).status === 'accepted') contactPhase = 'engaged';
+        } else if (
+          contactPhase === 'approach' &&
+          group.formation &&
+          (reachedContact || intercepted)
+        ) {
+          const { command } = issue(tick, 'restore-line-facing', group.groupId, group.revision, {
+            kind: 'form',
+            formation: {
+              ...group.formation,
+              filesPerRank: Math.min(group.formation.filesPerRank, group.memberIds.length),
+            },
+          });
+          if (battle.submit('reed', command).status === 'accepted') contactPhase = 'reforming';
+        }
+      }
+      battle.advanceTicks(1);
+    }
+    throw new Error(`${battleId} did not resolve within its time limit.`);
+  } finally {
+    battle.dispose();
+  }
 }
 
 function regroupExampleRun(): HeadlessRun {
@@ -483,6 +573,15 @@ async function main(): Promise<void> {
     process.stdout.write(
       `${JSON.stringify(runHeadless(ridgeFenceRun(line), createRapierSpatialQueries))}\n`,
     );
+    return;
+  }
+  if (process.argv[2] === '--flanking-trial') {
+    const requested = process.argv[3] ?? 'open';
+    const approach = FLANKING_APPROACHES.find((preset) => preset === requested);
+    if (!approach)
+      throw new Error(`Unknown flanking approach. Choose ${FLANKING_APPROACHES.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(`${JSON.stringify(runFlankingTrial(approach))}\n`);
     return;
   }
   if (process.argv[2] === '--ford' || process.argv[2] === '--terrain-sight') {

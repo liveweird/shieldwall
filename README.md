@@ -20,6 +20,8 @@ Play [Reedwater Ford](http://localhost:5173/?mode=command&arena=ford) for a CPU 
 
 Play [Ridge and Fence](http://localhost:5173/?mode=command&arena=ridge-fence) to compare an intact shieldwall, a wounded line and a gap in the front rank. Hold the ridge with Reed wall and shoot from behind a low timber fence with Reed reserve. [Drill and exact replay instructions](docs/development/m4-ridge-fence-checkpoint.md).
 
+Play [Flanking Trial](http://localhost:5173/?mode=command&arena=flanking-trial) to compare an open advance with an approach past a tree and around a building corner. Choose an approach and order Reed wall to its first waypoint. Both openings use the same 12-versus-12 roster and seed. [Drill, comparison and replay instructions](docs/development/m4-flanking-trial-checkpoint.md).
+
 Watch a rain front hide and reveal a stationary line in the [weather meadow](http://localhost:5173/?mode=command&arena=weather). Use the weather setting to compare daylight and moonlight with the same roster, or play the [weather ford](http://localhost:5173/?mode=command&arena=weather-ford) against the CPU. The [weather checkpoint](docs/development/m3-weather-checkpoint.md) lists the controls and recordings.
 
 Play [Ember Meadow](http://localhost:5173/?mode=command&arena=fire) to see how spreading fire, smoke and heat affect your line. The fire conditions selector reloads the drill in dry weather, in heavy rain or by moonlight. Inspect the archers for burns and morale, and use active pause to order them away from the timber heap. The [fire checkpoint](docs/development/m3-fire-checkpoint.md) records the comparison runs.

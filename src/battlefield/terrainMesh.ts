@@ -6,7 +6,11 @@ import {
   type Scene,
   type TransformNode,
 } from '@babylonjs/core';
-import type { PositionMeters, Terrain } from '../../packages/contracts/src/index.js';
+import type {
+  GroundPointMeters,
+  PositionMeters,
+  Terrain,
+} from '../../packages/contracts/src/index.js';
 import type { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import {
   ARENA_ART_DETAIL_BUDGET,
@@ -36,6 +40,10 @@ export interface TerrainMeshes {
   readonly ground: Mesh;
   readonly vegetation: readonly Mesh[];
   readonly waterTriangles: number;
+}
+
+export interface TerrainMeshOptions {
+  readonly suppressedVegetationPoints?: readonly GroundPointMeters[];
 }
 
 function material(scene: Scene, name: string, color: Color3): StandardMaterial {
@@ -181,6 +189,7 @@ function buildVegetation(
   model: TerrainModel,
   specification: Terrain,
   appearance: ArenaAppearance,
+  suppressedCellIndices: ReadonlySet<number>,
 ): Mesh[] {
   const meshes: Mesh[] = [];
   const bark = material(scene, 'woodland-bark', appearance.bark);
@@ -190,7 +199,7 @@ function buildVegetation(
   const crownData: MeshData = { positions: [], indices: [], colors: [] };
   const scrubData: MeshData = { positions: [], indices: [], colors: [] };
   const candidates = specification.cells.flatMap((cell, index) =>
-    cell.vegetation ? [{ cell, index }] : [],
+    cell.vegetation && !suppressedCellIndices.has(index) ? [{ cell, index }] : [],
   );
   const stride = Math.max(1, Math.ceil(candidates.length / 100));
   for (let ordinal = 0; ordinal < candidates.length; ordinal += stride) {
@@ -393,6 +402,7 @@ export function createTerrainMeshes(
   model: TerrainModel,
   specification: Terrain,
   art: ArenaArtKind = 'meadow',
+  options: TerrainMeshOptions = {},
 ): TerrainMeshes {
   const appearance = arenaAppearance(art);
   const groundData: MeshData = { positions: [], indices: [], colors: [] };
@@ -454,10 +464,19 @@ export function createTerrainMeshes(
     water.isPickable = false;
     water.receiveShadows = true;
   }
+  const suppressedCellIndices = new Set(
+    options.suppressedVegetationPoints?.flatMap((point) => {
+      const column = Math.floor((point.x - model.bounds.minX) / model.spacingX);
+      const row = Math.floor((point.z - model.bounds.minZ) / model.spacingZ);
+      return column >= 0 && column < model.cellsX && row >= 0 && row < model.cellsZ
+        ? [row * model.cellsX + column]
+        : [];
+    }),
+  );
   return {
     ground,
     vegetation: [
-      ...buildVegetation(scene, root, model, specification, appearance),
+      ...buildVegetation(scene, root, model, specification, appearance, suppressedCellIndices),
       ...buildArtDetails(scene, root, model, specification, art, appearance),
     ],
     waterTriangles: waterData.indices.length / 3,
