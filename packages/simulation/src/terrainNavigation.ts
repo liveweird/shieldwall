@@ -247,8 +247,10 @@ export class TerrainNavigation implements MovementPlanningQueries {
             ? [...this.adjacent(node), ...(gateConnections.get(node) ?? [])]
             : this.portalAdjacent(node, gateMouths);
       if (destinationConnectors.has(node)) neighbors.push(destinationNode);
+      // Even a zero-cost edge cannot improve a neighbor already at this bound.
+      const minimumCandidate = currentCost + COST_EPSILON;
       for (const next of neighbors) {
-        if (expanded[next]) continue;
+        if (expanded[next] || minimumCandidate >= costs[next]) continue;
         const candidate = currentCost + edgeCost(node, next);
         if (candidate + COST_EPSILON >= costs[next]) continue;
         costs[next] = candidate;

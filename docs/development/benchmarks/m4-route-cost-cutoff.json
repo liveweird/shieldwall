@@ -1,0 +1,204 @@
+{
+  "control": "f24897fef8727bdad2c47aabfc1bd5bc29275062",
+  "method": "Alternate complete sessions at each tick and compare each serialized trace with the release bytes.",
+  "focusedTests": 42,
+  "battles": [
+    {
+      "fixture": "gate-wet",
+      "order": "ordinary",
+      "finalTick": 3600,
+      "exact": true,
+      "baseline": {
+        "count": 3600,
+        "meanMs": 3.290864722222234,
+        "p50": 2.002,
+        "p95": 8.881,
+        "p99": 22.994,
+        "aboveTickInterval": 11
+      },
+      "candidate": {
+        "count": 3600,
+        "meanMs": 3.1306902777777808,
+        "p50": 2.002,
+        "p95": 8.793,
+        "p99": 20.935,
+        "aboveTickInterval": 7
+      },
+      "p95WallMs": [
+        10.352238000001307,
+        9.747840999998516
+      ]
+    },
+    {
+      "fixture": "gate-wet",
+      "order": "reverse",
+      "finalTick": 3600,
+      "exact": true,
+      "baseline": {
+        "count": 3600,
+        "meanMs": 3.1361383333333333,
+        "p50": 2.001,
+        "p95": 8.998,
+        "p99": 19.601,
+        "aboveTickInterval": 12
+      },
+      "candidate": {
+        "count": 3600,
+        "meanMs": 3.082591944444449,
+        "p50": 2.001,
+        "p95": 8,
+        "p99": 17.93,
+        "aboveTickInterval": 10
+      },
+      "p95WallMs": [
+        9.28476799999953,
+        8.840727000000697
+      ]
+    },
+    {
+      "fixture": "ford",
+      "order": "ordinary",
+      "finalTick": 3600,
+      "exact": true,
+      "baseline": {
+        "count": 3600,
+        "meanMs": 2.5948983333333415,
+        "p50": 2,
+        "p95": 8.891,
+        "p99": 13.9,
+        "aboveTickInterval": 5
+      },
+      "candidate": {
+        "count": 3600,
+        "meanMs": 2.4868866666666714,
+        "p50": 1.999,
+        "p95": 8.003,
+        "p99": 13.38,
+        "aboveTickInterval": 2
+      },
+      "p95WallMs": [
+        8.938548000000083,
+        8.725508999999875
+      ]
+    },
+    {
+      "fixture": "ford",
+      "order": "reverse",
+      "finalTick": 3600,
+      "exact": true,
+      "baseline": {
+        "count": 3600,
+        "meanMs": 2.6246050000000083,
+        "p50": 2,
+        "p95": 7.997,
+        "p99": 14.752,
+        "aboveTickInterval": 5
+      },
+      "candidate": {
+        "count": 3600,
+        "meanMs": 2.541258055555555,
+        "p50": 2,
+        "p95": 7.982,
+        "p99": 13.964,
+        "aboveTickInterval": 3
+      },
+      "p95WallMs": [
+        8.297592999999324,
+        8.118258999999853
+      ]
+    }
+  ],
+  "integrated": {
+    "exactAllReplays": true,
+    "headlessTests": 500,
+    "node": "v24.24.0",
+    "architecture": "arm64",
+    "kernel": "7.3.7-orbstack",
+    "results": [
+      {
+        "id": "meadow",
+        "finalTick": 2371,
+        "ticksPerSecond": 259.64911061025094,
+        "tickThreadCpuTiming": {
+          "count": 2371,
+          "meanMs": 2.834421341206244,
+          "p50Ms": 2.002,
+          "p95Ms": 6,
+          "p99Ms": 11.955,
+          "maxMs": 32.842,
+          "aboveTickInterval": 0
+        }
+      },
+      {
+        "id": "meadow-fog",
+        "finalTick": 3600,
+        "ticksPerSecond": 247.3817084757393,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 3.252179166666667,
+          "p50Ms": 3,
+          "p95Ms": 6.986,
+          "p99Ms": 10.923,
+          "maxMs": 26.334,
+          "aboveTickInterval": 0
+        }
+      },
+      {
+        "id": "ford",
+        "finalTick": 3600,
+        "ticksPerSecond": 234.34002519367868,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 2.62264194444445,
+          "p50Ms": 2,
+          "p95Ms": 8.887,
+          "p99Ms": 13.999,
+          "maxMs": 44.886,
+          "aboveTickInterval": 3
+        }
+      },
+      {
+        "id": "ford-night",
+        "finalTick": 3600,
+        "ticksPerSecond": 130.4039919063385,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 5.629357777777774,
+          "p50Ms": 5.304,
+          "p95Ms": 8.983,
+          "p99Ms": 10.16,
+          "maxMs": 33.452,
+          "aboveTickInterval": 1
+        }
+      },
+      {
+        "id": "gate",
+        "finalTick": 3600,
+        "ticksPerSecond": 270.533063569746,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 2.6591136111111138,
+          "p50Ms": 2,
+          "p95Ms": 5.976,
+          "p99Ms": 12.996,
+          "maxMs": 39.679,
+          "aboveTickInterval": 8
+        }
+      },
+      {
+        "id": "gate-wet",
+        "finalTick": 3600,
+        "ticksPerSecond": 254.3730470487671,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 2.940966666666669,
+          "p50Ms": 2,
+          "p95Ms": 8.844,
+          "p99Ms": 22.931,
+          "maxMs": 56.558,
+          "aboveTickInterval": 14
+        }
+      }
+    ]
+  }
+}
