@@ -246,6 +246,14 @@ Against Preview 6, the two interleaved rainy Gate pairs recorded p95 of 17.92 �
 
 Tick-aligned profiles in the same build put terrain sweeps on 40.4% of sampled stacks in the slowest 180 rainy Gate ticks. In daylight Ford, ground contact appears on 17.0% of those stacks and terrain sweeps on 25.5%. These profiles were captured separately from the benchmark.
 
+#### Ground contact and pressure distances
+
+Ground-contact rays now use the terrain triangle height directly. The captured 12,000 rays in each fixture returned identical contacts. Daylight Ford's p95 improved from 10.87 to 8.94 ms and from 11.86 to 9.28 ms in the two interleaved pairs. Rainy Gate p95 improved from 13.46 to 12.86 ms and from 14.20 to 13.64 ms.
+
+Flat movement spans use their horizontal distance for travel and effort. The two rainy Gate pairs recorded p99 of 25.94 → 23.87 ms and 22.66 → 20.93 ms. The candidate matched 8,000 recorded sweeps per fixture. A separate morale change checks the coordinate differences before calculating Euclidean distance. Mean simulation thread time on ticks without an AI decision fell 10–13% across its four pairs. Morale still uses exact circular range and individual sight. All 12 paired comparisons reproduced the published traces. [Contact and distance timings](benchmarks/m4-contact-and-distance-timing.json).
+
+The combined container run passed 494 headless tests and 14 focused browser tests and reproduced all six full-strength traces. Five fixtures reached the 10 ms p95 target, including daylight Ford at 9.00 ms. Rainy Gate measured 14.23 ms p95 and 36.20 ms p99. Its AI decision ticks accounted for 210 of the 223 ticks above 10 ms and 40 of the 42 above 33.3 ms.
+
 ### Mac production run
 
 Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the default WebGPU path and forced WebGL 2. Both used the same 1920 × 1080 viewport, 1244 × 892 battlefield canvas, qualification sequence and production game commit `23a29a0`. Both executed the three opening orders, reached the expected draw at tick 2,371, restarted three times and executed the opening orders after restart. The sweep held the paused tick at 891 on WebGL 2 and 908 on WebGPU. [Raw WebGL 2 report](benchmarks/m4-full-field-mac-webgl.json) · [Raw WebGPU report](benchmarks/m4-full-field-mac-webgpu.json).

@@ -7,6 +7,7 @@ import {
   formationCoordinationFactor,
   MoraleSystem,
   projectMorale,
+  THREAT_RADIUS_METERS,
   type MoraleGroupInput,
 } from '../../packages/simulation/src/morale.js';
 import {
@@ -336,6 +337,25 @@ describe('S14 morale and leadership domain', () => {
 
     expect(moraleAfterThreats(4)).toBe(moraleAfterThreats(3));
     expect(moraleAfterRouters(4)).toBe(moraleAfterRouters(3));
+  });
+
+  it('uses the circular threat radius after checking each terrain axis', () => {
+    function moraleWithEnemyAt(x: number, z: number): number {
+      const recipient = warrior('recipient', 'blue', 0, 0);
+      const enemy = warrior('enemy', 'red', x, z);
+      const entities = [recipient, enemy];
+      const groups = [group('blue-group', ['recipient'])];
+      const system = new MoraleSystem();
+      system.initialize(entities, groups);
+      system.advance(1, entities, groups, 'all-visible-sandbox', noCasualties);
+      return recipient.condition!.morale!;
+    }
+
+    const radius = THREAT_RADIUS_METERS;
+    const outside = moraleWithEnemyAt(-radius - 0.1, 0);
+    expect(moraleWithEnemyAt(0, radius)).toBe(outside);
+    expect(moraleWithEnemyAt(radius * 0.75, radius * 0.75)).toBe(outside);
+    expect(moraleWithEnemyAt(0, -radius + 0.1)).toBeLessThan(outside);
   });
 
   it('applies new wound and casualty shock once, including stronger pre-casualty leader loss', () => {

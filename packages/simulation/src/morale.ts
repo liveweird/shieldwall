@@ -67,6 +67,14 @@ function horizontalDistance(left: LivingEntity, right: LivingEntity): number {
   );
 }
 
+function pressureDistance(left: LivingEntity, right: LivingEntity): number {
+  const dx = left.positionMeters.x - right.positionMeters.x;
+  const dz = left.positionMeters.z - right.positionMeters.z;
+  if (Math.abs(dx) > THREAT_RADIUS_METERS || Math.abs(dz) > THREAT_RADIUS_METERS)
+    return Number.POSITIVE_INFINITY;
+  return Math.hypot(dx, dz);
+}
+
 function active(entity: LivingEntity): boolean {
   return entity.condition?.incapacitated !== true;
 }
@@ -452,7 +460,7 @@ export class MoraleSystem {
     let exposure = 0;
     for (const enemy of entities) {
       if (enemy.factionId === entity.factionId || !active(enemy)) continue;
-      const distance = horizontalDistance(entity, enemy);
+      const distance = pressureDistance(entity, enemy);
       if (distance < THREAT_RADIUS_METERS) {
         if (sight && !sight.canSeeEntity(entity.entityId, enemy.entityId)) continue;
         exposure += 1 - distance / THREAT_RADIUS_METERS;
@@ -485,7 +493,7 @@ export class MoraleSystem {
     const maximumPressure = ROUTING_ALLY_DRAIN_PER_TICK * 3;
     for (const ally of routingAllies) {
       if (ally.entityId === entity.entityId || ally.factionId !== entity.factionId) continue;
-      const distance = horizontalDistance(entity, ally);
+      const distance = pressureDistance(entity, ally);
       if (distance < THREAT_RADIUS_METERS) {
         if (sight && !sight.canSeeEntity(entity.entityId, ally.entityId)) continue;
         const rate =

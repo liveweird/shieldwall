@@ -615,7 +615,11 @@ export class TerrainModel {
       const from = points[index];
       const to = points[index + 1];
       const horizontalDistance = Math.hypot(to.x - from.x, to.z - from.z);
-      const groundDistance = Math.hypot(horizontalDistance, to.y - from.y);
+      const verticalDistance = to.y - from.y;
+      const groundDistance =
+        verticalDistance === 0
+          ? horizontalDistance
+          : Math.hypot(horizontalDistance, verticalDistance);
       if (groundDistance <= EPSILON) continue;
       const midpoint = { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 };
       const location = this.locate(midpoint)!;
@@ -627,7 +631,7 @@ export class TerrainModel {
           ? 0
           : Math.max(0, waterSurfaceMeters - this.heightAtLocation(location));
       const directionalGradient =
-        horizontalDistance <= EPSILON ? 0 : (to.y - from.y) / horizontalDistance;
+        horizontalDistance <= EPSILON ? 0 : verticalDistance / horizontalDistance;
       const uphill = Math.max(0, directionalGradient);
       const downhill = Math.max(0, -directionalGradient);
       const waterSpeed = Math.max(
@@ -761,8 +765,8 @@ export class TerrainModel {
       if (end - start <= EPSILON) continue;
       const startPoint = pointAt(segment, start);
       const endPoint = pointAt(segment, end);
-      const startGround = this.sample(startPoint)!.heightMeters;
-      const endGround = this.sample(endPoint)!.heightMeters;
+      const startGround = this.heightAtLocation(this.locate(startPoint)!);
+      const endGround = this.heightAtLocation(this.locate(endPoint)!);
       const startOffset = startPoint.y - startGround;
       const endOffset = endPoint.y - endGround;
       if (startOffset <= EPSILON) {

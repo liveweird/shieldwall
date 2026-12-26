@@ -1,0 +1,742 @@
+{
+  "control": "2b6aaf49a98bf72232d2e1691843053ff56fe4cf",
+  "method": "Each candidate runs separately. The controlled sessions advance in alternating order at every tick and compare each serialized trace with the release bytes.",
+  "groundContactHeight": {
+    "change": "Read the existing triangle height directly in ground-contact ray intervals.",
+    "isolated": [
+      {
+        "fixture": "ford",
+        "node": "v24.24.0",
+        "recordedRayCalls": 749456,
+        "deckLength": 12000,
+        "contacts": 6,
+        "exactAllContacts": true,
+        "results": [
+          {
+            "variant": "control",
+            "rayCalls": 204000,
+            "threadCpuMs": 730.832,
+            "wallMs": 730.496814,
+            "checksum": 174.12639169345348
+          },
+          {
+            "variant": "candidate",
+            "rayCalls": 204000,
+            "threadCpuMs": 170.357,
+            "wallMs": 171.17094699999984,
+            "checksum": 174.12639169345348
+          },
+          {
+            "variant": "candidate",
+            "rayCalls": 204000,
+            "threadCpuMs": 173.383,
+            "wallMs": 173.90675499999998,
+            "checksum": 174.12639169345348
+          },
+          {
+            "variant": "control",
+            "rayCalls": 204000,
+            "threadCpuMs": 743.609,
+            "wallMs": 743.7161440000002,
+            "checksum": 174.12639169345348
+          },
+          {
+            "variant": "control",
+            "rayCalls": 204000,
+            "threadCpuMs": 758.064,
+            "wallMs": 758.760068,
+            "checksum": 174.12639169345348
+          },
+          {
+            "variant": "candidate",
+            "rayCalls": 204000,
+            "threadCpuMs": 179.046,
+            "wallMs": 179.37807999999995,
+            "checksum": 174.12639169345348
+          },
+          {
+            "variant": "candidate",
+            "rayCalls": 204000,
+            "threadCpuMs": 193.688,
+            "wallMs": 194.86459000000013,
+            "checksum": 174.12639169345348
+          },
+          {
+            "variant": "control",
+            "rayCalls": 204000,
+            "threadCpuMs": 725.837,
+            "wallMs": 726.8559170000003,
+            "checksum": 174.12639169345348
+          }
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "node": "v24.24.0",
+        "recordedRayCalls": 890932,
+        "deckLength": 12000,
+        "contacts": 1,
+        "exactAllContacts": true,
+        "results": [
+          {
+            "variant": "control",
+            "rayCalls": 204000,
+            "threadCpuMs": 2.406,
+            "wallMs": 1.1959240000000477,
+            "checksum": 26.41592534692427
+          },
+          {
+            "variant": "candidate",
+            "rayCalls": 204000,
+            "threadCpuMs": 2.354,
+            "wallMs": 2.904225999999994,
+            "checksum": 26.41592534692427
+          },
+          {
+            "variant": "candidate",
+            "rayCalls": 204000,
+            "threadCpuMs": 2.163,
+            "wallMs": 2.8379339999999615,
+            "checksum": 26.41592534692427
+          },
+          {
+            "variant": "control",
+            "rayCalls": 204000,
+            "threadCpuMs": 5.216,
+            "wallMs": 5.434325000000001,
+            "checksum": 26.41592534692427
+          },
+          {
+            "variant": "control",
+            "rayCalls": 204000,
+            "threadCpuMs": 3.496,
+            "wallMs": 3.2405200000000036,
+            "checksum": 26.41592534692427
+          },
+          {
+            "variant": "candidate",
+            "rayCalls": 204000,
+            "threadCpuMs": 2.437,
+            "wallMs": 2.9163089999999556,
+            "checksum": 26.41592534692427
+          },
+          {
+            "variant": "candidate",
+            "rayCalls": 204000,
+            "threadCpuMs": 2.085,
+            "wallMs": 2.9345180000000255,
+            "checksum": 26.41592534692427
+          },
+          {
+            "variant": "control",
+            "rayCalls": 204000,
+            "threadCpuMs": 5.184,
+            "wallMs": 5.416449,
+            "checksum": 26.41592534692427
+          }
+        ]
+      }
+    ],
+    "battles": [
+      {
+        "fixture": "ford",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.197472222222228,
+          "p50": 2.001,
+          "p95": 10.871,
+          "p99": 14.913,
+          "aboveTickInterval": 5
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 2.793425555555558,
+          "p50": 2,
+          "p95": 8.941,
+          "p99": 13.002,
+          "aboveTickInterval": 4
+        },
+        "ordinaryTickThreadMeanMs": [
+          2.4282944444444503,
+          2.12086388888889
+        ],
+        "p95WallMs": [
+          10.695438999999169,
+          8.714345000000321
+        ]
+      },
+      {
+        "fixture": "ford",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 4.171746388888885,
+          "p50": 3.003,
+          "p95": 11.863,
+          "p99": 21.463,
+          "aboveTickInterval": 7
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 3.711321388888882,
+          "p50": 2.999,
+          "p95": 9.278,
+          "p99": 18.181,
+          "aboveTickInterval": 6
+        },
+        "ordinaryTickThreadMeanMs": [
+          3.24117530864197,
+          2.8943456790123485
+        ],
+        "p95WallMs": [
+          13.225454999999783,
+          11.924613000002864
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 5.483975555555553,
+          "p50": 4.513,
+          "p95": 13.456,
+          "p99": 26.924,
+          "aboveTickInterval": 22
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 5.296337777777774,
+          "p50": 4.122,
+          "p95": 12.857,
+          "p99": 25.927,
+          "aboveTickInterval": 21
+        },
+        "ordinaryTickThreadMeanMs": [
+          4.342839197530866,
+          4.165321913580235
+        ],
+        "p95WallMs": [
+          17.823439999992843,
+          17.641689999996743
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 4.766519444444422,
+          "p50": 3.001,
+          "p95": 14.204,
+          "p99": 31.444,
+          "aboveTickInterval": 28
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 4.573879444444423,
+          "p50": 3.001,
+          "p95": 13.64,
+          "p99": 30.812,
+          "aboveTickInterval": 25
+        },
+        "ordinaryTickThreadMeanMs": [
+          3.5941888888888847,
+          3.4311648148147995
+        ],
+        "p95WallMs": [
+          16.63364200000069,
+          15.745677999999316
+        ]
+      }
+    ]
+  },
+  "flatSpanDistance": {
+    "change": "Use the horizontal distance for segments with zero vertical change.",
+    "isolated": [
+      {
+        "fixture": "ford",
+        "node": "v24.24.0",
+        "deckLength": 8000,
+        "exactAllSweepResults": true,
+        "results": [
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 60.952,
+            "wallMs": 61.753912000000014,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 56.064,
+            "wallMs": 59.395898000000045,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 66.302,
+            "wallMs": 66.89798500000006,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 71.31,
+            "wallMs": 73.41094099999998,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 57.85,
+            "wallMs": 58.15447300000005,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 70.768,
+            "wallMs": 71.97255699999994,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 53.176,
+            "wallMs": 53.25686099999996,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 68.182,
+            "wallMs": 69.04228899999998,
+            "checksum": 484485.206579083
+          }
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "node": "v24.24.0",
+        "deckLength": 8000,
+        "exactAllSweepResults": true,
+        "results": [
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 40.992,
+            "wallMs": 39.78711299999998,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 35.847,
+            "wallMs": 36.51526000000001,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 53.203,
+            "wallMs": 53.485153999999966,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 54.731,
+            "wallMs": 55.72437500000001,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 43.451,
+            "wallMs": 44.12464,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 48.942,
+            "wallMs": 49.37375499999996,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 39.506,
+            "wallMs": 39.825364000000036,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 51.501,
+            "wallMs": 51.759352000000035,
+            "checksum": 484077.2489998016
+          }
+        ]
+      }
+    ],
+    "battles": [
+      {
+        "fixture": "ford",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.2622625000000154,
+          "p50": 2.001,
+          "p95": 10.965,
+          "p99": 15.953,
+          "aboveTickInterval": 7
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 3.18212083333334,
+          "p50": 2.001,
+          "p95": 10.974,
+          "p99": 15.581,
+          "aboveTickInterval": 6
+        },
+        "ordinaryTickThreadMeanMs": [
+          2.474283641975319,
+          2.4064469135802518
+        ],
+        "p95WallMs": [
+          11.145233000001099,
+          10.741607000000386
+        ]
+      },
+      {
+        "fixture": "ford",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 4.256247777777787,
+          "p50": 3.002,
+          "p95": 11.977,
+          "p99": 24.755,
+          "aboveTickInterval": 7
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 4.218930555555557,
+          "p50": 3.002,
+          "p95": 11.993,
+          "p99": 24.364,
+          "aboveTickInterval": 6
+        },
+        "ordinaryTickThreadMeanMs": [
+          3.2767450617284077,
+          3.243178086419752
+        ],
+        "p95WallMs": [
+          16.893685999995796,
+          17.85527500000171
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 4.458661388888881,
+          "p50": 3.002,
+          "p95": 10.999,
+          "p99": 25.943,
+          "aboveTickInterval": 21
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 4.450664166666665,
+          "p50": 3.002,
+          "p95": 11.001,
+          "p99": 23.872,
+          "aboveTickInterval": 21
+        },
+        "ordinaryTickThreadMeanMs": [
+          3.4145398148148054,
+          3.432302777777782
+        ],
+        "p95WallMs": [
+          11.389526000000842,
+          11.571360999998433
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.5712202777777606,
+          "p50": 2.982,
+          "p95": 9.7,
+          "p99": 22.661,
+          "aboveTickInterval": 13
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 3.4402486111110924,
+          "p50": 2.604,
+          "p95": 8.999,
+          "p99": 20.934,
+          "aboveTickInterval": 14
+        },
+        "ordinaryTickThreadMeanMs": [
+          2.666981481481475,
+          2.5679253086419713
+        ],
+        "p95WallMs": [
+          9.888393000001088,
+          9.494973999999274
+        ]
+      }
+    ]
+  },
+  "moralePressureDistance": {
+    "change": "Skip Euclidean distance when either coordinate already places the character beyond the pressure radius.",
+    "battles": [
+      {
+        "fixture": "ford",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.1482977777777754,
+          "p50": 2,
+          "p95": 11,
+          "p99": 17.65,
+          "aboveTickInterval": 6
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 2.879965555555559,
+          "p50": 2,
+          "p95": 10.969,
+          "p99": 16.498,
+          "aboveTickInterval": 6
+        },
+        "ordinaryTickThreadMeanMs": [
+          2.363942283950617,
+          2.121241666666671
+        ],
+        "p95WallMs": [
+          11.357485000000452,
+          10.814190999999937
+        ]
+      },
+      {
+        "fixture": "ford",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.2761375000000093,
+          "p50": 2.002,
+          "p95": 10.999,
+          "p99": 15.977,
+          "aboveTickInterval": 4
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 2.969827222222232,
+          "p50": 2,
+          "p95": 10.927,
+          "p99": 15.846,
+          "aboveTickInterval": 5
+        },
+        "ordinaryTickThreadMeanMs": [
+          2.493213888888893,
+          2.18764444444445
+        ],
+        "p95WallMs": [
+          11.232318999999734,
+          10.762314999999944
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.7443305555555475,
+          "p50": 2.998,
+          "p95": 9.836,
+          "p99": 22.424,
+          "aboveTickInterval": 17
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 3.362461944444446,
+          "p50": 2.003,
+          "p95": 9.866,
+          "p99": 21.818,
+          "aboveTickInterval": 14
+        },
+        "ordinaryTickThreadMeanMs": [
+          2.8158842592592572,
+          2.443305555555554
+        ],
+        "p95WallMs": [
+          10.097766999999294,
+          9.824975999999879
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.47106638888889,
+          "p50": 2.892,
+          "p95": 8.999,
+          "p99": 22.507,
+          "aboveTickInterval": 15
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 3.175461944444445,
+          "p50": 2.001,
+          "p95": 8.884,
+          "p99": 19.955,
+          "aboveTickInterval": 15
+        },
+        "ordinaryTickThreadMeanMs": [
+          2.5934830246913547,
+          2.299582716049382
+        ],
+        "p95WallMs": [
+          9.144806000000244,
+          8.957762000000002
+        ]
+      }
+    ]
+  },
+  "integrated": {
+    "exactAllReplays": true,
+    "headlessTests": 494,
+    "node": "v24.24.0",
+    "architecture": "arm64",
+    "kernel": "7.3.7-orbstack",
+    "results": [
+      {
+        "id": "meadow",
+        "finalTick": 2371,
+        "ticksPerSecond": 191.7106908767182,
+        "tickThreadCpuTiming": {
+          "count": 2371,
+          "meanMs": 3.8232522142555947,
+          "p50Ms": 3,
+          "p95Ms": 7.987,
+          "p99Ms": 18.19,
+          "maxMs": 48.5,
+          "aboveTickInterval": 1
+        }
+      },
+      {
+        "id": "meadow-fog",
+        "finalTick": 3600,
+        "ticksPerSecond": 198.2729392556845,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 4.059339722222211,
+          "p50Ms": 3.869,
+          "p95Ms": 8,
+          "p99Ms": 13.981,
+          "maxMs": 32.101,
+          "aboveTickInterval": 0
+        }
+      },
+      {
+        "id": "ford",
+        "finalTick": 3600,
+        "ticksPerSecond": 259.5817156937495,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 2.6262286111111255,
+          "p50Ms": 2,
+          "p95Ms": 8.999,
+          "p99Ms": 13.921,
+          "maxMs": 48.811,
+          "aboveTickInterval": 4
+        }
+      },
+      {
+        "id": "ford-night",
+        "finalTick": 3600,
+        "ticksPerSecond": 212.082477629212,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 4.0851794444444405,
+          "p50Ms": 3.998,
+          "p95Ms": 6.003,
+          "p99Ms": 7.003,
+          "maxMs": 25.278,
+          "aboveTickInterval": 0
+        }
+      },
+      {
+        "id": "gate",
+        "finalTick": 3600,
+        "ticksPerSecond": 196.48626257199547,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 3.2697725000000064,
+          "p50Ms": 2.969,
+          "p95Ms": 7,
+          "p99Ms": 16.297,
+          "maxMs": 48.771,
+          "aboveTickInterval": 12
+        }
+      },
+      {
+        "id": "gate-wet",
+        "finalTick": 3600,
+        "ticksPerSecond": 147.79895938501858,
+        "tickThreadCpuTiming": {
+          "count": 3600,
+          "meanMs": 5.068714999999995,
+          "p50Ms": 3.733,
+          "p95Ms": 14.226,
+          "p99Ms": 36.2,
+          "maxMs": 84.891,
+          "aboveTickInterval": 42
+        }
+      }
+    ],
+    "rainyGateTickWindowCounts": {
+      "aboveTen": 223,
+      "aiAboveTen": 210,
+      "aboveTickInterval": 42,
+      "aiAboveTickInterval": 40
+    }
+  }
+}
