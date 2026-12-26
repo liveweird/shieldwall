@@ -11,8 +11,37 @@ import {
   segmentEntersBounds,
   type MovementPlanningQueries,
 } from './spatial.js';
+import type { TerrainModel } from './terrain.js';
+import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
 
 export const GROUP_SPEED_METERS_PER_SECOND = 1.8;
+
+/** Ordinary move ingress checks the exact arena bounds and the desired endpoint footprint. */
+export function moveDestinationRejection(
+  destination: GroundPointMeters,
+  offsets: readonly GroundPointMeters[],
+  bounds: ArenaBoundsMeters,
+  terrain?: TerrainModel,
+): 'outside-arena' | 'impassable-terrain' | undefined {
+  if (!(
+    destination.x >= bounds.minX &&
+    destination.x <= bounds.maxX &&
+    destination.z >= bounds.minZ &&
+    destination.z <= bounds.maxZ
+  )) {
+    return 'outside-arena';
+  }
+  if (
+    terrain &&
+    offsets.some((offset) => {
+      const point = { x: destination.x + offset.x, z: destination.z + offset.z };
+      return !terrain.inspectSweep({ from: point, to: point }, INFANTRY_TRAVERSAL_PROFILE)
+        .traversable;
+    })
+  ) {
+    return 'impassable-terrain';
+  }
+}
 
 function visible(
   from: GroundPointMeters,

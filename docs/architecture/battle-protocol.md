@@ -190,6 +190,12 @@ Static gate topology is derived from public obstacle geometry. Terrain route pla
 
 The session advances weather once before due orders and keeps that snapshot for the rest of the tick. Both faction views, terrain movement, route planning, sight and arrow release use consistent conditions. The sight cache retains static ray results and evaluates the ambient range as a separate broad-phase condition. The footing cost cache refreshes at shared effective-wetness boundaries. Reading observations, pausing and camera movement do not advance weather. The environment remains at its last active tick after the battle resolves. See the [weather design](../design/weather.md) for formulas and bounds.
 
+### Formation destination preflight
+
+`m3-weather-v2` inherits `m3-weather-v1` and uses a distinct replay identity. The sandbox builder selects it for new Reedwater Ford battles. Its faction observation includes `moveDestinationOffsetsMeters` on each own group. Each detached X/Z pair gives a desired movement slot relative to the submitted destination. Groups without movement participants report an empty array. The observation schema permits this field only for v2.
+
+Fresh CPU advances and reconnaissance candidates use the same arena-bound and stationary destination-footprint check as ordinary move ingress. Those checks use public terrain and the group's owned slots. Route search uses offsets derived from current movement members. Commands enter the existing lifecycle and execute on their scheduled tick. Earlier traces replay with the ruleset recorded in their initial scenario. [Ford qualification](../development/m4-sandbox-preview.md#ford-destination-preflight).
+
 ## Environmental fire
 
 `m3-fire-v1` inherits ambient weather and requires `Scenario.fire`. Authored patches contain a stable ID, grounded map position, radius and material profile, initial fuel and moisture fractions, and an optional ignition tick. A scenario can contain up to 64 bounded patches. Earlier rulesets reject the new field and retain their original observation shapes.

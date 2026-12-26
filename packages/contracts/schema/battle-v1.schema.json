@@ -1373,6 +1373,12 @@
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/Identifier" }
         },
+        "moveDestinationOffsetsMeters": {
+          "description": "Owned formation endpoint offsets relative to the move destination, empty when no members can move.",
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/GroundPointMeters" }
+        },
         "cohesion": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     },
@@ -1418,6 +1424,21 @@
     },
     "FactionObservation": {
       "type": "object",
+      "if": {
+        "required": ["rulesetId"],
+        "properties": { "rulesetId": { "const": "m3-weather-v2" } }
+      },
+      "else": {
+        "properties": {
+          "ownGroups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "moveDestinationOffsetsMeters": false }
+            }
+          }
+        }
+      },
       "required": [
         "schemaVersion",
         "battleId",

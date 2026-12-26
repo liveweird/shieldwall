@@ -12,6 +12,11 @@ import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import {
+  STRUCTURES_RULESET_ID,
+  WEATHER_RULESET_ID,
+  WEATHER_V2_RULESET_ID,
+} from '../../packages/simulation/src/rulesets.js';
+import {
   createSandboxScenario,
   DEFAULT_SANDBOX_CONFIGURATION,
   SANDBOX_ARENAS,
@@ -104,36 +109,39 @@ describe('S20 portable sandbox configuration', () => {
     );
   });
 
-  it.each(SANDBOX_ARENAS.map(({ id }) => id))(
-    'starts a full 100-versus-100 roster in %s',
-    (arenaId) => {
-      const configuration = setup();
-      configuration.arenaId = arenaId;
-      configuration.conditions = 'heavy-rain';
-      configuration.forces.reed = { spearmen: 100, axemen: 0, bowmen: 0, leader: 'hersir' };
-      configuration.forces.hill = {
-        spearmen: 33,
-        axemen: 33,
-        bowmen: 34,
-        leader: 'retinue-leader',
-      };
-      const session = new BattleSession(
-        'sandbox-capacity-test',
-        createSandboxScenario(configuration),
-        createRapierSpatialQueries,
-      );
-      try {
-        expect(session.observe('reed').ownEntities).toHaveLength(100);
-        expect(session.observe('hill').ownEntities).toHaveLength(100);
-        session.advanceTicks(1);
-        expect(session.observe('reed').environment?.forcing.rainMillimetersPerHour).toBe(48);
-        if (arenaId === 'timber-gate')
-          expect(session.observe('reed').structures?.[0]?.status).toBe('intact');
-      } finally {
-        session.dispose();
-      }
-    },
-  );
+  it.each([
+    { arenaId: 'open-meadow', rulesetId: WEATHER_RULESET_ID },
+    { arenaId: 'reedwater-ford', rulesetId: WEATHER_V2_RULESET_ID },
+    { arenaId: 'timber-gate', rulesetId: STRUCTURES_RULESET_ID },
+  ] as const)('starts a full 100-versus-100 roster in $arenaId', ({ arenaId, rulesetId }) => {
+    const configuration = setup();
+    configuration.arenaId = arenaId;
+    configuration.conditions = 'heavy-rain';
+    configuration.forces.reed = { spearmen: 100, axemen: 0, bowmen: 0, leader: 'hersir' };
+    configuration.forces.hill = {
+      spearmen: 33,
+      axemen: 33,
+      bowmen: 34,
+      leader: 'retinue-leader',
+    };
+    const scenario = createSandboxScenario(configuration);
+    expect(scenario.rulesetId).toBe(rulesetId);
+    const session = new BattleSession(
+      'sandbox-capacity-test',
+      scenario,
+      createRapierSpatialQueries,
+    );
+    try {
+      expect(session.observe('reed').ownEntities).toHaveLength(100);
+      expect(session.observe('hill').ownEntities).toHaveLength(100);
+      session.advanceTicks(1);
+      expect(session.observe('reed').environment?.forcing.rainMillimetersPerHour).toBe(48);
+      if (arenaId === 'timber-gate')
+        expect(session.observe('reed').structures?.[0]?.status).toBe('intact');
+    } finally {
+      session.dispose();
+    }
+  });
 
   it('replays a custom seeded battle using the normal observation-bound CPU', () => {
     const configuration = setup();

@@ -10,6 +10,7 @@ import {
   type Scenario,
 } from '../../contracts/src/index.js';
 import { getQuiverProfile } from './equipment.js';
+import { WEATHER_V2_RULESET_ID } from './rulesets.js';
 import { createStructureScenario } from './structureScenario.js';
 import { TerrainModel } from './terrain.js';
 import {
@@ -114,7 +115,7 @@ function createArena({ arenaId, conditions }: SandboxConfiguration): Scenario {
     case 'open-meadow':
       return createWeatherScenario('daylight');
     case 'reedwater-ford':
-      return createWeatherFordScenario('daylight');
+      return { ...createWeatherFordScenario('daylight'), rulesetId: WEATHER_V2_RULESET_ID };
     case 'timber-gate':
       return createStructureScenario(conditions === 'heavy-rain' ? 'wet' : 'dry');
   }

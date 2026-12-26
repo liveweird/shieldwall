@@ -43,7 +43,12 @@ import {
   formationTempo,
   type FormationPlan,
 } from './formation.js';
-import { GROUP_SPEED_METERS_PER_SECOND, planFormationRoute, stepToward } from './movement.js';
+import {
+  GROUP_SPEED_METERS_PER_SECOND,
+  moveDestinationRejection,
+  planFormationRoute,
+  stepToward,
+} from './movement.js';
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
@@ -63,6 +68,7 @@ import {
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
   WEATHER_RULESET_ID,
+  WEATHER_V2_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   supportsFireRuleset,
@@ -139,6 +145,7 @@ export const PERCEPTION_SESSION_BUILD = 'm3-perception-v1';
 export const TERRAIN_SESSION_BUILD = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
+export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
 export const LEGACY_RULESET_ID = 'm1-command-v1';
@@ -159,6 +166,7 @@ export {
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
   WEATHER_RULESET_ID,
+  WEATHER_V2_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
 };
@@ -200,6 +208,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_TRAFFIC_SESSION_BUILD;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
+    case WEATHER_V2_RULESET_ID:
+      return WEATHER_V2_SESSION_BUILD;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
@@ -1046,6 +1056,9 @@ export class BattleSession {
         activeOrder: clone(group.activeOrder),
         ...(group.movement === undefined ? {} : { movement: clone(group.movement) }),
         ...(group.formation === undefined ? {} : { formation: clone(group.formation) }),
+        ...(this.scenario.rulesetId === WEATHER_V2_RULESET_ID
+          ? { moveDestinationOffsetsMeters: group.offsets }
+          : {}),
         ...(this.moraleProjection
           ? {
               movementMemberIds: clone(group.movementMemberIds),
@@ -1205,17 +1218,13 @@ export class BattleSession {
         (command.order.kind === 'form' && command.order.formation.stance))
     )
       return 'unsupported-order';
-    if (command.order.kind === 'move' && !this.isInsideArena(command.order.destinationMeters)) {
-      return 'outside-arena';
-    }
-    if (command.order.kind === 'move' && this.terrain) {
-      const { destinationMeters } = command.order;
-      const blocked = group.offsets.some((offset) => {
-        const point = { x: destinationMeters.x + offset.x, z: destinationMeters.z + offset.z };
-        return !this.terrain!.inspectSweep({ from: point, to: point }, INFANTRY_TRAVERSAL_PROFILE)
-          .traversable;
-      });
-      if (blocked) return 'impassable-terrain';
+    if (command.order.kind === 'move') {
+      return moveDestinationRejection(
+        command.order.destinationMeters,
+        group.offsets,
+        this.scenario.arenaBoundsMeters,
+        this.terrain,
+      );
     }
     if (command.order.kind === 'engage' && !this.meleeCombat) return 'unsupported-order';
     if (command.order.kind === 'form') {
@@ -1252,16 +1261,6 @@ export class BattleSession {
 
   private groupCreationPrefix(factionId: Identifier): (typeof GROUP_CREATION_PREFIXES)[number] {
     return GROUP_CREATION_PREFIXES[this.scenario.factionIds.indexOf(factionId)];
-  }
-
-  private isInsideArena(point: { x: number; z: number }): boolean {
-    const bounds = this.scenario.arenaBoundsMeters;
-    return (
-      point.x >= bounds.minX &&
-      point.x <= bounds.maxX &&
-      point.z >= bounds.minZ &&
-      point.z <= bounds.maxZ
-    );
   }
 
   private cancelSuperseded(groupId: Identifier): void {

@@ -171,6 +171,14 @@ All six traces replayed exactly. CPU archers retained their full allowance of 60
 
 An instrumented repeat preserved the outcomes and exact replay for all three player openings. In 303 Hill bow group decisions, a later friendly obstruction vetoed the group after an earlier archer's candidate lane had cleared the CPU check. All eight Ford rejections came from the Hill axemen. Each planned endpoint passed with offsets from current positions and blocked one slot in the intended formation. [AI diagnosis](benchmarks/m4-sandbox-ai-diagnostics.json).
 
+### Ford destination preflight
+
+New Reedwater Ford sandbox battles use `m3-weather-v2`. The CPU checks where its intended formation can stand before it plans a fresh advance or reconnaissance route. The check shares move ingress geometry and uses only the group's owned slots and public terrain. The route still accounts for the warriors' current positions. [Battle protocol](../architecture/battle-protocol.md#formation-destination-preflight).
+
+In the daylight matrix matchup at seed 724613, the first changed command was at tick 851. Hill changed from an impassable move to an executed formation order. The revised battle had 45 executed CPU orders and zero rejections, compared with 27 executions and eight rejections in weather v1. Both battles reached the time limit and replayed exactly. All six published legacy traces still replayed byte for byte from their recorded scenarios. [Ford comparison](benchmarks/m4-ford-destination-preflight.json).
+
+At qualification seed 724601, the new daylight and moonlit Ford fixtures both reached a draw at tick 3,600. They recorded 9.28 and 5.41 ms tick p95. All 514 headless tests and four focused browser tests passed. Native Chrome completed both fixtures twice on each renderer and retired all 20 Workers. Both renderers matched the final observation within each fixture. The moonlit observation also matched Node. The daylight Node and Chrome digests differ, as they did in the previous two previews. [Ford rollout evidence](benchmarks/m4-ford-destination-preflight.json).
+
 ## Qualification follow-up
 
 At full strength, 24 other figures could be closer to the camera than the inspected warrior, even with the camera centered on that warrior. Close inspection now gives the selected warrior priority within the usual distance thresholds. A browser regression imports the full-strength Meadow, checks that the detail budget fills, and selects another warrior at the same camera position and paused battle tick. The baseline renderer fails at the initial selected warrior, which stays at low detail.

@@ -532,6 +532,12 @@ export interface ObservedGroup {
    * @maxItems 200
    */
   movementMemberIds?: Identifier[];
+  /**
+   * Owned formation endpoint offsets relative to the move destination, empty when no members can move.
+   *
+   * @maxItems 200
+   */
+  moveDestinationOffsetsMeters?: GroundPointMeters[];
   cohesion?: number;
 }
 export interface EnemyContact {

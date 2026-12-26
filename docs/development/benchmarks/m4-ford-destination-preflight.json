@@ -1,0 +1,928 @@
+{
+  "prototypeBase": "771380c69cd94527d98a1a567b82e49aa5db959d",
+  "fixture": "ford-player",
+  "seed": 724613,
+  "method": "Build the same daylight 100-versus-100 Ford setup in both weather rulesets, issue the same player opening, replay each written trace and compare CPU orders.",
+  "firstChangedCommand": {
+    "index": 14,
+    "legacy": {
+      "receivedTick": 851,
+      "boundFactionId": "hill",
+      "command": {
+        "schemaVersion": 1,
+        "commandId": "ai-851-0",
+        "issuerFactionId": "hill",
+        "groupId": "hill-axemen",
+        "groupRevision": 4,
+        "order": {
+          "kind": "move",
+          "destinationMeters": {
+            "x": -4.62,
+            "z": 14.93
+          }
+        },
+        "battleId": "ai-matrix-ford-player-724613"
+      },
+      "outcome": {
+        "schemaVersion": 1,
+        "commandId": "ai-851-0",
+        "status": "rejected",
+        "rejectedTick": 851,
+        "reason": "impassable-terrain"
+      },
+      "origin": "ai"
+    },
+    "v2": {
+      "receivedTick": 851,
+      "boundFactionId": "hill",
+      "command": {
+        "schemaVersion": 1,
+        "commandId": "ai-851-0",
+        "issuerFactionId": "hill",
+        "groupId": "hill-axemen",
+        "groupRevision": 4,
+        "order": {
+          "kind": "form",
+          "formation": {
+            "filesPerRank": 10,
+            "facingRadians": 6.03602013175267
+          }
+        },
+        "battleId": "ai-matrix-ford-player-724613"
+      },
+      "outcome": {
+        "schemaVersion": 1,
+        "commandId": "ai-851-0",
+        "status": "executed",
+        "acceptedTick": 851,
+        "executeTick": 852,
+        "sequence": 14
+      },
+      "origin": "ai"
+    }
+  },
+  "legacy": {
+    "outcome": {
+      "status": "draw",
+      "timeLimitTick": 3600,
+      "resolvedTick": 3600,
+      "reason": "time-limit"
+    },
+    "executedCpuOrders": 27,
+    "rejectedCpuOrders": 8,
+    "terminalForces": [
+      {
+        "factionId": "reed",
+        "battleOutcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "total": 100,
+        "conscious": 92,
+        "incapacitated": 8,
+        "morale": {
+          "steady": 92,
+          "shaken": 0,
+          "routing": 0,
+          "recovering": 0
+        },
+        "arrowsRemaining": 99
+      },
+      {
+        "factionId": "hill",
+        "battleOutcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "total": 100,
+        "conscious": 80,
+        "incapacitated": 20,
+        "morale": {
+          "steady": 76,
+          "shaken": 0,
+          "routing": 3,
+          "recovering": 1
+        },
+        "arrowsRemaining": 600
+      }
+    ],
+    "replay": "exact"
+  },
+  "preflight": {
+    "ruleset": "m3-weather-v2",
+    "outcome": {
+      "status": "draw",
+      "timeLimitTick": 3600,
+      "resolvedTick": 3600,
+      "reason": "time-limit"
+    },
+    "executedCpuOrders": 45,
+    "rejectedCpuOrders": 0,
+    "terminalForces": [
+      {
+        "factionId": "reed",
+        "battleOutcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "total": 100,
+        "conscious": 87,
+        "incapacitated": 13,
+        "morale": {
+          "steady": 68,
+          "shaken": 5,
+          "routing": 1,
+          "recovering": 13
+        },
+        "arrowsRemaining": 116
+      },
+      {
+        "factionId": "hill",
+        "battleOutcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "total": 100,
+        "conscious": 90,
+        "incapacitated": 10,
+        "morale": {
+          "steady": 78,
+          "shaken": 3,
+          "routing": 7,
+          "recovering": 2
+        },
+        "arrowsRemaining": 600
+      }
+    ],
+    "replay": "exact"
+  },
+  "exactLegacyFixtureTraces": 6,
+  "timingPairs": [
+    {
+      "exact": true,
+      "order": "ordinary",
+      "firstChangedTick": 851,
+      "results": [
+        {
+          "ruleset": "m3-weather-v1",
+          "finalTick": 3600,
+          "beforeChangedCommand": {
+            "simulation": {
+              "count": 850,
+              "meanMs": 3.1502635294117654,
+              "p95Ms": 9.989,
+              "p99Ms": 19.303
+            },
+            "observation": {
+              "count": 850,
+              "meanMs": 0.964723529411764,
+              "p95Ms": 1.422,
+              "p99Ms": 2.007
+            }
+          },
+          "completeBattle": {
+            "simulation": {
+              "count": 3600,
+              "meanMs": 2.237432222222228,
+              "p95Ms": 5.077,
+              "p99Ms": 10.981
+            },
+            "observation": {
+              "count": 3600,
+              "meanMs": 1.0433788888888833,
+              "p95Ms": 1.992,
+              "p99Ms": 2.002
+            }
+          }
+        },
+        {
+          "ruleset": "m3-weather-v2",
+          "finalTick": 3600,
+          "beforeChangedCommand": {
+            "simulation": {
+              "count": 850,
+              "meanMs": 3.0495564705882354,
+              "p95Ms": 9.991,
+              "p99Ms": 19.894
+            },
+            "observation": {
+              "count": 850,
+              "meanMs": 0.9607494117647055,
+              "p95Ms": 1.322,
+              "p99Ms": 1.996
+            }
+          },
+          "completeBattle": {
+            "simulation": {
+              "count": 3600,
+              "meanMs": 2.5844100000000085,
+              "p95Ms": 8.008,
+              "p99Ms": 12.953
+            },
+            "observation": {
+              "count": 3600,
+              "meanMs": 1.042489444444439,
+              "p95Ms": 1.981,
+              "p99Ms": 2.002
+            }
+          }
+        }
+      ]
+    },
+    {
+      "exact": true,
+      "order": "reverse",
+      "firstChangedTick": 851,
+      "results": [
+        {
+          "ruleset": "m3-weather-v1",
+          "finalTick": 3600,
+          "beforeChangedCommand": {
+            "simulation": {
+              "count": 850,
+              "meanMs": 3.1637447058823587,
+              "p95Ms": 10.966,
+              "p99Ms": 19.919
+            },
+            "observation": {
+              "count": 850,
+              "meanMs": 0.9741776470588228,
+              "p95Ms": 1.231,
+              "p99Ms": 1.988
+            }
+          },
+          "completeBattle": {
+            "simulation": {
+              "count": 3600,
+              "meanMs": 2.2454788888888872,
+              "p95Ms": 5.003,
+              "p99Ms": 11.933
+            },
+            "observation": {
+              "count": 3600,
+              "meanMs": 1.0625074999999942,
+              "p95Ms": 1.999,
+              "p99Ms": 2.003
+            }
+          }
+        },
+        {
+          "ruleset": "m3-weather-v2",
+          "finalTick": 3600,
+          "beforeChangedCommand": {
+            "simulation": {
+              "count": 850,
+              "meanMs": 3.136537647058828,
+              "p95Ms": 10.12,
+              "p99Ms": 19.966
+            },
+            "observation": {
+              "count": 850,
+              "meanMs": 0.9652176470588238,
+              "p95Ms": 1.238,
+              "p99Ms": 1.998
+            }
+          },
+          "completeBattle": {
+            "simulation": {
+              "count": 3600,
+              "meanMs": 2.6228497222222344,
+              "p95Ms": 8.38,
+              "p99Ms": 13.96
+            },
+            "observation": {
+              "count": 3600,
+              "meanMs": 1.0479358333333257,
+              "p95Ms": 1.997,
+              "p99Ms": 2.002
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "sandboxRollout": {
+    "sourceBase": "297cc120b4d4d24319b03f95f7c096c8708f1d7a",
+    "activeArena": "reedwater-ford",
+    "headlessTests": 514,
+    "exactArchivedTraceReplays": 6,
+    "unchangedCurrentFixtures": [
+      "meadow",
+      "meadow-fog",
+      "gate",
+      "gate-wet"
+    ],
+    "headlessCurrentFixtures": [
+      {
+        "id": "meadow",
+        "finalTick": 2371,
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 2371,
+          "reason": "mutual-break"
+        },
+        "executedAiOrders": 53,
+        "tickTiming": {
+          "count": 2371,
+          "meanMs": 2.7302736701813632,
+          "p50Ms": 2.3375539999997272,
+          "p95Ms": 5.496154000000388,
+          "p99Ms": 8.829422000000022,
+          "maxMs": 31.203040000000044,
+          "aboveTickInterval": 0
+        },
+        "replay": "exact"
+      },
+      {
+        "id": "meadow-fog",
+        "finalTick": 3600,
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "executedAiOrders": 30,
+        "tickTiming": {
+          "count": 3600,
+          "meanMs": 3.209655158888894,
+          "p50Ms": 2.7741399999977148,
+          "p95Ms": 6.828703000002861,
+          "p99Ms": 9.282758000001195,
+          "maxMs": 22.13703499999974,
+          "aboveTickInterval": 0
+        },
+        "replay": "exact"
+      },
+      {
+        "id": "ford",
+        "finalTick": 3600,
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "executedAiOrders": 33,
+        "tickTiming": {
+          "count": 3600,
+          "meanMs": 2.502220225277791,
+          "p50Ms": 1.6174249999967287,
+          "p95Ms": 9.282008000001952,
+          "p99Ms": 11.723102999996627,
+          "maxMs": 33.98576299999695,
+          "aboveTickInterval": 1
+        },
+        "replay": "exact"
+      },
+      {
+        "id": "ford-night",
+        "finalTick": 3600,
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "executedAiOrders": 354,
+        "tickTiming": {
+          "count": 3600,
+          "meanMs": 3.5916530347222255,
+          "p50Ms": 3.1285159999970347,
+          "p95Ms": 5.41131999999925,
+          "p99Ms": 6.065822999997181,
+          "maxMs": 19.42893699999695,
+          "aboveTickInterval": 0
+        },
+        "replay": "exact"
+      },
+      {
+        "id": "gate",
+        "finalTick": 3600,
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "executedAiOrders": 34,
+        "tickTiming": {
+          "count": 3600,
+          "meanMs": 2.5075618186110455,
+          "p50Ms": 1.95521899999585,
+          "p95Ms": 6.125824000002467,
+          "p99Ms": 12.372315000000526,
+          "maxMs": 31.753625999990618,
+          "aboveTickInterval": 0
+        },
+        "replay": "exact"
+      },
+      {
+        "id": "gate-wet",
+        "finalTick": 3600,
+        "outcome": {
+          "status": "draw",
+          "timeLimitTick": 3600,
+          "resolvedTick": 3600,
+          "reason": "time-limit"
+        },
+        "executedAiOrders": 29,
+        "tickTiming": {
+          "count": 3600,
+          "meanMs": 2.684037258888792,
+          "p50Ms": 1.9955520000075921,
+          "p95Ms": 8.256169000000227,
+          "p99Ms": 15.146787999998196,
+          "maxMs": 33.97013899999729,
+          "aboveTickInterval": 1
+        },
+        "replay": "exact"
+      }
+    ],
+    "nativeMac": {
+      "hardware": "Apple M5 Max",
+      "renderDiagnostics": false,
+      "completedBattles": 8,
+      "retiredWorkers": 20,
+      "fixtures": [
+        {
+          "id": "ford",
+          "matchingFinalObservation": true,
+          "backends": [
+            {
+              "backend": "WebGPU",
+              "browser": "159.0.8154.113",
+              "viewport": {
+                "width": 1920,
+                "height": 1080
+              },
+              "canvas": {
+                "width": 1244,
+                "height": 892
+              },
+              "openingContacts": null,
+              "retiredWorkers": 5,
+              "completedBattles": 2,
+              "windows": [
+                {
+                  "label": "whole field",
+                  "achievedRate": 1.003704851732129,
+                  "frameTiming": {
+                    "frames": 306,
+                    "framesPerSecond": 67.7500774919187,
+                    "p50Ms": 16.599999999999454,
+                    "p95Ms": 23.5,
+                    "p99Ms": 25.5,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "close inspection",
+                  "achievedRate": 1,
+                  "frameTiming": {
+                    "frames": 516,
+                    "framesPerSecond": 114.66666666666667,
+                    "p50Ms": 8.300000000001091,
+                    "p95Ms": 10.300000000001091,
+                    "p99Ms": 17,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "paused camera sweep",
+                  "achievedRate": 0,
+                  "frameTiming": {
+                    "frames": 413,
+                    "framesPerSecond": 91.77777777777777,
+                    "p50Ms": 8.400000000001455,
+                    "p95Ms": 16.80000000000291,
+                    "p99Ms": 17.299999999999272,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "accelerated field",
+                  "achievedRate": 2.0000295207309327,
+                  "frameTiming": {
+                    "frames": 235,
+                    "framesPerSecond": 52.030288269937536,
+                    "p50Ms": 16.700000000000728,
+                    "p95Ms": 25.100000000002183,
+                    "p99Ms": 26.599999999998545,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "maximum requested rate",
+                  "achievedRate": 4.0079716563330345,
+                  "frameTiming": {
+                    "frames": 216,
+                    "framesPerSecond": 47.82993799822848,
+                    "p50Ms": 23.5,
+                    "p95Ms": 25.5,
+                    "p99Ms": 26.600000000002183,
+                    "over33Ms": 1
+                  }
+                }
+              ],
+              "finalObservations": [
+                {
+                  "tick": 3600,
+                  "outcomeDetail": "The battle reached its time limit · 120.0 s",
+                  "observationSha256": "9d32a129d8d7307bdbcab3efc48dd3e455203704358465b10ba9ede2e85b5006",
+                  "continuous4x": null
+                },
+                {
+                  "tick": 3600,
+                  "outcomeDetail": "The battle reached its time limit · 120.0 s",
+                  "observationSha256": "9d32a129d8d7307bdbcab3efc48dd3e455203704358465b10ba9ede2e85b5006",
+                  "continuous4x": {
+                    "startTick": 0,
+                    "endTick": 3600,
+                    "durationMs": 30016.5,
+                    "achievedRate": 3.997801209334866,
+                    "frameTiming": {
+                      "frames": 1436,
+                      "framesPerSecond": 47.84035447170722,
+                      "p50Ms": 23,
+                      "p95Ms": 25.400000000001455,
+                      "p99Ms": 26.700000000000728,
+                      "over33Ms": 3
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "backend": "WebGL 2",
+              "browser": "159.0.8154.113",
+              "viewport": {
+                "width": 1920,
+                "height": 1080
+              },
+              "canvas": {
+                "width": 1244,
+                "height": 892
+              },
+              "openingContacts": null,
+              "retiredWorkers": 5,
+              "completedBattles": 2,
+              "windows": [
+                {
+                  "label": "whole field",
+                  "achievedRate": 0.9981810922319327,
+                  "frameTiming": {
+                    "frames": 412,
+                    "framesPerSecond": 91.38902444434586,
+                    "p50Ms": 8.399999999999636,
+                    "p95Ms": 17,
+                    "p99Ms": 18.300000000000182,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "close inspection",
+                  "achievedRate": 0.9999555575307766,
+                  "frameTiming": {
+                    "frames": 540,
+                    "framesPerSecond": 119.9946669036932,
+                    "p50Ms": 8.300000000001091,
+                    "p95Ms": 9.299999999999272,
+                    "p99Ms": 10,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "paused camera sweep",
+                  "achievedRate": 0,
+                  "frameTiming": {
+                    "frames": 536,
+                    "framesPerSecond": 118.89445898584803,
+                    "p50Ms": 8.30000000000291,
+                    "p95Ms": 9.199999999998909,
+                    "p99Ms": 10.299999999999272,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "accelerated field",
+                  "achievedRate": 1.9963179025353242,
+                  "frameTiming": {
+                    "frames": 276,
+                    "framesPerSecond": 61.22041567774994,
+                    "p50Ms": 16.69999999999709,
+                    "p95Ms": 24.900000000001455,
+                    "p99Ms": 25.200000000000728,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "maximum requested rate",
+                  "achievedRate": 4.000917030890626,
+                  "frameTiming": {
+                    "frames": 241,
+                    "framesPerSecond": 53.468817252013366,
+                    "p50Ms": 16.700000000000728,
+                    "p95Ms": 25.200000000000728,
+                    "p99Ms": 26,
+                    "over33Ms": 0
+                  }
+                }
+              ],
+              "finalObservations": [
+                {
+                  "tick": 3600,
+                  "outcomeDetail": "The battle reached its time limit · 120.0 s",
+                  "observationSha256": "9d32a129d8d7307bdbcab3efc48dd3e455203704358465b10ba9ede2e85b5006",
+                  "continuous4x": null
+                },
+                {
+                  "tick": 3600,
+                  "outcomeDetail": "The battle reached its time limit · 120.0 s",
+                  "observationSha256": "9d32a129d8d7307bdbcab3efc48dd3e455203704358465b10ba9ede2e85b5006",
+                  "continuous4x": {
+                    "startTick": 0,
+                    "endTick": 3600,
+                    "durationMs": 29999.8,
+                    "achievedRate": 4.0000266668444455,
+                    "frameTiming": {
+                      "frames": 1620,
+                      "framesPerSecond": 54.000360002400015,
+                      "p50Ms": 16.700000000000728,
+                      "p95Ms": 25.099999999999454,
+                      "p99Ms": 26,
+                      "over33Ms": 3
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ford-night",
+          "matchingFinalObservation": true,
+          "backends": [
+            {
+              "backend": "WebGPU",
+              "browser": "159.0.8154.113",
+              "viewport": {
+                "width": 1920,
+                "height": 1080
+              },
+              "canvas": {
+                "width": 1244,
+                "height": 892
+              },
+              "openingContacts": 0,
+              "retiredWorkers": 5,
+              "completedBattles": 2,
+              "windows": [
+                {
+                  "label": "whole field",
+                  "achievedRate": 1,
+                  "frameTiming": {
+                    "frames": 540,
+                    "framesPerSecond": 120,
+                    "p50Ms": 8.300000000000182,
+                    "p95Ms": 9.099999999999454,
+                    "p99Ms": 9.900000000000546,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "close inspection",
+                  "achievedRate": 1,
+                  "frameTiming": {
+                    "frames": 540,
+                    "framesPerSecond": 120,
+                    "p50Ms": 8.300000000001091,
+                    "p95Ms": 9.100000000000364,
+                    "p99Ms": 10.100000000000364,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "paused camera sweep",
+                  "achievedRate": 0,
+                  "frameTiming": {
+                    "frames": 541,
+                    "framesPerSecond": 120.00088725240114,
+                    "p50Ms": 8.300000000001091,
+                    "p95Ms": 8.700000000000728,
+                    "p99Ms": 10,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "accelerated field",
+                  "achievedRate": 1.999955556543187,
+                  "frameTiming": {
+                    "frames": 540,
+                    "framesPerSecond": 119.99733339259122,
+                    "p50Ms": 8.299999999999272,
+                    "p95Ms": 8.5,
+                    "p99Ms": 10.200000000000728,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "maximum requested rate",
+                  "achievedRate": 4,
+                  "frameTiming": {
+                    "frames": 540,
+                    "framesPerSecond": 120,
+                    "p50Ms": 8.299999999999272,
+                    "p95Ms": 9.400000000001455,
+                    "p99Ms": 10.200000000000728,
+                    "over33Ms": 0
+                  }
+                }
+              ],
+              "finalObservations": [
+                {
+                  "tick": 3600,
+                  "outcomeDetail": "The battle reached its time limit · 120.0 s",
+                  "observationSha256": "064575847909c779cc069dd98c4f1f721fb682cfbc9ebe46c7b7678a6f29a87f",
+                  "continuous4x": null
+                },
+                {
+                  "tick": 3600,
+                  "outcomeDetail": "The battle reached its time limit · 120.0 s",
+                  "observationSha256": "064575847909c779cc069dd98c4f1f721fb682cfbc9ebe46c7b7678a6f29a87f",
+                  "continuous4x": {
+                    "startTick": 0,
+                    "endTick": 3600,
+                    "durationMs": 30008.2,
+                    "achievedRate": 3.998906965429449,
+                    "frameTiming": {
+                      "frames": 3601,
+                      "framesPerSecond": 120.0005331875954,
+                      "p50Ms": 8.300000000000182,
+                      "p95Ms": 8.899999999999636,
+                      "p99Ms": 10,
+                      "over33Ms": 0
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "backend": "WebGL 2",
+              "browser": "159.0.8154.113",
+              "viewport": {
+                "width": 1920,
+                "height": 1080
+              },
+              "canvas": {
+                "width": 1244,
+                "height": 892
+              },
+              "openingContacts": 0,
+              "retiredWorkers": 5,
+              "completedBattles": 2,
+              "windows": [
+                {
+                  "label": "whole field",
+                  "achievedRate": 1,
+                  "frameTiming": {
+                    "frames": 540,
+                    "framesPerSecond": 120,
+                    "p50Ms": 8.300000000000182,
+                    "p95Ms": 9,
+                    "p99Ms": 10.199999999999818,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "close inspection",
+                  "achievedRate": 0.9981589512676616,
+                  "frameTiming": {
+                    "frames": 541,
+                    "framesPerSecond": 120.0008872524011,
+                    "p50Ms": 8.300000000001091,
+                    "p95Ms": 8.5,
+                    "p99Ms": 10.100000000000364,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "paused camera sweep",
+                  "achievedRate": 0,
+                  "frameTiming": {
+                    "frames": 540,
+                    "framesPerSecond": 119.99733339259127,
+                    "p50Ms": 8.300000000001091,
+                    "p95Ms": 8.700000000000728,
+                    "p99Ms": 9.899999999997817,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "accelerated field",
+                  "achievedRate": 2.003756118480398,
+                  "frameTiming": {
+                    "frames": 541,
+                    "framesPerSecond": 120.00354908832792,
+                    "p50Ms": 8.30000000000291,
+                    "p95Ms": 8.799999999999272,
+                    "p99Ms": 9.700000000000728,
+                    "over33Ms": 0
+                  }
+                },
+                {
+                  "label": "maximum requested rate",
+                  "achievedRate": 3.9999111130863776,
+                  "frameTiming": {
+                    "frames": 540,
+                    "framesPerSecond": 119.99733339259132,
+                    "p50Ms": 8.30000000000291,
+                    "p95Ms": 9.100000000002183,
+                    "p99Ms": 10.099999999998545,
+                    "over33Ms": 0
+                  }
+                }
+              ],
+              "finalObservations": [
+                {
+                  "tick": 3600,
+                  "outcomeDetail": "The battle reached its time limit · 120.0 s",
+                  "observationSha256": "064575847909c779cc069dd98c4f1f721fb682cfbc9ebe46c7b7678a6f29a87f",
+                  "continuous4x": null
+                },
+                {
+                  "tick": 3600,
+                  "outcomeDetail": "The battle reached its time limit · 120.0 s",
+                  "observationSha256": "064575847909c779cc069dd98c4f1f721fb682cfbc9ebe46c7b7678a6f29a87f",
+                  "continuous4x": {
+                    "startTick": 0,
+                    "endTick": 3600,
+                    "durationMs": 30008.199999999997,
+                    "achievedRate": 3.99890696542945,
+                    "frameTiming": {
+                      "frames": 3601,
+                      "framesPerSecond": 120.00053318759541,
+                      "p50Ms": 8.300000000000182,
+                      "p95Ms": 9.099999999998545,
+                      "p99Ms": 10,
+                      "over33Ms": 0
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "headlessNativeComparison": [
+      {
+        "fixture": "ford",
+        "rulesetId": "m3-weather-v2",
+        "headlessDigest": "8e90ccf35db6943e021a5a1f4e5e18318eb6a35be1f7bf484a18bb2cc1e9d385",
+        "nativeDigest": "9d32a129d8d7307bdbcab3efc48dd3e455203704358465b10ba9ede2e85b5006",
+        "matching": false
+      },
+      {
+        "fixture": "ford-night",
+        "rulesetId": "m3-weather-v2",
+        "headlessDigest": "064575847909c779cc069dd98c4f1f721fb682cfbc9ebe46c7b7678a6f29a87f",
+        "nativeDigest": "064575847909c779cc069dd98c4f1f721fb682cfbc9ebe46c7b7678a6f29a87f",
+        "matching": true
+      }
+    ],
+    "focusedBrowserTests": 4,
+    "previousHeadlessNativeComparisons": [
+      {
+        "release": "preview8",
+        "fixture": "ford",
+        "matching": false,
+        "headlessDigest": "bbfcce0de339ec295aff4dbaf14d98e04fea6a5dd8d76d0531f43e412ba3045d",
+        "nativeDigest": "80ffde4d8e0879df9232b7a164be878c2a0b59495a6591096506009c0620deea"
+      },
+      {
+        "release": "preview8",
+        "fixture": "ford-night",
+        "matching": true,
+        "headlessDigest": "66f9f24ee62d3592faccbf09b0c3da9afde08a80dcc7d6eafa3503dabcc885d7",
+        "nativeDigest": "66f9f24ee62d3592faccbf09b0c3da9afde08a80dcc7d6eafa3503dabcc885d7"
+      },
+      {
+        "release": "preview9",
+        "fixture": "ford",
+        "matching": false,
+        "headlessDigest": "bbfcce0de339ec295aff4dbaf14d98e04fea6a5dd8d76d0531f43e412ba3045d",
+        "nativeDigest": "80ffde4d8e0879df9232b7a164be878c2a0b59495a6591096506009c0620deea"
+      }
+    ]
+  }
+}

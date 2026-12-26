@@ -26,7 +26,7 @@ import {
   signedFacingDelta,
 } from './meleeGeometry.js';
 import { meleeProfile } from './meleeProfiles.js';
-import { planFormationRoute } from './movement.js';
+import { moveDestinationRejection, planFormationRoute } from './movement.js';
 import {
   CHARACTER_RADIUS_METERS,
   segmentsWithinDistance,
@@ -39,7 +39,11 @@ import {
   type DynamicSightConditions,
   type VisibilityGeometry,
 } from './perception.js';
-import { supportsPerceptionRuleset, supportsTerrainTrafficRuleset } from './rulesets.js';
+import {
+  supportsPerceptionRuleset,
+  supportsTerrainTrafficRuleset,
+  WEATHER_V2_RULESET_ID,
+} from './rulesets.js';
 import { TerrainModel } from './terrain.js';
 import { TerrainNavigation } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
@@ -360,6 +364,23 @@ function routeExists(
   return formationRoute(observation, metrics, destination, planning) !== undefined;
 }
 
+function freshMoveRouteExists(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  metrics: GroupMetrics,
+  destination: GroundPointMeters,
+  map: KnownMap,
+): boolean {
+  // Only the ingress preflight uses desired slots. Route planning uses current positions.
+  if (observation.rulesetId === WEATHER_V2_RULESET_ID) {
+    const bounds = observation.arenaBoundsMeters;
+    const offsets = group.moveDestinationOffsetsMeters;
+    if (!bounds || !offsets || !map.terrain) return false;
+    if (moveDestinationRejection(destination, offsets, bounds, map.terrain)) return false;
+  }
+  return routeExists(observation, metrics, destination, map.planning);
+}
+
 function routeEscapesFire(
   start: GroundPointMeters,
   route: readonly GroundPointMeters[],
@@ -446,9 +467,10 @@ function fireSafetyChoice(
 
 function advanceOrder(
   observation: FactionObservation,
+  group: ObservedGroup,
   metrics: GroupMetrics,
   target: EnemyContact,
-  planning?: MovementPlanningQueries,
+  map: KnownMap,
 ): CommandOrder | undefined {
   const distance = horizontalDistance(metrics.centroid, target.positionMeters);
   if (distance <= 1e-9) return undefined;
@@ -458,7 +480,7 @@ function advanceOrder(
     x: metrics.centroid.x + (target.positionMeters.x - metrics.centroid.x) * scale,
     z: metrics.centroid.z + (target.positionMeters.z - metrics.centroid.z) * scale,
   });
-  return routeExists(observation, metrics, destination, planning)
+  return freshMoveRouteExists(observation, group, metrics, destination, map)
     ? { kind: 'move', destinationMeters: destination }
     : undefined;
 }
@@ -468,7 +490,7 @@ function reconnaissanceOrder(
   group: ObservedGroup,
   metrics: GroupMetrics,
   previous: GroupCommitment | undefined,
-  planning?: MovementPlanningQueries,
+  map: KnownMap,
 ): { order: CommandOrder; investigatedSight?: string } | undefined {
   const bounds = observation.arenaBoundsMeters;
   if (!bounds || !metrics.members.length) return undefined;
@@ -490,7 +512,7 @@ function reconnaissanceOrder(
   );
   const remembered = nearestContact(metrics.centroid, memories);
   if (remembered && horizontalDistance(metrics.centroid, remembered.positionMeters) > 2) {
-    const order = advanceOrder(observation, metrics, remembered, planning);
+    const order = advanceOrder(observation, group, metrics, remembered, map);
     if (order) {
       return {
         order,
@@ -516,7 +538,7 @@ function reconnaissanceOrder(
           horizontalDistance(destination, group.activeOrder.destinationMeters) < 1)
       )
         continue;
-      if (routeExists(observation, metrics, destination, planning)) {
+      if (freshMoveRouteExists(observation, group, metrics, destination, map)) {
         return { order: { kind: 'move', destinationMeters: destination } };
       }
     }
@@ -715,7 +737,7 @@ function candidateSet(
       (eligibleSteady > 0 && stopped));
   const advance =
     target && canAct && !engage
-      ? advanceOrder(observation, groupMetrics, target, map.planning)
+      ? advanceOrder(observation, group, groupMetrics, target, map)
       : undefined;
   const withdrawal =
     groupMetrics.pressureRetreat || plan === 'withdraw'
@@ -739,7 +761,7 @@ function candidateSet(
       : undefined;
   const reconnaissance =
     map.sight && canAct && !target
-      ? reconnaissanceOrder(observation, group, groupMetrics, previous, map.planning)
+      ? reconnaissanceOrder(observation, group, groupMetrics, previous, map)
       : undefined;
   const scores: Record<AiAction, Candidate> = {
     hold: {
