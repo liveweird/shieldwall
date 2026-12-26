@@ -72,13 +72,14 @@ test('switches to the bow, freezes visible flight during pause and exhausts fini
     .toBeGreaterThan(0);
   await expect(pause).toHaveAttribute('aria-pressed', 'true');
   await expect(ammo).toHaveText('8');
-  const frozenTick = await tick.textContent();
+  const frozenTick = (await tick.textContent())!;
+  await expect(rendered).toHaveAttribute('data-projectile-observed-tick', frozenTick);
   const frozenId = await rendered.getAttribute('data-projectile-id');
   const frozenZ = await rendered.getAttribute('data-projectile-z');
   await page.getByRole('button', { name: 'Overlook' }).click();
   await page.screenshot({ path: test.info().outputPath('archery-flight.png') });
   await page.waitForTimeout(300);
-  await expect(tick).toHaveText(frozenTick!);
+  await expect(tick).toHaveText(frozenTick);
   await expect(rendered).toHaveAttribute('data-projectile-id', frozenId!);
   await expect(rendered).toHaveAttribute('data-projectile-z', frozenZ!);
   await page.getByRole('button', { name: 'Hold position', exact: true }).click();

@@ -99,6 +99,7 @@ export interface ProjectedOwnEntity {
 
 export interface ProjectileVisualTelemetry {
   count: number;
+  observedTick?: number;
   first?: { projectileId: string; x: number; y: number; z: number };
 }
 
@@ -724,7 +725,7 @@ export class BattlefieldScene {
     }
     this.projectileTelemetry = {
       count: this.arrowMeshes.size,
-      ...(first ? { first } : {}),
+      ...(first && observation ? { first, observedTick: observation.tick } : {}),
     };
   }
 

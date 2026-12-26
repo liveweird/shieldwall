@@ -212,6 +212,7 @@ export function BattlefieldView({
       onProjectileVisual: (next) =>
         setProjectileVisual((current) =>
           current.count === next.count &&
+          current.observedTick === next.observedTick &&
           current.first?.projectileId === next.first?.projectileId &&
           current.first?.x === next.first?.x &&
           current.first?.y === next.first?.y &&
@@ -450,6 +451,7 @@ export function BattlefieldView({
           className="shieldwall-battlefield__projection"
           aria-hidden="true"
           data-projectile-count={projectileVisual.count}
+          data-projectile-observed-tick={projectileVisual.observedTick}
           data-projectile-id={projectileVisual.first?.projectileId}
           data-projectile-x={projectileVisual.first?.x}
           data-projectile-y={projectileVisual.first?.y}
