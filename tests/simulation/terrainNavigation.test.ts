@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   ArenaBoundsMeters,
   ArenaObstacle,
@@ -6,7 +6,7 @@ import type {
   Terrain,
   TerrainCell,
 } from '../../packages/contracts/src/index.js';
-import { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import { TerrainModel, type TerrainSweep } from '../../packages/simulation/src/terrain.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
 import { findNarrowGates } from '../../packages/simulation/src/traffic.js';
@@ -130,6 +130,74 @@ describe('S18 weighted terrain routes', () => {
         ).toBe(true);
       }
     }
+  });
+
+  it('keeps a pruned member prefix out of the exact cache needed by a later route', () => {
+    const model = grid(
+      { minX: 0, maxX: 8, minZ: 0, maxZ: 8 },
+      () => 0,
+      () => ({ surface: 'grass' }),
+    );
+    const s1 = { x: 2.25, z: 2.75 };
+    const s2 = { x: 3.25, z: 3.5 };
+    const c = { x: 4.5, z: 2.5 };
+    const a = { x: 3.5, z: 3.5 };
+    const b = { x: 4.5, z: 3.5 };
+    const destination = { x: 5.25, z: 3.5 };
+    const offsets = [
+      { x: 0, z: 0 },
+      { x: 0.25, z: 0 },
+    ];
+    const exactEdges = [
+      { from: s1, to: c, cost: 3 },
+      { from: s1, to: a, cost: 3.5 },
+      { from: c, to: b, cost: 2 },
+      { from: s2, to: a, cost: 1 },
+      { from: b, to: destination, cost: 1 },
+    ];
+    const samePoint = (left: GroundPointMeters, right: GroundPointMeters) =>
+      left.x === right.x && left.z === right.z;
+    const shifted = (point: GroundPointMeters, offset: GroundPointMeters) => ({
+      x: point.x + offset.x,
+      z: point.z + offset.z,
+    });
+    const passable = (travelCostMeters: number): TerrainSweep => ({
+      traversable: true,
+      speedFactor: 1,
+      groundDistanceMeters: travelCostMeters,
+      effortDistanceMeters: travelCostMeters,
+      travelCostMeters,
+    });
+    const impassable: TerrainSweep = {
+      traversable: false,
+      speedFactor: 0,
+      groundDistanceMeters: 0,
+      effortDistanceMeters: Number.POSITIVE_INFINITY,
+      travelCostMeters: Number.POSITIVE_INFINITY,
+    };
+    vi.spyOn(model, 'inspectSweep').mockImplementation(({ from, to }) => {
+      if (samePoint(from, to)) return passable(0);
+      if (samePoint(from, a) && samePoint(to, b)) return passable(1.5);
+      if (samePoint(from, shifted(a, offsets[1])) && samePoint(to, shifted(b, offsets[1]))) {
+        return impassable;
+      }
+      for (const edge of exactEdges) {
+        for (const offset of offsets) {
+          if (
+            samePoint(from, shifted(edge.from, offset)) &&
+            samePoint(to, shifted(edge.to, offset))
+          ) {
+            return passable(edge.cost);
+          }
+        }
+      }
+      return impassable;
+    });
+
+    const navigation = new TerrainNavigation(model, []);
+    // C gives B an incumbent of 5; A then reaches its first member at the exact 3.5 + 1.5 tie.
+    expect(navigation.route(s1, destination, offsets)).toEqual([c, b, destination]);
+    expect(navigation.route(s2, destination, offsets)).toBeUndefined();
   });
 
   it('leaves disconnected banks blocked for infantry but permits a stronger traversal profile', () => {

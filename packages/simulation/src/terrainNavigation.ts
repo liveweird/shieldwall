@@ -155,7 +155,12 @@ export class TerrainNavigation implements MovementPlanningQueries {
     );
     if (forbidden.some((bounds) => pointInside(bounds, destination))) return undefined;
 
-    const cost = (from: GroundPointMeters, to: GroundPointMeters): number => {
+    const cost = (
+      from: GroundPointMeters,
+      to: GroundPointMeters,
+      currentCost?: number,
+      incumbentCost?: number,
+    ): number | undefined => {
       if (
         !pointInside(allowed, to) ||
         forbidden.some((bounds) => segmentEntersBounds({ from, to }, bounds))
@@ -163,7 +168,8 @@ export class TerrainNavigation implements MovementPlanningQueries {
         return Number.POSITIVE_INFINITY;
       }
       let slowest = 0;
-      for (const offset of offsets) {
+      for (let index = 0; index < offsets.length; index += 1) {
+        const offset = offsets[index];
         const inspection = this.model.inspectSweep(
           {
             from: { x: from.x + offset.x, z: from.z + offset.z },
@@ -174,12 +180,23 @@ export class TerrainNavigation implements MovementPlanningQueries {
         );
         if (!inspection.traversable) return Number.POSITIVE_INFINITY;
         slowest = Math.max(slowest, inspection.travelCostMeters);
+        if (
+          index + 1 < offsets.length &&
+          currentCost !== undefined &&
+          incumbentCost !== undefined &&
+          currentCost + slowest + COST_EPSILON >= incumbentCost
+        ) {
+          // A remaining suffix makes this non-exact; edgeCost never caches undefined.
+          return undefined;
+        }
       }
       return slowest;
     };
-    if (!Number.isFinite(cost(destination, destination))) return undefined;
-    if (!Number.isFinite(cost(start, start))) return undefined;
-    const directCost = cost(start, destination);
+    const destinationCost = cost(destination, destination)!;
+    if (!Number.isFinite(destinationCost)) return undefined;
+    const startCost = cost(start, start)!;
+    if (!Number.isFinite(startCost)) return undefined;
+    const directCost = cost(start, destination)!;
     if (directCost <= distance(start, destination) + COST_EPSILON) {
       return distance(start, destination) <= COST_EPSILON ? [] : [{ ...destination }];
     }
@@ -209,17 +226,22 @@ export class TerrainNavigation implements MovementPlanningQueries {
       }
     }
     const cache = this.cacheFor(offsets);
-    const edgeCost = (from: number, to: number) => {
+    const edgeCost = (
+      from: number,
+      to: number,
+      currentCost?: number,
+      incumbentCost?: number,
+    ): number | undefined => {
       if (from >= this.latticeNodeCount || to >= this.latticeNodeCount)
-        return cost(point(from), point(to));
+        return cost(point(from), point(to), currentCost, incumbentCost);
       const key = from * this.latticeNodeCount + to;
       const cached = cache.get(key);
       if (cached !== undefined) {
         this.cachedEdgeHits += 1;
         return cached;
       }
-      const computed = cost(point(from), point(to));
-      if (cache.size < EDGE_CACHE_LIMIT) cache.set(key, computed);
+      const computed = cost(point(from), point(to), currentCost, incumbentCost);
+      if (computed !== undefined && cache.size < EDGE_CACHE_LIMIT) cache.set(key, computed);
       return computed;
     };
     const costs = new Float64Array(this.nodeCount + 2).fill(Number.POSITIVE_INFINITY);
@@ -251,7 +273,9 @@ export class TerrainNavigation implements MovementPlanningQueries {
       const minimumCandidate = currentCost + COST_EPSILON;
       for (const next of neighbors) {
         if (expanded[next] || minimumCandidate >= costs[next]) continue;
-        const candidate = currentCost + edgeCost(node, next);
+        const computed = edgeCost(node, next, currentCost, costs[next]);
+        if (computed === undefined) continue;
+        const candidate = currentCost + computed;
         if (candidate + COST_EPSILON >= costs[next]) continue;
         costs[next] = candidate;
         predecessors[next] = node;
@@ -274,7 +298,7 @@ export class TerrainNavigation implements MovementPlanningQueries {
     for (let index = 0; index < route.length - 1;) {
       let next = Math.min(route.length - 1, index + 12);
       while (next > index + 1) {
-        const replacement = edgeCost(route[index], route[next]);
+        const replacement = edgeCost(route[index], route[next])!;
         if (replacement <= costs[route[next]] - costs[route[index]] + COST_EPSILON) break;
         next -= 1;
       }

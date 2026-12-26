@@ -319,6 +319,23 @@ The terrain search skips evaluating an edge when the neighbor already has a rout
 
 The first integrated run met both tick targets in all six cases while reproducing every published replay. Tick p95 ranged from 5.98 to 8.98 ms and p99 from 10.16 to 22.93 ms. Rainy Gate measured 8.84 ms p95 and 22.93 ms p99 in that run. Two isolated rainy Gate repeats stayed exact and recorded p95 of 10.98 and 7.93 ms, with p99 of 23.95 and 17.33 ms. The combined checkout passed 500 headless and eight focused browser tests.
 
+#### Formation edge cutoff
+
+The route search uses the largest terrain cost across a formation's member sweeps. During search relaxation, the largest cost seen so far is enough to reject an edge once it cannot improve the neighbor's current route. Endpoint checks, direct routes and smoothing still use complete edge costs. The cache stores complete results, including confirmed impassable edges.
+
+A shadow run counted 1.53 million potentially avoidable member sweeps in rainy Gate and 313,000 in daylight Ford, before accounting for later exact cache lookups. The four interleaved pairs below all reproduced the Preview 8 traces byte for byte.
+
+| Fixture and run order | Tick p95 wall time | Tick p99 thread CPU |
+| --- | ---: | ---: |
+| Rainy Gate, first pair | 7.32 → 7.39 ms | 15.99 → 11.69 ms |
+| Rainy Gate, reverse order | 7.47 → 7.13 ms | 16.48 → 11.92 ms |
+| Daylight Ford, first pair | 7.52 → 7.80 ms | 10.08 → 9.99 ms |
+| Daylight Ford, reverse order | 7.62 → 7.84 ms | 10.97 → 10.00 ms |
+
+Rainy Gate tick p99 thread CPU fell about 27–28%. Daylight Ford tick p95 increased by 0.22–0.28 ms wall time and stayed below 10 ms in both orders. The cache regression ties the incumbent during one route, then confirms a later route still checks the impassable member. Deliberately caching the incomplete cost makes the regression fail. [Formation edge timings](benchmarks/m4-route-member-cutoff.json).
+
+All six integrated fixtures matched the published replay bytes and met both wall-clock tick targets. The matrix reached a maximum of 8.59 ms p95 and 15.14 ms p99. Two isolated rainy Gate repeats stayed exact at 7.24 ms p95, with p99 of 12.93 and 12.09 ms. All 505 headless tests and nine focused browser tests passed. [Integrated measurements](benchmarks/m4-route-member-cutoff.json).
+
 ### Mac production run
 
 Chrome 159 on the Apple M5 Max completed the 200-warrior Meadow twice, using the default WebGPU path and forced WebGL 2. Both used the same 1920 × 1080 viewport, 1244 × 892 battlefield canvas, qualification sequence and production game commit `23a29a0`. Both executed the three opening orders, reached the expected draw at tick 2,371, restarted three times and executed the opening orders after restart. The sweep held the paused tick at 891 on WebGL 2 and 908 on WebGPU. [Raw WebGL 2 report](benchmarks/m4-full-field-mac-webgl.json) · [Raw WebGPU report](benchmarks/m4-full-field-mac-webgpu.json).
