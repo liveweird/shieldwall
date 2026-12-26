@@ -377,6 +377,7 @@ export interface GroupDefinition {
   memberIds: Identifier[];
   initialOrder?: InitialGroupOrder;
   initialFormation?: FormationSpec;
+  initialFormationSpacing?: 'authored';
 }
 export interface InitialGroupOrder {
   kind: 'hold' | 'engage' | 'shoot';

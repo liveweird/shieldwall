@@ -26,6 +26,11 @@ import {
 } from './demoScenario.js';
 import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
+import {
+  createRidgeFenceScenario,
+  RIDGE_FENCE_LINE_PRESETS,
+  type RidgeFenceLinePreset,
+} from './ridgeFenceScenario.js';
 import { createWeatherFordScenario, createWeatherScenario } from './weatherScenario.js';
 import { createFireScenario } from './fireScenario.js';
 import { createStructureScenario } from './structureScenario.js';
@@ -194,6 +199,22 @@ function trainingCommander(battleId: string) {
       order,
     },
   });
+}
+
+export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
+  const scenario = createRidgeFenceScenario(line);
+  const battleId = `ridge-fence-${line}-battle`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    finalTick: scenario.skirmish!.timeLimitTicks,
+    commands: [
+      issue(0, 'hold-the-ridge', 'reed-wall', 1, { kind: 'engage' }),
+      issue(0, 'shoot-from-cover', 'reed-reserve', 1, { kind: 'shoot' }),
+    ],
+  };
 }
 
 function regroupExampleRun(): HeadlessRun {
@@ -449,6 +470,19 @@ async function main(): Promise<void> {
       ),
     };
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--ridge-fence') {
+    const requested = process.argv[3] ?? 'intact';
+    const line = RIDGE_FENCE_LINE_PRESETS.find((preset) => preset === requested);
+    if (!line)
+      throw new Error(
+        `Unknown Ridge and Fence line. Choose ${RIDGE_FENCE_LINE_PRESETS.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(ridgeFenceRun(line), createRapierSpatialQueries))}\n`,
+    );
     return;
   }
   if (process.argv[2] === '--ford' || process.argv[2] === '--terrain-sight') {

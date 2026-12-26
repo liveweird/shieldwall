@@ -3314,21 +3314,27 @@ function validateScenarioReferences(
         const formation = group.initialFormation;
         if (formation.filesPerRank > members.length)
           invalidScenario(`Group ${group.groupId} has too many initial formation files.`);
-        const plan = createFormationPlan(
-          members.map((member) => ({ entityId: member.entityId, position: member.positionMeters })),
-          centroid,
-          formation,
-          bounds,
-          scenario.obstacles ?? [],
-          terrainNavigation,
-        );
-        const aligned =
-          plan &&
-          offsets.every((offset, index) => distanceSquared(offset, plan.offsets[index]) <= 1e-12);
         const facingMatches = members.every((member) => {
           const difference = member.facingRadians - formation.facingRadians;
           return Math.abs(Math.atan2(Math.sin(difference), Math.cos(difference))) <= 1e-6;
         });
+        let aligned = true;
+        if (group.initialFormationSpacing !== 'authored') {
+          const plan = createFormationPlan(
+            members.map((member) => ({
+              entityId: member.entityId,
+              position: member.positionMeters,
+            })),
+            centroid,
+            formation,
+            bounds,
+            scenario.obstacles ?? [],
+            terrainNavigation,
+          );
+          aligned =
+            plan !== undefined &&
+            offsets.every((offset, index) => distanceSquared(offset, plan.offsets[index]) <= 1e-12);
+        }
         if (!aligned || !facingMatches)
           invalidScenario(
             `Group ${group.groupId} initial formation must match its authored positions and facing.`,

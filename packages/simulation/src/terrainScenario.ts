@@ -8,7 +8,7 @@ import { createPerceptionScenario, createPerceptionSkirmishScenario } from './de
 import { TERRAIN_RULESET_ID } from './rulesets.js';
 import { TerrainModel } from './terrain.js';
 
-function sampleTerrain(
+export function sampleTerrain(
   bounds: ArenaBoundsMeters,
   cellsX: number,
   cellsZ: number,
@@ -32,7 +32,7 @@ function sampleTerrain(
   return { cellsX, cellsZ, heightsMeters, cells };
 }
 
-function applyTerrain(scenario: Scenario, terrain: Terrain): Scenario {
+export function applyTerrain(scenario: Scenario, terrain: Terrain): Scenario {
   const model = new TerrainModel(scenario.arenaBoundsMeters, terrain);
   return {
     ...scenario,

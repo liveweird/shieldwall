@@ -44,6 +44,7 @@ Follow the owner's global development and delegation workflow.
 - [M4 Norse kit and arena checkpoint](docs/development/m4-assets-checkpoint.md) records the historical art references, measured equipment, arena geometry and browser captures.
 - [M4 combat presentation checkpoint](docs/development/m4-presentation-checkpoint.md) covers battle-time poses, tactical detail and reduced effects.
 - [M4 sandbox preview](docs/development/m4-sandbox-preview.md) records what shipped and how to repeat the scale checks.
+- [M4 Ridge and Fence checkpoint](docs/development/m4-ridge-fence-checkpoint.md) records matched formation, elevation and cover trials in the playable drill.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 
@@ -70,6 +71,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Pass `--fire`, `--fire-wet` or `--fire-night` to the headless runner to export the Ember Meadow drills. Pass `fire-200` to the terrain benchmark to measure a 200-warrior volley with and without active fire.
 - Pass `--structures` or `--structures-wet` to record the dry and wet Timber Gate matches. Pass `structures-200` to measure the collider rebuild during a 200-warrior volley.
 - Pass `--sandbox-settings` to the headless runner and pipe in an exported builder setup to record the resulting seeded match.
+- Pass `--ridge-fence intact`, `--ridge-fence wounded` or `--ridge-fence gap` to record the Ridge and Fence tactical drill.
 - `docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/terrainTrafficBenchmark.ts` measures two interacting gate exchanges and concurrent wing traffic with 200 warriors.
 - `docker compose run --build --rm tools pnpm benchmark:physics` runs the wide headless feasibility fixture. Add `--layout column` for the preordered column fixture.
 - `docker compose run --build --rm assets pnpm assets:generate` regenerates the owned GLBs in `public/assets`.

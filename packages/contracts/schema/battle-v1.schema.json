@@ -802,6 +802,9 @@
       "type": "object",
       "required": ["groupId", "factionId", "memberIds"],
       "additionalProperties": false,
+      "dependentRequired": {
+        "initialFormationSpacing": ["initialFormation"]
+      },
       "properties": {
         "groupId": {
           "$ref": "#/$defs/Identifier"
@@ -819,7 +822,8 @@
           }
         },
         "initialOrder": { "$ref": "#/$defs/InitialGroupOrder" },
-        "initialFormation": { "$ref": "#/$defs/FormationSpec" }
+        "initialFormation": { "$ref": "#/$defs/FormationSpec" },
+        "initialFormationSpacing": { "const": "authored" }
       }
     },
     "SkirmishSpec": {

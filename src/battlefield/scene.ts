@@ -42,6 +42,7 @@ import {
   getWeaponProfile,
 } from '../../packages/simulation/src/equipment.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
 import { arenaAppearance, createTerrainMeshes, type ArenaArtKind } from './terrainMesh.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
@@ -1166,6 +1167,7 @@ export class BattlefieldScene {
     for (const obstacle of ordinaryObstacles) {
       const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
       const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
+      const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const rock = MeshBuilder.CreateBox(
         `obstacle-${obstacle.obstacleId}`,
         { width: obstacleWidth, depth: obstacleDepth, height: obstacle.heightMeters },
@@ -1178,8 +1180,10 @@ export class BattlefieldScene {
       );
       rock.material = material(
         this.scene,
-        `stone-${obstacle.obstacleId}`,
-        arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
+        `${isRidgeFence ? 'timber' : 'stone'}-${obstacle.obstacleId}`,
+        isRidgeFence
+          ? new Color3(0.27, 0.15, 0.075)
+          : arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
       );
       rock.parent = this.obstacleRoot;
       rock.isPickable = true;
