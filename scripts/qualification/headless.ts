@@ -3,10 +3,7 @@ import { arch, cpus, platform, release } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
-  parseSandboxConfiguration,
   type CommandOrder,
-  type SandboxArenaId,
-  type SandboxConditions,
   type SandboxConfiguration,
 } from '../../packages/contracts/src/index.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
@@ -14,19 +11,7 @@ import { createRapierSpatialQueries } from '../../packages/simulation/src/rapier
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import { createSandboxScenario } from '../../packages/simulation/src/sandboxScenario.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
-
-const cases: readonly {
-  id: string;
-  arenaId: SandboxArenaId;
-  conditions: SandboxConditions;
-}[] = [
-  { id: 'meadow', arenaId: 'open-meadow', conditions: 'daylight' },
-  { id: 'meadow-fog', arenaId: 'open-meadow', conditions: 'fog' },
-  { id: 'ford', arenaId: 'reedwater-ford', conditions: 'daylight' },
-  { id: 'ford-night', arenaId: 'reedwater-ford', conditions: 'moonlight' },
-  { id: 'gate', arenaId: 'timber-gate', conditions: 'daylight' },
-  { id: 'gate-wet', arenaId: 'timber-gate', conditions: 'heavy-rain' },
-];
+import { qualificationFixtures, qualificationSetup, qualificationSetupUrl } from './fixtures.js';
 
 interface TickSample {
   tick: number;
@@ -205,21 +190,16 @@ const { values } = parseArgs({
     'thread-cpu': { type: 'boolean', default: false },
   },
 });
-const selected = values.case ? cases.filter(({ id }) => id === values.case) : cases;
+const selected = values.case
+  ? qualificationFixtures.filter(({ id }) => id === values.case)
+  : qualificationFixtures;
 if (selected.length === 0)
-  throw new Error(`Unknown case. Choose ${cases.map(({ id }) => id).join(', ')}.`);
+  throw new Error(`Unknown case. Choose ${qualificationFixtures.map(({ id }) => id).join(', ')}.`);
 const traceDirectory = values['trace-dir'];
 if (traceDirectory) await mkdir(traceDirectory, { recursive: true });
 const tickSamplesDirectory = values['tick-samples-dir'];
 if (tickSamplesDirectory) await mkdir(tickSamplesDirectory, { recursive: true });
-const baseSetup = parseSandboxConfiguration(
-  JSON.parse(
-    await readFile(
-      new URL('../../docs/development/benchmarks/m4-full-field-setup.json', import.meta.url),
-      'utf8',
-    ),
-  ),
-);
+const baseSetup = JSON.parse(await readFile(qualificationSetupUrl, 'utf8'));
 await initializeRapier();
 global.gc?.();
 const initialMemory = memory();
@@ -228,12 +208,7 @@ for (const fixture of selected) {
   process.stderr.write(`Measuring and replaying ${fixture.id}\n`);
   const result = await qualify(
     fixture.id,
-    {
-      ...baseSetup,
-      ...(fixture.id === 'meadow' ? {} : { name: `Qualification ${fixture.id}` }),
-      arenaId: fixture.arenaId,
-      conditions: fixture.conditions,
-    },
+    qualificationSetup(fixture, baseSetup),
     traceDirectory,
     tickSamplesDirectory,
     values['thread-cpu'],

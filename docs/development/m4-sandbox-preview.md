@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 7 adds WebGPU shield batching and constant-height terrain sweeps. It ships the six exact full-strength replays, native rendering and recovery evidence, and a checksum-verified web bundle. [Sandbox Preview 7](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-7).
+
 Sandbox Preview 6 reduces terrain routing, sight snapshot and morale work. It includes the container-built web archive, all six full-strength replays, paired timing evidence and an opt-in tick profiler for the headless qualifier. [Sandbox Preview 6](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-6).
 
 Sandbox Preview 5 reuses the directional-light fit when sampling the shadow map. It ships the production web archive, six exact full-strength replays, and evidence from 20 full-battle soak runs and the rainy Gate shadow comparison. [Sandbox Preview 5](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-5).
@@ -24,7 +26,7 @@ Open the [scenario builder on port 4173](http://localhost:4173/?mode=setup) and 
 
 ## Repeat the scale checks
 
-Run the headless and browser workloads separately to avoid contention. Headless checks use six fixed-seed arena and weather variants, all at 100 versus 100. A case must reach the end of the battle and reproduce its exact replay. The browser check imports the same meadow fixture, uses the ordinary scenario and order controls, measures frame intervals and achieved tick rates, and restarts the match three times after its outcome. The default driver launches Chromium with software WebGL 2.
+Run the headless and browser workloads separately to avoid contention. Both use the same six fixed-seed arena and weather variants, all at 100 versus 100. The headless check requires a complete battle and exact replay. The browser check imports the chosen fixture, uses the ordinary scenario and order controls, measures frame intervals and achieved tick rates, and restarts the match three times after its outcome. The default driver launches Chromium with software WebGL 2.
 
 The headless report breaks out one simulation tick and one Reed observation. Its throughput includes both. The browser report tracks visible-page frame intervals, achieved rates and the page's JavaScript heap after collection. It can also collect Worker heap with the option below. GPU memory, physical display refresh rates and cross-platform performance require separate measurements.
 
@@ -45,15 +47,28 @@ docker run --rm --init --shm-size=1g \
 
 Use the preview URL as seen by Chrome. The example uses OrbStack on the reference Mac, where `host.docker.internal` reaches Chrome's loopback DevTools port. For other network layouts, the qualifier accepts a reachable DevTools endpoint through `SHIELDWALL_QUALIFICATION_CDP_URL`.
 
-The port-file workflow completed the WebGPU production skirmish on the reference Mac at tick 2,371, measured all five windows and passed three restarts.
-
-Set `SHIELDWALL_QUALIFICATION_CASE=gate-wet` for the heavy-rain Timber Gate case. It uses the same seed and forces as the six-case headless workload, checks the paused overview and close-inspection contact counts, and requires the time-limit draw at tick 3,600. An unset case uses the ordinary Meadow exercise.
+Set `SHIELDWALL_QUALIFICATION_CASE` to `meadow`, `meadow-fog`, `ford`, `ford-night`, `gate` or `gate-wet`. An unset value runs Meadow. The driver requires each fixture's expected opening contacts, final tick and draw reason. The paused camera checks verify contact counts in foggy Meadow, moonlit Ford and rainy Gate from overview and close inspection. Rainy Gate also checks its visible rain.
 
 Set `SHIELDWALL_QUALIFICATION_WORKER_MEMORY=1` to also measure the simulation Worker. The option uses the port file or an explicit WebSocket CDP endpoint. It collects JavaScript heap figures after garbage collection at load, finish and each restart, outside the performance windows. The qualifier checks that each replacement and closing its browser context retire the corresponding Worker target.
 
 Set `SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS` to an integer from 2 through 50 for a repeated-battle soak. This uses the same Chrome tab and Worker-memory checks. The first run measures the normal camera and speed sequence. The remaining battles run at 4×, then the qualifier checks three paused restarts. Each completed battle records the page and Worker heaps, the elapsed time, the outcome and a final faction observation digest. The digests exclude per-session battle and command IDs. An unset value or 1 runs the ordinary qualifier.
 
 The regular test command caps Vitest at two workers. Long deterministic simulations share the container's CPU budget, and the functional cases assert in-game ticks. The standalone workloads supply the wall-clock performance measurements.
+
+The six-case native WebGPU run used the Preview 7 bundle on the M5 Max. Meadow, daylight Ford, dry Gate and rainy Gate opened with 100, 96, 100 and 100 visible enemies respectively. Foggy Meadow and moonlit Ford opened with zero. All six finished with their expected draw, reached approximately 4× during the maximum-rate window and passed three restarts. An additional moonlit Ford battle matched its final observation digest and reported outcome. Chrome retired all 25 simulation Workers across these runs.
+
+| Fixture | Overview 1× frame p95 | Close 1× frame p95 | Overview 4× frame p95 |
+| ------- | --------------------: | -----------------: | --------------------: |
+| Meadow | 33.4 ms | 41.7 ms | 50.0 ms |
+| Foggy Meadow | 17.0 ms | 25.1 ms | 33.4 ms |
+| Daylight Ford | 42.0 ms | 33.4 ms | 50.1 ms |
+| Moonlit Ford | 16.8 ms | 25.0 ms | 25.1 ms |
+| Dry Gate | 42.8 ms | 35.0 ms | 41.7 ms |
+| Rainy Gate | 41.7 ms | 42.0 ms | 33.5 ms |
+
+[Mac six-case browser report](benchmarks/m4-mac-six-case-browser.json).
+
+The shared qualifier passed 500 containerized headless tests, including the six opening contact checks, and reproduced all six published replay files byte for byte.
 
 The first full-strength meadow run caught a travel angle that rounded to one full turn and fell outside the replay schema. The engine now emits zero for that bearing. The meadow case and all 28 earlier recordings replay exactly with the correction.
 
@@ -253,6 +268,8 @@ Ground-contact rays now use the terrain triangle height directly. The captured 1
 Flat movement spans use their horizontal distance for travel and effort. The two rainy Gate pairs recorded p99 of 25.94 → 23.87 ms and 22.66 → 20.93 ms. The candidate matched 8,000 recorded sweeps per fixture. A separate morale change checks the coordinate differences before calculating Euclidean distance. Mean simulation thread time on ticks without an AI decision fell 10–13% across its four pairs. Morale still uses exact circular range and individual sight. All 12 paired comparisons reproduced the published traces. [Contact and distance timings](benchmarks/m4-contact-and-distance-timing.json).
 
 The combined container run passed 494 headless tests and 14 focused browser tests and reproduced all six full-strength traces. Five fixtures reached the 10 ms p95 target, including daylight Ford at 9.00 ms. Rainy Gate measured 14.23 ms p95 and 36.20 ms p99. Its AI decision ticks accounted for 210 of the 223 ticks above 10 ms and 40 of the 42 above 33.3 ms.
+
+A follow-up skipped unit-valued grade and wading factors on level, dry spans. It matched every captured sweep and all four battle comparisons. Tick p95 moved by less than 0.1 ms in each pair, so the change was set aside. [Level and dry footing trial](benchmarks/m4-contact-and-distance-timing.json).
 
 ### Mac production run
 

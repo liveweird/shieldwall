@@ -3,20 +3,24 @@ import { lookup } from 'node:dns/promises';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
-import {
-  parseSandboxConfiguration,
-  type FactionObservation,
-} from '../../packages/contracts/src/index.js';
+import type { FactionObservation } from '../../packages/contracts/src/index.js';
 import type { RenderQualificationSnapshot } from '../../src/battlefield/renderDiagnostics.js';
+import {
+  defaultQualificationFixture,
+  qualificationFixtures,
+  qualificationSetup,
+  qualificationSetupUrl,
+} from './fixtures.js';
 import { WorkerMemoryProbe } from './workerMemory.js';
 
 const baseURL = process.env.SHIELDWALL_QUALIFICATION_BASE_URL ?? 'http://127.0.0.1:8080';
-const setupPath = fileURLToPath(
-  new URL('../../docs/development/benchmarks/m4-full-field-setup.json', import.meta.url),
-);
+const setupPath = fileURLToPath(qualificationSetupUrl);
 const configuredCase = process.env.SHIELDWALL_QUALIFICATION_CASE?.trim();
-const gateWet = configuredCase === 'gate-wet';
-const setupName = gateWet ? 'Qualification gate-wet' : 'Meadow at full strength';
+const requestedFixtureId = configuredCase || defaultQualificationFixture.id;
+const configuredFixture = qualificationFixtures.find(({ id }) => id === requestedFixtureId);
+const fixture = configuredFixture ?? defaultQualificationFixture;
+const meadow = fixture.id === 'meadow';
+const gateWet = fixture.id === 'gate-wet';
 const configuredRenderer = process.env.SHIELDWALL_QUALIFICATION_RENDERER?.trim();
 const rendererPreference = configuredRenderer === 'auto' ? 'auto' : 'webgl';
 const cdpURL = process.env.SHIELDWALL_QUALIFICATION_CDP_URL?.trim();
@@ -130,6 +134,7 @@ type FullBattleRun = {
     pageHeap: Awaited<ReturnType<typeof heap>>;
     workerHeap: WorkerHeapSample | null;
     outcome: string[];
+    outcomeDetail: string;
     observationSha256: string;
   };
   durationMs?: number;
@@ -158,7 +163,30 @@ const opening = [
   ['reed-axemen', 'Engage nearby'],
   ['reed-bowmen', 'Shoot visible targets'],
 ] as const;
+const expectedDrawReason = {
+  'mutual-break': 'Both forces broke',
+  'time-limit': 'The battle reached its time limit',
+} as const;
 const finished = async () => (await metric('Clock status').textContent()) === 'Finished';
+
+async function readBattleOutcome() {
+  const text = await page.getByRole('region', { name: 'Battle objective' }).innerText();
+  const lines = text.trim().split('\n');
+  const [, outcomeDetail = ''] = lines.map((line) => line.trim()).filter(Boolean);
+  return { outcome: lines.slice(0, 2), outcomeDetail };
+}
+
+async function expectInitialFigures() {
+  await expect(metric('Visible enemies')).toHaveText(String(fixture.expectedVisibleEnemies), {
+    timeout: 90_000,
+  });
+  await expect(scene).toHaveAttribute('data-high-detail-warriors', '0', { timeout: 90_000 });
+  await expect(scene).toHaveAttribute(
+    'data-low-detail-warriors',
+    String(100 + fixture.expectedVisibleEnemies),
+    { timeout: 90_000 },
+  );
+}
 
 async function submitOpening() {
   for (const [group, order] of opening) {
@@ -260,11 +288,7 @@ async function restartCheckpoint(restart: QualificationLocator) {
   await restart.click();
   await expect(metric('Battle tick')).toHaveText('0');
   await expect(metric('Requested rate')).toHaveText('0×');
-  await expect(scene).toHaveAttribute(
-    'data-low-detail-warriors',
-    gateWet ? '200' : /^[1-2]\d{2}$/,
-    { timeout: 90_000 },
-  );
+  await expectInitialFigures();
   const pageHeap = await heap();
   const restartedWorkerHeap = await workerHeap('restart');
   return { pageHeap, restartedWorkerHeap };
@@ -384,8 +408,10 @@ try {
     'SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS must be an integer from 1 to 50.',
   );
   assert(
-    configuredCase === undefined || configuredCase === '' || gateWet,
-    'SHIELDWALL_QUALIFICATION_CASE only accepts gate-wet when set.',
+    configuredFixture,
+    `SHIELDWALL_QUALIFICATION_CASE accepts ${qualificationFixtures
+      .map(({ id }) => id)
+      .join(', ')}.`,
   );
   assert(
     configuredRenderer === undefined || configuredRenderer === '' || configuredRenderer === 'auto',
@@ -396,19 +422,11 @@ try {
     'Worker memory qualification requires a Chrome port file or WebSocket CDP endpoint.',
   );
   const setupBuffer = await readFile(setupPath);
+  const setup = qualificationSetup(fixture, JSON.parse(setupBuffer.toString('utf8')));
   const setupFile = {
     name: 'm4-full-field-setup.json',
     mimeType: 'application/json',
-    buffer: gateWet
-      ? Buffer.from(
-          JSON.stringify({
-            ...parseSandboxConfiguration(JSON.parse(setupBuffer.toString('utf8'))),
-            name: setupName,
-            arenaId: 'timber-gate',
-            conditions: 'heavy-rain',
-          }),
-        )
-      : setupBuffer,
+    buffer: meadow ? setupBuffer : Buffer.from(JSON.stringify(setup)),
   };
   browser = await openBrowser();
   browserCreated = true;
@@ -485,7 +503,7 @@ try {
   process.stderr.write('Loading the full-strength scenario in the production preview\n');
   await page.goto(rendererPreference === 'auto' ? '/?mode=setup' : '/?mode=setup&renderer=webgl');
   await page.getByLabel('Import setup JSON').setInputFiles(setupFile);
-  await expect(page.getByText(`Loaded ${setupName}.`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Loaded ${setup.name}.`, { exact: true })).toBeVisible();
   const startLoading = performance.now();
   await byName('Play battle').click();
   const expectedArenaSearch =
@@ -495,11 +513,7 @@ try {
   await page.waitForURL(
     (url) => url.pathname === '/' && url.search === expectedArenaSearch && url.hash === '',
   );
-  await expect(scene).toHaveAttribute(
-    'data-low-detail-warriors',
-    gateWet ? '200' : /^[1-2]\d{2}$/,
-    { timeout: 90_000 },
-  );
+  await expectInitialFigures();
   if (gateWet) await expect(scene).toHaveAttribute('data-rain-streaks', /^[1-9]\d*$/);
   const loadMs = performance.now() - startLoading;
   const graphics = await canvas.evaluate((element: HTMLCanvasElement) => {
@@ -544,8 +558,8 @@ try {
     ...(soakEnabled ? { fullBattleSoak } : {}),
   };
 
-  if (gateWet) {
-    const openingFog = async () => {
+  if (gateWet || fixture.id === 'meadow-fog' || fixture.id === 'ford-night') {
+    const openingVisibility = async () => {
       await expect(metric('Battle tick')).toHaveText('0');
       await expect(scene).toHaveAttribute('data-pickable-contacts', '0');
       return {
@@ -557,10 +571,11 @@ try {
       };
     };
     await byName('Overlook').click();
-    const overviewFog = await openingFog();
-    assert.equal(overviewFog.visibleEnemies, 100);
-    assert(overviewFog.enemyMeshes > 0);
-    assert(overviewFog.rainStreaks > 0);
+    const overview = await openingVisibility();
+    assert.equal(overview.visibleEnemies, fixture.expectedVisibleEnemies);
+    if (fixture.expectedVisibleEnemies === 0) assert.equal(overview.enemyMeshes, 0);
+    else assert(overview.enemyMeshes > 0);
+    if (gateWet) assert(overview.rainStreaks > 0);
     await page.getByLabel('Selected group').selectOption('reed-spearmen');
     await page.getByLabel('Inspect warrior').selectOption('reed-spearmen-5');
     await byName('Close inspection').click();
@@ -568,10 +583,13 @@ try {
       'data-warrior-detail',
       'high',
     );
-    const closeFog = await openingFog();
-    assert.equal(closeFog.visibleEnemies, overviewFog.visibleEnemies);
-    assert.equal(closeFog.rainStreaks, overviewFog.rainStreaks);
-    details.initialFog = { overview: overviewFog, close: closeFog };
+    const close = await openingVisibility();
+    assert.equal(close.visibleEnemies, overview.visibleEnemies);
+    if (fixture.expectedVisibleEnemies === 0) assert.equal(close.enemyMeshes, 0);
+    else assert(close.enemyMeshes > 0);
+    if (gateWet) assert.equal(close.rainStreaks, overview.rainStreaks);
+    if (gateWet) details.initialFog = { overview, close };
+    else details.initialContacts = { overview, close };
   }
 
   if (renderDiagnostics) {
@@ -594,7 +612,7 @@ try {
   await confirmOpeningExecuted();
   details.openingOrders = opening.length;
   measurements.push(await sample('whole field', 1));
-  if (!gateWet) {
+  if (meadow) {
     await expect(page.getByRole('list', { name: 'Recent melee impacts' })).toBeVisible({
       timeout: 90_000,
     });
@@ -607,7 +625,7 @@ try {
       timeout: 30_000,
     },
   );
-  measurements.push(await sample(gateWet ? 'close inspection' : 'close combat', 1));
+  measurements.push(await sample(meadow ? 'close combat' : 'close inspection', 1));
   if (!(await finished())) {
     await byName('Pause').click();
     await byName('Overlook').click();
@@ -627,12 +645,13 @@ try {
   process.stderr.write('Waiting for the battle outcome\n');
   await expect(metric('Clock status')).toHaveText('Finished', { timeout: 240_000 });
   const finalTick = Number(await metric('Battle tick').textContent());
-  const outcome = await page.getByRole('region', { name: 'Battle objective' }).innerText();
-  if (gateWet) {
-    assert.equal(finalTick, 3600);
-    assert.match(outcome, /^Draw/u);
-  }
-  const outcomeLines = outcome.trim().split('\n').slice(0, 2);
+  const battleResult = await readBattleOutcome();
+  assert.equal(finalTick, fixture.expectedFinalTick, `${fixture.id} changed its final tick.`);
+  assert.equal(battleResult.outcome[0], 'Draw', `${fixture.id} did not end in a draw.`);
+  assert(
+    battleResult.outcomeDetail.startsWith(`${expectedDrawReason[fixture.expectedDrawReason]} ·`),
+    `${fixture.id} changed its draw reason.`,
+  );
   const initialDigest = soakEnabled ? await finalObservationDigest(finalTick) : undefined;
   const finishHeap = await heap();
   const finishWorkerHeap = await workerHeap('finish');
@@ -646,14 +665,14 @@ try {
       elapsedMs: finishElapsedMs,
       pageHeap: finishHeap,
       workerHeap: finishWorkerHeap ?? null,
-      outcome: outcomeLines,
+      ...battleResult,
       observationSha256: initialDigest,
     };
     firstRun.durationMs = finishElapsedMs - firstRun.start.elapsedMs;
     assert(finishWorkerHeap, workerMemoryFailure ?? 'The soak missed the final Worker heap.');
     fullBattleSoak.completedRuns = 1;
   }
-  details = { ...details, finalTick, outcome: outcomeLines, finishHeap };
+  details = { ...details, finalTick, ...battleResult, finishHeap };
   const restart = page.getByRole('link', { name: 'Restart scenario' });
   for (let run = 2; run <= fullBattleRuns; run++) {
     process.stderr.write(`Running full-battle soak ${run} of ${fullBattleRuns}\n`);
@@ -676,12 +695,7 @@ try {
     await confirmOpeningExecuted();
     await expect(metric('Clock status')).toHaveText('Finished', { timeout: 240_000 });
     const repeatedTick = Number(await metric('Battle tick').textContent());
-    const repeatedOutcome = (
-      await page.getByRole('region', { name: 'Battle objective' }).innerText()
-    )
-      .trim()
-      .split('\n')
-      .slice(0, 2);
+    const repeatedOutcome = await readBattleOutcome();
     const observationSha256 = await finalObservationDigest(repeatedTick);
     const runFinishHeap = await heap();
     const runFinishWorkerHeap = await workerHeap('finish');
@@ -691,14 +705,14 @@ try {
       elapsedMs: finishElapsedMs,
       pageHeap: runFinishHeap,
       workerHeap: runFinishWorkerHeap ?? null,
-      outcome: repeatedOutcome,
+      ...repeatedOutcome,
       observationSha256,
     };
     runRecord.durationMs = finishElapsedMs - startElapsedMs;
     assert.equal(repeatedTick, finalTick, `Full-battle soak run ${run} changed the final tick.`);
     assert.deepEqual(
       repeatedOutcome,
-      outcomeLines,
+      battleResult,
       `Full-battle soak run ${run} changed the outcome.`,
     );
     assert.equal(
@@ -785,6 +799,7 @@ try {
   process.stdout.write(
     `${JSON.stringify(
       {
+        fixtureId: configuredFixture?.id,
         browser: browserVersion,
         browserMode,
         rendererPreference,

@@ -1,0 +1,674 @@
+{
+  "source": "55ee52b7249851d8e1237844fcda1d1308925d33",
+  "hardware": "Apple M5 Max",
+  "initialAuthority": [
+    {
+      "fixtureId": "meadow",
+      "tick": 0,
+      "friendly": 100,
+      "visible": 100
+    },
+    {
+      "fixtureId": "meadow-fog",
+      "tick": 0,
+      "friendly": 100,
+      "visible": 0
+    },
+    {
+      "fixtureId": "ford",
+      "tick": 0,
+      "friendly": 100,
+      "visible": 96
+    },
+    {
+      "fixtureId": "ford-night",
+      "tick": 0,
+      "friendly": 100,
+      "visible": 0
+    },
+    {
+      "fixtureId": "gate",
+      "tick": 0,
+      "friendly": 100,
+      "visible": 100
+    },
+    {
+      "fixtureId": "gate-wet",
+      "tick": 0,
+      "friendly": 100,
+      "visible": 100
+    }
+  ],
+  "results": [
+    {
+      "fixtureId": "meadow",
+      "status": "complete",
+      "finalTick": 2371,
+      "outcomeDetail": "Both forces broke · 79.0 s",
+      "errors": [],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "initialFog": null,
+      "initialContacts": null,
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "retiredWorkers": 4,
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 0.9963246689988048,
+          "frameTiming": {
+            "frames": 207,
+            "framesPerSecond": 45.83093477394502,
+            "p50Ms": 24.200000000000728,
+            "p95Ms": 33.39999999999782,
+            "p99Ms": 34.099999999998545,
+            "over33Ms": 11
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "close combat",
+          "achievedRate": 0.9981368112855998,
+          "frameTiming": {
+            "frames": 150,
+            "framesPerSecond": 33.27122704285333,
+            "p50Ms": 33.299999999995634,
+            "p95Ms": 41.69999999999709,
+            "p99Ms": 50,
+            "over33Ms": 56
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 24
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 286,
+            "framesPerSecond": 63.31916400991859,
+            "p50Ms": 16.60000000000582,
+            "p95Ms": 24.900000000001455,
+            "p99Ms": 25.299999999995634,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 2.014770042147209,
+          "frameTiming": {
+            "frames": 119,
+            "framesPerSecond": 26.44385680318212,
+            "p50Ms": 41.5,
+            "p95Ms": 49.799999999995634,
+            "p99Ms": 50,
+            "over33Ms": 84
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 4.000384510156249,
+          "frameTiming": {
+            "frames": 135,
+            "framesPerSecond": 29.947425630559724,
+            "p50Ms": 33.30000000000291,
+            "p95Ms": 50,
+            "p99Ms": 50,
+            "over33Ms": 63
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        }
+      ],
+      "fullBattleSoak": null
+    },
+    {
+      "fixtureId": "meadow-fog",
+      "status": "complete",
+      "finalTick": 3600,
+      "outcomeDetail": "The battle reached its time limit · 120.0 s",
+      "errors": [],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "initialFog": null,
+      "initialContacts": {
+        "overview": {
+          "tick": 0,
+          "visibleEnemies": 0,
+          "enemyMeshes": 0,
+          "pickableContacts": 0,
+          "rainStreaks": 0
+        },
+        "close": {
+          "tick": 0,
+          "visibleEnemies": 0,
+          "enemyMeshes": 0,
+          "pickableContacts": 0,
+          "rainStreaks": 0
+        }
+      },
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "retiredWorkers": 4,
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 0.9981589512676621,
+          "frameTiming": {
+            "frames": 418,
+            "framesPerSecond": 92.71787591775171,
+            "p50Ms": 8.399999999999636,
+            "p95Ms": 17,
+            "p99Ms": 17.700000000000728,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 0,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 0.9998666844420748,
+          "frameTiming": {
+            "frames": 284,
+            "framesPerSecond": 63.10269741812205,
+            "p50Ms": 16.600000000002183,
+            "p95Ms": 25.100000000002183,
+            "p99Ms": 82.29999999999927,
+            "over33Ms": 3
+          },
+          "visibleEnemies": 30,
+          "highDetailWarriors": 24
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 347,
+            "framesPerSecond": 76.9742679680568,
+            "p50Ms": 16.19999999999709,
+            "p95Ms": 17.200000000000728,
+            "p99Ms": 18.299999999999272,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 40,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 2.014745278632628,
+          "frameTiming": {
+            "frames": 170,
+            "framesPerSecond": 37.63809861181833,
+            "p50Ms": 25,
+            "p95Ms": 33.5,
+            "p99Ms": 35,
+            "over33Ms": 13
+          },
+          "visibleEnemies": 50,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 4.000088399743639,
+          "frameTiming": {
+            "frames": 202,
+            "framesPerSecond": 44.641870538575425,
+            "p50Ms": 24.69999999999709,
+            "p95Ms": 33.400000000001455,
+            "p99Ms": 33.60000000000582,
+            "over33Ms": 12
+          },
+          "visibleEnemies": 50,
+          "highDetailWarriors": 0
+        }
+      ],
+      "fullBattleSoak": null
+    },
+    {
+      "fixtureId": "ford",
+      "status": "complete",
+      "finalTick": 3600,
+      "outcomeDetail": "The battle reached its time limit · 120.0 s",
+      "errors": [],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "initialFog": null,
+      "initialContacts": null,
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "retiredWorkers": 4,
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 1.003704851732129,
+          "frameTiming": {
+            "frames": 129,
+            "framesPerSecond": 28.561307177965723,
+            "p50Ms": 33.5,
+            "p95Ms": 42,
+            "p99Ms": 51.5,
+            "over33Ms": 77
+          },
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 1.0074074074074073,
+          "frameTiming": {
+            "frames": 272,
+            "framesPerSecond": 60.44444444444444,
+            "p50Ms": 16.599999999998545,
+            "p95Ms": 33.400000000001455,
+            "p99Ms": 33.599999999998545,
+            "over33Ms": 15
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 24
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 198,
+            "framesPerSecond": 43.91899385577713,
+            "p50Ms": 24.900000000001455,
+            "p95Ms": 26.099999999998545,
+            "p99Ms": 33.29999999999927,
+            "over33Ms": 1
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 2.0074074074074075,
+          "frameTiming": {
+            "frames": 120,
+            "framesPerSecond": 26.666666666666668,
+            "p50Ms": 40.5,
+            "p95Ms": 42.70000000000073,
+            "p99Ms": 50.400000000001455,
+            "over33Ms": 85
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 3.9925038702843656,
+          "frameTiming": {
+            "frames": 117,
+            "framesPerSecond": 25.999422235061452,
+            "p50Ms": 41.5,
+            "p95Ms": 50.099999999998545,
+            "p99Ms": 50.299999999995634,
+            "over33Ms": 81
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        }
+      ],
+      "fullBattleSoak": null
+    },
+    {
+      "fixtureId": "ford-night",
+      "status": "complete",
+      "finalTick": 3600,
+      "outcomeDetail": "The battle reached its time limit · 120.0 s",
+      "errors": [],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "initialFog": null,
+      "initialContacts": {
+        "overview": {
+          "tick": 0,
+          "visibleEnemies": 0,
+          "enemyMeshes": 0,
+          "pickableContacts": 0,
+          "rainStreaks": 0
+        },
+        "close": {
+          "tick": 0,
+          "visibleEnemies": 0,
+          "enemyMeshes": 0,
+          "pickableContacts": 0,
+          "rainStreaks": 0
+        }
+      },
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "retiredWorkers": 5,
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 0.999977778271594,
+          "frameTiming": {
+            "frames": 449,
+            "framesPerSecond": 99.77556054309903,
+            "p50Ms": 8.399999999999636,
+            "p95Ms": 16.799999999999272,
+            "p99Ms": 17.899999999999636,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 0,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 0.9997111945437986,
+          "frameTiming": {
+            "frames": 274,
+            "framesPerSecond": 60.87130384555574,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 25,
+            "p99Ms": 25.400000000001455,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 0,
+          "highDetailWarriors": 24
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 455,
+            "framesPerSecond": 101.11111111111111,
+            "p50Ms": 8.30000000000291,
+            "p95Ms": 16.700000000000728,
+            "p99Ms": 17.400000000001455,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 0,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 1.9962736225711997,
+          "frameTiming": {
+            "frames": 368,
+            "framesPerSecond": 81.6254103451335,
+            "p50Ms": 9.5,
+            "p95Ms": 17.200000000000728,
+            "p99Ms": 24.900000000001455,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 0,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 3.9999111130863776,
+          "frameTiming": {
+            "frames": 253,
+            "framesPerSecond": 56.22097286726964,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 25.099999999998545,
+            "p99Ms": 25.400000000001455,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 0,
+          "highDetailWarriors": 0
+        }
+      ],
+      "fullBattleSoak": {
+        "status": "complete",
+        "completedRuns": 2,
+        "finishes": [
+          {
+            "tick": 3600,
+            "outcomeDetail": "The battle reached its time limit · 120.0 s",
+            "observationSha256": "66f9f24ee62d3592faccbf09b0c3da9afde08a80dcc7d6eafa3503dabcc885d7"
+          },
+          {
+            "tick": 3600,
+            "outcomeDetail": "The battle reached its time limit · 120.0 s",
+            "observationSha256": "66f9f24ee62d3592faccbf09b0c3da9afde08a80dcc7d6eafa3503dabcc885d7"
+          }
+        ]
+      }
+    },
+    {
+      "fixtureId": "gate",
+      "status": "complete",
+      "finalTick": 3600,
+      "outcomeDetail": "The battle reached its time limit · 120.0 s",
+      "errors": [],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "initialFog": null,
+      "initialContacts": null,
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "retiredWorkers": 4,
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 1.003704851732129,
+          "frameTiming": {
+            "frames": 129,
+            "framesPerSecond": 28.561307177965723,
+            "p50Ms": 33.399999999999636,
+            "p95Ms": 42.79999999999927,
+            "p99Ms": 58.29999999999927,
+            "over33Ms": 68
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 0.9999852943339064,
+          "frameTiming": {
+            "frames": 162,
+            "framesPerSecond": 35.73476860634401,
+            "p50Ms": 31.5,
+            "p95Ms": 35,
+            "p99Ms": 51.10000000000218,
+            "over33Ms": 42
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 24
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 213,
+            "framesPerSecond": 47.241998802315514,
+            "p50Ms": 24.200000000000728,
+            "p95Ms": 26.099999999998545,
+            "p99Ms": 26.599999999998545,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 1.981969989424562,
+          "frameTiming": {
+            "frames": 111,
+            "framesPerSecond": 24.626716659641012,
+            "p50Ms": 41.599999999998545,
+            "p95Ms": 50,
+            "p99Ms": 50.099999999998545,
+            "over33Ms": 97
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 3.992761745679397,
+          "frameTiming": {
+            "frames": 151,
+            "framesPerSecond": 33.187542583353526,
+            "p50Ms": 26.099999999998545,
+            "p95Ms": 41.700000000004366,
+            "p99Ms": 50,
+            "over33Ms": 40
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        }
+      ],
+      "fullBattleSoak": null
+    },
+    {
+      "fixtureId": "gate-wet",
+      "status": "complete",
+      "finalTick": 3600,
+      "outcomeDetail": "The battle reached its time limit · 120.0 s",
+      "errors": [],
+      "openingOrders": 3,
+      "restartedOpeningOrders": 3,
+      "initialFog": {
+        "overview": {
+          "tick": 0,
+          "visibleEnemies": 100,
+          "enemyMeshes": 2075,
+          "pickableContacts": 0,
+          "rainStreaks": 72
+        },
+        "close": {
+          "tick": 0,
+          "visibleEnemies": 100,
+          "enemyMeshes": 2075,
+          "pickableContacts": 0,
+          "rainStreaks": 72
+        }
+      },
+      "initialContacts": null,
+      "browser": "159.0.8154.113",
+      "graphics": {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "retiredWorkers": 4,
+      "restarts": 3,
+      "windows": [
+        {
+          "label": "whole field",
+          "achievedRate": 1.0055304172951232,
+          "frameTiming": {
+            "frames": 159,
+            "framesPerSecond": 35.26750066542454,
+            "p50Ms": 25.19999999999891,
+            "p95Ms": 41.70000000000073,
+            "p99Ms": 48.599999999998545,
+            "over33Ms": 41
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "close inspection",
+          "achievedRate": 1.0037048517321285,
+          "frameTiming": {
+            "frames": 126,
+            "framesPerSecond": 27.89709073196651,
+            "p50Ms": 33.5,
+            "p95Ms": 42,
+            "p99Ms": 43.099999999998545,
+            "over33Ms": 78
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 24
+        },
+        {
+          "label": "paused camera sweep",
+          "achievedRate": 0,
+          "frameTiming": {
+            "frames": 272,
+            "framesPerSecond": 60.31710832686546,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 25.099999999998545,
+            "p99Ms": 25.600000000002183,
+            "over33Ms": 0
+          },
+          "visibleEnemies": 100,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "accelerated field",
+          "achievedRate": 1.988483060933329,
+          "frameTiming": {
+            "frames": 190,
+            "framesPerSecond": 42.13514292684006,
+            "p50Ms": 24.900000000001455,
+            "p95Ms": 26.5,
+            "p99Ms": 33.69999999999709,
+            "over33Ms": 3
+          },
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0
+        },
+        {
+          "label": "maximum requested rate",
+          "achievedRate": 3.9994972905438857,
+          "frameTiming": {
+            "frames": 174,
+            "framesPerSecond": 38.59034354277095,
+            "p50Ms": 25,
+            "p95Ms": 33.5,
+            "p99Ms": 34.400000000001455,
+            "over33Ms": 13
+          },
+          "visibleEnemies": 98,
+          "highDetailWarriors": 0
+        }
+      ],
+      "fullBattleSoak": null
+    }
+  ]
+}

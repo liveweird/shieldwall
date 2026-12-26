@@ -738,5 +738,246 @@
       "aboveTickInterval": 42,
       "aiAboveTickInterval": 40
     }
+  },
+  "levelDryFootingTrial": {
+    "retained": false,
+    "control": "f24897fef8727bdad2c47aabfc1bd5bc29275062",
+    "change": "Skip unit-valued grade and wading factors for level, dry spans.",
+    "isolated": [
+      {
+        "fixture": "gate-wet",
+        "node": "v24.24.0",
+        "deckLength": 8000,
+        "exactAllSweepResults": true,
+        "results": [
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 33.428,
+            "wallMs": 32.38261299999999,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 31.225,
+            "wallMs": 31.46219100000002,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 41.586,
+            "wallMs": 43.059886000000006,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 44.389,
+            "wallMs": 44.74827099999999,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 35.522,
+            "wallMs": 35.666966,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 41.303,
+            "wallMs": 41.706711999999925,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 35.222,
+            "wallMs": 35.24713099999997,
+            "checksum": 484077.2489998016
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 43.692,
+            "wallMs": 43.813682000000085,
+            "checksum": 484077.2489998016
+          }
+        ]
+      },
+      {
+        "fixture": "ford",
+        "node": "v24.24.0",
+        "deckLength": 8000,
+        "exactAllSweepResults": true,
+        "results": [
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 49.445,
+            "wallMs": 48.60741999999999,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 48.771,
+            "wallMs": 48.64675399999999,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 56.632,
+            "wallMs": 56.564344000000006,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 58.665,
+            "wallMs": 59.260985000000005,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 49.264,
+            "wallMs": 49.99747000000002,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 56.648,
+            "wallMs": 58.106603000000064,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "candidate",
+            "sweepCalls": 88000,
+            "threadCpuMs": 47.028,
+            "wallMs": 47.63183099999992,
+            "checksum": 484485.206579083
+          },
+          {
+            "variant": "control",
+            "sweepCalls": 88000,
+            "threadCpuMs": 57.558,
+            "wallMs": 58.52256399999999,
+            "checksum": 484485.206579083
+          }
+        ]
+      }
+    ],
+    "battles": [
+      {
+        "fixture": "gate-wet",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 2.800670277777786,
+          "p50": 2,
+          "p95": 7.002,
+          "p99": 18.282,
+          "aboveTickInterval": 10
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 2.714798888888888,
+          "p50": 2,
+          "p95": 7.088,
+          "p99": 17.946,
+          "aboveTickInterval": 11
+        },
+        "p95WallMs": [
+          7.634589000001142,
+          7.5218389999990904
+        ]
+      },
+      {
+        "fixture": "gate-wet",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 3.33971,
+          "p50": 2.003,
+          "p95": 9.001,
+          "p99": 20.808,
+          "aboveTickInterval": 14
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 3.3902180555555654,
+          "p50": 2.005,
+          "p95": 9.001,
+          "p99": 20.943,
+          "aboveTickInterval": 16
+        },
+        "p95WallMs": [
+          9.593351999999868,
+          9.351308999999674
+        ]
+      },
+      {
+        "fixture": "ford",
+        "order": "ordinary",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 2.708048055555572,
+          "p50": 2,
+          "p95": 8.789,
+          "p99": 13.6,
+          "aboveTickInterval": 6
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 2.6462413888888996,
+          "p50": 2,
+          "p95": 8.866,
+          "p99": 13.939,
+          "aboveTickInterval": 6
+        },
+        "p95WallMs": [
+          8.736262999998871,
+          8.77434699999958
+        ]
+      },
+      {
+        "fixture": "ford",
+        "order": "reverse",
+        "finalTick": 3600,
+        "exact": true,
+        "baseline": {
+          "count": 3600,
+          "meanMs": 2.4154986111111176,
+          "p50": 1.999,
+          "p95": 7.998,
+          "p99": 12.895,
+          "aboveTickInterval": 3
+        },
+        "candidate": {
+          "count": 3600,
+          "meanMs": 2.3707975000000037,
+          "p50": 1.998,
+          "p95": 7.998,
+          "p99": 11.998,
+          "aboveTickInterval": 3
+        },
+        "p95WallMs": [
+          8.224177000000054,
+          8.198217999997723
+        ]
+      }
+    ]
   }
 }
