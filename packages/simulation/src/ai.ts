@@ -5,6 +5,7 @@ import type {
   Command,
   CommandOrder,
   CommandOutcome,
+  AnimalContact,
   EnemyContact,
   FactionObservation,
   FormationSpec,
@@ -12,6 +13,7 @@ import type {
   LivingEntity,
   ObservedFireEffect,
   ObservedGroup,
+  VehicleContact,
 } from '../../contracts/src/index.js';
 import { selectCoverRoute, type CoverRouteSelection } from './aiRoutes.js';
 import { getWeaponProfile } from './equipment.js';
@@ -39,6 +41,7 @@ import {
 } from './perception.js';
 import {
   COVER_ROUTING_RULESET_ID,
+  COMBINED_SKIRMISH_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsMoveDestinationOffsets,
   supportsPerceptionRuleset,
@@ -48,6 +51,7 @@ import { TerrainModel } from './terrain.js';
 import { TerrainNavigation } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
 import { findNarrowGates } from './traffic.js';
+import { draftHitchIsAligned, HARNESS_DISTANCE_METERS } from './vehiclePlanning.js';
 import { observedFireSightConditions } from './fireVision.js';
 
 const GROUP_EVALUATION_INTERVAL = 10;
@@ -69,6 +73,8 @@ interface GroupCommitment {
   readonly pendingCommandId?: string;
   readonly investigatedSight?: readonly string[];
   readonly coverRoute?: CoverRouteCommitment;
+  readonly specialistOrder?: string;
+  readonly specialistFailures?: number;
 }
 
 interface CoverRouteCommitment {
@@ -112,6 +118,8 @@ interface Candidate {
   readonly investigatedSight?: string;
   readonly coverRoute?: CoverRouteCommitment;
   readonly reason?: string;
+  readonly specialist?: boolean;
+  readonly specialistOrder?: string;
 }
 
 interface Evaluation {
@@ -771,6 +779,287 @@ function rangedOpportunity(
   return opportunity;
 }
 
+const SPECIALIST_FAILURE_LIMIT = 2;
+const SPECIALIST_STAGING_DISTANCE_METERS = 14;
+const DOG_RELEASE_DISTANCE_METERS = 40;
+
+function visibleAnimalContacts(observation: FactionObservation): readonly AnimalContact[] {
+  return (observation.animalContacts ?? [])
+    .filter(({ visibility }) => visibility === 'visible')
+    .sort((left, right) => compareIdentifiers(left.entityId, right.entityId));
+}
+
+function ownVisibleVehicles(observation: FactionObservation): readonly VehicleContact[] {
+  return (observation.vehicleContacts ?? [])
+    .filter(
+      ({ factionId, status, visibility }) =>
+        factionId === observation.factionId && status !== 'destroyed' && visibility === 'visible',
+    )
+    .sort((left, right) => compareIdentifiers(left.vehicleId, right.vehicleId));
+}
+
+function nearestWithin<T>(
+  origin: GroundPointMeters,
+  values: readonly T[],
+  point: (value: T) => GroundPointMeters,
+  id: (value: T) => string,
+  maximumDistanceMeters: number,
+): T | undefined {
+  return [...values]
+    .map((value) => ({
+      value,
+      distance: horizontalDistance(origin, point(value)),
+      id: id(value),
+    }))
+    .filter(({ distance }) => distance <= maximumDistanceMeters)
+    .sort(
+      (left, right) => left.distance - right.distance || compareIdentifiers(left.id, right.id),
+    )[0]?.value;
+}
+
+function specialistFailureCount(
+  previous: GroupCommitment | undefined,
+  failed: ReadonlySet<string>,
+): number {
+  return (
+    (previous?.specialistFailures ?? 0) +
+    (previous?.specialistOrder && previous.pendingCommandId && failed.has(previous.pendingCommandId)
+      ? 1
+      : 0)
+  );
+}
+
+interface SpecialistClaims {
+  readonly animals: Set<string>;
+  readonly vehicles: Set<string>;
+}
+
+function specialistCandidate(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  members: readonly LivingEntity[],
+  visibleEnemies: readonly EnemyContact[],
+  previous: GroupCommitment | undefined,
+  failed: ReadonlySet<string>,
+  claims: SpecialistClaims,
+): Candidate | undefined {
+  if (observation.rulesetId !== COMBINED_SKIRMISH_RULESET_ID) return undefined;
+  const memberIds = new Set(group.memberIds);
+  const associationFailures = specialistFailureCount(previous, failed);
+  const availableOrder = (order: CommandOrder): boolean =>
+    previous?.specialistOrder !== orderKey(order) || associationFailures < SPECIALIST_FAILURE_LIMIT;
+
+  const attachedMember = members
+    .map((member) => ({
+      member,
+      attached:
+        (observation.mounts ?? []).some(
+          ({ riderEntityId, phase }) => riderEntityId === member.entityId && phase === 'mounted',
+        ) ||
+        (observation.harnesses ?? []).some(
+          ({ driverEntityId, phase }) =>
+            driverEntityId === member.entityId && phase === 'harnessed',
+        ),
+    }))
+    .find(({ attached }) => attached)?.member;
+  if (attachedMember && group.activeOrder.kind === 'hold' && observation.arenaBoundsMeters) {
+    const center = {
+      x: (observation.arenaBoundsMeters.minX + observation.arenaBoundsMeters.maxX) / 2,
+      z: (observation.arenaBoundsMeters.minZ + observation.arenaBoundsMeters.maxZ) / 2,
+    };
+    const distance = horizontalDistance(attachedMember.positionMeters, center);
+    const fraction = Math.min(1, SPECIALIST_STAGING_DISTANCE_METERS / Math.max(distance, 1e-9));
+    const order: CommandOrder = {
+      kind: 'move',
+      destinationMeters: {
+        x:
+          attachedMember.positionMeters.x + (center.x - attachedMember.positionMeters.x) * fraction,
+        z:
+          attachedMember.positionMeters.z + (center.z - attachedMember.positionMeters.z) * fraction,
+      },
+    };
+    if (availableOrder(order))
+      return {
+        action: 'advance',
+        feasible: true,
+        score: 1,
+        order,
+        specialist: true,
+        specialistOrder: orderKey(order),
+        reason: 'move an attached specialist team into its battlefield lane',
+      };
+  }
+
+  const dog = (observation.warDogs ?? [])
+    .filter(({ handlerEntityId, canCommand }) => memberIds.has(handlerEntityId) && canCommand)
+    .sort((left, right) => compareIdentifiers(left.dogEntityId, right.dogEntityId))[0];
+  if (dog) {
+    const unsafe = dog.fearFraction >= 0.5 || dog.injuryFraction >= 0.5;
+    const dogPosition = (observation.animalContacts ?? []).find(
+      ({ entityId, visibility }) => entityId === dog.dogEntityId && visibility === 'visible',
+    )?.positionMeters;
+    const closeVisibleThreat =
+      dogPosition !== undefined &&
+      visibleEnemies.some(
+        ({ positionMeters }) =>
+          horizontalDistance(dogPosition, positionMeters) <= DOG_RELEASE_DISTANCE_METERS,
+      );
+    const action =
+      dog.mode === 'released' && (unsafe || visibleEnemies.length === 0)
+        ? 'recall'
+        : (dog.mode === 'following' || dog.mode === 'holding') && closeVisibleThreat
+          ? 'release'
+          : undefined;
+    if (action) {
+      const order: CommandOrder = {
+        kind: 'war-dog',
+        handlerEntityId: dog.handlerEntityId,
+        dogEntityId: dog.dogEntityId,
+        action,
+      };
+      if (availableOrder(order))
+        return {
+          action: action === 'release' ? 'engage' : 'withdraw',
+          feasible: true,
+          score: 1,
+          order,
+          specialist: true,
+          specialistOrder: orderKey(order),
+          reason:
+            action === 'release'
+              ? 'release trained dog against a visible threat'
+              : 'recall trained dog after lost contact or unsafe condition',
+        };
+      return {
+        action: 'hold',
+        feasible: true,
+        score: 1,
+        specialist: true,
+        specialistOrder: orderKey(order),
+        reason: 'stop retrying a repeatedly rejected dog command',
+      };
+    }
+  }
+
+  const rider = members
+    .filter(
+      ({ capabilities }) =>
+        capabilities.includes('mount-horse') && !capabilities.includes('drive-vehicle'),
+    )
+    .sort(compareId)
+    .find(
+      ({ entityId }) =>
+        !(observation.mounts ?? []).some((mount) => mount.riderEntityId === entityId) &&
+        !(observation.harnesses ?? []).some((harness) => harness.driverEntityId === entityId),
+    );
+  if (rider) {
+    const horse = nearestWithin(
+      rider.positionMeters,
+      visibleAnimalContacts(observation).filter(
+        ({ entityId, profileId }) => profileId === 'horse-v1' && !claims.animals.has(entityId),
+      ),
+      ({ positionMeters }) => positionMeters,
+      ({ entityId }) => entityId,
+      2.4,
+    );
+    if (horse) {
+      const order: CommandOrder = {
+        kind: 'mount',
+        riderEntityId: rider.entityId,
+        horseEntityId: horse.entityId,
+      };
+      if (availableOrder(order)) {
+        claims.animals.add(horse.entityId);
+        return {
+          action: 'advance',
+          feasible: true,
+          score: 1,
+          order,
+          specialist: true,
+          specialistOrder: orderKey(order),
+          reason: 'board the nearest visible unclaimed horse',
+        };
+      }
+      return {
+        action: 'hold',
+        feasible: true,
+        score: 1,
+        specialist: true,
+        specialistOrder: orderKey(order),
+        reason: 'stop retrying a repeatedly rejected mount claim',
+      };
+    }
+  }
+
+  const driver = members
+    .filter(({ capabilities }) => capabilities.includes('drive-vehicle'))
+    .sort(compareId)
+    .find(
+      ({ entityId }) =>
+        !(observation.harnesses ?? []).some((harness) => harness.driverEntityId === entityId) &&
+        !(observation.mounts ?? []).some((mount) => mount.riderEntityId === entityId),
+    );
+  if (!driver) return undefined;
+  const pair = visibleAnimalContacts(observation)
+    .filter(
+      ({ entityId, profileId, positionMeters }) =>
+        profileId === 'horse-v1' &&
+        !claims.animals.has(entityId) &&
+        horizontalDistance(driver.positionMeters, positionMeters) <= HARNESS_DISTANCE_METERS,
+    )
+    .flatMap((horse) =>
+      ownVisibleVehicles(observation)
+        .filter(
+          (vehicle) =>
+            !claims.vehicles.has(vehicle.vehicleId) &&
+            horizontalDistance(driver.positionMeters, vehicle.positionMeters) <=
+              HARNESS_DISTANCE_METERS &&
+            draftHitchIsAligned(horse, vehicle, vehicle.body.hitchOffsetMeters),
+        )
+        .map((vehicle) => ({
+          horse,
+          vehicle,
+          distance:
+            horizontalDistance(driver.positionMeters, horse.positionMeters) +
+            horizontalDistance(driver.positionMeters, vehicle.positionMeters),
+        })),
+    )
+    .sort(
+      (left, right) =>
+        left.distance - right.distance ||
+        compareIdentifiers(left.horse.entityId, right.horse.entityId) ||
+        compareIdentifiers(left.vehicle.vehicleId, right.vehicle.vehicleId),
+    )[0];
+  if (!pair) return undefined;
+  const { horse, vehicle } = pair;
+  const order: CommandOrder = {
+    kind: 'harness',
+    driverEntityId: driver.entityId,
+    horseEntityId: horse.entityId,
+    vehicleId: vehicle.vehicleId,
+  };
+  if (!availableOrder(order))
+    return {
+      action: 'hold',
+      feasible: true,
+      score: 1,
+      specialist: true,
+      specialistOrder: orderKey(order),
+      reason: 'stop retrying a repeatedly rejected harness claim',
+    };
+  claims.animals.add(horse.entityId);
+  claims.vehicles.add(vehicle.vehicleId);
+  return {
+    action: 'advance',
+    feasible: true,
+    score: 1,
+    order,
+    specialist: true,
+    specialistOrder: orderKey(order),
+    reason: 'harness the nearest visible unclaimed draft team',
+  };
+}
+
 function candidateSet(
   observation: FactionObservation,
   group: ObservedGroup,
@@ -819,7 +1108,13 @@ function candidateSet(
       ? withdrawalOrder(observation, groupMetrics, visible, map.planning)
       : undefined;
   const formation = target
-    ? formationFor(observation, group, groupMetrics, target, map.planning)
+    ? groupMetrics.members.some(({ capabilities }) =>
+        capabilities.some((capability) =>
+          ['mount-horse', 'drive-vehicle', 'handle-war-dog'].includes(capability),
+        ),
+      )
+      ? undefined
+      : formationFor(observation, group, groupMetrics, target, map.planning)
     : undefined;
   const facingCorrection =
     target !== undefined &&
@@ -1196,6 +1491,13 @@ export function decideAi(
   const previousByGroup = new Map(prior.groups.map((group) => [group.groupId, group]));
   const visible = visibleContacts(observation);
   const failed = failedCommands(feedback);
+  const specialistClaims: SpecialistClaims = {
+    animals: new Set([
+      ...(observation.mounts ?? []).map(({ horseEntityId }) => horseEntityId),
+      ...(observation.harnesses ?? []).map(({ horseEntityId }) => horseEntityId),
+    ]),
+    vehicles: new Set((observation.harnesses ?? []).map(({ vehicleId }) => vehicleId)),
+  };
   const frontline = [...groups].sort(
     (left, right) =>
       participants(right).length - participants(left).length ||
@@ -1238,6 +1540,29 @@ export function decideAi(
         reason: 'nearby observed fire',
         plan: 'withdraw',
         invalidated: old?.action !== 'withdraw',
+      });
+      continue;
+    }
+    const specialist = specialistCandidate(
+      observation,
+      group,
+      value.members,
+      visible,
+      old,
+      failed,
+      specialistClaims,
+    );
+    if (specialist) {
+      evaluations.push({
+        group,
+        previous: old,
+        candidate: specialist,
+        candidates: [specialist],
+        reason: specialist.reason!,
+        plan,
+        invalidated:
+          old?.specialistOrder !== orderKey(specialist.order) ||
+          (old?.pendingCommandId !== undefined && failed.has(old.pendingCommandId)),
       });
       continue;
     }
@@ -1356,6 +1681,7 @@ export function decideAi(
   for (const evaluation of evaluations) {
     const { candidate, group, previous: old } = evaluation;
     const key = orderKey(candidate.order);
+    const associationFailures = specialistFailureCount(old, failed);
     const failedPrevious = old?.pendingCommandId !== undefined && failed.has(old.pendingCommandId);
     const previousOutcome = feedback.find((outcome) => outcome.commandId === old?.pendingCommandId);
     const invalidatedCoverRoute = evaluation.invalidated && old?.coverRoute !== undefined;
@@ -1410,6 +1736,13 @@ export function decideAi(
       score: candidate.score,
       committedUntilTick,
       ...(candidate.targetId ? { targetId: candidate.targetId } : {}),
+      ...(candidate.specialist && candidate.specialistOrder
+        ? {
+            specialistOrder: candidate.specialistOrder,
+            specialistFailures:
+              candidate.specialistOrder === old?.specialistOrder ? associationFailures : 0,
+          }
+        : {}),
       ...(candidate.coverRoute && (commandId || candidate.coverRoute.commandId)
         ? {
             coverRoute: {

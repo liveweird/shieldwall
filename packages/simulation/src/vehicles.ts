@@ -17,6 +17,12 @@ import {
   type StaticSpatialQueries,
 } from './spatial.js';
 import type { TerrainModel } from './terrain.js';
+import {
+  centerBehindHorse,
+  draftHitchIsAligned,
+  normalizedFacing,
+  shortestTurn,
+} from './vehiclePlanning.js';
 import { vehicleProfile, type VehicleProfile } from './vehicleProfiles.js';
 
 const EPSILON = 1e-9;
@@ -45,33 +51,8 @@ export interface VehicleSweepInputs {
   ) => boolean;
 }
 
-function normalizedFacing(value: number): number {
-  const full = Math.PI * 2;
-  const normalized = value % full;
-  return normalized < 0 ? normalized + full : normalized;
-}
-
-function shortestTurn(from: number, to: number): number {
-  const full = Math.PI * 2;
-  let delta = normalizedFacing(to) - normalizedFacing(from);
-  if (delta > Math.PI) delta -= full;
-  if (delta < -Math.PI) delta += full;
-  return delta;
-}
-
 function clearanceRadius(profile: VehicleProfile): number {
   return Math.hypot(profile.body.lengthMeters / 2, profile.body.widthMeters / 2);
-}
-
-function centerBehindHorse(
-  horse: GroundPointMeters,
-  facingRadians: number,
-  hitchOffsetMeters: number,
-): GroundPointMeters {
-  return {
-    x: horse.x - Math.sin(facingRadians) * hitchOffsetMeters,
-    z: horse.z - Math.cos(facingRadians) * hitchOffsetMeters,
-  };
 }
 
 function snapshot(vehicleId: string, vehicle: InternalVehicle): VehicleReplayState {
@@ -219,14 +200,10 @@ export class VehicleSystem {
 
   isCoupledAt(vehicleId: string, horse: GroundPointMeters, facingRadians: number): boolean {
     const vehicle = this.requireVehicle(vehicleId);
-    const expected = centerBehindHorse(
-      horse,
-      facingRadians,
+    return draftHitchIsAligned(
+      { positionMeters: horse, facingRadians },
+      vehicle,
       vehicle.profile.body.hitchOffsetMeters,
-    );
-    return (
-      Math.hypot(expected.x - vehicle.positionMeters.x, expected.z - vehicle.positionMeters.z) <=
-        0.35 && Math.abs(shortestTurn(vehicle.facingRadians, facingRadians)) <= 0.05
     );
   }
 

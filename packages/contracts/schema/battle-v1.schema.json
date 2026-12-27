@@ -1281,7 +1281,8 @@
               "m5-free-animals-v1",
               "m5-mounted-combat-v1",
               "m5-draft-transport-v1",
-              "m5-war-dogs-v1"
+              "m5-war-dogs-v1",
+              "m5-combined-skirmish-v1"
             ]
           }
         }
@@ -1293,12 +1294,18 @@
       "else": { "properties": { "animals": false } },
       "allOf": [
         {
-          "if": { "properties": { "rulesetId": { "const": "m5-draft-transport-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["m5-draft-transport-v1", "m5-combined-skirmish-v1"] }
+            }
+          },
           "then": { "required": ["vehicles"], "properties": { "vehicles": true } },
           "else": { "properties": { "vehicles": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "m5-war-dogs-v1" } } },
+          "if": {
+            "properties": { "rulesetId": { "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1"] } }
+          },
           "then": { "required": ["dogHandlers"], "properties": { "dogHandlers": true } },
           "else": { "properties": { "dogHandlers": false } }
         }
@@ -1846,7 +1853,8 @@
                   "m5-free-animals-v1",
                   "m5-mounted-combat-v1",
                   "m5-draft-transport-v1",
-                  "m5-war-dogs-v1"
+                  "m5-war-dogs-v1",
+                  "m5-combined-skirmish-v1"
                 ]
               }
             }
@@ -1861,7 +1869,9 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["m5-mounted-combat-v1", "m5-draft-transport-v1"] }
+              "rulesetId": {
+                "enum": ["m5-mounted-combat-v1", "m5-draft-transport-v1", "m5-combined-skirmish-v1"]
+              }
             }
           },
           "then": { "required": ["mounts"], "properties": { "mounts": true } },
@@ -1870,7 +1880,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "m5-draft-transport-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["m5-draft-transport-v1", "m5-combined-skirmish-v1"] }
+            }
           },
           "then": {
             "required": ["vehicleContacts", "harnesses"],
@@ -1881,7 +1893,7 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "m5-war-dogs-v1" } }
+            "properties": { "rulesetId": { "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1"] } }
           },
           "then": { "required": ["warDogs"], "properties": { "warDogs": true } },
           "else": { "properties": { "warDogs": false } }
@@ -2289,7 +2301,8 @@
               "m5-free-animals-v1",
               "m5-mounted-combat-v1",
               "m5-draft-transport-v1",
-              "m5-war-dogs-v1"
+              "m5-war-dogs-v1",
+              "m5-combined-skirmish-v1"
             ]
           }
         }
@@ -2300,14 +2313,20 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["m5-mounted-combat-v1", "m5-draft-transport-v1"] }
+              "rulesetId": {
+                "enum": ["m5-mounted-combat-v1", "m5-draft-transport-v1", "m5-combined-skirmish-v1"]
+              }
             }
           },
           "then": { "required": ["finalMounts"], "properties": { "finalMounts": true } },
           "else": { "properties": { "finalMounts": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "m5-draft-transport-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["m5-draft-transport-v1", "m5-combined-skirmish-v1"] }
+            }
+          },
           "then": {
             "required": ["finalVehicles", "finalHarnesses"],
             "properties": { "finalVehicles": true, "finalHarnesses": true }
@@ -2315,7 +2334,9 @@
           "else": { "properties": { "finalVehicles": false, "finalHarnesses": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "m5-war-dogs-v1" } } },
+          "if": {
+            "properties": { "rulesetId": { "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1"] } }
+          },
           "then": { "required": ["finalWarDogs"], "properties": { "finalWarDogs": true } },
           "else": { "properties": { "finalWarDogs": false } }
         }

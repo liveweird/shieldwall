@@ -94,6 +94,7 @@ import {
   MOUNTED_COMBAT_RULESET_ID,
   DRAFT_TRANSPORT_RULESET_ID,
   WAR_DOG_RULESET_ID,
+  COMBINED_SKIRMISH_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -107,7 +108,11 @@ import {
 import { VehicleContactMemory } from './vehiclePerception.js';
 import { draftSeatPosition, VehicleSystem } from './vehicles.js';
 import { vehicleProfile } from './vehicleProfiles.js';
-import { draftRouteTraversalProfile, observedParkedVehicleObstacles } from './vehiclePlanning.js';
+import {
+  draftRouteTraversalProfile,
+  HARNESS_DISTANCE_METERS,
+  observedParkedVehicleObstacles,
+} from './vehiclePlanning.js';
 import { vehicleSightConditions } from './vehicleSight.js';
 import { EnvironmentSystem, weatherDispersionScale } from './environment.js';
 import { FireSystem } from './fire.js';
@@ -258,6 +263,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return DRAFT_TRANSPORT_RULESET_ID;
     case WAR_DOG_RULESET_ID:
       return WAR_DOG_RULESET_ID;
+    case COMBINED_SKIRMISH_RULESET_ID:
+      return COMBINED_SKIRMISH_RULESET_ID;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -334,7 +341,6 @@ const MAXIMUM_TRAFFIC_STAGE_ATTEMPTS_PER_GATE = 4;
 const ROUTING_RETRY_TICKS = 45;
 const ROUTING_REPLAN_BUDGET = 4;
 const STRUCTURE_REPLAN_BUDGET = 2;
-const HARNESS_DISTANCE_METERS = 3;
 const HARNESS_TRANSITION_TICKS = TICK_HZ * 2;
 const UNHARNESS_TRANSITION_TICKS = TICK_HZ;
 
@@ -588,18 +594,21 @@ export class BattleSession {
   ) {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
+    const combined = parsed.rulesetId === COMBINED_SKIRMISH_RULESET_ID;
     if (
       parsed.rulesetId === MOUNTED_COMBAT_RULESET_ID ||
-      parsed.rulesetId === DRAFT_TRANSPORT_RULESET_ID
+      parsed.rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
+      combined
     )
       this.mounts = new Map();
     else if (parsed.entities.some((entity) => entity.capabilities.includes('mount-horse')))
       invalidScenario('The mount-horse capability requires the mounted combat ruleset.');
-    if (parsed.rulesetId === DRAFT_TRANSPORT_RULESET_ID) this.harnesses = new Map();
+    if (parsed.rulesetId === DRAFT_TRANSPORT_RULESET_ID || combined) this.harnesses = new Map();
     else if (parsed.entities.some((entity) => entity.capabilities.includes('drive-vehicle')))
       invalidScenario('The drive-vehicle capability requires the draft transport ruleset.');
     if (
       parsed.rulesetId !== WAR_DOG_RULESET_ID &&
+      !combined &&
       parsed.entities.some((entity) => entity.capabilities.includes('handle-war-dog'))
     )
       invalidScenario('The handle-war-dog capability requires the war dog ruleset.');
@@ -790,8 +799,8 @@ export class BattleSession {
           }
         }
         this.animalContacts = new AnimalContactMemory();
-        if (this.scenario.rulesetId === WAR_DOG_RULESET_ID) {
-          const associations = this.scenario.dogHandlers!;
+        if (this.scenario.dogHandlers) {
+          const associations = this.scenario.dogHandlers;
           const usedHandlers = new Set<string>();
           for (const { handlerEntityId, dogEntityId } of associations) {
             const handler = this.entityById.get(handlerEntityId);
@@ -1212,7 +1221,9 @@ export class BattleSession {
       }
       if (this.topologyReplans.size) this.replanKnownTopology();
       const startPositions = this.rangedCombat
-        ? new Map(this.entities.map((entity) => [entity.entityId, clone(entity.positionMeters)]))
+        ? new Map(
+            this.entities.map(({ entityId, positionMeters }) => [entityId, { ...positionMeters }]),
+          )
         : undefined;
       const horseStarts =
         (this.mounts || this.warDogs) && this.animals!.states.length
@@ -1346,12 +1357,10 @@ export class BattleSession {
       .map((group) => ({
         groupId: group.groupId,
         revision: group.revision,
-        memberIds: clone(group.memberIds),
-        activeOrder: clone(group.activeOrder),
-        ...(group.movement === undefined
-          ? {}
-          : { movement: clone(this.observedGroupMovement(group)!) }),
-        ...(group.formation === undefined ? {} : { formation: clone(group.formation) }),
+        memberIds: group.memberIds,
+        activeOrder: group.activeOrder,
+        ...(group.movement === undefined ? {} : { movement: this.observedGroupMovement(group)! }),
+        ...(group.formation === undefined ? {} : { formation: group.formation }),
         ...(supportsMoveDestinationOffsets(this.scenario.rulesetId)
           ? { moveDestinationOffsetsMeters: group.offsets }
           : {}),
@@ -1359,7 +1368,7 @@ export class BattleSession {
           ? {
               movementMemberIds: this.mounts
                 ? [...group.movementMemberIds, ...this.mountedGroupMembers(group)]
-                : clone(group.movementMemberIds),
+                : group.movementMemberIds,
               cohesion: this.moraleProjection.cohesionByGroup.get(group.groupId) ?? 0,
               ...(this.moraleProjection.leaderByGroup.has(group.groupId)
                 ? { leaderEntityId: this.moraleProjection.leaderByGroup.get(group.groupId)! }
@@ -1367,6 +1376,7 @@ export class BattleSession {
             }
           : {}),
       }));
+    // Detach the complete observation in one copy.
     return clone({
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
@@ -3889,7 +3899,7 @@ export class BattleSession {
     const frame = this.makePerceptionFrame();
     if (!frame) return;
     this.perceptionFrame = frame;
-    if (this.scenario.rulesetId !== DRAFT_TRANSPORT_RULESET_ID || this.vehicles)
+    if (!this.scenario.vehicles || this.vehicles)
       this.perceptionMemory!.capture(frame, this.entities);
     if (this.animalContacts) {
       const ownerByAnimal =
@@ -3956,8 +3966,7 @@ export class BattleSession {
       horses: this.animals!.states.flatMap((state) => {
         const rider = riders.get(state.entityId);
         const trainedDogFaction = dogOwners.get(state.entityId);
-        return (state.profileId === 'horse-v1' && this.scenario.rulesetId !== WAR_DOG_RULESET_ID) ||
-          trainedDogFaction !== undefined
+        return (state.profileId === 'horse-v1' && this.mounts) || trainedDogFaction !== undefined
           ? [
               {
                 state,

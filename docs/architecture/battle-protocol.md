@@ -275,6 +275,14 @@ A `war-dog` order addresses the handler's current group and names both members o
 
 `FactionObservation.warDogs` reports the owning faction's pairs, mode, condition and order availability. Opponents receive ordinary current or last-seen animal contacts. Only human sight contributes enemy contacts to faction intelligence. A melee event obeys the observer's visibility rules for both participants and the contact. `ReplayTrace.finalWarDogs` records handler associations and private pending combat state alongside `finalAnimals`. The scenario, observation and replay collections belong to the war dog ruleset. [War dog design](../design/animals.md#s27-war-dog-drill).
 
+## Combined skirmishes
+
+`m5-combined-skirmish-v1` enables mounted combat, draft transport and war dogs in one battle. The scenario requires the animals, vehicles and dog handler collections. Each collection can be empty. Warriors, animals and vehicles have globally unique IDs and share the 200-actor limit.
+
+The combined observation requires animal contacts, mounts, vehicle contacts, harnesses and war dogs. Initial line of sight includes parked vehicles before the session records contacts or memory. Mount and harness orders compete for the same horse and person reservations at their scheduled tick. Dog orders remain attached to the handler's current group and operate alongside its movement orders. The existing per-faction visibility and condition rules govern all three associations.
+
+The replay requires the final animal, mount, vehicle, harness and war dog collections. Player and CPU orders use the same command envelope and fixed-tick sequencing. The combined ruleset has its own replay build identity.
+
 ## Custom skirmish setup
 
 The [sandbox setup schema](../../packages/contracts/schema/sandbox-v1.schema.json) defines portable version 1 setup files. Each file names an arena, environment, seed, duration and two rosters. Both rosters must contain between one and 100 warriors. The setup parser validates JSON types and totals, then the scenario factory derives complete terrain, groups, grounded positions, equipment and CPU control. A browser match sends the resulting `Scenario` through the usual Worker initialization contract. Headless `--sandbox-settings` accepts the same setup document.
