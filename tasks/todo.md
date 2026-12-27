@@ -280,7 +280,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Three arenas, initial Norse-inspired roster, custom scenarios, single-player AI, full tactical loop, active pause and adjustable battle speed. Verify stable release artifact, documentation, resolved high-priority defects and accepted macOS browser quality evidence.
   - Published `m4-sandbox` on 2026-12-27. The owner accepted the initial audio mix and the reference Mac check met the full-strength frame budget. [Release notes and verification](../docs/development/m4-sandbox-preview.md).
 
-## M5 — Animals and transport (proposed follow-on)
+## M5 — Animals and transport
 
 Plan this milestone after the infantry sandbox has established movement, combat and spatial contracts. Validate the historical period-specific roles and performance requirements during design.
 
@@ -314,13 +314,14 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Dependencies: S24; can proceed independently of S25–S26 once shared contracts are stable.
   - The open and screened trials exercise one dog per handler. Release uses the dog's own sight, and Recall interrupts a committed bite. [Implementation and evidence](../docs/development/m5-war-dogs-checkpoint.md).
 
-- [ ] **M5 gate — Combined skirmishes**
+- [x] **M5 gate — Combined skirmishes**
   - Qualify mounted and dismounted warriors, horses drawing carts/carriages and dog-supported units in representative scenarios. Review historical role evidence, handling usability, mixed-population performance (humans, animals and vehicles), close and overview visual readability, and regression tests.
   - Add a combined ruleset that enables all three associations and preserves earlier observation and replay contracts. Verify competing claims, association changes and both factions' filtered state in the same battle.
   - Run the playable mixed-force scenario through the Worker and qualify complete seeded battles at 24, 80 and 200 actors. Record tick, observation and frame costs, replay results and the historical basis for each role.
   - The combined arena is playable and all three scales replay exactly. Simpler distant shadows improve 200-actor frame pacing. The initial runs left the tick p95 and sustained frame budgets open. [Qualification checkpoint](../docs/development/m5-combined-skirmish-checkpoint.md).
   - The `ca7c1d5` follow-up reduced thread CPU spent on AI decision ticks and matched 16 published or archived traces byte for byte. Under lighter load, both headless builds passed the simulation budget and all native repeats met the 1× frame budget. Each renderer had a 4× pass and a miss, leaving repeatable 4× pacing open. [200-actor performance follow-up](../docs/development/m5-combined-skirmish-checkpoint.md#200-actor-performance-follow-up).
   - [x] Qualify 200-actor 4× frame pacing on the reference Mac. The published `fb7fbeb` preview met the 33.3 ms frame p95 budget in both run orders on WebGPU and WebGL 2. The warrior transform trial yielded no repeatable gain and was dropped. [4× reference qualification](../docs/development/m5-combined-skirmish-checkpoint.md#200-actor-4-reference-qualification).
+  - Gate closed on the reference Mac evidence. The 200-actor headless repeat met the tick budgets, and the 24-, 80- and 200-actor traces matched their archives byte for byte. [Qualified preview and evidence](https://github.com/liveweird/shieldwall/releases/tag/m5-combined-skirmish-frame-pacing).
 
 ## Later milestones
 

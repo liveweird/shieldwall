@@ -322,7 +322,7 @@ Keep a short root README and AGENTS.md as navigation, Markdown designs and ADRs 
 
 ## 6. Roadmap
 
-The detailed initial work queue is in [todo.md](todo.md). The milestones below cover the initial infantry sandbox, with horses, draft vehicles and dogs planned as a follow-on milestone in the backlog. Each milestone ends with a playable or reproducible artifact.
+The detailed work queue is in [todo.md](todo.md). The milestones below cover the infantry sandbox and the follow-on work for horses, draft vehicles and dogs. Each milestone ends with a playable or reproducible artifact.
 
 | Milestone | Outcome | Gate | Rough focused effort |
 |---|---|---|---|
@@ -331,7 +331,7 @@ The detailed initial work queue is in [todo.md](todo.md). The milestones below c
 | M2 — first battle | Melee, formations, stamina, injuries, leaders and morale, simple AI and result | One arena, complete 12–40 per side battle, disengagement and morale-driven resolution | 5–9 weeks |
 | M3 — battlefield | Ranged weapons, physically consistent perception, terrain, weather and fire hazards | Meaningful cover/flanking, no observation leaks, limited arrows, weather effects and a burning/destroyed structure scenario | 6–11 weeks |
 | M4 — sandbox and polish | Custom scenario setup, three arenas, period-correct asset kit, sound, tactical AI tuning and 100 vs 100 qualification | Complete repeatable skirmishes, macOS browser GPU and visual sign-off, regression suite and runnable release | 6–12+ weeks |
-| M5 — animals and transport | Horses, mounted combat, draft carts/carriages and war dogs | Combined skirmishes, valid associations, species-aware behavior and mixed-population performance | S24–S27 complete |
+| M5 — animals and transport | Horses, mounted combat, draft carts/carriages and war dogs | Combined skirmishes, valid associations, species-aware behavior and mixed-population performance | Qualified |
 | Later milestones | Advanced water/boats, additional species and cultures, optional perception overlays, voice/messenger commands and campaign | Individually scheduled and validated by backlog task | Estimate when scoped |
 
 M0–M4 total is an exploratory 21–40+ focused work weeks, excluding large asset-production surprises, platform fallback, major redesign or a campaign. Even at full-time effort this is a multi-month project. Part-time work can extend the polished sandbox to a year or longer. Refine estimates after the first working battle. Choose simulation depth by playtest and verify the stylized asset and motion benchmark early. Simplified character art should reduce the content burden; refine estimates after the first asset kit.

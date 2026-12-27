@@ -1,5 +1,7 @@
 # M5 combined skirmishes
 
+The M5 gate is closed on the reference Mac evidence. The final paired runs met the 200-actor 4× frame budget on WebGPU and WebGL 2, and all three archived populations replayed exactly. [Final reference qualification](#200-actor-4-reference-qualification).
+
 Open the [combined skirmish](http://127.0.0.1:5173/?mode=command&arena=combined-skirmish) and choose 24, 80 or 200 actors. The three populations use the same layout. Reed commands a mounted reserve, a cargo cart, a dog handler, spear infantry and bowmen. Hill's CPU fields a carriage in place of the cart. The western lanes give the horse and both draft teams room to move. A screen on the eastern flank blocks direct sight.
 
 Select the rider to mount, charge or dismount. Select the cart driver to harness, drive, stop or unharness. Select the handler to issue Follow, Hold, Release or Recall while giving the handler separate movement orders. Select the visible animal in the inspector to follow its condition and activity. Pause keeps the controls and camera available.
