@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "095da54ac4ef55cc5b2bd87d2152724768c7784e",
+  "fixture": "gate-wet",
+  "finalTick": 3600,
+  "outcome": {
+    "status": "draw",
+    "timeLimitTick": 3600,
+    "resolvedTick": 3600,
+    "reason": "time-limit"
+  },
+  "replay": "exact",
+  "traceSha256": "8343bbf89ae35663216d8790996dbbcbf923d2f9adcc30eaea184c26839ac966",
+  "decision": "Keep isolated. A bounded cache could avoid less than 1% of route member sweeps in the battle and in its slowest 180 ticks.",
+  "method": "Count what a resumable prefix would save without changing route calculations. The 180 tick IDs come from the separate post-AI-memo rainy Gate CPU profile. The instrumented trace matches Preview 18 byte for byte.",
+  "candidateBounds": {
+    "footprintsPerLayout": 12,
+    "partialPrefixesPerFootprint": 1024,
+    "invalidation": [
+      "normalized wetness change",
+      "footprint eviction"
+    ]
+  },
+  "totals": {
+    "routeMemberSweeps": 1212385,
+    "avoidableMemberSweeps": 11119,
+    "recurringCutoffPrefixes": 8186,
+    "hypotheticalPrunes": 8042,
+    "hypotheticalResumes": 144,
+    "cutoffEvaluations": 43901,
+    "partialWrites": 35859,
+    "partialCapDrops": 0,
+    "footprintEvictions": 147,
+    "partialDiscardsOnEviction": 23175,
+    "wetnessChanges": 7,
+    "partialDiscardsOnWetnessChange": 11602
+  },
+  "publishedSlowest180": {
+    "requested": 180,
+    "matched": 180,
+    "totals": {
+      "routeMemberSweeps": 1084357,
+      "avoidableMemberSweeps": 8666,
+      "recurringCutoffPrefixes": 6586,
+      "hypotheticalPrunes": 6456,
+      "hypotheticalResumes": 130,
+      "cutoffEvaluations": 39619,
+      "partialWrites": 33163,
+      "partialCapDrops": 0,
+      "footprintEvictions": 114,
+      "partialDiscardsOnEviction": 19579,
+      "wetnessChanges": 1,
+      "partialDiscardsOnWetnessChange": 955
+    }
+  },
+  "percentAvoidable": {
+    "allTickRouteMemberSweeps": 0.917,
+    "slowest180TickRouteMemberSweeps": 0.799
+  }
+}

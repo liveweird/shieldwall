@@ -1,0 +1,76 @@
+{
+  "sourceCommit": "095da54ac4ef55cc5b2bd87d2152724768c7784e",
+  "reference": "All six exported traces match the published Preview 12 traces carried forward into Preview 17.",
+  "runtime": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "architecture": "arm64",
+    "kernel": "7.3.7-orbstack",
+    "cpu": "unknown"
+  },
+  "host": "Apple M5 Max",
+  "oneMinuteLoadAverageBeforeAndAfter": [
+    16.27,
+    24.08
+  ],
+  "provisionalTickTargetsMs": {
+    "p95": 10,
+    "p99": 33.3
+  },
+  "timings": [
+    {
+      "fixture": "meadow",
+      "finalTick": 2371,
+      "replay": "exact",
+      "tickCpuP95Ms": 11.814,
+      "tickCpuP99Ms": 16.807,
+      "tickWallP95Ms": 15.434,
+      "tickWallP99Ms": 22.322
+    },
+    {
+      "fixture": "meadow-fog",
+      "finalTick": 3600,
+      "replay": "exact",
+      "tickCpuP95Ms": 11.257,
+      "tickCpuP99Ms": 16.145,
+      "tickWallP95Ms": 22.548,
+      "tickWallP99Ms": 35.392
+    },
+    {
+      "fixture": "ford",
+      "finalTick": 3600,
+      "replay": "exact",
+      "tickCpuP95Ms": 11.587,
+      "tickCpuP99Ms": 19.059,
+      "tickWallP95Ms": 17.969,
+      "tickWallP99Ms": 31.903
+    },
+    {
+      "fixture": "ford-night",
+      "finalTick": 3600,
+      "replay": "exact",
+      "tickCpuP95Ms": 11.54,
+      "tickCpuP99Ms": 13.487,
+      "tickWallP95Ms": 23.23,
+      "tickWallP99Ms": 34.331
+    },
+    {
+      "fixture": "gate",
+      "finalTick": 3600,
+      "replay": "exact",
+      "tickCpuP95Ms": 10.637,
+      "tickCpuP99Ms": 25.373,
+      "tickWallP95Ms": 23.724,
+      "tickWallP99Ms": 54.63
+    },
+    {
+      "fixture": "gate-wet",
+      "finalTick": 3600,
+      "replay": "exact",
+      "tickCpuP95Ms": 12.539,
+      "tickCpuP99Ms": 23.177,
+      "tickWallP95Ms": 24.689,
+      "tickWallP99Ms": 35.235
+    }
+  ]
+}

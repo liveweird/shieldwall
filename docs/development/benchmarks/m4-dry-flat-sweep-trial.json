@@ -1,0 +1,105 @@
+{
+  "controlCommit": "095da54ac4ef55cc5b2bd87d2152724768c7784e",
+  "candidate": "Return a multiplier of one immediately when water depth or directional gradient is zero",
+  "decision": "Keep isolated. Sampled sweep CPU improved while complete-battle p95 was effectively flat.",
+  "sampledSweeps": [
+    {
+      "fixture": "gate-wet",
+      "samples": 4096,
+      "exact": true,
+      "medianMicrosecondsPerSweep": {
+        "candidate": 0.32373809814453125,
+        "control": 0.3909721374511719
+      }
+    },
+    {
+      "fixture": "ford",
+      "samples": 4096,
+      "exact": true,
+      "medianMicrosecondsPerSweep": {
+        "candidate": 0.426116943359375,
+        "control": 0.5490951538085938
+      }
+    }
+  ],
+  "alternatingBattlePairs": [
+    {
+      "fixture": "gate-wet",
+      "finalTick": 3600,
+      "exact": true,
+      "isolation": "candidate-session terrain prototype",
+      "candidateFirst": false,
+      "tickCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 3.640285507246369,
+          "p50": 3.001,
+          "p95": 6.998,
+          "p99": 10.962
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 3.634811594202894,
+          "p50": 3.001,
+          "p95": 6.999,
+          "p99": 10.858
+        }
+      },
+      "observationCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 1.1841895652173946,
+          "p50": 1,
+          "p95": 2.001,
+          "p99": 2.234
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.2130927536231886,
+          "p50": 1.001,
+          "p95": 2.001,
+          "p99": 2.39
+        }
+      }
+    },
+    {
+      "fixture": "ford",
+      "finalTick": 3600,
+      "exact": true,
+      "isolation": "candidate-session terrain prototype",
+      "candidateFirst": false,
+      "tickCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 2.568035362318857,
+          "p50": 2.001,
+          "p95": 6,
+          "p99": 8.999
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 2.4493365217391525,
+          "p50": 2,
+          "p95": 5.996,
+          "p99": 8.526
+        }
+      },
+      "observationCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 1.268660869565214,
+          "p50": 1.001,
+          "p95": 2.001,
+          "p99": 2.561
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.229017391304348,
+          "p50": 1,
+          "p95": 2.001,
+          "p99": 2.425
+        }
+      }
+    }
+  ]
+}

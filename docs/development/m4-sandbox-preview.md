@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 18 corrects leader cloak visibility and reduces draw submissions in dense battles. Hosted checks passed on `095da54`. The extracted archive passed ten browser checks and matched all 87 files from the native test build. Native Chrome completed four rainy Gate battles with matching final observations and retired ten Workers. [Sandbox Preview 18](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-18).
+
 Sandbox Preview 17 softens Barricade Trial's ground colors and scrub and reduces route search work through scalar terrain costing and reuse across consecutive AI decisions. Hosted checks passed on `e2aa84e`, the extracted archive passed eight browser checks, and all six published full-strength traces replayed byte for byte. Native Chrome completed four rainy Gate battles with matching final observations and retired ten Workers. [Sandbox Preview 17](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-17).
 
 Sandbox Preview 16 adds the matched open and barricaded infantry approaches and includes the streamed terrain sweep optimization. Hosted Verify and Browser smoke passed on `3384852`. All eight extracted-archive browser checks, eight Barricade Trial replays and six archived full-strength replays passed. The two downloaded archives matched the published SHA-256 manifest. [Sandbox Preview 16](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-16) · [Drill checkpoint](m4-barricade-trial-checkpoint.md).
@@ -73,7 +75,23 @@ Run the headless and browser workloads separately to avoid contention. Both use 
 
 The headless report breaks out one simulation tick and one Reed observation. Its throughput includes both. The browser report tracks visible-page frame intervals, achieved rates and the page's JavaScript heap after collection. It can also collect Worker heap with the option below. GPU memory, physical display refresh rates and cross-platform performance require separate measurements.
 
-For a physical GPU run, keep the test driver in the browser container and use a dedicated instance of the host's existing Chrome. Start it with a temporary user data directory and `--remote-debugging-port=0`. Set `SHIELDWALL_CHROME_PORT_FILE` to the resulting profile's `DevToolsActivePort` path. The driver reads the port and browser WebSocket path through the read-only mount and resolves the Docker host's IPv4 address. Set `SHIELDWALL_QUALIFICATION_RENDERER=auto` to exercise the game's normal renderer selection. The qualifier imports a file payload into its own browser context and closes that context at the end.
+On macOS, use the native Chrome launcher from the repository root. Start the production preview first and build the browser driver image before the timed run. Pass the address as seen by Chrome and choose a new output directory under an existing parent.
+
+```sh
+docker compose --profile test build browser
+SHIELDWALL_QUALIFICATION_CASE=gate-wet \
+  SHIELDWALL_QUALIFICATION_RENDERER=auto \
+  SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS=2 \
+  SHIELDWALL_QUALIFICATION_SOAK_FRAME_TIMING=1 \
+  bash scripts/qualification/qualify-native-chrome.sh http://127.0.0.1:4173 \
+    "$PWD/test-results/native-rainy-gate-webgpu"
+```
+
+The launcher uses the host's existing Chrome in a temporary profile with an ephemeral DevTools port. It resolves the prebuilt driver image to an ID, records that ID in `driver-image.txt` and mounts only the port file. Keep the Chrome window visible during timing. The output also contains `report.json`, separate driver and Chrome logs, and an `INCOMPLETE` marker if the run or Chrome teardown fails. Use a second output directory and omit `SHIELDWALL_QUALIFICATION_RENDERER` to test WebGL 2. Run the renderers sequentially.
+
+The pinned-image launcher completed two rainy Gate battles on native WebGPU from the Preview 18 archive, matched the published terminal observations and retired five Workers. Container exercises verified the incomplete marker and exit status for a missing image, a browser startup failure, a driver failure and a stalled browser shutdown. [Launcher repeat](benchmarks/m4-preview-18-archive-mac-repeat.json).
+
+To configure the DevTools connection directly, start the host's Chrome with a dedicated temporary user data directory and `--remote-debugging-port=0`. Set `SHIELDWALL_CHROME_PORT_FILE` to the resulting profile's `DevToolsActivePort` path. The driver reads the port and browser WebSocket path through the read-only mount and resolves the Docker host's IPv4 address. It imports a file payload into its own browser context and closes that context at the end.
 
 ```sh
 docker run --rm --init --shm-size=1g \
@@ -317,6 +335,14 @@ A follow-up probe found one exact repeat between AI planning and command install
 Each CPU commander can reuse exact routes from its own preceding decision when the faction's navigation layout, normalized wetness and ordered formation geometry match. In the two measured battles, executed AI route searches fell from 1,651 to 609 and their node expansions fell from 164,133 to 29,347. In the two alternating comparisons, rainy Gate tick CPU p95 moved from 11.00 to 9.00 ms and from 13.81 to 11.00 ms. At Ford it moved from 8.99 to 6.00 ms and from 9.00 to 6.00 ms. All four paired battle traces matched exactly. [AI route counts and timings](benchmarks/m4-ai-route-reuse-qualification.json).
 
 The integrated six-fixture run reproduced all six Preview 12 traces byte for byte. Four fixtures met the 10 ms p95 target. Daylight Gate measured 10.71 ms and rainy Gate measured 11.53 ms. All six p99 measurements were within the 33.3 ms tick budget. [Integrated timing matrix](benchmarks/m4-ai-route-reuse-qualification.json).
+
+A separate Preview 18 headless run reproduced all six reference traces byte for byte. Simulation thread CPU p95 ranged from 10.64 to 12.54 ms, above the 10 ms target in all six fixtures. Thread CPU p99 ranged from 13.49 to 25.37 ms, within the 33.3 ms budget. The one-minute host load rose from 16.27 to 24.08 over the run. [Preview 18 tick repeat](benchmarks/m4-preview-18-tick-repeat.json).
+
+A trial skipped the water or slope multiplier calculation when the input was zero. It reproduced 4,096 sampled sweeps per fixture and both full traces exactly. Median sampled sweep CPU fell from 0.391 to 0.324 µs at rainy Gate and from 0.549 to 0.426 µs at daylight Ford. Full-battle tick p95 stayed at about 7.00 and 6.00 ms respectively in that paired run. The trial stays isolated given the flat battle timings. [Zero-depth and zero-gradient trial](benchmarks/m4-dry-flat-sweep-trial.json).
+
+An instancing trial reduced draw submissions for stowed shields and sidearms by about 190 per sampled frame on both renderers. Six fixed views per renderer matched exactly on WebGL 2 and differed by at most one RGB level across up to 23 pixels on WebGPU. All 16 timed battles matched the published terminal observation and retired 40 Workers. Whole-battle frame p95 rose on both renderers in the first pair and fell in the reverse pair as host load varied. The trial stays isolated given the inconsistent timings. [Stowed gear instance trial](benchmarks/m4-stowed-gear-instance-trial.json).
+
+A route probe measured the remaining opportunity to reuse partial formation sweeps after an early cutoff. In rainy Gate, a bounded prefix cache could skip 11,119 of 1,212,385 route member sweeps. It could skip 8,666 of 1,084,357 sweeps in the 180 slowest ticks from the earlier CPU profile. The instrumented battle reproduced the Preview 18 trace byte for byte. The measured savings stayed below 1% in both samples, so the prefix cache stays isolated. [Route prefix recurrence trial](benchmarks/m4-route-prefix-recurrence-trial.json).
 
 ### Preview 12 sustained rainy Gate repeat
 
@@ -776,6 +802,8 @@ Counting WebGPU draws by mesh exposed three cloak primitives rendering on nearly
 In the rainy Gate 4× sample, the draw probe measured about 2,517 Babylon draws per frame before the fix and 1,394 after it. Cloak draws across the main and shadow passes fell from about 1,151 to six per frame. The overlay reconciled both passes with the scene's draw counter. [Cloak visibility qualification](benchmarks/m4-cloak-visibility-qualification.json).
 
 The uninstrumented builds completed rainy Gate on both Mac renderers. In whole-battle 4× runs, WebGL 2 frame p95 moved from 41.8 ms in Preview 17 to 34.3 ms with the cloak fix. WebGPU moved from 42.3 ms to 34.6 ms. Both held approximately 4× and exceeded the 33.3 ms target. The four final observations matched Preview 17, all ten Workers retired, and the simulation Worker bundle matched the published bytes. [Mac timing and replay evidence](benchmarks/m4-cloak-visibility-qualification.json).
+
+Native Chrome also ran the downloaded Preview 18 archive directly. All four rainy Gate outcomes matched the published digest, and Chrome retired ten Workers. At sustained 4×, frame p95 was 34.8 ms on WebGL 2 and 34.7 ms on WebGPU. The one-minute host load ranged from 13.78 to 19.56. [Extracted archive repeat](benchmarks/m4-preview-18-archive-mac-repeat.json).
 
 ### Repeated full battles
 

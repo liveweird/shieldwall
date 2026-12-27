@@ -1,0 +1,126 @@
+{
+  "controlCommit": "095da54ac4ef55cc5b2bd87d2152724768c7784e",
+  "decision": "Keep isolated. Both renderers submitted fewer draws, but neither showed a consistent whole-battle p95 improvement.",
+  "case": "Rainy Timber Gate, 100 versus 100, full shadows, Apple M5 Max, native Chrome",
+  "browser": "159.0.8154.113",
+  "canvas": {
+    "width": 1244,
+    "height": 892
+  },
+  "method": "Same disposable asset and Worker bundle for all runs. Control uses individual stowed shield and sidearm meshes. Candidate uses two instanced sources. Separate sampling turns on draw diagnostics. Timed runs disable diagnostics. Each timing row is the second battle after the ordinary speed and camera sequence, at requested 4× from tick 0 through tick 3600.",
+  "drawsPerSampled4xFrame": [
+    {
+      "backend": "WebGL 2",
+      "control": 2983,
+      "candidate": 2791,
+      "registeredCastersBoth": 1649
+    },
+    {
+      "backend": "WebGPU",
+      "control": 1418,
+      "candidate": 1224,
+      "registeredCastersBoth": 1649
+    }
+  ],
+  "fixedViews": [
+    {
+      "renderer": "WebGL 2",
+      "views": 6,
+      "maxChangedPixels": 0,
+      "maxChannelDelta": 0
+    },
+    {
+      "renderer": "WebGPU",
+      "views": 6,
+      "maxChangedPixels": 23,
+      "maxChannelDelta": 1
+    }
+  ],
+  "uninstrumentedTimingsInExecutionOrder": [
+    {
+      "trial": "control-first",
+      "backend": "WebGL 2",
+      "startLoadAverage": 7.49,
+      "endLoadAverage": 5.27,
+      "achievedRate": 3.9989,
+      "frameP95Ms": 25,
+      "frameP99Ms": 25.4,
+      "frames": 1805
+    },
+    {
+      "trial": "control-first",
+      "backend": "WebGPU",
+      "startLoadAverage": 5.27,
+      "endLoadAverage": 7.07,
+      "achievedRate": 3.9967,
+      "frameP95Ms": 25.3,
+      "frameP99Ms": 26.4,
+      "frames": 1563
+    },
+    {
+      "trial": "candidate-first",
+      "backend": "WebGL 2",
+      "startLoadAverage": 7.07,
+      "endLoadAverage": 9.18,
+      "achievedRate": 3.9978,
+      "frameP95Ms": 25.4,
+      "frameP99Ms": 26.5,
+      "frames": 1527
+    },
+    {
+      "trial": "candidate-first",
+      "backend": "WebGPU",
+      "startLoadAverage": 9.18,
+      "endLoadAverage": 11.3,
+      "achievedRate": 3.9989,
+      "frameP95Ms": 33.2,
+      "frameP99Ms": 34,
+      "frames": 1411
+    },
+    {
+      "trial": "candidate-second",
+      "backend": "WebGPU",
+      "startLoadAverage": 11.3,
+      "endLoadAverage": 12.37,
+      "achievedRate": 3.9989,
+      "frameP95Ms": 33.3,
+      "frameP99Ms": 33.6,
+      "frames": 1247
+    },
+    {
+      "trial": "candidate-second",
+      "backend": "WebGL 2",
+      "startLoadAverage": 12.37,
+      "endLoadAverage": 10.5,
+      "achievedRate": 3.9978,
+      "frameP95Ms": 33.3,
+      "frameP99Ms": 33.7,
+      "frames": 1247
+    },
+    {
+      "trial": "control-second",
+      "backend": "WebGPU",
+      "startLoadAverage": 10.5,
+      "endLoadAverage": 13.34,
+      "achievedRate": 3.9978,
+      "frameP95Ms": 33.4,
+      "frameP99Ms": 34.9,
+      "frames": 1128
+    },
+    {
+      "trial": "control-second",
+      "backend": "WebGL 2",
+      "startLoadAverage": 13.34,
+      "endLoadAverage": 15.09,
+      "achievedRate": 3.9967,
+      "frameP95Ms": 34.1,
+      "frameP99Ms": 41.7,
+      "frames": 1038
+    }
+  ],
+  "completedBattles": 16,
+  "retiredWorkers": 40,
+  "outcome": "Draw at tick 3600 in all 16 battles",
+  "observationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+  "limitations": "One-minute host load rose over the timing sequence. Pixel comparisons use fixed views. Picking, culling, forced GPU recovery and a production integration were not qualified."
+}
