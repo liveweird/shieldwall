@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 20 reduces faction sight work and allows the Worker to recover after a failed ready response. Hosted Verify and Browser smoke passed on `711b5ee`, the extracted archive passed 12 browser checks, and all six full-strength Linux arm64 replays matched Preview 19 byte for byte. Native Mac Chrome completed 24 battles across both renderers with matching terminal observations and retired 60 Workers. Eleven of 12 sustained 4× frame p95 samples met the 33.3 ms target. Both downloaded archives matched the published SHA-256 manifest. [Sandbox Preview 20](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-20) · [Qualification results](benchmarks/m4-preview-20-qualification.json).
+
 Sandbox Preview 19 reduces observation copying and reuses observer directions during sight checks. Hosted checks passed on `b3ac1e2`, the extracted archive passed 12 browser checks, and all six full-strength Linux arm64 replays matched their published traces. Native Mac Chrome completed eight rainy Gate battles with matching terminal observations and retired 20 Workers. [Sandbox Preview 19](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-19).
 
 Sandbox Preview 18 corrects leader cloak visibility and reduces draw submissions in dense battles. Hosted checks passed on `095da54`. The extracted archive passed ten browser checks and matched all 87 files from the native test build. Native Chrome completed four rainy Gate battles with matching final observations and retired ten Workers. [Sandbox Preview 18](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-18).
@@ -884,12 +886,45 @@ The simpler setting reached 33.4 ms p95 in both 4× windows, close to the 33.3 m
 
 The Preview 19 qualifier also measured both settings across complete 4× rainy Gate battles. Frame p95 moved from 33.7 to 33.1 ms in the full-detail-first pair. The reverse-order pair measured 25.3 ms for full detail and 26.0 ms for simpler shadows. All eight final observations matched and 20 Workers retired. Both simpler runs met the frame target. Relative p95 changed direction as host load varied. [Whole-battle shadow comparison](benchmarks/m4-preview-19-shadow-profile.json).
 
+### Retina-scale qualification
+
+The released Preview 20 archive completed eight additional rainy and dry Timber Gate battles in native Mac Chrome at a 2× device scale. The 2488 × 1784 canvas held roughly 4× battle speed, with sustained frame p95 of 25.1–25.4 ms across both renderers. Overview and close-inspection frame p95 at 1× peaked at 18.3 ms. Every terminal observation matched the default-scale run for its fixture, and Chrome retired all 20 Workers. [Preview 20 qualification](benchmarks/m4-preview-20-qualification.json).
+
+A supplemental Moonlit Ford replay on emulated Linux x86-64 matched the Preview 19 x86-64 recording and the Preview 20 arm64 trace byte for byte. [Platform comparison](benchmarks/m4-preview-20-qualification.json).
+
 ## Open qualification items
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
 
-The physical Windows GPU run and repeatable full-strength performance budgets stay open in [S23](../../tasks/todo.md). Preview 19 has current Mac results for all six reference fixtures on both renderers and a six-fixture Linux matrix. The preview is a playable checkpoint while those release gates stay open. [Preview 19 Mac fixture matrix](benchmarks/m4-preview-19-mac-fixtures.json) · [Preview 19 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-19/shieldwall-sandbox-preview-19-evidence.tar.gz).
+The physical Windows GPU run and repeatable full-strength performance budgets stay open in [S23](../../tasks/todo.md). Preview 20 covers all six reference fixtures on both native Mac renderers and in the Linux arm64 replay matrix. All 24 overview and close-inspection samples at 1× met the frame p95 target. Dry Timber Gate reached 33.4 ms sustained frame p95 on WebGPU in the initial matrix. Two follow-up battles reached 25.1 and 25.4 ms with the same final observations. [Preview 20 qualification](benchmarks/m4-preview-20-qualification.json) · [Preview 20 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-20/shieldwall-sandbox-preview-20-evidence.tar.gz).
+
+### Windows GPU qualification
 
 For the pending Windows run, serve the released archive on Windows and start the existing Windows Chrome with a dedicated temporary user data directory and `--remote-debugging-port=0`. Use the direct DevTools setup above with the profile's `DevToolsActivePort` file. Chrome requires the separate profile for remote debugging on current releases. The preview URL must resolve from the Windows browser. [Chrome remote-debugging profile requirements](https://developer.chrome.com/blog/remote-debugging-port).
 
 If the driver cannot reach Chrome over the default Docker Desktop network, test the documented host-network connection with Linux containers. Where host networking is enabled, pass `--network host` to the driver and set `SHIELDWALL_QUALIFICATION_CDP_URL` to `ws://127.0.0.1:<port><browser-path>` using the two lines in `DevToolsActivePort`. Record the actual GPU backend, canvas size, whole-field and close frame times, sustained 4× timing, final observation digest and Worker retirements for both renderers. [Docker Desktop host networking](https://docs.docker.com/engine/network/drivers/host/).
+
+With Docker Desktop host networking enabled, this PowerShell example runs the default-shadow rainy Gate check on WebGPU. Serve the archive on port 4174 and build the browser driver from the release commit first. Point `$portFile` at the temporary Chrome profile after Chrome writes it.
+
+```powershell
+$portFile = '<temporary Chrome profile>\DevToolsActivePort'
+$port, $browserPath = Get-Content -LiteralPath $portFile
+$driver = (docker image inspect --format '{{.Id}}' shieldwall-browser).Trim()
+$runArgs = @(
+  'run', '--rm', '--init', '--shm-size=1g', '--network', 'host',
+  '--env', "SHIELDWALL_QUALIFICATION_CDP_URL=ws://127.0.0.1:${port}${browserPath}",
+  '--env', 'SHIELDWALL_QUALIFICATION_BASE_URL=http://127.0.0.1:4174',
+  '--env', 'SHIELDWALL_QUALIFICATION_CASE=gate-wet',
+  '--env', 'SHIELDWALL_QUALIFICATION_FULL_BATTLE_RUNS=2',
+  '--env', 'SHIELDWALL_QUALIFICATION_SOAK_FRAME_TIMING=1',
+  '--env', 'SHIELDWALL_QUALIFICATION_RENDERER=auto'
+)
+$report = & docker @runArgs $driver pnpm exec tsx scripts/qualification/browser.ts
+$driverExit = $LASTEXITCODE
+$reportPath = Join-Path (Get-Location) 'windows-gate-wet-webgpu.json'
+[IO.File]::WriteAllLines($reportPath, [string[]]@($report), [Text.UTF8Encoding]::new($false))
+if ($driverExit -ne 0) { throw "Qualification driver exited with code $driverExit." }
+if (@($report).Count -eq 0) { throw 'Qualification driver wrote no report.' }
+```
+
+For WebGL 2, omit the renderer argument and use a separate report filename. Repeat with each fixture identifier. Keep Chrome visible during timing and preserve the driver image ID with the reports.

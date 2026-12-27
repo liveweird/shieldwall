@@ -1,0 +1,602 @@
+{
+  "sourceCommit": "711b5ee6ce5b37e447396dbb28c3e70e23fcc7cb",
+  "releaseTag": "m4-sandbox-preview-20",
+  "githubRunId": 52065413508,
+  "containerTests": 576,
+  "extractedArchiveBrowserChecks": 12,
+  "archiveSha256": {
+    "shieldwall-sandbox-preview-20-web.tar.gz": "1f2a07f23efd709386c175c3b883b93d4a8432524a5f593d20c18f0ea8db2820",
+    "shieldwall-sandbox-preview-20-evidence.tar.gz": "e9ce847bfa034d4f933d2e4d7b9dd2d13a5efac3078970401bcf46e90f6dcd73"
+  },
+  "headless": {
+    "exactPreview19Replays": true,
+    "results": [
+      {
+        "fixture": "meadow",
+        "finalTick": 2371,
+        "cpuP95Ms": 5.998,
+        "cpuP99Ms": 8.999,
+        "wallP95Ms": 6.247
+      },
+      {
+        "fixture": "meadow-fog",
+        "finalTick": 3600,
+        "cpuP95Ms": 5.693,
+        "cpuP99Ms": 8.579,
+        "wallP95Ms": 6.856
+      },
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "cpuP95Ms": 6.987,
+        "cpuP99Ms": 11.789,
+        "wallP95Ms": 6.912
+      },
+      {
+        "fixture": "ford-night",
+        "finalTick": 3600,
+        "cpuP95Ms": 5.003,
+        "cpuP99Ms": 6.442,
+        "wallP95Ms": 5.471
+      },
+      {
+        "fixture": "gate",
+        "finalTick": 3600,
+        "cpuP95Ms": 7.285,
+        "cpuP99Ms": 19.815,
+        "wallP95Ms": 7.66
+      },
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "cpuP95Ms": 5.976,
+        "cpuP99Ms": 13.998,
+        "wallP95Ms": 5.968
+      }
+    ]
+  },
+  "native": {
+    "browser": "159.0.8154.113",
+    "driver": "sha256:5f3e954d33a0a854142a5bc017d5d759cb630622db7e2be4552fda505fd25c23",
+    "results": [
+      {
+        "fixture": "meadow",
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 2371,
+        "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 17.3,
+          "p99Ms": 18.2,
+          "achievedRate": 0.998
+        },
+        "close1x": {
+          "p95Ms": 24.1,
+          "p99Ms": 26.5,
+          "achievedRate": 1
+        },
+        "sustained4x": {
+          "p95Ms": 25.2,
+          "p99Ms": 32.7,
+          "achievedRate": 3.998
+        }
+      },
+      {
+        "fixture": "meadow",
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 2371,
+        "observationSha256": "7ffa08e5b35e18cefa59f2a7b0f251c6132bc2aa3b5d5276daf3a69d4135d1eb",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 24.7,
+          "p99Ms": 25,
+          "achievedRate": 1.004
+        },
+        "close1x": {
+          "p95Ms": 16.9,
+          "p99Ms": 25.1,
+          "achievedRate": 0.996
+        },
+        "sustained4x": {
+          "p95Ms": 25.1,
+          "p99Ms": 25.8,
+          "achievedRate": 4
+        }
+      },
+      {
+        "fixture": "meadow-fog",
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "613fd3c6ce955aa033d3f3873ede451a98212d5215da35c4af7a39d0e5a676cb",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 9.5,
+          "p99Ms": 10.1,
+          "achievedRate": 0.998
+        },
+        "close1x": {
+          "p95Ms": 17,
+          "p99Ms": 26.6,
+          "achievedRate": 1.006
+        },
+        "sustained4x": {
+          "p95Ms": 24.5,
+          "p99Ms": 25.3,
+          "achievedRate": 3.997
+        }
+      },
+      {
+        "fixture": "meadow-fog",
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "613fd3c6ce955aa033d3f3873ede451a98212d5215da35c4af7a39d0e5a676cb",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 9.7,
+          "p99Ms": 10.2,
+          "achievedRate": 0.998
+        },
+        "close1x": {
+          "p95Ms": 9.7,
+          "p99Ms": 10.2,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "p95Ms": 17,
+          "p99Ms": 18.1,
+          "achievedRate": 3.998
+        }
+      },
+      {
+        "fixture": "ford",
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "9d32a129d8d7307bdbcab3efc48dd3e455203704358465b10ba9ede2e85b5006",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 16.9,
+          "p99Ms": 18.1,
+          "achievedRate": 1
+        },
+        "close1x": {
+          "p95Ms": 9.9,
+          "p99Ms": 10.3,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "p95Ms": 25.1,
+          "p99Ms": 26.2,
+          "achievedRate": 3.997
+        }
+      },
+      {
+        "fixture": "ford",
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "9d32a129d8d7307bdbcab3efc48dd3e455203704358465b10ba9ede2e85b5006",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 16.8,
+          "p99Ms": 25,
+          "achievedRate": 1.006
+        },
+        "close1x": {
+          "p95Ms": 9.4,
+          "p99Ms": 10.2,
+          "achievedRate": 1
+        },
+        "sustained4x": {
+          "p95Ms": 24.9,
+          "p99Ms": 25.3,
+          "achievedRate": 3.998
+        }
+      },
+      {
+        "fixture": "ford-night",
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "064575847909c779cc069dd98c4f1f721fb682cfbc9ebe46c7b7678a6f29a87f",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 9.7,
+          "p99Ms": 10.1,
+          "achievedRate": 0.993
+        },
+        "close1x": {
+          "p95Ms": 9.7,
+          "p99Ms": 10.2,
+          "achievedRate": 1
+        },
+        "sustained4x": {
+          "p95Ms": 9.7,
+          "p99Ms": 10.2,
+          "achievedRate": 4
+        }
+      },
+      {
+        "fixture": "ford-night",
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "064575847909c779cc069dd98c4f1f721fb682cfbc9ebe46c7b7678a6f29a87f",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 9.6,
+          "p99Ms": 10.2,
+          "achievedRate": 1
+        },
+        "close1x": {
+          "p95Ms": 9.6,
+          "p99Ms": 10.2,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "p95Ms": 9.5,
+          "p99Ms": 10.1,
+          "achievedRate": 4
+        }
+      },
+      {
+        "fixture": "gate",
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "4c6718351a1f1448944fe30ea46e3bf9ef6295caa2527ee52635eb5781062c4f",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 16.9,
+          "p99Ms": 18.2,
+          "achievedRate": 0.993
+        },
+        "close1x": {
+          "p95Ms": 16.4,
+          "p99Ms": 17.1,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "p95Ms": 33.4,
+          "p99Ms": 34.8,
+          "achievedRate": 3.998
+        }
+      },
+      {
+        "fixture": "gate",
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "4c6718351a1f1448944fe30ea46e3bf9ef6295caa2527ee52635eb5781062c4f",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 25.1,
+          "p99Ms": 26.6,
+          "achievedRate": 0.998
+        },
+        "close1x": {
+          "p95Ms": 16.7,
+          "p99Ms": 25,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "p95Ms": 25.6,
+          "p99Ms": 26.5,
+          "achievedRate": 3.998
+        }
+      },
+      {
+        "fixture": "gate-wet",
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 16.7,
+          "p99Ms": 17.6,
+          "achievedRate": 1.004
+        },
+        "close1x": {
+          "p95Ms": 16.7,
+          "p99Ms": 17.1,
+          "achievedRate": 1
+        },
+        "sustained4x": {
+          "p95Ms": 25.2,
+          "p99Ms": 26.3,
+          "achievedRate": 3.998
+        }
+      },
+      {
+        "fixture": "gate-wet",
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "observationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 17.5,
+          "p99Ms": 25,
+          "achievedRate": 0.993
+        },
+        "close1x": {
+          "p95Ms": 16.7,
+          "p99Ms": 17.5,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "p95Ms": 25.1,
+          "p99Ms": 25.8,
+          "achievedRate": 3.998
+        }
+      }
+    ]
+  },
+  "nativeBudget": {
+    "cases": 12,
+    "battles": 24,
+    "retiredWorkers": 60,
+    "max1x": 25.1,
+    "min4x": 9.5,
+    "max4x": 33.4,
+    "maxCases": [
+      {
+        "fixture": "gate",
+        "backend": "WebGPU",
+        "p95Ms": 33.4,
+        "p99Ms": 34.8,
+        "achievedRate": 3.998
+      }
+    ]
+  },
+  "emulatedLinuxAmd64": [
+    {
+      "fixture": "meadow-fog",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "priorAndCurrentX64TracesMatch": true,
+      "x64AndArmTracesMatch": false,
+      "finalObservationComparison": {
+        "numericDifferenceCount": 2,
+        "otherDifferenceCount": 0,
+        "largestNumericDifference": {
+          "path": "/1/ownEntities/38/condition/wounds/1/severity",
+          "absoluteDifference": 1.1102230246251565e-16
+        },
+        "firstOtherDifferences": []
+      }
+    },
+    {
+      "fixture": "gate-wet",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "priorAndCurrentX64TracesMatch": true,
+      "x64AndArmTracesMatch": false,
+      "finalObservationComparison": {
+        "numericDifferenceCount": 11,
+        "otherDifferenceCount": 0,
+        "largestNumericDifference": {
+          "path": "/0/enemyContacts/87/positionMeters/x",
+          "absoluteDifference": 2.4868995751603507e-14
+        },
+        "firstOtherDifferences": []
+      }
+    }
+  ],
+  "retinaSupplement": {
+    "browser": "159.0.8154.113",
+    "results": [
+      {
+        "fixture": "gate-wet",
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 2488,
+          "height": 1784
+        },
+        "devicePixelRatio": 2,
+        "finalTick": 3600,
+        "observationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 17.6,
+          "p99Ms": 24.8,
+          "achievedRate": 1
+        },
+        "close1x": {
+          "p95Ms": 17.4,
+          "p99Ms": 24.9,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "p95Ms": 25.4,
+          "p99Ms": 26.3,
+          "achievedRate": 3.998
+        }
+      },
+      {
+        "fixture": "gate-wet",
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 2488,
+          "height": 1784
+        },
+        "devicePixelRatio": 2,
+        "finalTick": 3600,
+        "observationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 18.3,
+          "p99Ms": 25.4,
+          "achievedRate": 1.004
+        },
+        "close1x": {
+          "p95Ms": 17.5,
+          "p99Ms": 18.2,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "p95Ms": 25.3,
+          "p99Ms": 26.1,
+          "achievedRate": 3.997
+        }
+      },
+      {
+        "fixture": "gate",
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 2488,
+          "height": 1784
+        },
+        "devicePixelRatio": 2,
+        "finalTick": 3600,
+        "observationSha256": "4c6718351a1f1448944fe30ea46e3bf9ef6295caa2527ee52635eb5781062c4f",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 18.1,
+          "p99Ms": 25,
+          "achievedRate": 0.996
+        },
+        "close1x": {
+          "p95Ms": 16.9,
+          "p99Ms": 25,
+          "achievedRate": 0.996
+        },
+        "sustained4x": {
+          "p95Ms": 25.2,
+          "p99Ms": 26.4,
+          "achievedRate": 4
+        }
+      },
+      {
+        "fixture": "gate",
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 2488,
+          "height": 1784
+        },
+        "devicePixelRatio": 2,
+        "finalTick": 3600,
+        "observationSha256": "4c6718351a1f1448944fe30ea46e3bf9ef6295caa2527ee52635eb5781062c4f",
+        "completedBattles": 2,
+        "retiredWorkers": 5,
+        "overview1x": {
+          "p95Ms": 17.9,
+          "p99Ms": 25,
+          "achievedRate": 0.998
+        },
+        "close1x": {
+          "p95Ms": 16.7,
+          "p99Ms": 18.2,
+          "achievedRate": 1.004
+        },
+        "sustained4x": {
+          "p95Ms": 25.1,
+          "p99Ms": 25.9,
+          "achievedRate": 3.997
+        }
+      }
+    ]
+  },
+  "emulatedMoonlitFordSupplement": [
+    {
+      "fixture": "ford-night",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "priorAndCurrentX64TracesMatch": true,
+      "x64AndArmTracesMatch": true,
+      "finalObservationComparison": {
+        "numericDifferenceCount": 0,
+        "otherDifferenceCount": 0,
+        "largestNumericDifference": null,
+        "firstOtherDifferences": []
+      }
+    }
+  ],
+  "dryGateWebGpuRepeat": {
+    "completedBattles": 3,
+    "retiredWorkers": 6,
+    "sustained4x": [
+      {
+        "p95Ms": 25.1,
+        "p99Ms": 26.1,
+        "achievedRate": 3.997
+      },
+      {
+        "p95Ms": 25.4,
+        "p99Ms": 33.3,
+        "achievedRate": 4
+      }
+    ]
+  }
+}
