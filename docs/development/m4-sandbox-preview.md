@@ -358,6 +358,8 @@ The integrated Linux arm64 matrix matched all six published traces byte for byte
 
 The Preview 19 archive reached sustained 4× frame p95 of 34.2 ms on WebGL 2 and 34.7 ms on WebGPU in the first native Mac pair. The reverse-order repeat at lower host load measured 25.5 and 33.3 ms. All eight final observations matched and 20 Workers retired. Foggy Meadow and rainy Gate also matched Preview 18 byte for byte within Linux x86-64. Final x86-64 and arm64 outcomes agreed, with numeric field differences up to 2.49 × 10⁻¹⁴. [Preview 19 native and platform evidence](benchmarks/m4-preview-19-native-qualification.json).
 
+The remaining five Preview 19 fixtures completed 20 battles across native WebGL 2 and WebGPU at full shadow detail. All four final observations matched within each fixture, and Chrome retired 50 Workers. The 1× overview and close samples met the 33.3 ms frame p95 target throughout. Seven of ten sustained 4× samples met it. Dry Gate reached 33.7 ms on WebGL 2 and 34.1 ms on WebGPU, and daylight Meadow reached 33.4 ms on WebGPU. The two fog or night fixtures measured 10.3–17.6 ms at sustained 4×. [Preview 19 full-strength Mac fixtures](benchmarks/m4-preview-19-mac-fixtures.json).
+
 ### Preview 12 sustained rainy Gate repeat
 
 Native Mac Chrome completed two 100-versus-100 battles on WebGL 2 and two on WebGPU from the extracted Preview 12 archive. Final faction observations matched the published native results byte for byte after removing per-run battle and command IDs. Chrome retired all ten Workers. At 1244 × 892, the second battle on each renderer held almost 4× from tick 0 through 3,600. Whole-battle frame p95 exceeded the provisional 33.3 ms target on both renderers in this repeat. The one-minute host load ranged from 9.00 to 20.08.
@@ -742,6 +744,8 @@ Two prototypes then ran in ordinary full-strength WebGPU skirmishes with the sam
 
 Giving each distant warrior its own WebGPU materials increased average restart page heap by about 20.5 MB. Early-exit response validation passed the same schema and cut median thread CPU per response from 0.73 ms to 0.32 ms in a container microbenchmark using 450 captured frames. The live comparison yielded no repeatable 4× improvement for either prototype. [Thread traces, playback and measurements](benchmarks/m4-renderer-worker-attribution.json).
 
+Fresh light traces from the Preview 19 archive sampled the rainy Gate 4× overview. In the 4.52-second WebGPU window, Chrome measured 4.50 CPU seconds on the page thread, 2.44 on the simulation Worker and 0.86 on the GPU process main thread. The 4.51-second WebGL 2 window measured 4.49, 3.22 and 1.05 CPU seconds respectively. Page animation callbacks occupied 3.19 CPU seconds on WebGPU and 3.03 on WebGL 2. A separate WebGPU JavaScript profile identified worker message handling, active-mesh evaluation and world matrix computation among the largest named costs. These profiles attribute work under tracing overhead. [Preview 19 CPU attribution](benchmarks/m4-preview-19-native-cpu-attribution.json).
+
 ### Fast-forward observation publication experiment
 
 A disposable Worker variant required two advancing ticks between routine unsolicited observations at 4×. The simulation still ran each consecutive tick. Explicit observations, rate controls, observable command completions, clock changes and the battle’s final tick still produced frames.
@@ -862,4 +866,4 @@ The Preview 19 qualifier also measured both settings across complete 4× rainy G
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
 
-The physical Windows GPU run and repeatable full-strength performance budgets stay open in [S23](../../tasks/todo.md). Mac Preview 8 results cover all six fixtures on both renderers. Preview 19 includes the re-qualified rainy Gate Mac workload and the current six-fixture Linux matrix. The preview is a playable checkpoint while those release gates stay open. [Preview 19 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-19/shieldwall-sandbox-preview-19-evidence.tar.gz).
+The physical Windows GPU run and repeatable full-strength performance budgets stay open in [S23](../../tasks/todo.md). Preview 19 has current Mac results for all six reference fixtures on both renderers and a six-fixture Linux matrix. The preview is a playable checkpoint while those release gates stay open. [Preview 19 Mac fixture matrix](benchmarks/m4-preview-19-mac-fixtures.json) · [Preview 19 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-19/shieldwall-sandbox-preview-19-evidence.tar.gz).

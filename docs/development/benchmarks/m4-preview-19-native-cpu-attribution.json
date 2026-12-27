@@ -1,0 +1,282 @@
+{
+  "sourceCommit": "b3ac1e2f9f54d54607a5d4f692418778211b3e83",
+  "archiveSha256": "eb4ac58c5547539473588095dfc11a7e841f1f8d2cd14b4c7fdacf5caf1141ae",
+  "driverCommit": "df1d86c03181e55369abb9c6be1bfc837e1df47d",
+  "case": "Rainy Timber Gate at 100 versus 100, full shadow detail, native Chrome on Apple M5 Max",
+  "metric": "Chrome trace top-level task thread CPU in milliseconds. Selected page events are nested and overlap the top-level totals. Tracing adds overhead. GPU-process CPU time measures driver/service work on the CPU.",
+  "selectedWindow": "Ordinary maximum requested rate sample at 4×",
+  "captures": [
+    {
+      "backend": "WebGPU",
+      "windowMs": 4521.178,
+      "threads": [
+        {
+          "name": "CrRendererMain",
+          "cpu": 4502.31,
+          "events": {
+            "FireAnimationFrame": 3190.463,
+            "Paint": 151.18,
+            "HandlePostMessage": 461.918,
+            "Layout": 188.168
+          }
+        },
+        {
+          "name": "CrGpuMain",
+          "cpu": 859.404,
+          "events": {}
+        },
+        {
+          "name": "DedicatedWorker thread",
+          "cpu": 2435.028,
+          "events": {}
+        }
+      ]
+    },
+    {
+      "backend": "WebGL 2",
+      "windowMs": 4507.652,
+      "threads": [
+        {
+          "name": "CrRendererMain",
+          "cpu": 4491.426,
+          "events": {
+            "FireAnimationFrame": 3034.932,
+            "Paint": 145.445,
+            "HandlePostMessage": 609.794,
+            "Layout": 195.29
+          }
+        },
+        {
+          "name": "DedicatedWorker thread",
+          "cpu": 3215.006,
+          "events": {}
+        },
+        {
+          "name": "CrGpuMain",
+          "cpu": 1054.533,
+          "events": {}
+        }
+      ]
+    }
+  ],
+  "pageV8Profile": {
+    "backend": "WebGPU",
+    "recordedProfilerDurationMs": 6615.315,
+    "samples": 4104,
+    "oneMinuteLoadAverage": [
+      10.19,
+      10.46
+    ],
+    "method": "Main-page JavaScript sampling around the ordinary maximum-rate window. Timing includes profiler and DevTools overhead.",
+    "topSelf": [
+      {
+        "symbol": "(program)",
+        "samples": 378,
+        "sampledMs": 979.103
+      },
+      {
+        "symbol": "n.onmessage [CommandPreview-CjbBAmYf.js:2:36245]",
+        "samples": 279,
+        "sampledMs": 424.69
+      },
+      {
+        "symbol": "_evaluateActiveMeshes [engine-B7eX3-84.js:34:224705]",
+        "samples": 226,
+        "sampledMs": 343.598
+      },
+      {
+        "symbol": "computeWorldMatrix [engine-B7eX3-84.js:27761:128073]",
+        "samples": 207,
+        "sampledMs": 313.904
+      },
+      {
+        "symbol": "_update [engine-B7eX3-84.js:34:169951]",
+        "samples": 123,
+        "sampledMs": 189.409
+      },
+      {
+        "symbol": "_draw [engine-B7eX3-84.js:506:26655]",
+        "samples": 102,
+        "sampledMs": 152.274
+      },
+      {
+        "symbol": "_updateOwnerKeyed [engine-B7eX3-84.js:14:62795]",
+        "samples": 92,
+        "sampledMs": 139.368
+      },
+      {
+        "symbol": "pe [engine-B7eX3-84.js:2:6657]",
+        "samples": 84,
+        "sampledMs": 124.959
+      },
+      {
+        "symbol": "_setDefaultAutoExtendShadowProjectionMatrix [engine-B7eX3-84.js:27769:16789]",
+        "samples": 81,
+        "sampledMs": 124.189
+      },
+      {
+        "symbol": "prepare [engine-B7eX3-84.js:27768:120894]",
+        "samples": 80,
+        "sampledMs": 120.113
+      },
+      {
+        "symbol": "_renderForCamera [engine-B7eX3-84.js:34:233207]",
+        "samples": 78,
+        "sampledMs": 119.323
+      },
+      {
+        "symbol": "_renderSubMeshForShadowMap [engine-B7eX3-84.js:27943:19492]",
+        "samples": 75,
+        "sampledMs": 117.504
+      }
+    ],
+    "topInclusive": [
+      {
+        "symbol": "(root)",
+        "samples": 4104,
+        "sampledMs": 6614.423
+      },
+      {
+        "symbol": "_renderLoop [engine-B7eX3-84.js:27:4195]",
+        "samples": 2611,
+        "sampledMs": 3958.517
+      },
+      {
+        "symbol": "_boundRenderFunction [engine-B7eX3-84.js:27:12612]",
+        "samples": 2611,
+        "sampledMs": 3958.517
+      },
+      {
+        "symbol": "(anonymous) [battlefield-DK7EJqt_.js:2:50691]",
+        "samples": 2607,
+        "sampledMs": 3952.657
+      },
+      {
+        "symbol": "_renderFrame [engine-B7eX3-84.js:27:4326]",
+        "samples": 2607,
+        "sampledMs": 3952.657
+      },
+      {
+        "symbol": "_renderFrame [engine-B7eX3-84.js:34:243989]",
+        "samples": 2420,
+        "sampledMs": 3666.869
+      },
+      {
+        "symbol": "render [engine-B7eX3-84.js:34:243825]",
+        "samples": 2420,
+        "sampledMs": 3666.869
+      },
+      {
+        "symbol": "_renderForCamera [engine-B7eX3-84.js:34:233207]",
+        "samples": 2360,
+        "sampledMs": 3577.584
+      },
+      {
+        "symbol": "_processSubCameras [engine-B7eX3-84.js:34:237944]",
+        "samples": 2360,
+        "sampledMs": 3577.584
+      },
+      {
+        "symbol": "render [engine-B7eX3-84.js:34:94453]",
+        "samples": 1163,
+        "sampledMs": 1760.677
+      },
+      {
+        "symbol": "render [engine-B7eX3-84.js:34:85050]",
+        "samples": 1161,
+        "sampledMs": 1757.669
+      },
+      {
+        "symbol": "_evaluateActiveMeshes [engine-B7eX3-84.js:34:224705]",
+        "samples": 828,
+        "sampledMs": 1248.765
+      }
+    ],
+    "bundles": [
+      {
+        "symbol": "engine-B7eX3-84.js",
+        "samples": 2533,
+        "sampledMs": 3847.35
+      },
+      {
+        "symbol": "(internal)",
+        "samples": 949,
+        "sampledMs": 1829.532
+      },
+      {
+        "symbol": "CommandPreview-CjbBAmYf.js",
+        "samples": 305,
+        "sampledMs": 463.532
+      },
+      {
+        "symbol": "battlefield-DK7EJqt_.js",
+        "samples": 202,
+        "sampledMs": 296.956
+      },
+      {
+        "symbol": "index-CY07R4tD.js",
+        "samples": 97,
+        "sampledMs": 149.021
+      },
+      {
+        "symbol": "storage-D6wetYvO.js",
+        "samples": 18,
+        "sampledMs": 28.032
+      }
+    ]
+  },
+  "earlierAttributionReference": [
+    {
+      "backend": "WebGPU",
+      "windowMs": 4516.674,
+      "threads": [
+        {
+          "name": "CrRendererMain",
+          "cpu": 4493.545,
+          "events": {
+            "FireAnimationFrame": 3549.475,
+            "Paint": 76.079,
+            "HandlePostMessage": 384.464,
+            "Layout": 97.937
+          }
+        },
+        {
+          "name": "CrGpuMain",
+          "cpu": 1033.745,
+          "events": {}
+        },
+        {
+          "name": "DedicatedWorker thread",
+          "cpu": 2989.132,
+          "events": {}
+        }
+      ]
+    },
+    {
+      "backend": "WebGL 2",
+      "windowMs": 4521.763,
+      "threads": [
+        {
+          "name": "CrRendererMain",
+          "cpu": 4491.642,
+          "events": {
+            "FireAnimationFrame": 3315.555,
+            "Paint": 104.824,
+            "HandlePostMessage": 401.874,
+            "Layout": 134.057
+          }
+        },
+        {
+          "name": "DedicatedWorker thread",
+          "cpu": 3251.871,
+          "events": {}
+        },
+        {
+          "name": "CrGpuMain",
+          "cpu": 1011.012,
+          "events": {}
+        }
+      ]
+    }
+  ]
+}
