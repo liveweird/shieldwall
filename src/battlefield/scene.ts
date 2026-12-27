@@ -144,9 +144,17 @@ interface FigureSkin {
   skeletons: Skeleton[];
   equipmentNodes: Node[];
   meshes: Mesh[];
-  leaderCloak?: Node;
+  leaderCloakMeshes: Mesh[];
   rig: WarriorRig;
   rigidShield?: RigidShieldHandle;
+}
+
+function setLeaderCloakVisibility(skin: FigureSkin, own: boolean, leader: boolean): void {
+  const visible = own && leader;
+  for (const mesh of skin.leaderCloakMeshes) {
+    mesh.setEnabled(visible);
+    mesh.isPickable = visible;
+  }
 }
 
 interface Figure {
@@ -1398,14 +1406,13 @@ export class BattlefieldScene {
     const instance = container.instantiateModelsToScene((name) => `${prefix}${name}`, false);
     for (const node of instance.rootNodes) node.parent = root;
     const nodes = descendants(instance.rootNodes);
-    const leaderCloak = nodes.find((node) => sourceName(node.name) === 'LeaderCloak');
-    leaderCloak?.setEnabled(own && leader);
     const equipmentNodes = nodes.filter((node) =>
       ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'].includes(sourceName(node.name)),
     );
     for (const node of equipmentNodes) node.setEnabled(visible.nodes.has(sourceName(node.name)));
     const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
     for (const mesh of meshes) this.setupWarriorMesh(mesh, entityId, own);
+    const leaderCloakMeshes = meshes.filter((mesh) => belongsToSourceNode(mesh, 'LeaderCloak'));
     const skin: FigureSkin = {
       detail,
       rootNodes: instance.rootNodes,
@@ -1413,9 +1420,10 @@ export class BattlefieldScene {
       skeletons: instance.skeletons,
       equipmentNodes,
       meshes,
+      leaderCloakMeshes,
       rig: new WarriorRig(instance.animationGroups, prefix),
-      ...(leaderCloak ? { leaderCloak } : {}),
     };
+    setLeaderCloakVisibility(skin, own, leader);
     if (detail === 'low') {
       const rigidShield = this.rigidShieldBatches.attach(own ? 'reed' : 'hill', skin);
       if (rigidShield) skin.rigidShield = rigidShield;
@@ -1583,6 +1591,12 @@ export class BattlefieldScene {
         entity.weaponState,
         leader,
       );
+    }
+    if (figure.leader !== leader) {
+      setLeaderCloakVisibility(figure.skin, figure.own, leader);
+      figure.leader = leader;
+      this.syncFigureShadowCasters(figure);
+      this.invalidateShadows();
     }
     this.updateFigureEquipment(figure, entity.equipment, entity.weaponState);
     figure.root.position.set(
@@ -1864,7 +1878,7 @@ export class BattlefieldScene {
         let highDetailWarriors = 0;
         let fallenWarriors = 0;
         for (const { own, skin, pose } of this.figures.values()) {
-          if (own && skin.leaderCloak?.isEnabled(true)) friendlyCloaks++;
+          if (own && skin.leaderCloakMeshes.some((mesh) => mesh.isEnabled(true))) friendlyCloaks++;
           if (skin.detail === 'high') highDetailWarriors++;
           if (pose.pose.clip === 'Fall') fallenWarriors++;
         }

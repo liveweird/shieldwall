@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 17 softens Barricade Trial's ground colors and scrub and reduces route search work through scalar terrain costing and reuse across consecutive AI decisions. Hosted checks passed on `e2aa84e`, the extracted archive passed eight browser checks, and all six published full-strength traces replayed byte for byte. Native Chrome completed four rainy Gate battles with matching final observations and retired ten Workers. [Sandbox Preview 17](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-17).
+
 Sandbox Preview 16 adds the matched open and barricaded infantry approaches and includes the streamed terrain sweep optimization. Hosted Verify and Browser smoke passed on `3384852`. All eight extracted-archive browser checks, eight Barricade Trial replays and six archived full-strength replays passed. The two downloaded archives matched the published SHA-256 manifest. [Sandbox Preview 16](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-16) · [Drill checkpoint](m4-barricade-trial-checkpoint.md).
 
 Sandbox Preview 15 adds Cliff Hamlet, a skirmish between a lower hamlet and a hilltop tower, and updates the Norse warrior kit. [Sandbox Preview 15](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-15) · [Cliff Hamlet checkpoint](m4-cliff-hamlet-checkpoint.md).
@@ -766,6 +768,14 @@ The integrated build passed 504 headless tests and nine focused browser checks. 
 An additional axe and sword batching trial lowered paused draws from 1,283 to 1,091. Its 4× frame p95 moved from 33.4 to 26.4 ms, then from 33.8 to 35.0 ms in the reverse order. The reverse-order p99 also rose from 34.5 to 42.6 ms. The trial stays isolated for further measurement. [Additional equipment trial](benchmarks/m4-webgpu-spear-qualification.json).
 
 The quiver-only prototype batched the three rigid Chest primitives on each distant bowman. At the paused rainy Gate opening it reduced WebGPU draws from 1,258 to 1,114 with identical overview pixels. Across all matched views the largest channel difference was two RGB levels, and device recovery retained the batch counts. The uninstrumented full-battle 4× frame p95 moved from 52.1 to 50.0 ms, then from 83.3 to 83.4 ms in the reverse order as host load rose. All four paired runs matched the same terminal observation digest. Quiver batching stays isolated given the mixed sustained timing. [Quiver qualification report](benchmarks/m4-webgpu-quiver-qualification.json).
+
+#### Leader cloak visibility
+
+Counting WebGPU draws by mesh exposed three cloak primitives rendering on nearly every distant warrior. The cloak wrapper's enabled flag gave the appearance check a count of one friendly cloak while its renderable descendants remained enabled on nine friendly warriors. The renderer now controls visibility and picking on each cloak mesh. Observed leadership and LOD changes update the enabled meshes and the shadow map.
+
+In the rainy Gate 4× sample, the draw probe measured about 2,517 Babylon draws per frame before the fix and 1,394 after it. Cloak draws across the main and shadow passes fell from about 1,151 to six per frame. The overlay reconciled both passes with the scene's draw counter. [Cloak visibility qualification](benchmarks/m4-cloak-visibility-qualification.json).
+
+The uninstrumented builds completed rainy Gate on both Mac renderers. In whole-battle 4× runs, WebGL 2 frame p95 moved from 41.8 ms in Preview 17 to 34.3 ms with the cloak fix. WebGPU moved from 42.3 ms to 34.6 ms. Both held approximately 4× and exceeded the 33.3 ms target. The four final observations matched Preview 17, all ten Workers retired, and the simulation Worker bundle matched the published bytes. [Mac timing and replay evidence](benchmarks/m4-cloak-visibility-qualification.json).
 
 ### Repeated full battles
 

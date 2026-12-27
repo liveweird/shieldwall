@@ -69,7 +69,8 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await overlook.click();
   await expect(visual).toHaveAttribute('data-low-detail-warriors', '200');
   await expect(simplerShadows).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(casterCount).toBe(2402);
+  // 1,802 non-cloak casters plus three primitives for the one visible friendly leader cloak.
+  await expect.poll(casterCount).toBe(1805);
   const enemyMeshes = (await visual.getAttribute('data-enemy-meshes'))!;
   const fogEndMeters = (await visual.getAttribute('data-fog-end-meters'))!;
   await expectStableShadowMap(page);
@@ -127,7 +128,7 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await expect.poll(casterCount).toBe(202);
   await simplerShadows.click();
   await expect(simplerShadows).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(casterCount).toBe(2402);
+  await expect.poll(casterCount).toBe(1805);
   await expect(visual).toHaveAttribute('data-enemy-meshes', enemyMeshes);
   await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
   await close.click();

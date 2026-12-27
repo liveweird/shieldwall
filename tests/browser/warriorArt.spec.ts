@@ -36,13 +36,17 @@ test('presents the skinned leader, axe and bow silhouettes at tactical inspectio
     );
   });
   await page.goto('/?mode=command&arena=custom&renderer=webgl');
-  const status = page.locator('[data-friendly-cloaks]');
-  await expect(status).toHaveAttribute('data-friendly-cloaks', '1', { timeout: 45_000 });
+  const renderableCloakFigures = page.locator('[data-friendly-cloaks]');
+  await expect(renderableCloakFigures).toHaveAttribute('data-friendly-cloaks', '1', {
+    timeout: 45_000,
+  });
 
   const canvas = page.locator('canvas');
   await inspect(page, 'reed-spearmen', 'reed-spearmen-2', 'spear');
+  await expect(renderableCloakFigures).toHaveAttribute('data-friendly-cloaks', '1');
   await canvas.screenshot({ path: test.info().outputPath('norse-leader.png') });
   await inspect(page, 'reed-axemen', 'reed-axemen-1', 'axe');
+  await expect(renderableCloakFigures).toHaveAttribute('data-friendly-cloaks', '1');
   await canvas.screenshot({ path: test.info().outputPath('norse-axeman.png') });
 
   await inspect(page, 'reed-bowmen', 'reed-bowmen-1', 'sword');
@@ -55,4 +59,77 @@ test('presents the skinned leader, axe and bow silhouettes at tactical inspectio
   ).toHaveText('0×');
   await canvas.screenshot({ path: test.info().outputPath('norse-bowman.png') });
   expect(errors).toEqual([]);
+});
+
+test('updates the owned cloak when an observed leadership role changes', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'shieldwall.sandbox.active',
+      JSON.stringify({
+        schemaVersion: 1,
+        name: 'Cloak role change',
+        arenaId: 'open-meadow',
+        conditions: 'daylight',
+        seed: 130193,
+        timeLimitSeconds: 120,
+        forces: {
+          reed: { spearmen: 3, axemen: 3, bowmen: 3, leader: 'hersir' },
+          hill: { spearmen: 6, axemen: 2, bowmen: 2, leader: 'retinue-leader' },
+        },
+      }),
+    );
+    const leadershipFlag = '__shieldwallTestLeadershipExpertise';
+    Reflect.set(window, leadershipFlag, 0);
+    const NativeWorker = window.Worker;
+    class LeadershipWorker extends NativeWorker {
+      constructor(scriptURL: string | URL, options?: WorkerOptions) {
+        super(scriptURL, options);
+        let leaderEntityId: string | undefined;
+        this.addEventListener('message', (event) => {
+          const response = event.data as {
+            payload?: {
+              kind?: string;
+              observation?: {
+                ownEntities?: Array<{ entityId: string; leadershipExpertise?: number }>;
+              };
+            };
+          };
+          const payload = response.payload;
+          if (payload?.kind !== 'ready' && payload?.kind !== 'frame') return;
+          const entities = payload.observation?.ownEntities;
+          if (!entities) return;
+          leaderEntityId ??= entities.find(
+            (entity) => (entity.leadershipExpertise ?? 0) > 0,
+          )?.entityId;
+          const leader = entities.find((entity) => entity.entityId === leaderEntityId);
+          const expertise = Reflect.get(window, leadershipFlag);
+          if (leader && typeof expertise === 'number') leader.leadershipExpertise = expertise;
+        });
+      }
+    }
+    Object.defineProperty(window, 'Worker', {
+      configurable: true,
+      value: LeadershipWorker,
+      writable: true,
+    });
+  });
+
+  await page.goto('/?mode=command&arena=custom&renderer=webgl');
+  const renderableCloakFigures = page.locator('[data-friendly-cloaks]');
+  await expect
+    .poll(async () => {
+      const status = await renderableCloakFigures.textContent();
+      return Number(status?.match(/Visible warriors: (\d+)/)?.[1] ?? 0);
+    })
+    .toBeGreaterThan(0);
+  await expect(renderableCloakFigures).toHaveAttribute('data-friendly-cloaks', '0', {
+    timeout: 45_000,
+  });
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await page.evaluate(() => Reflect.set(window, '__shieldwallTestLeadershipExpertise', 0.8));
+  await expect(renderableCloakFigures).toHaveAttribute('data-friendly-cloaks', '1');
+  await page.evaluate(() => Reflect.set(window, '__shieldwallTestLeadershipExpertise', 0));
+  await expect(renderableCloakFigures).toHaveAttribute('data-friendly-cloaks', '0');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
 });
