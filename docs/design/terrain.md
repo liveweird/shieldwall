@@ -33,6 +33,16 @@ Rigid movement, passage, reformation, guarded withdrawal, yielding and panic sha
 
 Authored solid obstacles still define recognized traffic gates. Water and terrain do not manufacture fake walls in the simulation. The initial route lattice and existing crowd recovery cover the documented cases, while dense assemblies and opposing ford traffic are qualified during S18a.
 
+## Mounted ford
+
+The `l01-mounted-ford-v1` drill uses a single bed lattice for a western foot ford, a central mounted shelf and a deep eastern channel. At the channel center their depths are 0.33 m, 0.76 m and 1.24 m. The dry north-bank destination can be reached from the south straight across the shelf on a suitable horse or via the western ford on foot.
+
+The mounted planner, route preview and committed horse sweeps use the horse's footprint and gradient limit. A healthy horse under a light rider has a provisional 0.90 m wading limit. Heavier loads and injuries lower that limit. If the limit drops midstream, the horse can retreat to the last position that fits the reduced limit with room to stop, then replan. Bed material, depth and slope still affect speed and effort through the existing terrain cost model. Earlier arena rulesets keep their original capabilities for replay compatibility.
+
+For this drill, split mixed foot and mounted groups before issuing a move. The preview identifies the split requirement and a submitted mixed move blocks the group as a whole. Voluntary dismount requires infantry footing. A forced fall in deeper water incapacitates the rider if there is a clear adjacent landing path. Current and vessel navigation remain later work.
+
+The matched headless runs sent the same rider to X 0, Z −10. Both reached the north bank by tick 1,200. The foot route detoured west and stayed within the 0.65 m foot limit. The mounted route crossed the 0.76 m shelf. Tick-stamped commands gave identical results at 1×, 2× and 4×. Both new traces and five archived mounted or combined traces replayed byte for byte. The desktop Chrome drill reached the bank at X 0.00, Z −10.00. [Play the drill](http://127.0.0.1:5173/?mode=command&arena=mounted-ford).
+
 ## Combat, sight and presentation
 
 Hands, body regions, shields and fallen warriors use world elevations. The terrain can obstruct a committed melee strike. Swept arrows intersect the heightfield or water before continuing to body or obstacle candidates. Directional vision casts from actual eye elevations. A ridge can break the ray into open ground. Scrub and woodland accumulate ground-relative optical depth below their modeled vegetation height. Vegetation remains traversable with a footing penalty. Flooded vegetation shares the bed elevation and contributes the same foliage, footing and optical cover as the authored vegetation class.

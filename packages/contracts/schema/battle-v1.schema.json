@@ -1280,6 +1280,7 @@
             "enum": [
               "m5-free-animals-v1",
               "m5-mounted-combat-v1",
+              "l01-mounted-ford-v1",
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1"
@@ -1852,6 +1853,7 @@
                 "enum": [
                   "m5-free-animals-v1",
                   "m5-mounted-combat-v1",
+                  "l01-mounted-ford-v1",
                   "m5-draft-transport-v1",
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1"
@@ -1870,7 +1872,12 @@
             "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
-                "enum": ["m5-mounted-combat-v1", "m5-draft-transport-v1", "m5-combined-skirmish-v1"]
+                "enum": [
+                  "m5-mounted-combat-v1",
+                  "l01-mounted-ford-v1",
+                  "m5-draft-transport-v1",
+                  "m5-combined-skirmish-v1"
+                ]
               }
             }
           },
@@ -2300,6 +2307,7 @@
             "enum": [
               "m5-free-animals-v1",
               "m5-mounted-combat-v1",
+              "l01-mounted-ford-v1",
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1"
@@ -2314,7 +2322,12 @@
           "if": {
             "properties": {
               "rulesetId": {
-                "enum": ["m5-mounted-combat-v1", "m5-draft-transport-v1", "m5-combined-skirmish-v1"]
+                "enum": [
+                  "m5-mounted-combat-v1",
+                  "l01-mounted-ford-v1",
+                  "m5-draft-transport-v1",
+                  "m5-combined-skirmish-v1"
+                ]
               }
             }
           },

@@ -259,6 +259,8 @@ The animal owns the pair's physical movement. The rider supplies load and follow
 
 `FactionObservation.mounts` is required in S25. Owners receive current association and transition timing, and their horse contact includes stamina, fear and injury. An opponent receives the seated association while both horse and rider are currently seen. Condition and transition timing are private to the owner. Animals still acquire no faction sight. The diagnostic `ReplayTrace.finalMounts` records in-flight transitions as well as seated pairs alongside `finalAnimals`.
 
+`l01-mounted-ford-v1` uses the same scenario, observation and replay fields. Mounted move validation checks each horse's destination slot with its current traversal profile. A move for a mixed infantry and mounted group can be scheduled, but execution blocks the whole group with movement reason `no-route`. Use a scheduled `split` to issue the two moves independently.
+
 ## Draft transport
 
 `m5-draft-transport-v1` extends the mounted rules and requires `Scenario.vehicles`. Each vehicle has a world-unique ID, owning faction, profile, ground-aligned pose and initial cargo mass in kilograms. Vehicles share the 200-actor limit with warriors and animals. The profile supplies body dimensions, empty mass, maximum cargo and traversal limits.

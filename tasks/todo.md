@@ -330,6 +330,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Acceptance: infantry detours from depths beyond its wading capability; appropriate mounted warriors can cross where the mount's load, condition, depth and other physical constraints allow. Deep water remains inaccessible to unsupported movement types. Mixed groups receive an explicit blocked route or can deliberately split.
   - Verify: boundary depths, shallow wading fatigue, mounted vs on-foot eligibility, mixed-group routing, current/footing impact and equal-tick outcomes across speeds.
   - Dependencies: S18, S24, S25; draft vehicle eligibility may be extended with S26.
+  - First slice: preview the same ford approach on foot and mounted. The infantry takes a western detour and a qualifying horse crosses the deeper shelf. Split mixed groups to send them independently. Current-aware traversal and its qualification remain open. [Mounted ford design](../docs/design/terrain.md#mounted-ford).
 - [ ] **L02 — Water transport: boats and ferries**
   - Scope: vessel profiles, shoreline access, water movement/collision, boarding and passenger/cargo associations, capacity, transport orders.
   - Acceptance: eligible units board at supported shore locations within capacity, cross deep water via suitable vessel, and disembark onto traversable terrain. No duplicated passengers, cargo or conflicting movement authority.

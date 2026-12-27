@@ -34,7 +34,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | SW-019 | Terrain influences movement and combat via surface, steepness, mud, vegetation, water and obstacles. | S09, S18 |
 | SW-020 | Weather and environmental conditions, including night, fog, rain and snow, influence movement, stamina, targeting and perception. | S19 |
 | SW-021 | Shallow water is wadeable at reduced speed and greater fatigue, subject to depth, footing, load and conditions. | S18 |
-| SW-022 | Deeper water may be passable by a suitable mounted warrior when foot units cannot cross; deeper still needs a boat/ferry or suitable crossing. | L01, L02 |
+| SW-022 | Deeper water may be passable by a suitable mounted warrior when foot units cannot cross; deeper still needs a boat/ferry or suitable crossing. The first matched drill uses an infantry ford and a mounted shelf on one river. | [L01 drill](../docs/design/terrain.md#mounted-ford), L02 |
 | SW-023 | Fire causes physical damage/injuries, affects fear and can cause panic and withdrawal. Spread, weather, smoke and firelight interact with the simulation. | S19a |
 | SW-024 | Fire can destroy structures, changing physical obstacles, navigation and visibility on the battlefield. | S19b |
 | SW-047 | Tactical battlefields mix higher and lower ground, isolated trees, buildings, fences and barricades. Use elevation, firing lanes, cover and barriers for attack and defense. Actual shape and placement govern visibility, projectile interception, passage and, when acoustics are available, what warriors can hear. | S17, S18, S19b, S23, S25, L05 |

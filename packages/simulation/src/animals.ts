@@ -39,6 +39,8 @@ export interface AnimalRidingInput {
   readonly gait: 'walk' | 'trot' | 'canter';
   readonly riderLoadKg: number;
   readonly holding?: boolean;
+  /** L01 supplies the same load- and injury-qualified profile used by command planning. */
+  readonly traversalProfile?: TerrainTraversalProfile;
   /** S27 handler control uses the same single pose authority without making dogs rideable. */
   readonly controlledActivity?: AnimalActivity;
   readonly draft?: {
@@ -99,6 +101,9 @@ interface InternalAnimal {
   routeThreatPositionMeters?: GroundPointMeters;
   routeDestinationMeters?: GroundPointMeters;
   reachedRiddenDestinationMeters?: GroundPointMeters;
+  riddenTraversalKey?: string;
+  mountedFordRecoveryPoints?: Map<number, GroundPointMeters>;
+  mountedFordTraversalDepthMeters?: number;
   routeMeters: GroundPointMeters[];
   replanAfterTick: number;
 }
@@ -175,6 +180,7 @@ export class AnimalSystem {
   private readonly animals = new Map<string, InternalAnimal>();
   private readonly navigation = new Map<string, TerrainNavigation>();
   private riddenNavigation?: TerrainNavigation;
+  private readonly mountedFordNavigation = new Map<string, TerrainNavigation>();
   private readonly draftNavigation = new Map<string, TerrainNavigation>();
   private readonly staticQueries = new Map<string, StaticSpatialQueries>();
   private snapshot: readonly AnimalSystemState[] = Object.freeze([]);
@@ -309,6 +315,8 @@ export class AnimalSystem {
     for (const navigation of this.navigation.values())
       navigation.setGroundWetness(inputs.groundWetnessFraction);
     this.riddenNavigation?.setGroundWetness(inputs.groundWetnessFraction);
+    for (const navigation of this.mountedFordNavigation.values())
+      navigation.setGroundWetness(inputs.groundWetnessFraction);
     for (const navigation of this.draftNavigation.values())
       navigation.setGroundWetness(inputs.groundWetnessFraction);
 
@@ -366,6 +374,9 @@ export class AnimalSystem {
       return;
     }
     animal.reachedRiddenDestinationMeters = undefined;
+    animal.riddenTraversalKey = undefined;
+    animal.mountedFordRecoveryPoints = undefined;
+    animal.mountedFordTraversalDepthMeters = undefined;
 
     const fleeing = animal.fearFraction >= condition.flightFearFraction;
     const forcedRest =
@@ -516,13 +527,56 @@ export class AnimalSystem {
     const condition = profile.condition;
     const start = { x: animal.positionMeters.x, z: animal.positionMeters.z };
     const startFacingRadians = animal.facingRadians;
-    const traversal = {
-      ...profile.traversal,
-      maxWadingDepthMeters: Math.min(
-        profile.traversal.maxWadingDepthMeters,
-        INFANTRY_TRAVERSAL_PROFILE.maxWadingDepthMeters,
-      ),
-    } satisfies TerrainTraversalProfile;
+    let mountedDestination = riding.destinationMeters;
+    let mountedFordRecoveryDepth: number | undefined;
+    if (riding.traversalProfile) {
+      animal.mountedFordRecoveryPoints ??= new Map();
+      for (const depth of [0.76, 0.78, 0.84, 0.9]) {
+        if (depth > riding.traversalProfile.maxWadingDepthMeters + 1e-6) continue;
+        const tierProfile = {
+          ...riding.traversalProfile,
+          // A retreat can stop within the waypoint tolerance and must still fit at the lower depth.
+          radiusMeters: riding.traversalProfile.radiusMeters + WAYPOINT_REACHED_METERS,
+          maxWadingDepthMeters: depth,
+        };
+        if (
+          this.terrain.inspectSweep(
+            { from: start, to: start },
+            tierProfile,
+            inputs.groundWetnessFraction,
+          ).traversable
+        )
+          animal.mountedFordRecoveryPoints.set(depth, copyPoint(start));
+      }
+      const qualifiedAtStart = this.terrain.inspectSweep(
+        { from: start, to: start },
+        riding.traversalProfile,
+        inputs.groundWetnessFraction,
+      ).traversable;
+      if (qualifiedAtStart) {
+        animal.mountedFordTraversalDepthMeters = riding.traversalProfile.maxWadingDepthMeters;
+      } else {
+        mountedDestination = animal.mountedFordRecoveryPoints.get(
+          riding.traversalProfile.maxWadingDepthMeters,
+        );
+        if (mountedDestination) mountedFordRecoveryDepth = animal.mountedFordTraversalDepthMeters;
+      }
+    }
+    const traversal = riding.traversalProfile
+      ? {
+          ...riding.traversalProfile,
+          maxWadingDepthMeters: Math.max(
+            riding.traversalProfile.maxWadingDepthMeters,
+            mountedFordRecoveryDepth ?? 0,
+          ),
+        }
+      : ({
+          ...profile.traversal,
+          maxWadingDepthMeters: Math.min(
+            profile.traversal.maxWadingDepthMeters,
+            INFANTRY_TRAVERSAL_PROFILE.maxWadingDepthMeters,
+          ),
+        } satisfies TerrainTraversalProfile);
     const routeTraversal = riding.draft?.traversalProfile ?? traversal;
     let navigation: TerrainNavigation;
     if (riding.draft) {
@@ -540,6 +594,21 @@ export class AnimalSystem {
       }
     } else if (riding.controlledActivity !== undefined) {
       navigation = this.navigation.get(profile.profileId)!;
+    } else if (riding.traversalProfile) {
+      const traversalKey = JSON.stringify(traversal);
+      navigation = this.mountedFordNavigation.get(traversalKey)!;
+      if (!navigation) {
+        navigation = new TerrainNavigation(this.terrain, this.obstacles, traversal);
+        navigation.setGroundWetness(inputs.groundWetnessFraction);
+        if (this.mountedFordNavigation.size >= 12)
+          this.mountedFordNavigation.delete(this.mountedFordNavigation.keys().next().value!);
+        this.mountedFordNavigation.set(traversalKey, navigation);
+      }
+      if (animal.riddenTraversalKey !== traversalKey) {
+        animal.riddenTraversalKey = traversalKey;
+        animal.routeMeters = [];
+        animal.replanAfterTick = tick;
+      }
     } else {
       if (!this.riddenNavigation) {
         this.riddenNavigation = new TerrainNavigation(this.terrain, this.obstacles, traversal);
@@ -550,7 +619,13 @@ export class AnimalSystem {
     animal.activity =
       riding.controlledActivity ??
       (riding.holding ? 'resting' : riding.draft ? 'pulling' : 'ridden');
-    this.updateRiddenDestination(animal, riding, tick);
+    this.updateRiddenDestination(
+      animal,
+      mountedDestination === riding.destinationMeters
+        ? riding
+        : { ...riding, destinationMeters: mountedDestination },
+      tick,
+    );
     if (
       animal.staminaFraction <= condition.forcedRestStaminaFraction &&
       animal.restUntilTick <= tick
@@ -674,7 +749,7 @@ export class AnimalSystem {
     const moved =
       distance(sweep.from, sweep.to) > 0 &&
       terrainSweep?.traversable === true &&
-      this.staticSweepIsClear(animal, sweep) &&
+      this.staticSweepIsClear(animal, sweep, riding.traversalProfile ? navigation : undefined) &&
       this.mixedSweepIsClear(entityId, animal, sweep, inputs, animalStarts, acceptedAnimalSweeps) &&
       (riding.draft?.canCommit(sweep, animal.facingRadians, inputs) ?? true);
     if (moved) {
@@ -846,8 +921,11 @@ export class AnimalSystem {
     }
   }
 
-  private staticSweepIsClear(animal: InternalAnimal, sweep: Segment): boolean {
-    const navigation = this.navigation.get(animal.profile.profileId)!;
+  private staticSweepIsClear(
+    animal: InternalAnimal,
+    sweep: Segment,
+    navigation = this.navigation.get(animal.profile.profileId)!,
+  ): boolean {
     if (!navigation.sweepIsClear(sweep)) return false;
     const queries = this.staticQueries.get(animal.profile.profileId);
     if (!queries) return true;

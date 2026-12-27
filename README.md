@@ -128,6 +128,8 @@ Use `--fire`, `--fire-wet` and `--fire-night` to record the Ember Meadow drills.
 
 Use `--structures` and `--structures-wet` to record the Timber Gate comparisons. Pass `structures-200` to the terrain benchmark to measure the collapse during a full-population volley.
 
+Use `--mounted-ford foot` and `--mounted-ford mounted` to record matching approaches to the north bank. Open `/?mode=command&arena=mounted-ford` in the preview to compare the routes interactively.
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

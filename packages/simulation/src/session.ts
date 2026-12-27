@@ -95,6 +95,7 @@ import {
   DRAFT_TRANSPORT_RULESET_ID,
   WAR_DOG_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
+  MOUNTED_FORD_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -126,6 +127,7 @@ import {
 import { TerrainModel, type TerrainSweep } from './terrain.js';
 import { TerrainNavigation, type TerrainNavigationDiagnostics } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
+import { mountedFordTraversalProfile } from './mountedFordTraversal.js';
 import { ObservationProjection } from './observationProjection.js';
 import { StructureObservationProjection, StructureSystem } from './structures.js';
 import { SkirmishOutcome } from './battleOutcome.js';
@@ -265,6 +267,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return WAR_DOG_RULESET_ID;
     case COMBINED_SKIRMISH_RULESET_ID:
       return COMBINED_SKIRMISH_RULESET_ID;
+    case MOUNTED_FORD_RULESET_ID:
+      return MOUNTED_FORD_RULESET_ID;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -598,6 +602,7 @@ export class BattleSession {
     if (
       parsed.rulesetId === MOUNTED_COMBAT_RULESET_ID ||
       parsed.rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
+      parsed.rulesetId === MOUNTED_FORD_RULESET_ID ||
       combined
     )
       this.mounts = new Map();
@@ -1588,6 +1593,17 @@ export class BattleSession {
         (!this.mounts || this.mountedOnlyGroupMembers(group).length !== group.memberIds.length)
       )
         return 'unsupported-order';
+      if (this.scenario.rulesetId === MOUNTED_FORD_RULESET_ID) {
+        const mounted = this.mountedOnlyGroupMembers(group);
+        if (mounted.length > 0 && group.movementMemberIds.length > 0)
+          return moveDestinationRejection(
+            command.order.destinationMeters,
+            [],
+            this.scenario.arenaBoundsMeters,
+          );
+        if (mounted.length > 0)
+          return this.mountedFordDestinationRejection(group, command.order.destinationMeters);
+      }
       return moveDestinationRejection(
         command.order.destinationMeters,
         group.offsets,
@@ -1782,6 +1798,25 @@ export class BattleSession {
   }
 
   private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
+    if (
+      this.scenario.rulesetId === MOUNTED_FORD_RULESET_ID &&
+      order.kind === 'move' &&
+      group.movementMemberIds.length > 0 &&
+      this.mountedOnlyGroupMembers(group).length > 0
+    ) {
+      this.mountedDestinations.delete(group);
+      group.route = [];
+      group.passage = undefined;
+      group.reformation = undefined;
+      group.nextRecoveryTick = undefined;
+      group.movement = {
+        status: 'blocked',
+        reason: 'no-route',
+        changedTick: this.currentTick,
+        commandId,
+      };
+      return;
+    }
     if (this.mounts) this.installMountedDestinations(group, order);
     group.passage = undefined;
     group.reformation = undefined;
@@ -1930,7 +1965,12 @@ export class BattleSession {
     if (this.harnesses?.has(rider.entityId)) return false;
     if (!riderCanMount(rider)) return false;
     const pair = this.mounts!.get(rider.entityId);
-    if (order.kind === 'dismount') return pair?.phase === 'mounted';
+    if (order.kind === 'dismount') {
+      if (pair?.phase !== 'mounted') return false;
+      if (this.scenario.rulesetId !== MOUNTED_FORD_RULESET_ID) return true;
+      const horse = this.animals!.states.find(({ entityId }) => entityId === pair.horseEntityId)!;
+      return !this.mountedFordHorseExceedsFootDepth(horse);
+    }
     if (
       pair ||
       [...this.mounts!.values()].some(
@@ -2092,6 +2132,74 @@ export class BattleSession {
     }
   }
 
+  private mountedFordHorseExceedsFootDepth(horse: AnimalReplayState): boolean {
+    const point = { x: horse.positionMeters.x, z: horse.positionMeters.z };
+    return !this.terrain!.inspectSweep(
+      { from: point, to: point },
+      INFANTRY_TRAVERSAL_PROFILE,
+      this.groundWetness,
+    ).traversable;
+  }
+
+  private strandedRiderPosition(
+    rider: LivingEntity,
+    horse: AnimalReplayState,
+  ): PositionMeters | undefined {
+    const radius =
+      animalProfile(horse.profileId).body.clearanceRadiusMeters + CHARACTER_RADIUS_METERS + 0.06;
+    const relaxedWaterProfile = {
+      ...INFANTRY_TRAVERSAL_PROFILE,
+      maxWadingDepthMeters: 10,
+    };
+    const angles = [
+      Math.PI / 2,
+      -Math.PI / 2,
+      Math.PI,
+      0,
+      Math.PI * 0.75,
+      -Math.PI * 0.75,
+      Math.PI * 0.25,
+      -Math.PI * 0.25,
+    ];
+    for (const distance of [radius, radius + 0.5, radius + 1]) {
+      for (const angle of angles) {
+        const facing = horse.facingRadians + angle;
+        const point = {
+          x: horse.positionMeters.x + Math.sin(facing) * distance,
+          z: horse.positionMeters.z + Math.cos(facing) * distance,
+        };
+        const sweep = {
+          from: { x: horse.positionMeters.x, z: horse.positionMeters.z },
+          to: point,
+        };
+        if (!pointInside(this.scenario.arenaBoundsMeters, point)) continue;
+        if (!this.physicalLayout.navigation!.sweepClearsObstacles(sweep)) continue;
+        if (!this.terrain!.inspectSweep(sweep, relaxedWaterProfile, this.groundWetness).traversable)
+          continue;
+        if (
+          this.staticQueries?.liftedSweepIsClear &&
+          !this.staticQueries.liftedSweepIsClear(this.terrain!.splitGroundSegment(sweep))
+        )
+          continue;
+        if (this.animals!.blocksSweep(sweep, CHARACTER_RADIUS_METERS, horse.entityId)) continue;
+        if (this.vehicles?.blocksSweep(sweep, CHARACTER_RADIUS_METERS)) continue;
+        if (
+          this.entities.some(
+            ({ entityId, positionMeters }) =>
+              entityId !== rider.entityId &&
+              segmentsWithinDistance(
+                sweep,
+                { from: positionMeters, to: positionMeters },
+                CHARACTER_RADIUS_METERS * 2,
+              ),
+          )
+        )
+          continue;
+        return this.groundPosition(point);
+      }
+    }
+  }
+
   private completeMountOrder(
     riderId: Identifier,
     outcomes: CommandOutcome[],
@@ -2115,6 +2223,7 @@ export class BattleSession {
 
   private advanceMountTransitions(outcomes: CommandOutcome[]): void {
     const horses = new Map(this.animals!.states.map((state) => [state.entityId, state]));
+    const strandedRiders: Identifier[] = [];
     for (const [id, pair] of this.mounts!) {
       const rider = this.entityById.get(id)!;
       const horse = horses.get(pair.horseEntityId)!;
@@ -2144,6 +2253,31 @@ export class BattleSession {
           this.mounts!.delete(id);
           rider.positionMeters = landing;
           this.completeMountOrder(id, outcomes, forced ? 'mount-unavailable' : undefined);
+        } else if (
+          forced &&
+          this.scenario.rulesetId === MOUNTED_FORD_RULESET_ID &&
+          this.mountedFordHorseExceedsFootDepth(horse)
+        ) {
+          const strandedPosition = this.strandedRiderPosition(rider, horse);
+          if (strandedPosition) {
+            this.mounts!.delete(id);
+            rider.positionMeters = strandedPosition;
+            rider.condition = {
+              ...(rider.condition ?? { stamina: 0, wounds: [] }),
+              bloodLossFraction: rider.condition?.bloodLossFraction ?? 1,
+              incapacitated: true,
+            };
+            strandedRiders.push(id);
+            this.completeMountOrder(id, outcomes, 'mount-unavailable');
+          } else {
+            this.mounts!.set(id, {
+              riderEntityId: id,
+              horseEntityId: horse.entityId,
+              phase: 'dismounting',
+              completeTick: this.currentTick + 1,
+            });
+            this.completeMountOrder(id, outcomes, 'mount-unavailable');
+          }
         } else if (forced) {
           this.mounts!.set(id, {
             riderEntityId: id,
@@ -2163,6 +2297,7 @@ export class BattleSession {
       }
       if (this.mounts!.get(id)?.phase !== pair.phase) this.changedMountRiders.add(id);
     }
+    if (strandedRiders.length) this.removeIncapacitatedMembers(strandedRiders.sort());
   }
 
   private completeHarnessOrder(
@@ -2318,8 +2453,16 @@ export class BattleSession {
   private installMountedDestinations(group: GroupState, order: GroupOrder): void {
     this.mountedDestinations.delete(group);
     if (order.kind !== 'move' && order.kind !== 'form') return;
+    const destinations = this.mountedDestinationSlots(group, order);
+    if (destinations.size) this.mountedDestinations.set(group, destinations);
+  }
+
+  private mountedDestinationSlots(
+    group: GroupState,
+    order: Extract<GroupOrder, { kind: 'move' | 'form' }>,
+  ): Map<Identifier, GroundPointMeters> {
     const ids = this.mountedGroupMembers(group);
-    if (ids.length === 0) return;
+    if (ids.length === 0) return new Map();
     const center = order.kind === 'move' ? order.destinationMeters : group.centroid;
     const facing =
       order.kind === 'form'
@@ -2338,15 +2481,39 @@ export class BattleSession {
           : 0,
       0,
     );
-    this.mountedDestinations.set(
-      group,
-      new Map(
-        ids.map((id, index) => [
-          id,
-          mountedSlot(center, facing, index, files, group.movementMemberIds.length > 0, footDepth),
-        ]),
-      ),
+    return new Map(
+      ids.map((id, index) => [
+        id,
+        mountedSlot(center, facing, index, files, group.movementMemberIds.length > 0, footDepth),
+      ]),
     );
+  }
+
+  private mountedFordDestinationRejection(
+    group: GroupState,
+    destination: GroundPointMeters,
+  ): RejectionCode | undefined {
+    const slots = this.mountedDestinationSlots(group, {
+      kind: 'move',
+      destinationMeters: destination,
+    });
+    const horses = new Map(this.animals!.states.map((horse) => [horse.entityId, horse]));
+    for (const [riderId, slot] of slots) {
+      const rider = this.entityById.get(riderId)!;
+      const horse = horses.get(this.mounts!.get(riderId)!.horseEntityId)!;
+      const rejection = moveDestinationRejection(
+        slot,
+        [{ x: 0, z: 0 }],
+        this.scenario.arenaBoundsMeters,
+        this.terrain,
+        mountedFordTraversalProfile(
+          horse.profileId,
+          riderLoadKilograms(rider),
+          horse.injuryFraction,
+        ),
+      );
+      if (rejection) return rejection;
+    }
   }
 
   private ridingInputs(): ReadonlyMap<Identifier, AnimalRidingInput> | undefined {
@@ -2374,10 +2541,20 @@ export class BattleSession {
     }
     for (const pair of this.mounts?.values() ?? []) {
       const rider = this.entityById.get(pair.riderEntityId)!;
+      const horse = this.animals!.states.find(({ entityId }) => entityId === pair.horseEntityId)!;
       inputs.set(pair.horseEntityId, {
         gait: 'walk',
         riderLoadKg: pair.phase === 'mounting' ? 0 : riderLoadKilograms(rider),
         holding: pair.phase !== 'mounted',
+        ...(this.scenario.rulesetId === MOUNTED_FORD_RULESET_ID && pair.phase !== 'mounting'
+          ? {
+              traversalProfile: mountedFordTraversalProfile(
+                horse.profileId,
+                riderLoadKilograms(rider),
+                horse.injuryFraction,
+              ),
+            }
+          : {}),
       });
     }
     for (const harness of this.harnesses?.values() ?? []) {

@@ -45,6 +45,10 @@ import {
   type MountedLayout,
 } from '../../packages/simulation/src/mountedScenario.js';
 import {
+  createMountedFordScenario,
+  MOUNTED_FORD_TARGET,
+} from '../../packages/simulation/src/mountedFordScenario.js';
+import {
   createDraftScenario,
   DRAFT_LAYOUTS,
   DRAFT_TARGET,
@@ -212,9 +216,11 @@ const isStructuresArena = query.get('arena') === 'structures';
 const isCustomArena = query.get('arena') === 'custom';
 const isFreeAnimalsArena = query.get('arena') === 'free-animals';
 const isMountedHorsesArena = query.get('arena') === 'mounted-horses';
+const isMountedFordArena = query.get('arena') === 'mounted-ford';
 const isDraftTransportArena = query.get('arena') === 'draft-transport';
 const isWarDogsArena = query.get('arena') === 'war-dogs';
 const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
+const showsMountedControls = isMountedHorsesArena || isMountedFordArena || isCombinedSkirmishArena;
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
@@ -276,6 +282,7 @@ const hasTerrain =
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isMountedHorsesArena ||
+  isMountedFordArena ||
   isDraftTransportArena ||
   isWarDogsArena ||
   isCombinedSkirmishArena ||
@@ -313,6 +320,7 @@ const commandArenas = [
   'custom',
   'free-animals',
   'mounted-horses',
+  'mounted-ford',
   'draft-transport',
   'war-dogs',
   'combined-skirmish',
@@ -387,6 +395,8 @@ function createCommandScenario() {
       return createDraftScenario(draftProfile, draftLoaded, draftLayout);
     case 'mounted-horses':
       return createMountedScenario(mountedLayout);
+    case 'mounted-ford':
+      return createMountedFordScenario();
     case 'free-animals':
       return createFreeAnimalScenario(animalDrill);
     case 'barricade-trial':
@@ -662,18 +672,22 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
       ? String(DRAFT_TARGET.x)
       : isMountedHorsesArena
         ? String(MOUNTED_TARGET.x)
-        : isBarricadeTrial
-          ? String(BARRICADE_DESTINATION.x)
-          : '0',
+        : isMountedFordArena
+          ? String(MOUNTED_FORD_TARGET.x)
+          : isBarricadeTrial
+            ? String(BARRICADE_DESTINATION.x)
+            : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
     isDraftTransportArena
       ? String(DRAFT_TARGET.z)
       : isMountedHorsesArena
         ? String(MOUNTED_TARGET.z)
-        : isBarricadeTrial
-          ? String(BARRICADE_DESTINATION.z)
-          : '0',
+        : isMountedFordArena
+          ? String(MOUNTED_FORD_TARGET.z)
+          : isBarricadeTrial
+            ? String(BARRICADE_DESTINATION.z)
+            : '0',
   );
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
   const [splitSelection, setSplitSelection] = useState<{
@@ -1432,6 +1446,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('mounted-horses')}>
             {isMountedHorsesArena ? 'Restart mounted trial' : 'Mounted trial →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('mounted-ford')}>
+            {isMountedFordArena ? 'Restart mounted ford' : 'Mounted ford →'}
+          </a>
           <a className="command-preview__back" href={commandArenaHref('draft-transport')}>
             {isDraftTransportArena ? 'Restart draft trial' : 'Draft transport →'}
           </a>
@@ -1565,6 +1582,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               )
             ) : isMountedHorsesArena ? (
               `Mounted approach · ${mountedLayout === 'open' ? 'Open lane' : 'Solid barricade'}`
+            ) : isMountedFordArena ? (
+              'Mounted ford · Crossing drill'
             ) : isDraftTransportArena ? (
               `Draft transport · ${draftProfile === 'cart-v1' ? 'Cart' : 'Carriage'} · ${draftLoaded ? 'Loaded' : 'Empty'} · ${draftLayout === 'lane' ? 'Level lane' : draftLayout === 'grade' ? 'Muddy grade' : draftLayout === 'gate' ? 'Width gate' : 'Fire yard'}`
             ) : isWarDogsArena ? (
@@ -1966,7 +1985,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                       ? 'Harness the horse and drive the vehicle to the marker'
                       : isMountedHorsesArena
                         ? 'Mount, charge and resolve contact'
-                        : 'Break the opposing force'}
+                        : isMountedFordArena
+                          ? 'Reach the north bank on foot and on horseback'
+                          : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -2129,7 +2150,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           </Suspense>
         </section>
         <div
-          className={`command-preview__workspace${isMountedHorsesArena || isDraftTransportArena || isCombinedSkirmishArena ? ' has-mount-controls' : ''}`}
+          className={`command-preview__workspace${showsMountedControls || isDraftTransportArena ? ' has-mount-controls' : ''}`}
         >
           {(isWeatherPresentation || isFireArena || isStructuresArena || isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
@@ -2322,7 +2343,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               )}
             </section>
           )}
-          {(isMountedHorsesArena || isCombinedSkirmishArena) && mountedRider && (
+          {showsMountedControls && mountedRider && (
             <section className="command-preview__panel" aria-labelledby="mount-title">
               <div className="command-preview__panel-heading">
                 <h2 id="mount-title">Horse and rider</h2>
@@ -2372,24 +2393,26 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                 >
                   Dismount
                 </button>
-                <button
-                  type="button"
-                  disabled={
-                    ordersDisabled ||
-                    !mountedRider ||
-                    selectedGroup?.memberIds.length !== 1 ||
-                    mountedAssociation?.phase !== 'mounted'
-                  }
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'move',
-                      destinationMeters: mountedTarget,
-                      style: 'charge',
-                    })
-                  }
-                >
-                  Charge target
-                </button>
+                {!isMountedFordArena && (
+                  <button
+                    type="button"
+                    disabled={
+                      ordersDisabled ||
+                      !mountedRider ||
+                      selectedGroup?.memberIds.length !== 1 ||
+                      mountedAssociation?.phase !== 'mounted'
+                    }
+                    onClick={() =>
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: mountedTarget,
+                        style: 'charge',
+                      })
+                    }
+                  >
+                    Charge target
+                  </button>
+                )}
               </div>
             </section>
           )}
@@ -3139,7 +3162,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                         ? 'Formation-width route'
                         : displayedRoutePreview.preview.kind === 'single-file'
                           ? 'Single-file corridor'
-                          : 'Unreachable in known terrain'}
+                          : displayedRoutePreview.preview.reason === 'mixed-mounts'
+                            ? 'Split mounted riders from infantry to issue a move'
+                            : 'Unreachable in known terrain'}
                     </span>
                   </div>
                   <p>
@@ -3379,7 +3404,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                                                       ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
                                                       : isChokepointArena
                                                         ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                                        : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                                        : isMountedFordArena
+                                                          ? 'Preview the north-bank destination on foot, then mount and preview it again.'
+                                                          : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

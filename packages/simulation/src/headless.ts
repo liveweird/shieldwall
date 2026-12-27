@@ -27,6 +27,7 @@ import {
   createPerceptionSkirmishScenario,
 } from './demoScenario.js';
 import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
+import { createMountedFordScenario, MOUNTED_FORD_TARGET } from './mountedFordScenario.js';
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
 import {
   createFlankingScenario,
@@ -725,6 +726,39 @@ async function main(): Promise<void> {
           style: 'charge',
         }),
       ],
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--mounted-ford') {
+    const approach = process.argv[3] ?? 'mounted';
+    if (approach !== 'mounted' && approach !== 'foot')
+      throw new Error('Choose a mounted or foot ford approach.');
+    await initializeRapier();
+    const battleId = `mounted-ford-${approach}-battle`;
+    const issue = trainingCommander(battleId);
+    const commands =
+      approach === 'mounted'
+        ? [
+            issue(0, 'mount-horse', MOUNTED_GROUP_ID, 1, {
+              kind: 'mount',
+              riderEntityId: MOUNTED_RIDER_ID,
+              horseEntityId: MOUNTED_HORSE_ID,
+            }),
+          ]
+        : [];
+    commands.push(
+      issue(30, 'cross-ford', MOUNTED_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: MOUNTED_FORD_TARGET,
+      }),
+    );
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario: createMountedFordScenario(),
+      finalTick: 1_200,
+      commands,
     };
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;

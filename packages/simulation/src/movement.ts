@@ -12,7 +12,7 @@ import {
   type MovementPlanningQueries,
 } from './spatial.js';
 import type { TerrainModel } from './terrain.js';
-import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
+import { INFANTRY_TRAVERSAL_PROFILE, type TerrainTraversalProfile } from './terrainProfiles.js';
 
 export const GROUP_SPEED_METERS_PER_SECOND = 1.8;
 
@@ -22,6 +22,7 @@ export function moveDestinationRejection(
   offsets: readonly GroundPointMeters[],
   bounds: ArenaBoundsMeters,
   terrain?: TerrainModel,
+  traversalProfile: TerrainTraversalProfile = INFANTRY_TRAVERSAL_PROFILE,
 ): 'outside-arena' | 'impassable-terrain' | undefined {
   if (!(
     destination.x >= bounds.minX &&
@@ -35,8 +36,7 @@ export function moveDestinationRejection(
     terrain &&
     offsets.some((offset) => {
       const point = { x: destination.x + offset.x, z: destination.z + offset.z };
-      return !terrain.inspectSweep({ from: point, to: point }, INFANTRY_TRAVERSAL_PROFILE)
-        .traversable;
+      return !terrain.inspectSweep({ from: point, to: point }, traversalProfile).traversable;
     })
   ) {
     return 'impassable-terrain';
