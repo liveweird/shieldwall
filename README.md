@@ -122,6 +122,8 @@ Open [Draft transport](http://127.0.0.1:5173/?mode=command&arena=draft-transport
 
 Open [War dog trial](http://127.0.0.1:5173/?mode=command&arena=war-dogs) and select the handler's group to issue Follow, Hold, Release and Recall. Release lets the dog pursue opponents it can see. Recall calls it back to the handler and interrupts its attack. For the matched headless trials, pass `--war-dogs [open|screened]`.
 
+Open [M5 combined skirmish](http://127.0.0.1:5173/?mode=command&arena=combined-skirmish) for a mixed battle against Hill's CPU. Reed fields a rider, a loaded cart and a dog handler alongside infantry and bowmen. Hill fields a carriage and its own rider and handler. The population selector offers 24, 80 and 200 actors. [Controls and qualification](docs/development/m5-combined-skirmish-checkpoint.md).
+
 Use `--fire`, `--fire-wet` and `--fire-night` to record the Ember Meadow drills. Pass `fire-200` to the terrain benchmark to compare a daylight volley with and without active fire.
 
 Use `--structures` and `--structures-wet` to record the Timber Gate comparisons. Pass `structures-200` to the terrain benchmark to measure the collapse during a full-population volley.

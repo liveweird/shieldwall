@@ -28,6 +28,7 @@ export interface BattlefieldViewProps {
   selectedEntityId: string | null;
   moveDestination?: GroundPointMeters | null;
   routePreview?: RoutePreview | null;
+  initialSimplerDistantShadows?: boolean;
   onSelectEntity(entityId: string): void;
   onMove(destination: GroundPointMeters): void;
 }
@@ -39,6 +40,7 @@ export function BattlefieldView({
   selectedEntityId,
   moveDestination = null,
   routePreview = null,
+  initialSimplerDistantShadows = false,
   onSelectEntity,
   onMove,
 }: BattlefieldViewProps) {
@@ -59,7 +61,7 @@ export function BattlefieldView({
   const [reducedEffects, setReducedEffects] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
-  const [simplerDistantShadows, setSimplerDistantShadows] = useState(false);
+  const [simplerDistantShadows, setSimplerDistantShadows] = useState(initialSimplerDistantShadows);
   const [soundStatus, setSoundStatus] = useState<'off' | 'enabling' | 'on' | 'retry'>('off');
   const [soundVolume, setSoundVolume] = useState(30);
   const soundVolumeRef = useRef(0.3);

@@ -40,19 +40,14 @@ import {
 } from '../../packages/simulation/src/animalScenario.js';
 import {
   createMountedScenario,
-  MOUNTED_HORSE_ID,
   MOUNTED_LAYOUTS,
-  MOUNTED_RIDER_ID,
   MOUNTED_TARGET,
   type MountedLayout,
 } from '../../packages/simulation/src/mountedScenario.js';
 import {
   createDraftScenario,
-  DRAFT_DRIVER_ID,
-  DRAFT_HORSE_ID,
   DRAFT_LAYOUTS,
   DRAFT_TARGET,
-  DRAFT_VEHICLE_ID,
   type DraftLayout,
 } from '../../packages/simulation/src/draftScenario.js';
 import {
@@ -61,9 +56,19 @@ import {
   type WarDogLayout,
 } from '../../packages/simulation/src/warDogScenario.js';
 import {
+  COMBINED_CARRIAGE_TARGET,
+  COMBINED_CART_TARGET,
+  COMBINED_MOUNT_TARGET,
+  createCombinedSkirmishScenario,
+} from '../../packages/simulation/src/combinedSkirmishScenario.js';
+import {
   MAX_BOARDING_SPEED_METERS_PER_SECOND,
   MOUNT_DISTANCE_METERS,
 } from '../../packages/simulation/src/mounts.js';
+import {
+  draftHitchIsAligned,
+  HARNESS_DISTANCE_METERS,
+} from '../../packages/simulation/src/vehiclePlanning.js';
 import {
   createRidgeFenceScenario,
   RIDGE_FENCE_LINE_PRESETS,
@@ -209,6 +214,9 @@ const isFreeAnimalsArena = query.get('arena') === 'free-animals';
 const isMountedHorsesArena = query.get('arena') === 'mounted-horses';
 const isDraftTransportArena = query.get('arena') === 'draft-transport';
 const isWarDogsArena = query.get('arena') === 'war-dogs';
+const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
+const combinedSkirmishSize =
+  query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
 const mountedLayout: MountedLayout =
   query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
@@ -270,6 +278,7 @@ const hasTerrain =
   isMountedHorsesArena ||
   isDraftTransportArena ||
   isWarDogsArena ||
+  isCombinedSkirmishArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -306,6 +315,7 @@ const commandArenas = [
   'mounted-horses',
   'draft-transport',
   'war-dogs',
+  'combined-skirmish',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -336,6 +346,7 @@ function commandArenaHref(
     params.set('draft-layout', draftLayout);
   }
   if (arena === 'war-dogs') params.set('war-dog-layout', warDogLayout);
+  if (arena === 'combined-skirmish') params.set('size', String(combinedSkirmishSize));
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -353,8 +364,23 @@ function freeAnimalHref(drill: FreeAnimalDrill): string {
   return `/?${params.toString()}`;
 }
 
+function combinedSkirmishHref(size: 24 | 80 | 200): string {
+  const params = new URLSearchParams({
+    mode: 'command',
+    arena: 'combined-skirmish',
+    size: String(size),
+  });
+  for (const name of ['renderer', 'vision']) {
+    const value = query.get(name);
+    if (value !== null) params.set(name, value);
+  }
+  return `/?${params.toString()}`;
+}
+
 function createCommandScenario() {
   switch (currentArena) {
+    case 'combined-skirmish':
+      return createCombinedSkirmishScenario(combinedSkirmishSize);
     case 'war-dogs':
       return createWarDogScenario(warDogLayout);
     case 'draft-transport':
@@ -891,15 +917,41 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
     (entity) =>
       entity.entityId === selectedEntityId && selectedGroup?.memberIds.includes(entity.entityId),
   );
+  const selectedMembers =
+    observation?.ownEntities.filter((entity) =>
+      selectedGroup?.memberIds.includes(entity.entityId),
+    ) ?? [];
+  const mountedRider = selectedMembers.find(
+    ({ capabilities }) =>
+      capabilities.includes('mount-horse') && !capabilities.includes('drive-vehicle'),
+  );
   const mountedAssociation = observation?.mounts?.find(
-    ({ riderEntityId }) => riderEntityId === MOUNTED_RIDER_ID,
+    ({ riderEntityId }) => riderEntityId === mountedRider?.entityId,
   );
-  const mountedHorse = observation?.animalContacts?.find(
-    ({ entityId, visibility }) => entityId === MOUNTED_HORSE_ID && visibility === 'visible',
-  );
-  const mountedRider = selectedGroup?.memberIds.includes(MOUNTED_RIDER_ID)
-    ? observation?.ownEntities.find(({ entityId }) => entityId === MOUNTED_RIDER_ID)
-    : undefined;
+  const unavailableHorseIds = new Set([
+    ...(observation?.mounts?.map(({ horseEntityId }) => horseEntityId) ?? []),
+    ...(observation?.harnesses?.map(({ horseEntityId }) => horseEntityId) ?? []),
+  ]);
+  const visibleHorses =
+    observation?.animalContacts?.filter(
+      ({ profileId, visibility }) => profileId === 'horse-v1' && visibility === 'visible',
+    ) ?? [];
+  const mountedHorse = mountedAssociation
+    ? visibleHorses.find(({ entityId }) => entityId === mountedAssociation.horseEntityId)
+    : visibleHorses
+        .filter(({ entityId }) => !unavailableHorseIds.has(entityId))
+        .sort((left, right) => {
+          if (!mountedRider) return 0;
+          const leftDistance = Math.hypot(
+            left.positionMeters.x - mountedRider.positionMeters.x,
+            left.positionMeters.z - mountedRider.positionMeters.z,
+          );
+          const rightDistance = Math.hypot(
+            right.positionMeters.x - mountedRider.positionMeters.x,
+            right.positionMeters.z - mountedRider.positionMeters.z,
+          );
+          return leftDistance - rightDistance;
+        })[0];
   const nearHorse =
     !!mountedHorse &&
     !!mountedRider &&
@@ -913,18 +965,64 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
     mountedHorse.activity !== 'fleeing' &&
     mountedHorse.activity !== 'incapacitated' &&
     mountedHorse.speedMetersPerSecond <= MAX_BOARDING_SPEED_METERS_PER_SECOND;
+  const draftDriver = selectedMembers.find(({ capabilities }) =>
+    capabilities.includes('drive-vehicle'),
+  );
   const draftHarness = observation?.harnesses?.find(
-    ({ driverEntityId }) => driverEntityId === DRAFT_DRIVER_ID,
+    ({ driverEntityId }) => driverEntityId === draftDriver?.entityId,
   );
-  const draftHorse = observation?.animalContacts?.find(
-    ({ entityId, visibility }) => entityId === DRAFT_HORSE_ID && visibility === 'visible',
+  const observedOwnedVehicles =
+    observation?.vehicleContacts?.filter(
+      ({ factionId, visibility }) =>
+        factionId === observation.factionId && visibility === 'visible',
+    ) ?? [];
+  const availableVehicles = observedOwnedVehicles.filter(
+    ({ vehicleId, status }) =>
+      status === 'intact' &&
+      !observation?.harnesses?.some((harness) => harness.vehicleId === vehicleId),
   );
-  const draftVehicle = observation?.vehicleContacts?.find(
-    ({ vehicleId }) => vehicleId === DRAFT_VEHICLE_ID,
-  );
-  const draftDriver = selectedGroup?.memberIds.includes(DRAFT_DRIVER_ID)
-    ? observation?.ownEntities.find(({ entityId }) => entityId === DRAFT_DRIVER_ID)
+  const draftPair = draftDriver
+    ? availableVehicles
+        .flatMap((vehicle) =>
+          visibleHorses
+            .filter(
+              (horse) =>
+                !unavailableHorseIds.has(horse.entityId) &&
+                draftHitchIsAligned(horse, vehicle, vehicle.body.hitchOffsetMeters),
+            )
+            .map((horse) => ({ vehicle, horse })),
+        )
+        .sort(
+          (left, right) =>
+            Math.hypot(
+              left.horse.positionMeters.x - draftDriver.positionMeters.x,
+              left.horse.positionMeters.z - draftDriver.positionMeters.z,
+            ) -
+            Math.hypot(
+              right.horse.positionMeters.x - draftDriver.positionMeters.x,
+              right.horse.positionMeters.z - draftDriver.positionMeters.z,
+            ),
+        )[0]
     : undefined;
+  const draftVehicle = draftHarness
+    ? observation?.vehicleContacts?.find(({ vehicleId }) => vehicleId === draftHarness.vehicleId)
+    : (draftPair?.vehicle ??
+      observedOwnedVehicles.sort((left, right) => {
+        if (!draftDriver) return 0;
+        return (
+          Math.hypot(
+            left.positionMeters.x - draftDriver.positionMeters.x,
+            left.positionMeters.z - draftDriver.positionMeters.z,
+          ) -
+          Math.hypot(
+            right.positionMeters.x - draftDriver.positionMeters.x,
+            right.positionMeters.z - draftDriver.positionMeters.z,
+          )
+        );
+      })[0]);
+  const draftHorse = draftHarness
+    ? visibleHorses.find(({ entityId }) => entityId === draftHarness.horseEntityId)
+    : draftPair?.horse;
   const draftHorseAvailable =
     !!draftHorse &&
     !!draftVehicle &&
@@ -935,22 +1033,24 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
     Math.hypot(
       draftHorse.positionMeters.x - draftDriver.positionMeters.x,
       draftHorse.positionMeters.z - draftDriver.positionMeters.z,
-    ) <= 3 &&
+    ) <= HARNESS_DISTANCE_METERS &&
     Math.hypot(
       draftVehicle.positionMeters.x - draftDriver.positionMeters.x,
       draftVehicle.positionMeters.z - draftDriver.positionMeters.z,
-    ) <= 3 &&
+    ) <= HARNESS_DISTANCE_METERS &&
     !observation?.mounts?.some(
       ({ riderEntityId, horseEntityId }) =>
-        riderEntityId === DRAFT_DRIVER_ID || horseEntityId === DRAFT_HORSE_ID,
+        riderEntityId === draftDriver.entityId || horseEntityId === draftHorse.entityId,
     );
+  const mountedTarget = isCombinedSkirmishArena ? COMBINED_MOUNT_TARGET : MOUNTED_TARGET;
+  const draftTarget = isCombinedSkirmishArena
+    ? draftVehicle?.profileId === 'carriage-v1'
+      ? COMBINED_CARRIAGE_TARGET
+      : COMBINED_CART_TARGET
+    : DRAFT_TARGET;
   const selectedWarDog = observation?.warDogs?.find(({ handlerEntityId }) =>
     selectedGroup?.memberIds.includes(handlerEntityId),
   );
-  const selectedMembers =
-    observation?.ownEntities.filter((entity) =>
-      selectedGroup?.memberIds.includes(entity.entityId),
-    ) ?? [];
   const movementMembers = selectedMembers.filter((entity) =>
     (selectedGroup?.movementMemberIds ?? selectedGroup?.memberIds)?.includes(entity.entityId),
   );
@@ -1338,6 +1438,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('war-dogs')}>
             {isWarDogsArena ? 'Restart war dog trial' : 'War dog trial →'}
           </a>
+          <a className="command-preview__back" href={combinedSkirmishHref(combinedSkirmishSize)}>
+            {isCombinedSkirmishArena ? 'Restart combined skirmish' : 'M5 combined skirmish →'}
+          </a>
           {isFreeAnimalsArena && (
             <a
               className="command-preview__back"
@@ -1418,7 +1521,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               isRidgeFenceArena ||
               isFlankingTrial ||
               isCoverRouteTrial ||
-              isCliffHamletArena
+              isCliffHamletArena ||
+              isCombinedSkirmishArena
                 ? 'Shieldwall'
                 : 'Command engine')}
           </h1>
@@ -1465,6 +1569,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               `Draft transport · ${draftProfile === 'cart-v1' ? 'Cart' : 'Carriage'} · ${draftLoaded ? 'Loaded' : 'Empty'} · ${draftLayout === 'lane' ? 'Level lane' : draftLayout === 'grade' ? 'Muddy grade' : draftLayout === 'gate' ? 'Width gate' : 'Fire yard'}`
             ) : isWarDogsArena ? (
               `War dog handling · ${warDogLayout === 'open' ? 'Open approach' : 'Sight screen'}`
+            ) : isCombinedSkirmishArena ? (
+              `M5 combined skirmish · ${combinedSkirmishSize} actors · CPU opponent`
             ) : isPerceptionDrill ? (
               'Sight drill · Scout around cover'
             ) : isPerceptionSkirmish ? (
@@ -1819,6 +1925,31 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         </section>
       )}
 
+      {isCombinedSkirmishArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Combined skirmish controls"
+        >
+          <label htmlFor="combined-size-setting">
+            Mixed population
+            <select
+              id="combined-size-setting"
+              value={String(combinedSkirmishSize)}
+              onChange={(event) =>
+                window.location.assign(
+                  combinedSkirmishHref(Number(event.target.value) as 24 | 80 | 200),
+                )
+              }
+            >
+              <option value="24">24 actors</option>
+              <option value="80">80 actors</option>
+              <option value="200">200 actors</option>
+            </select>
+          </label>
+          <span>Mounted, draft, dog-supported and foot units share one observed battle.</span>
+        </section>
+      )}
+
       {battleOutcome && (
         <section
           className={`command-preview__outcome is-${battleLost ? 'defeat' : battleOutcome.status}`}
@@ -1829,11 +1960,13 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               <strong>
                 {isFreeAnimalsArena
                   ? 'Observe the animals as they move and react'
-                  : isDraftTransportArena
-                    ? 'Harness the horse and drive the vehicle to the marker'
-                    : isMountedHorsesArena
-                      ? 'Mount, charge and resolve contact'
-                      : 'Break the opposing force'}
+                  : isCombinedSkirmishArena
+                    ? 'Coordinate the mixed force and break the opposing line'
+                    : isDraftTransportArena
+                      ? 'Harness the horse and drive the vehicle to the marker'
+                      : isMountedHorsesArena
+                        ? 'Mount, charge and resolve contact'
+                        : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -1964,19 +2097,21 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   ? 'Fire tactical arena'
                   : supportsRanged
                     ? 'Ranged tactical arena'
-                    : isSkirmishArena
-                      ? 'Skirmish tactical arena'
-                      : isMoraleArena
-                        ? 'Morale tactical arena'
-                        : isShieldwallArena
-                          ? 'Shieldwall tactical arena'
-                          : isDuelArena
-                            ? 'Melee duel tactical arena'
-                            : isTrafficArena
-                              ? 'Traffic tactical arena'
-                              : isChokepointArena
-                                ? 'Chokepoint tactical arena'
-                                : 'Condition drill tactical arena'
+                    : isCombinedSkirmishArena
+                      ? 'Combined skirmish tactical arena'
+                      : isSkirmishArena
+                        ? 'Skirmish tactical arena'
+                        : isMoraleArena
+                          ? 'Morale tactical arena'
+                          : isShieldwallArena
+                            ? 'Shieldwall tactical arena'
+                            : isDuelArena
+                              ? 'Melee duel tactical arena'
+                              : isTrafficArena
+                                ? 'Traffic tactical arena'
+                                : isChokepointArena
+                                  ? 'Chokepoint tactical arena'
+                                  : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -1987,13 +2122,14 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               selectedEntityId={selectedEntityId}
               moveDestination={battleEnded ? null : moveDestination}
               routePreview={battleEnded ? null : (displayedRoutePreview?.preview ?? null)}
+              initialSimplerDistantShadows={isCombinedSkirmishArena && combinedSkirmishSize === 200}
               onSelectEntity={chooseEntity}
               onMove={moveOnBattlefield}
             />
           </Suspense>
         </section>
         <div
-          className={`command-preview__workspace${isMountedHorsesArena || isDraftTransportArena ? ' has-mount-controls' : ''}`}
+          className={`command-preview__workspace${isMountedHorsesArena || isDraftTransportArena || isCombinedSkirmishArena ? ' has-mount-controls' : ''}`}
         >
           {(isWeatherPresentation || isFireArena || isStructuresArena || isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
@@ -2186,7 +2322,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               )}
             </section>
           )}
-          {isMountedHorsesArena && (
+          {(isMountedHorsesArena || isCombinedSkirmishArena) && mountedRider && (
             <section className="command-preview__panel" aria-labelledby="mount-title">
               <div className="command-preview__panel-heading">
                 <h2 id="mount-title">Horse and rider</h2>
@@ -2218,8 +2354,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   onClick={() =>
                     submitOrder({
                       kind: 'mount',
-                      riderEntityId: MOUNTED_RIDER_ID,
-                      horseEntityId: MOUNTED_HORSE_ID,
+                      riderEntityId: mountedRider.entityId,
+                      horseEntityId: mountedHorse!.entityId,
                     })
                   }
                 >
@@ -2230,7 +2366,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   disabled={
                     ordersDisabled || !mountedRider || mountedAssociation?.phase !== 'mounted'
                   }
-                  onClick={() => submitOrder({ kind: 'dismount', riderEntityId: MOUNTED_RIDER_ID })}
+                  onClick={() =>
+                    submitOrder({ kind: 'dismount', riderEntityId: mountedRider.entityId })
+                  }
                 >
                   Dismount
                 </button>
@@ -2245,7 +2383,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   onClick={() =>
                     submitOrder({
                       kind: 'move',
-                      destinationMeters: MOUNTED_TARGET,
+                      destinationMeters: mountedTarget,
                       style: 'charge',
                     })
                   }
@@ -2255,7 +2393,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               </div>
             </section>
           )}
-          {isDraftTransportArena && (
+          {(isDraftTransportArena || isCombinedSkirmishArena) && draftDriver && (
             <section className="command-preview__panel" aria-labelledby="draft-title">
               <div className="command-preview__panel-heading">
                 <h2 id="draft-title">Horse and vehicle</h2>
@@ -2303,9 +2441,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   onClick={() =>
                     submitOrder({
                       kind: 'harness',
-                      driverEntityId: DRAFT_DRIVER_ID,
-                      horseEntityId: DRAFT_HORSE_ID,
-                      vehicleId: DRAFT_VEHICLE_ID,
+                      driverEntityId: draftDriver.entityId,
+                      horseEntityId: draftHorse!.entityId,
+                      vehicleId: draftVehicle!.vehicleId,
                     })
                   }
                 >
@@ -2315,7 +2453,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   type="button"
                   disabled={ordersDisabled || !draftDriver || draftHarness?.phase !== 'harnessed'}
                   onClick={() =>
-                    submitOrder({ kind: 'unharness', driverEntityId: DRAFT_DRIVER_ID })
+                    submitOrder({ kind: 'unharness', driverEntityId: draftDriver.entityId })
                   }
                 >
                   Unharness
@@ -2325,13 +2463,13 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   disabled={
                     ordersDisabled ||
                     !draftDriver ||
-                    !selectedGroup?.memberIds.includes(DRAFT_DRIVER_ID) ||
+                    !selectedGroup?.memberIds.includes(draftDriver.entityId) ||
                     draftHarness?.phase !== 'harnessed'
                   }
                   onClick={() =>
                     submitOrder({
                       kind: 'move',
-                      destinationMeters: DRAFT_TARGET,
+                      destinationMeters: draftTarget,
                     })
                   }
                 >
@@ -2340,7 +2478,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               </div>
             </section>
           )}
-          {isWarDogsArena && (
+          {(isWarDogsArena || isCombinedSkirmishArena) && (
             <section className="command-preview__panel" aria-labelledby="war-dog-title">
               <div className="command-preview__panel-heading">
                 <h2 id="war-dog-title">Handler and dog</h2>
