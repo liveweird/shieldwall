@@ -53,6 +53,7 @@ export type RangedState =
       phaseStartedTick: Tick;
       phaseEndsTick: Tick;
     };
+export type AnimalProfileId = 'horse-v1' | 'dog-v1';
 export type FireMaterialId = 'grass' | 'brush' | 'timber';
 export type CommandOrder =
   | GroupOrder
@@ -140,6 +141,51 @@ export type RejectionCode =
   | 'invalid-formation'
   | 'battle-ended'
   | 'ai-controlled-faction';
+export type FactionObservation = {
+  schemaVersion: 1;
+  rulesetId?: Identifier;
+  scenarioId: Identifier;
+  factionId: Identifier;
+  tick: Tick;
+  tickHz: 30;
+  ownEntities: LivingEntity[];
+  ownGroups: ObservedGroup[];
+  groupCreationPrefix?: 'detachment-0-' | 'detachment-1-';
+  enemyContacts: EnemyContact[];
+  /**
+   * @maxItems 198
+   */
+  animalContacts?: AnimalContact[];
+  /**
+   * @maxItems 64
+   */
+  meleeEvents?: MeleeEvent[];
+  battleOutcome?: BattleOutcome;
+  battleId: Identifier;
+  arenaBoundsMeters?: ArenaBoundsMeters;
+  terrain?: Terrain;
+  environment?: ObservedEnvironment;
+  /**
+   * @maxItems 128
+   */
+  fireEffects?: ObservedFireEffect[];
+  /**
+   * @maxItems 12
+   */
+  structures?: ObservedStructure[];
+  /**
+   * @maxItems 20
+   */
+  obstacles?: ArenaObstacle[];
+  /**
+   * @maxItems 12800
+   */
+  projectiles?: ObservedProjectile[];
+  /**
+   * @maxItems 128
+   */
+  rangedEvents?: RangedEvent[];
+};
 export type GroupMovementState = {
   status: 'holding' | 'moving' | 'arrived' | 'blocked';
   changedTick: Tick;
@@ -147,6 +193,9 @@ export type GroupMovementState = {
   reason?: 'no-route' | 'occupied' | 'morale';
   phase?: 'compressing' | 'traversing' | 'reforming';
 };
+export type AnimalSpecies = 'horse' | 'dog';
+export type AnimalActivity = 'resting' | 'roaming' | 'fleeing' | 'incapacitated';
+export type AnimalGait = 'stand' | 'walk' | 'trot';
 export type BattleOutcome =
   | {
       status: 'ongoing';
@@ -285,6 +334,10 @@ export interface Scenario {
    */
   entities: LivingEntity[];
   /**
+   * @maxItems 198
+   */
+  animals?: AnimalInitialization[];
+  /**
    * @maxItems 200
    */
   groups: GroupDefinition[];
@@ -366,6 +419,22 @@ export interface MoraleState {
 }
 export interface AmmunitionState {
   arrowsRemaining: number;
+}
+export interface AnimalInitialization {
+  entityId: Identifier;
+  profileId: AnimalProfileId;
+  positionMeters: PositionMeters;
+  facingRadians: FacingRadians;
+  roamGait?: 'walk' | 'trot';
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  roamWaypointsMeters?: GroundPointMeters[];
+}
+export interface GroundPointMeters {
+  x: number;
+  z: number;
 }
 export interface GroupDefinition {
   groupId: Identifier;
@@ -453,10 +522,6 @@ export interface FirePatchDefinition {
   initialMoistureFraction: number;
   ignitionTick?: Tick;
 }
-export interface GroundPointMeters {
-  x: number;
-  z: number;
-}
 export interface StructureDefinition {
   obstacleId: Identifier;
   fuelPatchId: Identifier;
@@ -476,47 +541,6 @@ export interface Command {
   groupRevision: number;
   order: CommandOrder;
   battleId: Identifier;
-}
-export interface FactionObservation {
-  schemaVersion: 1;
-  rulesetId?: Identifier;
-  scenarioId: Identifier;
-  factionId: Identifier;
-  tick: Tick;
-  tickHz: 30;
-  ownEntities: LivingEntity[];
-  ownGroups: ObservedGroup[];
-  groupCreationPrefix?: 'detachment-0-' | 'detachment-1-';
-  enemyContacts: EnemyContact[];
-  /**
-   * @maxItems 64
-   */
-  meleeEvents?: MeleeEvent[];
-  battleOutcome?: BattleOutcome;
-  battleId: Identifier;
-  arenaBoundsMeters?: ArenaBoundsMeters;
-  terrain?: Terrain;
-  environment?: ObservedEnvironment;
-  /**
-   * @maxItems 128
-   */
-  fireEffects?: ObservedFireEffect[];
-  /**
-   * @maxItems 12
-   */
-  structures?: ObservedStructure[];
-  /**
-   * @maxItems 20
-   */
-  obstacles?: ArenaObstacle[];
-  /**
-   * @maxItems 12800
-   */
-  projectiles?: ObservedProjectile[];
-  /**
-   * @maxItems 128
-   */
-  rangedEvents?: RangedEvent[];
 }
 export interface ObservedGroup {
   groupId: Identifier;
@@ -553,6 +577,26 @@ export interface EnemyContact {
   moraleStatus?: MoraleStatus;
   weaponState?: WeaponState;
   rangedState?: RangedState;
+}
+export interface AnimalContact {
+  entityId: Identifier;
+  profileId: AnimalProfileId;
+  species: AnimalSpecies;
+  body: AnimalBodyDimensions;
+  positionMeters: PositionMeters;
+  facingRadians: FacingRadians;
+  activity: AnimalActivity;
+  gait: AnimalGait;
+  speedMetersPerSecond: number;
+  observedTick: Tick;
+  visibility: 'visible' | 'last-seen';
+}
+export interface AnimalBodyDimensions {
+  withersHeightMeters: number;
+  torsoLengthMeters: number;
+  shoulderWidthMeters: number;
+  pelvisWidthMeters: number;
+  clearanceRadiusMeters: number;
 }
 export interface MeleeEvent {
   tick: Tick;
@@ -618,6 +662,10 @@ export interface ReplayTrace {
   commands: TraceCommand[];
   finalTick: Tick;
   /**
+   * @maxItems 198
+   */
+  finalAnimals?: AnimalReplayState[];
+  /**
    * @maxItems 128
    */
   aiDecisions?: AiDecision[];
@@ -633,6 +681,25 @@ export interface TraceCommand {
   command: Command;
   outcome: CommandOutcome;
   origin?: 'ai';
+}
+export interface AnimalReplayState {
+  entityId: Identifier;
+  profileId: AnimalProfileId;
+  positionMeters: PositionMeters;
+  facingRadians: FacingRadians;
+  activity: AnimalActivity;
+  gait: AnimalGait;
+  speedMetersPerSecond: number;
+  staminaFraction: number;
+  fearFraction: number;
+  injuryFraction: number;
+  nextWaypointIndex: number;
+  restUntilTick: Tick;
+  threatPositionMeters?: GroundPointMeters;
+  routeThreatPositionMeters?: GroundPointMeters;
+  routeDestinationMeters?: GroundPointMeters;
+  routeMeters?: GroundPointMeters[];
+  replanAfterTick?: Tick;
 }
 export interface AiDecision {
   tick: Tick;

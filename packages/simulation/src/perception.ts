@@ -243,7 +243,16 @@ function canSeePoint(
 ): boolean {
   const range = dynamicSight?.sightRangeAt(point, sightRangeMeters) ?? sightRangeMeters;
   if (!observer.conscious || !withinSightBroadPhase(observer, point, range)) return false;
-  const eye = eyePosition(observer);
+  return pointSightIsClear(eyePosition(observer), point, geometry, dynamicSight, ignoredVolumeId);
+}
+
+export function pointSightIsClear(
+  eye: PositionMeters,
+  point: PositionMeters,
+  geometry: VisibilityGeometry,
+  dynamicSight?: DynamicSightConditions,
+  ignoredVolumeId?: string,
+): boolean {
   return (
     !dynamicSight?.blocksVision(eye, point, ignoredVolumeId) && !geometry.blocksVision(eye, point)
   );

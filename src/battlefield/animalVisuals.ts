@@ -1,0 +1,664 @@
+import {
+  Color3,
+  Mesh,
+  MeshBuilder,
+  Scene,
+  ShadowGenerator,
+  StandardMaterial,
+  TransformNode,
+} from '@babylonjs/core';
+import type { AnimalContact } from '../../packages/contracts/src/index.js';
+
+export interface AnimalVisualTelemetry {
+  visible: number;
+  lastSeen: number;
+  meshes: number;
+  liveMeshes: number;
+  markerMeshes: number;
+  shadowCasters: number;
+  pickableMeshes: number;
+  first?: {
+    entityId: string;
+    species: AnimalContact['species'];
+    gait: AnimalContact['gait'];
+    activity: AnimalContact['activity'];
+    observedTick: number;
+    gaitPhase: number;
+  };
+}
+
+interface AnimalVisual {
+  root: TransformNode;
+  meshes: Mesh[];
+  legs: AnimalLeg[];
+  head: TransformNode;
+  tail: TransformNode;
+}
+
+interface AnimalLeg {
+  hip: TransformNode;
+  knee: TransformNode;
+}
+
+interface LastSeenVisual {
+  root: TransformNode;
+  meshes: Mesh[];
+}
+
+const TICK_HZ = 30;
+
+function animalMaterial(scene: Scene, name: string, color: Color3): StandardMaterial {
+  const value = new StandardMaterial(name, scene);
+  value.diffuseColor = color;
+  value.specularColor = new Color3(0.035, 0.03, 0.025);
+  value.roughness = 0.94;
+  return value;
+}
+
+function configureMesh(
+  mesh: Mesh,
+  parent: TransformNode,
+  material: StandardMaterial,
+  shadows: ShadowGenerator,
+): Mesh {
+  mesh.parent = parent;
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.checkCollisions = false;
+  mesh.receiveShadows = true;
+  shadows.addShadowCaster(mesh, false);
+  return mesh;
+}
+
+/** Observation-only presentation for free animals. It never contributes collision or picking. */
+export class AnimalVisuals {
+  private readonly root: TransformNode;
+  private readonly animals = new Map<string, AnimalVisual>();
+  private readonly lastSeen = new Map<string, LastSeenVisual>();
+  private readonly horseCoat: StandardMaterial;
+  private readonly horseDark: StandardMaterial;
+  private readonly dogCoat: StandardMaterial;
+  private readonly dogDark: StandardMaterial;
+  private readonly marker: StandardMaterial;
+  private latest: readonly AnimalContact[] = [];
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly shadows: ShadowGenerator,
+  ) {
+    this.root = new TransformNode('observed-free-animals', scene);
+    this.horseCoat = animalMaterial(scene, 'animal-horse-coat', new Color3(0.38, 0.28, 0.2));
+    this.horseDark = animalMaterial(scene, 'animal-horse-dark', new Color3(0.16, 0.12, 0.095));
+    this.dogCoat = animalMaterial(scene, 'animal-dog-coat', new Color3(0.5, 0.43, 0.32));
+    this.dogDark = animalMaterial(scene, 'animal-dog-dark', new Color3(0.2, 0.17, 0.13));
+    this.marker = animalMaterial(scene, 'animal-last-seen', new Color3(0.76, 0.54, 0.23));
+    this.marker.emissiveColor = new Color3(0.18, 0.1, 0.025);
+  }
+
+  update(contacts: readonly AnimalContact[]): AnimalVisualTelemetry {
+    this.latest = contacts;
+    const expectedVisible = new Set<string>();
+    const expectedLastSeen = new Set<string>();
+    for (const contact of contacts) {
+      if (contact.visibility === 'visible') {
+        expectedVisible.add(contact.entityId);
+        this.removeLastSeen(contact.entityId);
+        let visual = this.animals.get(contact.entityId);
+        if (!visual) {
+          visual = this.createAnimal(contact);
+          this.animals.set(contact.entityId, visual);
+        }
+        this.poseAnimal(visual, contact);
+      } else {
+        expectedLastSeen.add(contact.entityId);
+        this.removeAnimal(contact.entityId);
+        this.updateLastSeen(contact);
+      }
+    }
+    for (const entityId of this.animals.keys()) {
+      if (!expectedVisible.has(entityId)) this.removeAnimal(entityId);
+    }
+    for (const entityId of this.lastSeen.keys()) {
+      if (!expectedLastSeen.has(entityId)) this.removeLastSeen(entityId);
+    }
+    return this.telemetry();
+  }
+
+  telemetry(): AnimalVisualTelemetry {
+    const meshes = [...this.animals.values()].flatMap((visual) => visual.meshes);
+    const markerMeshes = [...this.lastSeen.values()].flatMap((visual) => visual.meshes);
+    const allMeshes = [...meshes, ...markerMeshes];
+    const shadowList = this.shadows.getShadowMap()?.renderList ?? [];
+    const firstContact = this.latest.find(({ visibility }) => visibility === 'visible');
+    return {
+      visible: this.animals.size,
+      lastSeen: this.lastSeen.size,
+      meshes: allMeshes.length,
+      liveMeshes: meshes.length,
+      markerMeshes: markerMeshes.length,
+      shadowCasters: meshes.filter((mesh) => shadowList.includes(mesh)).length,
+      pickableMeshes: allMeshes.filter((mesh) => mesh.isPickable).length,
+      ...(firstContact
+        ? {
+            first: {
+              entityId: firstContact.entityId,
+              species: firstContact.species,
+              gait: firstContact.gait,
+              activity: firstContact.activity,
+              observedTick: firstContact.observedTick,
+              gaitPhase: this.gaitPhase(firstContact),
+            },
+          }
+        : {}),
+    };
+  }
+
+  dispose(): void {
+    for (const entityId of [...this.animals.keys()]) this.removeAnimal(entityId);
+    for (const entityId of [...this.lastSeen.keys()]) this.removeLastSeen(entityId);
+    this.root.dispose(false, false);
+    for (const value of [this.horseCoat, this.horseDark, this.dogCoat, this.dogDark, this.marker])
+      value.dispose();
+  }
+
+  private createAnimal(contact: AnimalContact): AnimalVisual {
+    return contact.species === 'horse' ? this.createHorse(contact) : this.createDog(contact);
+  }
+
+  private createHorse(contact: AnimalContact): AnimalVisual {
+    const { body } = contact;
+    const root = new TransformNode(`animal-${contact.entityId}`, this.scene);
+    root.parent = this.root;
+    const meshes: Mesh[] = [];
+    const bodyHeight = body.withersHeightMeters * 0.5;
+    const torso = configureMesh(
+      MeshBuilder.CreateSphere(
+        `horse-${contact.entityId}-torso`,
+        { diameter: 1, segments: 12 },
+        this.scene,
+      ),
+      root,
+      this.horseCoat,
+      this.shadows,
+    );
+    torso.scaling.set(body.shoulderWidthMeters, bodyHeight, body.torsoLengthMeters);
+    torso.position.y = body.withersHeightMeters * 0.77;
+    meshes.push(torso);
+
+    for (const [name, z, width] of [
+      ['shoulders', body.torsoLengthMeters * 0.31, body.shoulderWidthMeters * 1.1],
+      ['haunches', -body.torsoLengthMeters * 0.31, body.pelvisWidthMeters],
+    ] as const) {
+      const mass = configureMesh(
+        MeshBuilder.CreateSphere(
+          `horse-${contact.entityId}-${name}`,
+          { diameter: 1, segments: 10 },
+          this.scene,
+        ),
+        root,
+        this.horseCoat,
+        this.shadows,
+      );
+      mass.scaling.set(width, bodyHeight * 1.03, body.torsoLengthMeters * 0.48);
+      mass.position.set(0, body.withersHeightMeters * 0.78, z);
+      meshes.push(mass);
+    }
+
+    const head = new TransformNode(`horse-${contact.entityId}-head`, this.scene);
+    head.parent = root;
+    head.position.set(0, body.withersHeightMeters * 0.82, body.torsoLengthMeters * 0.37);
+    const neck = configureMesh(
+      MeshBuilder.CreateCylinder(
+        `horse-${contact.entityId}-neck`,
+        {
+          height: body.withersHeightMeters * 0.42,
+          diameterTop: body.shoulderWidthMeters * 0.57,
+          diameterBottom: body.shoulderWidthMeters * 0.86,
+          tessellation: 10,
+        },
+        this.scene,
+      ),
+      head,
+      this.horseCoat,
+      this.shadows,
+    );
+    neck.position.set(0, body.withersHeightMeters * 0.15, body.torsoLengthMeters * 0.1);
+    neck.rotation.x = 0.56;
+    meshes.push(neck);
+
+    const skull = configureMesh(
+      MeshBuilder.CreateSphere(
+        `horse-${contact.entityId}-skull`,
+        { diameter: 1, segments: 10 },
+        this.scene,
+      ),
+      head,
+      this.horseCoat,
+      this.shadows,
+    );
+    skull.scaling.set(
+      body.shoulderWidthMeters * 0.62,
+      body.withersHeightMeters * 0.27,
+      body.torsoLengthMeters * 0.24,
+    );
+    skull.position.set(0, body.withersHeightMeters * 0.29, body.torsoLengthMeters * 0.23);
+    skull.rotation.x = 0.12;
+    meshes.push(skull);
+    const muzzle = configureMesh(
+      MeshBuilder.CreateSphere(
+        `horse-${contact.entityId}-muzzle`,
+        { diameter: 1, segments: 8 },
+        this.scene,
+      ),
+      head,
+      this.horseDark,
+      this.shadows,
+    );
+    muzzle.scaling.set(
+      body.shoulderWidthMeters * 0.54,
+      body.withersHeightMeters * 0.17,
+      body.torsoLengthMeters * 0.23,
+    );
+    muzzle.position.set(0, body.withersHeightMeters * 0.23, body.torsoLengthMeters * 0.32);
+    meshes.push(muzzle);
+    for (const side of [-1, 1]) {
+      const ear = configureMesh(
+        MeshBuilder.CreateCylinder(
+          `horse-${contact.entityId}-ear`,
+          {
+            height: body.withersHeightMeters * 0.19,
+            diameterTop: 0,
+            diameterBottom: body.shoulderWidthMeters * 0.13,
+            tessellation: 6,
+          },
+          this.scene,
+        ),
+        head,
+        this.horseDark,
+        this.shadows,
+      );
+      ear.position.set(
+        side * body.shoulderWidthMeters * 0.2,
+        body.withersHeightMeters * 0.43,
+        body.torsoLengthMeters * 0.18,
+      );
+      ear.rotation.z = side * -0.14;
+      meshes.push(ear);
+    }
+
+    for (const [index, y, z] of [
+      [0, 0.12, 0.015],
+      [1, 0.22, 0.095],
+      [2, 0.31, 0.17],
+    ] as const) {
+      const mane = configureMesh(
+        MeshBuilder.CreateSphere(
+          `horse-${contact.entityId}-mane-${index}`,
+          { diameter: 1, segments: 7 },
+          this.scene,
+        ),
+        head,
+        this.horseDark,
+        this.shadows,
+      );
+      mane.scaling.set(
+        body.shoulderWidthMeters * 0.28,
+        body.withersHeightMeters * 0.18,
+        body.torsoLengthMeters * 0.14,
+      );
+      mane.position.set(0, body.withersHeightMeters * y, body.torsoLengthMeters * z);
+      mane.rotation.x = 0.55;
+      meshes.push(mane);
+    }
+
+    const legs = this.createLegs(contact, root, meshes, this.horseDark, 0.15, 0.16);
+    const tail = this.createTail(contact, root, meshes, this.horseDark, 0.45, 0.84);
+    return { root, meshes, legs, head, tail };
+  }
+
+  private createDog(contact: AnimalContact): AnimalVisual {
+    const { body } = contact;
+    const root = new TransformNode(`animal-${contact.entityId}`, this.scene);
+    root.parent = this.root;
+    const meshes: Mesh[] = [];
+    const bodyHeight = body.withersHeightMeters * 0.52;
+    const torso = configureMesh(
+      MeshBuilder.CreateSphere(
+        `dog-${contact.entityId}-torso`,
+        { diameter: 1, segments: 10 },
+        this.scene,
+      ),
+      root,
+      this.dogCoat,
+      this.shadows,
+    );
+    torso.scaling.set(body.shoulderWidthMeters, bodyHeight, body.torsoLengthMeters);
+    torso.position.y = body.withersHeightMeters * 0.76;
+    meshes.push(torso);
+
+    for (const [name, z, width] of [
+      ['shoulders', body.torsoLengthMeters * 0.29, body.shoulderWidthMeters * 1.04],
+      ['haunches', -body.torsoLengthMeters * 0.29, body.pelvisWidthMeters * 1.08],
+    ] as const) {
+      const mass = configureMesh(
+        MeshBuilder.CreateSphere(
+          `dog-${contact.entityId}-${name}`,
+          { diameter: 1, segments: 9 },
+          this.scene,
+        ),
+        root,
+        this.dogCoat,
+        this.shadows,
+      );
+      mass.scaling.set(width, bodyHeight, body.torsoLengthMeters * 0.44);
+      mass.position.set(0, body.withersHeightMeters * 0.77, z);
+      meshes.push(mass);
+    }
+
+    const head = new TransformNode(`dog-${contact.entityId}-head`, this.scene);
+    head.parent = root;
+    head.position.set(0, body.withersHeightMeters * 0.83, body.torsoLengthMeters * 0.39);
+    const neck = configureMesh(
+      MeshBuilder.CreateSphere(
+        `dog-${contact.entityId}-neck`,
+        { diameter: 1, segments: 9 },
+        this.scene,
+      ),
+      head,
+      this.dogCoat,
+      this.shadows,
+    );
+    neck.scaling.set(
+      body.shoulderWidthMeters * 0.88,
+      body.withersHeightMeters * 0.46,
+      body.torsoLengthMeters * 0.4,
+    );
+    neck.position.set(0, body.withersHeightMeters * 0.05, body.torsoLengthMeters * 0.05);
+    neck.rotation.x = 0.42;
+    meshes.push(neck);
+    const skull = configureMesh(
+      MeshBuilder.CreateSphere(
+        `dog-${contact.entityId}-skull`,
+        { diameter: 1, segments: 10 },
+        this.scene,
+      ),
+      head,
+      this.dogCoat,
+      this.shadows,
+    );
+    skull.scaling.set(
+      body.shoulderWidthMeters * 0.72,
+      body.withersHeightMeters * 0.46,
+      body.torsoLengthMeters * 0.34,
+    );
+    skull.position.set(0, body.withersHeightMeters * 0.22, body.torsoLengthMeters * 0.19);
+    meshes.push(skull);
+    const muzzle = configureMesh(
+      MeshBuilder.CreateSphere(
+        `dog-${contact.entityId}-muzzle`,
+        { diameter: 1, segments: 8 },
+        this.scene,
+      ),
+      head,
+      this.dogDark,
+      this.shadows,
+    );
+    muzzle.scaling.set(
+      body.shoulderWidthMeters * 0.48,
+      body.withersHeightMeters * 0.25,
+      body.torsoLengthMeters * 0.25,
+    );
+    muzzle.position.set(0, body.withersHeightMeters * 0.16, body.torsoLengthMeters * 0.33);
+    meshes.push(muzzle);
+    for (const side of [-1, 1]) {
+      const ear = configureMesh(
+        MeshBuilder.CreateCylinder(
+          `dog-${contact.entityId}-ear`,
+          {
+            height: body.withersHeightMeters * 0.32,
+            diameterTop: 0,
+            diameterBottom: body.shoulderWidthMeters * 0.28,
+            tessellation: 5,
+          },
+          this.scene,
+        ),
+        head,
+        this.dogDark,
+        this.shadows,
+      );
+      ear.position.set(
+        side * body.shoulderWidthMeters * 0.28,
+        body.withersHeightMeters * 0.39,
+        body.torsoLengthMeters * 0.12,
+      );
+      ear.rotation.z = side * -0.24;
+      meshes.push(ear);
+    }
+    const legs = this.createLegs(contact, root, meshes, this.dogDark, 0.19, 0.18);
+    const tail = this.createTail(contact, root, meshes, this.dogCoat, 0.46, 1.02);
+    return { root, meshes, legs, head, tail };
+  }
+
+  private createLegs(
+    contact: AnimalContact,
+    root: TransformNode,
+    meshes: Mesh[],
+    legMaterial: StandardMaterial,
+    diameterRatio: number,
+    footLengthRatio: number,
+  ): AnimalLeg[] {
+    const { body } = contact;
+    const legLength = body.withersHeightMeters * 0.7;
+    const upperLength = legLength * 0.52;
+    const lowerLength = legLength * 0.5;
+    const footHeight = Math.max(0.055, body.withersHeightMeters * 0.075);
+    const jointHeight = legLength - body.withersHeightMeters * 0.025 + footHeight / 2;
+    const legs: AnimalLeg[] = [];
+    for (const [index, [x, z]] of [
+      [-body.shoulderWidthMeters * 0.36, body.torsoLengthMeters * 0.32],
+      [body.shoulderWidthMeters * 0.36, body.torsoLengthMeters * 0.32],
+      [-body.pelvisWidthMeters * 0.36, -body.torsoLengthMeters * 0.32],
+      [body.pelvisWidthMeters * 0.36, -body.torsoLengthMeters * 0.32],
+    ].entries()) {
+      const hip = new TransformNode(`animal-${contact.entityId}-hip-${index}`, this.scene);
+      hip.parent = root;
+      hip.position.set(x, jointHeight, z);
+      const knee = new TransformNode(`animal-${contact.entityId}-knee-${index}`, this.scene);
+      knee.parent = hip;
+      knee.position.y = -upperLength + body.withersHeightMeters * 0.025;
+      const upperLeg = configureMesh(
+        MeshBuilder.CreateCylinder(
+          `animal-${contact.entityId}-upper-leg-${index}`,
+          {
+            height: upperLength,
+            diameterTop: Math.max(0.06, body.shoulderWidthMeters * diameterRatio * 1.22),
+            diameterBottom: Math.max(0.05, body.shoulderWidthMeters * diameterRatio),
+            tessellation: 7,
+          },
+          this.scene,
+        ),
+        hip,
+        legMaterial,
+        this.shadows,
+      );
+      upperLeg.position.y = -upperLength / 2;
+      upperLeg.rotation.x = index < 2 ? -0.06 : 0.07;
+      meshes.push(upperLeg);
+      const lowerLeg = configureMesh(
+        MeshBuilder.CreateCylinder(
+          `animal-${contact.entityId}-lower-leg-${index}`,
+          {
+            height: lowerLength,
+            diameterTop: Math.max(0.05, body.shoulderWidthMeters * diameterRatio),
+            diameterBottom: Math.max(0.042, body.shoulderWidthMeters * diameterRatio * 0.78),
+            tessellation: 7,
+          },
+          this.scene,
+        ),
+        knee,
+        legMaterial,
+        this.shadows,
+      );
+      lowerLeg.position.set(
+        0,
+        -lowerLength / 2,
+        index < 2 ? body.torsoLengthMeters * 0.025 : -body.torsoLengthMeters * 0.025,
+      );
+      lowerLeg.rotation.x = index < 2 ? 0.055 : -0.065;
+      meshes.push(lowerLeg);
+      const foot = configureMesh(
+        MeshBuilder.CreateBox(
+          `animal-${contact.entityId}-foot-${index}`,
+          {
+            width: Math.max(0.075, body.shoulderWidthMeters * diameterRatio * 1.45),
+            height: footHeight,
+            depth: body.torsoLengthMeters * footLengthRatio,
+          },
+          this.scene,
+        ),
+        knee,
+        legMaterial,
+        this.shadows,
+      );
+      foot.position.set(
+        0,
+        upperLength - legLength,
+        body.torsoLengthMeters * (index < 2 ? 0.045 : -0.025),
+      );
+      meshes.push(foot);
+      legs.push({ hip, knee });
+    }
+    return legs;
+  }
+
+  private createTail(
+    contact: AnimalContact,
+    root: TransformNode,
+    meshes: Mesh[],
+    tailMaterial: StandardMaterial,
+    lengthRatio: number,
+    angle: number,
+  ): TransformNode {
+    const { body } = contact;
+    const tail = new TransformNode(`animal-${contact.entityId}-tail`, this.scene);
+    tail.parent = root;
+    tail.position.set(0, body.withersHeightMeters * 0.79, -body.torsoLengthMeters * 0.45);
+    const length = body.torsoLengthMeters * lengthRatio;
+    const tailMesh = configureMesh(
+      MeshBuilder.CreateCylinder(
+        `animal-${contact.entityId}-tail-mesh`,
+        {
+          height: length,
+          diameterTop: Math.max(0.045, body.pelvisWidthMeters * 0.2),
+          diameterBottom: 0.025,
+          tessellation: 7,
+        },
+        this.scene,
+      ),
+      tail,
+      tailMaterial,
+      this.shadows,
+    );
+    tailMesh.position.y = -length / 2;
+    meshes.push(tailMesh);
+    tail.rotation.x = angle;
+    return tail;
+  }
+
+  private poseAnimal(visual: AnimalVisual, contact: AnimalContact): void {
+    const incapacitated = contact.activity === 'incapacitated';
+    const phase = this.gaitPhase(contact) * Math.PI * 2;
+    const moving = contact.gait !== 'stand' && contact.speedMetersPerSecond > 0.01;
+    const stride = moving ? (contact.gait === 'trot' ? 0.58 : 0.34) : 0;
+    // Drop the body to the ground as the legs fold under the torso.
+    const bodyDrop = contact.body.withersHeightMeters * 0.465;
+    visual.root.position.set(
+      contact.positionMeters.x,
+      contact.positionMeters.y +
+        (incapacitated ? -bodyDrop : moving ? Math.abs(Math.sin(phase * 2)) * 0.025 : 0),
+      contact.positionMeters.z,
+    );
+    visual.root.rotation.y = contact.facingRadians;
+    visual.root.rotation.z = incapacitated ? 0.1 : 0;
+    for (const [index, { hip, knee }] of visual.legs.entries()) {
+      const diagonal = index === 0 || index === 3 ? 1 : -1;
+      const fold = index < 2 ? 1 : -1;
+      hip.rotation.x = incapacitated ? fold * 1.55 : Math.sin(phase) * stride * diagonal;
+      knee.rotation.x = incapacitated ? -fold * 2.65 : 0;
+    }
+    visual.head.rotation.x = incapacitated
+      ? 0.35
+      : contact.activity === 'resting'
+        ? 0.28
+        : Math.sin(phase * 2) * stride * 0.08;
+    visual.tail.rotation.z = incapacitated ? 0 : Math.sin(phase + 0.7) * (moving ? 0.24 : 0.08);
+  }
+
+  private gaitPhase(contact: AnimalContact): number {
+    if (contact.gait === 'stand' || contact.speedMetersPerSecond <= 0.01) return 0;
+    const cadence = contact.gait === 'trot' ? 1.9 : 1.15;
+    const speedFactor = Math.max(0.55, Math.min(1.7, contact.speedMetersPerSecond));
+    return ((contact.observedTick / TICK_HZ) * cadence * speedFactor) % 1;
+  }
+
+  private updateLastSeen(contact: AnimalContact): void {
+    let visual = this.lastSeen.get(contact.entityId);
+    if (!visual) {
+      const root = new TransformNode(`animal-last-seen-${contact.entityId}`, this.scene);
+      root.parent = this.root;
+      const ring = MeshBuilder.CreateTorus(
+        `animal-last-seen-ring-${contact.entityId}`,
+        {
+          diameter: Math.max(0.65, contact.body.clearanceRadiusMeters * 2),
+          thickness: 0.08,
+          tessellation: 24,
+        },
+        this.scene,
+      );
+      ring.parent = root;
+      ring.material = this.marker;
+      ring.visibility = 0.72;
+      ring.isPickable = false;
+      ring.checkCollisions = false;
+      const speciesMark = MeshBuilder.CreateDisc(
+        `animal-last-seen-mark-${contact.entityId}`,
+        {
+          radius: contact.species === 'horse' ? 0.18 : 0.12,
+          tessellation: contact.species === 'horse' ? 4 : 3,
+          sideOrientation: Mesh.DOUBLESIDE,
+        },
+        this.scene,
+      );
+      speciesMark.parent = root;
+      speciesMark.position.y = 0.035;
+      speciesMark.rotation.x = Math.PI / 2;
+      speciesMark.material = this.marker;
+      speciesMark.visibility = 0.8;
+      speciesMark.isPickable = false;
+      speciesMark.checkCollisions = false;
+      visual = { root, meshes: [ring, speciesMark] };
+      this.lastSeen.set(contact.entityId, visual);
+    }
+    visual.root.position.set(
+      contact.positionMeters.x,
+      contact.positionMeters.y + 0.055,
+      contact.positionMeters.z,
+    );
+    visual.root.rotation.y = contact.facingRadians;
+  }
+
+  private removeAnimal(entityId: string): void {
+    const visual = this.animals.get(entityId);
+    if (!visual) return;
+    for (const mesh of visual.meshes) this.shadows.removeShadowCaster(mesh, false);
+    visual.root.dispose(false, false);
+    this.animals.delete(entityId);
+  }
+
+  private removeLastSeen(entityId: string): void {
+    const visual = this.lastSeen.get(entityId);
+    if (!visual) return;
+    visual.root.dispose(false, false);
+    this.lastSeen.delete(entityId);
+  }
+}

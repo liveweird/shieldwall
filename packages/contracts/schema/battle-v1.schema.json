@@ -958,8 +958,124 @@
         }
       }
     },
+    "AnimalProfileId": { "enum": ["horse-v1", "dog-v1"] },
+    "AnimalSpecies": { "enum": ["horse", "dog"] },
+    "AnimalGait": { "enum": ["stand", "walk", "trot"] },
+    "AnimalActivity": { "enum": ["resting", "roaming", "fleeing", "incapacitated"] },
+    "AnimalBodyDimensions": {
+      "type": "object",
+      "required": [
+        "withersHeightMeters",
+        "torsoLengthMeters",
+        "shoulderWidthMeters",
+        "pelvisWidthMeters",
+        "clearanceRadiusMeters"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "withersHeightMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 },
+        "torsoLengthMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 8 },
+        "shoulderWidthMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 },
+        "pelvisWidthMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 },
+        "clearanceRadiusMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 8 }
+      }
+    },
+    "AnimalInitialization": {
+      "type": "object",
+      "required": ["entityId", "profileId", "positionMeters", "facingRadians"],
+      "additionalProperties": false,
+      "properties": {
+        "entityId": { "$ref": "#/$defs/Identifier" },
+        "profileId": { "$ref": "#/$defs/AnimalProfileId" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "roamGait": { "enum": ["walk", "trot"] },
+        "roamWaypointsMeters": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/GroundPointMeters" }
+        }
+      }
+    },
+    "AnimalContact": {
+      "type": "object",
+      "required": [
+        "entityId",
+        "profileId",
+        "species",
+        "body",
+        "positionMeters",
+        "facingRadians",
+        "activity",
+        "gait",
+        "speedMetersPerSecond",
+        "observedTick",
+        "visibility"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entityId": { "$ref": "#/$defs/Identifier" },
+        "profileId": { "$ref": "#/$defs/AnimalProfileId" },
+        "species": { "$ref": "#/$defs/AnimalSpecies" },
+        "body": { "$ref": "#/$defs/AnimalBodyDimensions" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "activity": { "$ref": "#/$defs/AnimalActivity" },
+        "gait": { "$ref": "#/$defs/AnimalGait" },
+        "speedMetersPerSecond": { "type": "number", "minimum": 0, "maximum": 12 },
+        "observedTick": { "$ref": "#/$defs/Tick" },
+        "visibility": { "enum": ["visible", "last-seen"] }
+      }
+    },
+    "AnimalReplayState": {
+      "type": "object",
+      "required": [
+        "entityId",
+        "profileId",
+        "positionMeters",
+        "facingRadians",
+        "activity",
+        "gait",
+        "speedMetersPerSecond",
+        "staminaFraction",
+        "fearFraction",
+        "injuryFraction",
+        "nextWaypointIndex",
+        "restUntilTick"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "entityId": { "$ref": "#/$defs/Identifier" },
+        "profileId": { "$ref": "#/$defs/AnimalProfileId" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "activity": { "$ref": "#/$defs/AnimalActivity" },
+        "gait": { "$ref": "#/$defs/AnimalGait" },
+        "speedMetersPerSecond": { "type": "number", "minimum": 0, "maximum": 12 },
+        "staminaFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fearFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "injuryFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "nextWaypointIndex": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "restUntilTick": { "$ref": "#/$defs/Tick" },
+        "threatPositionMeters": { "$ref": "#/$defs/GroundPointMeters" },
+        "routeThreatPositionMeters": { "$ref": "#/$defs/GroundPointMeters" },
+        "routeDestinationMeters": { "$ref": "#/$defs/GroundPointMeters" },
+        "routeMeters": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/GroundPointMeters" }
+        },
+        "replanAfterTick": { "$ref": "#/$defs/Tick" }
+      }
+    },
     "Scenario": {
       "type": "object",
+      "if": { "properties": { "rulesetId": { "const": "m5-free-animals-v1" } } },
+      "then": {
+        "required": ["animals"],
+        "properties": { "animals": true, "contactPolicy": { "const": "line-of-sight" } }
+      },
+      "else": { "properties": { "animals": false } },
       "required": [
         "schemaVersion",
         "scenarioId",
@@ -1010,6 +1126,11 @@
           "items": {
             "$ref": "#/$defs/LivingEntity"
           }
+        },
+        "animals": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/AnimalInitialization" }
         },
         "groups": {
           "type": "array",
@@ -1428,6 +1549,19 @@
     },
     "FactionObservation": {
       "type": "object",
+      "allOf": [
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "m5-free-animals-v1" } }
+          },
+          "then": {
+            "required": ["animalContacts"],
+            "properties": { "animalContacts": true }
+          },
+          "else": { "properties": { "animalContacts": false } }
+        }
+      ],
       "if": {
         "required": ["rulesetId"],
         "properties": { "rulesetId": { "enum": ["m3-weather-v2", "m4-cover-routing-v1"] } }
@@ -1493,6 +1627,11 @@
           "items": {
             "$ref": "#/$defs/EnemyContact"
           }
+        },
+        "animalContacts": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/AnimalContact" }
         },
         "meleeEvents": {
           "type": "array",
@@ -1798,6 +1937,9 @@
     },
     "ReplayTrace": {
       "type": "object",
+      "if": { "properties": { "rulesetId": { "const": "m5-free-animals-v1" } } },
+      "then": { "required": ["finalAnimals"], "properties": { "finalAnimals": true } },
+      "else": { "properties": { "finalAnimals": false } },
       "required": [
         "schemaVersion",
         "battleId",
@@ -1838,6 +1980,11 @@
         },
         "finalTick": {
           "$ref": "#/$defs/Tick"
+        },
+        "finalAnimals": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/AnimalReplayState" }
         },
         "aiDecisions": {
           "type": "array",

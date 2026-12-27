@@ -278,18 +278,19 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
 
 - [x] **M4 gate — First sandbox release**
   - Three arenas, initial Norse-inspired roster, custom scenarios, single-player AI, full tactical loop, active pause and adjustable battle speed. Verify stable release artifact, documentation, resolved high-priority defects and accepted macOS browser quality evidence.
-  - Published `m4-sandbox` on 2026-12-27. The owner accepted the initial audio mix and the reference Mac check met the full-strength frame budget. S24 is the next gameplay milestone. [Release notes and verification](../docs/development/m4-sandbox-preview.md).
+  - Published `m4-sandbox` on 2026-12-27. The owner accepted the initial audio mix and the reference Mac check met the full-strength frame budget. [Release notes and verification](../docs/development/m4-sandbox-preview.md).
 
 ## M5 — Animals and transport (proposed follow-on)
 
 Plan this milestone after the infantry sandbox has established movement, combat and spatial contracts. Validate the historical period-specific roles and performance requirements during design.
 
-- [ ] **S24 — Animal profiles and independent behavior**
-  - Scope: validated species profiles, horse/dog body, movement, condition, perception, fear, training and command eligibility.
+- [x] **S24 — Animal profiles and independent behavior**
+  - Scope: validated species profiles, horse/dog body, movement, condition, perception, fear and neutral command eligibility. Training and handler-specific eligibility are tracked in S27.
   - Acceptance: animals have stable individual identity and species-aware physical capabilities. Free horses and dogs move, perceive, become injured and react to hazards with independent condition.
   - Verify: profile validation, species movement/collision and terrain checks, injury and fear transitions, fog-of-war and time invariance.
   - Dependencies: M4. Core identity and command contracts originate in S06–S07.
-  - The [free animals proposal](../docs/design/animals.md) records provisional horse and dog size and gait references, four acceptance fixtures, separate neutral occupancy, replay coverage for hidden animal state, and the first model requirements.
+  - The [free animals design](../docs/design/animals.md) records provisional horse and dog size and gait references, four acceptance fixtures, separate neutral occupancy, replay coverage for hidden animal state, and the first model requirements.
+  - The yard and fire drills passed container verification, exact replay and the reference Mac browser checks. [Implementation and evidence](../docs/development/m5-free-animals-checkpoint.md).
 
 - [ ] **S25 — Horses, mounting and mounted combat**
   - Scope: mount/dismount contracts, association state, mounted locomotion, charge/weapon contact, rider/horse rendering.

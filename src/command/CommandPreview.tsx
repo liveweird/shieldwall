@@ -34,6 +34,10 @@ import {
 } from '../../packages/simulation/src/terrainScenario.js';
 import { createTerrainTrafficScenario } from '../../packages/simulation/src/terrainTrafficScenario.js';
 import {
+  createFreeAnimalScenario,
+  type FreeAnimalDrill,
+} from '../../packages/simulation/src/animalScenario.js';
+import {
   createRidgeFenceScenario,
   RIDGE_FENCE_LINE_PRESETS,
   type RidgeFenceLinePreset,
@@ -174,6 +178,8 @@ const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
 const isCustomArena = query.get('arena') === 'custom';
+const isFreeAnimalsArena = query.get('arena') === 'free-animals';
+const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
   ? (requestedWeather as WeatherPreset)
@@ -222,6 +228,7 @@ const hasTerrain =
   isCoverRouteTrial ||
   isCliffHamletArena ||
   isBarricadeTrial ||
+  isFreeAnimalsArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -254,6 +261,7 @@ const commandArenas = [
   'fire',
   'structures',
   'custom',
+  'free-animals',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -283,8 +291,21 @@ function commandArenaHref(
   }
   return `/?${params.toString()}`;
 }
+
+function freeAnimalHref(drill: FreeAnimalDrill): string {
+  const params = new URLSearchParams({ mode: 'command', arena: 'free-animals' });
+  if (drill === 'hazard') params.set('animal-drill', drill);
+  for (const name of ['renderer', 'vision']) {
+    const value = query.get(name);
+    if (value !== null) params.set(name, value);
+  }
+  return `/?${params.toString()}`;
+}
+
 function createCommandScenario() {
   switch (currentArena) {
+    case 'free-animals':
+      return createFreeAnimalScenario(animalDrill);
     case 'barricade-trial':
       return createBarricadeScenario(barricadeLayout);
     case 'cliff-hamlet':
@@ -1163,6 +1184,17 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('duel')}>
             {isDuelArena ? 'Restart duel' : 'Melee duel →'}
           </a>
+          <a className="command-preview__back" href={freeAnimalHref(animalDrill)}>
+            {isFreeAnimalsArena ? 'Restart free animals drill' : 'Free animals drill →'}
+          </a>
+          {isFreeAnimalsArena && (
+            <a
+              className="command-preview__back"
+              href={freeAnimalHref(animalDrill === 'yard' ? 'hazard' : 'yard')}
+            >
+              {animalDrill === 'yard' ? 'Hazard reaction drill →' : '← Yard observation drill'}
+            </a>
+          )}
           <a className="command-preview__back" href={commandArenaHref('shieldwall')}>
             {isShieldwallArena ? 'Restart shieldwall drill' : 'Shieldwall drill →'}
           </a>
@@ -1270,6 +1302,12 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               'Cliff Hamlet'
             ) : isBarricadeTrial ? (
               `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
+            ) : isFreeAnimalsArena ? (
+              animalDrill === 'yard' ? (
+                'Free animals · Observation lifecycle drill'
+              ) : (
+                'Free animals · Fire reaction and injury drill'
+              )
             ) : isPerceptionDrill ? (
               'Sight drill · Scout around cover'
             ) : isPerceptionSkirmish ? (
@@ -1521,7 +1559,11 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         >
           {battleOutcome.status === 'ongoing' ? (
             <>
-              <strong>Break the opposing force</strong>
+              <strong>
+                {isFreeAnimalsArena
+                  ? 'Observe the animals as they move and react'
+                  : 'Break the opposing force'}
+              </strong>
               <span>
                 Time remaining{' '}
                 {Math.ceil((battleOutcome.timeLimitTick - observation!.tick) / observation!.tickHz)}{' '}
@@ -1532,11 +1574,13 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             <>
               <div role="status">
                 <h2>
-                  {battleOutcome.status === 'draw'
-                    ? 'Draw'
-                    : battleOutcome.winnerFactionId === observation!.factionId
-                      ? 'Victory'
-                      : 'Defeat'}
+                  {isFreeAnimalsArena
+                    ? 'Drill complete'
+                    : battleOutcome.status === 'draw'
+                      ? 'Draw'
+                      : battleOutcome.winnerFactionId === observation!.factionId
+                        ? 'Victory'
+                        : 'Defeat'}
                 </h2>
                 <p>
                   {outcomeReason(battleOutcome.reason)} ·{' '}
@@ -1545,7 +1589,11 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               </div>
               <a
                 className="command-preview__back"
-                href={commandArenaHref(currentArena ?? 'skirmish', skirmishSize)}
+                href={
+                  isFreeAnimalsArena
+                    ? freeAnimalHref(animalDrill)
+                    : commandArenaHref(currentArena ?? 'skirmish', skirmishSize)
+                }
               >
                 Restart battle
               </a>
@@ -2672,47 +2720,49 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             </details>
 
             <p className="command-preview__notice">
-              {isBarricadeTrial
-                ? 'Select Reed wall and preview the plotted destination. Issue the move, then resume to see how each line handles the approach.'
-                : isCliffHamletArena
-                  ? 'The cliff blocks direct movement and sight. Use the cottages for cover on the lower approach and scout the crest before committing the reserve.'
-                  : isCustomArena
-                    ? 'Select a Reed group to issue orders. Hill is controlled by the CPU.'
-                    : isFlankingTrial
-                      ? "The simulation's authored cover cells determine sight. Rendered shade is cosmetic."
-                      : isRidgeFenceArena
-                        ? ridgeFenceLinePreset === 'gap'
-                          ? 'Seven braced Reed wall warriors hold the ridge in their authored shieldwall with the original slot left open. Use Form formation to close the gap, while Reed reserve shoots from behind the low timber fence.'
-                          : ridgeFenceLinePreset === 'wounded'
-                            ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
-                            : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
-                        : isTerrainTrafficArena
-                          ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
-                          : isFordArena
-                            ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
-                            : isTerrainSightArena
-                              ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
-                              : isPerceptionDrill
-                                ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
-                                : isPerceptionSkirmish
-                                  ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
-                                  : isRangedDrill
-                                    ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                                    : isRangedSkirmish
-                                      ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                                      : isSkirmishArena
-                                        ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                                        : isMoraleArena
-                                          ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                                          : isShieldwallArena
-                                            ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                                            : isDuelArena
-                                              ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                                              : isTrafficArena
-                                                ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                                                : isChokepointArena
-                                                  ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                                  : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+              {isFreeAnimalsArena
+                ? 'Move the Reed observer to reveal animals around cover. Use Inspect animal to view a visible animal up close.'
+                : isBarricadeTrial
+                  ? 'Select Reed wall and preview the plotted destination. Issue the move, then resume to see how each line handles the approach.'
+                  : isCliffHamletArena
+                    ? 'The cliff blocks direct movement and sight. Use the cottages for cover on the lower approach and scout the crest before committing the reserve.'
+                    : isCustomArena
+                      ? 'Select a Reed group to issue orders. Hill is controlled by the CPU.'
+                      : isFlankingTrial
+                        ? "The simulation's authored cover cells determine sight. Rendered shade is cosmetic."
+                        : isRidgeFenceArena
+                          ? ridgeFenceLinePreset === 'gap'
+                            ? 'Seven braced Reed wall warriors hold the ridge in their authored shieldwall with the original slot left open. Use Form formation to close the gap, while Reed reserve shoots from behind the low timber fence.'
+                            : ridgeFenceLinePreset === 'wounded'
+                              ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
+                              : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
+                          : isTerrainTrafficArena
+                            ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
+                            : isFordArena
+                              ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
+                              : isTerrainSightArena
+                                ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
+                                : isPerceptionDrill
+                                  ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                                  : isPerceptionSkirmish
+                                    ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                                    : isRangedDrill
+                                      ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                                      : isRangedSkirmish
+                                        ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                                        : isSkirmishArena
+                                          ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                                          : isMoraleArena
+                                            ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                                            : isShieldwallArena
+                                              ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                                              : isDuelArena
+                                                ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                                                : isTrafficArena
+                                                  ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                                  : isChokepointArena
+                                                    ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                                    : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

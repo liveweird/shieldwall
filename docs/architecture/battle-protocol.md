@@ -243,6 +243,14 @@ A group Shoot order authorizes each archer to draw when their preferred personal
 
 The CPU estimates each archer's personal sight from its faction observation and may choose Shoot when one archer has a clear lane. The authoritative ranged system uses each archer's current personal sight for acquisition and release. A moving warrior or changing visibility can alter the target or lane between the order and the shot.
 
+## Free animals
+
+`m5-free-animals-v1` extends `m3-fire-v1` with neutral, independent horse and dog profiles. It requires `Scenario.animals`, which may be empty, and line-of-sight contacts. Each `AnimalInitialization` has a profile, ID, ground-aligned pose and optional traversable waypoint locations and preferred gait. Human and animal IDs share one namespace. The 200-actor limit includes both collections. Animals are outside human group membership, skirmish objectives and combat targets.
+
+All movement commits on simulation ticks. Infantry resolves first, with animal starting positions treated as occupied. Animals resolve in stable ID order against all tick-start footprints and accepted sweeps. Fire exposure follows each accepted animal path and can change subsequent actions. Each species' provisional profile owns dimensions, gait, terrain clearance, eyesight and condition tuning.
+
+`FactionObservation.animalContacts` carries the observed profile, body, pose, activity, gait and speed. Human observers confer contact. Unhandled animal perception affects the animal's behaviour. When the faction loses sight, its contact retains the last observed data and tick. The diagnostic `ReplayTrace.finalAnimals` verifies private animal state, including condition and pending behaviour. Both fields are required for the free-animal ruleset and omitted on earlier rulesets. The existing Worker transmits the faction observation and uses the same fixed-tick clock.
+
 ## Custom skirmish setup
 
 The [sandbox setup schema](../../packages/contracts/schema/sandbox-v1.schema.json) defines portable version 1 setup files. Each file names an arena, environment, seed, duration and two rosters. Both rosters must contain between one and 100 warriors. The setup parser validates JSON types and totals, then the scenario factory derives complete terrain, groups, grounded positions, equipment and CPU control. A browser match sends the resulting `Scenario` through the usual Worker initialization contract. Headless `--sandbox-settings` accepts the same setup document.

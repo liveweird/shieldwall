@@ -1,6 +1,6 @@
 # Free animals in the skirmish simulation
 
-This is the proposed S24 design. Work starts after the M4 sandbox gate. The first exercise places a free horse and dog in a controlled arena with terrain, cover and fire. It demonstrates independent movement, personal perception, fatigue, fear, persistent injury and recovery of composure. Use the provisional size and gait values below to start calibration. Historical working roles and loaded movement belong to the later riding, transport and handling trials.
+The S24 yard and fire exercises place a free horse and dog in an arena with terrain, cover and fire. They demonstrate independent movement, personal perception, fatigue, fear, persistent injury and recovery of composure. Use the provisional size and gait values below for continued calibration. Historical working roles and loaded movement belong to the later riding, transport and handling trials. [Playable drills and verification](../development/m5-free-animals-checkpoint.md).
 
 ## Scale and gait references for the free-animal drill
 
@@ -18,7 +18,7 @@ Qualify each gait on dry, level ground over ten simulated seconds. The path leng
 
 ## Authority and observation
 
-Introduce `Scenario.animals` and `FactionObservation.animalContacts` through the battle schema. The proposed `m5-free-animals-v1` ruleset inherits the current terrain, weather and fire rules. Each initialization has an entity ID unique across humans and animals, a validated profile ID, position and facing. Validate the combined population at initialization. Keep authoritative animal pose, motion, activity, condition and panic state in a separate collection owned by the session.
+The battle schema defines `Scenario.animals` and `FactionObservation.animalContacts`. The `m5-free-animals-v1` ruleset inherits the terrain, weather and fire rules. Each initialization has an entity ID unique across humans and animals, a validated profile ID, position and facing. The session validates the combined population at initialization and owns a separate authoritative collection for animal pose, motion, activity, condition and fear.
 
 The provisional policy is that unhandled animals contribute no sight to either faction. They use personal sight to choose their own actions. A faction publishes a contact only after its warriors see that animal. The contact carries species, observed pose, readable activity and observation tick. Loss of sight freezes that record until reacquisition or restart. The renderer uses current contacts for models and dated memory for last-seen markers.
 
@@ -53,6 +53,12 @@ Use the proportions and materials of the existing stylized Norse kit. At overvie
 Drive the visible walk and trot from observed movement and battle time so that animation stays in step with pause, terrain speed and acceleration. Inspect a level lane, a slope and a stationary recovery pose at both camera scales. Use a last-seen marker when the animal leaves sight and keep the active figure available only at the observed pose. Verify that battle restart removes the previous models and shadow casters.
 
 ## Implementation order and verification
+
+The playable slice uses `m5-free-animals-v1`, inherited from the terrain, weather and fire behavior of `m3-fire-v1`. A scenario initializes neutral actors with optional authored roaming waypoints and walk or trot preference. The player controls human observers. The first drill places the horse and dog on separate routes so their clearance, visible motion and last-seen records are easy to compare.
+
+The contract separates scenario initialization, faction contacts and diagnostic final state. A contact includes observed activity, gait, motion and shared body dimensions. Condition and behavior internals stay in the session and diagnostic replay. Existing rulesets keep their observation and replay shapes. A zero-animal run exercises compatibility with the inherited infantry simulation.
+
+Implementation responsibilities are the ruleset and validation boundary, the fixed-tick animal simulation and shared movement queries, and the observation-driven browser drill. Test level movement, mixed occupancy, cover, fire and clock invariance before qualifying the browser view. The first drill consumes the existing command and camera controls.
 
 1. Specify the ruleset, identity, profiles, observation policy and population limits in the schema and battle protocol. Generate interfaces and test cross-collection duplicates and rejection of animal group membership. Compare a scenario with zero animals against its inherited infantry setup, and replay archived earlier rulesets.
 2. Implement species condition, movement and hazard response. Test profile validation, depth and clearance boundaries, mixed-body occupancy, injury and fear transitions, and concealed hazards. Develop sight projection and rendering against the schema in parallel.

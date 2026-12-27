@@ -55,6 +55,7 @@ import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
+import { AnimalVisuals, type AnimalVisualTelemetry } from './animalVisuals.js';
 import { loadWarriorContainer, WarriorRig, type WarriorRotations } from './warriorRig.js';
 import {
   initialWarriorPoseState,
@@ -64,6 +65,7 @@ import {
   type WarriorPoseState,
 } from './warriorPose.js';
 export type { StructureVisualTelemetry } from './timberStructureVisuals.js';
+export type { AnimalVisualTelemetry } from './animalVisuals.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDiagnostics.js';
@@ -85,6 +87,7 @@ interface BattlefieldCallbacks {
   onWeatherVisual(telemetry: WeatherVisualTelemetry | null): void;
   onFireVisual(telemetry: FireVisualTelemetry): void;
   onStructureVisual(telemetry: StructureVisualTelemetry): void;
+  onAnimalVisual(telemetry: AnimalVisualTelemetry): void;
   onFoleyListener(listener: FoleyListener): void;
 }
 
@@ -322,6 +325,7 @@ export class BattlefieldScene {
   private readonly weather: WeatherEffects;
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
+  private animals?: AnimalVisuals;
   private readonly resizeObserver: ResizeObserver;
   private readonly renderDiagnostics?: RenderDiagnostics;
   private readonly engineInstrumentation?: EngineInstrumentation;
@@ -557,6 +561,8 @@ export class BattlefieldScene {
     if (observation?.battleId !== this.observation?.battleId) {
       for (const figure of this.figures.values()) this.disposeFigure(figure);
       this.figures.clear();
+      this.animals?.dispose();
+      this.animals = undefined;
     }
     this.observation = observation;
     this.figureDetailDirty = true;
@@ -572,6 +578,10 @@ export class BattlefieldScene {
       observation?.scenarioId,
     );
     this.structureVisual = this.structures.update(observedStructures, obstacles);
+    if (observation?.animalContacts !== undefined) {
+      this.animals ??= new AnimalVisuals(this.scene, this.shadows);
+      this.callbacks.onAnimalVisual(this.animals.update(observation.animalContacts));
+    }
     const effectTick =
       observation?.battleOutcome && observation.battleOutcome.status !== 'ongoing'
         ? observation.battleOutcome.resolvedTick
@@ -857,6 +867,21 @@ export class BattlefieldScene {
     this.queueProjection();
   }
 
+  inspectVisibleAnimal(entityId: string): void {
+    const contact = this.observation?.animalContacts?.find(
+      (animal) => animal.entityId === entityId && animal.visibility === 'visible',
+    );
+    if (!contact) return;
+    this.camera.movement.resetZoomVelocity();
+    this.camera.movement.resetRotationVelocity();
+    this.camera.movement.resetPanVelocity();
+    const { x, y, z } = contact.positionMeters;
+    this.camera.setTarget(new Vector3(x, y + contact.body.withersHeightMeters * 0.6, z));
+    this.camera.radius = Math.max(5, contact.body.torsoLengthMeters * 4.1);
+    this.camera.beta = 1.08;
+    this.queueProjection();
+  }
+
   resize(): void {
     this.engine.resize();
     this.invalidateShadows();
@@ -938,6 +963,7 @@ export class BattlefieldScene {
     this.weather.dispose();
     this.fire.dispose();
     this.structures.dispose();
+    this.animals?.dispose();
     this.shadows.dispose();
     this.engineInstrumentation?.dispose();
     this.scene.dispose();

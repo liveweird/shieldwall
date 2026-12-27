@@ -38,9 +38,17 @@ export interface StaticSpatialQueries {
   dispose(): void;
 }
 
+/** Upright actor envelope used when a caller needs non-human static clearance. */
+export interface StaticSpatialShape {
+  readonly kind: 'capsule' | 'cylinder';
+  readonly radiusMeters: number;
+  readonly heightMeters: number;
+}
+
 export type StaticSpatialFactory = (
   arena: ArenaBoundsMeters,
   obstacles: readonly ArenaObstacle[],
+  shape?: StaticSpatialShape,
 ) => StaticSpatialQueries;
 
 /** Validate a proposed character sweep against the flat arena and static geometry. */

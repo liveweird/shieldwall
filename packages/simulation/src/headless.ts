@@ -47,6 +47,7 @@ import {
 } from './ridgeFenceScenario.js';
 import { createWeatherFordScenario, createWeatherScenario } from './weatherScenario.js';
 import { createFireScenario } from './fireScenario.js';
+import { createFreeAnimalScenario } from './animalScenario.js';
 import { createStructureScenario } from './structureScenario.js';
 import { createSandboxScenario } from './sandboxScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
@@ -654,6 +655,25 @@ async function main(): Promise<void> {
     const mode = process.argv[2] === '--cliff-hamlet' ? 'ascent' : 'skirmish';
     process.stdout.write(
       `${JSON.stringify(runHeadless(cliffHamletRun(mode), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--free-animals' || process.argv[2] === '--free-animals-hazard') {
+    await initializeRapier();
+    const drill = process.argv[2] === '--free-animals-hazard' ? 'hazard' : 'yard';
+    const scenario = createFreeAnimalScenario(drill);
+    process.stdout.write(
+      `${JSON.stringify(
+        runHeadless(
+          {
+            schemaVersion: 1,
+            battleId: `free-animals-${drill}-battle`,
+            scenario,
+            finalTick: 900,
+          },
+          createRapierSpatialQueries,
+        ),
+      )}\n`,
     );
     return;
   }

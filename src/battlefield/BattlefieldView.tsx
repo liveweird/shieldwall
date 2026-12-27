@@ -8,6 +8,7 @@ import type { RoutePreview } from '../command/routePreview.js';
 import { BattlefieldFoley, type FoleyListener } from './foley/index.js';
 import {
   BattlefieldScene,
+  type AnimalVisualTelemetry,
   type BattlefieldCameraPreset,
   type ContactVisualTelemetry,
   type ProjectedOwnEntity,
@@ -101,6 +102,15 @@ export function BattlefieldView({
     shadowCasters: 0,
     debrisMeshes: 0,
   });
+  const [animalVisual, setAnimalVisual] = useState<AnimalVisualTelemetry>({
+    visible: 0,
+    lastSeen: 0,
+    meshes: 0,
+    liveMeshes: 0,
+    markerMeshes: 0,
+    shadowCasters: 0,
+    pickableMeshes: 0,
+  });
 
   useEffect(() => {
     const foley = new BattlefieldFoley();
@@ -190,6 +200,24 @@ export function BattlefieldView({
           current.visibility === next.visibility &&
           current.solidBounds === next.solidBounds &&
           current.observedTick === next.observedTick
+            ? current
+            : next,
+        ),
+      onAnimalVisual: (next) =>
+        setAnimalVisual((current) =>
+          current.visible === next.visible &&
+          current.lastSeen === next.lastSeen &&
+          current.meshes === next.meshes &&
+          current.liveMeshes === next.liveMeshes &&
+          current.markerMeshes === next.markerMeshes &&
+          current.shadowCasters === next.shadowCasters &&
+          current.pickableMeshes === next.pickableMeshes &&
+          current.first?.entityId === next.first?.entityId &&
+          current.first?.species === next.first?.species &&
+          current.first?.gait === next.first?.gait &&
+          current.first?.activity === next.first?.activity &&
+          current.first?.observedTick === next.first?.observedTick &&
+          current.first?.gaitPhase === next.first?.gaitPhase
             ? current
             : next,
         ),
@@ -336,6 +364,10 @@ export function BattlefieldView({
     foleyRef.current?.setVolume(fraction);
   }
 
+  const visibleAnimals = observation?.animalContacts?.filter(
+    ({ visibility }) => visibility === 'visible',
+  );
+
   return (
     <section className="shieldwall-battlefield" aria-label="Battlefield view">
       <canvas ref={canvasRef} aria-label="Tactical battlefield" tabIndex={0} />
@@ -349,6 +381,23 @@ export function BattlefieldView({
         <button type="button" disabled={!ready} onClick={() => setCamera('close')}>
           Close inspection
         </button>
+        {visibleAnimals !== undefined && (
+          <select
+            aria-label="Inspect animal"
+            value=""
+            disabled={!ready || visibleAnimals.length === 0}
+            onChange={(event) => sceneRef.current?.inspectVisibleAnimal(event.currentTarget.value)}
+          >
+            <option value="" disabled>
+              Inspect animal
+            </option>
+            {visibleAnimals.map(({ entityId, species }) => (
+              <option key={entityId} value={entityId}>
+                {species === 'horse' ? 'Horse' : 'Dog'} · {entityId}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="shieldwall-battlefield__settings" aria-label="Battlefield settings">
         <button
@@ -446,6 +495,28 @@ export function BattlefieldView({
       >
         {ready ? `Visible warriors: ${visibleCount}` : 'Preparing battlefield'}
       </p>
+      {observation?.animalContacts !== undefined && (
+        <p
+          className="shieldwall-battlefield__projection"
+          role="status"
+          aria-label="Observed animal status"
+          data-animal-visible={animalVisual.visible}
+          data-animal-last-seen={animalVisual.lastSeen}
+          data-animal-meshes={animalVisual.meshes}
+          data-animal-live-meshes={animalVisual.liveMeshes}
+          data-animal-marker-meshes={animalVisual.markerMeshes}
+          data-animal-shadow-casters={animalVisual.shadowCasters}
+          data-animal-pickable-meshes={animalVisual.pickableMeshes}
+          data-animal-entity-id={animalVisual.first?.entityId}
+          data-animal-species={animalVisual.first?.species}
+          data-animal-gait={animalVisual.first?.gait}
+          data-animal-activity={animalVisual.first?.activity}
+          data-animal-observed-tick={animalVisual.first?.observedTick}
+          data-animal-gait-phase={animalVisual.first?.gaitPhase}
+        >
+          Observed animals: {animalVisual.visible} visible, {animalVisual.lastSeen} last seen
+        </p>
+      )}
       {observation?.projectiles !== undefined && (
         <output
           className="shieldwall-battlefield__projection"

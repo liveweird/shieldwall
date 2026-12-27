@@ -28,6 +28,8 @@ import {
   type Tick,
   type TraceCommand,
 } from '../../contracts/src/index.js';
+import { AnimalSystem } from './animals.js';
+import { AnimalContactMemory, animalSeesPoint } from './animalPerception.js';
 import {
   advancePassage,
   createAdaptivePlan,
@@ -71,6 +73,7 @@ import {
   WEATHER_V2_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
   FIRE_RULESET_ID,
+  FREE_ANIMALS_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -222,6 +225,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return COVER_ROUTING_SESSION_BUILD;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
+    case FREE_ANIMALS_RULESET_ID:
+      return FREE_ANIMALS_RULESET_ID;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -401,6 +406,7 @@ function sweepClearOfWarriors(
   excludedIds: ReadonlySet<Identifier>,
   starts: ReadonlyMap<Identifier, GroundPointMeters>,
   accepted: ReadonlyMap<Identifier, Segment>,
+  animals?: AnimalSystem,
 ): boolean {
   for (const [entityId, start] of starts) {
     if (excludedIds.has(entityId)) continue;
@@ -410,7 +416,7 @@ function sweepClearOfWarriors(
     if (otherSweep && segmentsWithinDistance(sweep, otherSweep, CHARACTER_RADIUS_METERS * 2))
       return false;
   }
-  return true;
+  return !(animals?.blocksSweep(sweep, CHARACTER_RADIUS_METERS) ?? false);
 }
 
 function simultaneousSweepsAreSeparated(sweeps: readonly Segment[]): boolean {
@@ -461,6 +467,8 @@ export class BattleSession {
   private readonly environment?: EnvironmentSystem;
   private readonly fire?: FireSystem;
   private readonly fireProjection?: FireObservationProjection;
+  private readonly animals?: AnimalSystem;
+  private readonly animalContacts?: AnimalContactMemory;
   private readonly structures?: StructureSystem;
   private readonly structureProjection?: StructureObservationProjection;
   private readonly dirtyTerrainFactions = new Set<Identifier>();
@@ -674,6 +682,35 @@ export class BattleSession {
         invalidScenario('The terrain ruleset requires elevation-aware obstacle sweeps.');
       }
     }
+    if (this.scenario.animals) {
+      try {
+        this.animals = new AnimalSystem(
+          this.scenario.animals,
+          this.terrain!,
+          obstacles,
+          spatialFactory,
+        );
+        for (const { entityId, positionMeters } of this.entities) {
+          if (
+            this.animals.blocksSweep(
+              { from: positionMeters, to: positionMeters },
+              CHARACTER_RADIUS_METERS,
+            )
+          ) {
+            invalidScenario(`Entity ${entityId} overlaps an initial animal.`);
+          }
+        }
+        this.animalContacts = new AnimalContactMemory();
+        this.animalContacts.capture(this.factionIds, this.perceptionFrame!, this.animals.states);
+      } catch (error) {
+        this.animals?.dispose();
+        this.staticQueries?.dispose();
+        if (error instanceof ContractError) throw error;
+        invalidScenario(
+          error instanceof Error ? error.message : 'Animal initialization is invalid.',
+        );
+      }
+    }
   }
 
   /** Headless diagnostics; query counts are excluded from faction observations and replay. */
@@ -852,6 +889,7 @@ export class BattleSession {
     if (this.disposed) return;
     this.disposed = true;
     for (const controller of this.aiCommanders.values()) controller.routeMemo.clear();
+    this.animals?.dispose();
     this.staticQueries?.dispose();
   }
 
@@ -1118,6 +1156,9 @@ export class BattleSession {
         this.perceptionMemory && this.perceptionFrame
           ? this.perceptionMemory.observeForImmediateClone(factionId, this.perceptionFrame)
           : this.legacyEnemyContacts(factionId),
+      ...(this.animalContacts
+        ? { animalContacts: this.animalContacts.contactsForFaction(factionId) }
+        : {}),
       ...(this.skirmishOutcome ? { battleOutcome: this.skirmishOutcome.current() } : {}),
       ...(this.meleeCombat
         ? {
@@ -1197,6 +1238,7 @@ export class BattleSession {
       initialScenario: this.scenario,
       commands: this.traceCommands,
       finalTick: this.currentTick,
+      ...(this.animals ? { finalAnimals: [...this.animals.states] } : {}),
       ...(this.skirmishOutcome ? { aiDecisions: this.aiDecisions } : {}),
       ...(this.movementEnabled
         ? {
@@ -1768,7 +1810,11 @@ export class BattleSession {
       this.updateMovement(group, { status: 'blocked', reason: 'no-route' });
       return;
     }
-    if (sweeps.some((sweep) => !sweepClearOfWarriors(sweep, memberIds, startPositions, accepted))) {
+    if (
+      sweeps.some(
+        (sweep) => !sweepClearOfWarriors(sweep, memberIds, startPositions, accepted, this.animals),
+      )
+    ) {
       this.updateMovement(group, { status: 'blocked', reason: 'occupied', phase: 'reforming' });
       return;
     }
@@ -2324,7 +2370,13 @@ export class BattleSession {
             if (
               distanceSquared(from, to) > (maximumStep(entityId) + 1e-9) ** 2 ||
               !this.staticMovementSweepIsClear(sweep) ||
-              !sweepClearOfWarriors(sweep, new Set([entityId]), startPositions, accepted)
+              !sweepClearOfWarriors(
+                sweep,
+                new Set([entityId]),
+                startPositions,
+                accepted,
+                this.animals,
+              )
             )
               return false;
             const entity = this.entityById.get(entityId)!;
@@ -2397,7 +2449,7 @@ export class BattleSession {
         continue;
       }
       const occupied = sweeps.some(
-        (sweep) => !sweepClearOfWarriors(sweep, memberIds, startPositions, accepted),
+        (sweep) => !sweepClearOfWarriors(sweep, memberIds, startPositions, accepted, this.animals),
       );
       if (occupied) {
         if (group.movement?.status !== 'blocked' || group.movement.reason !== 'occupied') {
@@ -2454,6 +2506,26 @@ export class BattleSession {
           commandId: group.movement?.commandId,
         };
       }
+    }
+    if (this.animals?.states.length) {
+      const ambientSightRange = this.environment!.current.ambientSightRangeMeters;
+      this.animals.advance(this.currentTick, {
+        warriorStarts: startPositions,
+        warriorSweeps: accepted,
+        groundWetnessFraction: this.groundWetness,
+        fire: this.fire!.current,
+        flames: this.fireSources.filter(({ kind }) => kind === 'flame'),
+        canSeePoint: (animal, profile, point, ignoredVolumeId) =>
+          animalSeesPoint(
+            animal,
+            profile,
+            point,
+            this.visibilityGeometry!,
+            ambientSightRange,
+            this.fireSight,
+            ignoredVolumeId,
+          ),
+      });
     }
     if (this.characterConditionEnabled) {
       for (const entity of this.entities) {
@@ -2643,7 +2715,7 @@ export class BattleSession {
           distanceSquared(from, to) === 0 &&
           distanceSquared(from, plan.waypoints[0]) > 1e-16) ||
         !this.staticMovementSweepIsClear(sweep) ||
-        !sweepClearOfWarriors(sweep, new Set([entity.entityId]), starts, accepted)
+        !sweepClearOfWarriors(sweep, new Set([entity.entityId]), starts, accepted, this.animals)
       ) {
         plan.blockedSince ??= this.currentTick;
         continue;
@@ -2728,6 +2800,8 @@ export class BattleSession {
     if (!frame) return;
     this.perceptionFrame = frame;
     this.perceptionMemory!.capture(frame, this.entities);
+    if (this.animalContacts)
+      this.animalContacts.capture(this.factionIds, frame, this.animals!.states);
     this.observationProjection!.publishProjectiles(frame, this.projectiles!.observe());
     this.fireProjection?.capture(frame, this.fireSources, this.factionIds);
     const learned = this.structureProjection?.capture(frame, this.structures!.current);
@@ -3220,6 +3294,16 @@ function validateScenarioReferences(
         )
           invalidScenario(`Entity ${entity.entityId} overlaps another initial character.`);
       }
+    }
+  }
+
+  if (scenario.animals) {
+    if (scenario.entities.length + scenario.animals.length > 200)
+      invalidScenario('The free-animal ruleset supports at most 200 combined actors.');
+    for (const { entityId } of scenario.animals) {
+      if (entityIds.has(entityId))
+        invalidScenario(`Duplicate entityId ${JSON.stringify(entityId)}.`);
+      entityIds.add(entityId);
     }
   }
 

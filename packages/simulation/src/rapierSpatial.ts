@@ -1,4 +1,4 @@
-import type { Capsule, World } from '@dimforge/rapier3d-compat';
+import type { Capsule, Cylinder, World } from '@dimforge/rapier3d-compat';
 
 import {
   TICK_HZ,
@@ -14,6 +14,7 @@ import {
   type SpatialQueryDiagnostics,
   type StaticSpatialFactory,
   type StaticSpatialQueries,
+  type StaticSpatialShape,
 } from './spatial.js';
 
 const CHARACTER_HEIGHT_METERS = 1.8;
@@ -22,23 +23,42 @@ const IDENTITY_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
 /** Static obstacle collision queries. Gameplay terrain supplies lifted sweep endpoints. */
 export class RapierStaticSpatialQueries implements StaticSpatialQueries {
   private world: World | undefined;
-  private readonly capsule: Capsule;
+  private readonly shape: Capsule | Cylinder;
+  private readonly shapeHeightMeters: number;
   private readonly allowed: ArenaBoundsMeters;
   private shapeCasts = 0;
   private overlapChecks = 0;
 
-  constructor(arena: ArenaBoundsMeters, obstacles: readonly ArenaObstacle[]) {
+  constructor(
+    arena: ArenaBoundsMeters,
+    obstacles: readonly ArenaObstacle[],
+    shape: StaticSpatialShape = {
+      kind: 'capsule',
+      radiusMeters: CHARACTER_RADIUS_METERS,
+      heightMeters: CHARACTER_HEIGHT_METERS,
+    },
+  ) {
     const rapier = requireInitializedRapier();
+    if (
+      !Number.isFinite(shape.radiusMeters) ||
+      shape.radiusMeters <= 0 ||
+      !Number.isFinite(shape.heightMeters) ||
+      shape.heightMeters <= 0 ||
+      (shape.kind === 'capsule' && shape.heightMeters < shape.radiusMeters * 2)
+    ) {
+      throw new RangeError('Static spatial shape dimensions are invalid.');
+    }
     this.allowed = {
-      minX: arena.minX + CHARACTER_RADIUS_METERS,
-      maxX: arena.maxX - CHARACTER_RADIUS_METERS,
-      minZ: arena.minZ + CHARACTER_RADIUS_METERS,
-      maxZ: arena.maxZ - CHARACTER_RADIUS_METERS,
+      minX: arena.minX + shape.radiusMeters,
+      maxX: arena.maxX - shape.radiusMeters,
+      minZ: arena.minZ + shape.radiusMeters,
+      maxZ: arena.maxZ - shape.radiusMeters,
     };
-    this.capsule = new rapier.Capsule(
-      CHARACTER_HEIGHT_METERS / 2 - CHARACTER_RADIUS_METERS,
-      CHARACTER_RADIUS_METERS,
-    );
+    this.shapeHeightMeters = shape.heightMeters;
+    this.shape =
+      shape.kind === 'capsule'
+        ? new rapier.Capsule(shape.heightMeters / 2 - shape.radiusMeters, shape.radiusMeters)
+        : new rapier.Cylinder(shape.heightMeters / 2, shape.radiusMeters);
     const world = new rapier.World({ x: 0, y: 0, z: 0 });
     try {
       for (const {
@@ -82,23 +102,22 @@ export class RapierStaticSpatialQueries implements StaticSpatialQueries {
     const world = this.world;
     if (!world) throw new Error('Rapier spatial queries have been disposed.');
     if (!pointInside(this.allowed, from) || !pointInside(this.allowed, to)) return false;
-    const position = { x: from.x, y: from.y + CHARACTER_HEIGHT_METERS / 2, z: from.z };
+    const position = { x: from.x, y: from.y + this.shapeHeightMeters / 2, z: from.z };
     const displacement = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
     if (displacement.x === 0 && displacement.y === 0 && displacement.z === 0) {
       return this.positionIsClear(world, position);
     }
     this.shapeCasts += 1;
     return (
-      world.castShape(position, IDENTITY_ROTATION, displacement, this.capsule, 0, 1, true) ===
-        null &&
+      world.castShape(position, IDENTITY_ROTATION, displacement, this.shape, 0, 1, true) === null &&
       this.positionIsClear(world, position) &&
-      this.positionIsClear(world, { x: to.x, y: to.y + CHARACTER_HEIGHT_METERS / 2, z: to.z })
+      this.positionIsClear(world, { x: to.x, y: to.y + this.shapeHeightMeters / 2, z: to.z })
     );
   }
 
   private positionIsClear(world: World, position: { x: number; y: number; z: number }): boolean {
     this.overlapChecks += 1;
-    return world.intersectionWithShape(position, IDENTITY_ROTATION, this.capsule) === null;
+    return world.intersectionWithShape(position, IDENTITY_ROTATION, this.shape) === null;
   }
 
   diagnostics(): SpatialQueryDiagnostics {
@@ -111,5 +130,5 @@ export class RapierStaticSpatialQueries implements StaticSpatialQueries {
   }
 }
 
-export const createRapierSpatialQueries: StaticSpatialFactory = (arena, obstacles) =>
-  new RapierStaticSpatialQueries(arena, obstacles);
+export const createRapierSpatialQueries: StaticSpatialFactory = (arena, obstacles, shape) =>
+  new RapierStaticSpatialQueries(arena, obstacles, shape);
