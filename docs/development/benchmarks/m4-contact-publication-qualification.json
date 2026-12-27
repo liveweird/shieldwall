@@ -1,0 +1,475 @@
+{
+  "controlCommit": "095da54ac4ef55cc5b2bd87d2152724768c7784e",
+  "measurement": "Alternating ticks in two independent simulation sessions in the same Linux arm64 process. Thread CPU for advancing one tick is measured separately from projecting one Reed observation. Excludes the first 150 ticks and compares observations every 120 ticks. Each complete trace matches the published fixture byte for byte.",
+  "candidate": "Faction observations defer each enemy contact's nested copy to the existing whole-observation clone. The paired prototype used an explicit guard around the shared projection. The integrated path marks that method internal and calls it inside the final clone.",
+  "headingCandidate": "A sight frame computes its observer heading components once and reuses them for each range and facing test in the frame. Independent contact checks retain their per-call components.",
+  "headingPrototypePairs": [
+    {
+      "fixture": "gate-wet",
+      "candidateFirst": false,
+      "finalTick": 3600,
+      "comparedObservationTicks": 30,
+      "publishedTraceMatches": true,
+      "tickCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 5.149,
+          "p50": 4.929,
+          "p95": 9.667,
+          "p99": 15.451
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 5.011,
+          "p50": 4.81,
+          "p95": 9,
+          "p99": 15.001
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 1.577,
+          "p50": 1.947,
+          "p95": 2.008,
+          "p99": 2.999
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.558,
+          "p50": 1.807,
+          "p95": 2.01,
+          "p99": 2.999
+        }
+      }
+    },
+    {
+      "fixture": "gate-wet",
+      "candidateFirst": true,
+      "finalTick": 3600,
+      "comparedObservationTicks": 30,
+      "publishedTraceMatches": true,
+      "tickCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 4.776,
+          "p50": 4.001,
+          "p95": 8.262,
+          "p99": 13.001
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 4.528,
+          "p50": 4,
+          "p95": 7.956,
+          "p99": 12.7
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 1.506,
+          "p50": 1.411,
+          "p95": 2.002,
+          "p99": 2.725
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.449,
+          "p50": 1.004,
+          "p95": 2.002,
+          "p99": 2.467
+        }
+      }
+    },
+    {
+      "fixture": "meadow-fog",
+      "candidateFirst": false,
+      "finalTick": 3600,
+      "comparedObservationTicks": 30,
+      "publishedTraceMatches": true,
+      "tickCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 3.958,
+          "p50": 3.847,
+          "p95": 6.595,
+          "p99": 9.402
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 3.834,
+          "p50": 3.003,
+          "p95": 6.755,
+          "p99": 9.775
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 0.909,
+          "p50": 1,
+          "p95": 1.581,
+          "p99": 2.006
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 0.936,
+          "p50": 1,
+          "p95": 1.728,
+          "p99": 2.047
+        }
+      }
+    },
+    {
+      "fixture": "meadow-fog",
+      "candidateFirst": true,
+      "finalTick": 3600,
+      "comparedObservationTicks": 30,
+      "publishedTraceMatches": true,
+      "tickCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 3.742,
+          "p50": 3.002,
+          "p95": 6.001,
+          "p99": 8.339
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 3.583,
+          "p50": 3.001,
+          "p95": 5.999,
+          "p99": 8.414
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 0.867,
+          "p50": 1,
+          "p95": 1.006,
+          "p99": 2.002
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 0.859,
+          "p50": 1,
+          "p95": 1.005,
+          "p99": 2.001
+        }
+      }
+    }
+  ],
+  "combinedPairs": [
+    {
+      "fixture": "gate-wet",
+      "candidateFirst": false,
+      "finalTick": 3600,
+      "comparedObservationTicks": 30,
+      "publishedTraceMatches": true,
+      "oneMinuteLoadAverage": [
+        9.37,
+        12
+      ],
+      "tickCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 5.149,
+          "p50": 4.988,
+          "p95": 9,
+          "p99": 14.912
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 4.951,
+          "p50": 4.328,
+          "p95": 8.996,
+          "p99": 14.394
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 1.598,
+          "p50": 1.991,
+          "p95": 2.024,
+          "p99": 2.987
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.38,
+          "p50": 1.002,
+          "p95": 2.002,
+          "p99": 2.404
+        }
+      }
+    },
+    {
+      "fixture": "meadow-fog",
+      "candidateFirst": false,
+      "finalTick": 3600,
+      "comparedObservationTicks": 30,
+      "publishedTraceMatches": true,
+      "oneMinuteLoadAverage": [
+        12,
+        11.33
+      ],
+      "tickCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 5.483,
+          "p50": 5,
+          "p95": 8.522,
+          "p99": 12.166
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 5.41,
+          "p50": 5,
+          "p95": 8.011,
+          "p99": 12.69
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 1.259,
+          "p50": 1.001,
+          "p95": 2.001,
+          "p99": 2.173
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.151,
+          "p50": 1.001,
+          "p95": 2.001,
+          "p99": 2.011
+        }
+      }
+    }
+  ],
+  "integratedMatrix": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "architecture": "arm64",
+    "oneMinuteLoadAverage": [
+      11.33,
+      17.13
+    ],
+    "results": [
+      {
+        "fixture": "meadow",
+        "finalTick": 2371,
+        "replay": "exact",
+        "tickCpuP95Ms": 9.001,
+        "tickCpuP99Ms": 13.999,
+        "tickWallP95Ms": 9.368,
+        "tickWallP99Ms": 14.681
+      },
+      {
+        "fixture": "meadow-fog",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 7.979,
+        "tickCpuP99Ms": 12,
+        "tickWallP95Ms": 7.959,
+        "tickWallP99Ms": 12.37
+      },
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 9.189,
+        "tickCpuP99Ms": 15.838,
+        "tickWallP95Ms": 10.205,
+        "tickWallP99Ms": 17.636
+      },
+      {
+        "fixture": "ford-night",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 9.999,
+        "tickCpuP99Ms": 11.898,
+        "tickWallP95Ms": 12.071,
+        "tickWallP99Ms": 18.199
+      },
+      {
+        "fixture": "gate",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 7.368,
+        "tickCpuP99Ms": 15.932,
+        "tickWallP95Ms": 7.747,
+        "tickWallP99Ms": 16.198
+      },
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 9.999,
+        "tickCpuP99Ms": 20.176,
+        "tickWallP95Ms": 11.246,
+        "tickWallP99Ms": 23.274
+      }
+    ]
+  },
+  "prototypePairs": [
+    {
+      "fixture": "gate-wet",
+      "candidateFirst": false,
+      "finalTick": 3600,
+      "comparedObservationTicks": 30,
+      "publishedTraceMatches": true,
+      "tickCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 5.926,
+          "p50": 5.49,
+          "p95": 10.505,
+          "p99": 17.26
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 5.712,
+          "p50": 5.004,
+          "p95": 9.993,
+          "p99": 17.395
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 1.758,
+          "p50": 1.998,
+          "p95": 2.439,
+          "p99": 3.109
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.503,
+          "p50": 1.425,
+          "p95": 2.012,
+          "p99": 2.964
+        }
+      }
+    },
+    {
+      "fixture": "gate-wet",
+      "candidateFirst": true,
+      "finalTick": 3600,
+      "comparedObservationTicks": 30,
+      "publishedTraceMatches": true,
+      "tickCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 5.58,
+          "p50": 5.001,
+          "p95": 9.999,
+          "p99": 16.755
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 5.341,
+          "p50": 4.999,
+          "p95": 9.026,
+          "p99": 16.519
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 3450,
+          "mean": 1.707,
+          "p50": 1.998,
+          "p95": 2.059,
+          "p99": 3
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.441,
+          "p50": 1.011,
+          "p95": 2.003,
+          "p99": 2.8
+        }
+      }
+    },
+    {
+      "fixture": "meadow",
+      "candidateFirst": false,
+      "finalTick": 2371,
+      "comparedObservationTicks": 20,
+      "publishedTraceMatches": true,
+      "tickCpuMs": {
+        "control": {
+          "count": 2221,
+          "mean": 4.679,
+          "p50": 4,
+          "p95": 8.999,
+          "p99": 12.713
+        },
+        "candidate": {
+          "count": 2221,
+          "mean": 4.636,
+          "p50": 4,
+          "p95": 8.994,
+          "p99": 12.131
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 2221,
+          "mean": 1.621,
+          "p50": 1.922,
+          "p95": 2.105,
+          "p99": 3.34
+        },
+        "candidate": {
+          "count": 2221,
+          "mean": 1.384,
+          "p50": 1.003,
+          "p95": 2.003,
+          "p99": 2.935
+        }
+      }
+    },
+    {
+      "fixture": "meadow",
+      "candidateFirst": true,
+      "finalTick": 2371,
+      "comparedObservationTicks": 20,
+      "publishedTraceMatches": true,
+      "tickCpuMs": {
+        "control": {
+          "count": 2221,
+          "mean": 4.022,
+          "p50": 3.105,
+          "p95": 8,
+          "p99": 10.929
+        },
+        "candidate": {
+          "count": 2221,
+          "mean": 4.023,
+          "p50": 3.101,
+          "p95": 7.998,
+          "p99": 10.695
+        }
+      },
+      "observationCpuMs": {
+        "control": {
+          "count": 2221,
+          "mean": 1.396,
+          "p50": 1.002,
+          "p95": 2.002,
+          "p99": 2.992
+        },
+        "candidate": {
+          "count": 2221,
+          "mean": 1.21,
+          "p50": 1.001,
+          "p95": 2.001,
+          "p99": 2.073
+        }
+      }
+    }
+  ]
+}

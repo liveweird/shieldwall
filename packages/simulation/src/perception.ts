@@ -41,6 +41,8 @@ interface SightObserver {
   readonly entityId: string;
   readonly positionMeters: PositionMeters;
   readonly facingRadians: number;
+  readonly forwardX?: number;
+  readonly forwardZ?: number;
   readonly conscious: boolean;
 }
 
@@ -144,8 +146,8 @@ function withinSightBroadPhase(
   const distanceSquared = dx * dx + dz * dz;
   if (sightRangeMeters <= 0 || distanceSquared > sightRangeMeters ** 2) return false;
   if (distanceSquared <= FACING_EPSILON) return true;
-  const forwardX = Math.sin(observer.facingRadians);
-  const forwardZ = Math.cos(observer.facingRadians);
+  const forwardX = observer.forwardX ?? Math.sin(observer.facingRadians);
+  const forwardZ = observer.forwardZ ?? Math.cos(observer.facingRadians);
   return forwardX * dx + forwardZ * dz >= -FACING_EPSILON;
 }
 
@@ -311,6 +313,8 @@ export function createVisualFrame(
         factionId: entity.factionId,
         positionMeters: contact.positionMeters,
         facingRadians: entity.facingRadians,
+        forwardX: Math.sin(entity.facingRadians),
+        forwardZ: Math.cos(entity.facingRadians),
         conscious: entity.condition?.incapacitated !== true,
         fallen: entity.condition?.incapacitated === true,
         contact,
@@ -435,7 +439,7 @@ export function createVisualFrame(
   };
 }
 
-/** Persistent faction knowledge; reads only classify a detached stored snapshot. */
+/** Persistent faction knowledge backed by immutable contact snapshots. */
 export class PerceptionMemory {
   private readonly contactsByFaction = new Map<string, Map<string, EnemyContact>>();
 
@@ -453,10 +457,23 @@ export class PerceptionMemory {
   }
 
   observe(factionId: string, frame: VisualFrame): EnemyContact[] {
+    return this.projectObservation(factionId, frame, true);
+  }
+
+  /** @internal Shares frozen contact fields until the caller clones the complete observation. */
+  observeForImmediateClone(factionId: string, frame: VisualFrame): EnemyContact[] {
+    return this.projectObservation(factionId, frame, false);
+  }
+
+  private projectObservation(
+    factionId: string,
+    frame: VisualFrame,
+    detachContacts: boolean,
+  ): EnemyContact[] {
     return [...(this.contactsByFaction.get(factionId)?.values() ?? [])]
       .sort((a, b) => compareIdentifiers(a.entityId, b.entityId))
       .map((contact) => ({
-        ...clone(contact),
+        ...(detachContacts ? clone(contact) : contact),
         visibility: frame.factionSeesEntity(factionId, contact.entityId)
           ? ('visible' as const)
           : ('last-seen' as const),

@@ -1099,8 +1099,6 @@ export class BattleSession {
             }
           : {}),
       }));
-    const enemyContacts = this.observeEnemyContacts(factionId);
-
     return clone({
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
@@ -1116,7 +1114,10 @@ export class BattleSession {
             groupCreationPrefix: this.groupCreationPrefix(factionId),
           }
         : {}),
-      enemyContacts,
+      enemyContacts:
+        this.perceptionMemory && this.perceptionFrame
+          ? this.perceptionMemory.observeForImmediateClone(factionId, this.perceptionFrame)
+          : this.legacyEnemyContacts(factionId),
       ...(this.skirmishOutcome ? { battleOutcome: this.skirmishOutcome.current() } : {}),
       ...(this.meleeCombat
         ? {
@@ -1156,9 +1157,7 @@ export class BattleSession {
     });
   }
 
-  private observeEnemyContacts(factionId: string): EnemyContact[] {
-    if (this.perceptionMemory && this.perceptionFrame)
-      return this.perceptionMemory.observe(factionId, this.perceptionFrame);
+  private legacyEnemyContacts(factionId: string): EnemyContact[] {
     return this.scenario.contactPolicy === 'all-visible-sandbox'
       ? this.entities
           .filter((entity) => entity.factionId !== factionId)
@@ -2699,10 +2698,7 @@ export class BattleSession {
   private rangedContacts(): ReadonlyMap<string, readonly EnemyContact[]> {
     if (this.perceptionFrame) return new Map();
     return new Map(
-      this.scenario.factionIds.map((factionId) => [
-        factionId,
-        this.observeEnemyContacts(factionId),
-      ]),
+      this.scenario.factionIds.map((factionId) => [factionId, this.legacyEnemyContacts(factionId)]),
     );
   }
 

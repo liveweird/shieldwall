@@ -146,6 +146,29 @@ describe('S17 authoritative perception and combat boundaries', () => {
     }
   });
 
+  it('returns mutable, detached position and ranged equipment for a visible enemy', () => {
+    const scenario = smallFixture();
+    scenario.obstacles = [];
+    const bowman = scenario.entities[0];
+    const battle = session(scenario);
+    try {
+      const first = battle.observe('hill').enemyContacts[0];
+      expect(first).toMatchObject({ entityId: bowman.entityId, visibility: 'visible' });
+      const ranged = first.equipment!.ranged!;
+      first.positionMeters.x += 1;
+      ranged.bowProfileId = 'caller-mutation';
+
+      const second = battle.observe('hill').enemyContacts[0];
+      expect(second.positionMeters).toEqual(bowman.positionMeters);
+      expect(second.equipment).toEqual(bowman.equipment);
+      expect(second.positionMeters).not.toBe(first.positionMeters);
+      expect(second.equipment).not.toBe(first.equipment);
+      expect(second.equipment!.ranged).not.toBe(ranged);
+    } finally {
+      battle.dispose();
+    }
+  });
+
   it('freezes last-seen position, orientation and timestamp while hidden opponents move', () => {
     const scenario = smallFixture();
     scenario.obstacles = [];
