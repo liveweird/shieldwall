@@ -97,6 +97,7 @@ import { ObservationProjection } from './observationProjection.js';
 import { StructureObservationProjection, StructureSystem } from './structures.js';
 import { SkirmishOutcome } from './battleOutcome.js';
 import { createAiCommanderState, decideAi, type AiCommanderState } from './ai.js';
+import { AI_DECISION_INTERVAL_TICKS, AiRouteMemo } from './aiRouteMemo.js';
 import { bracedShieldIds, SHIELDWALL_WITHDRAW_SPEED_FACTOR } from './shieldwall.js';
 import {
   canEngage,
@@ -248,6 +249,7 @@ interface GroupState {
 interface AiController {
   state: AiCommanderState;
   lastCommandByGroup: Map<string, string>;
+  routeMemo: AiRouteMemo;
 }
 
 interface TrafficReservation {
@@ -659,6 +661,7 @@ export class BattleSession {
         this.aiCommanders.set(factionId, {
           state: createAiCommanderState(),
           lastCommandByGroup: new Map(),
+          routeMemo: new AiRouteMemo(),
         });
       }
     }
@@ -848,6 +851,7 @@ export class BattleSession {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    for (const controller of this.aiCommanders.values()) controller.routeMemo.clear();
     this.staticQueries?.dispose();
   }
 
@@ -1019,7 +1023,7 @@ export class BattleSession {
       }
       return;
     }
-    if ((this.currentTick - 1) % 10 !== 0) return;
+    if ((this.currentTick - 1) % AI_DECISION_INTERVAL_TICKS !== 0) return;
     for (const [factionId, controller] of this.aiCommanders) {
       const observation = this.observe(factionId);
       const activeGroupIds = new Set(observation.ownGroups.map((group) => group.groupId));
@@ -1033,12 +1037,19 @@ export class BattleSession {
         if (entry) feedback.push(clone(entry.outcome));
       }
       const { navigation } = this.layoutFor(factionId);
+      const memoNavigation =
+        this.terrain && navigation
+          ? controller.routeMemo.beginDecision(navigation, this.groundWetness, this.currentTick)
+          : undefined;
       const decision = decideAi(
         observation,
         controller.state,
         feedback,
-        this.terrain && navigation ? { model: this.terrain, navigation } : undefined,
+        this.terrain && memoNavigation
+          ? { model: this.terrain, navigation: memoNavigation }
+          : undefined,
       );
+      controller.routeMemo.completeDecision(decision.decisions.length > 0);
       controller.state = decision.state;
       for (const command of decision.commands) {
         this.submitCommand(factionId, command, 'ai');

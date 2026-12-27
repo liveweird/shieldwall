@@ -1,0 +1,532 @@
+{
+  "controlCommit": "4196fbc8c21ffa1d2d5906dd16cff56a36ed5ba5",
+  "previousDecisionIntervalTicks": 10,
+  "match": "Identical ordered coordinates and offsets, navigation instance and normalized wetness",
+  "archivedTraces": "Sandbox Preview 12",
+  "probe": {
+    "provenance": {
+      "sourceCommit": "4196fbc",
+      "fixtureSource": "scripts/qualification/fixtures.ts",
+      "publishedReplay": "Preview 12"
+    },
+    "fixtures": [
+      "ford",
+      "gate-wet"
+    ],
+    "traceChecks": [
+      {
+        "fixture": "ford",
+        "bytes": 580060,
+        "sha256": "7ff26dcb3eddae31fd02c83bdd691a03ebdd198fd4659af28bdb756b9f5ff54e"
+      },
+      {
+        "fixture": "gate-wet",
+        "bytes": 538684,
+        "sha256": "8343bbf89ae35663216d8790996dbbcbf923d2f9adcc30eaea184c26839ac966"
+      }
+    ],
+    "routeCalls": {
+      "adaptive:planning": 500,
+      "ai:formationRoute": 1651,
+      "runtime:routing": 275,
+      "session:installMovementOrder": 650
+    },
+    "expandedNodesByCaller": {
+      "adaptive:planning": 976,
+      "ai:formationRoute": 164133,
+      "runtime:routing": 2118,
+      "session:installMovementOrder": 2975
+    },
+    "navigationInstances": {
+      "1": 1575,
+      "2": 1501
+    },
+    "wetnessValues": {
+      "0": 1575,
+      "0.8": 35,
+      "0.82": 213,
+      "0.84": 224,
+      "0.86": 251,
+      "0.88": 487,
+      "0.9": 35,
+      "0.92": 241,
+      "0.94": 15
+    },
+    "crossPhase": {
+      "hits": 1,
+      "installMisses": 649,
+      "tickDelays": {
+        "count": 1,
+        "min": 1,
+        "p50": 1,
+        "p95": 1,
+        "max": 1,
+        "values": {
+          "1": 1
+        }
+      },
+      "byFixture": {
+        "ford": {
+          "routeCalls": {
+            "adaptive:planning": 302,
+            "ai:formationRoute": 762,
+            "runtime:routing": 97,
+            "session:installMovementOrder": 414
+          },
+          "hits": 0,
+          "installMisses": 414,
+          "tickDelays": {
+            "count": 0
+          }
+        },
+        "gate-wet": {
+          "routeCalls": {
+            "adaptive:planning": 198,
+            "ai:formationRoute": 889,
+            "runtime:routing": 178,
+            "session:installMovementOrder": 236
+          },
+          "hits": 1,
+          "installMisses": 235,
+          "tickDelays": {
+            "count": 1,
+            "min": 1,
+            "p50": 1,
+            "p95": 1,
+            "max": 1,
+            "values": {
+              "1": 1
+            }
+          }
+        }
+      },
+      "potentialSavedDualWork": {
+        "routeCalls": 1,
+        "byImmediatelyPrecedingAiCaller": {
+          "ai:formationRoute": 1
+        }
+      }
+    },
+    "samePhase": {
+      "ai": {
+        "recurrences": 1046,
+        "expandedNodes": 135250,
+        "returnedRouteParity": {
+          "equal": 1046,
+          "different": 0
+        },
+        "previousWithinOneAiInterval": {
+          "recurrences": 1042,
+          "expandedNodes": 134786,
+          "returnedRouteParity": {
+            "equal": 1042,
+            "different": 0
+          }
+        },
+        "tickDelays": {
+          "count": 1046,
+          "min": 10,
+          "p50": 10,
+          "p95": 10,
+          "max": 110,
+          "values": {
+            "10": 1042,
+            "20": 1,
+            "50": 1,
+            "80": 1,
+            "110": 1
+          }
+        },
+        "byFixture": {
+          "ford": {
+            "recurrences": 548,
+            "expandedNodes": 39917,
+            "returnedRouteParity": {
+              "equal": 548,
+              "different": 0
+            },
+            "previousWithinOneAiInterval": {
+              "recurrences": 544,
+              "expandedNodes": 39453,
+              "returnedRouteParity": {
+                "equal": 544,
+                "different": 0
+              }
+            },
+            "tickDelays": {
+              "count": 548,
+              "min": 10,
+              "p50": 10,
+              "p95": 10,
+              "max": 110,
+              "values": {
+                "10": 544,
+                "20": 1,
+                "50": 1,
+                "80": 1,
+                "110": 1
+              }
+            }
+          },
+          "gate-wet": {
+            "recurrences": 498,
+            "expandedNodes": 95333,
+            "returnedRouteParity": {
+              "equal": 498,
+              "different": 0
+            },
+            "previousWithinOneAiInterval": {
+              "recurrences": 498,
+              "expandedNodes": 95333,
+              "returnedRouteParity": {
+                "equal": 498,
+                "different": 0
+              }
+            },
+            "tickDelays": {
+              "count": 498,
+              "min": 10,
+              "p50": 10,
+              "p95": 10,
+              "max": 10,
+              "values": {
+                "10": 498
+              }
+            }
+          }
+        }
+      },
+      "install": {
+        "recurrences": 50,
+        "expandedNodes": 0,
+        "returnedRouteParity": {
+          "equal": 50,
+          "different": 0
+        },
+        "previousWithinOneAiInterval": {
+          "recurrences": 0,
+          "expandedNodes": 0,
+          "returnedRouteParity": {
+            "equal": 0,
+            "different": 0
+          }
+        },
+        "tickDelays": {
+          "count": 50,
+          "min": 190,
+          "p50": 190,
+          "p95": 1280,
+          "max": 1280,
+          "values": {
+            "190": 25,
+            "1280": 25
+          }
+        }
+      },
+      "runtime": {
+        "recurrences": 8,
+        "expandedNodes": 88,
+        "returnedRouteParity": {
+          "equal": 8,
+          "different": 0
+        },
+        "previousWithinOneAiInterval": {
+          "recurrences": 0,
+          "expandedNodes": 0,
+          "returnedRouteParity": {
+            "equal": 0,
+            "different": 0
+          }
+        },
+        "tickDelays": {
+          "count": 8,
+          "min": 45,
+          "p50": 45,
+          "p95": 225,
+          "max": 225,
+          "values": {
+            "45": 4,
+            "225": 4
+          }
+        }
+      },
+      "adaptive": {
+        "recurrences": 0,
+        "expandedNodes": 0,
+        "returnedRouteParity": {
+          "equal": 0,
+          "different": 0
+        },
+        "previousWithinOneAiInterval": {
+          "recurrences": 0,
+          "expandedNodes": 0,
+          "returnedRouteParity": {
+            "equal": 0,
+            "different": 0
+          }
+        },
+        "tickDelays": {
+          "count": 0
+        }
+      },
+      "unclassified": {
+        "recurrences": 0,
+        "expandedNodes": 0,
+        "returnedRouteParity": {
+          "equal": 0,
+          "different": 0
+        },
+        "previousWithinOneAiInterval": {
+          "recurrences": 0,
+          "expandedNodes": 0,
+          "returnedRouteParity": {
+            "equal": 0,
+            "different": 0
+          }
+        },
+        "tickDelays": {
+          "count": 0
+        }
+      }
+    },
+    "unclassified": []
+  },
+  "timingUnits": "milliseconds",
+  "pairedMethod": "Alternating baseline and candidate session ticks in one Node 24 linux arm64 process, discarding the first 150 ticks, measuring thread CPU before faction observation, and comparing full trace bytes",
+  "candidate": "Reuse only exact complete routing results from the previous consecutive decision of the same faction",
+  "pairs": [
+    {
+      "fixture": "gate-wet",
+      "finalTick": 3600,
+      "exact": true,
+      "isolation": "separate baseline and candidate session classes",
+      "candidateFirst": false,
+      "tickCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 4.620537391304356,
+          "p50": 4,
+          "p95": 11,
+          "p99": 15.611
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 4.495820869565228,
+          "p50": 4,
+          "p95": 9,
+          "p99": 13.19
+        }
+      },
+      "observationCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 1.437741739130424,
+          "p50": 1.003,
+          "p95": 2.002,
+          "p99": 2.997
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.4424144927536127,
+          "p50": 1.003,
+          "p95": 2.003,
+          "p99": 2.998
+        }
+      }
+    },
+    {
+      "fixture": "ford",
+      "finalTick": 3600,
+      "exact": true,
+      "isolation": "separate baseline and candidate session classes",
+      "candidateFirst": false,
+      "tickCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 2.7201820289855285,
+          "p50": 2.001,
+          "p95": 8.994,
+          "p99": 11.498
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 2.506456231884074,
+          "p50": 2,
+          "p95": 5.998,
+          "p99": 8.999
+        }
+      },
+      "observationCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 1.2243257971014503,
+          "p50": 1.001,
+          "p95": 2.001,
+          "p99": 2.098
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.2329895652173883,
+          "p50": 1.001,
+          "p95": 2.001,
+          "p99": 2.2
+        }
+      }
+    },
+    {
+      "fixture": "ford",
+      "finalTick": 3600,
+      "exact": true,
+      "isolation": "separate baseline and candidate session classes",
+      "candidateFirst": true,
+      "tickCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 2.9381086956521947,
+          "p50": 2.001,
+          "p95": 9,
+          "p99": 14.601
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 2.660371884057985,
+          "p50": 2.001,
+          "p95": 6.001,
+          "p99": 10.782
+        }
+      },
+      "observationCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 1.3105255072463746,
+          "p50": 1.001,
+          "p95": 2.002,
+          "p99": 2.818
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.2978971014492722,
+          "p50": 1.001,
+          "p95": 2.002,
+          "p99": 2.911
+        }
+      }
+    },
+    {
+      "fixture": "gate-wet",
+      "finalTick": 3600,
+      "exact": true,
+      "isolation": "separate baseline and candidate session classes",
+      "candidateFirst": true,
+      "tickCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 5.692526956521766,
+          "p50": 4.999,
+          "p95": 13.807,
+          "p99": 19.976
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 5.353340869565248,
+          "p50": 4.998,
+          "p95": 11.001,
+          "p99": 16.957
+        }
+      },
+      "observationCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 1.727873623188398,
+          "p50": 1.998,
+          "p95": 2.993,
+          "p99": 3.667
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.69003275362318,
+          "p50": 1.997,
+          "p95": 2.91,
+          "p99": 3.44
+        }
+      }
+    }
+  ],
+  "integratedMatrix": {
+    "node": "v24.24.0",
+    "architecture": "arm64",
+    "p95TargetMs": 10,
+    "p99TargetMs": 33.3,
+    "scenarios": [
+      {
+        "id": "meadow",
+        "finalTick": 2371,
+        "replay": "exact",
+        "tickCpuP95Ms": 6.979,
+        "tickCpuP99Ms": 10.885
+      },
+      {
+        "id": "meadow-fog",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 6.508,
+        "tickCpuP99Ms": 9.995
+      },
+      {
+        "id": "ford",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 7.001,
+        "tickCpuP99Ms": 14
+      },
+      {
+        "id": "ford-night",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 8.84,
+        "tickCpuP99Ms": 10.445
+      },
+      {
+        "id": "gate",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 10.712,
+        "tickCpuP99Ms": 21.688
+      },
+      {
+        "id": "gate-wet",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 11.527,
+        "tickCpuP99Ms": 21.062
+      }
+    ]
+  },
+  "integratedProbe": {
+    "routeCalls": {
+      "adaptive:planning": 500,
+      "ai:formationRoute": 609,
+      "runtime:routing": 275,
+      "session:installMovementOrder": 650
+    },
+    "expandedNodesByCaller": {
+      "adaptive:planning": 976,
+      "ai:formationRoute": 29347,
+      "runtime:routing": 2118,
+      "session:installMovementOrder": 2975
+    },
+    "traceChecks": [
+      {
+        "fixture": "ford",
+        "bytes": 580060,
+        "sha256": "7ff26dcb3eddae31fd02c83bdd691a03ebdd198fd4659af28bdb756b9f5ff54e"
+      },
+      {
+        "fixture": "gate-wet",
+        "bytes": 538684,
+        "sha256": "8343bbf89ae35663216d8790996dbbcbf923d2f9adcc30eaea184c26839ac966"
+      }
+    ],
+    "unclassified": []
+  }
+}

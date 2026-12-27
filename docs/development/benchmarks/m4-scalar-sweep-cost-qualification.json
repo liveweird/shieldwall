@@ -367,5 +367,109 @@
         "tickCpuP99Ms": 19.557
       }
     ]
+  },
+  "integratedMacBrowser": {
+    "commit": "4196fbc8c21ffa1d2d5906dd16cff56a36ed5ba5",
+    "workload": "Rainy Timber Gate at full strength on the M5 Max, native Chrome with full shadow detail",
+    "frameSample": "A roughly 4.5-second overview window at 4x within each complete battle",
+    "targetP95Ms": 33.3,
+    "runs": [
+      {
+        "backend": "WebGL 2",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "outcome": "Draw",
+        "restartChecks": 3,
+        "errors": [],
+        "measurements": [
+          {
+            "label": "whole field",
+            "startTick": 44,
+            "endTick": 180,
+            "achievedRate": 1.00368262964849,
+            "frameP95Ms": 34.20000000000073
+          },
+          {
+            "label": "close inspection",
+            "startTick": 242,
+            "endTick": 377,
+            "achievedRate": 0.9999999999999996,
+            "frameP95Ms": 25.100000000000364
+          },
+          {
+            "label": "paused camera sweep",
+            "startTick": 386,
+            "endTick": 386,
+            "achievedRate": 0,
+            "frameP95Ms": 17.799999999999272
+          },
+          {
+            "label": "accelerated field",
+            "startTick": 468,
+            "endTick": 739,
+            "achievedRate": 2.000029520730934,
+            "frameP95Ms": 34
+          },
+          {
+            "label": "maximum requested rate",
+            "startTick": 936,
+            "endTick": 1478,
+            "achievedRate": 4.000059041461868,
+            "frameP95Ms": 41.69999999999709
+          }
+        ]
+      },
+      {
+        "backend": "WebGPU",
+        "canvas": {
+          "width": 1244,
+          "height": 892
+        },
+        "finalTick": 3600,
+        "outcome": "Draw",
+        "restartChecks": 3,
+        "errors": [],
+        "measurements": [
+          {
+            "label": "whole field",
+            "startTick": 49,
+            "endTick": 185,
+            "achievedRate": 1.0036826296484898,
+            "frameP95Ms": 42.30000000000109
+          },
+          {
+            "label": "close inspection",
+            "startTick": 259,
+            "endTick": 394,
+            "achievedRate": 0.9926543577526303,
+            "frameP95Ms": 41.89999999999782
+          },
+          {
+            "label": "paused camera sweep",
+            "startTick": 411,
+            "endTick": 411,
+            "achievedRate": 0,
+            "frameP95Ms": 25.5
+          },
+          {
+            "label": "accelerated field",
+            "startTick": 496,
+            "endTick": 768,
+            "achievedRate": 1.9963595795901583,
+            "frameP95Ms": 41.79999999999927
+          },
+          {
+            "label": "maximum requested rate",
+            "startTick": 987,
+            "endTick": 1530,
+            "achievedRate": 4.000088399743639,
+            "frameP95Ms": 50
+          }
+        ]
+      }
+    ]
   }
 }
