@@ -128,4 +128,14 @@ describe('spatial foley observation boundary', () => {
     expect(turned.pan).toBe(-near.pan);
     expect(turned.gain).toBe(near.gain);
   });
+
+  it('keeps combat audible from an overview while preserving the near-field gain limit', () => {
+    const listener = { position: { x: 0, y: 1, z: 0 }, right: { x: 1, z: 0 } };
+    const atDistance = (distance: number) => spatialCue({ x: 0, y: 1, z: distance }, listener).gain;
+
+    expect(atDistance(0)).toBeCloseTo(0.11);
+    expect(atDistance(64)).toBeCloseTo(0.055);
+    expect(atDistance(100)).toBeGreaterThan(0.03);
+    expect(atDistance(200)).toBeLessThan(atDistance(100));
+  });
 });

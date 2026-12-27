@@ -205,6 +205,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Verify: reference playthroughs and animation/contact review, browser regression, reduced-effects configuration.
   - Dependencies: S19, S21.
   - Evidence: the [combat presentation checkpoint](../docs/development/m4-presentation-checkpoint.md) records observed-tick poses, tactical detail levels, reduced effects and opt-in spatial combat foley backed by observed events. Mac playback capture and automated checks passed. Subjective listening and mix sign-off are open.
+  - Review feedback for SW-049: the first clips sounded like tambourine hits, and the mixed 4× sample was brief and noticeably quieter. Revised event sounds and nine-second Mac captures are ready for a second listening pass. [Audio revision](../docs/development/m4-presentation-checkpoint.md#combat-audio-review-revision).
 
 - [x] **S22a — Irregular terrain and character art pass**
   - Start immediately after the S23 CPU route-choice trial, before the infantry barricade trial.

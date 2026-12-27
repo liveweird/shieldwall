@@ -23,3 +23,13 @@ Effects consume only the faction's published combat events and their observed po
 An earlier Sound export could not be transferred because its file host failed DNS resolution. The game synthesizes these effects locally. [Directional perception and tactical intelligence](../design/perception.md).
 
 The production preview captured actual stereo output in native Mac Chrome in the duel, shieldwall, archery and mixed skirmish at overview and close zoom and at 1×, 2× and 4×. The excerpts at 100% volume had nonzero audio on both channels and peaks below full scale. The automated browser test uses the real Worker and Web Audio nodes to check opt-in, playback, pause, mute, restart and narrow-window controls. Integration passed 458 headless tests and seven focused browser checks. Subjective listening and mix sign-off remain open. [Mac playback evidence](benchmarks/m4-foley-capture.json).
+
+### Combat audio review revision
+
+The first listening pass found a tambourine-like sound in both clips. The mixed 4× excerpt lasted 1.1 seconds and peaked about 7 dB below the duel. The revised shield sound layers a wood crack and leather slap. Impacts use a dense, low-mid transient and bow releases use a brief string sweep and snap. Each cue has four deterministic variants and a short decay.
+
+The camera distance for half gain increased from 38 m to 64 m. The gain still falls with distance and the near-field maximum is 0.11. Combat cues come from the faction observation. When a burst exceeds the start budget, the player gives closer cues precedence within each sound priority.
+
+New nine-second captures use the stereo output of the production Web Audio graph in Mac Chrome at 100% in-game volume. The close duel peaked at 0.066 and the mixed 4× overview at 0.078, up from 0.030 in the first mixed clip. The overview recorded 131 cue starts and audible combat through the end of the excerpt. The close archery sample provides a separate bow reference. The WAVs and capture report are in `test-results/qualification/foley-mix-revision/`. Listening approval is pending.
+
+Container verification passed 581 headless tests and the production build. The focused browser foley test passed on the revised player. Independent review confirmed the burst regression covers the case where earlier distant contacts fill the available starts before a closer cue arrives.

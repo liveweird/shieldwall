@@ -315,14 +315,40 @@ describe('BattlefieldFoley', () => {
     );
 
     expect(context.sources).toHaveLength(4);
-    const durations = context.sources.map((source) => (source.buffer?.length ?? 0) / 48_000);
-    expect(durations.filter((duration) => duration < 0.105)).toHaveLength(1);
+    const minimumImpactLength = synthesizeFoleyPcm('impact', 0, context.sampleRate).length;
+    expect(
+      context.sources.filter((source) => (source.buffer?.length ?? 0) < minimumImpactLength),
+    ).toHaveLength(1);
     expect(context.panners.map(({ pan }) => pan.value)).toEqual(
       expect.arrayContaining([expect.any(Number), expect.any(Number)]),
     );
     expect(context.gains.slice(1).every(({ gain }) => gain.value >= 0 && gain.value <= 0.11)).toBe(
       true,
     );
+    foley.dispose();
+  });
+
+  it('keeps the nearest impacts audible when fast-forward delivers a burst', async () => {
+    const foley = new BattlefieldFoley();
+    await foley.enable();
+    const context = FakeAudioContext.instances[0];
+    foley.setObservation(observation(1), clock(4), listener);
+    foley.setObservation(
+      observation(6, [
+        event('far-1', 2, 'impact', 120),
+        event('far-2', 2, 'impact', 100),
+        event('far-3', 3, 'impact', 80),
+        event('far-4', 4, 'impact', 60),
+        event('near', 6, 'impact', 5),
+      ]),
+      clock(4),
+      listener,
+    );
+
+    const cueGains = context.gains.slice(1).map(({ gain }) => gain.value);
+    expect(cueGains).toHaveLength(4);
+    expect(cueGains[0]).toBeGreaterThan(0.1);
+    expect(cueGains).toEqual([...cueGains].sort((left, right) => right - left));
     foley.dispose();
   });
 

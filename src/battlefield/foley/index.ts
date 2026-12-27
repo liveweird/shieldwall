@@ -205,24 +205,26 @@ export class BattlefieldFoley {
       this.recentAttempts.filter(({ sound }) => sound === 'release').length;
     if (startsRemaining <= 0 || this.activeVoices.size >= MAX_ACTIVE_VOICES) return;
 
-    const prioritized = [...cues].sort((left, right) => {
-      const leftPriority = left.sound === 'release' ? 1 : 0;
-      const rightPriority = right.sound === 'release' ? 1 : 0;
-      return leftPriority - rightPriority;
-    });
-    for (const cue of prioritized) {
+    const prioritized = cues
+      .map((cue) => ({ cue, spatial: spatialCue(cue.position, listener) }))
+      .sort((left, right) => {
+        const leftPriority = left.cue.sound === 'release' ? 1 : 0;
+        const rightPriority = right.cue.sound === 'release' ? 1 : 0;
+        return leftPriority - rightPriority || right.spatial.gain - left.spatial.gain;
+      });
+    for (const { cue, spatial } of prioritized) {
       if (startsRemaining <= 0 || this.activeVoices.size >= MAX_ACTIVE_VOICES) break;
       if (cue.sound === 'release' && releasesRemaining <= 0) continue;
       this.recentAttempts.push({ time: now, sound: cue.sound });
       startsRemaining -= 1;
       if (cue.sound === 'release') releasesRemaining -= 1;
-      this.startCue(cue, listener, context, now);
+      this.startCue(cue, spatial, context, now);
     }
   }
 
   private startCue(
     cue: FoleyCue,
-    listener: FoleyListener,
+    spatial: ReturnType<typeof spatialCue>,
     context: AudioContext,
     now: number,
   ): void {
@@ -242,7 +244,6 @@ export class BattlefieldFoley {
         buffer.getChannelData(0).set(pcm);
         this.buffers.set(bufferKey, buffer);
       }
-      const spatial = spatialCue(cue.position, listener);
       source = context.createBufferSource();
       voiceGain = context.createGain();
       panner = context.createStereoPanner();

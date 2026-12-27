@@ -20,6 +20,7 @@ export interface FoleyCue {
 
 const MAX_CUE_AGE_TICKS = 8;
 const MAX_FRONTIER_EVENTS = 64 + 128;
+const HALF_GAIN_DISTANCE_METERS = 64;
 
 function observedCues(observation: FactionObservation, earliestTick: number): FoleyCue[] {
   const cues: FoleyCue[] = [];
@@ -107,7 +108,7 @@ export function spatialCue(
   const distance = Math.hypot(dx, dy, dz);
   const lateral = dx * listener.right.x + dz * listener.right.z;
   return {
-    gain: 0.11 / (1 + (distance / 38) ** 1.65),
+    gain: 0.11 / (1 + (distance / HALF_GAIN_DISTANCE_METERS) ** 1.65),
     pan: Math.max(-0.9, Math.min(0.9, lateral / Math.max(distance, 8))),
   };
 }
