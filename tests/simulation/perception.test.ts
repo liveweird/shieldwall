@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   ArenaObstacle,
@@ -10,6 +10,7 @@ import {
   createObstacleVisibilityGeometry,
   createVisualFrame,
   PerceptionMemory,
+  TerrainSightCache,
 } from '../../packages/simulation/src/perception.js';
 
 function warrior(
@@ -60,22 +61,33 @@ describe('S17 deterministic visual perception', () => {
     ]);
   });
 
-  it('caches a faction union and performs no obstacle rays outside the cone/range broad phase', () => {
+  it('skips out-of-range faction pairs and caches the exact visible union', () => {
     const observers = Array.from({ length: 100 }, (_, index) =>
       warrior(`blue-${index.toString().padStart(3, '0')}`, 'blue', index / 100, 0),
     );
-    const visible = warrior('visible', 'red', 0, 5);
+    const visible = warrior('visible', 'red', 0, 80);
     const behind = warrior('behind', 'red', 0, -5);
     const distant = warrior('distant', 'red', 0, 81);
+    const fallen = warrior('fallen', 'blue', 0, 81);
+    fallen.condition!.incapacitated = true;
+    const cache = new TerrainSightCache();
+    const pairCheck = vi.spyOn(cache, 'canSee');
     let rays = 0;
-    const frame = createVisualFrame(2, [...observers, visible, behind, distant], {
-      blocksVision: () => {
-        rays += 1;
-        return false;
+    const frame = createVisualFrame(
+      2,
+      [...observers, fallen, visible, behind, distant],
+      {
+        blocksVision: () => {
+          rays += 1;
+          return false;
+        },
       },
-    });
+      cache,
+      80,
+    );
 
     expect(frame.contactsForFaction('blue').map(({ entityId }) => entityId)).toEqual(['visible']);
+    expect(pairCheck).toHaveBeenCalledTimes(observers.length + 2);
     expect(rays).toBe(1);
     expect(frame.factionSeesEntity('blue', 'visible')).toBe(true);
     expect(frame.contactFor('blue-000', 'visible')?.entityId).toBe('visible');
@@ -89,7 +101,7 @@ describe('S17 deterministic visual perception', () => {
     expect(() => {
       shared[0].positionMeters.z = 999;
     }).toThrow(TypeError);
-    expect(frame.contactsFor('blue-000')[0].positionMeters.z).toBe(5);
+    expect(frame.contactsFor('blue-000')[0].positionMeters.z).toBe(80);
   });
 
   it('uses eye-to-body samples against finite obstacle height and a low fallen sample', () => {

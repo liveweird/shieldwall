@@ -364,6 +364,16 @@ The Preview 19 archive reached sustained 4× frame p95 of 34.2 ms on WebGL 2 and
 
 The remaining five Preview 19 fixtures completed 20 battles across native WebGL 2 and WebGPU at full shadow detail. All four final observations matched within each fixture, and Chrome retired 50 Workers. The 1× overview and close samples met the 33.3 ms frame p95 target throughout. Seven of ten sustained 4× samples met it. Dry Gate reached 33.7 ms on WebGL 2 and 34.1 ms on WebGPU, and daylight Meadow reached 33.4 ms on WebGPU. The two fog or night fixtures measured 10.3–17.6 ms at sustained 4×. [Preview 19 full-strength Mac fixtures](benchmarks/m4-preview-19-mac-fixtures.json).
 
+#### Faction sight range
+
+Tick-aligned profiles from three exact Preview 19 replays found formation routing on 46.1% of sampled stacks in the slowest 36 rainy Gate ticks and 36.0% at daylight Ford. At moonlit Ford, one call site under faction contact collection accounted for 26.1% of samples across the full battle and 20.1% in its slowest 180 ticks.
+
+A faction sight query can now skip an enemy when even the nearest point in the box enclosing its conscious observers is beyond ambient sight range. Every possible contact still uses individual facing and line-of-sight checks. Firelight and smoke use the existing per-observer path. The regression checks an enemy at the exact range limit, a farther enemy beside an incapacitated observer, and sight extended by firelight.
+
+Moonlit Ford tick CPU p95 fell from 6.00 to 4.00 ms and from 6.79 to 4.00 ms in the two paired runs. Rainy Gate fell from 5.95 to 5.81 ms and from 6.74 to 6.11 ms. Daylight Meadow improved by up to 0.37 ms. Daylight Ford rose by 0.03 ms in the first pair and fell by 0.47 ms in the reverse pair. Each complete trace and both factions' sampled observations matched. [Tick profiles and paired comparisons](benchmarks/m4-faction-sight-range-qualification.json).
+
+The unprofiled integration run reproduced all six Preview 19 traces byte for byte. All six met the thread CPU budgets, with p95 at or below 9.94 ms and p99 at or below 22.43 ms to two decimal places. Daylight Meadow, dry Gate and rainy Gate still exceeded the 10 ms wall-clock tick p95 target.
+
 ### Preview 12 sustained rainy Gate repeat
 
 Native Mac Chrome completed two 100-versus-100 battles on WebGL 2 and two on WebGPU from the extracted Preview 12 archive. Final faction observations matched the published native results byte for byte after removing per-run battle and command IDs. Chrome retired all ten Workers. At 1244 × 892, the second battle on each renderer held almost 4× from tick 0 through 3,600. Whole-battle frame p95 exceeded the provisional 33.3 ms target on both renderers in this repeat. The one-minute host load ranged from 9.00 to 20.08.

@@ -1,0 +1,279 @@
+{
+  "releaseReference": "m4-sandbox-preview-19",
+  "baseGameCommit": "b3ac1e2f9f54d54607a5d4f692418778211b3e83",
+  "measurementPlatform": "Linux arm64 tools container, Node v24.24.0, Apple M5 Max host",
+  "attributionMethod": "Node CPU samples aligned to authoritative tick windows. The slowest tick groups exclude the first 30 ticks and rank by thread CPU. Profile timings include instrumentation overhead.",
+  "profileAttribution": [
+    {
+      "fixture": "gate-wet",
+      "exactPreview19Trace": true,
+      "sampledTicks": 3600,
+      "tickCpuUnderProfile": {
+        "p95Ms": 12.003,
+        "p99Ms": 23.931
+      },
+      "slowest36": {
+        "samples": 1307,
+        "aiTicks": 34,
+        "formationRoutingSamples": 603
+      },
+      "factionUnionHotCall": {
+        "samplesAllTicks": 1032,
+        "totalSamplesAllTicks": 26415,
+        "samplesSlowest180Ticks": 36,
+        "totalSamplesSlowest180Ticks": 3623
+      }
+    },
+    {
+      "fixture": "ford",
+      "exactPreview19Trace": true,
+      "sampledTicks": 3600,
+      "tickCpuUnderProfile": {
+        "p95Ms": 6.408,
+        "p99Ms": 11.629
+      },
+      "slowest36": {
+        "samples": 403,
+        "aiTicks": 34,
+        "formationRoutingSamples": 145
+      },
+      "factionUnionHotCall": {
+        "samplesAllTicks": 120,
+        "totalSamplesAllTicks": 6826,
+        "samplesSlowest180Ticks": 9,
+        "totalSamplesSlowest180Ticks": 1155
+      }
+    },
+    {
+      "fixture": "ford-night",
+      "exactPreview19Trace": true,
+      "sampledTicks": 3600,
+      "tickCpuUnderProfile": {
+        "p95Ms": 9.999,
+        "p99Ms": 11.364
+      },
+      "slowest36": {
+        "samples": 477,
+        "aiTicks": 24,
+        "formationRoutingSamples": 71
+      },
+      "factionUnionHotCall": {
+        "samplesAllTicks": 6081,
+        "totalSamplesAllTicks": 23260,
+        "samplesSlowest180Ticks": 390,
+        "totalSamplesSlowest180Ticks": 1938
+      }
+    }
+  ],
+  "comparisonMethod": "Two independent sessions alternated first position each simulated tick. The reverse-order comparison started with the candidate. Timing excludes the first 150 ticks and faction observation serialization. Both faction observations matched every 120 ticks. Every complete trace matched the published Preview 19 reference byte for byte.",
+  "pairedRuns": [
+    {
+      "fixture": "ford-night",
+      "candidateFirst": false,
+      "finalTick": 3600,
+      "comparedObservationTicksPerFaction": 30,
+      "control": {
+        "meanMs": 3.96,
+        "p95Ms": 6,
+        "p99Ms": 7.012
+      },
+      "fasterFactionRangeRejection": {
+        "meanMs": 2.084,
+        "p95Ms": 4,
+        "p99Ms": 4.971
+      }
+    },
+    {
+      "fixture": "ford-night",
+      "candidateFirst": true,
+      "finalTick": 3600,
+      "comparedObservationTicksPerFaction": 30,
+      "control": {
+        "meanMs": 4.221,
+        "p95Ms": 6.794,
+        "p99Ms": 7.999
+      },
+      "fasterFactionRangeRejection": {
+        "meanMs": 2.154,
+        "p95Ms": 4.001,
+        "p99Ms": 5
+      }
+    },
+    {
+      "fixture": "gate-wet",
+      "candidateFirst": false,
+      "finalTick": 3600,
+      "comparedObservationTicksPerFaction": 30,
+      "control": {
+        "meanMs": 3.192,
+        "p95Ms": 5.947,
+        "p99Ms": 10.944
+      },
+      "fasterFactionRangeRejection": {
+        "meanMs": 3.164,
+        "p95Ms": 5.808,
+        "p99Ms": 10.842
+      }
+    },
+    {
+      "fixture": "gate-wet",
+      "candidateFirst": true,
+      "finalTick": 3600,
+      "comparedObservationTicksPerFaction": 30,
+      "control": {
+        "meanMs": 3.73,
+        "p95Ms": 6.744,
+        "p99Ms": 12.917
+      },
+      "fasterFactionRangeRejection": {
+        "meanMs": 3.651,
+        "p95Ms": 6.105,
+        "p99Ms": 12.614
+      }
+    },
+    {
+      "fixture": "meadow",
+      "candidateFirst": false,
+      "finalTick": 2371,
+      "comparedObservationTicksPerFaction": 20,
+      "control": {
+        "meanMs": 4.735,
+        "p95Ms": 9.582,
+        "p99Ms": 13.733
+      },
+      "fasterFactionRangeRejection": {
+        "meanMs": 4.711,
+        "p95Ms": 9.214,
+        "p99Ms": 12.998
+      }
+    },
+    {
+      "fixture": "meadow",
+      "candidateFirst": true,
+      "finalTick": 2371,
+      "comparedObservationTicksPerFaction": 20,
+      "control": {
+        "meanMs": 3.553,
+        "p95Ms": 7.002,
+        "p99Ms": 9.678
+      },
+      "fasterFactionRangeRejection": {
+        "meanMs": 3.345,
+        "p95Ms": 7,
+        "p99Ms": 9.001
+      }
+    },
+    {
+      "fixture": "ford",
+      "candidateFirst": false,
+      "finalTick": 3600,
+      "comparedObservationTicksPerFaction": 30,
+      "control": {
+        "meanMs": 4.63,
+        "p95Ms": 9.855,
+        "p99Ms": 15.563
+      },
+      "fasterFactionRangeRejection": {
+        "meanMs": 4.538,
+        "p95Ms": 9.888,
+        "p99Ms": 14.734
+      }
+    },
+    {
+      "fixture": "ford",
+      "candidateFirst": true,
+      "finalTick": 3600,
+      "comparedObservationTicksPerFaction": 30,
+      "control": {
+        "meanMs": 3.752,
+        "p95Ms": 8.47,
+        "p99Ms": 12.154
+      },
+      "fasterFactionRangeRejection": {
+        "meanMs": 3.669,
+        "p95Ms": 8.002,
+        "p99Ms": 12.578
+      }
+    }
+  ],
+  "integratedRuns": [
+    {
+      "fixture": "meadow",
+      "finalTick": 2371,
+      "exactPreview19Trace": true,
+      "tickCpu": {
+        "p95Ms": 9.586,
+        "p99Ms": 12.998
+      },
+      "tickWall": {
+        "p95Ms": 10.212,
+        "p99Ms": 15.069
+      }
+    },
+    {
+      "fixture": "meadow-fog",
+      "finalTick": 3600,
+      "exactPreview19Trace": true,
+      "tickCpu": {
+        "p95Ms": 8.826,
+        "p99Ms": 12.871
+      },
+      "tickWall": {
+        "p95Ms": 9.707,
+        "p99Ms": 14.909
+      }
+    },
+    {
+      "fixture": "ford",
+      "finalTick": 3600,
+      "exactPreview19Trace": true,
+      "tickCpu": {
+        "p95Ms": 6.999,
+        "p99Ms": 11.79
+      },
+      "tickWall": {
+        "p95Ms": 7.115,
+        "p99Ms": 12.076
+      }
+    },
+    {
+      "fixture": "ford-night",
+      "finalTick": 3600,
+      "exactPreview19Trace": true,
+      "tickCpu": {
+        "p95Ms": 6.615,
+        "p99Ms": 7.915
+      },
+      "tickWall": {
+        "p95Ms": 8.801,
+        "p99Ms": 14.115
+      }
+    },
+    {
+      "fixture": "gate",
+      "finalTick": 3600,
+      "exactPreview19Trace": true,
+      "tickCpu": {
+        "p95Ms": 9.323,
+        "p99Ms": 22.431
+      },
+      "tickWall": {
+        "p95Ms": 10.443,
+        "p99Ms": 24.582
+      }
+    },
+    {
+      "fixture": "gate-wet",
+      "finalTick": 3600,
+      "exactPreview19Trace": true,
+      "tickCpu": {
+        "p95Ms": 9.942,
+        "p99Ms": 18.942
+      },
+      "tickWall": {
+        "p95Ms": 10.449,
+        "p99Ms": 19.559
+      }
+    }
+  ]
+}

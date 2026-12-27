@@ -108,10 +108,13 @@ describe('S19a smoke and firelight observation boundaries', () => {
     const entities = [warrior('reed', 'reed', 10), warrior('hill', 'hill', -9)];
     const flame = source('flame', { x: -4, y: 0, z: -9 }, { radiusMeters: 2 });
     expect(
-      createVisualFrame(1, entities, open, undefined, night.ambientSightRangeMeters).canSeeEntity(
-        'reed',
-        'hill',
-      ),
+      createVisualFrame(
+        1,
+        entities,
+        open,
+        undefined,
+        night.ambientSightRangeMeters,
+      ).factionSeesEntity('reed', 'hill'),
     ).toBe(false);
     const localLight = fireSightConditions([flame], night, open);
     expect(
@@ -122,7 +125,7 @@ describe('S19a smoke and firelight observation boundaries', () => {
         undefined,
         night.ambientSightRangeMeters,
         localLight,
-      ).canSeeEntity('reed', 'hill'),
+      ).factionSeesEntity('reed', 'hill'),
     ).toBe(true);
     const wall = createObstacleVisibilityGeometry([
       {
@@ -139,7 +142,7 @@ describe('S19a smoke and firelight observation boundaries', () => {
         undefined,
         night.ambientSightRangeMeters,
         fireSightConditions([flame], night, wall),
-      ).canSeeEntity('reed', 'hill'),
+      ).factionSeesEntity('reed', 'hill'),
     ).toBe(false);
     const foggyNight = {
       ...night,
@@ -153,7 +156,7 @@ describe('S19a smoke and firelight observation boundaries', () => {
         undefined,
         night.ambientSightRangeMeters,
         fireSightConditions([flame], foggyNight, open),
-      ).canSeeEntity('reed', 'hill'),
+      ).factionSeesEntity('reed', 'hill'),
     ).toBe(false);
   });
 

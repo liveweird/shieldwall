@@ -65,6 +65,13 @@ interface SightPairEntry {
   openRays?: number;
 }
 
+interface HorizontalBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
 /** Reuse exact terrain ray results while the two sampled poses and geometry are unchanged. */
 export class TerrainSightCache {
   private geometry?: VisibilityGeometry;
@@ -149,6 +156,47 @@ function withinSightBroadPhase(
   const forwardX = observer.forwardX ?? Math.sin(observer.facingRadians);
   const forwardZ = observer.forwardZ ?? Math.cos(observer.facingRadians);
   return forwardX * dx + forwardZ * dz >= -FACING_EPSILON;
+}
+
+function consciousObserverBounds(
+  observers: readonly SightObserver[],
+): HorizontalBounds | undefined {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  let found = false;
+  for (const observer of observers) {
+    if (!observer.conscious) continue;
+    found = true;
+    minX = Math.min(minX, observer.positionMeters.x);
+    maxX = Math.max(maxX, observer.positionMeters.x);
+    minZ = Math.min(minZ, observer.positionMeters.z);
+    maxZ = Math.max(maxZ, observer.positionMeters.z);
+  }
+  return found ? { minX, maxX, minZ, maxZ } : undefined;
+}
+
+function withinFactionSightBounds(
+  bounds: HorizontalBounds | undefined,
+  target: PositionMeters,
+  sightRangeMeters: number,
+): boolean {
+  if (!bounds) return false;
+  const dx =
+    target.x < bounds.minX
+      ? bounds.minX - target.x
+      : target.x > bounds.maxX
+        ? target.x - bounds.maxX
+        : 0;
+  const dz =
+    target.z < bounds.minZ
+      ? bounds.minZ - target.z
+      : target.z > bounds.maxZ
+        ? target.z - bounds.maxZ
+        : 0;
+  const distanceSquared = dx * dx + dz * dz;
+  return !(distanceSquared > sightRangeMeters ** 2);
 }
 
 function canSeeSubject(
@@ -373,11 +421,14 @@ export function createVisualFrame(
     const cached = factionCache.get(factionId);
     if (cached) return cached;
     const observers = byFaction.get(factionId) ?? [];
+    const observerBounds = dynamicSight ? undefined : consciousObserverBounds(observers);
     const contacts = Object.freeze(
       snapshot
         .filter(
           (subject) =>
             subject.factionId !== factionId &&
+            (dynamicSight !== undefined ||
+              withinFactionSightBounds(observerBounds, subject.positionMeters, sightRangeMeters)) &&
             observers.some((observer) => seesEntity(observer, subject)),
         )
         .map(({ contact }) => contact),
