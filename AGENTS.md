@@ -8,6 +8,7 @@ Follow the owner's global development and delegation workflow.
 - [Development plan](tasks/plan.md) describes game design, architecture, stack, roadmap and verification.
 - [Implementation backlog](tasks/todo.md) tracks pending and completed tasks, acceptance criteria and dependencies.
 - [Tactical AI design](docs/design/ai.md) describes the proposed CPU opponent.
+- [Combat specification review](docs/design/combat-spec-review.md) records the current fit, candidate register and agreed exclusions for follow-on infantry combat.
 - [M0 feasibility evidence](docs/development/m0-feasibility.md) records the first prototype measurements.
 - [ADR 001](docs/development/adr-001-browser-stack.md) selects the browser stack provisionally for the command sandbox.
 - [Battle protocol](docs/architecture/battle-protocol.md) specifies contract versions, units, ordering, idempotency, scheduling and observation boundaries.

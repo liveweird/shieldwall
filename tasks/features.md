@@ -51,6 +51,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | SW-029 | Optional player-facing sight-range overlay for a selected character or group, showing direction and terrain/obstacle/condition-limited coverage. | L05 |
 | SW-030 | Optional player-facing hearing-range overlay for individuals/groups, accounting for orientation, sound type and volume, terrain/obstacles and context. Sound detection can provide uncertain information. | L05 |
 | SW-049 | Recognizable combat foley across camera distances and time rates. Shield blocks, weapon hits and bow releases should have distinct sounds, and the distant mix should remain audible in a fast-forwarded battle. The revised mix is accepted for the first sandbox, with further refinement deferred. | S22, L12 |
+| SW-050 | Preserve the proposed follow-on infantry combat mechanics and calibration questions from the early medieval combat specification in the project. Track explicit exclusions and use the register when scoping future combat work. | L13 |
 
 ## Animals and vehicles
 

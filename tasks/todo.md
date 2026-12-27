@@ -374,3 +374,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 - [ ] **L12 — Further combat audio polish**
   - Scope: refine the shield, impact and bow sounds, and tune the balance across camera distances and battle speeds after more playtesting.
   - Verify: compare close duel, archery and mixed-fight excerpts at normal speed and 4×. Confirm the cues remain distinguishable and the overview remains audible. Preserve faction observation limits and repeat pause, mute and restart checks.
+
+- [ ] **L13 — Follow-on infantry combat proposals**
+  - Scope: retain and prioritize the candidate equipment, combat, terrain, formation and command refinements in the [combat specification review](../docs/design/combat-spec-review.md#candidate-register). That register is self-contained and records calibration questions, deferrals and explicit exclusions.
+  - First recommended slice: weapon-specific reach and clearance in a small matched encounter around real terrain and irregular formation geometry. Armor coverage and local readiness or rank relief are separate candidates.
+  - Verify: run matched fixtures at equal ticks and different time rates, preserve replay and faction-observation rules, and check the chosen slice at 100 versus 100.
