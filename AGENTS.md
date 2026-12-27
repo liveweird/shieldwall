@@ -60,6 +60,12 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Edit `packages/contracts/schema/battle-v1.schema.json` before changing the versioned boundary. Regenerate `packages/contracts/src/generated.ts` with the containerized command in the README. Keep core session and clock modules platform-independent. UI and AI consume faction observations. Node-only diagnostics and replay stay behind their own entry points.
 - Initial target is the single-player skirmish sandbox. Follow the milestone dependencies and keep deferred features in the backlog until scheduled.
 
+## Build, test, and CI output
+
+- Save full build, test, and CI logs to files under the ignored `test-results/` directory. When reporting a check, include its outcome, test counts when available, and the log path.
+- On failure, return the relevant assertion or error excerpt. Read more of the log when needed to diagnose the failure.
+- Use one watcher per CI run. Keep the required checks and their scope while limiting the output returned to the conversation.
+
 ## Current verification
 
 - `docker compose run --build --rm tools pnpm verify` runs format, lint, dependency lock, schema drift, asset validation, strict typecheck, the headless suite and build.
