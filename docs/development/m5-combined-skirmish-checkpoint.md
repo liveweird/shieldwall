@@ -94,6 +94,23 @@ The separate WebGL 2 4× profile attributed 54% of page samples to Babylon scene
 
 Container verification passed 662 tests in 90 files and built the production bundle. The eight focused browser regressions passed. The follow-up logs are in `test-results/m5-performance-gate/final/verify.log` and `test-results/m5-performance-gate/final/browser.log`.
 
+## 200-actor 4× reference qualification
+
+Babylon's active-mesh evaluation accounted for 20% of WebGPU and 23% of WebGL 2 page CPU samples in the earlier 4× profiles. Before testing visibility, Babylon checks candidate readiness and enabled state, then updates eligible world matrices. The trial computed final position, facing and fall pitch once per observed warrior and skipped root transform writes when those values already matched. This let Babylon reuse cached descendant matrices for stationary warriors on render paths that use the matrix cache.
+
+The paired control was the published performance preview at `fb7fbeb`. Both downloaded archives matched the release manifest. The trial used the same Worker bytes. Native Chrome 159.0.8154.113 ran on the Apple M5 Max with simpler distant shadows, a 1920 × 1080 viewport and a 1244 × 892 canvas. Each renderer ran one pair with the published preview first and one pair in reverse order. The short overview window sampled 3.6 seconds after 0.8 seconds of settling. The sustained window continued at 4× through the draw. [Published performance preview](https://github.com/liveweird/shieldwall/releases/tag/m5-combined-skirmish-performance).
+
+| Renderer | Run order | Host one-minute load, published / trial | 1× p95, published / trial | Short 4× p95, published / trial | Sustained 4× p95, published / trial |
+| --- | --- | --- | ---: | ---: | ---: |
+| WebGPU | Published first | 5.47–9.19 / 8.73–11.46 | 16.7 / 17.0 ms | 17.5 / 25.1 ms | 24.9 / 25.0 ms |
+| WebGPU | Trial first | 6.62–8.28 / 8.26–10.89 | 16.7 / 16.8 ms | 17.3 / 25.0 ms | 25.1 / 24.2 ms |
+| WebGL 2 | Published first | 7.35–12.44 / 8.45–11.15 | 16.7 / 16.8 ms | 25.0 / 25.0 ms | 25.0 / 25.1 ms |
+| WebGL 2 | Trial first | 5.90–7.12 / 6.14–7.36 | 17.2 / 16.7 ms | 25.1 / 17.5 ms | 24.9 / 17.6 ms |
+
+All eight runs met the 33.3 ms frame p95 budget at 1× and in both 4× windows. They sustained 3.986×–3.992×, drew at tick 3,600 and restarted at tick zero with no page errors. The sustained p95 moved in opposite directions between orders on both renderers, so the trial was dropped. These repeat runs qualify the published preview for 200-actor 4× pacing under the measured reference Mac load. The paired reports, host-load samples, and trial patch are in `test-results/m5-frame-pacing/`.
+
+The Linux arm64 exact replays of the published 24-, 80- and 200-actor combined skirmishes matched their archives byte for byte. The comparison includes both factions' final observations and the private association state. See `test-results/m5-frame-pacing/replay.log`.
+
 ## Regression results
 
 Container verification passed 662 tests in 90 files and built the production bundle. The final code replayed 13 archived S24–S27 traces byte-for-byte. The logs are in `test-results/m5-combined/final/verify.log` and `test-results/m5-combined/final/legacy-replays.log`.
