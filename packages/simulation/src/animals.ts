@@ -4,6 +4,7 @@ import {
   type AnimalGait,
   type AnimalInitialization,
   type AnimalReplayState,
+  type ArenaObstacle,
   type GroundPointMeters,
   type PositionMeters,
 } from '../../contracts/src/index.js';
@@ -20,7 +21,7 @@ import {
 } from './spatial.js';
 import type { TerrainModel, TerrainSweep } from './terrain.js';
 import { TerrainNavigation } from './terrainNavigation.js';
-import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
+import { INFANTRY_TRAVERSAL_PROFILE, type TerrainTraversalProfile } from './terrainProfiles.js';
 
 const POSITION_EPSILON_METERS = 1e-6;
 const WAYPOINT_REACHED_METERS = 0.08;
@@ -38,6 +39,22 @@ export interface AnimalRidingInput {
   readonly gait: 'walk' | 'trot' | 'canter';
   readonly riderLoadKg: number;
   readonly holding?: boolean;
+  readonly draft?: {
+    readonly loadKg: number;
+    readonly maximumTurnRadiansPerSecond: number;
+    readonly brakingMetersPerSecondSquared: number;
+    readonly navigationKey: string;
+    readonly traversalProfile: TerrainTraversalProfile;
+    readonly routeObstacles: readonly ArenaObstacle[];
+    terrainSpeedFactor(sweep: Segment, facingRadians: number): number;
+    canCommit(sweep: Segment, facingRadians: number, inputs: AnimalAdvanceInputs): boolean;
+    commit(
+      horsePosition: GroundPointMeters,
+      facingRadians: number,
+      speedMetersPerSecond: number,
+    ): void;
+    stop(): void;
+  };
 }
 
 export interface AnimalSystemState extends AnimalReplayState {
@@ -53,6 +70,7 @@ export interface AnimalAdvanceInputs {
   readonly fire: FireFrame;
   readonly flames: readonly FireSightSource[];
   readonly riding?: ReadonlyMap<string, AnimalRidingInput>;
+  readonly vehicleBlocksSweep?: (sweep: Segment, radiusMeters: number, animalId: string) => boolean;
   readonly canSeePoint: (
     state: AnimalReplayState,
     profile: AnimalProfile,
@@ -155,6 +173,7 @@ export class AnimalSystem {
   private readonly animals = new Map<string, InternalAnimal>();
   private readonly navigation = new Map<string, TerrainNavigation>();
   private riddenNavigation?: TerrainNavigation;
+  private readonly draftNavigation = new Map<string, TerrainNavigation>();
   private readonly staticQueries = new Map<string, StaticSpatialQueries>();
   private snapshot: readonly AnimalSystemState[] = Object.freeze([]);
   private lastTick = 0;
@@ -288,6 +307,8 @@ export class AnimalSystem {
     for (const navigation of this.navigation.values())
       navigation.setGroundWetness(inputs.groundWetnessFraction);
     this.riddenNavigation?.setGroundWetness(inputs.groundWetnessFraction);
+    for (const navigation of this.draftNavigation.values())
+      navigation.setGroundWetness(inputs.groundWetnessFraction);
 
     const starts = new Map<string, GroundPointMeters>();
     for (const [entityId, animal] of this.animals)
@@ -330,7 +351,7 @@ export class AnimalSystem {
     }
 
     const riding = inputs.riding?.get(entityId);
-    if (riding && animal.fearFraction < condition.flightFearFraction) {
+    if (riding && (riding.draft || animal.fearFraction < condition.flightFearFraction)) {
       this.advanceRiddenAnimal(
         entityId,
         animal,
@@ -492,18 +513,37 @@ export class AnimalSystem {
     const profile = animal.profile;
     const condition = profile.condition;
     const start = { x: animal.positionMeters.x, z: animal.positionMeters.z };
+    const startFacingRadians = animal.facingRadians;
     const traversal = {
       ...profile.traversal,
       maxWadingDepthMeters: Math.min(
         profile.traversal.maxWadingDepthMeters,
         INFANTRY_TRAVERSAL_PROFILE.maxWadingDepthMeters,
       ),
-    };
-    if (!this.riddenNavigation) {
-      this.riddenNavigation = new TerrainNavigation(this.terrain, this.obstacles, traversal);
-      this.riddenNavigation.setGroundWetness(inputs.groundWetnessFraction);
+    } satisfies TerrainTraversalProfile;
+    const routeTraversal = riding.draft?.traversalProfile ?? traversal;
+    let navigation: TerrainNavigation;
+    if (riding.draft) {
+      navigation = this.draftNavigation.get(riding.draft.navigationKey)!;
+      if (!navigation) {
+        navigation = new TerrainNavigation(
+          this.terrain,
+          [...this.obstacles, ...riding.draft.routeObstacles],
+          routeTraversal,
+        );
+        navigation.setGroundWetness(inputs.groundWetnessFraction);
+        if (this.draftNavigation.size >= 12)
+          this.draftNavigation.delete(this.draftNavigation.keys().next().value!);
+        this.draftNavigation.set(riding.draft.navigationKey, navigation);
+      }
+    } else {
+      if (!this.riddenNavigation) {
+        this.riddenNavigation = new TerrainNavigation(this.terrain, this.obstacles, traversal);
+        this.riddenNavigation.setGroundWetness(inputs.groundWetnessFraction);
+      }
+      navigation = this.riddenNavigation;
     }
-    animal.activity = riding.holding ? 'resting' : 'ridden';
+    animal.activity = riding.holding ? 'resting' : riding.draft ? 'pulling' : 'ridden';
     this.updateRiddenDestination(animal, riding, tick);
     if (
       animal.staminaFraction <= condition.forcedRestStaminaFraction &&
@@ -513,9 +553,7 @@ export class AnimalSystem {
     if (tick >= animal.restUntilTick && animal.staminaFraction >= condition.resumeStaminaFraction)
       animal.restUntilTick = 0;
     const resting = animal.restUntilTick > 0;
-    const target = riding.holding
-      ? undefined
-      : this.routeTarget(animal, tick, this.riddenNavigation);
+    const target = riding.holding ? undefined : this.routeTarget(animal, tick, navigation);
     if (
       !animal.routeDestinationMeters &&
       animal.speedMetersPerSecond === 0 &&
@@ -538,7 +576,12 @@ export class AnimalSystem {
         : riding.gait === 'trot'
           ? profile.gait.trotMetersPerSecond
           : MOUNTED_CANTER_METERS_PER_SECOND;
-    const loadFactor = 1 / (1 + riding.riderLoadKg / RIDER_LOAD_SPEED_KG);
+    if (riding.draft && (!Number.isFinite(riding.draft.loadKg) || riding.draft.loadKg < 0))
+      throw new RangeError('Draft load must be finite and nonnegative.');
+    const totalLoadKg = riding.riderLoadKg + (riding.draft?.loadKg ?? 0);
+    const loadFactor = 1 / (1 + totalLoadKg / RIDER_LOAD_SPEED_KG);
+    const currentDraftTraction =
+      riding.draft?.terrainSpeedFactor({ from: start, to: start }, animal.facingRadians) ?? 1;
     const injuryFactor = Math.max(
       0.45,
       1 - 0.5 * (animal.injuryFraction / condition.incapacityInjuryFraction),
@@ -554,7 +597,11 @@ export class AnimalSystem {
       const turnDelta = shortestTurn(animal.facingRadians, desiredFacing);
       const speedFraction = Math.min(1, animal.speedMetersPerSecond / Math.max(baseSpeed, 1e-9));
       const turnFactor = Math.max(0.45, 1 - speedFraction * 0.5) * loadFactor;
-      const maximumTurn = (profile.gait.maxTurnRadiansPerSecond * turnFactor) / TICK_HZ;
+      const maximumTurn =
+        Math.min(
+          profile.gait.maxTurnRadiansPerSecond * turnFactor,
+          riding.draft?.maximumTurnRadiansPerSecond ?? Number.POSITIVE_INFINITY,
+        ) / TICK_HZ;
       animal.facingRadians = normalizedFacing(
         animal.facingRadians + clamp(turnDelta, -maximumTurn, maximumTurn),
       );
@@ -569,17 +616,26 @@ export class AnimalSystem {
         },
       };
       probeSweep = this.terrain.inspectSweep(probe, traversal, inputs.groundWetnessFraction);
+      const draftTraction = riding.draft?.terrainSpeedFactor(probe, animal.facingRadians) ?? 1;
       const turnSpeedFactor = Math.max(0.25, Math.cos(Math.abs(turnDelta)));
-      const brakingSpeed = Math.sqrt(
-        Math.max(0, 2 * profile.gait.decelerationMetersPerSecondSquared * remaining),
-      );
+      const braking =
+        (riding.draft?.brakingMetersPerSecondSquared ??
+          profile.gait.decelerationMetersPerSecondSquared) *
+        (riding.draft ? loadFactor * draftTraction : 1);
+      const brakingSpeed = Math.sqrt(Math.max(0, 2 * braking * remaining));
       speedCap = probeSweep.traversable
-        ? Math.min(requestedSpeed * probeSweep.speedFactor * turnSpeedFactor, brakingSpeed)
+        ? Math.min(
+            requestedSpeed * probeSweep.speedFactor * draftTraction * turnSpeedFactor,
+            brakingSpeed,
+          )
         : 0;
     }
 
-    const acceleration = profile.gait.accelerationMetersPerSecondSquared * loadFactor;
-    const deceleration = profile.gait.decelerationMetersPerSecondSquared / loadFactor;
+    const acceleration =
+      profile.gait.accelerationMetersPerSecondSquared * loadFactor * currentDraftTraction;
+    const deceleration = riding.draft
+      ? riding.draft.brakingMetersPerSecondSquared * loadFactor * currentDraftTraction
+      : profile.gait.decelerationMetersPerSecondSquared / loadFactor;
     const speedDelta =
       (speedCap >= animal.speedMetersPerSecond ? acceleration : deceleration) / TICK_HZ;
     const nextSpeed =
@@ -613,11 +669,17 @@ export class AnimalSystem {
       distance(sweep.from, sweep.to) > 0 &&
       terrainSweep?.traversable === true &&
       this.staticSweepIsClear(animal, sweep) &&
-      this.mixedSweepIsClear(entityId, animal, sweep, inputs, animalStarts, acceptedAnimalSweeps);
+      this.mixedSweepIsClear(entityId, animal, sweep, inputs, animalStarts, acceptedAnimalSweeps) &&
+      (riding.draft?.canCommit(sweep, animal.facingRadians, inputs) ?? true);
     if (moved) {
       acceptedAnimalSweeps.set(entityId, sweep);
       animal.positionMeters = Object.freeze(this.groundPosition(sweep.to));
       animal.speedMetersPerSecond = terrainSweep!.groundDistanceMeters * TICK_HZ;
+      riding.draft?.commit(
+        animal.positionMeters,
+        animal.facingRadians,
+        animal.speedMetersPerSecond,
+      );
       const activeGait = requestedSpeed > 0 || animal.gait === 'stand' ? riding.gait : animal.gait;
       animal.gait = activeGait;
       const gaitFatigue =
@@ -638,6 +700,10 @@ export class AnimalSystem {
       if (target && nextSpeed > 0) {
         animal.routeMeters = [];
         animal.replanAfterTick = tick + ROUTE_RETRY_TICKS;
+      }
+      if (riding.draft) {
+        animal.facingRadians = startFacingRadians;
+        riding.draft.stop();
       }
     }
 
@@ -813,7 +879,7 @@ export class AnimalSystem {
       const otherSweep = acceptedAnimalSweeps.get(otherId);
       if (otherSweep && segmentsWithinDistance(sweep, otherSweep, separation)) return false;
     }
-    return true;
+    return !(inputs.vehicleBlocksSweep?.(sweep, radius, entityId) ?? false);
   }
 
   private applyFire(

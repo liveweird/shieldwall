@@ -56,6 +56,7 @@ import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
 import { AnimalVisuals, type AnimalVisualTelemetry } from './animalVisuals.js';
+import { VehicleVisuals } from './vehicleVisuals.js';
 import { loadWarriorContainer, WarriorRig, type WarriorRotations } from './warriorRig.js';
 import {
   initialWarriorPoseState,
@@ -327,6 +328,7 @@ export class BattlefieldScene {
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
   private animals?: AnimalVisuals;
+  private vehicles?: VehicleVisuals;
   private readonly resizeObserver: ResizeObserver;
   private readonly renderDiagnostics?: RenderDiagnostics;
   private readonly engineInstrumentation?: EngineInstrumentation;
@@ -564,6 +566,8 @@ export class BattlefieldScene {
       this.figures.clear();
       this.animals?.dispose();
       this.animals = undefined;
+      this.vehicles?.dispose();
+      this.vehicles = undefined;
     }
     this.observation = observation;
     this.figureDetailDirty = true;
@@ -579,12 +583,21 @@ export class BattlefieldScene {
       observation?.scenarioId,
     );
     this.structureVisual = this.structures.update(observedStructures, obstacles);
-    const mountedHorseIds = new Set(observation?.mounts?.map(({ horseEntityId }) => horseEntityId));
+    const mountedHorseIds = new Set([
+      ...(observation?.mounts?.map(({ horseEntityId }) => horseEntityId) ?? []),
+      ...(observation?.harnesses
+        ?.filter(({ phase }) => phase !== 'awaiting-landing')
+        .map(({ horseEntityId }) => horseEntityId) ?? []),
+    ]);
     if (observation?.animalContacts !== undefined) {
       this.animals ??= new AnimalVisuals(this.scene, this.shadows);
       this.callbacks.onAnimalVisual(
         this.animals.update(observation.animalContacts, mountedHorseIds),
       );
+    }
+    if (observation?.vehicleContacts !== undefined) {
+      this.vehicles ??= new VehicleVisuals(this.scene, this.shadows);
+      this.vehicles.update(observation.vehicleContacts);
     }
     const effectTick =
       observation?.battleOutcome && observation.battleOutcome.status !== 'ongoing'
@@ -609,6 +622,10 @@ export class BattlefieldScene {
         .filter(({ phase }) => phase === 'mounted' || phase === 'dismounting')
         .map(({ riderEntityId }) => riderEntityId),
     );
+    for (const { driverEntityId, phase } of observation?.harnesses ?? []) {
+      if (phase === 'harnessed' || phase === 'unharnessing' || phase === 'awaiting-landing')
+        mountedRiderIds.add(driverEntityId);
+    }
     const mountedRiderBob = new Map(
       (observation?.mounts ?? []).flatMap(({ riderEntityId, horseEntityId, phase }) => {
         if (phase !== 'mounted' && phase !== 'dismounting') return [];
@@ -999,6 +1016,7 @@ export class BattlefieldScene {
     this.fire.dispose();
     this.structures.dispose();
     this.animals?.dispose();
+    this.vehicles?.dispose();
     this.shadows.dispose();
     this.engineInstrumentation?.dispose();
     this.scene.dispose();

@@ -64,7 +64,7 @@ Implementation responsibilities are the ruleset and validation boundary, the fix
 2. Implement species condition, movement and hazard response. Test profile validation, depth and clearance boundaries, mixed-body occupancy, injury and fear transitions, and concealed hazards. Develop sight projection and rendering against the schema in parallel.
 3. Integrate the drill in the session and Worker. Test loss of sight, frozen memory and reacquisition, removal from rendering, shadow and picking collections, and independent victory and targeting rules for human combatants. Compare exact replays including hidden animal state and public observations at equal ticks across pause, 1×, 2× and 4×. Measure routing, sight, observation and frame costs, and verify teardown and restart.
 
-S25 covers riding and mounted combat, S26 covers carts and carriages, and S27 covers handler commands and dog combat. Mounted depth limits, boats and ferries, later species, and sensing overlays are tracked separately. [Milestone backlog](../../tasks/todo.md).
+S25 covers riding and mounted combat, S26 covers [carts and carriages](draft-transport.md), and S27 covers handler commands and dog combat. Mounted depth limits, boats and ferries, later species, and sensing overlays are tracked separately. [Milestone backlog](../../tasks/todo.md).
 
 ## S25 mounted approach
 

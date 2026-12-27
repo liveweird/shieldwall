@@ -13,8 +13,52 @@ export type BattleProtocol =
   | ReplayTrace
   | HeadlessRun
   | EquipmentCatalog;
+export type Scenario = {
+  schemaVersion: 1;
+  scenarioId: Identifier;
+  rulesetId: Identifier;
+  seed: number;
+  tickHz: 30;
+  arenaBoundsMeters: ArenaBoundsMeters;
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  factionIds: Identifier[];
+  /**
+   * @minItems 2
+   * @maxItems 200
+   */
+  entities: LivingEntity[];
+  /**
+   * @maxItems 198
+   */
+  animals?: AnimalInitialization[];
+  /**
+   * @maxItems 198
+   */
+  vehicles?: VehicleInitialization[];
+  /**
+   * @maxItems 200
+   */
+  groups: GroupDefinition[];
+  contactPolicy: 'hidden' | 'all-visible-sandbox' | 'line-of-sight';
+  skirmish?: SkirmishSpec;
+  terrain?: Terrain;
+  environment?: EnvironmentDefinition;
+  fire?: FireDefinition;
+  /**
+   * @minItems 1
+   * @maxItems 12
+   */
+  structures?: StructureDefinition[];
+  /**
+   * @maxItems 20
+   */
+  obstacles?: ArenaObstacle[];
+};
 export type Identifier = string;
-export type Capability = 'group-movement' | 'mount-horse';
+export type Capability = 'group-movement' | 'mount-horse' | 'drive-vehicle';
 export type FacingRadians = number;
 export type WoundRegion = 'head' | 'torso' | 'left-arm' | 'right-arm' | 'left-leg' | 'right-leg';
 export type WoundKind = 'cut' | 'puncture' | 'blunt' | 'burn';
@@ -54,9 +98,20 @@ export type RangedState =
       phaseEndsTick: Tick;
     };
 export type AnimalProfileId = 'horse-v1' | 'dog-v1';
+export type VehicleProfileId = 'cart-v1' | 'carriage-v1';
 export type FireMaterialId = 'grass' | 'brush' | 'timber';
 export type CommandOrder =
   | GroupOrder
+  | {
+      kind: 'harness';
+      driverEntityId: Identifier;
+      horseEntityId: Identifier;
+      vehicleId: Identifier;
+    }
+  | {
+      kind: 'unharness';
+      driverEntityId: Identifier;
+    }
   | {
       kind: 'mount';
       riderEntityId: Identifier;
@@ -125,7 +180,8 @@ export type CommandOutcome =
       acceptedTick: Tick;
       cancelledTick: Tick;
       sequence: Tick;
-      reason: 'superseded' | 'stale-group' | 'battle-ended' | 'mount-unavailable';
+      reason:
+        'superseded' | 'stale-group' | 'battle-ended' | 'mount-unavailable' | 'harness-unavailable';
       schemaVersion: 1;
     }
   | {
@@ -150,7 +206,8 @@ export type RejectionCode =
   | 'invalid-formation'
   | 'battle-ended'
   | 'ai-controlled-faction'
-  | 'mount-unavailable';
+  | 'mount-unavailable'
+  | 'harness-unavailable';
 export type FactionObservation = {
   schemaVersion: 1;
   rulesetId?: Identifier;
@@ -170,6 +227,14 @@ export type FactionObservation = {
    * @maxItems 198
    */
   mounts?: MountAssociation[];
+  /**
+   * @maxItems 198
+   */
+  vehicleContacts?: VehicleContact[];
+  /**
+   * @maxItems 198
+   */
+  harnesses?: HarnessAssociation[];
   /**
    * @maxItems 64
    */
@@ -208,8 +273,10 @@ export type GroupMovementState = {
   phase?: 'compressing' | 'traversing' | 'reforming';
 };
 export type AnimalSpecies = 'horse' | 'dog';
-export type AnimalActivity = 'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden';
+export type AnimalActivity =
+  'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden' | 'pulling';
 export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter';
+export type VehicleStatus = 'intact' | 'destroyed';
 export type BattleOutcome =
   | {
       status: 'ongoing';
@@ -345,6 +412,14 @@ export type ReplayTrace = {
    */
   finalMounts?: MountAssociation[];
   /**
+   * @maxItems 198
+   */
+  finalVehicles?: VehicleReplayState[];
+  /**
+   * @maxItems 198
+   */
+  finalHarnesses?: HarnessAssociation[];
+  /**
    * @maxItems 128
    */
   aiDecisions?: AiDecision[];
@@ -357,46 +432,6 @@ export type ReplayTrace = {
 export type AiPlan = 'advance' | 'hold' | 'withdraw' | 'rally';
 export type AiAction = 'hold' | 'advance' | 'engage' | 'form' | 'withdraw' | 'rally' | 'shoot';
 
-export interface Scenario {
-  schemaVersion: 1;
-  scenarioId: Identifier;
-  rulesetId: Identifier;
-  seed: number;
-  tickHz: 30;
-  arenaBoundsMeters: ArenaBoundsMeters;
-  /**
-   * @minItems 2
-   * @maxItems 2
-   */
-  factionIds: Identifier[];
-  /**
-   * @minItems 2
-   * @maxItems 200
-   */
-  entities: LivingEntity[];
-  /**
-   * @maxItems 198
-   */
-  animals?: AnimalInitialization[];
-  /**
-   * @maxItems 200
-   */
-  groups: GroupDefinition[];
-  contactPolicy: 'hidden' | 'all-visible-sandbox' | 'line-of-sight';
-  skirmish?: SkirmishSpec;
-  terrain?: Terrain;
-  environment?: EnvironmentDefinition;
-  fire?: FireDefinition;
-  /**
-   * @minItems 1
-   * @maxItems 12
-   */
-  structures?: StructureDefinition[];
-  /**
-   * @maxItems 20
-   */
-  obstacles?: ArenaObstacle[];
-}
 export interface ArenaBoundsMeters {
   minX: number;
   maxX: number;
@@ -476,6 +511,14 @@ export interface AnimalInitialization {
 export interface GroundPointMeters {
   x: number;
   z: number;
+}
+export interface VehicleInitialization {
+  vehicleId: Identifier;
+  factionId: Identifier;
+  profileId: VehicleProfileId;
+  positionMeters: PositionMeters;
+  facingRadians: FacingRadians;
+  cargoMassKilograms: number;
 }
 export interface GroupDefinition {
   groupId: Identifier;
@@ -650,6 +693,37 @@ export interface MountAssociation {
   phase: 'mounting' | 'mounted' | 'dismounting';
   completeTick?: Tick;
 }
+export interface VehicleContact {
+  vehicleId: Identifier;
+  factionId: Identifier;
+  profileId: VehicleProfileId;
+  body: VehicleBodyDimensions;
+  positionMeters: PositionMeters;
+  facingRadians: FacingRadians;
+  speedMetersPerSecond: number;
+  status: VehicleStatus;
+  ownVehicleCondition?: {
+    integrityFraction: number;
+    cargoMassKilograms: number;
+    cargoConditionFraction: number;
+  };
+  observedTick: Tick;
+  visibility: 'visible' | 'last-seen';
+}
+export interface VehicleBodyDimensions {
+  lengthMeters: number;
+  widthMeters: number;
+  heightMeters: number;
+  wheelRadiusMeters: number;
+  hitchOffsetMeters: number;
+}
+export interface HarnessAssociation {
+  driverEntityId: Identifier;
+  horseEntityId: Identifier;
+  vehicleId: Identifier;
+  phase: 'harnessing' | 'harnessed' | 'unharnessing' | 'awaiting-landing';
+  completeTick?: Tick;
+}
 export interface MeleeEvent {
   tick: Tick;
   attackerId: Identifier;
@@ -729,6 +803,18 @@ export interface AnimalReplayState {
   routeDestinationMeters?: GroundPointMeters;
   routeMeters?: GroundPointMeters[];
   replanAfterTick?: Tick;
+}
+export interface VehicleReplayState {
+  vehicleId: Identifier;
+  factionId: Identifier;
+  profileId: VehicleProfileId;
+  positionMeters: PositionMeters;
+  facingRadians: FacingRadians;
+  speedMetersPerSecond: number;
+  integrityFraction: number;
+  cargoMassKilograms: number;
+  cargoConditionFraction: number;
+  status: VehicleStatus;
 }
 export interface AiDecision {
   tick: Tick;

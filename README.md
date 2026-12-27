@@ -118,6 +118,8 @@ Use `--free-animals` and `--free-animals-hazard` to record the neutral animal dr
 
 Open [Mounted approach](http://127.0.0.1:5173/?mode=command&arena=mounted-horses) in the local preview. Select the rider, issue **Mount horse**, and resume battle time to complete mounting. Use **Charge target** to run at the opponent, **Dismount** to return to foot movement, and **Approach layout** to switch between the open and barricaded lanes. Pass `--mounted open` or `--mounted barricaded` to the headless runner to replay either opening with scheduled orders.
 
+Open [Draft transport](http://127.0.0.1:5173/?mode=command&arena=draft-transport) to harness and drive a cargo cart or carriage. Compare empty and loaded teams on the level lane, muddy grade and narrow gate, or observe attachment and cargo damage in the fire yard. The headless runner accepts `--draft [cart|carriage] [loaded|empty] [lane|grade|gate|fire]`.
+
 Use `--fire`, `--fire-wet` and `--fire-night` to record the Ember Meadow drills. Pass `fire-200` to the terrain benchmark to compare a daylight volley with and without active fire.
 
 Use `--structures` and `--structures-wet` to record the Timber Gate comparisons. Pass `structures-200` to the terrain benchmark to measure the collapse during a full-population volley.

@@ -4,7 +4,9 @@ import type {
   EnemyContact,
   FactionObservation,
   GroundPointMeters,
+  VehicleContact,
 } from '../../packages/contracts/src/index.js';
+import { vehicleProfile } from '../../packages/simulation/src/vehicleProfiles.js';
 import { calculateRoutePreview } from '../../src/command/routePreview.js';
 
 function observation(
@@ -49,6 +51,38 @@ const wall = {
 };
 
 describe('observation-safe route preview', () => {
+  it('detours around a visible wreck and leaves a remembered vehicle position clear', () => {
+    const snapshot = observation([{ x: -5, z: 0 }]);
+    const destination = { x: 5, z: 0 };
+    const baseline = calculateRoutePreview(snapshot, 'blue-group', destination);
+    const wreck: VehicleContact = {
+      vehicleId: 'draft-wreck',
+      factionId: 'red',
+      profileId: 'cart-v1',
+      body: vehicleProfile('cart-v1').body,
+      positionMeters: { x: 0, y: 0, z: 0 },
+      facingRadians: 0,
+      speedMetersPerSecond: 0,
+      status: 'destroyed',
+      observedTick: 0,
+      visibility: 'visible',
+    };
+    const blocked = calculateRoutePreview(
+      { ...snapshot, vehicleContacts: [wreck] },
+      'blue-group',
+      destination,
+    );
+    expect(blocked?.kind).toBe('formation');
+    expect(blocked?.points.length).toBeGreaterThan(2);
+    expect(
+      calculateRoutePreview(
+        { ...snapshot, vehicleContacts: [{ ...wreck, visibility: 'last-seen' }] },
+        'blue-group',
+        destination,
+      ),
+    ).toEqual(baseline);
+  });
+
   it('ignores movement state, enemy contacts and unrelated friendly positions', () => {
     const visibleEnemy: EnemyContact = {
       entityId: 'red-1',

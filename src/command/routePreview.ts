@@ -7,9 +7,16 @@ import { planFormationRoute } from '../../packages/simulation/src/movement.js';
 import { staticSweepIsClear } from '../../packages/simulation/src/spatial.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
-import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
+import {
+  INFANTRY_TRAVERSAL_PROFILE,
+  type TerrainTraversalProfile,
+} from '../../packages/simulation/src/terrainProfiles.js';
 import { supportsTerrainTrafficRuleset } from '../../packages/simulation/src/rulesets.js';
 import { findNarrowGates } from '../../packages/simulation/src/traffic.js';
+import {
+  draftRouteTraversalProfile,
+  observedParkedVehicleObstacles,
+} from '../../packages/simulation/src/vehiclePlanning.js';
 
 export interface RoutePreview {
   readonly kind: 'formation' | 'single-file' | 'unreachable';
@@ -42,6 +49,7 @@ function terrainCost(
   points: readonly GroundPointMeters[],
   offsets: readonly GroundPointMeters[],
   groundWetnessFraction: number,
+  profile = INFANTRY_TRAVERSAL_PROFILE,
 ): Pick<RoutePreview, 'terrainCostMeters'> {
   if (!model) return {};
   const cost = points.slice(1).reduce((total, to, index) => {
@@ -56,7 +64,7 @@ function terrainCost(
                 from: { x: from.x + offset.x, z: from.z + offset.z },
                 to: { x: to.x + offset.x, z: to.z + offset.z },
               },
-              INFANTRY_TRAVERSAL_PROFILE,
+              profile,
               groundWetnessFraction,
             ).travelCostMeters,
         ),
@@ -66,11 +74,7 @@ function terrainCost(
   return Number.isFinite(cost) ? { terrainCostMeters: cost } : {};
 }
 
-/**
- * Estimate a selected friendly group's route from faction-visible static geometry only.
- * This is deliberately not the authoritative adaptive route: dynamic occupancy and enemy
- * contacts cannot influence the result.
- */
+/** Estimate a friendly group's route from terrain and the faction's planning geometry. */
 export function calculateRoutePreview(
   observation: FactionObservation,
   groupId: string,
@@ -90,7 +94,7 @@ export function calculateRoutePreview(
     return { kind: 'unreachable', points: [], destination: copiedDestination };
   }
 
-  const start = members.reduce(
+  const centroid = members.reduce(
     (centroid, member) => ({
       x: centroid.x + member.positionMeters.x / members.length,
       z: centroid.z + member.positionMeters.z / members.length,
@@ -98,17 +102,39 @@ export function calculateRoutePreview(
     { x: 0, z: 0 },
   );
   const offsets = members.map((member) => ({
-    x: member.positionMeters.x - start.x,
-    z: member.positionMeters.z - start.z,
+    x: member.positionMeters.x - centroid.x,
+    z: member.positionMeters.z - centroid.z,
   }));
-  const obstacles = observation.obstacles ?? [];
+  const team =
+    members.length === 1
+      ? observation.harnesses?.find(
+          ({ phase, driverEntityId }) =>
+            phase === 'harnessed' && driverEntityId === members[0].entityId,
+        )
+      : undefined;
+  const vehicle = observation.vehicleContacts?.find(
+    ({ vehicleId }) => vehicleId === team?.vehicleId,
+  );
+  const horse = observation.animalContacts?.find(
+    ({ entityId }) => entityId === team?.horseEntityId,
+  );
+  const start = horse ? { x: horse.positionMeters.x, z: horse.positionMeters.z } : centroid;
+  const profile: TerrainTraversalProfile =
+    vehicle && horse
+      ? draftRouteTraversalProfile(vehicle.profileId, horse.body.clearanceRadiusMeters)
+      : INFANTRY_TRAVERSAL_PROFILE;
+  const authoredObstacles = observation.obstacles ?? [];
+  const obstacles = [
+    ...authoredObstacles,
+    ...observedParkedVehicleObstacles(
+      observation.vehicleContacts?.filter(({ vehicleId }) => vehicleId !== team?.vehicleId) ?? [],
+    ),
+  ];
   const terrain = observation.terrain ? new TerrainModel(arena, observation.terrain) : undefined;
   const gates = supportsTerrainTrafficRuleset(observation.rulesetId)
-    ? findNarrowGates(obstacles)
+    ? findNarrowGates(authoredObstacles)
     : [];
-  const planning = terrain
-    ? new TerrainNavigation(terrain, obstacles, INFANTRY_TRAVERSAL_PROFILE, gates)
-    : undefined;
+  const planning = terrain ? new TerrainNavigation(terrain, obstacles, profile, gates) : undefined;
   const groundWetnessFraction =
     planning?.setGroundWetness(observation.environment?.groundWetnessFraction ?? 0) ?? 0;
 
@@ -137,7 +163,7 @@ export function calculateRoutePreview(
       kind: 'formation',
       points,
       destination: copiedDestination,
-      ...terrainCost(terrain, points, offsets, groundWetnessFraction),
+      ...terrainCost(terrain, points, offsets, groundWetnessFraction, profile),
     };
   }
 
@@ -157,6 +183,6 @@ export function calculateRoutePreview(
     kind: 'single-file',
     points,
     destination: copiedDestination,
-    ...terrainCost(terrain, points, [{ x: 0, z: 0 }], groundWetnessFraction),
+    ...terrainCost(terrain, points, [{ x: 0, z: 0 }], groundWetnessFraction, profile),
   };
 }

@@ -56,6 +56,15 @@ import {
   MOUNTED_RIDER_ID,
   MOUNTED_TARGET,
 } from './mountedScenario.js';
+import {
+  createDraftScenario,
+  DRAFT_DRIVER_ID,
+  DRAFT_GROUP_ID,
+  DRAFT_HORSE_ID,
+  DRAFT_LAYOUTS,
+  DRAFT_TARGET,
+  DRAFT_VEHICLE_ID,
+} from './draftScenario.js';
 import { createStructureScenario } from './structureScenario.js';
 import { createSandboxScenario } from './sandboxScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
@@ -709,6 +718,43 @@ async function main(): Promise<void> {
           style: 'charge',
         }),
       ],
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--draft') {
+    const [vehicle = 'cart', load = 'loaded', requestedLayout = 'lane'] = process.argv.slice(3);
+    if (vehicle !== 'cart' && vehicle !== 'carriage')
+      throw new Error('Unknown draft vehicle. Choose cart or carriage.');
+    if (load !== 'empty' && load !== 'loaded')
+      throw new Error('Unknown draft load. Choose empty or loaded.');
+    const layout = DRAFT_LAYOUTS.find((value) => value === requestedLayout);
+    if (!layout) throw new Error(`Unknown draft layout. Choose ${DRAFT_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    const scenario = createDraftScenario(`${vehicle}-v1`, load === 'loaded', layout);
+    const battleId = `${scenario.scenarioId}-battle`;
+    const issue = trainingCommander(battleId);
+    const commands = [
+      issue(0, 'harness-horse', DRAFT_GROUP_ID, 1, {
+        kind: 'harness',
+        driverEntityId: DRAFT_DRIVER_ID,
+        horseEntityId: DRAFT_HORSE_ID,
+        vehicleId: DRAFT_VEHICLE_ID,
+      }),
+    ];
+    if (layout !== 'fire')
+      commands.push(
+        issue(75, 'drive-to-marker', DRAFT_GROUP_ID, 1, {
+          kind: 'move',
+          destinationMeters: DRAFT_TARGET,
+        }),
+      );
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario,
+      finalTick: layout === 'fire' ? 1_800 : layout === 'grade' ? 1_260 : 720,
+      commands,
     };
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;

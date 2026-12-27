@@ -12,6 +12,7 @@ import {
   type ObservedGroup,
   type SandboxConfiguration,
   type Scenario,
+  type VehicleProfileId,
   type WorkerRequest,
   type WorkerRequestPayload,
 } from '../../packages/contracts/src/index.js';
@@ -45,6 +46,15 @@ import {
   MOUNTED_TARGET,
   type MountedLayout,
 } from '../../packages/simulation/src/mountedScenario.js';
+import {
+  createDraftScenario,
+  DRAFT_DRIVER_ID,
+  DRAFT_HORSE_ID,
+  DRAFT_LAYOUTS,
+  DRAFT_TARGET,
+  DRAFT_VEHICLE_ID,
+  type DraftLayout,
+} from '../../packages/simulation/src/draftScenario.js';
 import {
   MAX_BOARDING_SPEED_METERS_PER_SECOND,
   MOUNT_DISTANCE_METERS,
@@ -192,9 +202,15 @@ const isStructuresArena = query.get('arena') === 'structures';
 const isCustomArena = query.get('arena') === 'custom';
 const isFreeAnimalsArena = query.get('arena') === 'free-animals';
 const isMountedHorsesArena = query.get('arena') === 'mounted-horses';
+const isDraftTransportArena = query.get('arena') === 'draft-transport';
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
 const mountedLayout: MountedLayout =
   query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
+const draftProfile: VehicleProfileId =
+  query.get('draft-profile') === 'carriage-v1' ? 'carriage-v1' : 'cart-v1';
+const draftLoaded = query.get('draft-load') !== 'empty';
+const draftLayout: DraftLayout =
+  DRAFT_LAYOUTS.find((layout) => layout === query.get('draft-layout')) ?? 'lane';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
   ? (requestedWeather as WeatherPreset)
@@ -245,6 +261,7 @@ const hasTerrain =
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isMountedHorsesArena ||
+  isDraftTransportArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -279,6 +296,7 @@ const commandArenas = [
   'custom',
   'free-animals',
   'mounted-horses',
+  'draft-transport',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -303,6 +321,11 @@ function commandArenaHref(
   if (arena === 'cover-route') params.set('archers', coverRouteArchers);
   if (arena === 'barricade-trial') params.set('layout', barricadeLayout);
   if (arena === 'mounted-horses') params.set('mounted-layout', mountedLayout);
+  if (arena === 'draft-transport') {
+    params.set('draft-profile', draftProfile);
+    params.set('draft-load', draftLoaded ? 'loaded' : 'empty');
+    params.set('draft-layout', draftLayout);
+  }
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -322,6 +345,8 @@ function freeAnimalHref(drill: FreeAnimalDrill): string {
 
 function createCommandScenario() {
   switch (currentArena) {
+    case 'draft-transport':
+      return createDraftScenario(draftProfile, draftLoaded, draftLayout);
     case 'mounted-horses':
       return createMountedScenario(mountedLayout);
     case 'free-animals':
@@ -426,6 +451,12 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'dismount') {
     return `Dismount ${command.order.riderEntityId} · ${target}`;
+  }
+  if (command.order.kind === 'harness') {
+    return `Harness ${command.order.horseEntityId} to ${command.order.vehicleId} · ${target}`;
+  }
+  if (command.order.kind === 'unharness') {
+    return `Unharness ${command.order.driverEntityId} · ${target}`;
   }
   return `${describeOrder(command.order)} · ${target}`;
 }
@@ -586,18 +617,22 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [destinationX, setDestinationX] = useState(
-    isMountedHorsesArena
-      ? String(MOUNTED_TARGET.x)
-      : isBarricadeTrial
-        ? String(BARRICADE_DESTINATION.x)
-        : '0',
+    isDraftTransportArena
+      ? String(DRAFT_TARGET.x)
+      : isMountedHorsesArena
+        ? String(MOUNTED_TARGET.x)
+        : isBarricadeTrial
+          ? String(BARRICADE_DESTINATION.x)
+          : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
-    isMountedHorsesArena
-      ? String(MOUNTED_TARGET.z)
-      : isBarricadeTrial
-        ? String(BARRICADE_DESTINATION.z)
-        : '0',
+    isDraftTransportArena
+      ? String(DRAFT_TARGET.z)
+      : isMountedHorsesArena
+        ? String(MOUNTED_TARGET.z)
+        : isBarricadeTrial
+          ? String(BARRICADE_DESTINATION.z)
+          : '0',
   );
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
   const [splitSelection, setSplitSelection] = useState<{
@@ -863,6 +898,37 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
     mountedHorse.activity !== 'fleeing' &&
     mountedHorse.activity !== 'incapacitated' &&
     mountedHorse.speedMetersPerSecond <= MAX_BOARDING_SPEED_METERS_PER_SECOND;
+  const draftHarness = observation?.harnesses?.find(
+    ({ driverEntityId }) => driverEntityId === DRAFT_DRIVER_ID,
+  );
+  const draftHorse = observation?.animalContacts?.find(
+    ({ entityId, visibility }) => entityId === DRAFT_HORSE_ID && visibility === 'visible',
+  );
+  const draftVehicle = observation?.vehicleContacts?.find(
+    ({ vehicleId }) => vehicleId === DRAFT_VEHICLE_ID,
+  );
+  const draftDriver = selectedGroup?.memberIds.includes(DRAFT_DRIVER_ID)
+    ? observation?.ownEntities.find(({ entityId }) => entityId === DRAFT_DRIVER_ID)
+    : undefined;
+  const draftHorseAvailable =
+    !!draftHorse &&
+    !!draftVehicle &&
+    !!draftDriver &&
+    draftHorse.activity !== 'fleeing' &&
+    draftHorse.activity !== 'incapacitated' &&
+    draftVehicle.status === 'intact' &&
+    Math.hypot(
+      draftHorse.positionMeters.x - draftDriver.positionMeters.x,
+      draftHorse.positionMeters.z - draftDriver.positionMeters.z,
+    ) <= 3 &&
+    Math.hypot(
+      draftVehicle.positionMeters.x - draftDriver.positionMeters.x,
+      draftVehicle.positionMeters.z - draftDriver.positionMeters.z,
+    ) <= 3 &&
+    !observation?.mounts?.some(
+      ({ riderEntityId, horseEntityId }) =>
+        riderEntityId === DRAFT_DRIVER_ID || horseEntityId === DRAFT_HORSE_ID,
+    );
   const selectedMembers =
     observation?.ownEntities.filter((entity) =>
       selectedGroup?.memberIds.includes(entity.entityId),
@@ -1248,6 +1314,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('mounted-horses')}>
             {isMountedHorsesArena ? 'Restart mounted trial' : 'Mounted trial →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('draft-transport')}>
+            {isDraftTransportArena ? 'Restart draft trial' : 'Draft transport →'}
+          </a>
           {isFreeAnimalsArena && (
             <a
               className="command-preview__back"
@@ -1371,6 +1440,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               )
             ) : isMountedHorsesArena ? (
               `Mounted approach · ${mountedLayout === 'open' ? 'Open lane' : 'Solid barricade'}`
+            ) : isDraftTransportArena ? (
+              `Draft transport · ${draftProfile === 'cart-v1' ? 'Cart' : 'Carriage'} · ${draftLoaded ? 'Loaded' : 'Empty'} · ${draftLayout === 'lane' ? 'Level lane' : draftLayout === 'grade' ? 'Muddy grade' : draftLayout === 'gate' ? 'Width gate' : 'Fire yard'}`
             ) : isPerceptionDrill ? (
               'Sight drill · Scout around cover'
             ) : isPerceptionSkirmish ? (
@@ -1642,6 +1713,62 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         </section>
       )}
 
+      {isDraftTransportArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Draft transport controls"
+        >
+          <label htmlFor="draft-profile-setting">
+            Vehicle
+            <select
+              id="draft-profile-setting"
+              value={draftProfile}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('draft-transport'), window.location.origin);
+                next.searchParams.set('draft-profile', event.target.value);
+                window.location.assign(next);
+              }}
+            >
+              <option value="cart-v1">Two-wheel cart</option>
+              <option value="carriage-v1">Four-wheel carriage</option>
+            </select>
+          </label>
+          <label htmlFor="draft-load-setting">
+            Load
+            <select
+              id="draft-load-setting"
+              value={draftLoaded ? 'loaded' : 'empty'}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('draft-transport'), window.location.origin);
+                next.searchParams.set('draft-load', event.target.value);
+                window.location.assign(next);
+              }}
+            >
+              <option value="loaded">Loaded</option>
+              <option value="empty">Empty</option>
+            </select>
+          </label>
+          <label htmlFor="draft-layout-setting">
+            Route
+            <select
+              id="draft-layout-setting"
+              value={draftLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('draft-transport'), window.location.origin);
+                next.searchParams.set('draft-layout', event.target.value);
+                window.location.assign(next);
+              }}
+            >
+              <option value="lane">Level lane</option>
+              <option value="grade">Muddy grade</option>
+              <option value="gate">Width gate</option>
+              <option value="fire">Fire yard</option>
+            </select>
+          </label>
+          <span>The same driver, horse and destination restart in each matched trial.</span>
+        </section>
+      )}
+
       {battleOutcome && (
         <section
           className={`command-preview__outcome is-${battleLost ? 'defeat' : battleOutcome.status}`}
@@ -1652,9 +1779,11 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               <strong>
                 {isFreeAnimalsArena
                   ? 'Observe the animals as they move and react'
-                  : isMountedHorsesArena
-                    ? 'Mount, charge and resolve contact'
-                    : 'Break the opposing force'}
+                  : isDraftTransportArena
+                    ? 'Harness the horse and drive the vehicle to the marker'
+                    : isMountedHorsesArena
+                      ? 'Mount, charge and resolve contact'
+                      : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -1814,7 +1943,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           </Suspense>
         </section>
         <div
-          className={`command-preview__workspace${isMountedHorsesArena ? ' has-mount-controls' : ''}`}
+          className={`command-preview__workspace${isMountedHorsesArena || isDraftTransportArena ? ' has-mount-controls' : ''}`}
         >
           {(isWeatherPresentation || isFireArena || isStructuresArena || isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
@@ -2072,6 +2201,91 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   }
                 >
                   Charge target
+                </button>
+              </div>
+            </section>
+          )}
+          {isDraftTransportArena && (
+            <section className="command-preview__panel" aria-labelledby="draft-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="draft-title">Horse and vehicle</h2>
+              </div>
+              <p
+                role="status"
+                aria-label="Draft harness status"
+                aria-live="polite"
+                data-harness-phase={draftHarness?.phase ?? 'separate'}
+              >
+                {draftHarness?.phase === 'awaiting-landing'
+                  ? 'Waiting for clear footing.'
+                  : draftHarness
+                    ? draftHarness.phase[0].toUpperCase() + draftHarness.phase.slice(1)
+                    : draftVehicle?.status === 'destroyed'
+                      ? 'Vehicle destroyed.'
+                      : draftHorseAvailable
+                        ? 'Ready to harness.'
+                        : 'Move the driver within 3 m of the horse and vehicle.'}
+              </p>
+              {draftHorse?.ownHorseCondition && (
+                <p>
+                  Horse stamina {Math.round(draftHorse.ownHorseCondition.staminaFraction * 100)}%
+                  {' · '}Fear {Math.round(draftHorse.ownHorseCondition.fearFraction * 100)}%{' · '}
+                  Injury {Math.round(draftHorse.ownHorseCondition.injuryFraction * 100)}%
+                </p>
+              )}
+              {draftVehicle?.ownVehicleCondition && (
+                <p
+                  role="status"
+                  aria-label="Vehicle condition"
+                  data-vehicle-status={draftVehicle.status}
+                >
+                  Vehicle integrity{' '}
+                  {Math.round(draftVehicle.ownVehicleCondition.integrityFraction * 100)}%{' · '}
+                  Cargo {Math.round(draftVehicle.ownVehicleCondition.cargoMassKilograms)} kg
+                  {' · '}Cargo condition{' '}
+                  {Math.round(draftVehicle.ownVehicleCondition.cargoConditionFraction * 100)}%
+                </p>
+              )}
+              <div className="command-preview__order-actions">
+                <button
+                  type="button"
+                  disabled={ordersDisabled || !draftHorseAvailable || draftHarness !== undefined}
+                  onClick={() =>
+                    submitOrder({
+                      kind: 'harness',
+                      driverEntityId: DRAFT_DRIVER_ID,
+                      horseEntityId: DRAFT_HORSE_ID,
+                      vehicleId: DRAFT_VEHICLE_ID,
+                    })
+                  }
+                >
+                  Harness horse
+                </button>
+                <button
+                  type="button"
+                  disabled={ordersDisabled || !draftDriver || draftHarness?.phase !== 'harnessed'}
+                  onClick={() =>
+                    submitOrder({ kind: 'unharness', driverEntityId: DRAFT_DRIVER_ID })
+                  }
+                >
+                  Unharness
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !draftDriver ||
+                    !selectedGroup?.memberIds.includes(DRAFT_DRIVER_ID) ||
+                    draftHarness?.phase !== 'harnessed'
+                  }
+                  onClick={() =>
+                    submitOrder({
+                      kind: 'move',
+                      destinationMeters: DRAFT_TARGET,
+                    })
+                  }
+                >
+                  Drive to marker
                 </button>
               </div>
             </section>
@@ -2885,51 +3099,53 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             <p className="command-preview__notice">
               {isFreeAnimalsArena
                 ? 'Move the Reed observer to reveal animals around cover. Use Inspect animal to view a visible animal up close.'
-                : isMountedHorsesArena
-                  ? mountedLayout === 'open'
-                    ? 'Mount while paused, resume until the association completes, then charge the foot opponent across the open lane.'
-                    : 'Mount while paused, then compare the planned detour around the solid barricade. A direct high-speed approach is stopped by authoritative collision.'
-                  : isBarricadeTrial
-                    ? 'Select Reed wall and preview the plotted destination. Issue the move, then resume to see how each line handles the approach.'
-                    : isCliffHamletArena
-                      ? 'The cliff blocks direct movement and sight. Use the cottages for cover on the lower approach and scout the crest before committing the reserve.'
-                      : isCustomArena
-                        ? 'Select a Reed group to issue orders. Hill is controlled by the CPU.'
-                        : isFlankingTrial
-                          ? "The simulation's authored cover cells determine sight. Rendered shade is cosmetic."
-                          : isRidgeFenceArena
-                            ? ridgeFenceLinePreset === 'gap'
-                              ? 'Seven braced Reed wall warriors hold the ridge in their authored shieldwall with the original slot left open. Use Form formation to close the gap, while Reed reserve shoots from behind the low timber fence.'
-                              : ridgeFenceLinePreset === 'wounded'
-                                ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
-                                : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
-                            : isTerrainTrafficArena
-                              ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
-                              : isFordArena
-                                ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
-                                : isTerrainSightArena
-                                  ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
-                                  : isPerceptionDrill
-                                    ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
-                                    : isPerceptionSkirmish
-                                      ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
-                                      : isRangedDrill
-                                        ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                                        : isRangedSkirmish
-                                          ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                                          : isSkirmishArena
-                                            ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                                            : isMoraleArena
-                                              ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                                              : isShieldwallArena
-                                                ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                                                : isDuelArena
-                                                  ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                                                  : isTrafficArena
-                                                    ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                                                    : isChokepointArena
-                                                      ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                                      : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                : isDraftTransportArena
+                  ? 'Harness while paused, resume until the association completes, then drive to the marker. Change vehicle, load and route above for matched trials.'
+                  : isMountedHorsesArena
+                    ? mountedLayout === 'open'
+                      ? 'Mount while paused, resume until the association completes, then charge the foot opponent across the open lane.'
+                      : 'Mount while paused, then compare the planned detour around the solid barricade. A direct high-speed approach is stopped by authoritative collision.'
+                    : isBarricadeTrial
+                      ? 'Select Reed wall and preview the plotted destination. Issue the move, then resume to see how each line handles the approach.'
+                      : isCliffHamletArena
+                        ? 'The cliff blocks direct movement and sight. Use the cottages for cover on the lower approach and scout the crest before committing the reserve.'
+                        : isCustomArena
+                          ? 'Select a Reed group to issue orders. Hill is controlled by the CPU.'
+                          : isFlankingTrial
+                            ? "The simulation's authored cover cells determine sight. Rendered shade is cosmetic."
+                            : isRidgeFenceArena
+                              ? ridgeFenceLinePreset === 'gap'
+                                ? 'Seven braced Reed wall warriors hold the ridge in their authored shieldwall with the original slot left open. Use Form formation to close the gap, while Reed reserve shoots from behind the low timber fence.'
+                                : ridgeFenceLinePreset === 'wounded'
+                                  ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
+                                  : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
+                              : isTerrainTrafficArena
+                                ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
+                                : isFordArena
+                                  ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
+                                  : isTerrainSightArena
+                                    ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
+                                    : isPerceptionDrill
+                                      ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                                      : isPerceptionSkirmish
+                                        ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                                        : isRangedDrill
+                                          ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                                          : isRangedSkirmish
+                                            ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                                            : isSkirmishArena
+                                              ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                                              : isMoraleArena
+                                                ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                                                : isShieldwallArena
+                                                  ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                                                  : isDuelArena
+                                                    ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                                                    : isTrafficArena
+                                                      ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                                      : isChokepointArena
+                                                        ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                                        : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

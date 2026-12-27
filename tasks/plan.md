@@ -188,6 +188,8 @@ The first animal content is horses and war dogs, followed by culturally and hist
 - A rider, harnessed animal and vehicle cannot each be assigned conflicting movement commands. A harnessed animal becoming incapacitated or detached changes the vehicle's mobility safely. Cargo and equipment remain accounted for after destruction, loss, regrouping or detachment.
 - Vehicles can be obstacles, objectives or transport during a skirmish when appropriate. Include their collision, structure/damage and visibility state in the authoritative world.
 
+The [S26 draft transport design](../docs/design/draft-transport.md) specifies one-horse cargo cart and carriage profiles, timed harnessing, driver group control and matched route trials. The load, handling and clearance values are provisional.
+
 **War dogs**
 
 - Dogs are trained animals, with handler/affiliation, independent identity and condition. Allow handlers to hold, follow, release toward a perceived threat or area, and attempt recall with capability-appropriate orders. Detection may include species-specific sight and hearing later.

@@ -300,11 +300,12 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Dependencies: S24.
   - Verified timed claims and regrouping, loaded movement and both casualties, separate hit geometry, fog projection, mounted browser controls and exact replays of the matched approaches. [Implementation and evidence](../docs/development/m5-mounted-checkpoint.md).
 
-- [ ] **S26 — Horse-drawn carts and carriages**
+- [x] **S26 — Horse-drawn carts and carriages**
   - Scope: physical vehicle and load data, harness attachment, coupled steering and vehicle/cargo condition.
   - Acceptance: attached horses pull, turn and stop the vehicle according to traction, terrain, load and stamina. Attachment states exclude conflicting commands, loss/injury of horse or destruction of vehicle reconciles control, cargo, collision and pathing.
   - Verify: valid/invalid harness transitions, loaded and unloaded route trials, slope and width, attachment loss and collision/visibility update, equal-tick outcomes at varying speeds.
   - Dependencies: S25.
+  - Verified the one-horse cart and carriage in matched load, grade, gate and fire trials. Container verification passed 639 tests, the browser suite passed all 52 cases, and seven draft plus four archived animal and mounted traces replayed byte-for-byte. [Implementation and evidence](../docs/development/m5-draft-transport-checkpoint.md).
 
 - [ ] **S27 — War dog commands and combat**
   - Scope: handler association, follow/hold/release/recall orders, attack profiles, species behavior and rendering.

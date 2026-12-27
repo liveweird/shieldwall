@@ -115,7 +115,7 @@
       }
     },
     "Capability": {
-      "enum": ["group-movement", "mount-horse"]
+      "enum": ["group-movement", "mount-horse", "drive-vehicle"]
     },
     "EquipmentLoadout": {
       "type": "object",
@@ -961,7 +961,130 @@
     "AnimalProfileId": { "enum": ["horse-v1", "dog-v1"] },
     "AnimalSpecies": { "enum": ["horse", "dog"] },
     "AnimalGait": { "enum": ["stand", "walk", "trot", "canter"] },
-    "AnimalActivity": { "enum": ["resting", "roaming", "fleeing", "incapacitated", "ridden"] },
+    "AnimalActivity": {
+      "enum": ["resting", "roaming", "fleeing", "incapacitated", "ridden", "pulling"]
+    },
+    "VehicleProfileId": { "enum": ["cart-v1", "carriage-v1"] },
+    "VehicleStatus": { "enum": ["intact", "destroyed"] },
+    "VehicleBodyDimensions": {
+      "type": "object",
+      "required": [
+        "lengthMeters",
+        "widthMeters",
+        "heightMeters",
+        "wheelRadiusMeters",
+        "hitchOffsetMeters"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lengthMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 8 },
+        "widthMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 },
+        "heightMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 },
+        "wheelRadiusMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
+        "hitchOffsetMeters": { "type": "number", "exclusiveMinimum": 0, "maximum": 8 }
+      }
+    },
+    "VehicleInitialization": {
+      "type": "object",
+      "required": [
+        "vehicleId",
+        "factionId",
+        "profileId",
+        "positionMeters",
+        "facingRadians",
+        "cargoMassKilograms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "vehicleId": { "$ref": "#/$defs/Identifier" },
+        "factionId": { "$ref": "#/$defs/Identifier" },
+        "profileId": { "$ref": "#/$defs/VehicleProfileId" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "cargoMassKilograms": { "type": "number", "minimum": 0, "maximum": 600 }
+      }
+    },
+    "HarnessAssociation": {
+      "type": "object",
+      "required": ["driverEntityId", "horseEntityId", "vehicleId", "phase"],
+      "additionalProperties": false,
+      "properties": {
+        "driverEntityId": { "$ref": "#/$defs/Identifier" },
+        "horseEntityId": { "$ref": "#/$defs/Identifier" },
+        "vehicleId": { "$ref": "#/$defs/Identifier" },
+        "phase": { "enum": ["harnessing", "harnessed", "unharnessing", "awaiting-landing"] },
+        "completeTick": { "$ref": "#/$defs/Tick" }
+      },
+      "if": { "properties": { "phase": { "enum": ["harnessed", "awaiting-landing"] } } },
+      "then": { "properties": { "completeTick": false } },
+      "else": { "required": ["completeTick"], "properties": { "completeTick": true } }
+    },
+    "VehicleContact": {
+      "type": "object",
+      "required": [
+        "vehicleId",
+        "factionId",
+        "profileId",
+        "body",
+        "positionMeters",
+        "facingRadians",
+        "speedMetersPerSecond",
+        "status",
+        "observedTick",
+        "visibility"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "vehicleId": { "$ref": "#/$defs/Identifier" },
+        "factionId": { "$ref": "#/$defs/Identifier" },
+        "profileId": { "$ref": "#/$defs/VehicleProfileId" },
+        "body": { "$ref": "#/$defs/VehicleBodyDimensions" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "speedMetersPerSecond": { "type": "number", "minimum": 0, "maximum": 12 },
+        "status": { "$ref": "#/$defs/VehicleStatus" },
+        "ownVehicleCondition": {
+          "type": "object",
+          "required": ["integrityFraction", "cargoMassKilograms", "cargoConditionFraction"],
+          "additionalProperties": false,
+          "properties": {
+            "integrityFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+            "cargoMassKilograms": { "type": "number", "minimum": 0, "maximum": 600 },
+            "cargoConditionFraction": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "observedTick": { "$ref": "#/$defs/Tick" },
+        "visibility": { "enum": ["visible", "last-seen"] }
+      }
+    },
+    "VehicleReplayState": {
+      "type": "object",
+      "required": [
+        "vehicleId",
+        "factionId",
+        "profileId",
+        "positionMeters",
+        "facingRadians",
+        "speedMetersPerSecond",
+        "integrityFraction",
+        "cargoMassKilograms",
+        "cargoConditionFraction",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "vehicleId": { "$ref": "#/$defs/Identifier" },
+        "factionId": { "$ref": "#/$defs/Identifier" },
+        "profileId": { "$ref": "#/$defs/VehicleProfileId" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "speedMetersPerSecond": { "type": "number", "minimum": 0, "maximum": 12 },
+        "integrityFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "cargoMassKilograms": { "type": "number", "minimum": 0, "maximum": 600 },
+        "cargoConditionFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "status": { "$ref": "#/$defs/VehicleStatus" }
+      }
+    },
     "MountAssociation": {
       "type": "object",
       "additionalProperties": false,
@@ -1095,13 +1218,24 @@
     "Scenario": {
       "type": "object",
       "if": {
-        "properties": { "rulesetId": { "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1"] } }
+        "properties": {
+          "rulesetId": {
+            "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1", "m5-draft-transport-v1"]
+          }
+        }
       },
       "then": {
         "required": ["animals"],
         "properties": { "animals": true, "contactPolicy": { "const": "line-of-sight" } }
       },
       "else": { "properties": { "animals": false } },
+      "allOf": [
+        {
+          "if": { "properties": { "rulesetId": { "const": "m5-draft-transport-v1" } } },
+          "then": { "required": ["vehicles"], "properties": { "vehicles": true } },
+          "else": { "properties": { "vehicles": false } }
+        }
+      ],
       "required": [
         "schemaVersion",
         "scenarioId",
@@ -1157,6 +1291,11 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalInitialization" }
+        },
+        "vehicles": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/VehicleInitialization" }
         },
         "groups": {
           "type": "array",
@@ -1275,6 +1414,26 @@
         { "$ref": "#/$defs/GroupOrder" },
         {
           "type": "object",
+          "required": ["kind", "driverEntityId", "horseEntityId", "vehicleId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "harness" },
+            "driverEntityId": { "$ref": "#/$defs/Identifier" },
+            "horseEntityId": { "$ref": "#/$defs/Identifier" },
+            "vehicleId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "driverEntityId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "unharness" },
+            "driverEntityId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "riderEntityId", "horseEntityId"],
           "additionalProperties": false,
           "properties": {
@@ -1378,7 +1537,8 @@
         "invalid-formation",
         "battle-ended",
         "ai-controlled-faction",
-        "mount-unavailable"
+        "mount-unavailable",
+        "harness-unavailable"
       ]
     },
     "CommandOutcome": {
@@ -1476,7 +1636,13 @@
               "$ref": "#/$defs/Tick"
             },
             "reason": {
-              "enum": ["superseded", "stale-group", "battle-ended", "mount-unavailable"]
+              "enum": [
+                "superseded",
+                "stale-group",
+                "battle-ended",
+                "mount-unavailable",
+                "harness-unavailable"
+              ]
             },
             "schemaVersion": {
               "const": 1
@@ -1600,7 +1766,9 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1"] }
+              "rulesetId": {
+                "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1", "m5-draft-transport-v1"]
+              }
             }
           },
           "then": {
@@ -1612,10 +1780,23 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "m5-mounted-combat-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["m5-mounted-combat-v1", "m5-draft-transport-v1"] }
+            }
           },
           "then": { "required": ["mounts"], "properties": { "mounts": true } },
           "else": { "properties": { "mounts": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "m5-draft-transport-v1" } }
+          },
+          "then": {
+            "required": ["vehicleContacts", "harnesses"],
+            "properties": { "vehicleContacts": true, "harnesses": true }
+          },
+          "else": { "properties": { "vehicleContacts": false, "harnesses": false } }
         }
       ],
       "if": {
@@ -1693,6 +1874,16 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/MountAssociation" }
+        },
+        "vehicleContacts": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/VehicleContact" }
+        },
+        "harnesses": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/HarnessAssociation" }
         },
         "meleeEvents": {
           "type": "array",
@@ -1999,15 +2190,31 @@
     "ReplayTrace": {
       "type": "object",
       "if": {
-        "properties": { "rulesetId": { "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1"] } }
+        "properties": {
+          "rulesetId": {
+            "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1", "m5-draft-transport-v1"]
+          }
+        }
       },
       "then": { "required": ["finalAnimals"], "properties": { "finalAnimals": true } },
       "else": { "properties": { "finalAnimals": false } },
       "allOf": [
         {
-          "if": { "properties": { "rulesetId": { "const": "m5-mounted-combat-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["m5-mounted-combat-v1", "m5-draft-transport-v1"] }
+            }
+          },
           "then": { "required": ["finalMounts"], "properties": { "finalMounts": true } },
           "else": { "properties": { "finalMounts": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "m5-draft-transport-v1" } } },
+          "then": {
+            "required": ["finalVehicles", "finalHarnesses"],
+            "properties": { "finalVehicles": true, "finalHarnesses": true }
+          },
+          "else": { "properties": { "finalVehicles": false, "finalHarnesses": false } }
         }
       ],
       "required": [
@@ -2060,6 +2267,16 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/MountAssociation" }
+        },
+        "finalVehicles": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/VehicleReplayState" }
+        },
+        "finalHarnesses": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/HarnessAssociation" }
         },
         "aiDecisions": {
           "type": "array",

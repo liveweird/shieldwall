@@ -259,6 +259,14 @@ The animal owns the pair's physical movement. The rider supplies load and follow
 
 `FactionObservation.mounts` is required in S25. Owners receive current association and transition timing, and their horse contact includes stamina, fear and injury. An opponent receives the seated association while both horse and rider are currently seen. Condition and transition timing are private to the owner. Animals still acquire no faction sight. The diagnostic `ReplayTrace.finalMounts` records in-flight transitions as well as seated pairs alongside `finalAnimals`.
 
+## Draft transport
+
+`m5-draft-transport-v1` extends the mounted rules and requires `Scenario.vehicles`. Each vehicle has a world-unique ID, owning faction, profile, ground-aligned pose and initial cargo mass in kilograms. Vehicles share the 200-actor limit with warriors and animals. The profile supplies body dimensions, empty mass, maximum cargo and traversal limits.
+
+`harness` names a driver, horse and vehicle. The driver's group submits the order, and the driver needs the `drive-vehicle` capability. A timed transition reserves the three participants and excludes concurrent mount or harness claims. `unharness` names the driver, requests a stop and completes at a clear landing. Invalid claims use `harness-unavailable`. The current group provides move and hold intent after attachment. The driver's pose follows the vehicle seat and the horse retains its independent condition. After a forced release with no clear footing, `awaiting-landing` reserves only the driver's place on the stationary vehicle. The horse can move independently, and the driver steps down once space opens.
+
+`FactionObservation.vehicleContacts` carries a current or remembered pose and a visible intact or destroyed state. Vehicle integrity, cargo mass and cargo condition are available to the owning faction. `FactionObservation.harnesses` reports that faction's transitions and currently observed opposing teams. Other factions receive an active association only when all three participants are currently visible. `ReplayTrace.finalVehicles` and `ReplayTrace.finalHarnesses` retain the authoritative end state, including cargo after destruction and any in-flight transitions at the recorded tick. These four transport collections belong to the draft ruleset. [Draft transport design](../design/draft-transport.md).
+
 ## Custom skirmish setup
 
 The [sandbox setup schema](../../packages/contracts/schema/sandbox-v1.schema.json) defines portable version 1 setup files. Each file names an arena, environment, seed, duration and two rosters. Both rosters must contain between one and 100 warriors. The setup parser validates JSON types and totals, then the scenario factory derives complete terrain, groups, grounded positions, equipment and CPU control. A browser match sends the resulting `Scenario` through the usual Worker initialization contract. Headless `--sandbox-settings` accepts the same setup document.
