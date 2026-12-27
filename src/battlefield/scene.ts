@@ -1147,13 +1147,15 @@ export class BattlefieldScene {
       this.arenaArt =
         scenarioId === 'cliff-hamlet'
           ? 'cliff-hamlet'
-          : structureIds.length > 0
-            ? 'timber'
-            : specification?.cells.some(
-                  ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
-                )
-              ? 'ford'
-              : 'meadow';
+          : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
+            ? 'barricade-trial'
+            : structureIds.length > 0
+              ? 'timber'
+              : specification?.cells.some(
+                    ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                  )
+                ? 'ford'
+                : 'meadow';
       if (enteringCliffHamlet) this.camera.alpha = -1.08;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];

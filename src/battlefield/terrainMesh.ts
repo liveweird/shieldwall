@@ -209,7 +209,7 @@ function buildVegetation(
     if (art === 'cliff-hamlet' && placementHash < 37) continue;
     const column = index % model.cellsX;
     const row = Math.floor(index / model.cellsX);
-    const spread = art === 'cliff-hamlet' ? 0.76 : 0.32;
+    const spread = art === 'cliff-hamlet' ? 0.76 : art === 'barricade-trial' ? 0.64 : 0.32;
     const inset = (1 - spread) / 2;
     const x =
       model.bounds.minX + (column + inset + (spread * ((index * 17) % 13)) / 12) * model.spacingX;
@@ -221,7 +221,25 @@ function buildVegetation(
     const size =
       art === 'cliff-hamlet' ? 0.68 + ((index * 19) % 23) / 25 : 0.8 + ((index * 19) % 17) / 40;
     if (cell.vegetation === 'scrub') {
-      addPrism(scrubData, x, height, z, 0.6 * size, 0.14 * size, 0.95 * size, 6, index * 0.31);
+      // Keep one batched prism per occupied cell, but vary the trial's hedgerow-like profile.
+      const barricadeSilhouette = placementHash % 3;
+      const bottomRadius = art === 'barricade-trial' ? [0.4, 0.48, 0.34][barricadeSilhouette] : 0.6;
+      const topRadius = art === 'barricade-trial' ? [0.09, 0.12, 0.075][barricadeSilhouette] : 0.14;
+      const silhouetteHeight =
+        art === 'barricade-trial' ? [1.05, 0.92, 1.28][barricadeSilhouette] : 0.95;
+      const rotation =
+        art === 'barricade-trial' ? index * 0.31 + placementHash * 0.07 : index * 0.31;
+      addPrism(
+        scrubData,
+        x,
+        height,
+        z,
+        bottomRadius * size,
+        topRadius * size,
+        silhouetteHeight * size,
+        6,
+        rotation,
+      );
       if (art === 'cliff-hamlet' && placementHash > 76) {
         addPrism(
           scrubData,
@@ -268,7 +286,7 @@ function buildVegetation(
   return meshes;
 }
 
-function cliffCornerColor(
+function blendedCornerColor(
   specification: Terrain,
   appearance: ArenaAppearance,
   cellX: number,
@@ -360,11 +378,16 @@ function buildArtDetails(
   for (let index = 0; index < specification.cells.length; index += 1) {
     const cell = specification.cells[index];
     const hash = (index * 73 + 19) % 101;
-    const point = cellPoint(model, index, art === 'meadow' ? 3 : art === 'ford' ? 7 : 11);
+    // Barricade Trial inherits Meadow's detail population and placement seed.
+    const point = cellPoint(
+      model,
+      index,
+      art === 'meadow' || art === 'barricade-trial' ? 3 : art === 'ford' ? 7 : 11,
+    );
     const sample = model.sample(point);
     if (!sample) continue;
     if (
-      art === 'meadow' &&
+      (art === 'meadow' || art === 'barricade-trial') &&
       organicClusters < ARENA_ART_DETAIL_BUDGET.organicClusters &&
       cell.surface === 'grass' &&
       !cell.vegetation &&
@@ -549,18 +572,40 @@ export function createTerrainMeshes(
       const cell = specification.cells[z * model.cellsX + x];
       const corners = model.cellCorners(x, z);
       const groundColor = appearance.ground[cell.surface];
-      const shadeAt = (corner: PositionMeters) =>
-        art === 'cliff-hamlet'
-          ? 0.94 +
+      const shadeAt = (corner: PositionMeters) => {
+        if (art === 'cliff-hamlet') {
+          return (
+            0.94 +
             0.065 * Math.sin(corner.x * 0.18 + corner.z * 0.13) +
             0.025 * Math.cos(corner.x * 0.41 - corner.z * 0.27)
-          : 0.94 +
-            0.065 * Math.sin(corner.x * 0.64 + corner.z * 0.39) +
-            0.04 * Math.cos(corner.x * 1.3 - corner.z * 0.76);
+          );
+        }
+        if (art === 'barricade-trial') {
+          return (
+            0.96 +
+            0.045 * Math.sin(corner.x * 0.22 + corner.z * 0.16) +
+            0.025 * Math.cos(corner.x * 0.37 - corner.z * 0.28)
+          );
+        }
+        return (
+          0.94 +
+          0.065 * Math.sin(corner.x * 0.64 + corner.z * 0.39) +
+          0.04 * Math.cos(corner.x * 1.3 - corner.z * 0.76)
+        );
+      };
       const groundIndices =
         art === 'cliff-hamlet'
           ? undefined
-          : corners.map((corner) => vertex(groundData, corner, groundColor.scale(shadeAt(corner))));
+          : corners.map((corner, cornerIndex) =>
+              vertex(
+                groundData,
+                corner,
+                (art === 'barricade-trial'
+                  ? blendedCornerColor(specification, appearance, x, z, cornerIndex)
+                  : groundColor
+                ).scale(shadeAt(corner)),
+              ),
+            );
       for (const triangle of CELL_TRIANGLES) {
         if (art === 'cliff-hamlet') {
           const [a, b, c] = triangle.map((index) => corners[index]) as [
@@ -580,7 +625,7 @@ export function createTerrainMeshes(
           } else {
             const triangleIndices = triangle.map((cornerIndex) => {
               const corner = corners[cornerIndex];
-              const color = cliffCornerColor(specification, appearance, x, z, cornerIndex);
+              const color = blendedCornerColor(specification, appearance, x, z, cornerIndex);
               return vertex(groundData, corner, color.scale(shadeAt(corner)));
             });
             groundData.indices.push(...triangleIndices);

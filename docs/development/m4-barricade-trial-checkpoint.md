@@ -19,6 +19,12 @@ Both seeds, 130207 and 130208, produced the same opening results. Each faction s
 
 The barricade added 137 ticks, about 4.6 seconds, to the controlled Reed move. The nearest member's sampled center stayed at least 0.35 m beyond the end of the barricade as the lines passed it. Controlled projectile tests confirmed that a low shot hit the obstacle and that a higher shot reached its target above it. All eight traces reproduced exactly with the existing Rapier replay driver.
 
+## Terrain presentation
+
+Both layouts share a subdued grass, earth and stone palette. The colors blend across cell corners while the central crossing and rocky shoulder stay legible in the overview. Scrub uses three deterministic silhouettes within the existing vegetation batch. Ground triangles, obstacle geometry and route calculations use the same terrain as the matched trial.
+
+Reviewed before and after captures at the overlook and close-inspection scales. The containerized Barricade, arena-art and Cliff Hamlet browser checks passed.
+
 ## Reproduce the checks
 
 ```sh
