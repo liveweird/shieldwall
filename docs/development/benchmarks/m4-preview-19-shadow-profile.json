@@ -1,0 +1,69 @@
+{
+  "sourceCommit": "b3ac1e2f9f54d54607a5d4f692418778211b3e83",
+  "archiveSha256": "eb4ac58c5547539473588095dfc11a7e841f1f8d2cd14b4c7fdacf5caf1141ae",
+  "driverImageId": "sha256:cad2f9dc1b70086b54ca6c3a12dbc44926498069e233c8c4d242fb7a09b5571a",
+  "host": "Apple M5 Max, native Chrome",
+  "case": "Rainy Timber Gate at 100 versus 100",
+  "backend": "WebGPU",
+  "canvas": {
+    "width": 1244,
+    "height": 892
+  },
+  "browser": "159.0.8154.113",
+  "completedBattles": 8,
+  "retiredWorkers": 20,
+  "outcome": "Draw at tick 3600",
+  "observationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+  "frameP95TargetMs": 33.3,
+  "results": [
+    {
+      "round": "full-first",
+      "detail": "full",
+      "hostLoad": [
+        8.73,
+        15.3
+      ],
+      "achievedRate": 3.9978,
+      "p95Ms": 33.7,
+      "p99Ms": 40.3,
+      "frames": 1114
+    },
+    {
+      "round": "simpler-first",
+      "detail": "simpler",
+      "hostLoad": [
+        15.3,
+        13.04
+      ],
+      "achievedRate": 3.9978,
+      "p95Ms": 33.1,
+      "p99Ms": 33.7,
+      "frames": 1342
+    },
+    {
+      "round": "simpler-second",
+      "detail": "simpler",
+      "hostLoad": [
+        9.27,
+        13.12
+      ],
+      "achievedRate": 4,
+      "p95Ms": 26,
+      "p99Ms": 33.5,
+      "frames": 1466
+    },
+    {
+      "round": "full-second",
+      "detail": "full",
+      "hostLoad": [
+        13.12,
+        8.69
+      ],
+      "achievedRate": 3.9987,
+      "p95Ms": 25.3,
+      "p99Ms": 26.4,
+      "frames": 1593
+    }
+  ],
+  "method": "Same extracted Preview 19 archive. Each round measures the second complete rainy Gate battle at requested 4× from tick 0 through tick 3600. The mode is asserted for each measured battle and ordinary restarts restore full detail."
+}

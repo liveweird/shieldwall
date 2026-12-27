@@ -24,6 +24,8 @@ const meadow = fixture.id === 'meadow';
 const gateWet = fixture.id === 'gate-wet';
 const configuredRenderer = process.env.SHIELDWALL_QUALIFICATION_RENDERER?.trim();
 const rendererPreference = configuredRenderer === 'auto' ? 'auto' : 'webgl';
+const configuredDistantShadows = process.env.SHIELDWALL_QUALIFICATION_DISTANT_SHADOWS?.trim();
+const distantShadowDetail = configuredDistantShadows === 'simpler' ? 'simpler' : 'full';
 const cdpURL = process.env.SHIELDWALL_QUALIFICATION_CDP_URL?.trim();
 const cdpPortFile = process.env.SHIELDWALL_QUALIFICATION_CDP_PORT_FILE?.trim();
 const browserMode = cdpURL || cdpPortFile ? 'external-cdp' : 'software-swiftshader';
@@ -170,6 +172,19 @@ const expectedDrawReason = {
 } as const;
 const finished = async () => (await metric('Clock status').textContent()) === 'Finished';
 
+async function prepareDistantShadowDetail() {
+  const control = byName('Simpler distant shadows');
+  await expect(control).toHaveAttribute('aria-pressed', 'false');
+  if (distantShadowDetail === 'simpler') {
+    await control.click();
+    await expect(control).toHaveAttribute('aria-pressed', 'true');
+  }
+}
+
+async function expectDefaultDistantShadowDetail() {
+  await expect(byName('Simpler distant shadows')).toHaveAttribute('aria-pressed', 'false');
+}
+
 async function readBattleOutcome() {
   const text = await page.getByRole('region', { name: 'Battle objective' }).innerText();
   const lines = text.trim().split('\n');
@@ -289,11 +304,16 @@ async function workerHeap(
   }
 }
 
-async function restartCheckpoint(restart: QualificationLocator) {
+async function restartCheckpoint(
+  restart: QualificationLocator,
+  prepareConfiguredDistantShadows = false,
+) {
   await restart.click();
   await expect(metric('Battle tick')).toHaveText('0');
   await expect(metric('Requested rate')).toHaveText('0×');
   await expectInitialFigures();
+  if (prepareConfiguredDistantShadows) await prepareDistantShadowDetail();
+  else await expectDefaultDistantShadowDetail();
   const pageHeap = await heap();
   const restartedWorkerHeap = await workerHeap('restart');
   return { pageHeap, restartedWorkerHeap };
@@ -556,6 +576,12 @@ try {
     'SHIELDWALL_QUALIFICATION_RENDERER only accepts auto when set.',
   );
   assert(
+    configuredDistantShadows === undefined ||
+      configuredDistantShadows === 'full' ||
+      configuredDistantShadows === 'simpler',
+    'SHIELDWALL_QUALIFICATION_DISTANT_SHADOWS accepts full or simpler.',
+  );
+  assert(
     !measureWorkerMemory || cdpPortFile || /^wss?:\/\//u.test(cdpURL ?? ''),
     'Worker memory qualification requires a Chrome port file or WebSocket CDP endpoint.',
   );
@@ -653,6 +679,7 @@ try {
     (url) => url.pathname === '/' && url.search === expectedArenaSearch && url.hash === '',
   );
   await expectInitialFigures();
+  await prepareDistantShadowDetail();
   if (gateWet) await expect(scene).toHaveAttribute('data-rain-streaks', /^[1-9]\d*$/);
   const loadMs = performance.now() - startLoading;
   const graphics = await canvas.evaluate((element: HTMLCanvasElement, recordDeviceScale) => {
@@ -817,7 +844,7 @@ try {
   for (let run = 2; run <= fullBattleRuns; run++) {
     process.stderr.write(`Running full-battle soak ${run} of ${fullBattleRuns}\n`);
     const { pageHeap: runStartHeap, restartedWorkerHeap: runStartWorkerHeap } =
-      await restartCheckpoint(restart);
+      await restartCheckpoint(restart, true);
     const startElapsedMs = performance.now() - elapsedStart;
     const runRecord: FullBattleRun = {
       run,
@@ -952,6 +979,7 @@ try {
         browser: browserVersion,
         browserMode,
         rendererPreference,
+        distantShadowDetail,
         renderDiagnostics: renderDiagnostics || undefined,
         viewport,
         status: failure === undefined ? 'complete' : 'incomplete',

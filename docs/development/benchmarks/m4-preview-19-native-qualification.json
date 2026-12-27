@@ -1,0 +1,158 @@
+{
+  "releaseTag": "m4-sandbox-preview-19",
+  "sourceCommit": "b3ac1e2f9f54d54607a5d4f692418778211b3e83",
+  "hostedRun": 52050536181,
+  "hostedJobs": {
+    "verify": "success",
+    "browserSmoke": "success"
+  },
+  "archiveBrowserChecksPassed": 12,
+  "assetSha256": {
+    "shieldwall-sandbox-preview-19-web.tar.gz": "eb4ac58c5547539473588095dfc11a7e841f1f8d2cd14b4c7fdacf5caf1141ae",
+    "shieldwall-sandbox-preview-19-evidence.tar.gz": "6f1571f3beebb20c1d481aa251e60c57a90a7510e9d14c5184245ee399de702a"
+  },
+  "nativeMac": {
+    "host": "Apple M5 Max, native Chrome with full shadow detail",
+    "case": "Rainy Timber Gate at 100 versus 100",
+    "driverImageId": "sha256:f07318331b857e28ab6d827e313487f8202085a684cf6f0cf4c95f9105ac07ca",
+    "completedBattles": 8,
+    "retiredWorkers": 20,
+    "outcome": "Draw at tick 3600",
+    "normalizedFinalObservationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+    "frameP95TargetMs": 33.3,
+    "first": {
+      "oneMinuteLoadAverage": [
+        18.37,
+        18.71,
+        20.65
+      ],
+      "results": [
+        {
+          "backend": "WebGL 2",
+          "browser": "159.0.8154.113",
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "battles": 2,
+          "retiredWorkers": 5,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "achievedRate": 3.9976,
+            "p95Ms": 34.2,
+            "p99Ms": 41.8,
+            "frames": 1049
+          }
+        },
+        {
+          "backend": "WebGPU",
+          "browser": "159.0.8154.113",
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "battles": 2,
+          "retiredWorkers": 5,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "achievedRate": 3.9967,
+            "p95Ms": 34.7,
+            "p99Ms": 41.8,
+            "frames": 986
+          }
+        }
+      ]
+    },
+    "reverseOrder": {
+      "oneMinuteLoadAverage": [
+        8.76,
+        9.33,
+        8.19
+      ],
+      "results": [
+        {
+          "backend": "WebGPU",
+          "browser": "159.0.8154.113",
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "battles": 2,
+          "retiredWorkers": 5,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "achievedRate": 3.9989,
+            "p95Ms": 33.3,
+            "p99Ms": 33.9,
+            "frames": 1334
+          }
+        },
+        {
+          "backend": "WebGL 2",
+          "browser": "159.0.8154.113",
+          "canvas": {
+            "width": 1244,
+            "height": 892
+          },
+          "battles": 2,
+          "retiredWorkers": 5,
+          "continuous4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "achievedRate": 3.9967,
+            "p95Ms": 25.5,
+            "p99Ms": 33.3,
+            "frames": 1528
+          }
+        }
+      ]
+    }
+  },
+  "linuxPlatformComparison": [
+    {
+      "fixture": "meadow-fog",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "priorAndCurrentX64TracesMatch": true,
+      "x64AndArmTracesMatch": false,
+      "finalObservationComparison": {
+        "numericDifferenceCount": 2,
+        "otherDifferenceCount": 0,
+        "largestNumericDifference": {
+          "path": "/1/ownEntities/38/condition/wounds/1/severity",
+          "absoluteDifference": 1.1102230246251565e-16
+        },
+        "firstOtherDifferences": []
+      }
+    },
+    {
+      "fixture": "gate-wet",
+      "finalTick": 3600,
+      "outcome": {
+        "status": "draw",
+        "timeLimitTick": 3600,
+        "resolvedTick": 3600,
+        "reason": "time-limit"
+      },
+      "priorAndCurrentX64TracesMatch": true,
+      "x64AndArmTracesMatch": false,
+      "finalObservationComparison": {
+        "numericDifferenceCount": 11,
+        "otherDifferenceCount": 0,
+        "largestNumericDifference": {
+          "path": "/0/enemyContacts/87/positionMeters/x",
+          "absoluteDifference": 2.4868995751603507e-14
+        },
+        "firstOtherDifferences": []
+      }
+    }
+  ]
+}

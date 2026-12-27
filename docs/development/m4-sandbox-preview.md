@@ -2,6 +2,8 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 19 reduces observation copying and reuses observer directions during sight checks. Hosted checks passed on `b3ac1e2`, the extracted archive passed 12 browser checks, and all six full-strength Linux arm64 replays matched their published traces. Native Mac Chrome completed eight rainy Gate battles with matching terminal observations and retired 20 Workers. [Sandbox Preview 19](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-19).
+
 Sandbox Preview 18 corrects leader cloak visibility and reduces draw submissions in dense battles. Hosted checks passed on `095da54`. The extracted archive passed ten browser checks and matched all 87 files from the native test build. Native Chrome completed four rainy Gate battles with matching final observations and retired ten Workers. [Sandbox Preview 18](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-18).
 
 Sandbox Preview 17 softens Barricade Trial's ground colors and scrub and reduces route search work through scalar terrain costing and reuse across consecutive AI decisions. Hosted checks passed on `e2aa84e`, the extracted archive passed eight browser checks, and all six published full-strength traces replayed byte for byte. Native Chrome completed four rainy Gate battles with matching final observations and retired ten Workers. [Sandbox Preview 17](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-17).
@@ -111,6 +113,8 @@ docker run --rm --init --shm-size=1g \
 Use the preview URL as seen by Chrome. The example uses OrbStack on the reference Mac, where `host.docker.internal` reaches Chrome's loopback DevTools port. For other network layouts, the qualifier accepts a reachable DevTools endpoint through `SHIELDWALL_QUALIFICATION_CDP_URL`.
 
 Set `SHIELDWALL_QUALIFICATION_CASE` to `meadow`, `meadow-fog`, `ford`, `ford-night`, `gate` or `gate-wet`. An unset value runs Meadow. The driver requires each fixture's expected opening contacts, final tick and draw reason. The paused camera checks verify contact counts in foggy Meadow, moonlit Ford and rainy Gate from overview and close inspection. Rainy Gate also checks its visible rain.
+
+Set `SHIELDWALL_QUALIFICATION_DISTANT_SHADOWS=simpler` to qualify the existing **Simpler distant shadows** option. The driver selects it before every measured battle, checks that ordinary restarts restore full detail, and records the selected mode in `distantShadowDetail`. An unset value or `full` exercises the default shadow detail.
 
 Set `SHIELDWALL_QUALIFICATION_DEVICE_SCALE_FACTOR=2` to measure a higher-resolution battle canvas in the same CSS viewport. With that option the graphics report includes the browser's actual device pixel ratio alongside the canvas dimensions.
 
@@ -351,6 +355,8 @@ A sight frame now computes each observer's direction components once for its fac
 With both changes enabled, mean observation CPU fell from 1.60 to 1.38 ms at rainy Gate and from 1.26 to 1.15 ms at foggy Meadow. Tick CPU p95 measured about 9.00 ms for both rainy Gate variants and fell from 8.52 to 8.01 ms at foggy Meadow. The matching traces and intermediate observations cover the exact implementation that passed all 572 container tests. [Combined timings](benchmarks/m4-contact-publication-qualification.json).
 
 The integrated Linux arm64 matrix matched all six published traces byte for byte. Simulation thread CPU p95 ranged from 7.37 to 10.00 ms and p99 from 11.90 to 20.18 ms. All six met the CPU targets in this run. Wall-clock tick p95 remained above 10 ms in daylight Ford, moonlit Ford and rainy Gate. [Integrated matrix](benchmarks/m4-contact-publication-qualification.json).
+
+The Preview 19 archive reached sustained 4× frame p95 of 34.2 ms on WebGL 2 and 34.7 ms on WebGPU in the first native Mac pair. The reverse-order repeat at lower host load measured 25.5 and 33.3 ms. All eight final observations matched and 20 Workers retired. Foggy Meadow and rainy Gate also matched Preview 18 byte for byte within Linux x86-64. Final x86-64 and arm64 outcomes agreed, with numeric field differences up to 2.49 × 10⁻¹⁴. [Preview 19 native and platform evidence](benchmarks/m4-preview-19-native-qualification.json).
 
 ### Preview 12 sustained rainy Gate repeat
 
@@ -850,8 +856,10 @@ The existing **Simpler distant shadows** option lowered the opening full-field c
 
 The simpler setting reached 33.4 ms p95 in both 4× windows, close to the 33.3 ms target on this Mac. The 1× and close-inspection gains from the first pair did not repeat. [Paired rainy Gate runs](benchmarks/m4-mac-rainy-gate-simpler-shadows.json).
 
+The Preview 19 qualifier also measured both settings across complete 4× rainy Gate battles. Frame p95 moved from 33.7 to 33.1 ms in the full-detail-first pair. The reverse-order pair measured 25.3 ms for full detail and 26.0 ms for simpler shadows. All eight final observations matched and 20 Workers retired. Both simpler runs met the frame target. Relative p95 changed direction as host load varied. [Whole-battle shadow comparison](benchmarks/m4-preview-19-shadow-profile.json).
+
 ## Open qualification items
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
 
-The Windows reference GPU run and consistent full-strength performance budgets stay open in [S23](../../tasks/todo.md). Mac Preview 8 results cover all six fixtures on both renderers at the recorded canvas size. Rainy Gate's headless tick p95 still varies around the 10 ms target. The preview is a playable checkpoint while those release gates stay open.
+The physical Windows GPU run and repeatable full-strength performance budgets stay open in [S23](../../tasks/todo.md). Mac Preview 8 results cover all six fixtures on both renderers. Preview 19 includes the re-qualified rainy Gate Mac workload and the current six-fixture Linux matrix. The preview is a playable checkpoint while those release gates stay open. [Preview 19 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-19/shieldwall-sandbox-preview-19-evidence.tar.gz).
