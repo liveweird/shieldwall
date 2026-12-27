@@ -146,8 +146,9 @@ export class WorkerSession {
       return;
     }
 
+    let session: BattleSession | undefined;
     try {
-      const session = new BattleSession(payload.battleId, payload.scenario, this.spatialFactory);
+      session = new BattleSession(payload.battleId, payload.scenario, this.spatialFactory);
       const active: ActiveBattle = {
         session,
         clock: new FixedTickScheduler(nowMs, payload.initialRate),
@@ -159,6 +160,8 @@ export class WorkerSession {
       this.active = active;
       this.respond(requestId, { kind: 'ready', observation, clock: this.clockStatus(active) });
     } catch (error) {
+      if (session && this.active?.session === session) this.active = undefined;
+      session?.dispose();
       this.sendError(
         requestId,
         error instanceof ContractError ? 'invalid-scenario' : 'internal-error',

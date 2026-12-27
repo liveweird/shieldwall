@@ -1,0 +1,375 @@
+{
+  "controlCommit": "2c178cd877d3dd42a0af7680d97fb9729c522854",
+  "outcome": "Keep the alternate transport isolated. It spent less CPU on Node MessageChannel publication, while native 1× overview and inspection frame p95 rose in all four pairs. Native sustained 4× frame p95 changed direction within each renderer.",
+  "wireMethod": "Node v24.24.0 on Linux arm64 with a real MessageChannel. Samples time a paused observation request through synchronous message serialization. Each pair alternates first position, compares sampled delivered responses, and excludes warm-up samples.",
+  "nativeMethod": "Native Mac Chrome with full distant shadow detail, 1244 × 892 canvas, two rainy Gate skirmishes per variant and backend. The second battle measures frames continuously from tick 0 through the final result at 4×. The first order ran the successful publication path before the ready-message rollback was added. The reverse order ran the reviewed final candidate.",
+  "nativeRunOrder": [
+    {
+      "round": "round1",
+      "variant": "candidate",
+      "renderer": "WebGPU",
+      "hostOneMinuteLoadAtStart": 15.55
+    },
+    {
+      "round": "round1",
+      "variant": "candidate",
+      "renderer": "WebGL 2",
+      "hostOneMinuteLoadAtStart": 14.53
+    },
+    {
+      "round": "round1",
+      "variant": "control",
+      "renderer": "WebGL 2",
+      "hostOneMinuteLoadAtStart": 15.38
+    },
+    {
+      "round": "round1",
+      "variant": "control",
+      "renderer": "WebGPU",
+      "hostOneMinuteLoadAtStart": 15.74
+    },
+    {
+      "round": "round2",
+      "variant": "control",
+      "renderer": "WebGPU",
+      "hostOneMinuteLoadAtStart": 9.01
+    },
+    {
+      "round": "round2",
+      "variant": "candidate",
+      "renderer": "WebGPU",
+      "hostOneMinuteLoadAtStart": 7.64
+    },
+    {
+      "round": "round2",
+      "variant": "control",
+      "renderer": "WebGL 2",
+      "hostOneMinuteLoadAtStart": 10.45
+    },
+    {
+      "round": "round2",
+      "variant": "candidate",
+      "renderer": "WebGL 2",
+      "hostOneMinuteLoadAtStart": 9.31
+    }
+  ],
+  "wire": [
+    {
+      "fixture": "gate-wet",
+      "candidateFirst": false,
+      "checkpoints": [
+        {
+          "tick": 0,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 0.833,
+          "candidateMeanCpuMs": 0.292,
+          "controlP95CpuMs": 1.003,
+          "candidateP95CpuMs": 1.002
+        },
+        {
+          "tick": 720,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 1.145,
+          "candidateMeanCpuMs": 0.427,
+          "controlP95CpuMs": 2,
+          "candidateP95CpuMs": 1.003
+        },
+        {
+          "tick": 1800,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 1.453,
+          "candidateMeanCpuMs": 0.64,
+          "controlP95CpuMs": 2.002,
+          "candidateP95CpuMs": 1.005
+        }
+      ]
+    },
+    {
+      "fixture": "gate-wet",
+      "candidateFirst": true,
+      "checkpoints": [
+        {
+          "tick": 0,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 0.999,
+          "candidateMeanCpuMs": 0.352,
+          "controlP95CpuMs": 1.007,
+          "candidateP95CpuMs": 1.002
+        },
+        {
+          "tick": 720,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 1.358,
+          "candidateMeanCpuMs": 0.549,
+          "controlP95CpuMs": 2.001,
+          "candidateP95CpuMs": 1.003
+        },
+        {
+          "tick": 1800,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 1.403,
+          "candidateMeanCpuMs": 0.567,
+          "controlP95CpuMs": 2.002,
+          "candidateP95CpuMs": 1.003
+        }
+      ]
+    },
+    {
+      "fixture": "ford-night",
+      "candidateFirst": false,
+      "checkpoints": [
+        {
+          "tick": 0,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 0.885,
+          "candidateMeanCpuMs": 0.323,
+          "controlP95CpuMs": 1.004,
+          "candidateP95CpuMs": 1.001
+        },
+        {
+          "tick": 720,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 0.898,
+          "candidateMeanCpuMs": 0.25,
+          "controlP95CpuMs": 1.003,
+          "candidateP95CpuMs": 1.001
+        },
+        {
+          "tick": 1800,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 1.192,
+          "candidateMeanCpuMs": 0.376,
+          "controlP95CpuMs": 2,
+          "candidateP95CpuMs": 1.002
+        }
+      ]
+    },
+    {
+      "fixture": "ford-night",
+      "candidateFirst": true,
+      "checkpoints": [
+        {
+          "tick": 0,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 1.199,
+          "candidateMeanCpuMs": 0.372,
+          "controlP95CpuMs": 2,
+          "candidateP95CpuMs": 1.002
+        },
+        {
+          "tick": 720,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 1.318,
+          "candidateMeanCpuMs": 0.454,
+          "controlP95CpuMs": 2.001,
+          "candidateP95CpuMs": 1.004
+        },
+        {
+          "tick": 1800,
+          "samplesPerVariant": 300,
+          "controlMeanCpuMs": 1.272,
+          "candidateMeanCpuMs": 0.377,
+          "controlP95CpuMs": 2.001,
+          "candidateP95CpuMs": 1.002
+        }
+      ]
+    }
+  ],
+  "native": {
+    "driver": "sha256:5cfd42f01f4973997aee7dffe7208790926fb43336902cf56d82e604830e3755",
+    "observationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+    "results": [
+      {
+        "round": "round1",
+        "backend": "WebGPU",
+        "variant": "control",
+        "retiredWorkers": 5,
+        "overview1x": {
+          "frameP95Ms": 25.5,
+          "frameP99Ms": 33.2,
+          "achievedRate": 0.996
+        },
+        "close1x": {
+          "frameP95Ms": 33.3,
+          "frameP99Ms": 34,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "frameP95Ms": 33.3,
+          "frameP99Ms": 33.8,
+          "achievedRate": 3.999
+        }
+      },
+      {
+        "round": "round1",
+        "backend": "WebGPU",
+        "variant": "candidate",
+        "retiredWorkers": 5,
+        "overview1x": {
+          "frameP95Ms": 33.4,
+          "frameP99Ms": 40.9,
+          "achievedRate": 1
+        },
+        "close1x": {
+          "frameP95Ms": 33.6,
+          "frameP99Ms": 34.3,
+          "achievedRate": 1.002
+        },
+        "sustained4x": {
+          "frameP95Ms": 34,
+          "frameP99Ms": 41.4,
+          "achievedRate": 3.999
+        }
+      },
+      {
+        "round": "round1",
+        "backend": "WebGL 2",
+        "variant": "control",
+        "retiredWorkers": 5,
+        "overview1x": {
+          "frameP95Ms": 25,
+          "frameP99Ms": 25.3,
+          "achievedRate": 1.004
+        },
+        "close1x": {
+          "frameP95Ms": 17.5,
+          "frameP99Ms": 25,
+          "achievedRate": 1
+        },
+        "sustained4x": {
+          "frameP95Ms": 34,
+          "frameP99Ms": 41.6,
+          "achievedRate": 3.997
+        }
+      },
+      {
+        "round": "round1",
+        "backend": "WebGL 2",
+        "variant": "candidate",
+        "retiredWorkers": 5,
+        "overview1x": {
+          "frameP95Ms": 26.5,
+          "frameP99Ms": 33.4,
+          "achievedRate": 0.998
+        },
+        "close1x": {
+          "frameP95Ms": 25,
+          "frameP99Ms": 25.1,
+          "achievedRate": 1.007
+        },
+        "sustained4x": {
+          "frameP95Ms": 33.4,
+          "frameP99Ms": 34.5,
+          "achievedRate": 3.997
+        }
+      },
+      {
+        "round": "round2",
+        "backend": "WebGPU",
+        "variant": "control",
+        "retiredWorkers": 5,
+        "overview1x": {
+          "frameP95Ms": 17.6,
+          "frameP99Ms": 23,
+          "achievedRate": 0.998
+        },
+        "close1x": {
+          "frameP95Ms": 17.2,
+          "frameP99Ms": 25,
+          "achievedRate": 0.992
+        },
+        "sustained4x": {
+          "frameP95Ms": 25.8,
+          "frameP99Ms": 33.4,
+          "achievedRate": 3.999
+        }
+      },
+      {
+        "round": "round2",
+        "backend": "WebGPU",
+        "variant": "candidate",
+        "retiredWorkers": 5,
+        "overview1x": {
+          "frameP95Ms": 25.8,
+          "frameP99Ms": 26.5,
+          "achievedRate": 1.002
+        },
+        "close1x": {
+          "frameP95Ms": 26.8,
+          "frameP99Ms": 33.4,
+          "achievedRate": 1.002
+        },
+        "sustained4x": {
+          "frameP95Ms": 25.4,
+          "frameP99Ms": 33.3,
+          "achievedRate": 3.997
+        }
+      },
+      {
+        "round": "round2",
+        "backend": "WebGL 2",
+        "variant": "control",
+        "retiredWorkers": 5,
+        "overview1x": {
+          "frameP95Ms": 17,
+          "frameP99Ms": 17.6,
+          "achievedRate": 0.998
+        },
+        "close1x": {
+          "frameP95Ms": 16.9,
+          "frameP99Ms": 25,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "frameP95Ms": 25.2,
+          "frameP99Ms": 26.4,
+          "achievedRate": 3.996
+        }
+      },
+      {
+        "round": "round2",
+        "backend": "WebGL 2",
+        "variant": "candidate",
+        "retiredWorkers": 5,
+        "overview1x": {
+          "frameP95Ms": 26.1,
+          "frameP99Ms": 33,
+          "achievedRate": 1.006
+        },
+        "close1x": {
+          "frameP95Ms": 25.4,
+          "frameP99Ms": 26.7,
+          "achievedRate": 0.998
+        },
+        "sustained4x": {
+          "frameP95Ms": 33.3,
+          "frameP99Ms": 33.7,
+          "achievedRate": 3.998
+        }
+      }
+    ]
+  },
+  "attributionMethod": "Separate WebGPU 4× samples with tracing enabled. Thread CPU sums are measured only between the qualification marks.",
+  "attribution": [
+    {
+      "variant": "control",
+      "startTick": 933,
+      "endTick": 1475,
+      "achievedRate": 4.007,
+      "windowMs": 4511.421,
+      "mainThreadCpuMs": 4490.012,
+      "simulationWorkerCpuMs": 3204.777,
+      "simulationWorkerCpuMsPerTick": 5.913
+    },
+    {
+      "variant": "candidate",
+      "startTick": 943,
+      "endTick": 1485,
+      "achievedRate": 3.993,
+      "windowMs": 4519.774,
+      "mainThreadCpuMs": 4492.594,
+      "simulationWorkerCpuMs": 3147.066,
+      "simulationWorkerCpuMsPerTick": 5.806
+    }
+  ]
+}

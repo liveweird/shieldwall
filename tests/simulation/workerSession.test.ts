@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   parseWorkerResponse,
   type Command,
@@ -35,6 +35,59 @@ function harness() {
 }
 
 describe('shared worker session adapter', () => {
+  it('disposes the failed battle and accepts a retry when sending ready throws', () => {
+    const responses: WorkerResponse[] = [];
+    const dispose = vi.spyOn(BattleSession.prototype, 'dispose');
+    let failReady = true;
+    const worker = new WorkerSession((response) => {
+      if (failReady && response.payload.kind === 'ready') {
+        failReady = false;
+        throw new DOMException('Ready message could not be serialized.', 'DataCloneError');
+      }
+      responses.push(response);
+    });
+    const scenario = createDemoScenario();
+
+    function initialize(requestId: string): void {
+      worker.receive(
+        {
+          schemaVersion: 1,
+          messageKind: 'request',
+          requestId,
+          payload: {
+            kind: 'initialize',
+            battleId: 'battle-1',
+            scenario,
+            playerFactionId: 'reed',
+            initialRate: 0,
+          },
+        },
+        0,
+      );
+    }
+
+    try {
+      initialize('failed-ready');
+      expect(responses.at(-1)).toMatchObject({
+        requestId: 'failed-ready',
+        payload: { kind: 'error', code: 'internal-error' },
+      });
+      expect(dispose).toHaveBeenCalledTimes(1);
+
+      initialize('retried-ready');
+      expect(responses.at(-1)).toMatchObject({
+        requestId: 'retried-ready',
+        payload: { kind: 'ready', observation: { tick: 0 } },
+      });
+      expect(dispose).toHaveBeenCalledTimes(1);
+      worker.dispose();
+      expect(dispose).toHaveBeenCalledTimes(2);
+    } finally {
+      worker.dispose();
+      dispose.mockRestore();
+    }
+  });
+
   it.each([1, 2, 4] as const)('keeps the same tick-stamped command trace at %i×', (rate) => {
     const scenario = createDemoScenario();
     const scheduled = new BattleSession('battle-1', scenario);

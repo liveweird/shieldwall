@@ -214,6 +214,8 @@ Each worker request carries schema version, request ID and discriminated payload
 
 Observations are detached, faction-scoped snapshots containing friendly entities and group intents, plus permitted enemy contacts. Movement observations also provide static arena bounds and obstacles, friendly movement state, and facing for visible enemy contacts. Earlier training fixtures use `all-visible-sandbox` or `hidden`. S17 uses `line-of-sight` to publish visible and remembered contacts. Enemy command state is excluded from all faction observations. The renderer creates figures from these snapshots and respects contact removal.
 
+If publishing ready fails, the Worker disposes the proposed battle and accepts a fresh initialization request.
+
 ## Scheduling and overload
 
 The scheduler rounds absolute monotonic wall timestamps to integer microseconds and accumulates integer fractions of a fixed tick. At 1×, 2× and 4× it requests approximately 30, 60 and 120 ticks per wall-clock second when processing keeps up. At 0× no ticks advance. Changing rate or suspension state reanchors the wall clock and discards fractional credit. A long polling gap exceeding 250 milliseconds is treated as suspension, discarding the interval. These are provisional tuning constants.
