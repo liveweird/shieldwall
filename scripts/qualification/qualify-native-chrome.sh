@@ -161,7 +161,8 @@ if [ ! -s "$profile/DevToolsActivePort" ]; then
   exit 1
 fi
 
-docker_environment=(
+# macOS Bash treats an empty array expansion as unbound with set -u.
+driver_arguments=(
   --env SHIELDWALL_QUALIFICATION_CASE
   --env SHIELDWALL_QUALIFICATION_RENDERER
   --env SHIELDWALL_QUALIFICATION_DISTANT_SHADOWS
@@ -171,9 +172,8 @@ docker_environment=(
   --env SHIELDWALL_QUALIFICATION_WORKER_MEMORY
   --env SHIELDWALL_QUALIFICATION_SOAK_FRAME_TIMING
 )
-profile_arguments=()
 if [ -n "$profile_mode" ]; then
-  profile_arguments=(
+  driver_arguments+=(
     --mount "type=bind,source=$output_directory,target=/run/shieldwall-profile"
     --env "SHIELDWALL_QUALIFICATION_PROFILE=$profile_mode"
   )
@@ -184,8 +184,7 @@ docker run --pull=never --rm --init --shm-size 1g \
   --mount "type=bind,source=$profile/DevToolsActivePort,target=/run/shieldwall-cdp,readonly" \
   --env SHIELDWALL_QUALIFICATION_CDP_PORT_FILE=/run/shieldwall-cdp \
   --env "SHIELDWALL_QUALIFICATION_BASE_URL=$preview_base_url" \
-  "${docker_environment[@]}" \
-  "${profile_arguments[@]}" \
+  "${driver_arguments[@]}" \
   "$driver_image_id" pnpm exec tsx scripts/qualification/browser.ts \
   >"$output_directory/report.json" 2>"$output_directory/driver.log"
 driver_status=$?
@@ -195,4 +194,8 @@ if [ "$driver_status" -ne 0 ]; then
   printf 'Qualification driver exited with status %s; see %s/driver.log.\n' \
     "$driver_status" "$output_directory" >&2
   exit "$driver_status"
+fi
+if [ ! -s "$output_directory/report.json" ]; then
+  printf 'Qualification driver did not write a report; see %s/driver.log.\n' "$output_directory" >&2
+  exit 1
 fi
