@@ -903,13 +903,26 @@ On 2026-12-27 the released Preview 20 archive ran three 100 versus 100 matches f
 | Rain | WebGPU | 33.4 / 33.8 ms | 58.6 / 33.7 ms | 3.963× / 3.987× |
 | Rain | WebGL 2 | 25.1 / 25.0 ms | 33.4 / 33.6 ms | 3.998× / 3.994× |
 
-All 12 terminal observation digests matched their released reference. All 24 Workers retired across completed matches, restarts and browser-context teardown. The dry WebGL 2 series met the 33.3 ms frame p95 target in both repeats. One-minute host load ranged from 5.34 to 30.43 at series start. During the dry WebGPU series, unrelated containers used about 17 CPU cores in a spot sample. The driver used 0.28% of one core. This batch records behavior with competing workloads. The release gate still needs a controlled repeat of the full-detail frame budget. [Timber Gate repeatability data](benchmarks/m4-preview-20-mac-gate-repeatability.json).
+All 12 terminal observation digests matched their released reference. All 24 Workers retired across completed matches, restarts and browser-context teardown. The dry WebGL 2 series met the 33.3 ms frame p95 target in both repeats. One-minute host load ranged from 5.34 to 30.43 at series start. During the dry WebGPU series, unrelated containers used about 17 CPU cores in a spot sample. The driver used 0.28% of one core. [Timber Gate repeatability data](benchmarks/m4-preview-20-mac-gate-repeatability.json).
+
+### Timber Gate reference repeat
+
+The four series were repeated on the same Mac, Chrome, resolution, quality tier and Preview 20 archive after the competing load subsided. One-minute load was 3.04–4.18 at series start. OrbStack had become unavailable, so the existing Podman VM rebuilt the browser driver from the exact release tag and served the verified archive. The driver ran in a container and Chrome used the Mac GPU.
+
+| Timber Gate | Renderer | 1× overview / close p95 | Full-match 4× p95 | Achieved 4× rates |
+| --- | --- | ---: | ---: | ---: |
+| Dry | WebGPU | 16.7 / 9.7 ms | 18.0 / 18.0 ms | 3.999× / 3.999× |
+| Dry | WebGL 2 | 16.8 / 9.0 ms | 23.3 / 23.4 ms | 3.998× / 4.000× |
+| Rain | WebGPU | 16.7 / 16.8 ms | 25.0 / 25.0 ms | 3.999× / 3.999× |
+| Rain | WebGL 2 | 16.7 / 9.4 ms | 24.9 / 23.4 ms | 3.998× / 3.999× |
+
+All eight 1× windows and all eight sustained 4× repeats met the 33.3 ms frame p95 target. All 12 matches reached tick 3,600 with their published terminal observation digests, and all 24 Workers retired. The earlier six-fixture Preview 20 replay matrix matched every Preview 19 trace and measured tick CPU p95 of 5.003–7.285 ms. [Reference repeat data](benchmarks/m4-preview-20-mac-gate-reference-repeat.json) · [Six-fixture qualification](benchmarks/m4-preview-20-qualification.json).
+
+The reference repeat completes the full-strength macOS browser performance check in [S23](../../tasks/todo.md). Preview 20 covers all six fixtures on both native Mac renderers and in the Linux arm64 replay matrix. All 24 overview and close-inspection samples at 1× met the frame p95 target in the original matrix. Dry Timber Gate reached 33.4 ms sustained frame p95 on WebGPU in the original matrix and is covered by the passing reference repeat above. [Preview 20 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-20/shieldwall-sandbox-preview-20-evidence.tar.gz).
 
 ## Open qualification items
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
-
-Repeatable full-strength macOS browser performance budgets stay open in [S23](../../tasks/todo.md). Preview 20 covers all six reference fixtures on both native Mac renderers and in the Linux arm64 replay matrix. All 24 overview and close-inspection samples at 1× met the frame p95 target. Dry Timber Gate reached 33.4 ms sustained frame p95 on WebGPU in the initial matrix. Two follow-up battles reached 25.1 and 25.4 ms with the same final observations. [Preview 20 qualification](benchmarks/m4-preview-20-qualification.json) · [Preview 20 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-20/shieldwall-sandbox-preview-20-evidence.tar.gz).
 
 ### Windows GPU qualification
 
