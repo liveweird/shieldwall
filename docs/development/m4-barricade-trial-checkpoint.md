@@ -23,7 +23,7 @@ The barricade added 137 ticks, about 4.6 seconds, to the controlled Reed move. T
 
 Both layouts share a subdued grass, earth and stone palette. The colors blend across cell corners while the central crossing and rocky shoulder stay legible in the overview. Scrub uses three deterministic silhouettes within the existing vegetation batch. Ground triangles, obstacle geometry and route calculations use the same terrain as the matched trial.
 
-Reviewed before and after captures at the overlook and close-inspection scales. The containerized Barricade, arena-art and Cliff Hamlet browser checks passed.
+Reviewed before and after captures at the overlook and close-inspection scales. On Mac Chrome, both WebGL 2 and WebGPU reported 5,184 ground vertices, two vegetation meshes and six visible enemies for both layouts. The route preview continued to report 20.2 dry-ground equivalent metres in the open layout and 27.1 with the barricade. The containerized Barricade, arena-art and Cliff Hamlet browser checks passed.
 
 ## Reproduce the checks
 

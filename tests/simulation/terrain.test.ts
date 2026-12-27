@@ -238,6 +238,92 @@ describe('S18 authoritative terrain kernel', () => {
     expect(model.inspectSweep(crossing, deepWader).traversable).toBe(true);
   });
 
+  it('keeps scalar travel costs differential with detailed sweep inspection', () => {
+    const crossing = { from: { x: 0.4, z: 1 }, to: { x: 1.6, z: 1 } };
+    const traversable = new TerrainModel(
+      bounds,
+      terrain(
+        [0, 0, 0.4, 0, 0, 0.4, 0, 0, 0.4],
+        [
+          { surface: 'earth' },
+          { surface: 'earth', waterSurfaceMeters: 0.2 },
+          { surface: 'earth' },
+          { surface: 'earth', waterSurfaceMeters: 0.2 },
+        ],
+      ),
+    );
+    const steep = new TerrainModel(bounds, terrain([0, 1, 2, 0, 1, 2, 0, 1, 2]));
+    const deep = new TerrainModel(bounds, {
+      ...flat(),
+      cells: flat().cells.map((cell) => ({ ...cell, waterSurfaceMeters: 0.8 })),
+    });
+    const cases = [
+      {
+        model: traversable,
+        segment: crossing,
+        wetness: 0,
+        expectedTraversable: true,
+      },
+      {
+        model: traversable,
+        segment: crossing,
+        wetness: 0.75,
+        expectedTraversable: true,
+      },
+      {
+        model: traversable,
+        segment: { from: { x: 1, z: 1 }, to: { x: 1, z: 1 } },
+        wetness: 0.5,
+        expectedTraversable: true,
+      },
+      {
+        model: steep,
+        segment: { from: { x: 0.4, z: 1 }, to: { x: 1.6, z: 1 } },
+        wetness: 0,
+        expectedTraversable: false,
+      },
+      {
+        model: deep,
+        segment: { from: { x: 0.4, z: 1 }, to: { x: 1.6, z: 1 } },
+        wetness: 0.5,
+        expectedTraversable: false,
+      },
+      {
+        model: traversable,
+        segment: { from: { x: 0.1, z: 1 }, to: { x: 1, z: 1 } },
+        wetness: 0,
+        expectedTraversable: false,
+      },
+    ] as const;
+
+    for (const { model, segment, wetness, expectedTraversable } of cases) {
+      const detailed = model.inspectSweep(segment, INFANTRY_TRAVERSAL_PROFILE, wetness);
+      const scalar = model.inspectSweepTravelCost(segment, INFANTRY_TRAVERSAL_PROFILE, wetness);
+      expect(detailed.traversable).toBe(expectedTraversable);
+      expect(scalar).toBe(detailed.traversable ? detailed.travelCostMeters : undefined);
+    }
+    expect(
+      traversable.inspectSweepTravelCost(crossing, INFANTRY_TRAVERSAL_PROFILE, 0.75)!,
+    ).toBeGreaterThan(traversable.inspectSweepTravelCost(crossing, INFANTRY_TRAVERSAL_PROFILE)!);
+
+    const tinySpeedProfile: TerrainTraversalProfile = {
+      ...INFANTRY_TRAVERSAL_PROFILE,
+      surfaceSpeedFactors: {
+        ...INFANTRY_TRAVERSAL_PROFILE.surfaceSpeedFactors,
+        grass: Number.MIN_VALUE,
+      },
+    };
+    const tinySpeedSweep = { from: { x: 0.4, z: 0.5 }, to: { x: 1.6, z: 0.5 } };
+    const tinySpeedModel = new TerrainModel(bounds, flat());
+    expect(tinySpeedModel.inspectSweep(tinySpeedSweep, tinySpeedProfile)).toMatchObject({
+      traversable: true,
+      travelCostMeters: Number.POSITIVE_INFINITY,
+    });
+    expect(tinySpeedModel.inspectSweepTravelCost(tinySpeedSweep, tinySpeedProfile)).toBe(
+      Number.POSITIVE_INFINITY,
+    );
+  });
+
   it('checks the continuous square footprint against a narrow deep strip', () => {
     const cells: Terrain['cells'] = [
       { surface: 'earth', waterSurfaceMeters: 1 },

@@ -1,0 +1,371 @@
+{
+  "controlCommit": "338485231f43e7f899e9f5b2a3f65bd83090c15d",
+  "workload": "100 versus 100, fixed seed 724601, Reed opening orders and ordinary Hill AI, Reed observation after every tick",
+  "runner": "Node 24 in the pinned linux arm64 tools image, physical Mac M5 Max with shared host load",
+  "method": "Alternate which session advances first on each tick, measure thread CPU outside observation, discard the first 150 ticks, and compare the serialized complete replay traces",
+  "units": "milliseconds",
+  "routeWorkspaceReuse": {
+    "candidate": "Reuse and reset the three route search arrays per navigation instance",
+    "decision": "Isolated after modest p95 changes",
+    "pairs": [
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "exact": true,
+        "tickCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 8.946339130434785,
+            "p50": 7.626,
+            "p95": 19.219,
+            "p99": 31.137
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 8.773550144927562,
+            "p50": 7.399,
+            "p95": 19.086,
+            "p99": 31.042
+          }
+        },
+        "observationCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 2.595003188405803,
+            "p50": 2.307,
+            "p95": 4.002,
+            "p99": 6
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 2.5276304347826164,
+            "p50": 2.012,
+            "p95": 3.999,
+            "p99": 6
+          }
+        }
+      },
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "exact": true,
+        "tickCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 5.632833333333345,
+            "p50": 4.018,
+            "p95": 18.624,
+            "p99": 23.774
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 5.49130260869565,
+            "p50": 4.002,
+            "p95": 18.116,
+            "p99": 22.633
+          }
+        },
+        "observationCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 2.2827805797101517,
+            "p50": 2,
+            "p95": 3.121,
+            "p99": 4.835
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 2.19110144927536,
+            "p50": 2,
+            "p95": 3.015,
+            "p99": 4.509
+          }
+        }
+      }
+    ]
+  },
+  "scalarSweepCost": {
+    "candidate": "Share the sweep kernel, return Infinity for impassable terrain, and omit detailed metrics when route search needs only cost",
+    "prototypePairs": [
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "exact": true,
+        "isolation": "candidate-session terrain and navigation prototypes",
+        "tickCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 8.28067710144929,
+            "p50": 6.963,
+            "p95": 18.521,
+            "p99": 29.546
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 8.123517391304354,
+            "p50": 6.826,
+            "p95": 17.807,
+            "p99": 30.279
+          }
+        },
+        "observationCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 2.327044347826086,
+            "p50": 2.001,
+            "p95": 3.997,
+            "p99": 7.096
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 2.336684347826086,
+            "p50": 2.001,
+            "p95": 3.999,
+            "p99": 6.695
+          }
+        }
+      },
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "exact": true,
+        "isolation": "candidate-session terrain and navigation prototypes",
+        "tickCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 4.424813333333326,
+            "p50": 3.004,
+            "p95": 15.526,
+            "p99": 20.142
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 4.284161159420294,
+            "p50": 3.002,
+            "p95": 14.057,
+            "p99": 18.278
+          }
+        },
+        "observationCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 1.8060605797101332,
+            "p50": 1.998,
+            "p95": 2.968,
+            "p99": 3.81
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 1.8222136231883956,
+            "p50": 1.999,
+            "p95": 2.972,
+            "p99": 3.993
+          }
+        }
+      },
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "exact": true,
+        "isolation": "candidate-session terrain and navigation prototypes",
+        "candidateFirst": true,
+        "tickCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 4.04403217391305,
+            "p50": 3,
+            "p95": 12.932,
+            "p99": 16.553
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 3.881706956521748,
+            "p50": 3,
+            "p95": 11.061,
+            "p99": 14.903
+          }
+        },
+        "observationCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 1.70438057971014,
+            "p50": 1.998,
+            "p95": 2.178,
+            "p99": 3.203
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 1.7828701449275355,
+            "p50": 1.999,
+            "p95": 2.828,
+            "p99": 3.41
+          }
+        }
+      },
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "exact": true,
+        "isolation": "candidate-session terrain and navigation prototypes",
+        "candidateFirst": true,
+        "tickCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 6.157160000000018,
+            "p50": 5.966,
+            "p95": 14.925,
+            "p99": 22.947
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 5.748071304347838,
+            "p50": 5.314,
+            "p95": 13.08,
+            "p99": 19.803
+          }
+        },
+        "observationCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 1.8062330434782559,
+            "p50": 1.998,
+            "p95": 2.904,
+            "p99": 3.323
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 1.7596391304347745,
+            "p50": 1.997,
+            "p95": 2.892,
+            "p99": 3.211
+          }
+        }
+      }
+    ],
+    "finalCandidate": "Use undefined for impassable terrain and preserve numeric travel cost values for traversable terrain",
+    "finalPairs": [
+      {
+        "fixture": "gate-wet",
+        "finalTick": 3600,
+        "exact": true,
+        "isolation": "candidate-session terrain and navigation prototypes",
+        "candidateFirst": false,
+        "tickCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 6.1184286956522,
+            "p50": 5.013,
+            "p95": 13.981,
+            "p99": 24.038
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 5.899445507246392,
+            "p50": 5.002,
+            "p95": 12.999,
+            "p99": 21.208
+          }
+        },
+        "observationCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 1.834777101449273,
+            "p50": 1.998,
+            "p95": 2.998,
+            "p99": 3.929
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 1.8137640579710073,
+            "p50": 1.998,
+            "p95": 2.998,
+            "p99": 3.915
+          }
+        }
+      },
+      {
+        "fixture": "ford",
+        "finalTick": 3600,
+        "exact": true,
+        "isolation": "candidate-session terrain and navigation prototypes",
+        "candidateFirst": false,
+        "tickCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 4.063751014492765,
+            "p50": 3,
+            "p95": 12.999,
+            "p99": 19.306
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 3.9199484057971077,
+            "p50": 3,
+            "p95": 11.999,
+            "p99": 17.506
+          }
+        },
+        "observationCpu": {
+          "control": {
+            "count": 3450,
+            "mean": 1.7236046376811578,
+            "p50": 1.998,
+            "p95": 2.257,
+            "p99": 3.439
+          },
+          "candidate": {
+            "count": 3450,
+            "mean": 1.685022898550715,
+            "p50": 1.997,
+            "p95": 2.049,
+            "p99": 3.495
+          }
+        }
+      }
+    ],
+    "prototypeIntegratedMatrix": [
+      {
+        "id": "meadow",
+        "finalTick": 2371,
+        "replay": "exact",
+        "tickCpuP95Ms": 9.951,
+        "tickCpuP99Ms": 15.706
+      },
+      {
+        "id": "meadow-fog",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 9.678,
+        "tickCpuP99Ms": 13.42
+      },
+      {
+        "id": "ford",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 14.721,
+        "tickCpuP99Ms": 19.683
+      },
+      {
+        "id": "ford-night",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 10.963,
+        "tickCpuP99Ms": 13.041
+      },
+      {
+        "id": "gate",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 12.164,
+        "tickCpuP99Ms": 25.21
+      },
+      {
+        "id": "gate-wet",
+        "finalTick": 3600,
+        "replay": "exact",
+        "tickCpuP95Ms": 11.002,
+        "tickCpuP99Ms": 19.557
+      }
+    ]
+  }
+}

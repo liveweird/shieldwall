@@ -2,6 +2,10 @@
 
 The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
 
+Sandbox Preview 16 adds the matched open and barricaded infantry approaches and includes the streamed terrain sweep optimization. Hosted Verify and Browser smoke passed on `3384852`. All eight extracted-archive browser checks, eight Barricade Trial replays and six archived full-strength replays passed. The two downloaded archives matched the published SHA-256 manifest. [Sandbox Preview 16](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-16) · [Drill checkpoint](m4-barricade-trial-checkpoint.md).
+
+Sandbox Preview 15 adds Cliff Hamlet, a skirmish between a lower hamlet and a hilltop tower, and updates the Norse warrior kit. [Sandbox Preview 15](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-15) · [Cliff Hamlet checkpoint](m4-cliff-hamlet-checkpoint.md).
+
 Sandbox Preview 13 adds Ridge and Fence, a small skirmish with intact, wounded and depleted shieldwall openings. The depleted opening preserves the braced survivors around a genuine vacancy. The same seeded control and crest-advance trials give different battle outcomes. The release includes the four exact drill replays and camera captures. [Sandbox Preview 13](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-13) · [Drill checkpoint](m4-ridge-fence-checkpoint.md).
 
 Sandbox Preview 12 reduces screened archery targeting work by reusing each contact's distance during sorting. The archer-heavy qualification recorded about 20% fewer V8 allocated bytes, and all six current traces matched Preview 11 byte for byte. Hosted checks passed on `aeac265`. [Sandbox Preview 12](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-12).
@@ -297,6 +301,12 @@ A single-crossing prototype placed the grid fraction in order before applying th
 Sweep inspection now samples adjacent breakpoint elevations in order during cost accumulation. It keeps the same grid and diagonal fractions and avoids building a second array of ground points. Callers that need the full polyline still receive it. Median thread CPU fell from 1.00 to 0.83 µs per sampled rainy Gate sweep and from 1.40 to 1.14 µs per sampled Ford sweep. All 4,096 sampled sweeps per case matched exactly.
 
 The standalone Gate timing pairs varied with host activity. Alternating the control and candidate on every tick in the same process gave a closer comparison. Excluding the first 150 ticks, rainy Gate tick CPU p95 moved from 19.70 to 18.51 ms and Ford moved from 12.43 to 11.64 ms. Both reached tick 3,600 with identical full traces. The separate standalone Gate and Ford runs also reproduced their control traces byte-for-byte. The provisional 10 ms p95 budget remains open for both cases. [Sweep point qualification](benchmarks/m4-streamed-sweep-points-qualification.json).
+
+Reusing three route-search arrays reduced paired tick CPU p95 by 0.7% at rainy Gate and 2.7% at daylight Ford. Both traces matched. The route workspace reuse stays isolated given the modest gains.
+
+Route costing now requests only the scalar travel cost from the shared sweep kernel. The scalar mode can reject forbidden terrain immediately and skip calculating effort and aggregate speed. The detailed inspection used for movement and diagnostics retains all its fields.
+
+Two prototype pairs per fixture reduced tick CPU p95 every time. The final candidate distinguishes impassable terrain from a traversable sweep whose numeric cost overflows. This preserves the route cutoff's handling of incomplete edge costs. The final paired runs lowered p95 from 13.98 to 13.00 ms at rainy Gate and from 13.00 to 12.00 ms at daylight Ford, with exact full traces. The corresponding p99 values moved from 24.04 to 21.21 ms and from 19.31 to 17.51 ms. Both fixtures still exceeded the provisional 10 ms p95 budget. The integrated version passed 565 tests and replayed all six published Preview 12 traces byte for byte. [Route workspace and scalar sweep measurements](benchmarks/m4-scalar-sweep-cost-qualification.json).
 
 ### Preview 12 sustained rainy Gate repeat
 

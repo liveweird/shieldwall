@@ -170,7 +170,7 @@ export class TerrainNavigation implements MovementPlanningQueries {
       let slowest = 0;
       for (let index = 0; index < offsets.length; index += 1) {
         const offset = offsets[index];
-        const inspection = this.model.inspectSweep(
+        const sweepCost = this.model.inspectSweepTravelCost(
           {
             from: { x: from.x + offset.x, z: from.z + offset.z },
             to: { x: to.x + offset.x, z: to.z + offset.z },
@@ -178,8 +178,8 @@ export class TerrainNavigation implements MovementPlanningQueries {
           this.profile,
           this.groundWetnessFraction,
         );
-        if (!inspection.traversable) return Number.POSITIVE_INFINITY;
-        slowest = Math.max(slowest, inspection.travelCostMeters);
+        if (sweepCost === undefined) return Number.POSITIVE_INFINITY;
+        slowest = Math.max(slowest, sweepCost);
         if (
           index + 1 < offsets.length &&
           currentCost !== undefined &&

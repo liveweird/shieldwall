@@ -6,7 +6,7 @@ import type {
   Terrain,
   TerrainCell,
 } from '../../packages/contracts/src/index.js';
-import { TerrainModel, type TerrainSweep } from '../../packages/simulation/src/terrain.js';
+import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
 import { findNarrowGates } from '../../packages/simulation/src/traffic.js';
@@ -161,23 +161,10 @@ describe('S18 weighted terrain routes', () => {
       x: point.x + offset.x,
       z: point.z + offset.z,
     });
-    const passable = (travelCostMeters: number): TerrainSweep => ({
-      traversable: true,
-      speedFactor: 1,
-      groundDistanceMeters: travelCostMeters,
-      effortDistanceMeters: travelCostMeters,
-      travelCostMeters,
-    });
-    const impassable: TerrainSweep = {
-      traversable: false,
-      speedFactor: 0,
-      groundDistanceMeters: 0,
-      effortDistanceMeters: Number.POSITIVE_INFINITY,
-      travelCostMeters: Number.POSITIVE_INFINITY,
-    };
-    vi.spyOn(model, 'inspectSweep').mockImplementation(({ from, to }) => {
-      if (samePoint(from, to)) return passable(0);
-      if (samePoint(from, a) && samePoint(to, b)) return passable(1.5);
+    const impassable = undefined;
+    vi.spyOn(model, 'inspectSweepTravelCost').mockImplementation(({ from, to }) => {
+      if (samePoint(from, to)) return 0;
+      if (samePoint(from, a) && samePoint(to, b)) return 1.5;
       if (samePoint(from, shifted(a, offsets[1])) && samePoint(to, shifted(b, offsets[1]))) {
         return impassable;
       }
@@ -187,7 +174,7 @@ describe('S18 weighted terrain routes', () => {
             samePoint(from, shifted(edge.from, offset)) &&
             samePoint(to, shifted(edge.to, offset))
           ) {
-            return passable(edge.cost);
+            return edge.cost;
           }
         }
       }

@@ -534,6 +534,36 @@ export class TerrainModel {
     profile: TerrainTraversalProfile,
     groundWetnessFraction = 0,
   ): TerrainSweep {
+    return this.inspectSweepInternal(segment, profile, groundWetnessFraction, true);
+  }
+
+  /** Returns undefined for an impassable sweep. Traversable costs may overflow to Infinity. */
+  inspectSweepTravelCost(
+    segment: Segment,
+    profile: TerrainTraversalProfile,
+    groundWetnessFraction = 0,
+  ): number | undefined {
+    return this.inspectSweepInternal(segment, profile, groundWetnessFraction, false);
+  }
+
+  private inspectSweepInternal(
+    segment: Segment,
+    profile: TerrainTraversalProfile,
+    groundWetnessFraction: number,
+    report: true,
+  ): TerrainSweep;
+  private inspectSweepInternal(
+    segment: Segment,
+    profile: TerrainTraversalProfile,
+    groundWetnessFraction: number,
+    report: false,
+  ): number | undefined;
+  private inspectSweepInternal(
+    segment: Segment,
+    profile: TerrainTraversalProfile,
+    groundWetnessFraction: number,
+    report: boolean,
+  ): TerrainSweep | number | undefined {
     validateProfile(profile);
     if (
       !Number.isFinite(groundWetnessFraction) ||
@@ -554,6 +584,7 @@ export class TerrainModel {
       inset.minZ <= inset.maxZ &&
       this.pointInside(inset, segment.from) &&
       this.pointInside(inset, segment.to);
+    if (!traversable && !report) return undefined;
     const maximumGradient = profile.maxGradient + EPSILON;
     const maximumWadingDepthMeters = profile.maxWadingDepthMeters + EPSILON;
 
@@ -597,9 +628,11 @@ export class TerrainModel {
         }
       }
     }
+    if (!traversable && !report) return undefined;
 
     const fractions = this.groundSegmentFractions(segment);
     if (!fractions) {
+      if (!report) return undefined;
       return {
         traversable: false,
         speedFactor: 0,
@@ -651,13 +684,14 @@ export class TerrainModel {
           waterSpeed *
           gradeSpeed,
       );
-      const effort =
-        profile.surfaceEffortFactors[cell.surface] *
-        profile.vegetationEffortFactors[vegetation] *
-        (1 + waterDepthMeters * profile.waterEffortPerMeter) *
-        (1 +
-          uphill * profile.uphillEffortPerGradient +
-          downhill * profile.downhillEffortPerGradient);
+      const effort = report
+        ? profile.surfaceEffortFactors[cell.surface] *
+          profile.vegetationEffortFactors[vegetation] *
+          (1 + waterDepthMeters * profile.waterEffortPerMeter) *
+          (1 +
+            uphill * profile.uphillEffortPerGradient +
+            downhill * profile.downhillEffortPerGradient)
+        : 0;
       let exposedFraction = 1;
       if (groundWetnessFraction > 0 && waterSurfaceMeters !== undefined) {
         const fromDepth = waterSurfaceMeters - from.y;
@@ -668,22 +702,25 @@ export class TerrainModel {
           exposedFraction = fromDepth > 0 ? 1 - shorelineFraction : shorelineFraction;
         }
       }
-      groundDistanceMeters += groundDistance;
+      if (report) groundDistanceMeters += groundDistance;
       if (groundWetnessFraction === 0 || exposedFraction === 0) {
-        effortDistanceMeters += groundDistance * effort;
+        if (report) effortDistanceMeters += groundDistance * effort;
         travelCostMeters += groundDistance / speed;
       } else {
         const submergedFraction = 1 - exposedFraction;
         const wetSpeedFactor =
           1 - WET_SURFACE_SPEED_REDUCTIONS[cell.surface] * groundWetnessFraction;
-        const wetEffortFactor =
-          1 + WET_SURFACE_EFFORT_INCREASES[cell.surface] * groundWetnessFraction;
-        effortDistanceMeters +=
-          groundDistance * effort * (submergedFraction + exposedFraction * wetEffortFactor);
+        if (report) {
+          const wetEffortFactor =
+            1 + WET_SURFACE_EFFORT_INCREASES[cell.surface] * groundWetnessFraction;
+          effortDistanceMeters +=
+            groundDistance * effort * (submergedFraction + exposedFraction * wetEffortFactor);
+        }
         travelCostMeters +=
           (groundDistance / speed) * (submergedFraction + exposedFraction / wetSpeedFactor);
       }
     }
+    if (!report) return travelCostMeters;
     return {
       traversable,
       speedFactor:
