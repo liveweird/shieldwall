@@ -1,0 +1,371 @@
+{
+  "releaseTag": "m4-sandbox-preview-20",
+  "sourceCommit": "711b5ee6ce5b37e447396dbb28c3e70e23fcc7cb",
+  "webArchiveSha256": "1f2a07f23efd709386c175c3b883b93d4a8432524a5f593d20c18f0ea8db2820",
+  "browser": "159.0.8154.113",
+  "driver": "sha256:5f3e954d33a0a854142a5bc017d5d759cb630622db7e2be4552fda505fd25c23",
+  "host": {
+    "chip": "Apple M5 Max",
+    "cpuCores": 18,
+    "memoryGiB": 128,
+    "macOS": "27.3.1",
+    "contentionSamples": [
+      {
+        "observedAt": "2026-12-27T09:57:25Z",
+        "qualificationDriverCpuPercent": 0.28,
+        "otherShieldwallContainerCpuPercent": 0,
+        "unrelatedContainers": 25,
+        "unrelatedContainerCpuPercent": 1710.44
+      },
+      {
+        "observedAt": "2026-12-27T10:00:29Z",
+        "otherShieldwallContainerCpuPercent": 0,
+        "unrelatedContainers": 22,
+        "unrelatedContainerCpuPercent": 1140.35
+      }
+    ]
+  },
+  "frameP95TargetMs": 33.333,
+  "rows": [
+    {
+      "fixture": "gate",
+      "backend": "WebGPU",
+      "startedAt": "2026-12-27T09:55:46Z",
+      "oneMinuteHostLoad": 16.1,
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "observationSha256": "4c6718351a1f1448944fe30ea46e3bf9ef6295caa2527ee52635eb5781062c4f",
+      "measurements": {
+        "whole field": {
+          "startTick": 43,
+          "endTick": 179,
+          "frameP95Ms": 25.1,
+          "frameP99Ms": 32.9,
+          "achievedRate": 1.006,
+          "meetsFrameBudget": true
+        },
+        "close inspection": {
+          "startTick": 241,
+          "endTick": 376,
+          "frameP95Ms": 17,
+          "frameP99Ms": 25.1,
+          "achievedRate": 1,
+          "meetsFrameBudget": true
+        },
+        "paused camera sweep": {
+          "startTick": 385,
+          "endTick": 385,
+          "frameP95Ms": 16.9,
+          "frameP99Ms": 17.5,
+          "achievedRate": 0,
+          "meetsFrameBudget": true
+        },
+        "accelerated field": {
+          "startTick": 464,
+          "endTick": 735,
+          "frameP95Ms": 41.6,
+          "frameP99Ms": 41.7,
+          "achievedRate": 1.998,
+          "meetsFrameBudget": false
+        },
+        "maximum requested rate": {
+          "startTick": 956,
+          "endTick": 1496,
+          "frameP95Ms": 41.7,
+          "frameP99Ms": 41.8,
+          "achievedRate": 3.989,
+          "meetsFrameBudget": false
+        }
+      },
+      "battles": [
+        {
+          "tick": 3600
+        },
+        {
+          "tick": 3600,
+          "sustained4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "frameP95Ms": 38.1,
+            "frameP99Ms": 44.5,
+            "achievedRate": 3.997,
+            "meetsFrameBudget": false
+          }
+        },
+        {
+          "tick": 3600,
+          "sustained4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "frameP95Ms": 34.3,
+            "frameP99Ms": 41.9,
+            "achievedRate": 3.998,
+            "meetsFrameBudget": false
+          }
+        }
+      ],
+      "retiredWorkers": 6,
+      "freshWorkerHeapUsedBytes": [
+        9386976,
+        9392120
+      ]
+    },
+    {
+      "fixture": "gate",
+      "backend": "WebGL 2",
+      "startedAt": "2026-12-27T09:58:05Z",
+      "oneMinuteHostLoad": 30.43,
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "observationSha256": "4c6718351a1f1448944fe30ea46e3bf9ef6295caa2527ee52635eb5781062c4f",
+      "measurements": {
+        "whole field": {
+          "startTick": 44,
+          "endTick": 179,
+          "frameP95Ms": 25.1,
+          "frameP99Ms": 33.4,
+          "achievedRate": 0.998,
+          "meetsFrameBudget": true
+        },
+        "close inspection": {
+          "startTick": 238,
+          "endTick": 373,
+          "frameP95Ms": 16.7,
+          "frameP99Ms": 25,
+          "achievedRate": 0.999,
+          "meetsFrameBudget": true
+        },
+        "paused camera sweep": {
+          "startTick": 382,
+          "endTick": 382,
+          "frameP95Ms": 16.8,
+          "frameP99Ms": 17.6,
+          "achievedRate": 0,
+          "meetsFrameBudget": true
+        },
+        "accelerated field": {
+          "startTick": 458,
+          "endTick": 729,
+          "frameP95Ms": 33.4,
+          "frameP99Ms": 34,
+          "achievedRate": 2,
+          "meetsFrameBudget": false
+        },
+        "maximum requested rate": {
+          "startTick": 923,
+          "endTick": 1472,
+          "frameP95Ms": 33.4,
+          "frameP99Ms": 34.3,
+          "achievedRate": 4.052,
+          "meetsFrameBudget": false
+        }
+      },
+      "battles": [
+        {
+          "tick": 3600
+        },
+        {
+          "tick": 3600,
+          "sustained4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "frameP95Ms": 33.3,
+            "frameP99Ms": 33.5,
+            "achievedRate": 3.998,
+            "meetsFrameBudget": true
+          }
+        },
+        {
+          "tick": 3600,
+          "sustained4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "frameP95Ms": 33.3,
+            "frameP99Ms": 38.4,
+            "achievedRate": 3.999,
+            "meetsFrameBudget": true
+          }
+        }
+      ],
+      "retiredWorkers": 6,
+      "freshWorkerHeapUsedBytes": [
+        9386976,
+        9392904
+      ]
+    },
+    {
+      "fixture": "gate-wet",
+      "backend": "WebGPU",
+      "startedAt": "2026-12-27T09:53:18Z",
+      "oneMinuteHostLoad": 9.38,
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "observationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+      "measurements": {
+        "whole field": {
+          "startTick": 45,
+          "endTick": 180,
+          "frameP95Ms": 33.4,
+          "frameP99Ms": 33.4,
+          "achievedRate": 0.994,
+          "meetsFrameBudget": false
+        },
+        "close inspection": {
+          "startTick": 240,
+          "endTick": 375,
+          "frameP95Ms": 33.8,
+          "frameP99Ms": 41.6,
+          "achievedRate": 0.998,
+          "meetsFrameBudget": false
+        },
+        "paused camera sweep": {
+          "startTick": 390,
+          "endTick": 390,
+          "frameP95Ms": 24.1,
+          "frameP99Ms": 25.1,
+          "achievedRate": 0,
+          "meetsFrameBudget": true
+        },
+        "accelerated field": {
+          "startTick": 470,
+          "endTick": 742,
+          "frameP95Ms": 33.9,
+          "frameP99Ms": 41.6,
+          "achievedRate": 2.007,
+          "meetsFrameBudget": false
+        },
+        "maximum requested rate": {
+          "startTick": 943,
+          "endTick": 1476,
+          "frameP95Ms": 50,
+          "frameP99Ms": 50.8,
+          "achievedRate": 3.912,
+          "meetsFrameBudget": false
+        }
+      },
+      "battles": [
+        {
+          "tick": 3600
+        },
+        {
+          "tick": 3600,
+          "sustained4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "frameP95Ms": 58.6,
+            "frameP99Ms": 67.3,
+            "achievedRate": 3.963,
+            "meetsFrameBudget": false
+          }
+        },
+        {
+          "tick": 3600,
+          "sustained4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "frameP95Ms": 33.7,
+            "frameP99Ms": 50,
+            "achievedRate": 3.987,
+            "meetsFrameBudget": false
+          }
+        }
+      ],
+      "retiredWorkers": 6,
+      "freshWorkerHeapUsedBytes": [
+        9383960,
+        9390976
+      ]
+    },
+    {
+      "fixture": "gate-wet",
+      "backend": "WebGL 2",
+      "startedAt": "2026-12-27T09:51:05Z",
+      "oneMinuteHostLoad": 5.34,
+      "canvas": {
+        "width": 1244,
+        "height": 892
+      },
+      "observationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08",
+      "measurements": {
+        "whole field": {
+          "startTick": 40,
+          "endTick": 175,
+          "frameP95Ms": 25.1,
+          "frameP99Ms": 25.9,
+          "achievedRate": 0.996,
+          "meetsFrameBudget": true
+        },
+        "close inspection": {
+          "startTick": 227,
+          "endTick": 362,
+          "frameP95Ms": 25,
+          "frameP99Ms": 25.7,
+          "achievedRate": 0.998,
+          "meetsFrameBudget": true
+        },
+        "paused camera sweep": {
+          "startTick": 372,
+          "endTick": 372,
+          "frameP95Ms": 16.8,
+          "frameP99Ms": 17.3,
+          "achievedRate": 0,
+          "meetsFrameBudget": true
+        },
+        "accelerated field": {
+          "startTick": 448,
+          "endTick": 719,
+          "frameP95Ms": 33.3,
+          "frameP99Ms": 33.4,
+          "achievedRate": 1.994,
+          "meetsFrameBudget": true
+        },
+        "maximum requested rate": {
+          "startTick": 917,
+          "endTick": 1459,
+          "frameP95Ms": 33.4,
+          "frameP99Ms": 41.6,
+          "achievedRate": 3.985,
+          "meetsFrameBudget": false
+        }
+      },
+      "battles": [
+        {
+          "tick": 3600
+        },
+        {
+          "tick": 3600,
+          "sustained4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "frameP95Ms": 33.4,
+            "frameP99Ms": 41.6,
+            "achievedRate": 3.998,
+            "meetsFrameBudget": false
+          }
+        },
+        {
+          "tick": 3600,
+          "sustained4x": {
+            "startTick": 0,
+            "endTick": 3600,
+            "frameP95Ms": 33.6,
+            "frameP99Ms": 41.7,
+            "achievedRate": 3.994,
+            "meetsFrameBudget": false
+          }
+        }
+      ],
+      "retiredWorkers": 6,
+      "freshWorkerHeapUsedBytes": [
+        9385764,
+        9390548
+      ]
+    }
+  ]
+}

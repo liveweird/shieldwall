@@ -892,6 +892,19 @@ The released Preview 20 archive completed eight additional rainy and dry Timber 
 
 A supplemental Moonlit Ford replay on emulated Linux x86-64 matched the Preview 19 x86-64 recording and the Preview 20 arm64 trace byte for byte. [Platform comparison](benchmarks/m4-preview-20-qualification.json).
 
+### Timber Gate repeatability under concurrent load
+
+On 2026-12-27 the released Preview 20 archive ran three 100 versus 100 matches for each combination of dry or rainy Timber Gate and WebGPU or WebGL 2. The reference Mac was an 18-core M5 Max running macOS 27.3.1 and Chrome 159.0.8154.113. The 1244 × 892 canvas used full shadow detail. Each series measured the ordinary camera and speed sequence once, then two matches continuously at 4× from tick 0 through the draw at tick 3,600.
+
+| Timber Gate | Renderer | 1× overview / close p95 | Full-match 4× p95 | Achieved 4× rates |
+| --- | --- | ---: | ---: | ---: |
+| Dry | WebGPU | 25.1 / 17.0 ms | 38.1 / 34.3 ms | 3.997× / 3.998× |
+| Dry | WebGL 2 | 25.1 / 16.7 ms | 33.3 / 33.3 ms | 3.998× / 3.999× |
+| Rain | WebGPU | 33.4 / 33.8 ms | 58.6 / 33.7 ms | 3.963× / 3.987× |
+| Rain | WebGL 2 | 25.1 / 25.0 ms | 33.4 / 33.6 ms | 3.998× / 3.994× |
+
+All 12 terminal observation digests matched their released reference. All 24 Workers retired across completed matches, restarts and browser-context teardown. The dry WebGL 2 series met the 33.3 ms frame p95 target in both repeats. One-minute host load ranged from 5.34 to 30.43 at series start. During the dry WebGPU series, unrelated containers used about 17 CPU cores in a spot sample. The driver used 0.28% of one core. This batch records behavior with competing workloads. The release gate still needs a controlled repeat of the full-detail frame budget. [Timber Gate repeatability data](benchmarks/m4-preview-20-mac-gate-repeatability.json).
+
 ## Open qualification items
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
