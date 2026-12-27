@@ -1,6 +1,7 @@
 import type { AnimalReplayState, PositionMeters } from '../../contracts/src/index.js';
 
 export interface MountedHorseCombatant {
+  /** S27 also carries authored trained dogs through this compatibility adapter. */
   readonly state: AnimalReplayState;
   readonly factionId?: string;
   readonly riderEntityId?: string;
@@ -18,8 +19,8 @@ export interface HorseCombatHit {
 }
 
 /**
- * Optional S25 adapter. Keeping this outside the core combat stores preserves
- * the separate condition authority owned by AnimalSystem.
+ * Optional animal-combat adapter. The horse-named fields remain stable for S25
+ * callers while AnimalSystem retains separate condition authority for every species.
  */
 export interface MountedCombatContext {
   readonly horses: readonly MountedHorseCombatant[];

@@ -15,8 +15,8 @@ import { getArrowProfile } from './equipment.js';
 import {
   bodyContainsPoint,
   fallenBodyContact,
+  firstAnimalBodyContact,
   firstBodyContact,
-  firstHorseBodyContact,
   obstacleContact,
   shieldContact,
   shieldCoverageRadius,
@@ -227,7 +227,7 @@ function firstWorldContact(
         z: segment.to.z - (atEnd.z - atStart.z),
       },
     };
-    const body = firstHorseBodyContact(relative, pose);
+    const body = firstAnimalBodyContact(relative, pose);
     if (body)
       first = nearer(first, {
         fraction: body.distanceFraction,

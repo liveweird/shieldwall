@@ -619,14 +619,18 @@ export class AnimalVisuals {
 
   private poseAnimal(visual: AnimalVisual, contact: AnimalContact, associated: boolean): void {
     const incapacitated = contact.activity === 'incapacitated';
+    const attacking = contact.activity === 'attacking';
     const phase = this.gaitPhase(contact) * Math.PI * 2;
     const moving = contact.gait !== 'stand' && contact.speedMetersPerSecond > 0.01;
-    const stride = moving
-      ? contact.gait === 'canter'
-        ? 0.76
-        : contact.gait === 'trot'
-          ? 0.58
-          : 0.34
+    const activeMotion = moving || attacking;
+    const stride = activeMotion
+      ? attacking
+        ? 0.72
+        : contact.gait === 'canter'
+          ? 0.76
+          : contact.gait === 'trot'
+            ? 0.58
+            : 0.34
       : 0;
     for (const mesh of visual.tack) mesh.setEnabled(contact.activity === 'ridden' || associated);
     // Drop the body to the ground as the legs fold under the torso.
@@ -634,7 +638,13 @@ export class AnimalVisuals {
     visual.root.position.set(
       contact.positionMeters.x,
       contact.positionMeters.y +
-        (incapacitated ? -bodyDrop : moving ? Math.abs(Math.sin(phase * 2)) * 0.025 : 0),
+        (incapacitated
+          ? -bodyDrop
+          : attacking
+            ? Math.max(0, Math.sin(phase)) * contact.body.withersHeightMeters * 0.08
+            : moving
+              ? Math.abs(Math.sin(phase * 2)) * 0.025
+              : 0),
       contact.positionMeters.z,
     );
     visual.root.rotation.y = contact.facingRadians;
@@ -647,14 +657,25 @@ export class AnimalVisuals {
     }
     visual.head.rotation.x = incapacitated
       ? 0.35
-      : contact.activity === 'resting'
-        ? 0.28
-        : Math.sin(phase * 2) * stride * 0.08;
-    visual.tail.rotation.z = incapacitated ? 0 : Math.sin(phase + 0.7) * (moving ? 0.24 : 0.08);
+      : attacking
+        ? -0.22 + Math.sin(phase) * 0.12
+        : contact.activity === 'resting'
+          ? 0.28
+          : Math.sin(phase * 2) * stride * 0.08;
+    visual.tail.rotation.z = incapacitated
+      ? 0
+      : attacking
+        ? Math.sin(phase + 0.7) * 0.06
+        : Math.sin(phase + 0.7) * (moving ? 0.24 : 0.08);
   }
 
   private gaitPhase(contact: AnimalContact): number {
-    if (contact.gait === 'stand' || contact.speedMetersPerSecond <= 0.01) return 0;
+    if (
+      contact.activity !== 'attacking' &&
+      (contact.gait === 'stand' || contact.speedMetersPerSecond <= 0.01)
+    )
+      return 0;
+    if (contact.activity === 'attacking') return ((contact.observedTick / TICK_HZ) * 2.8) % 1;
     const cadence = contact.gait === 'canter' ? 2.25 : contact.gait === 'trot' ? 1.9 : 1.15;
     const speedFactor = Math.max(0.55, Math.min(1.7, contact.speedMetersPerSecond));
     return ((contact.observedTick / TICK_HZ) * cadence * speedFactor) % 1;

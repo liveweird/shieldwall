@@ -141,6 +141,49 @@ function horseBodySpheres(
   ];
 }
 
+/** Low canine damage volumes follow the dog-v1 rig rather than its navigation envelope. */
+function dogBodySpheres(
+  dog: Pick<AnimalReplayState, 'positionMeters' | 'facingRadians'>,
+): readonly Sphere[] {
+  const { x, y, z } = dog.positionMeters;
+  const fx = Math.sin(dog.facingRadians);
+  const fz = Math.cos(dog.facingRadians);
+  const rightX = Math.cos(dog.facingRadians);
+  const rightZ = -Math.sin(dog.facingRadians);
+  return [
+    { center: { x, y: y + 0.42, z }, radius: 0.27, region: 'torso' },
+    {
+      center: { x: x + fx * 0.43, y: y + 0.59, z: z + fz * 0.43 },
+      radius: 0.16,
+      region: 'head',
+    },
+    {
+      center: {
+        x: x + fx * 0.19 - rightX * 0.1,
+        y: y + 0.19,
+        z: z + fz * 0.19 - rightZ * 0.1,
+      },
+      radius: 0.13,
+      region: 'left-leg',
+    },
+    {
+      center: {
+        x: x - fx * 0.2 + rightX * 0.1,
+        y: y + 0.18,
+        z: z - fz * 0.2 + rightZ * 0.1,
+      },
+      radius: 0.13,
+      region: 'right-leg',
+    },
+  ];
+}
+
+function animalBodySpheres(
+  animal: Pick<AnimalReplayState, 'profileId' | 'positionMeters' | 'facingRadians'>,
+): readonly Sphere[] {
+  return animal.profileId === 'dog-v1' ? dogBodySpheres(animal) : horseBodySpheres(animal);
+}
+
 export function bodyContainsPoint(position: PositionMeters, entity: BodyPose): boolean {
   return bodySpheres(entity).some(
     ({ center, radius }) =>
@@ -190,6 +233,13 @@ export function firstHorseBodyContact(
   return firstSphereContact(segment, horseBodySpheres(horse));
 }
 
+export function firstAnimalBodyContact(
+  segment: Segment3,
+  animal: Pick<AnimalReplayState, 'profileId' | 'positionMeters' | 'facingRadians'>,
+): BodyContact | undefined {
+  return firstSphereContact(segment, animalBodySpheres(animal));
+}
+
 export function horseBodyWithinReach(
   origin: PositionMeters,
   horse: Pick<AnimalReplayState, 'positionMeters' | 'facingRadians'>,
@@ -203,10 +253,31 @@ export function horseBodyWithinReach(
   );
 }
 
+export function animalBodyWithinReach(
+  origin: PositionMeters,
+  animal: Pick<AnimalReplayState, 'profileId' | 'positionMeters' | 'facingRadians'>,
+  reachMeters: number,
+): boolean {
+  const broadPhaseExtent = animal.profileId === 'dog-v1' ? 0.59 : 0.95;
+  if (horizontalDistance(origin, animal.positionMeters) > reachMeters + broadPhaseExtent)
+    return false;
+  return animalBodySpheres(animal).some(
+    ({ center, radius }) =>
+      Math.hypot(center.x - origin.x, center.y - origin.y, center.z - origin.z) <=
+      reachMeters + radius,
+  );
+}
+
 export function horseAimPoint(
   horse: Pick<AnimalReplayState, 'positionMeters' | 'facingRadians'>,
 ): PositionMeters {
   return horseBodySpheres(horse)[0].center;
+}
+
+export function animalAimPoint(
+  animal: Pick<AnimalReplayState, 'profileId' | 'positionMeters' | 'facingRadians'>,
+): PositionMeters {
+  return animalBodySpheres(animal)[0].center;
 }
 
 /** Fallen warriors retain a low strike obstruction matching their continued foot collision. */

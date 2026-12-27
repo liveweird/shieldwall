@@ -120,6 +120,8 @@ Open [Mounted approach](http://127.0.0.1:5173/?mode=command&arena=mounted-horses
 
 Open [Draft transport](http://127.0.0.1:5173/?mode=command&arena=draft-transport) to harness and drive a cargo cart or carriage. Compare empty and loaded teams on the level lane, muddy grade and narrow gate, or observe attachment and cargo damage in the fire yard. The headless runner accepts `--draft [cart|carriage] [loaded|empty] [lane|grade|gate|fire]`.
 
+Open [War dog trial](http://127.0.0.1:5173/?mode=command&arena=war-dogs) and select the handler's group to issue Follow, Hold, Release and Recall. Release lets the dog pursue opponents it can see. Recall calls it back to the handler and interrupts its attack. For the matched headless trials, pass `--war-dogs [open|screened]`.
+
 Use `--fire`, `--fire-wet` and `--fire-night` to record the Ember Meadow drills. Pass `fire-200` to the terrain benchmark to compare a daylight volley with and without active fire.
 
 Use `--structures` and `--structures-wet` to record the Timber Gate comparisons. Pass `structures-200` to the terrain benchmark to measure the collapse during a full-population volley.

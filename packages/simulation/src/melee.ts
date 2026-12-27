@@ -13,13 +13,13 @@ import { resolveEquipment } from './equipment.js';
 import {
   bodyAimPoint,
   bodyWithinReach,
+  animalAimPoint,
+  animalBodyWithinReach,
   clipSegmentToLength,
   fallenBodyContact,
+  firstAnimalBodyContact,
   firstBodyContact,
-  firstHorseBodyContact,
   handPosition,
-  horseAimPoint,
-  horseBodyWithinReach,
   horizontalDistance,
   obstacleContact,
   shieldContact,
@@ -324,7 +324,7 @@ export class MeleeCombat {
           candidate.factionId !== attacker.factionId &&
           candidate.state.activity !== 'incapacitated' &&
           candidate.riderEntityId !== attacker.entityId &&
-          horseBodyWithinReach(acquisitionHand, candidate.state, equipment.weapon.reachMeters) &&
+          animalBodyWithinReach(acquisitionHand, candidate.state, equipment.weapon.reachMeters) &&
           Math.abs(signedFacingDelta(attacker, candidate.state.positionMeters)) <=
             acquisitionHalfArc &&
           (mounted.canSeeHorse?.(attacker.entityId, candidate.state.entityId) ?? true),
@@ -370,7 +370,7 @@ export class MeleeCombat {
           randomUnit(this.seed, attacker.entityId, tick, sequence, 'region') * REGIONS.length,
         )
       ];
-    const baseAim = 'state' in target ? horseAimPoint(target.state) : bodyAimPoint(target, region);
+    const baseAim = 'state' in target ? animalAimPoint(target.state) : bodyAimPoint(target, region);
     const readiness = characterReadiness(attacker.equipment, attacker.condition);
     const controlPenalty = 1.55 - readiness.weaponControl;
     const dispersionAngle =
@@ -460,7 +460,7 @@ export class MeleeCombat {
     }
     for (const horse of mounted?.horses ?? []) {
       if (horse.riderEntityId === attacker.entityId) continue;
-      const body = firstHorseBodyContact(segment, horse.state);
+      const body = firstAnimalBodyContact(segment, horse.state);
       if (body) candidates.push({ ...body, kind: 'horse', horse, region: body.region });
     }
     candidates.sort((a, b) => {

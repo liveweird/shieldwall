@@ -39,6 +39,8 @@ export interface AnimalRidingInput {
   readonly gait: 'walk' | 'trot' | 'canter';
   readonly riderLoadKg: number;
   readonly holding?: boolean;
+  /** S27 handler control uses the same single pose authority without making dogs rideable. */
+  readonly controlledActivity?: AnimalActivity;
   readonly draft?: {
     readonly loadKg: number;
     readonly maximumTurnRadiansPerSecond: number;
@@ -501,7 +503,7 @@ export class AnimalSystem {
     animalStarts: ReadonlyMap<string, GroundPointMeters>,
     acceptedAnimalSweeps: Map<string, Segment>,
   ): void {
-    if (animal.profile.species !== 'horse')
+    if (animal.profile.species !== 'horse' && riding.controlledActivity === undefined)
       throw new RangeError(`Animal ${entityId} is not eligible to be ridden.`);
     if (!Number.isFinite(riding.riderLoadKg) || riding.riderLoadKg < 0)
       throw new RangeError('Rider load must be finite and nonnegative.');
@@ -536,6 +538,8 @@ export class AnimalSystem {
           this.draftNavigation.delete(this.draftNavigation.keys().next().value!);
         this.draftNavigation.set(riding.draft.navigationKey, navigation);
       }
+    } else if (riding.controlledActivity !== undefined) {
+      navigation = this.navigation.get(profile.profileId)!;
     } else {
       if (!this.riddenNavigation) {
         this.riddenNavigation = new TerrainNavigation(this.terrain, this.obstacles, traversal);
@@ -543,7 +547,9 @@ export class AnimalSystem {
       }
       navigation = this.riddenNavigation;
     }
-    animal.activity = riding.holding ? 'resting' : riding.draft ? 'pulling' : 'ridden';
+    animal.activity =
+      riding.controlledActivity ??
+      (riding.holding ? 'resting' : riding.draft ? 'pulling' : 'ridden');
     this.updateRiddenDestination(animal, riding, tick);
     if (
       animal.staminaFraction <= condition.forcedRestStaminaFraction &&

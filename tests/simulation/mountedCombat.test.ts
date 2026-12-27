@@ -49,6 +49,14 @@ function horse(
   };
 }
 
+function dog(entityId: string, z: number): AnimalReplayState {
+  return {
+    ...horse(entityId, z),
+    profileId: 'dog-v1',
+    activity: 'attacking',
+  };
+}
+
 function context(
   hits: HorseCombatHit[],
   horses: MountedCombatContext['horses'],
@@ -219,5 +227,86 @@ describe('S25 mounted combat contacts', () => {
       result: 'body-hit',
       targetId: 'hill-horse',
     });
+  });
+});
+
+describe('S27 trained dog combat contacts', () => {
+  it('lets a ground warrior acquire and wound a low enemy dog', () => {
+    const attacker = warrior('reed-spearman', 'reed', { x: 0, y: 0, z: 0 });
+    const hits: HorseCombatHit[] = [];
+    const mounted = context(hits, [{ state: dog('hill-dog', 1.5), factionId: 'hill' }]);
+    const melee = new MeleeCombat(93);
+    melee.initialize([attacker]);
+
+    for (let tick = 1; tick <= 20; tick += 1) {
+      melee.damage.beginTick(tick, [attacker]);
+      melee.prepareTick(tick, [attacker], new Set([attacker.entityId]));
+      melee.resolveDueImpacts(tick, [attacker], [], false, undefined, mounted);
+      melee.acquireAttacks(
+        tick,
+        [attacker],
+        new Set([attacker.entityId]),
+        'all-visible-sandbox',
+        undefined,
+        mounted,
+      );
+    }
+
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({
+      sourceKind: 'melee',
+      attackerId: attacker.entityId,
+      horseEntityId: 'hill-dog',
+    });
+    expect(melee.recentEvents()).toContainEqual(
+      expect.objectContaining({ result: 'hit', targetId: 'hill-dog' }),
+    );
+  });
+
+  it('intercepts a low arrow while a high arrow clears the dog body', () => {
+    const hits: HorseCombatHit[] = [];
+    const mounted = context(hits, [{ state: dog('hill-dog', 1.2), factionId: 'hill' }]);
+    const projectiles = new ProjectileSystem();
+    projectiles.launch([
+      {
+        projectileId: 'low-dog-arrow',
+        shooterId: 'reed-archer',
+        factionId: 'reed',
+        sequence: 1,
+        arrowProfileId: 'norse-iron-arrow',
+        releasedTick: 0,
+        positionMeters: { x: 0, y: 0.48, z: 0 },
+        velocityMetersPerSecond: { x: 0, y: 0, z: 45 },
+      },
+      {
+        projectileId: 'high-dog-arrow',
+        shooterId: 'reed-archer',
+        factionId: 'reed',
+        sequence: 2,
+        arrowProfileId: 'norse-iron-arrow',
+        releasedTick: 0,
+        positionMeters: { x: 0, y: 1.05, z: 0 },
+        velocityMetersPerSecond: { x: 0, y: 0, z: 45 },
+      },
+    ]);
+
+    expect(projectiles.advance(1, [], new Map(), [], bounds, undefined, mounted)).toEqual([]);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({
+      sourceKind: 'arrow',
+      sourceId: 'low-dog-arrow',
+      horseEntityId: 'hill-dog',
+    });
+    expect(projectiles.recentEvents()).toContainEqual(
+      expect.objectContaining({
+        kind: 'impact',
+        projectileId: 'low-dog-arrow',
+        result: 'body-hit',
+        targetId: 'hill-dog',
+      }),
+    );
+    expect(projectiles.recentEvents()).not.toContainEqual(
+      expect.objectContaining({ projectileId: 'high-dog-arrow', result: 'body-hit' }),
+    );
   });
 });

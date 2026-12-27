@@ -67,6 +67,13 @@ import {
 } from './draftScenario.js';
 import { createStructureScenario } from './structureScenario.js';
 import { createSandboxScenario } from './sandboxScenario.js';
+import {
+  createWarDogScenario,
+  WAR_DOG_GROUP_ID,
+  WAR_DOG_HANDLER_ID,
+  WAR_DOG_ID,
+  WAR_DOG_LAYOUTS,
+} from './warDogScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -717,6 +724,32 @@ async function main(): Promise<void> {
           destinationMeters: MOUNTED_TARGET,
           style: 'charge',
         }),
+      ],
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--war-dogs') {
+    const requested = process.argv[3] ?? 'open';
+    const layout = WAR_DOG_LAYOUTS.find((value) => value === requested);
+    if (!layout) throw new Error(`Unknown war dog layout. Choose ${WAR_DOG_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    const scenario = createWarDogScenario(layout);
+    const battleId = `${scenario.scenarioId}-battle`;
+    const issue = trainingCommander(battleId);
+    const dog = {
+      kind: 'war-dog',
+      handlerEntityId: WAR_DOG_HANDLER_ID,
+      dogEntityId: WAR_DOG_ID,
+    } as const;
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario,
+      finalTick: 300,
+      commands: [
+        issue(0, 'release-dog', WAR_DOG_GROUP_ID, 1, { ...dog, action: 'release' }),
+        issue(150, 'recall-dog', WAR_DOG_GROUP_ID, 1, { ...dog, action: 'recall' }),
       ],
     };
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);

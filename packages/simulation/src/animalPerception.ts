@@ -66,7 +66,7 @@ export class AnimalContactMemory {
     factionIds: Iterable<string>,
     frame: VisualFrame,
     animals: readonly AnimalReplayState[],
-    ownerByHorse?: ReadonlyMap<string, string>,
+    ownerByAnimal?: ReadonlyMap<string, string>,
   ): void {
     if (!animals.length) return;
     for (const factionId of factionIds) {
@@ -74,7 +74,7 @@ export class AnimalContactMemory {
       for (const animal of animals) {
         const profile = animalProfile(animal.profileId);
         const { positionMeters, activity } = animal;
-        const own = ownerByHorse?.get(animal.entityId) === factionId;
+        const own = ownerByAnimal?.get(animal.entityId) === factionId;
         const visible =
           own || animalSeenAt(animal, (point) => frame.factionSeesPoint(factionId, point));
         if (visible) {
@@ -90,7 +90,7 @@ export class AnimalContactMemory {
             speedMetersPerSecond: animal.speedMetersPerSecond,
             observedTick: frame.tick,
             visibility: 'visible',
-            ...(own
+            ...(own && profile.species === 'horse'
               ? {
                   ownHorseCondition: {
                     staminaFraction: animal.staminaFraction,

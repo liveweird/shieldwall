@@ -307,11 +307,12 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Dependencies: S25.
   - Verified the one-horse cart and carriage in matched load, grade, gate and fire trials. Container verification passed 639 tests, the browser suite passed all 52 cases, and seven draft plus four archived animal and mounted traces replayed byte-for-byte. [Implementation and evidence](../docs/development/m5-draft-transport-checkpoint.md).
 
-- [ ] **S27 — War dog commands and combat**
+- [x] **S27 — War dog commands and combat**
   - Scope: handler association, follow/hold/release/recall orders, attack profiles, species behavior and rendering.
   - Acceptance: handlers command trained dogs within the agreed rules. Dogs detect, pursue and attack observable threats and respond to fear, injury, stamina or handler loss. Attack contacts use authoritative gameplay geometry and injury resolution.
   - Verify: command legality, detection/targeting, attack and recall, injury and rout, handler-loss scenario, no hidden target leak and animation review.
   - Dependencies: S24; can proceed independently of S25–S26 once shared contracts are stable.
+  - The open and screened trials exercise one dog per handler. Release uses the dog's own sight, and Recall interrupts a committed bite. [Implementation and evidence](../docs/development/m5-war-dogs-checkpoint.md).
 
 - [ ] **M5 gate — Combined skirmishes**
   - Qualify mounted and dismounted warriors, horses drawing carts/carriages and dog-supported units in representative scenarios. Review historical role evidence, handling usability, mixed-population performance (humans, animals and vehicles), close and overview visual readability, and regression tests.

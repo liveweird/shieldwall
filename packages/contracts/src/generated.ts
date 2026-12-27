@@ -37,6 +37,10 @@ export type Scenario = {
   /**
    * @maxItems 198
    */
+  dogHandlers?: DogHandlerAssociation[];
+  /**
+   * @maxItems 198
+   */
   vehicles?: VehicleInitialization[];
   /**
    * @maxItems 200
@@ -58,7 +62,7 @@ export type Scenario = {
   obstacles?: ArenaObstacle[];
 };
 export type Identifier = string;
-export type Capability = 'group-movement' | 'mount-horse' | 'drive-vehicle';
+export type Capability = 'group-movement' | 'mount-horse' | 'drive-vehicle' | 'handle-war-dog';
 export type FacingRadians = number;
 export type WoundRegion = 'head' | 'torso' | 'left-arm' | 'right-arm' | 'left-leg' | 'right-leg';
 export type WoundKind = 'cut' | 'puncture' | 'blunt' | 'burn';
@@ -102,6 +106,7 @@ export type VehicleProfileId = 'cart-v1' | 'carriage-v1';
 export type FireMaterialId = 'grass' | 'brush' | 'timber';
 export type CommandOrder =
   | GroupOrder
+  | WarDogOrder
   | {
       kind: 'harness';
       driverEntityId: Identifier;
@@ -181,7 +186,12 @@ export type CommandOutcome =
       cancelledTick: Tick;
       sequence: Tick;
       reason:
-        'superseded' | 'stale-group' | 'battle-ended' | 'mount-unavailable' | 'harness-unavailable';
+        | 'superseded'
+        | 'stale-group'
+        | 'battle-ended'
+        | 'mount-unavailable'
+        | 'harness-unavailable'
+        | 'war-dog-unavailable';
       schemaVersion: 1;
     }
   | {
@@ -207,7 +217,8 @@ export type RejectionCode =
   | 'battle-ended'
   | 'ai-controlled-faction'
   | 'mount-unavailable'
-  | 'harness-unavailable';
+  | 'harness-unavailable'
+  | 'war-dog-unavailable';
 export type FactionObservation = {
   schemaVersion: 1;
   rulesetId?: Identifier;
@@ -223,6 +234,10 @@ export type FactionObservation = {
    * @maxItems 198
    */
   animalContacts?: AnimalContact[];
+  /**
+   * @maxItems 198
+   */
+  warDogs?: WarDogObservation[];
   /**
    * @maxItems 198
    */
@@ -274,8 +289,9 @@ export type GroupMovementState = {
 };
 export type AnimalSpecies = 'horse' | 'dog';
 export type AnimalActivity =
-  'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden' | 'pulling';
+  'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden' | 'pulling' | 'attacking';
 export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter';
+export type WarDogMode = 'following' | 'holding' | 'released' | 'recalling' | 'separated';
 export type VehicleStatus = 'intact' | 'destroyed';
 export type BattleOutcome =
   | {
@@ -410,6 +426,10 @@ export type ReplayTrace = {
   /**
    * @maxItems 198
    */
+  finalWarDogs?: WarDogReplayState[];
+  /**
+   * @maxItems 198
+   */
   finalMounts?: MountAssociation[];
   /**
    * @maxItems 198
@@ -511,6 +531,10 @@ export interface AnimalInitialization {
 export interface GroundPointMeters {
   x: number;
   z: number;
+}
+export interface DogHandlerAssociation {
+  handlerEntityId: Identifier;
+  dogEntityId: Identifier;
 }
 export interface VehicleInitialization {
   vehicleId: Identifier;
@@ -626,6 +650,12 @@ export interface Command {
   order: CommandOrder;
   battleId: Identifier;
 }
+export interface WarDogOrder {
+  kind: 'war-dog';
+  handlerEntityId: Identifier;
+  dogEntityId: Identifier;
+  action: 'follow' | 'hold' | 'release' | 'recall';
+}
 export interface ObservedGroup {
   groupId: Identifier;
   revision: number;
@@ -686,6 +716,15 @@ export interface AnimalBodyDimensions {
   shoulderWidthMeters: number;
   pelvisWidthMeters: number;
   clearanceRadiusMeters: number;
+}
+export interface WarDogObservation {
+  handlerEntityId: Identifier;
+  dogEntityId: Identifier;
+  mode: WarDogMode;
+  canCommand: boolean;
+  staminaFraction: number;
+  fearFraction: number;
+  injuryFraction: number;
 }
 export interface MountAssociation {
   riderEntityId: Identifier;
@@ -803,6 +842,15 @@ export interface AnimalReplayState {
   routeDestinationMeters?: GroundPointMeters;
   routeMeters?: GroundPointMeters[];
   replanAfterTick?: Tick;
+}
+export interface WarDogReplayState {
+  handlerEntityId: Identifier;
+  dogEntityId: Identifier;
+  mode: WarDogMode;
+  attackSequence: Tick;
+  targetEntityId?: Identifier;
+  impactTick?: Tick;
+  recoveryUntilTick?: Tick;
 }
 export interface VehicleReplayState {
   vehicleId: Identifier;

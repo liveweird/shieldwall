@@ -33,6 +33,11 @@ export type DamageProposal = DamageProposalBase &
         readonly kind: WoundKind;
       }
     | {
+        readonly sourceKind: 'animal';
+        readonly attackerId: string;
+        readonly kind: WoundKind;
+      }
+    | {
         readonly sourceKind: 'fire';
         readonly attackerId?: never;
         readonly kind: 'burn';
@@ -123,8 +128,12 @@ function validateProposal(proposal: DamageProposal): void {
     )
       throw new RangeError('Fire damage requires a torso burn without an attacker.');
   } else {
-    if (proposal.sourceKind !== 'melee' && proposal.sourceKind !== 'arrow')
-      throw new RangeError('Damage source kind must be melee, arrow or fire.');
+    if (
+      proposal.sourceKind !== 'melee' &&
+      proposal.sourceKind !== 'arrow' &&
+      proposal.sourceKind !== 'animal'
+    )
+      throw new RangeError('Damage source kind must be melee, arrow, animal or fire.');
     validateIdentifier(proposal.attackerId, 'Damage attackerId');
   }
   validateIdentifier(proposal.targetId, 'Damage targetId');
@@ -200,6 +209,7 @@ export class CombatDamage {
     tick: number,
     entities: readonly LivingEntity[],
     proposals: readonly DamageProposal[],
+    animalAttackerIds: ReadonlySet<string> = new Set(),
   ): readonly string[] {
     this.validateTick(tick);
     const byId = new Map<string, LivingEntity>();
@@ -215,7 +225,11 @@ export class CombatDamage {
       validateProposal(proposal);
       if (proposal.sourceKind === 'fire' && !this.reserveFireWound)
         throw new RangeError('Fire damage requires the fire ruleset.');
-      if (proposal.sourceKind !== 'fire' && !byId.has(proposal.attackerId)) {
+      if (
+        proposal.sourceKind !== 'fire' &&
+        !byId.has(proposal.attackerId) &&
+        !(proposal.sourceKind === 'animal' && animalAttackerIds.has(proposal.attackerId))
+      ) {
         throw new RangeError(`Unknown damage attacker ${proposal.attackerId}.`);
       }
       const target = byId.get(proposal.targetId);

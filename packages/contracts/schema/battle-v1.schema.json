@@ -115,7 +115,7 @@
       }
     },
     "Capability": {
-      "enum": ["group-movement", "mount-horse", "drive-vehicle"]
+      "enum": ["group-movement", "mount-horse", "drive-vehicle", "handle-war-dog"]
     },
     "EquipmentLoadout": {
       "type": "object",
@@ -962,7 +962,64 @@
     "AnimalSpecies": { "enum": ["horse", "dog"] },
     "AnimalGait": { "enum": ["stand", "walk", "trot", "canter"] },
     "AnimalActivity": {
-      "enum": ["resting", "roaming", "fleeing", "incapacitated", "ridden", "pulling"]
+      "enum": ["resting", "roaming", "fleeing", "incapacitated", "ridden", "pulling", "attacking"]
+    },
+    "WarDogMode": { "enum": ["following", "holding", "released", "recalling", "separated"] },
+    "DogHandlerAssociation": {
+      "type": "object",
+      "required": ["handlerEntityId", "dogEntityId"],
+      "additionalProperties": false,
+      "properties": {
+        "handlerEntityId": { "$ref": "#/$defs/Identifier" },
+        "dogEntityId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
+    "WarDogOrder": {
+      "type": "object",
+      "required": ["kind", "handlerEntityId", "dogEntityId", "action"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "war-dog" },
+        "handlerEntityId": { "$ref": "#/$defs/Identifier" },
+        "dogEntityId": { "$ref": "#/$defs/Identifier" },
+        "action": { "enum": ["follow", "hold", "release", "recall"] }
+      }
+    },
+    "WarDogObservation": {
+      "type": "object",
+      "required": [
+        "handlerEntityId",
+        "dogEntityId",
+        "mode",
+        "canCommand",
+        "staminaFraction",
+        "fearFraction",
+        "injuryFraction"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "handlerEntityId": { "$ref": "#/$defs/Identifier" },
+        "dogEntityId": { "$ref": "#/$defs/Identifier" },
+        "mode": { "$ref": "#/$defs/WarDogMode" },
+        "canCommand": { "type": "boolean" },
+        "staminaFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fearFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "injuryFraction": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "WarDogReplayState": {
+      "type": "object",
+      "required": ["handlerEntityId", "dogEntityId", "mode", "attackSequence"],
+      "additionalProperties": false,
+      "properties": {
+        "handlerEntityId": { "$ref": "#/$defs/Identifier" },
+        "dogEntityId": { "$ref": "#/$defs/Identifier" },
+        "mode": { "$ref": "#/$defs/WarDogMode" },
+        "attackSequence": { "$ref": "#/$defs/Tick" },
+        "targetEntityId": { "$ref": "#/$defs/Identifier" },
+        "impactTick": { "$ref": "#/$defs/Tick" },
+        "recoveryUntilTick": { "$ref": "#/$defs/Tick" }
+      }
     },
     "VehicleProfileId": { "enum": ["cart-v1", "carriage-v1"] },
     "VehicleStatus": { "enum": ["intact", "destroyed"] },
@@ -1220,7 +1277,12 @@
       "if": {
         "properties": {
           "rulesetId": {
-            "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1", "m5-draft-transport-v1"]
+            "enum": [
+              "m5-free-animals-v1",
+              "m5-mounted-combat-v1",
+              "m5-draft-transport-v1",
+              "m5-war-dogs-v1"
+            ]
           }
         }
       },
@@ -1234,6 +1296,11 @@
           "if": { "properties": { "rulesetId": { "const": "m5-draft-transport-v1" } } },
           "then": { "required": ["vehicles"], "properties": { "vehicles": true } },
           "else": { "properties": { "vehicles": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "m5-war-dogs-v1" } } },
+          "then": { "required": ["dogHandlers"], "properties": { "dogHandlers": true } },
+          "else": { "properties": { "dogHandlers": false } }
         }
       ],
       "required": [
@@ -1291,6 +1358,11 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalInitialization" }
+        },
+        "dogHandlers": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/DogHandlerAssociation" }
         },
         "vehicles": {
           "type": "array",
@@ -1412,6 +1484,7 @@
     "CommandOrder": {
       "oneOf": [
         { "$ref": "#/$defs/GroupOrder" },
+        { "$ref": "#/$defs/WarDogOrder" },
         {
           "type": "object",
           "required": ["kind", "driverEntityId", "horseEntityId", "vehicleId"],
@@ -1538,7 +1611,8 @@
         "battle-ended",
         "ai-controlled-faction",
         "mount-unavailable",
-        "harness-unavailable"
+        "harness-unavailable",
+        "war-dog-unavailable"
       ]
     },
     "CommandOutcome": {
@@ -1641,7 +1715,8 @@
                 "stale-group",
                 "battle-ended",
                 "mount-unavailable",
-                "harness-unavailable"
+                "harness-unavailable",
+                "war-dog-unavailable"
               ]
             },
             "schemaVersion": {
@@ -1767,7 +1842,12 @@
             "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
-                "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1", "m5-draft-transport-v1"]
+                "enum": [
+                  "m5-free-animals-v1",
+                  "m5-mounted-combat-v1",
+                  "m5-draft-transport-v1",
+                  "m5-war-dogs-v1"
+                ]
               }
             }
           },
@@ -1797,6 +1877,14 @@
             "properties": { "vehicleContacts": true, "harnesses": true }
           },
           "else": { "properties": { "vehicleContacts": false, "harnesses": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "m5-war-dogs-v1" } }
+          },
+          "then": { "required": ["warDogs"], "properties": { "warDogs": true } },
+          "else": { "properties": { "warDogs": false } }
         }
       ],
       "if": {
@@ -1869,6 +1957,11 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalContact" }
+        },
+        "warDogs": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/WarDogObservation" }
         },
         "mounts": {
           "type": "array",
@@ -2192,7 +2285,12 @@
       "if": {
         "properties": {
           "rulesetId": {
-            "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1", "m5-draft-transport-v1"]
+            "enum": [
+              "m5-free-animals-v1",
+              "m5-mounted-combat-v1",
+              "m5-draft-transport-v1",
+              "m5-war-dogs-v1"
+            ]
           }
         }
       },
@@ -2215,6 +2313,11 @@
             "properties": { "finalVehicles": true, "finalHarnesses": true }
           },
           "else": { "properties": { "finalVehicles": false, "finalHarnesses": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "m5-war-dogs-v1" } } },
+          "then": { "required": ["finalWarDogs"], "properties": { "finalWarDogs": true } },
+          "else": { "properties": { "finalWarDogs": false } }
         }
       ],
       "required": [
@@ -2262,6 +2365,11 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalReplayState" }
+        },
+        "finalWarDogs": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/WarDogReplayState" }
         },
         "finalMounts": {
           "type": "array",

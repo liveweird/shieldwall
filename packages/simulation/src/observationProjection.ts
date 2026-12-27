@@ -208,7 +208,11 @@ export class ObservationProjection {
     for (const event of [...events].sort(compareMelee)) {
       const key = meleeKey(event);
       if (retainedKeys.has(key)) continue;
-      if (!this.knownEntity(factionId, state, frame, event.attackerId)) continue;
+      if (
+        !this.knownEntity(factionId, state, frame, event.attackerId) &&
+        !knowsAnimal?.(factionId, event.attackerId)
+      )
+        continue;
       if (
         !this.knownEntity(factionId, state, frame, event.targetId) &&
         !knowsAnimal?.(factionId, event.targetId)

@@ -56,6 +56,11 @@ import {
   type DraftLayout,
 } from '../../packages/simulation/src/draftScenario.js';
 import {
+  createWarDogScenario,
+  WAR_DOG_LAYOUTS,
+  type WarDogLayout,
+} from '../../packages/simulation/src/warDogScenario.js';
+import {
   MAX_BOARDING_SPEED_METERS_PER_SECOND,
   MOUNT_DISTANCE_METERS,
 } from '../../packages/simulation/src/mounts.js';
@@ -203,6 +208,7 @@ const isCustomArena = query.get('arena') === 'custom';
 const isFreeAnimalsArena = query.get('arena') === 'free-animals';
 const isMountedHorsesArena = query.get('arena') === 'mounted-horses';
 const isDraftTransportArena = query.get('arena') === 'draft-transport';
+const isWarDogsArena = query.get('arena') === 'war-dogs';
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
 const mountedLayout: MountedLayout =
   query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
@@ -211,6 +217,7 @@ const draftProfile: VehicleProfileId =
 const draftLoaded = query.get('draft-load') !== 'empty';
 const draftLayout: DraftLayout =
   DRAFT_LAYOUTS.find((layout) => layout === query.get('draft-layout')) ?? 'lane';
+const warDogLayout: WarDogLayout = query.get('war-dog-layout') === 'screened' ? 'screened' : 'open';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
   ? (requestedWeather as WeatherPreset)
@@ -262,6 +269,7 @@ const hasTerrain =
   isFreeAnimalsArena ||
   isMountedHorsesArena ||
   isDraftTransportArena ||
+  isWarDogsArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -297,6 +305,7 @@ const commandArenas = [
   'free-animals',
   'mounted-horses',
   'draft-transport',
+  'war-dogs',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -326,6 +335,7 @@ function commandArenaHref(
     params.set('draft-load', draftLoaded ? 'loaded' : 'empty');
     params.set('draft-layout', draftLayout);
   }
+  if (arena === 'war-dogs') params.set('war-dog-layout', warDogLayout);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -345,6 +355,8 @@ function freeAnimalHref(drill: FreeAnimalDrill): string {
 
 function createCommandScenario() {
   switch (currentArena) {
+    case 'war-dogs':
+      return createWarDogScenario(warDogLayout);
     case 'draft-transport':
       return createDraftScenario(draftProfile, draftLoaded, draftLayout);
     case 'mounted-horses':
@@ -457,6 +469,9 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'unharness') {
     return `Unharness ${command.order.driverEntityId} · ${target}`;
+  }
+  if (command.order.kind === 'war-dog') {
+    return `${command.order.action[0].toUpperCase() + command.order.action.slice(1)} ${command.order.dogEntityId} · ${target}`;
   }
   return `${describeOrder(command.order)} · ${target}`;
 }
@@ -929,6 +944,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
       ({ riderEntityId, horseEntityId }) =>
         riderEntityId === DRAFT_DRIVER_ID || horseEntityId === DRAFT_HORSE_ID,
     );
+  const selectedWarDog = observation?.warDogs?.find(({ handlerEntityId }) =>
+    selectedGroup?.memberIds.includes(handlerEntityId),
+  );
   const selectedMembers =
     observation?.ownEntities.filter((entity) =>
       selectedGroup?.memberIds.includes(entity.entityId),
@@ -1317,6 +1335,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('draft-transport')}>
             {isDraftTransportArena ? 'Restart draft trial' : 'Draft transport →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('war-dogs')}>
+            {isWarDogsArena ? 'Restart war dog trial' : 'War dog trial →'}
+          </a>
           {isFreeAnimalsArena && (
             <a
               className="command-preview__back"
@@ -1442,6 +1463,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               `Mounted approach · ${mountedLayout === 'open' ? 'Open lane' : 'Solid barricade'}`
             ) : isDraftTransportArena ? (
               `Draft transport · ${draftProfile === 'cart-v1' ? 'Cart' : 'Carriage'} · ${draftLoaded ? 'Loaded' : 'Empty'} · ${draftLayout === 'lane' ? 'Level lane' : draftLayout === 'grade' ? 'Muddy grade' : draftLayout === 'gate' ? 'Width gate' : 'Fire yard'}`
+            ) : isWarDogsArena ? (
+              `War dog handling · ${warDogLayout === 'open' ? 'Open approach' : 'Sight screen'}`
             ) : isPerceptionDrill ? (
               'Sight drill · Scout around cover'
             ) : isPerceptionSkirmish ? (
@@ -1766,6 +1789,33 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             </select>
           </label>
           <span>The same driver, horse and destination restart in each matched trial.</span>
+        </section>
+      )}
+
+      {isWarDogsArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="War dog trial controls"
+        >
+          <label htmlFor="war-dog-layout-setting">
+            Trial layout
+            <select
+              id="war-dog-layout-setting"
+              value={warDogLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('war-dogs'), window.location.origin);
+                next.searchParams.set('war-dog-layout', event.target.value);
+                window.location.assign(next);
+              }}
+            >
+              {WAR_DOG_LAYOUTS.map((layout) => (
+                <option key={layout} value={layout}>
+                  {layout === 'open' ? 'Open approach' : 'Sight screen'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>The same handler, dog and opponent restart in each matched layout.</span>
         </section>
       )}
 
@@ -2288,6 +2338,52 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   Drive to marker
                 </button>
               </div>
+            </section>
+          )}
+          {isWarDogsArena && (
+            <section className="command-preview__panel" aria-labelledby="war-dog-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="war-dog-title">Handler and dog</h2>
+              </div>
+              {selectedWarDog ? (
+                <>
+                  <p
+                    role="status"
+                    aria-label="War dog status"
+                    aria-live="polite"
+                    data-war-dog-mode={selectedWarDog.mode}
+                  >
+                    {selectedWarDog.mode[0].toUpperCase() + selectedWarDog.mode.slice(1)}
+                    {selectedWarDog.canCommand ? ' · Listening to handler' : ' · Out of command'}
+                  </p>
+                  <p>
+                    Dog stamina {Math.round(selectedWarDog.staminaFraction * 100)}%{' · '}Fear{' '}
+                    {Math.round(selectedWarDog.fearFraction * 100)}%{' · '}Injury{' '}
+                    {Math.round(selectedWarDog.injuryFraction * 100)}%
+                  </p>
+                  <div className="command-preview__order-actions" aria-label="War dog commands">
+                    {(['follow', 'hold', 'release', 'recall'] as const).map((action) => (
+                      <button
+                        key={action}
+                        type="button"
+                        disabled={ordersDisabled || !selectedWarDog.canCommand}
+                        onClick={() =>
+                          submitOrder({
+                            kind: 'war-dog',
+                            handlerEntityId: selectedWarDog.handlerEntityId,
+                            dogEntityId: selectedWarDog.dogEntityId,
+                            action,
+                          })
+                        }
+                      >
+                        {action[0].toUpperCase() + action.slice(1)} dog
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p>Select the handler's group to issue dog commands.</p>
+              )}
             </section>
           )}
           {isCombatArena && (

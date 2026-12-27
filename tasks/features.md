@@ -60,7 +60,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | SW-031 | Independent animal entities with physical, perception, condition and behavior characteristics appropriate to the species. | S06, S24 |
 | SW-032 | Rideable horses, mounted movement/combat, separate rider and mount state, fatigue, wounds and fear. A solid barricade can stop a running horse. Mounted route and contact checks account for the obstacle, the horse's footprint and its gait. | S25 |
 | SW-033 | Horses can pull carts and carriages. Physical mass, load, traction and attachment affect transport. | S26 |
-| SW-034 | Aggressive trained war dogs that can attack the opposing party, with handlers, species-specific attacks, condition and behavior. | S27 |
+| SW-034 | Aggressive trained war dogs that can attack the opposing party, with handlers, species-specific attacks, condition and behavior. | [S27](../docs/development/m5-war-dogs-checkpoint.md) |
 | SW-035 | Additional animal types later, especially camels and elephants, where appropriate to period and culture. | L03 |
 
 ## CPU opponent and extensibility

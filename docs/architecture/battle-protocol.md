@@ -267,6 +267,14 @@ The animal owns the pair's physical movement. The rider supplies load and follow
 
 `FactionObservation.vehicleContacts` carries a current or remembered pose and a visible intact or destroyed state. Vehicle integrity, cargo mass and cargo condition are available to the owning faction. `FactionObservation.harnesses` reports that faction's transitions and currently observed opposing teams. Other factions receive an active association only when all three participants are currently visible. `ReplayTrace.finalVehicles` and `ReplayTrace.finalHarnesses` retain the authoritative end state, including cargo after destruction and any in-flight transitions at the recorded tick. These four transport collections belong to the draft ruleset. [Draft transport design](../design/draft-transport.md).
 
+## War dogs
+
+`m5-war-dogs-v1` extends the free-animal rules. `Scenario.dogHandlers` authors exclusive pairs of a dog and a warrior with `handle-war-dog`. The warrior's faction supplies the dog's affiliation. A dog keeps its own entity, collision, pose and condition and occupies no slot in a group. Unpaired animals retain free-animal behavior.
+
+A `war-dog` order addresses the handler's current group and names both members of the pair. Its action is `follow`, `hold`, `release` or `recall`. The session validates group membership, pair, condition and command distance at receipt and execution. An unavailable pair or command uses `war-dog-unavailable`. Pending orders for the same dog supersede one another. The handler's group order continues independently. Release lets the dog select a personally visible opponent. Recall cancels a committed strike and sends the dog back to follow the handler.
+
+`FactionObservation.warDogs` reports the owning faction's pairs, mode, condition and order availability. Opponents receive ordinary current or last-seen animal contacts. Only human sight contributes enemy contacts to faction intelligence. A melee event obeys the observer's visibility rules for both participants and the contact. `ReplayTrace.finalWarDogs` records handler associations and private pending combat state alongside `finalAnimals`. The scenario, observation and replay collections belong to the war dog ruleset. [War dog design](../design/animals.md#s27-war-dog-drill).
+
 ## Custom skirmish setup
 
 The [sandbox setup schema](../../packages/contracts/schema/sandbox-v1.schema.json) defines portable version 1 setup files. Each file names an arena, environment, seed, duration and two rosters. Both rosters must contain between one and 100 warriors. The setup parser validates JSON types and totals, then the scenario factory derives complete terrain, groups, grounded positions, equipment and CPU control. A browser match sends the resulting `Scenario` through the usual Worker initialization contract. Headless `--sandbox-settings` accepts the same setup document.
