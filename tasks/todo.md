@@ -199,13 +199,13 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: M2, M3; research and asset experiments can start during S01–S04.
   - Evidence: the [Norse kit and arena checkpoint](../docs/development/m4-assets-checkpoint.md) records exact equipment dimensions, compatible rig levels, provenance, close-up and overview reference views, and real Worker checks.
 
-- [ ] **S22 — Animation, audio and feedback polish**
+- [x] **S22 — Animation, audio and feedback polish**
   - Scope: locomotion/combat transitions, hit/fall animation, spatial sound and tactical readability.
   - Acceptance: motion communicates intent, condition and formation changes at overview and close-combat zoom. Near inspection shows coherent weapon, shield and foot contacts, smooth LOD transitions, and appropriate HUD detail. Sound and effects respect visibility; player can understand why orders fail and fights resolve.
   - Verify: reference playthroughs and animation/contact review, browser regression, reduced-effects configuration.
   - Dependencies: S19, S21.
-  - Evidence: the [combat presentation checkpoint](../docs/development/m4-presentation-checkpoint.md) records observed-tick poses, tactical detail levels, reduced effects and opt-in spatial combat foley backed by observed events. Mac playback capture and automated checks passed. Subjective listening and mix sign-off are open.
-  - Review feedback for SW-049: the first clips sounded like tambourine hits, and the mixed 4× sample was brief and noticeably quieter. Revised event sounds and nine-second Mac captures are ready for a second listening pass. [Audio revision](../docs/development/m4-presentation-checkpoint.md#combat-audio-review-revision).
+  - Evidence: the [combat presentation checkpoint](../docs/development/m4-presentation-checkpoint.md) records observed-tick poses, tactical detail levels, reduced effects and opt-in spatial combat foley backed by observed events. Mac playback capture and automated checks passed.
+  - The owner accepted the revised event sounds and overview mix for the first sandbox release. Further refinement is scheduled under L12. [Audio revision](../docs/development/m4-presentation-checkpoint.md#combat-audio-review-revision).
 
 - [x] **S22a — Irregular terrain and character art pass**
   - Start immediately after the S23 CPU route-choice trial, before the infantry barricade trial.
@@ -214,7 +214,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Verify: paired overview and close inspection captures, single-file movement up the path and reformation above it, blocked cliff faces, crest and hollow sightlines, asset provenance and validation, and 200-warrior frame timings at both camera scales. Qualify tower interiors and overlapping walkable levels under L10.
   - Evidence: Cliff Hamlet adds a 12 versus 12 CPU skirmish, an 8 m climb and the revised Norse kit. The controlled ascent and CPU skirmish replay exactly. The checkpoint records the terrain and roof geometry checks, paired browser captures, and full-strength camera measurements. [Cliff Hamlet checkpoint](../docs/development/m4-cliff-hamlet-checkpoint.md).
 
-- [ ] **S23 — Qualification and release**
+- [x] **S23 — Qualification and release**
   - Scope: performance fixture, calibration suite and AI tactical tuning, content/contract validation, browser production build, development and play documentation.
   - Acceptance: 100 versus 100 complete skirmishes with agreed frame/tick budgets in the browser on the reference Mac, seed-based replay diagnostics, stable restart and memory, all critical checks pass. Production container serves a verified build.
   - Verify: native macOS browser tests on WebGPU and WebGL 2, whole-battle and close-combat frame budgets, measured fast-forward rates, time-speed invariance, continuous zoom and fog-of-war regression, containerized replay diagnostics, long-running headless and rendered battles, CPU opponent scenario matrix and same-observation fairness checks, unit/terrain readability, coherent style and historical simulation/content review, clean-container release.
@@ -274,9 +274,11 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Evidence: the [sandbox preview](../docs/development/m4-sandbox-preview.md) includes the full-strength setup, dense close-inspection regression, paired perception and routing benchmarks, complete Mac Chrome Meadow and rainy Timber Gate runs on WebGL 2 and WebGPU, paired directional shadow-fit timings with fixed-tick pixel checks and context recovery, paired low-detail draw measurements, and Mac Worker heap and retirement checks through twenty restarts. [WebGPU attribution](../docs/development/m4-sandbox-preview.md#webgpu-cpu-and-worker-attribution) records thread traces, controlled playback and the measured renderer and Worker prototypes. The [repeated-battle soaks](../docs/development/m4-sandbox-preview.md#repeated-full-battles) cover 20 completed battles, matching final faction observations within each fixture, and 26 retired Workers. Windows qualification is deferred to L11.
   - The Preview 20 Timber Gate repeat completed 12 exact-outcome Mac matches and retired 24 Workers. The eight full-match repeats held 3.963×–3.999×. Six exceeded the 33.3 ms frame p95 target during a batch with substantial host contention. [Measurements](../docs/development/benchmarks/m4-preview-20-mac-gate-repeatability.json).
   - [x] Confirm full-strength Mac frame pacing in repeated dry and rainy Timber Gate battles. The lighter-load run met the 33.3 ms frame p95 budget in all eight 1× windows and all eight sustained 4× repeats, with exact terminal observations for all 12 matches and 24 retired Workers. The six-fixture tick CPU budget and replay evidence are already recorded for Preview 20. [Reference repeat](../docs/development/benchmarks/m4-preview-20-mac-gate-reference-repeat.json).
+  - The exact `m4-sandbox` release source `686b96b` passed hosted Verify and Browser smoke, 13 extracted-archive browser checks and six byte-exact full-strength replays against Preview 20. Both release archives passed checksum verification after download. [Published release](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox).
 
-- [ ] **M4 gate — First sandbox release**
+- [x] **M4 gate — First sandbox release**
   - Three arenas, initial Norse-inspired roster, custom scenarios, single-player AI, full tactical loop, active pause and adjustable battle speed. Verify stable release artifact, documentation, resolved high-priority defects and accepted macOS browser quality evidence.
+  - Published `m4-sandbox` on 2026-12-27. The owner accepted the initial audio mix and the reference Mac check met the full-strength frame budget. S24 is the next gameplay milestone. [Release notes and verification](../docs/development/m4-sandbox-preview.md).
 
 ## M5 — Animals and transport (proposed follow-on)
 
@@ -368,3 +370,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 - [ ] **L11 — Windows browser qualification (deferred)**
   - Scope: Windows-specific playtesting, compatibility work and native GPU qualification. Resume when the owner reopens Windows work.
   - Verify: run the reference skirmishes in the Windows browser on WebGPU and WebGL 2. Compare frame pacing, sustained 4× timing, outcomes and Worker retirement with the macOS evidence. [Saved qualification procedure](../docs/development/m4-sandbox-preview.md#windows-gpu-qualification).
+
+- [ ] **L12 — Further combat audio polish**
+  - Scope: refine the shield, impact and bow sounds, and tune the balance across camera distances and battle speeds after more playtesting.
+  - Verify: compare close duel, archery and mixed-fight excerpts at normal speed and 4×. Confirm the cues remain distinguishable and the overview remains audible. Preserve faction observation limits and repeat pause, mute and restart checks.

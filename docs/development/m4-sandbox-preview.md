@@ -1,6 +1,8 @@
-# Shieldwall sandbox preview
+# Shieldwall sandbox release and preview history
 
-The preview includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
+The sandbox includes Open Meadow, Reedwater Ford and Timber Gate, custom scenario import and export, the Norse-inspired infantry roster, and single-player skirmishes against the Hill commander. The battlefield supports active pause, adjustable battle speed, formation orders and regrouping, and zoom from the whole field to a single warrior. The first playthrough can use the default 12-versus-12 roster.
+
+The first sandbox release ships the approved combat audio revision on `686b96b`. Hosted Verify and Browser smoke passed, the extracted archive passed 13 browser checks, and all six 100-versus-100 Linux arm64 replays matched Preview 20 byte for byte. The running production archive matched all 87 static files and the scenario builder entry. Both downloaded archives matched the published SHA-256 manifest. The Mac performance baseline comes from the Preview 20 reference repeat below. [Shieldwall Sandbox](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox) · [Hosted verification](https://github.com/liveweird/shieldwall/actions/runs/52107499708).
 
 Sandbox Preview 20 reduces faction sight work and allows the Worker to recover after a failed ready response. Hosted Verify and Browser smoke passed on `711b5ee`, the extracted archive passed 12 browser checks, and all six full-strength Linux arm64 replays matched Preview 19 byte for byte. Native Mac Chrome completed 24 battles across both renderers with matching terminal observations and retired 60 Workers. Eleven of 12 sustained 4× frame p95 samples met the 33.3 ms target. Both downloaded archives matched the published SHA-256 manifest. [Sandbox Preview 20](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox-preview-20) · [Qualification results](benchmarks/m4-preview-20-qualification.json).
 
@@ -920,9 +922,9 @@ All eight 1× windows and all eight sustained 4× repeats met the 33.3 ms frame 
 
 The reference repeat completes the full-strength macOS browser performance check in [S23](../../tasks/todo.md). Preview 20 covers all six fixtures on both native Mac renderers and in the Linux arm64 replay matrix. All 24 overview and close-inspection samples at 1× met the frame p95 target in the original matrix. Dry Timber Gate reached 33.4 ms sustained frame p95 on WebGPU in the original matrix and is covered by the passing reference repeat above. [Preview 20 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-20/shieldwall-sandbox-preview-20-evidence.tar.gz).
 
-## Open qualification items
+## Deferred work
 
-The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
+The owner accepted the revised combat audio for the first sandbox release. Further refinement is tracked under L12. [Combat presentation checkpoint](m4-presentation-checkpoint.md#combat-audio-review-revision).
 
 ### Windows GPU qualification
 

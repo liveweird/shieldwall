@@ -50,7 +50,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | SW-028 | Realistic fog of war determined by what actual characters can perceive. Direction, line of sight, terrain, obstacles and conditions govern detection; cameras and all zoom levels respect observation limits. | S17–S19, S23 |
 | SW-029 | Optional player-facing sight-range overlay for a selected character or group, showing direction and terrain/obstacle/condition-limited coverage. | L05 |
 | SW-030 | Optional player-facing hearing-range overlay for individuals/groups, accounting for orientation, sound type and volume, terrain/obstacles and context. Sound detection can provide uncertain information. | L05 |
-| SW-049 | Recognizable combat foley across camera distances and time rates. Shield blocks, weapon hits and bow releases should have distinct sounds, and the distant mix should remain audible in a fast-forwarded battle. | S22 |
+| SW-049 | Recognizable combat foley across camera distances and time rates. Shield blocks, weapon hits and bow releases should have distinct sounds, and the distant mix should remain audible in a fast-forwarded battle. The revised mix is accepted for the first sandbox, with further refinement deferred. | S22, L12 |
 
 ## Animals and vehicles
 

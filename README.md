@@ -62,7 +62,7 @@ Build and run the static production preview using the non-root Nginx container:
 docker compose --profile preview up --build preview
 ```
 
-Open the [production scenario builder](http://localhost:4173/?mode=setup). The production image serves compiled assets without the development toolchain. The [sandbox preview notes](docs/development/m4-sandbox-preview.md) cover play, replay and the current qualification evidence.
+Open the [production scenario builder](http://localhost:4173/?mode=setup). The production image serves the compiled assets. The [first sandbox release](https://github.com/liveweird/shieldwall/releases/tag/m4-sandbox) includes a downloadable web archive, checksums and evidence. The [sandbox notes](docs/development/m4-sandbox-preview.md) cover play and replay.
 
 ## Character assets
 

@@ -124,6 +124,8 @@ The AI and UI consume faction-filtered observations. The worker holds authoritat
 
 ### Gameplay systems
 
+See the [combat specification review](../docs/design/combat-spec-review.md) for a comparison of the owner-supplied medieval combat proposal with the sandbox and candidate follow-on drills.
+
 | System | Proposed model |
 |---|---|
 | Living entity | Identity, species, species-appropriate body/physical capabilities, equipment, training, skill, condition, position/facing, behavior and command relationships. Distinct from rendered skin or mesh. Model the initial human rules now and introduce additional species-specific capabilities as the supported animal types arrive. |
