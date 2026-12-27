@@ -1,0 +1,51 @@
+{
+  "controlCommit": "d3d7ae1333724d8fb010627e8ed1ced064e73460",
+  "variant": "single grid crossing ordering",
+  "disposition": "isolated",
+  "measurements": [
+    {
+      "label": "gate-control-first",
+      "tickCpuP50": 8.579,
+      "tickCpuP95": 21.073,
+      "tickCpuP99": 32.432,
+      "ticksPerSecond": 73.07939134609221,
+      "replay": "exact"
+    },
+    {
+      "label": "gate-candidate-first",
+      "tickCpuP50": 8.931,
+      "tickCpuP95": 21.455,
+      "tickCpuP99": 34.287,
+      "ticksPerSecond": 63.233261531621764,
+      "replay": "exact"
+    },
+    {
+      "label": "gate-candidate-second",
+      "tickCpuP50": 8.612,
+      "tickCpuP95": 22.317,
+      "tickCpuP99": 36.304,
+      "ticksPerSecond": 64.89831722049337,
+      "replay": "exact"
+    },
+    {
+      "label": "gate-control-second",
+      "tickCpuP50": 8.055,
+      "tickCpuP95": 21.259,
+      "tickCpuP99": 34.231,
+      "ticksPerSecond": 56.74677347685271,
+      "replay": "exact"
+    },
+    {
+      "label": "ford-candidate",
+      "tickCpuP50": 5.305,
+      "tickCpuP95": 22.04,
+      "tickCpuP99": 31.855,
+      "ticksPerSecond": 62.744296951746094,
+      "replay": "exact"
+    }
+  ],
+  "comparisons": {
+    "gate": "all four traces matched byte-for-byte",
+    "ford": "candidate matched the published regression trace byte-for-byte"
+  }
+}

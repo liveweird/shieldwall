@@ -1,0 +1,142 @@
+{
+  "controlCommit": "d3d7ae1333724d8fb010627e8ed1ced064e73460",
+  "wholeBattle": [
+    {
+      "label": "gate-control-first",
+      "tickCpuP50": 8.055,
+      "tickCpuP95": 21.259,
+      "tickCpuP99": 34.231,
+      "ticksPerSecond": 56.74677347685271,
+      "replay": "exact"
+    },
+    {
+      "label": "gate-candidate-first",
+      "tickCpuP50": 9.614,
+      "tickCpuP95": 24.956,
+      "tickCpuP99": 38.044,
+      "ticksPerSecond": 45.27976568079273,
+      "replay": "exact"
+    },
+    {
+      "label": "gate-candidate-second",
+      "tickCpuP50": 6.944,
+      "tickCpuP95": 17.723,
+      "tickCpuP99": 33.607,
+      "ticksPerSecond": 79.67119350190126,
+      "replay": "exact"
+    },
+    {
+      "label": "gate-control-second",
+      "tickCpuP50": 8.018,
+      "tickCpuP95": 19.991,
+      "tickCpuP99": 31.714,
+      "ticksPerSecond": 71.74454891038584,
+      "replay": "exact"
+    },
+    {
+      "label": "ford-candidate",
+      "tickCpuP50": 5.853,
+      "tickCpuP95": 21.777,
+      "tickCpuP99": 29.49,
+      "ticksPerSecond": 84.37546270053541,
+      "replay": "exact"
+    }
+  ],
+  "capturedSweeps": [
+    {
+      "fixture": "gate-wet",
+      "samples": 4096,
+      "exact": true,
+      "medianMicrosecondsPerSweep": {
+        "candidate": 0.8272209167480469,
+        "control": 0.9968185424804688
+      }
+    },
+    {
+      "fixture": "ford",
+      "samples": 4096,
+      "exact": true,
+      "medianMicrosecondsPerSweep": {
+        "candidate": 1.1410369873046875,
+        "control": 1.3978500366210938
+      }
+    }
+  ],
+  "interleavedTicks": [
+    {
+      "fixture": "gate-wet",
+      "finalTick": 3600,
+      "exact": true,
+      "tickCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 9.487035942028976,
+          "p50": 8.315,
+          "p95": 19.7,
+          "p99": 27.194
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 9.306206086956546,
+          "p50": 8.108,
+          "p95": 18.512,
+          "p99": 25.473
+        }
+      },
+      "observationCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 2.7526118840579685,
+          "p50": 2.992,
+          "p95": 4.002,
+          "p99": 5.757
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 2.6621663768115873,
+          "p50": 2.97,
+          "p95": 3.999,
+          "p99": 5.57
+        }
+      }
+    },
+    {
+      "fixture": "ford",
+      "finalTick": 3600,
+      "exact": true,
+      "tickCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 4.276973623188413,
+          "p50": 3,
+          "p95": 12.426,
+          "p99": 19.739
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 4.1292014492753655,
+          "p50": 3,
+          "p95": 11.644,
+          "p99": 18.676
+        }
+      },
+      "observationCpu": {
+        "control": {
+          "count": 3450,
+          "mean": 1.693345797101441,
+          "p50": 1.995,
+          "p95": 2.993,
+          "p99": 3.566
+        },
+        "candidate": {
+          "count": 3450,
+          "mean": 1.6759289855072372,
+          "p50": 1.994,
+          "p95": 2.951,
+          "p99": 3.402
+        }
+      }
+    }
+  ],
+  "traceEquality": "all control and candidate Gate traces and archived Ford trace matched byte-for-byte"
+}

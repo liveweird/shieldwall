@@ -598,8 +598,8 @@ export class TerrainModel {
       }
     }
 
-    const points = this.trySplitGroundSegment(segment);
-    if (!points) {
+    const fractions = this.groundSegmentFractions(segment);
+    if (!fractions) {
       return {
         traversable: false,
         speedFactor: 0,
@@ -611,9 +611,10 @@ export class TerrainModel {
     let groundDistanceMeters = 0;
     let effortDistanceMeters = 0;
     let travelCostMeters = 0;
-    for (let index = 0; index + 1 < points.length; index += 1) {
-      const from = points[index];
-      const to = points[index + 1];
+    let to = this.groundPositionAt(segment, fractions[0]);
+    for (let index = 1; index < fractions.length; index += 1) {
+      const from = to;
+      to = this.groundPositionAt(segment, fractions[index]);
       const horizontalDistance = Math.hypot(to.x - from.x, to.z - from.z);
       const verticalDistance = to.y - from.y;
       const groundDistance =
@@ -749,9 +750,9 @@ export class TerrainModel {
   }
 
   splitGroundSegment(segment: Segment): PositionMeters[] {
-    const points = this.trySplitGroundSegment(segment);
-    if (!points) throw new RangeError('Ground segment endpoints must be inside terrain bounds.');
-    return points;
+    const fractions = this.groundSegmentFractions(segment);
+    if (!fractions) throw new RangeError('Ground segment endpoints must be inside terrain bounds.');
+    return fractions.map((fraction) => this.groundPositionAt(segment, fraction));
   }
 
   firstGroundContact(segment: Segment3): GeometryContact | undefined {
@@ -1148,17 +1149,23 @@ export class TerrainModel {
     return fractions;
   }
 
-  private trySplitGroundSegment(segment: Segment): PositionMeters[] | undefined {
+  private groundSegmentFractions(segment: Segment): number[] | undefined {
     if (!this.containsTerrainPoint(segment.from) || !this.containsTerrainPoint(segment.to))
       return undefined;
-    return this.breakFractions(segment, 0, 1).map((fraction) => {
-      const point = groundPointAt(segment, fraction);
-      const heightMeters =
-        this.uniformHeightMeters !== undefined && this.containsTerrainPoint(point)
-          ? this.uniformHeightMeters
-          : this.heightAtLocation(this.locate(point)!);
-      return { ...point, y: heightMeters };
-    });
+    return this.breakFractions(segment, 0, 1);
+  }
+
+  private groundPositionAt(segment: Segment, fraction: number): PositionMeters {
+    const point = {
+      x: interpolate(segment.from.x, segment.to.x, fraction),
+      z: interpolate(segment.from.z, segment.to.z, fraction),
+      y: 0,
+    };
+    point.y =
+      this.uniformHeightMeters !== undefined && this.containsTerrainPoint(point)
+        ? this.uniformHeightMeters
+        : this.heightAtLocation(this.locate(point)!);
+    return point;
   }
 
   private surfaceFractions(segment: Segment3, bounds: ArenaBoundsMeters = this.bounds): number[] {

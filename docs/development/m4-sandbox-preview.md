@@ -292,6 +292,12 @@ A separate V8 profile aligned samples to the 36 highest thread CPU ticks after t
 
 A geometry probe counted about 1.28 million AI search sweeps at daylight Gate and 1.02 million at daylight Ford. Only 0.44% and 0.75% stayed strictly inside one terrain triangle with the probe's margin. Endpoints fell in neighboring cells on one grid axis in 32.5% and 26.2% of those sweeps. Both complete traces matched Preview 12 byte for byte. Use the neighboring-cell cases when testing whether a simpler segment split saves time. [Sweep geometry counts](benchmarks/m4-route-search-work.json).
 
+A single-crossing prototype placed the grid fraction in order before applying the existing diagonal checks. Rainy Gate tick CPU p95 moved from 21.07 to 21.46 ms and from 21.26 to 22.32 ms in the reverse pair during shared host activity. Gate and Ford matched their control traces byte-for-byte. The shortcut remains isolated given the measured slowdown. [Grid crossing trial](benchmarks/m4-grid-crossing-ordering-trial.json).
+
+Sweep inspection now samples adjacent breakpoint elevations in order during cost accumulation. It keeps the same grid and diagonal fractions and avoids building a second array of ground points. Callers that need the full polyline still receive it. Median thread CPU fell from 1.00 to 0.83 µs per sampled rainy Gate sweep and from 1.40 to 1.14 µs per sampled Ford sweep. All 4,096 sampled sweeps per case matched exactly.
+
+The standalone Gate timing pairs varied with host activity. Alternating the control and candidate on every tick in the same process gave a closer comparison. Excluding the first 150 ticks, rainy Gate tick CPU p95 moved from 19.70 to 18.51 ms and Ford moved from 12.43 to 11.64 ms. Both reached tick 3,600 with identical full traces. The separate standalone Gate and Ford runs also reproduced their control traces byte-for-byte. The provisional 10 ms p95 budget remains open for both cases. [Sweep point qualification](benchmarks/m4-streamed-sweep-points-qualification.json).
+
 ### Preview 12 sustained rainy Gate repeat
 
 Native Mac Chrome completed two 100-versus-100 battles on WebGL 2 and two on WebGPU from the extracted Preview 12 archive. Final faction observations matched the published native results byte for byte after removing per-run battle and command IDs. Chrome retired all ten Workers. At 1244 × 892, the second battle on each renderer held almost 4× from tick 0 through 3,600. Whole-battle frame p95 exceeded the provisional 33.3 ms target on both renderers in this repeat. The one-minute host load ranged from 9.00 to 20.08.
@@ -740,6 +746,8 @@ The production build matched all seven WebGL 2 views and changed up to 102 of 1,
 The integrated build passed 504 headless tests and nine focused browser checks. Its six published replay files matched byte for byte. All six headless fixtures met both tick targets in this run, with rainy Gate at 8.93 ms p95 and 22.85 ms p99.
 
 An additional axe and sword batching trial lowered paused draws from 1,283 to 1,091. Its 4× frame p95 moved from 33.4 to 26.4 ms, then from 33.8 to 35.0 ms in the reverse order. The reverse-order p99 also rose from 34.5 to 42.6 ms. The trial stays isolated for further measurement. [Additional equipment trial](benchmarks/m4-webgpu-spear-qualification.json).
+
+The quiver-only prototype batched the three rigid Chest primitives on each distant bowman. At the paused rainy Gate opening it reduced WebGPU draws from 1,258 to 1,114 with identical overview pixels. Across all matched views the largest channel difference was two RGB levels, and device recovery retained the batch counts. The uninstrumented full-battle 4× frame p95 moved from 52.1 to 50.0 ms, then from 83.3 to 83.4 ms in the reverse order as host load rose. All four paired runs matched the same terminal observation digest. Quiver batching stays isolated given the mixed sustained timing. [Quiver qualification report](benchmarks/m4-webgpu-quiver-qualification.json).
 
 ### Repeated full battles
 
