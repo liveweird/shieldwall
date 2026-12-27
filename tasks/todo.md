@@ -319,6 +319,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Add a combined ruleset that enables all three associations and preserves earlier observation and replay contracts. Verify competing claims, association changes and both factions' filtered state in the same battle.
   - Run the playable mixed-force scenario through the Worker and qualify complete seeded battles at 24, 80 and 200 actors. Record tick, observation and frame costs, replay results and the historical basis for each role.
   - The combined arena is playable and all three scales replay exactly. Simpler distant shadows improve 200-actor frame pacing. At that scale, tick p95 and sustained frame budgets remain open. [Qualification checkpoint](../docs/development/m5-combined-skirmish-checkpoint.md).
+  - The `ca7c1d5` follow-up reduced thread CPU spent on AI decision ticks and matched 16 published or archived traces byte for byte. Under lighter load, both headless builds passed the simulation budget and all native repeats met the 1× frame budget. Each renderer had a 4× pass and a miss, leaving repeatable 4× pacing open. [200-actor performance follow-up](../docs/development/m5-combined-skirmish-checkpoint.md#200-actor-performance-follow-up).
 
 ## Later milestones
 

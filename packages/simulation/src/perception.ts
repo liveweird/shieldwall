@@ -520,8 +520,8 @@ export class PerceptionMemory {
     return this.projectObservation(factionId, frame, true);
   }
 
-  /** @internal Shares frozen contact fields until the caller clones the complete observation. */
-  observeForImmediateClone(factionId: string, frame: VisualFrame): EnemyContact[] {
+  /** @internal Shares frozen contact fields for synchronous readers and callers that detach them. */
+  observeShared(factionId: string, frame: VisualFrame): EnemyContact[] {
     return this.projectObservation(factionId, frame, false);
   }
 

@@ -49,6 +49,51 @@ Hill completed Mount, Harness and Release at every size. Reed completed its moun
 
 The 200-actor CPU profile found redundant snapshot copying. The final session copies scalar start positions directly and detaches each faction observation in a single clone. The initial 200-actor run measured 15.53 ms tick p95 with a different host load and Hill diagnostic sampling cadence. Its complete trace stayed byte-identical across the change. The final 12.31 ms result remains above the 10 ms p95 target, while p99 stayed below the 33.3 ms tick interval. The benchmark reports and traces are in `test-results/m5-combined/final/`.
 
+## 200-actor performance follow-up
+
+The follow-up verified the downloaded `ca7c1d5` preview against its published SHA-256 manifest. The same Apple M5 Max ran the Linux arm64 headless fixture with Node 24.24.0 and the extracted static bundle in native Chrome 159.0.8154.113. The browser kept the 1244 × 892 canvas and the default simpler distant shadows. Each comparison ran one workload at a time and sampled host load every five seconds.
+
+The first WebGPU repeat measured 33.4 ms frame p95 at 1× and 50.1 ms at 4×. The separate page CPU profiles attributed 56% of the 1× sample and 47% of the 4× sample to Babylon's scene render, including active-mesh evaluation and world matrices. Worker message handling rose to 19% at 4×. The 4× renderer diagnostics recorded about 1,117 draws in the final sampled frame and 22.8 ms mean CPU time inside each scene render.
+
+Impact marker material creation accounted for about 3% of the 4× page profile through Babylon's submesh invalidation. An isolated trial shared the two marker materials and used the byte-identical published Worker. The short 4× overview p95 fell from 100.0 to 42.2 ms in the first pair and from 75.0 to 41.7 ms in reverse order. Frame p95 from the end of that window until battle finish rose from 42.3 to 57.8 ms and from 50.0 to 50.1 ms. The trial was dropped after the sustained results.
+
+The published headless profile measured 12.08 ms elapsed tick p95 and 11.43 ms simulation thread CPU p95. In the slowest 5% of ticks by thread CPU, observation assembly for AI decisions accounted for about 16% of inclusive samples, mostly in the observation clone. The internal AI now reads the faction-filtered projection synchronously. Public observations still receive a detached copy.
+
+| Headless pair | Published wall / thread CPU p95 | Updated wall / thread CPU p95 |
+| --- | ---: | ---: |
+| Published first | 32.23 / 17.16 ms | 13.23 / 10.77 ms |
+| Updated first | 14.97 / 13.42 ms | 18.08 / 11.38 ms |
+
+The median excess thread CPU of an AI decision tick over its two adjacent ticks fell from 7.18 to 4.10 ms and from 6.25 to 4.10 ms. Shared host load varied substantially, and the wall-clock results changed direction. All four traces matched the published 200-actor file byte for byte. Raw measurements, profiles and pairing logs are in `test-results/m5-performance-gate/`.
+
+In the lighter unprofiled repeat, both builds passed the 10 ms p95 and 33.3 ms p99 simulation targets. The published build measured 4.82 ms p95 and 6.37 ms p99 at one-minute load 10.21–13.15. The updated build measured 4.53 ms p95 and 6.05 ms p99 at load 8.12–10.21. Both ran the exact 3,540-tick sample and matched the published trace.
+
+The first native checks of the updated simulation used the original impact markers. Both renderers held the paused tick through the camera sweep, drew at tick 3,600, restarted at tick zero and reported no page errors. The sustained window starts after the short 4× sample and ends at the draw.
+
+| Renderer | Host one-minute load | 1× overview p95 | 4× overview p95 | Sustained 4× p95 | Sustained rate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| WebGPU | 17.78–26.85 | 16.8 ms | 50.0 ms | 34.1 ms | 3.98× |
+| WebGL 2 | 15.69–26.85 | 16.7 ms | 25.0 ms | 25.0 ms | 3.99× |
+
+Both 1× runs and the WebGL 2 4× run met the 33.3 ms frame target. WebGPU stayed above budget at 4× in this pair. The final code replayed all three published combined traces and 13 earlier S24–S27 traces byte for byte.
+
+Two WebGPU pairs at lower host load tested the published archive and the updated build in opposite orders.
+
+| Run order | Build | Host one-minute load | 1× overview p95 | 4× overview p95 | Sustained 4× p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Published first | Published | 7.89–9.80 | 17.2 ms | 41.6 ms | 25.5 ms |
+| Published first | Updated | 7.72–9.30 | 17.1 ms | 25.1 ms | 25.5 ms |
+| Updated first | Updated | 9.11–14.63 | 25.1 ms | 41.6 ms | 33.4 ms |
+| Updated first | Published | 10.58–14.63 | 16.8 ms | 24.6 ms | 25.3 ms |
+
+Every run drew at tick 3,600 and restarted at tick zero without page errors. The 4× WebGPU budget was met in one pair member per order. The updated build's 33.4 ms sustained repeat and 41.6 ms short repeat leave the WebGPU 4× gate open.
+
+A second WebGL 2 run at host load 11.64–14.72 measured 25.1 ms p95 at 1× and 33.4 ms in both 4× windows. It reached the draw at 3.99× and restarted at tick zero without page errors. The 4× frame budget remains open for consistent pacing across both renderers.
+
+The separate WebGL 2 4× profile attributed 54% of page samples to Babylon scene rendering, including 23% to active-mesh evaluation. Worker message handling accounted for 16%. The render diagnostics measured 19.4 ms mean CPU time per scene render and 1.15 ms mean GPU time across 59 completed GPU timestamps. The final sampled frame recorded 2,153 draws. The next unprofiled headless run measured 9.64 ms tick p95 at load 21.12–24.84 and again matched the published trace. The unprofiled WebGL 2 recheck drew and restarted successfully, with 25.2 ms p95 at 1×, 25.6 ms in the short 4× window and 33.2 ms through the draw at 3.98×.
+
+Container verification passed 662 tests in 90 files and built the production bundle. The eight focused browser regressions passed. The follow-up logs are in `test-results/m5-performance-gate/final/verify.log` and `test-results/m5-performance-gate/final/browser.log`.
+
 ## Regression results
 
 Container verification passed 662 tests in 90 files and built the production bundle. The final code replayed 13 archived S24–S27 traces byte-for-byte. The logs are in `test-results/m5-combined/final/verify.log` and `test-results/m5-combined/final/legacy-replays.log`.

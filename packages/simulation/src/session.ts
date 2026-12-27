@@ -1300,7 +1300,8 @@ export class BattleSession {
     }
     if ((this.currentTick - 1) % AI_DECISION_INTERVAL_TICKS !== 0) return;
     for (const [factionId, controller] of this.aiCommanders) {
-      const observation = this.observe(factionId);
+      // The synchronous AI reads this faction-filtered view before any orders are submitted.
+      const observation = this.assembleObservation(factionId);
       const activeGroupIds = new Set(observation.ownGroups.map((group) => group.groupId));
       const feedback: CommandOutcome[] = [];
       for (const [groupId, commandId] of controller.lastCommandByGroup) {
@@ -1348,6 +1349,11 @@ export class BattleSession {
   }
 
   observe(factionId: string): FactionObservation {
+    return clone(this.assembleObservation(factionId));
+  }
+
+  /** Borrows session data until the caller detaches it or finishes reading it synchronously. */
+  private assembleObservation(factionId: string): FactionObservation {
     if (!this.factionIds.has(factionId)) {
       throw new ContractError('invalid-payload', [`Unknown faction ${JSON.stringify(factionId)}.`]);
     }
@@ -1376,8 +1382,7 @@ export class BattleSession {
             }
           : {}),
       }));
-    // Detach the complete observation in one copy.
-    return clone({
+    return {
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
       scenarioId: this.scenario.scenarioId,
@@ -1394,7 +1399,7 @@ export class BattleSession {
         : {}),
       enemyContacts:
         this.perceptionMemory && this.perceptionFrame
-          ? this.perceptionMemory.observeForImmediateClone(factionId, this.perceptionFrame)
+          ? this.perceptionMemory.observeShared(factionId, this.perceptionFrame)
           : this.legacyEnemyContacts(factionId),
       ...(this.animalContacts
         ? { animalContacts: this.animalContacts.contactsForFaction(factionId) }
@@ -1447,7 +1452,7 @@ export class BattleSession {
       ...(this.structureProjection
         ? { structures: clone([...this.structureProjection.observe(factionId)]) }
         : {}),
-    });
+    };
   }
 
   private legacyEnemyContacts(factionId: string): EnemyContact[] {
