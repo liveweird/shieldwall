@@ -1,0 +1,71 @@
+{
+  "controlCommit": "b3ac1e2f9f54d54607a5d4f692418778211b3e83",
+  "case": "Rainy Timber Gate at 100 versus 100, native Mac WebGPU, full shadow detail.",
+  "decision": "Keep isolated. Leaving roughness at its default removes the measured impact-material invalidation but the whole-battle frame p95 results do not improve.",
+  "visual": "Native Mac WebGL 2 and WebGPU canvas captures were byte identical at the coincident impact and after expiry, including an earlier amber marker to exercise material draw order.",
+  "workerSha256": "33b33b40fd73c036131d56fc5ae343996235f285d91e1726edcb4687aa4e2fff",
+  "profile": {
+    "controlMarkerInvalidationSamples": 62,
+    "controlSampledMs": 102.819,
+    "candidateMarkerInvalidationSamples": 0,
+    "candidateTotalSamples": 3783,
+    "candidateWindowMs": 6721.442
+  },
+  "uninstrumented": {
+    "pairedRuns": [
+      {
+        "trial": "control-first",
+        "oneMinuteLoadAverage": [
+          16.6,
+          13.27
+        ],
+        "p95Ms": 33.4,
+        "p99Ms": 34.2,
+        "achievedRate": 3.998
+      },
+      {
+        "trial": "candidate-first",
+        "oneMinuteLoadAverage": [
+          13.27,
+          15.84
+        ],
+        "p95Ms": 33.6,
+        "p99Ms": 34.9,
+        "achievedRate": 3.997
+      },
+      {
+        "trial": "candidate-second",
+        "oneMinuteLoadAverage": [
+          15.84,
+          17.78
+        ],
+        "p95Ms": 33.4,
+        "p99Ms": 34.4,
+        "achievedRate": 3.998
+      },
+      {
+        "trial": "control-second",
+        "oneMinuteLoadAverage": [
+          17.78,
+          9.79
+        ],
+        "p95Ms": 25.3,
+        "p99Ms": 26.6,
+        "achievedRate": 3.999
+      }
+    ],
+    "lowerLoadRepeat": {
+      "trial": "candidate-lower-load",
+      "oneMinuteLoadAverage": [
+        8.5,
+        7.93
+      ],
+      "p95Ms": 25.8,
+      "p99Ms": 33.4,
+      "achievedRate": 3.999
+    },
+    "completedBattles": 10,
+    "retiredWorkers": 25,
+    "normalizedFinalObservationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08"
+  }
+}

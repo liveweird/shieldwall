@@ -11,6 +11,8 @@ Environment:
       Host Chrome executable (default: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome)
   SHIELDWALL_QUALIFICATION_BROWSER_IMAGE
       Already-built driver image (default: shieldwall-browser:latest)
+  SHIELDWALL_QUALIFICATION_PROFILE
+      Optional maximum-rate capture: chrome-trace or page-cpu
 
 The launcher also forwards SHIELDWALL_QUALIFICATION_CASE, _RENDERER,
 _DISTANT_SHADOWS (full or simpler), _RENDER_DIAGNOSTICS,
@@ -29,10 +31,19 @@ output_parent_input=$(dirname -- "$2")
 output_name=$(basename -- "$2")
 chrome_executable=${SHIELDWALL_QUALIFICATION_CHROME_EXECUTABLE:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
 browser_image=${SHIELDWALL_QUALIFICATION_BROWSER_IMAGE:-shieldwall-browser:latest}
+profile_mode=${SHIELDWALL_QUALIFICATION_PROFILE:-}
 
 if [ -z "$preview_base_url" ] || [ -z "$browser_image" ]; then
   usage
 fi
+case "$profile_mode" in
+  ''|chrome-trace|page-cpu) ;;
+  *)
+    printf 'SHIELDWALL_QUALIFICATION_PROFILE accepts chrome-trace or page-cpu: %s\n' \
+      "$profile_mode" >&2
+    exit 2
+    ;;
+esac
 if [ ! -x "$chrome_executable" ]; then
   printf 'Chrome executable is not executable: %s\n' "$chrome_executable" >&2
   exit 2
@@ -47,6 +58,14 @@ output_directory=$output_parent/$output_name
 if [ -e "$output_directory" ]; then
   printf 'Refusing to replace existing output: %s\n' "$output_directory" >&2
   exit 2
+fi
+if [ -n "$profile_mode" ]; then
+  case "$output_directory" in
+    *,*)
+      printf 'Docker bind paths cannot contain commas: %s\n' "$output_directory" >&2
+      exit 2
+      ;;
+  esac
 fi
 
 temporary_parent=${TMPDIR:-/tmp}
@@ -152,6 +171,13 @@ docker_environment=(
   --env SHIELDWALL_QUALIFICATION_WORKER_MEMORY
   --env SHIELDWALL_QUALIFICATION_SOAK_FRAME_TIMING
 )
+profile_arguments=()
+if [ -n "$profile_mode" ]; then
+  profile_arguments=(
+    --mount "type=bind,source=$output_directory,target=/run/shieldwall-profile"
+    --env "SHIELDWALL_QUALIFICATION_PROFILE=$profile_mode"
+  )
+fi
 
 set +e
 docker run --pull=never --rm --init --shm-size 1g \
@@ -159,6 +185,7 @@ docker run --pull=never --rm --init --shm-size 1g \
   --env SHIELDWALL_QUALIFICATION_CDP_PORT_FILE=/run/shieldwall-cdp \
   --env "SHIELDWALL_QUALIFICATION_BASE_URL=$preview_base_url" \
   "${docker_environment[@]}" \
+  "${profile_arguments[@]}" \
   "$driver_image_id" pnpm exec tsx scripts/qualification/browser.ts \
   >"$output_directory/report.json" 2>"$output_directory/driver.log"
 driver_status=$?

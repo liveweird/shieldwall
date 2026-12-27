@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 import { TICK_HZ, type FactionObservation } from '../../packages/contracts/src/index.js';
 import type { RenderQualificationSnapshot } from '../../src/battlefield/renderDiagnostics.js';
+import { browserCommandDeadline } from './browserDeadline.js';
 import {
   defaultQualificationFixture,
   qualificationFixtures,
@@ -12,6 +13,11 @@ import {
   qualificationSetup,
   qualificationSetupUrl,
 } from './fixtures.js';
+import {
+  browserProfileFile,
+  captureBrowserProfile,
+  type BrowserProfileMode,
+} from './browserProfiling.js';
 import { WorkerMemoryProbe } from './workerMemory.js';
 
 const baseURL = process.env.SHIELDWALL_QUALIFICATION_BASE_URL ?? 'http://127.0.0.1:8080';
@@ -30,6 +36,12 @@ const cdpURL = process.env.SHIELDWALL_QUALIFICATION_CDP_URL?.trim();
 const cdpPortFile = process.env.SHIELDWALL_QUALIFICATION_CDP_PORT_FILE?.trim();
 const browserMode = cdpURL || cdpPortFile ? 'external-cdp' : 'software-swiftshader';
 let connectedEndpoint = cdpURL;
+const configuredProfile = process.env.SHIELDWALL_QUALIFICATION_PROFILE?.trim();
+const profileMode: BrowserProfileMode | undefined =
+  configuredProfile === 'chrome-trace' || configuredProfile === 'page-cpu'
+    ? configuredProfile
+    : undefined;
+let capturedProfileFile: string | undefined;
 const renderDiagnostics = process.env.SHIELDWALL_QUALIFICATION_RENDER_DIAGNOSTICS === '1';
 const configuredDeviceScale = process.env.SHIELDWALL_QUALIFICATION_DEVICE_SCALE_FACTOR?.trim();
 const deviceScaleFactor = configuredDeviceScale ? Number(configuredDeviceScale) : undefined;
@@ -343,7 +355,11 @@ async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => P
   await canvas.scrollIntoViewIfNeeded();
   await expect(metric('Requested rate')).toHaveText(`${rate}×`);
   await page.waitForTimeout(1000);
-  const record = page.evaluate(async (durationMs) => {
+  const sampleOptions = {
+    durationMs: 4500,
+    markWindow: profileMode === 'chrome-trace' && label === 'maximum requested rate' && rate === 4,
+  };
+  const record = page.evaluate(async ({ durationMs, markWindow }) => {
     const tickIndicator = [...document.querySelectorAll('[aria-label="Battle clock"] span')]
       .find((label) => label.textContent === 'Battle tick')
       ?.parentElement?.querySelector('strong');
@@ -358,12 +374,14 @@ async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => P
           const diagnostics = (window as QualificationWindow).__shieldwallRenderQualification;
           diagnostics?.reset?.();
           const startTick = Number(tickIndicator.textContent);
+          if (markWindow) performance.mark('shieldwall-qualification-window-start');
           let previous = start;
           while (previous - start < durationMs) {
             const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
             intervals.push(now - previous);
             previous = now;
           }
+          if (markWindow) performance.mark('shieldwall-qualification-window-end');
           return {
             intervals,
             startTick,
@@ -382,7 +400,7 @@ async function sample(label: string, rate: 0 | 1 | 2 | 4, duringSample?: () => P
     } finally {
       clearTimeout(timer);
     }
-  }, 4500);
+  }, sampleOptions);
   const [recorded] = await Promise.all([record, duringSample?.()]);
   const { intervals, startTick, endTick, wallMs } = recorded;
   if (renderDiagnostics) {
@@ -411,24 +429,6 @@ type RepeatFrameCapture =
   | { error: string };
 
 const repeatFrameCaptureTimeoutMs = 270_000;
-
-async function repeatFrameCommand<T>(
-  command: Promise<T>,
-  operation: string,
-  timeoutMs = 10_000,
-): Promise<T> {
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      command,
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`Timed out ${operation}.`)), timeoutMs);
-      }),
-    ]);
-  } finally {
-    clearTimeout(deadline);
-  }
-}
 
 function startRepeatFrameTiming() {
   const recorder = page.evaluateHandle((timeoutMs) => {
@@ -500,19 +500,19 @@ function startRepeatFrameTiming() {
     });
     return { result };
   }, repeatFrameCaptureTimeoutMs);
-  return repeatFrameCommand(recorder, 'arming the 4× frame recorder');
+  return browserCommandDeadline(recorder, 'arming the 4× frame recorder');
 }
 
 async function collectRepeatFrameTiming(
   recorder: Awaited<ReturnType<typeof startRepeatFrameTiming>>,
 ) {
-  const capture = await repeatFrameCommand(
+  const capture = await browserCommandDeadline(
     recorder.evaluate(({ result }) => result),
     'collecting the 4× frame recording',
     repeatFrameCaptureTimeoutMs + 10_000,
   );
   if ('error' in capture) throw new Error(capture.error);
-  await repeatFrameCommand(recorder.dispose(), 'releasing the 4× frame recorder');
+  await browserCommandDeadline(recorder.dispose(), 'releasing the 4× frame recorder');
   const { intervals, startTick, endTick, durationMs } = capture;
   assert(
     Number.isSafeInteger(startTick) && startTick >= 0 && startTick < endTick && durationMs > 0,
@@ -584,6 +584,17 @@ try {
   assert(
     !measureWorkerMemory || cdpPortFile || /^wss?:\/\//u.test(cdpURL ?? ''),
     'Worker memory qualification requires a Chrome port file or WebSocket CDP endpoint.',
+  );
+  assert(
+    configuredProfile === undefined ||
+      configuredProfile === '' ||
+      configuredProfile === 'chrome-trace' ||
+      configuredProfile === 'page-cpu',
+    'SHIELDWALL_QUALIFICATION_PROFILE accepts chrome-trace or page-cpu.',
+  );
+  assert(
+    profileMode === undefined || browserMode === 'external-cdp',
+    'Qualification profiling requires an external Chrome CDP connection.',
   );
   const setupBuffer = await readFile(setupPath);
   const setup = qualificationSetup(fixture, JSON.parse(setupBuffer.toString('utf8')));
@@ -807,7 +818,21 @@ try {
   }
   if (!(await finished())) {
     await byName('4×').click();
-    measurements.push(await sample('maximum requested rate', 4));
+    const capture = () => sample('maximum requested rate', 4);
+    if (profileMode) {
+      measurements.push(
+        await captureBrowserProfile({
+          mode: profileMode,
+          renderer: rendererPreference,
+          pageSession: cdp,
+          newBrowserSession: () => browser.newBrowserCDPSession(),
+          capture,
+        }),
+      );
+      capturedProfileFile = browserProfileFile(profileMode, rendererPreference);
+    } else {
+      measurements.push(await capture());
+    }
   }
   process.stderr.write('Waiting for the battle outcome\n');
   await expect(metric('Clock status')).toHaveText('Finished', { timeout: 240_000 });
@@ -981,6 +1006,7 @@ try {
         rendererPreference,
         distantShadowDetail,
         renderDiagnostics: renderDiagnostics || undefined,
+        profiling: profileMode ? { mode: profileMode, file: capturedProfileFile } : undefined,
         viewport,
         status: failure === undefined ? 'complete' : 'incomplete',
         failure,

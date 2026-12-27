@@ -1,0 +1,85 @@
+{
+  "controlCommit": "b3ac1e2f9f54d54607a5d4f692418778211b3e83",
+  "case": "Rainy Timber Gate at 100 versus 100 on native Mac WebGPU, plus a controlled paused marker view on both native renderers.",
+  "decision": "Keep shared impact materials isolated. At a coincident hit and shield block, earlier use of the amber material changed the visible center marker from amber to red.",
+  "workerSha256": "33b33b40fd73c036131d56fc5ae343996235f285d91e1726edcb4687aa4e2fff",
+  "capturedMaterialDirtyingSelfSamples": {
+    "control": 62,
+    "candidate": 0,
+    "controlSampledMs": 102.819
+  },
+  "uninstrumented": {
+    "executionOrder": [
+      "control",
+      "candidate"
+    ],
+    "frameP95Ms": [
+      33.4,
+      33.3
+    ],
+    "frameP99Ms": [
+      34.2,
+      33.6
+    ],
+    "oneMinuteHostLoadAverage": [
+      11.62,
+      9.37,
+      13.77
+    ],
+    "completedBattles": 4,
+    "retiredWorkers": 10,
+    "normalizedFinalObservationSha256": "dfc4d281766482541ad4e894cf448640bf97b10e93c64f9dd0f06c13f2f30b08"
+  },
+  "controlledMarkerChecks": {
+    "baselinePixelsIdenticalBothPhasesAndRenderers": true,
+    "markerRaisedAboveEquipmentPixelsIdenticalBothPhasesAndRenderers": true,
+    "amberMaterialUsedFirst": [
+      {
+        "backend": "webgl-2",
+        "phase": "initial",
+        "width": 892,
+        "height": 537,
+        "changedPixels": 94,
+        "maximumChannelDelta": 165,
+        "bounds": {
+          "minX": 441,
+          "minY": 172,
+          "maxX": 450,
+          "maxY": 183
+        }
+      },
+      {
+        "backend": "webgl-2",
+        "phase": "expiry",
+        "width": 892,
+        "height": 537,
+        "changedPixels": 0,
+        "maximumChannelDelta": 0,
+        "bounds": null
+      },
+      {
+        "backend": "webgpu",
+        "phase": "initial",
+        "width": 892,
+        "height": 537,
+        "changedPixels": 94,
+        "maximumChannelDelta": 165,
+        "bounds": {
+          "minX": 441,
+          "minY": 172,
+          "maxX": 450,
+          "maxY": 183
+        }
+      },
+      {
+        "backend": "webgpu",
+        "phase": "expiry",
+        "width": 892,
+        "height": 537,
+        "changedPixels": 0,
+        "maximumChannelDelta": 0,
+        "bounds": null
+      }
+    ]
+  }
+}
