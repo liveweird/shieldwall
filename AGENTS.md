@@ -56,6 +56,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 
 - The default Git branch is `master`. GitHub repository: `liveweird/shieldwall`.
 - Use containers for dependencies, compilation, development servers, asset processing and automated tests. The owner's existing browser is permitted for interactive game rendering and browser-based editing. Obtain explicit approval before installing additional standalone native software.
+- Use macOS with the existing desktop browser for interactive play and GPU qualification. Windows work is deferred in [L11](tasks/todo.md#later-milestones).
 - Build vertical slices with contract-first APIs and an authoritative simulation. Keep game time, physics, condition, ownership and observation rules consistent. Maintain targeted tests, independent review for substantive changes, and readable documentation.
 - Edit `packages/contracts/schema/battle-v1.schema.json` before changing the versioned boundary. Regenerate `packages/contracts/src/generated.ts` with the containerized command in the README. Keep core session and clock modules platform-independent. UI and AI consume faction observations. Node-only diagnostics and replay stay behind their own entry points.
 - Initial target is the single-player skirmish sandbox. Follow the milestone dependencies and keep deferred features in the backlog until scheduled.

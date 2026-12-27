@@ -896,9 +896,11 @@ A supplemental Moonlit Ford replay on emulated Linux x86-64 matched the Preview 
 
 The current checkout includes opt-in spatial combat foley. The listening review and mix sign-off remain open. [Combat presentation checkpoint](m4-presentation-checkpoint.md).
 
-The physical Windows GPU run and repeatable full-strength performance budgets stay open in [S23](../../tasks/todo.md). Preview 20 covers all six reference fixtures on both native Mac renderers and in the Linux arm64 replay matrix. All 24 overview and close-inspection samples at 1× met the frame p95 target. Dry Timber Gate reached 33.4 ms sustained frame p95 on WebGPU in the initial matrix. Two follow-up battles reached 25.1 and 25.4 ms with the same final observations. [Preview 20 qualification](benchmarks/m4-preview-20-qualification.json) · [Preview 20 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-20/shieldwall-sandbox-preview-20-evidence.tar.gz).
+Repeatable full-strength macOS browser performance budgets stay open in [S23](../../tasks/todo.md). Preview 20 covers all six reference fixtures on both native Mac renderers and in the Linux arm64 replay matrix. All 24 overview and close-inspection samples at 1× met the frame p95 target. Dry Timber Gate reached 33.4 ms sustained frame p95 on WebGPU in the initial matrix. Two follow-up battles reached 25.1 and 25.4 ms with the same final observations. [Preview 20 qualification](benchmarks/m4-preview-20-qualification.json) · [Preview 20 evidence archive](https://github.com/liveweird/shieldwall/releases/download/m4-sandbox-preview-20/shieldwall-sandbox-preview-20-evidence.tar.gz).
 
 ### Windows GPU qualification
+
+Windows work is deferred under [L11](../../tasks/todo.md#later-milestones). The procedure below is saved for when the owner reopens Windows qualification.
 
 For the pending Windows run, serve the released archive on Windows and start the existing Windows Chrome with a dedicated temporary user data directory and `--remote-debugging-port=0`. Use the direct DevTools setup above with the profile's `DevToolsActivePort` file. Chrome requires the separate profile for remote debugging on current releases. The preview URL must resolve from the Windows browser. [Chrome remote-debugging profile requirements](https://developer.chrome.com/blog/remote-debugging-port).
 

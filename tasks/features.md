@@ -73,7 +73,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 
 | ID | Idea / requirement | Planned delivery |
 |---|---|---|
-| SW-039 | Modern game and development stack; browser-native game preferred, macOS for development/testing and Windows for play. Confirm capabilities by prototype. | S01–S04, M0, S23 |
+| SW-039 | Browser-native game and modern development stack. macOS is the active platform for development, browser play and GPU qualification. Windows play and qualification are deferred. | S01–S04, M0, S23, L11 |
 | SW-040 | Strictly containerized toolchain, automated tests and build infrastructure, with explicit exception for the existing host browser rendering the game and browser-based editing. Standalone local installations require the owner's approval. | S01, S05, S23 |
 | SW-041 | Modern development workflow, GitHub repository and master default branch, reproducible builds, pinned tools/containers, CI and suitable independent review. | S05, S23 |
 | SW-042 | Modern quality controls, test pyramid, unit/property/contract/integration tests, headless scenarios, browser tests, performance profiling and real-device playtests. | S03–S07, all feature tasks and gates |
