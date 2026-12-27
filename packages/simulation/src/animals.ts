@@ -20,6 +20,7 @@ import {
 } from './spatial.js';
 import type { TerrainModel, TerrainSweep } from './terrain.js';
 import { TerrainNavigation } from './terrainNavigation.js';
+import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
 
 const POSITION_EPSILON_METERS = 1e-6;
 const WAYPOINT_REACHED_METERS = 0.08;
@@ -27,6 +28,17 @@ const ROUTE_RETRY_TICKS = 15;
 const FLIGHT_DISTANCE_METERS = 7;
 const MAX_ROUTE_POINTS = 128;
 const FULL_TURN = Math.PI * 2;
+const MOUNTED_CANTER_METERS_PER_SECOND = 5.2;
+const RIDER_LOAD_SPEED_KG = 700;
+const MOUNTED_CANTER_FATIGUE_FACTOR = 1.8;
+
+export interface AnimalRidingInput {
+  readonly destinationMeters?: GroundPointMeters;
+  readonly facingRadians?: number;
+  readonly gait: 'walk' | 'trot' | 'canter';
+  readonly riderLoadKg: number;
+  readonly holding?: boolean;
+}
 
 export interface AnimalSystemState extends AnimalReplayState {
   readonly routeDestinationMeters?: GroundPointMeters;
@@ -40,6 +52,7 @@ export interface AnimalAdvanceInputs {
   readonly groundWetnessFraction: number;
   readonly fire: FireFrame;
   readonly flames: readonly FireSightSource[];
+  readonly riding?: ReadonlyMap<string, AnimalRidingInput>;
   readonly canSeePoint: (
     state: AnimalReplayState,
     profile: AnimalProfile,
@@ -50,7 +63,7 @@ export interface AnimalAdvanceInputs {
 
 interface InternalAnimal {
   readonly profile: AnimalProfile;
-  readonly preferredGait: Exclude<AnimalGait, 'stand'>;
+  readonly preferredGait: 'walk' | 'trot';
   readonly waypoints: readonly GroundPointMeters[];
   positionMeters: PositionMeters;
   facingRadians: number;
@@ -65,6 +78,7 @@ interface InternalAnimal {
   threatPositionMeters?: GroundPointMeters;
   routeThreatPositionMeters?: GroundPointMeters;
   routeDestinationMeters?: GroundPointMeters;
+  reachedRiddenDestinationMeters?: GroundPointMeters;
   routeMeters: GroundPointMeters[];
   replanAfterTick: number;
 }
@@ -140,6 +154,7 @@ function snapshot(animal: InternalAnimal, entityId: string): AnimalSystemState {
 export class AnimalSystem {
   private readonly animals = new Map<string, InternalAnimal>();
   private readonly navigation = new Map<string, TerrainNavigation>();
+  private riddenNavigation?: TerrainNavigation;
   private readonly staticQueries = new Map<string, StaticSpatialQueries>();
   private snapshot: readonly AnimalSystemState[] = Object.freeze([]);
   private lastTick = 0;
@@ -220,10 +235,35 @@ export class AnimalSystem {
     return this.snapshot;
   }
 
-  blocksSweep(sweep: Segment, radiusMeters: number): boolean {
+  /** Applies a combat injury while retaining the animal's independent condition authority. */
+  injure(entityId: string, injuryFraction: number, threatPositionMeters: GroundPointMeters): void {
+    if (this.disposed) throw new Error('Animal system has been disposed.');
+    const animal = this.animals.get(entityId);
+    if (!animal) throw new RangeError(`Unknown animal ${entityId}.`);
+    if (!Number.isFinite(injuryFraction) || injuryFraction < 0)
+      throw new RangeError('Animal injury must be finite and nonnegative.');
+    assertFinitePoint(threatPositionMeters, 'Animal injury threat');
+    animal.injuryFraction = clamp(animal.injuryFraction + injuryFraction);
+    animal.threatPositionMeters = copyPoint(threatPositionMeters);
+    animal.fearFraction = Math.max(
+      animal.fearFraction,
+      animal.profile.condition.flightFearFraction,
+    );
+    if (animal.injuryFraction >= animal.profile.condition.incapacityInjuryFraction) {
+      animal.activity = 'incapacitated';
+      animal.gait = 'stand';
+      animal.speedMetersPerSecond = 0;
+      animal.routeDestinationMeters = undefined;
+      animal.routeMeters = [];
+    }
+    this.refreshSnapshot();
+  }
+
+  blocksSweep(sweep: Segment, radiusMeters: number, ignoredAnimalId?: string): boolean {
     if (!Number.isFinite(radiusMeters) || radiusMeters < 0)
       throw new RangeError('Sweep radius must be finite and nonnegative.');
-    for (const animal of this.animals.values()) {
+    for (const [entityId, animal] of this.animals) {
+      if (entityId === ignoredAnimalId) continue;
       const position = animal.positionMeters;
       if (
         segmentsWithinDistance(
@@ -247,6 +287,7 @@ export class AnimalSystem {
       );
     for (const navigation of this.navigation.values())
       navigation.setGroundWetness(inputs.groundWetnessFraction);
+    this.riddenNavigation?.setGroundWetness(inputs.groundWetnessFraction);
 
     const starts = new Map<string, GroundPointMeters>();
     for (const [entityId, animal] of this.animals)
@@ -287,6 +328,21 @@ export class AnimalSystem {
       });
       return;
     }
+
+    const riding = inputs.riding?.get(entityId);
+    if (riding && animal.fearFraction < condition.flightFearFraction) {
+      this.advanceRiddenAnimal(
+        entityId,
+        animal,
+        riding,
+        tick,
+        inputs,
+        animalStarts,
+        acceptedAnimalSweeps,
+      );
+      return;
+    }
+    animal.reachedRiddenDestinationMeters = undefined;
 
     const fleeing = animal.fearFraction >= condition.flightFearFraction;
     const forcedRest =
@@ -415,6 +471,221 @@ export class AnimalSystem {
     }
   }
 
+  private advanceRiddenAnimal(
+    entityId: string,
+    animal: InternalAnimal,
+    riding: AnimalRidingInput,
+    tick: number,
+    inputs: AnimalAdvanceInputs,
+    animalStarts: ReadonlyMap<string, GroundPointMeters>,
+    acceptedAnimalSweeps: Map<string, Segment>,
+  ): void {
+    if (animal.profile.species !== 'horse')
+      throw new RangeError(`Animal ${entityId} is not eligible to be ridden.`);
+    if (!Number.isFinite(riding.riderLoadKg) || riding.riderLoadKg < 0)
+      throw new RangeError('Rider load must be finite and nonnegative.');
+    if (riding.destinationMeters)
+      assertFinitePoint(riding.destinationMeters, `Animal ${entityId} mounted destination`);
+    if (riding.facingRadians !== undefined && !Number.isFinite(riding.facingRadians))
+      throw new RangeError('Mounted facing must be finite.');
+
+    const profile = animal.profile;
+    const condition = profile.condition;
+    const start = { x: animal.positionMeters.x, z: animal.positionMeters.z };
+    const traversal = {
+      ...profile.traversal,
+      maxWadingDepthMeters: Math.min(
+        profile.traversal.maxWadingDepthMeters,
+        INFANTRY_TRAVERSAL_PROFILE.maxWadingDepthMeters,
+      ),
+    };
+    if (!this.riddenNavigation) {
+      this.riddenNavigation = new TerrainNavigation(this.terrain, this.obstacles, traversal);
+      this.riddenNavigation.setGroundWetness(inputs.groundWetnessFraction);
+    }
+    animal.activity = riding.holding ? 'resting' : 'ridden';
+    this.updateRiddenDestination(animal, riding, tick);
+    if (
+      animal.staminaFraction <= condition.forcedRestStaminaFraction &&
+      animal.restUntilTick <= tick
+    )
+      animal.restUntilTick = tick + condition.minimumRestTicks;
+    if (tick >= animal.restUntilTick && animal.staminaFraction >= condition.resumeStaminaFraction)
+      animal.restUntilTick = 0;
+    const resting = animal.restUntilTick > 0;
+    const target = riding.holding
+      ? undefined
+      : this.routeTarget(animal, tick, this.riddenNavigation);
+    if (
+      !animal.routeDestinationMeters &&
+      animal.speedMetersPerSecond === 0 &&
+      riding.facingRadians !== undefined
+    ) {
+      const maximumTurn = profile.gait.maxTurnRadiansPerSecond / TICK_HZ;
+      animal.facingRadians = normalizedFacing(
+        animal.facingRadians +
+          clamp(
+            shortestTurn(animal.facingRadians, riding.facingRadians),
+            -maximumTurn,
+            maximumTurn,
+          ),
+      );
+    }
+
+    const baseSpeed =
+      riding.gait === 'walk'
+        ? profile.gait.walkMetersPerSecond
+        : riding.gait === 'trot'
+          ? profile.gait.trotMetersPerSecond
+          : MOUNTED_CANTER_METERS_PER_SECOND;
+    const loadFactor = 1 / (1 + riding.riderLoadKg / RIDER_LOAD_SPEED_KG);
+    const injuryFactor = Math.max(
+      0.45,
+      1 - 0.5 * (animal.injuryFraction / condition.incapacityInjuryFraction),
+    );
+    const staminaFactor = animal.staminaFraction >= 0.4 ? 1 : 0.55 + animal.staminaFraction * 1.125;
+    const requestedSpeed =
+      target && !resting ? baseSpeed * loadFactor * injuryFactor * staminaFactor : 0;
+
+    let speedCap = requestedSpeed;
+    let probeSweep: TerrainSweep | undefined;
+    if (target && requestedSpeed > 0) {
+      const desiredFacing = travelFacing(start, target);
+      const turnDelta = shortestTurn(animal.facingRadians, desiredFacing);
+      const speedFraction = Math.min(1, animal.speedMetersPerSecond / Math.max(baseSpeed, 1e-9));
+      const turnFactor = Math.max(0.45, 1 - speedFraction * 0.5) * loadFactor;
+      const maximumTurn = (profile.gait.maxTurnRadiansPerSecond * turnFactor) / TICK_HZ;
+      animal.facingRadians = normalizedFacing(
+        animal.facingRadians + clamp(turnDelta, -maximumTurn, maximumTurn),
+      );
+
+      const remaining = distance(start, target);
+      const probeAllowance = Math.min(remaining, requestedSpeed / TICK_HZ);
+      const probe = {
+        from: start,
+        to: {
+          x: start.x + Math.sin(animal.facingRadians) * probeAllowance,
+          z: start.z + Math.cos(animal.facingRadians) * probeAllowance,
+        },
+      };
+      probeSweep = this.terrain.inspectSweep(probe, traversal, inputs.groundWetnessFraction);
+      const turnSpeedFactor = Math.max(0.25, Math.cos(Math.abs(turnDelta)));
+      const brakingSpeed = Math.sqrt(
+        Math.max(0, 2 * profile.gait.decelerationMetersPerSecondSquared * remaining),
+      );
+      speedCap = probeSweep.traversable
+        ? Math.min(requestedSpeed * probeSweep.speedFactor * turnSpeedFactor, brakingSpeed)
+        : 0;
+    }
+
+    const acceleration = profile.gait.accelerationMetersPerSecondSquared * loadFactor;
+    const deceleration = profile.gait.decelerationMetersPerSecondSquared / loadFactor;
+    const speedDelta =
+      (speedCap >= animal.speedMetersPerSecond ? acceleration : deceleration) / TICK_HZ;
+    const nextSpeed =
+      speedCap >= animal.speedMetersPerSecond
+        ? Math.min(speedCap, animal.speedMetersPerSecond + speedDelta)
+        : Math.max(speedCap, animal.speedMetersPerSecond - speedDelta);
+
+    let sweep: Segment = { from: start, to: start };
+    let terrainSweep: TerrainSweep | undefined;
+    if (nextSpeed > 0) {
+      const remaining = target ? distance(start, target) : Number.POSITIVE_INFINITY;
+      const probePlanarDistance = Math.min(remaining, requestedSpeed / TICK_HZ);
+      const groundDistanceRatio =
+        probeSweep && probePlanarDistance > 0
+          ? probeSweep.groundDistanceMeters / probePlanarDistance
+          : 1;
+      const allowance = Math.min(remaining, nextSpeed / TICK_HZ / groundDistanceRatio);
+      sweep = {
+        from: start,
+        to: {
+          x: start.x + Math.sin(animal.facingRadians) * allowance,
+          z: start.z + Math.cos(animal.facingRadians) * allowance,
+        },
+      };
+      terrainSweep = this.terrain.inspectSweep(sweep, traversal, inputs.groundWetnessFraction);
+    } else if (probeSweep) {
+      terrainSweep = probeSweep;
+    }
+
+    const moved =
+      distance(sweep.from, sweep.to) > 0 &&
+      terrainSweep?.traversable === true &&
+      this.staticSweepIsClear(animal, sweep) &&
+      this.mixedSweepIsClear(entityId, animal, sweep, inputs, animalStarts, acceptedAnimalSweeps);
+    if (moved) {
+      acceptedAnimalSweeps.set(entityId, sweep);
+      animal.positionMeters = Object.freeze(this.groundPosition(sweep.to));
+      animal.speedMetersPerSecond = terrainSweep!.groundDistanceMeters * TICK_HZ;
+      const activeGait = requestedSpeed > 0 || animal.gait === 'stand' ? riding.gait : animal.gait;
+      animal.gait = activeGait;
+      const gaitFatigue =
+        activeGait === 'walk'
+          ? condition.walkFatiguePerEffortMeter
+          : condition.trotFatiguePerEffortMeter *
+            (activeGait === 'canter' ? MOUNTED_CANTER_FATIGUE_FACTOR : 1);
+      animal.staminaFraction = clamp(
+        animal.staminaFraction - (terrainSweep!.effortDistanceMeters * gaitFatigue) / loadFactor,
+      );
+      this.consumeRiddenRoutePoints(animal);
+    } else {
+      animal.speedMetersPerSecond = 0;
+      animal.gait = 'stand';
+      animal.staminaFraction = clamp(
+        animal.staminaFraction + condition.recoveryPerSecond / TICK_HZ,
+      );
+      if (target && nextSpeed > 0) {
+        animal.routeMeters = [];
+        animal.replanAfterTick = tick + ROUTE_RETRY_TICKS;
+      }
+    }
+
+    this.applyFire(animal, entityId, inputs, moved ? sweep : { from: start, to: start });
+    if (animal.injuryFraction >= condition.incapacityInjuryFraction) {
+      animal.activity = 'incapacitated';
+      animal.gait = 'stand';
+      animal.speedMetersPerSecond = 0;
+      animal.routeDestinationMeters = undefined;
+      animal.routeMeters = [];
+    }
+  }
+
+  private updateRiddenDestination(
+    animal: InternalAnimal,
+    riding: AnimalRidingInput,
+    tick: number,
+  ): void {
+    const destination = riding.holding ? undefined : riding.destinationMeters;
+    if (!destination) {
+      animal.routeDestinationMeters = undefined;
+      animal.routeMeters = [];
+      animal.reachedRiddenDestinationMeters = undefined;
+      return;
+    }
+    if (samePoint(animal.reachedRiddenDestinationMeters, destination)) return;
+    if (samePoint(animal.routeDestinationMeters, destination)) return;
+    animal.reachedRiddenDestinationMeters = undefined;
+    animal.routeDestinationMeters = copyPoint(destination);
+    animal.routeThreatPositionMeters = undefined;
+    animal.routeMeters = [];
+    animal.replanAfterTick = tick;
+  }
+
+  private consumeRiddenRoutePoints(animal: InternalAnimal): void {
+    const current = animal.positionMeters;
+    while (
+      animal.routeMeters.length &&
+      distance(current, animal.routeMeters[0]) <= WAYPOINT_REACHED_METERS
+    )
+      animal.routeMeters.shift();
+    if (animal.routeMeters.length || !animal.routeDestinationMeters) return;
+    if (distance(current, animal.routeDestinationMeters) <= WAYPOINT_REACHED_METERS) {
+      animal.reachedRiddenDestinationMeters = copyPoint(animal.routeDestinationMeters);
+      animal.routeDestinationMeters = undefined;
+    }
+  }
+
   private updateDestination(animal: InternalAnimal, tick: number): void {
     let destination: GroundPointMeters | undefined;
     if (animal.activity === 'fleeing' && animal.threatPositionMeters) {
@@ -469,11 +740,14 @@ export class AnimalSystem {
     }
   }
 
-  private routeTarget(animal: InternalAnimal, tick: number): GroundPointMeters | undefined {
+  private routeTarget(
+    animal: InternalAnimal,
+    tick: number,
+    navigation = this.navigation.get(animal.profile.profileId)!,
+  ): GroundPointMeters | undefined {
     const destination = animal.routeDestinationMeters;
     if (!destination) return undefined;
     if (!animal.routeMeters.length && tick >= animal.replanAfterTick) {
-      const navigation = this.navigation.get(animal.profile.profileId)!;
       const start = { x: animal.positionMeters.x, z: animal.positionMeters.z };
       const route = navigation.route(start, destination, [{ x: 0, z: 0 }]);
       animal.routeMeters = route?.slice(0, MAX_ROUTE_POINTS).map(copyPoint) ?? [];

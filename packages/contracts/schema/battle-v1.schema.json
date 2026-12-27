@@ -115,7 +115,7 @@
       }
     },
     "Capability": {
-      "enum": ["group-movement"]
+      "enum": ["group-movement", "mount-horse"]
     },
     "EquipmentLoadout": {
       "type": "object",
@@ -960,8 +960,22 @@
     },
     "AnimalProfileId": { "enum": ["horse-v1", "dog-v1"] },
     "AnimalSpecies": { "enum": ["horse", "dog"] },
-    "AnimalGait": { "enum": ["stand", "walk", "trot"] },
-    "AnimalActivity": { "enum": ["resting", "roaming", "fleeing", "incapacitated"] },
+    "AnimalGait": { "enum": ["stand", "walk", "trot", "canter"] },
+    "AnimalActivity": { "enum": ["resting", "roaming", "fleeing", "incapacitated", "ridden"] },
+    "MountAssociation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["riderEntityId", "horseEntityId", "phase"],
+      "properties": {
+        "riderEntityId": { "$ref": "#/$defs/Identifier" },
+        "horseEntityId": { "$ref": "#/$defs/Identifier" },
+        "phase": { "enum": ["mounting", "mounted", "dismounting"] },
+        "completeTick": { "$ref": "#/$defs/Tick" }
+      },
+      "if": { "properties": { "phase": { "const": "mounted" } } },
+      "then": { "properties": { "completeTick": false } },
+      "else": { "required": ["completeTick"], "properties": { "completeTick": true } }
+    },
     "AnimalBodyDimensions": {
       "type": "object",
       "required": [
@@ -1024,6 +1038,16 @@
         "activity": { "$ref": "#/$defs/AnimalActivity" },
         "gait": { "$ref": "#/$defs/AnimalGait" },
         "speedMetersPerSecond": { "type": "number", "minimum": 0, "maximum": 12 },
+        "ownHorseCondition": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["staminaFraction", "fearFraction", "injuryFraction"],
+          "properties": {
+            "staminaFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+            "fearFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+            "injuryFraction": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
         "observedTick": { "$ref": "#/$defs/Tick" },
         "visibility": { "enum": ["visible", "last-seen"] }
       }
@@ -1070,7 +1094,9 @@
     },
     "Scenario": {
       "type": "object",
-      "if": { "properties": { "rulesetId": { "const": "m5-free-animals-v1" } } },
+      "if": {
+        "properties": { "rulesetId": { "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1"] } }
+      },
       "then": {
         "required": ["animals"],
         "properties": { "animals": true, "contactPolicy": { "const": "line-of-sight" } }
@@ -1185,7 +1211,7 @@
               "$ref": "#/$defs/GroundPointMeters"
             },
             "style": {
-              "const": "withdraw"
+              "enum": ["withdraw", "charge"]
             }
           }
         },
@@ -1247,6 +1273,25 @@
     "CommandOrder": {
       "oneOf": [
         { "$ref": "#/$defs/GroupOrder" },
+        {
+          "type": "object",
+          "required": ["kind", "riderEntityId", "horseEntityId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "mount" },
+            "riderEntityId": { "$ref": "#/$defs/Identifier" },
+            "horseEntityId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "riderEntityId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "dismount" },
+            "riderEntityId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
         {
           "type": "object",
           "required": ["kind", "memberIds", "newGroupId"],
@@ -1332,7 +1377,8 @@
         "group-id-unavailable",
         "invalid-formation",
         "battle-ended",
-        "ai-controlled-faction"
+        "ai-controlled-faction",
+        "mount-unavailable"
       ]
     },
     "CommandOutcome": {
@@ -1430,7 +1476,7 @@
               "$ref": "#/$defs/Tick"
             },
             "reason": {
-              "enum": ["superseded", "stale-group", "battle-ended"]
+              "enum": ["superseded", "stale-group", "battle-ended", "mount-unavailable"]
             },
             "schemaVersion": {
               "const": 1
@@ -1553,13 +1599,23 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "m5-free-animals-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1"] }
+            }
           },
           "then": {
             "required": ["animalContacts"],
             "properties": { "animalContacts": true }
           },
           "else": { "properties": { "animalContacts": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "m5-mounted-combat-v1" } }
+          },
+          "then": { "required": ["mounts"], "properties": { "mounts": true } },
+          "else": { "properties": { "mounts": false } }
         }
       ],
       "if": {
@@ -1632,6 +1688,11 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalContact" }
+        },
+        "mounts": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/MountAssociation" }
         },
         "meleeEvents": {
           "type": "array",
@@ -1937,9 +1998,18 @@
     },
     "ReplayTrace": {
       "type": "object",
-      "if": { "properties": { "rulesetId": { "const": "m5-free-animals-v1" } } },
+      "if": {
+        "properties": { "rulesetId": { "enum": ["m5-free-animals-v1", "m5-mounted-combat-v1"] } }
+      },
       "then": { "required": ["finalAnimals"], "properties": { "finalAnimals": true } },
       "else": { "properties": { "finalAnimals": false } },
+      "allOf": [
+        {
+          "if": { "properties": { "rulesetId": { "const": "m5-mounted-combat-v1" } } },
+          "then": { "required": ["finalMounts"], "properties": { "finalMounts": true } },
+          "else": { "properties": { "finalMounts": false } }
+        }
+      ],
       "required": [
         "schemaVersion",
         "battleId",
@@ -1985,6 +2055,11 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalReplayState" }
+        },
+        "finalMounts": {
+          "type": "array",
+          "maxItems": 198,
+          "items": { "$ref": "#/$defs/MountAssociation" }
         },
         "aiDecisions": {
           "type": "array",

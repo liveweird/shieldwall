@@ -134,6 +134,7 @@ export class ObservationProjection {
     entities: readonly LivingEntity[],
     meleeEvents: readonly MeleeEvent[],
     rangedEvents: readonly RangedEvent[],
+    knowsAnimal?: (factionId: string, animalId: string) => boolean,
   ): void {
     const factionIds = [...new Set(entities.map(({ factionId }) => factionId))].sort(
       compareIdentifiers,
@@ -144,8 +145,8 @@ export class ObservationProjection {
       for (const entity of entities) {
         if (entity.factionId === factionId) state.ownEntityIds.add(entity.entityId);
       }
-      this.captureMelee(factionId, state, frame, meleeEvents);
-      this.captureRanged(factionId, state, frame, rangedEvents);
+      this.captureMelee(factionId, state, frame, meleeEvents, knowsAnimal);
+      this.captureRanged(factionId, state, frame, rangedEvents, knowsAnimal);
     }
   }
 
@@ -201,13 +202,18 @@ export class ObservationProjection {
     state: FactionProjection,
     frame: VisualFrame,
     events: readonly MeleeEvent[],
+    knowsAnimal?: (factionId: string, animalId: string) => boolean,
   ): void {
     const retainedKeys = new Set(state.melee.map(({ key }) => key));
     for (const event of [...events].sort(compareMelee)) {
       const key = meleeKey(event);
       if (retainedKeys.has(key)) continue;
       if (!this.knownEntity(factionId, state, frame, event.attackerId)) continue;
-      if (!this.knownEntity(factionId, state, frame, event.targetId)) continue;
+      if (
+        !this.knownEntity(factionId, state, frame, event.targetId) &&
+        !knowsAnimal?.(factionId, event.targetId)
+      )
+        continue;
       if (
         event.contactPositionMeters &&
         !frame.factionSeesPoint(factionId, event.contactPositionMeters)
@@ -224,6 +230,7 @@ export class ObservationProjection {
     state: FactionProjection,
     frame: VisualFrame,
     events: readonly RangedEvent[],
+    knowsAnimal?: (factionId: string, animalId: string) => boolean,
   ): void {
     const retainedIds = new Set(state.ranged.map(({ globalEventId }) => globalEventId));
     const observable = events
@@ -264,7 +271,9 @@ export class ObservationProjection {
         };
       } else {
         const targetKnown =
-          event.targetId !== undefined && this.knownEntity(factionId, state, frame, event.targetId);
+          event.targetId !== undefined &&
+          (this.knownEntity(factionId, state, frame, event.targetId) ||
+            knowsAnimal?.(factionId, event.targetId));
         projected = {
           kind: 'impact',
           eventId,

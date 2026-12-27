@@ -292,12 +292,13 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - The [free animals design](../docs/design/animals.md) records provisional horse and dog size and gait references, four acceptance fixtures, separate neutral occupancy, replay coverage for hidden animal state, and the first model requirements.
   - The yard and fire drills passed container verification, exact replay and the reference Mac browser checks. [Implementation and evidence](../docs/development/m5-free-animals-checkpoint.md).
 
-- [ ] **S25 — Horses, mounting and mounted combat**
+- [x] **S25 — Horses, mounting and mounted combat**
   - Scope: mount/dismount contracts, association state, mounted locomotion, charge/weapon contact, rider/horse rendering.
   - Acceptance: only eligible individuals establish an exclusive mount relationship, horse and rider have separate condition and hit geometry, mounted motion accounts for load and gait; casualty or panic resolves attachment and command ownership consistently.
   - Verify: generated mount/dismount and regroup sequences, charge/contact, terrain and obstacle trials, rider or horse loss, animation and replay.
   - Compare a running mount on an open approach with the same approach blocked by a solid barricade. Check that planning can choose a feasible detour and that continuous collision stops a mount that reaches an impassable barrier at speed. Exercise stopping room, approach angle and the horse's condition.
   - Dependencies: S24.
+  - Verified timed claims and regrouping, loaded movement and both casualties, separate hit geometry, fog projection, mounted browser controls and exact replays of the matched approaches. [Implementation and evidence](../docs/development/m5-mounted-checkpoint.md).
 
 - [ ] **S26 — Horse-drawn carts and carriages**
   - Scope: physical vehicle and load data, harness attachment, coupled steering and vehicle/cargo condition.

@@ -30,6 +30,7 @@ export interface AnimalVisualTelemetry {
 interface AnimalVisual {
   root: TransformNode;
   meshes: Mesh[];
+  tack: Mesh[];
   legs: AnimalLeg[];
   head: TransformNode;
   tail: TransformNode;
@@ -77,6 +78,7 @@ export class AnimalVisuals {
   private readonly lastSeen = new Map<string, LastSeenVisual>();
   private readonly horseCoat: StandardMaterial;
   private readonly horseDark: StandardMaterial;
+  private readonly horseTack: StandardMaterial;
   private readonly dogCoat: StandardMaterial;
   private readonly dogDark: StandardMaterial;
   private readonly marker: StandardMaterial;
@@ -89,13 +91,17 @@ export class AnimalVisuals {
     this.root = new TransformNode('observed-free-animals', scene);
     this.horseCoat = animalMaterial(scene, 'animal-horse-coat', new Color3(0.38, 0.28, 0.2));
     this.horseDark = animalMaterial(scene, 'animal-horse-dark', new Color3(0.16, 0.12, 0.095));
+    this.horseTack = animalMaterial(scene, 'animal-horse-tack', new Color3(0.28, 0.12, 0.055));
     this.dogCoat = animalMaterial(scene, 'animal-dog-coat', new Color3(0.5, 0.43, 0.32));
     this.dogDark = animalMaterial(scene, 'animal-dog-dark', new Color3(0.2, 0.17, 0.13));
     this.marker = animalMaterial(scene, 'animal-last-seen', new Color3(0.76, 0.54, 0.23));
     this.marker.emissiveColor = new Color3(0.18, 0.1, 0.025);
   }
 
-  update(contacts: readonly AnimalContact[]): AnimalVisualTelemetry {
+  update(
+    contacts: readonly AnimalContact[],
+    associatedHorseIds: ReadonlySet<string> = new Set(),
+  ): AnimalVisualTelemetry {
     this.latest = contacts;
     const expectedVisible = new Set<string>();
     const expectedLastSeen = new Set<string>();
@@ -108,7 +114,7 @@ export class AnimalVisuals {
           visual = this.createAnimal(contact);
           this.animals.set(contact.entityId, visual);
         }
-        this.poseAnimal(visual, contact);
+        this.poseAnimal(visual, contact, associatedHorseIds.has(contact.entityId));
       } else {
         expectedLastSeen.add(contact.entityId);
         this.removeAnimal(contact.entityId);
@@ -157,7 +163,14 @@ export class AnimalVisuals {
     for (const entityId of [...this.animals.keys()]) this.removeAnimal(entityId);
     for (const entityId of [...this.lastSeen.keys()]) this.removeLastSeen(entityId);
     this.root.dispose(false, false);
-    for (const value of [this.horseCoat, this.horseDark, this.dogCoat, this.dogDark, this.marker])
+    for (const value of [
+      this.horseCoat,
+      this.horseDark,
+      this.horseTack,
+      this.dogCoat,
+      this.dogDark,
+      this.marker,
+    ])
       value.dispose();
   }
 
@@ -313,7 +326,8 @@ export class AnimalVisuals {
 
     const legs = this.createLegs(contact, root, meshes, this.horseDark, 0.15, 0.16);
     const tail = this.createTail(contact, root, meshes, this.horseDark, 0.45, 0.84);
-    return { root, meshes, legs, head, tail };
+    const tack = this.createHorseTack(contact, root, meshes);
+    return { root, meshes, tack, legs, head, tail };
   }
 
   private createDog(contact: AnimalContact): AnimalVisual {
@@ -436,7 +450,45 @@ export class AnimalVisuals {
     }
     const legs = this.createLegs(contact, root, meshes, this.dogDark, 0.19, 0.18);
     const tail = this.createTail(contact, root, meshes, this.dogCoat, 0.46, 1.02);
-    return { root, meshes, legs, head, tail };
+    return { root, meshes, tack: [], legs, head, tail };
+  }
+
+  private createHorseTack(contact: AnimalContact, root: TransformNode, meshes: Mesh[]): Mesh[] {
+    const { body } = contact;
+    const saddle = configureMesh(
+      MeshBuilder.CreateBox(
+        `horse-${contact.entityId}-saddle`,
+        {
+          width: body.pelvisWidthMeters * 0.92,
+          height: body.withersHeightMeters * 0.075,
+          depth: body.torsoLengthMeters * 0.38,
+        },
+        this.scene,
+      ),
+      root,
+      this.horseTack,
+      this.shadows,
+    );
+    saddle.position.set(0, body.withersHeightMeters * 1.01, -body.torsoLengthMeters * 0.03);
+    const girth = configureMesh(
+      MeshBuilder.CreateTorus(
+        `horse-${contact.entityId}-girth`,
+        {
+          diameter: body.shoulderWidthMeters * 1.18,
+          thickness: Math.max(0.025, body.shoulderWidthMeters * 0.075),
+          tessellation: 18,
+        },
+        this.scene,
+      ),
+      root,
+      this.horseTack,
+      this.shadows,
+    );
+    girth.position.set(0, body.withersHeightMeters * 0.75, body.torsoLengthMeters * 0.05);
+    girth.rotation.x = Math.PI / 2;
+    girth.scaling.z = 1.38;
+    meshes.push(saddle, girth);
+    return [saddle, girth];
   }
 
   private createLegs(
@@ -565,11 +617,18 @@ export class AnimalVisuals {
     return tail;
   }
 
-  private poseAnimal(visual: AnimalVisual, contact: AnimalContact): void {
+  private poseAnimal(visual: AnimalVisual, contact: AnimalContact, associated: boolean): void {
     const incapacitated = contact.activity === 'incapacitated';
     const phase = this.gaitPhase(contact) * Math.PI * 2;
     const moving = contact.gait !== 'stand' && contact.speedMetersPerSecond > 0.01;
-    const stride = moving ? (contact.gait === 'trot' ? 0.58 : 0.34) : 0;
+    const stride = moving
+      ? contact.gait === 'canter'
+        ? 0.76
+        : contact.gait === 'trot'
+          ? 0.58
+          : 0.34
+      : 0;
+    for (const mesh of visual.tack) mesh.setEnabled(contact.activity === 'ridden' || associated);
     // Drop the body to the ground as the legs fold under the torso.
     const bodyDrop = contact.body.withersHeightMeters * 0.465;
     visual.root.position.set(
@@ -596,7 +655,7 @@ export class AnimalVisuals {
 
   private gaitPhase(contact: AnimalContact): number {
     if (contact.gait === 'stand' || contact.speedMetersPerSecond <= 0.01) return 0;
-    const cadence = contact.gait === 'trot' ? 1.9 : 1.15;
+    const cadence = contact.gait === 'canter' ? 2.25 : contact.gait === 'trot' ? 1.9 : 1.15;
     const speedFactor = Math.max(0.55, Math.min(1.7, contact.speedMetersPerSecond));
     return ((contact.observedTick / TICK_HZ) * cadence * speedFactor) % 1;
   }

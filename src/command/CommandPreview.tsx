@@ -38,6 +38,18 @@ import {
   type FreeAnimalDrill,
 } from '../../packages/simulation/src/animalScenario.js';
 import {
+  createMountedScenario,
+  MOUNTED_HORSE_ID,
+  MOUNTED_LAYOUTS,
+  MOUNTED_RIDER_ID,
+  MOUNTED_TARGET,
+  type MountedLayout,
+} from '../../packages/simulation/src/mountedScenario.js';
+import {
+  MAX_BOARDING_SPEED_METERS_PER_SECOND,
+  MOUNT_DISTANCE_METERS,
+} from '../../packages/simulation/src/mounts.js';
+import {
   createRidgeFenceScenario,
   RIDGE_FENCE_LINE_PRESETS,
   type RidgeFenceLinePreset,
@@ -179,7 +191,10 @@ const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
 const isCustomArena = query.get('arena') === 'custom';
 const isFreeAnimalsArena = query.get('arena') === 'free-animals';
+const isMountedHorsesArena = query.get('arena') === 'mounted-horses';
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
+const mountedLayout: MountedLayout =
+  query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
   ? (requestedWeather as WeatherPreset)
@@ -229,6 +244,7 @@ const hasTerrain =
   isCliffHamletArena ||
   isBarricadeTrial ||
   isFreeAnimalsArena ||
+  isMountedHorsesArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -262,6 +278,7 @@ const commandArenas = [
   'structures',
   'custom',
   'free-animals',
+  'mounted-horses',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -285,6 +302,7 @@ function commandArenaHref(
   if (arena === 'flanking-trial') params.set('approach', selectedFlankingApproach);
   if (arena === 'cover-route') params.set('archers', coverRouteArchers);
   if (arena === 'barricade-trial') params.set('layout', barricadeLayout);
+  if (arena === 'mounted-horses') params.set('mounted-layout', mountedLayout);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -304,6 +322,8 @@ function freeAnimalHref(drill: FreeAnimalDrill): string {
 
 function createCommandScenario() {
   switch (currentArena) {
+    case 'mounted-horses':
+      return createMountedScenario(mountedLayout);
     case 'free-animals':
       return createFreeAnimalScenario(animalDrill);
     case 'barricade-trial':
@@ -388,7 +408,9 @@ function describeOrder(order: GroupOrder): string {
       radiansToDegrees(order.formation.facingRadians),
     )}`;
   }
-  return `${order.style === 'withdraw' ? 'Withdraw to' : 'Move to'} X ${order.destinationMeters.x}, Z ${order.destinationMeters.z}`;
+  const action =
+    order.style === 'withdraw' ? 'Withdraw to' : order.style === 'charge' ? 'Charge to' : 'Move to';
+  return `${action} X ${order.destinationMeters.x}, Z ${order.destinationMeters.z}`;
 }
 
 function describeCommand(command: Command): string {
@@ -398,6 +420,12 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'merge') {
     return `Merge ${command.order.sourceGroupId} r${command.order.sourceGroupRevision} into ${target}`;
+  }
+  if (command.order.kind === 'mount') {
+    return `Mount ${command.order.riderEntityId} on ${command.order.horseEntityId} · ${target}`;
+  }
+  if (command.order.kind === 'dismount') {
+    return `Dismount ${command.order.riderEntityId} · ${target}`;
   }
   return `${describeOrder(command.order)} · ${target}`;
 }
@@ -558,10 +586,18 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [destinationX, setDestinationX] = useState(
-    isBarricadeTrial ? String(BARRICADE_DESTINATION.x) : '0',
+    isMountedHorsesArena
+      ? String(MOUNTED_TARGET.x)
+      : isBarricadeTrial
+        ? String(BARRICADE_DESTINATION.x)
+        : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
-    isBarricadeTrial ? String(BARRICADE_DESTINATION.z) : '0',
+    isMountedHorsesArena
+      ? String(MOUNTED_TARGET.z)
+      : isBarricadeTrial
+        ? String(BARRICADE_DESTINATION.z)
+        : '0',
   );
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
   const [splitSelection, setSplitSelection] = useState<{
@@ -805,6 +841,28 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
     (entity) =>
       entity.entityId === selectedEntityId && selectedGroup?.memberIds.includes(entity.entityId),
   );
+  const mountedAssociation = observation?.mounts?.find(
+    ({ riderEntityId }) => riderEntityId === MOUNTED_RIDER_ID,
+  );
+  const mountedHorse = observation?.animalContacts?.find(
+    ({ entityId, visibility }) => entityId === MOUNTED_HORSE_ID && visibility === 'visible',
+  );
+  const mountedRider = selectedGroup?.memberIds.includes(MOUNTED_RIDER_ID)
+    ? observation?.ownEntities.find(({ entityId }) => entityId === MOUNTED_RIDER_ID)
+    : undefined;
+  const nearHorse =
+    !!mountedHorse &&
+    !!mountedRider &&
+    Math.hypot(
+      mountedHorse.positionMeters.x - mountedRider.positionMeters.x,
+      mountedHorse.positionMeters.z - mountedRider.positionMeters.z,
+    ) <= MOUNT_DISTANCE_METERS;
+  const boardableHorse =
+    !!mountedHorse &&
+    nearHorse &&
+    mountedHorse.activity !== 'fleeing' &&
+    mountedHorse.activity !== 'incapacitated' &&
+    mountedHorse.speedMetersPerSecond <= MAX_BOARDING_SPEED_METERS_PER_SECOND;
   const selectedMembers =
     observation?.ownEntities.filter((entity) =>
       selectedGroup?.memberIds.includes(entity.entityId),
@@ -1187,6 +1245,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={freeAnimalHref(animalDrill)}>
             {isFreeAnimalsArena ? 'Restart free animals drill' : 'Free animals drill →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('mounted-horses')}>
+            {isMountedHorsesArena ? 'Restart mounted trial' : 'Mounted trial →'}
+          </a>
           {isFreeAnimalsArena && (
             <a
               className="command-preview__back"
@@ -1308,6 +1369,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               ) : (
                 'Free animals · Fire reaction and injury drill'
               )
+            ) : isMountedHorsesArena ? (
+              `Mounted approach · ${mountedLayout === 'open' ? 'Open lane' : 'Solid barricade'}`
             ) : isPerceptionDrill ? (
               'Sight drill · Scout around cover'
             ) : isPerceptionSkirmish ? (
@@ -1552,6 +1615,33 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         </section>
       )}
 
+      {isMountedHorsesArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Mounted approach controls"
+        >
+          <label htmlFor="mounted-layout-setting">
+            Approach layout
+            <select
+              id="mounted-layout-setting"
+              value={mountedLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('mounted-horses'), window.location.origin);
+                next.searchParams.set('mounted-layout', event.target.value);
+                window.location.assign(next);
+              }}
+            >
+              {MOUNTED_LAYOUTS.map((layout) => (
+                <option key={layout} value={layout}>
+                  {layout === 'open' ? 'Open lane' : 'Solid barricade'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>The same rider, horse and target restart in each matched layout.</span>
+        </section>
+      )}
+
       {battleOutcome && (
         <section
           className={`command-preview__outcome is-${battleLost ? 'defeat' : battleOutcome.status}`}
@@ -1562,7 +1652,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               <strong>
                 {isFreeAnimalsArena
                   ? 'Observe the animals as they move and react'
-                  : 'Break the opposing force'}
+                  : isMountedHorsesArena
+                    ? 'Mount, charge and resolve contact'
+                    : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -1721,7 +1813,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             />
           </Suspense>
         </section>
-        <div className="command-preview__workspace">
+        <div
+          className={`command-preview__workspace${isMountedHorsesArena ? ' has-mount-controls' : ''}`}
+        >
           {(isWeatherPresentation || isFireArena || isStructuresArena || isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
               <div className="command-preview__panel-heading">
@@ -1911,6 +2005,75 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               ) : (
                 <p>No enemies sighted.</p>
               )}
+            </section>
+          )}
+          {isMountedHorsesArena && (
+            <section className="command-preview__panel" aria-labelledby="mount-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="mount-title">Horse and rider</h2>
+              </div>
+              <p
+                role="status"
+                aria-live="polite"
+                data-mount-phase={mountedAssociation?.phase ?? 'separate'}
+              >
+                {mountedAssociation
+                  ? `${mountedAssociation.phase[0].toUpperCase()}${mountedAssociation.phase.slice(1)}`
+                  : boardableHorse
+                    ? 'Horse within mounting distance.'
+                    : nearHorse
+                      ? 'Horse unavailable for mounting.'
+                      : 'Move the rider within mounting distance.'}
+              </p>
+              {mountedHorse?.ownHorseCondition && (
+                <p>
+                  Horse stamina {Math.round(mountedHorse.ownHorseCondition.staminaFraction * 100)}%
+                  {' · '}Fear {Math.round(mountedHorse.ownHorseCondition.fearFraction * 100)}%
+                  {' · '}Injury {Math.round(mountedHorse.ownHorseCondition.injuryFraction * 100)}%
+                </p>
+              )}
+              <div className="command-preview__order-actions">
+                <button
+                  type="button"
+                  disabled={ordersDisabled || !boardableHorse || mountedAssociation !== undefined}
+                  onClick={() =>
+                    submitOrder({
+                      kind: 'mount',
+                      riderEntityId: MOUNTED_RIDER_ID,
+                      horseEntityId: MOUNTED_HORSE_ID,
+                    })
+                  }
+                >
+                  Mount horse
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled || !mountedRider || mountedAssociation?.phase !== 'mounted'
+                  }
+                  onClick={() => submitOrder({ kind: 'dismount', riderEntityId: MOUNTED_RIDER_ID })}
+                >
+                  Dismount
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !mountedRider ||
+                    selectedGroup?.memberIds.length !== 1 ||
+                    mountedAssociation?.phase !== 'mounted'
+                  }
+                  onClick={() =>
+                    submitOrder({
+                      kind: 'move',
+                      destinationMeters: MOUNTED_TARGET,
+                      style: 'charge',
+                    })
+                  }
+                >
+                  Charge target
+                </button>
+              </div>
             </section>
           )}
           {isCombatArena && (
@@ -2722,47 +2885,51 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             <p className="command-preview__notice">
               {isFreeAnimalsArena
                 ? 'Move the Reed observer to reveal animals around cover. Use Inspect animal to view a visible animal up close.'
-                : isBarricadeTrial
-                  ? 'Select Reed wall and preview the plotted destination. Issue the move, then resume to see how each line handles the approach.'
-                  : isCliffHamletArena
-                    ? 'The cliff blocks direct movement and sight. Use the cottages for cover on the lower approach and scout the crest before committing the reserve.'
-                    : isCustomArena
-                      ? 'Select a Reed group to issue orders. Hill is controlled by the CPU.'
-                      : isFlankingTrial
-                        ? "The simulation's authored cover cells determine sight. Rendered shade is cosmetic."
-                        : isRidgeFenceArena
-                          ? ridgeFenceLinePreset === 'gap'
-                            ? 'Seven braced Reed wall warriors hold the ridge in their authored shieldwall with the original slot left open. Use Form formation to close the gap, while Reed reserve shoots from behind the low timber fence.'
-                            : ridgeFenceLinePreset === 'wounded'
-                              ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
-                              : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
-                          : isTerrainTrafficArena
-                            ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
-                            : isFordArena
-                              ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
-                              : isTerrainSightArena
-                                ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
-                                : isPerceptionDrill
-                                  ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
-                                  : isPerceptionSkirmish
-                                    ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
-                                    : isRangedDrill
-                                      ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                                      : isRangedSkirmish
-                                        ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                                        : isSkirmishArena
-                                          ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                                          : isMoraleArena
-                                            ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                                            : isShieldwallArena
-                                              ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                                              : isDuelArena
-                                                ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                                                : isTrafficArena
-                                                  ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                                                  : isChokepointArena
-                                                    ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                                    : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                : isMountedHorsesArena
+                  ? mountedLayout === 'open'
+                    ? 'Mount while paused, resume until the association completes, then charge the foot opponent across the open lane.'
+                    : 'Mount while paused, then compare the planned detour around the solid barricade. A direct high-speed approach is stopped by authoritative collision.'
+                  : isBarricadeTrial
+                    ? 'Select Reed wall and preview the plotted destination. Issue the move, then resume to see how each line handles the approach.'
+                    : isCliffHamletArena
+                      ? 'The cliff blocks direct movement and sight. Use the cottages for cover on the lower approach and scout the crest before committing the reserve.'
+                      : isCustomArena
+                        ? 'Select a Reed group to issue orders. Hill is controlled by the CPU.'
+                        : isFlankingTrial
+                          ? "The simulation's authored cover cells determine sight. Rendered shade is cosmetic."
+                          : isRidgeFenceArena
+                            ? ridgeFenceLinePreset === 'gap'
+                              ? 'Seven braced Reed wall warriors hold the ridge in their authored shieldwall with the original slot left open. Use Form formation to close the gap, while Reed reserve shoots from behind the low timber fence.'
+                              : ridgeFenceLinePreset === 'wounded'
+                                ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
+                                : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
+                            : isTerrainTrafficArena
+                              ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
+                              : isFordArena
+                                ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
+                                : isTerrainSightArena
+                                  ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
+                                  : isPerceptionDrill
+                                    ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                                    : isPerceptionSkirmish
+                                      ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                                      : isRangedDrill
+                                        ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                                        : isRangedSkirmish
+                                          ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                                          : isSkirmishArena
+                                            ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                                            : isMoraleArena
+                                              ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                                              : isShieldwallArena
+                                                ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                                                : isDuelArena
+                                                  ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                                                  : isTrafficArena
+                                                    ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                                    : isChokepointArena
+                                                      ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                                      : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

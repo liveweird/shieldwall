@@ -6,6 +6,7 @@ import type {
   Scenario,
   WoundRegion,
 } from '../../contracts/src/index.js';
+import { TICK_HZ } from '../../contracts/src/index.js';
 import { characterReadiness } from './characterCondition.js';
 import { CombatDamage, isIncapacitated, type DamageProposal } from './combatDamage.js';
 import { resolveEquipment } from './equipment.js';
@@ -15,7 +16,10 @@ import {
   clipSegmentToLength,
   fallenBodyContact,
   firstBodyContact,
+  firstHorseBodyContact,
   handPosition,
+  horseAimPoint,
+  horseBodyWithinReach,
   horizontalDistance,
   obstacleContact,
   shieldContact,
@@ -25,6 +29,12 @@ import {
   type Segment3,
 } from './meleeGeometry.js';
 import { meleeProfile } from './meleeProfiles.js';
+import {
+  horseForRider,
+  type HorseCombatHit,
+  type MountedCombatContext,
+  type MountedHorseCombatant,
+} from './mountedCombat.js';
 import type { VisualFrame } from './perception.js';
 import type { TerrainModel } from './terrain.js';
 
@@ -55,11 +65,13 @@ interface PlannedImpact {
   readonly targetId: string;
   readonly event: MeleeEvent;
   readonly proposal?: DamageProposal;
+  readonly horseHit?: HorseCombatHit;
 }
 
 interface ContactCandidate extends GeometryContact {
-  readonly kind: 'obstacle' | 'corpse' | 'shield' | 'body';
+  readonly kind: 'obstacle' | 'corpse' | 'shield' | 'body' | 'horse';
   readonly entity?: LivingEntity;
+  readonly horse?: MountedHorseCombatant;
   readonly region?: WoundRegion;
 }
 
@@ -173,6 +185,7 @@ export class MeleeCombat {
     obstacles: readonly ArenaObstacle[],
     committedGeometryOnly = false,
     terrain?: TerrainModel,
+    mounted?: MountedCombatContext,
   ): readonly DamageProposal[] {
     this.validateTick(tick);
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -183,7 +196,7 @@ export class MeleeCombat {
         return state?.phase === 'wind-up' && tick >= state.phaseEndsTick;
       })
       .map((entity) =>
-        this.planImpact(tick, entity, sorted, obstacles, committedGeometryOnly, terrain),
+        this.planImpact(tick, entity, sorted, obstacles, committedGeometryOnly, terrain, mounted),
       )
       .filter((impact): impact is PlannedImpact => impact !== undefined)
       .sort(
@@ -205,6 +218,7 @@ export class MeleeCombat {
       this.pending.delete(impact.attackerId);
       this.pushEvent(impact.event);
     }
+    for (const { horseHit } of impacts) if (horseHit) mounted?.onHorseHit(horseHit);
     return impacts.flatMap(({ proposal }) => (proposal ? [proposal] : []));
   }
 
@@ -214,6 +228,7 @@ export class MeleeCombat {
     engagingIds: ReadonlySet<string>,
     contactPolicy: Scenario['contactPolicy'],
     sight?: VisualFrame,
+    mounted?: MountedCombatContext,
   ): void {
     this.validateTick(tick);
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -234,7 +249,7 @@ export class MeleeCombat {
         engagingIds.has(entity.entityId) &&
         !isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] })
       ) {
-        this.beginAttack(tick, entity, sorted, sight);
+        this.beginAttack(tick, entity, sorted, sight, mounted);
       }
     }
   }
@@ -264,6 +279,7 @@ export class MeleeCombat {
     attacker: LivingEntity,
     entities: readonly LivingEntity[],
     sight?: VisualFrame,
+    mounted?: MountedCombatContext,
   ): void {
     if (!attacker.equipment || !attacker.condition) return;
     const equipment = resolveEquipment(attacker.equipment);
@@ -271,17 +287,27 @@ export class MeleeCombat {
     const profile = meleeProfile(equipment.weapon);
     if (attacker.condition.stamina < profile.staminaCost) return;
     const hand = handPosition(attacker, profile.handLateralOffsetMeters);
+    const attackerMount = horseForRider(mounted, attacker.entityId);
+    const canterLeadMeters =
+      attackerMount?.state.gait === 'canter'
+        ? (attackerMount.state.speedMetersPerSecond * profile.windUpTicks) / TICK_HZ
+        : 0;
+    const acquisitionHand = {
+      x: hand.x + Math.sin(attacker.facingRadians) * canterLeadMeters,
+      y: hand.y,
+      z: hand.z + Math.cos(attacker.facingRadians) * canterLeadMeters,
+    };
     const shieldBraced = attacker.shieldBraced === true;
     const acquisitionHalfArc = shieldBraced
       ? profile.strikeHalfArcRadians
       : profile.acquisitionHalfArcRadians;
-    const target = entities
+    const humanTarget = entities
       .filter(
         (candidate) =>
           candidate.entityId !== attacker.entityId &&
           candidate.factionId !== attacker.factionId &&
           !isIncapacitated(candidate.condition ?? { stamina: 1, wounds: [] }) &&
-          bodyWithinReach(hand, candidate, equipment.weapon.reachMeters) &&
+          bodyWithinReach(acquisitionHand, candidate, equipment.weapon.reachMeters) &&
           Math.abs(signedFacingDelta(attacker, candidate.positionMeters)) <= acquisitionHalfArc &&
           (!sight || sight.canSeeEntity(attacker.entityId, candidate.entityId)),
       )
@@ -291,15 +317,48 @@ export class MeleeCombat {
           horizontalDistance(attacker.positionMeters, b.positionMeters);
         return Math.abs(distance) > 1e-9 ? distance : compareIdentifiers(a.entityId, b.entityId);
       })[0];
+    const horseTarget = mounted?.horses
+      .filter(
+        (candidate) =>
+          candidate.factionId !== undefined &&
+          candidate.factionId !== attacker.factionId &&
+          candidate.state.activity !== 'incapacitated' &&
+          candidate.riderEntityId !== attacker.entityId &&
+          horseBodyWithinReach(acquisitionHand, candidate.state, equipment.weapon.reachMeters) &&
+          Math.abs(signedFacingDelta(attacker, candidate.state.positionMeters)) <=
+            acquisitionHalfArc &&
+          (mounted.canSeeHorse?.(attacker.entityId, candidate.state.entityId) ?? true),
+      )
+      .sort((a, b) => {
+        const distance =
+          horizontalDistance(attacker.positionMeters, a.state.positionMeters) -
+          horizontalDistance(attacker.positionMeters, b.state.positionMeters);
+        return Math.abs(distance) > 1e-9
+          ? distance
+          : compareIdentifiers(a.state.entityId, b.state.entityId);
+      })[0];
+    const humanDistance = humanTarget
+      ? horizontalDistance(attacker.positionMeters, humanTarget.positionMeters)
+      : Number.POSITIVE_INFINITY;
+    const horseDistance = horseTarget
+      ? horizontalDistance(attacker.positionMeters, horseTarget.state.positionMeters)
+      : Number.POSITIVE_INFINITY;
+    const target =
+      horseDistance < humanDistance ||
+      (horseDistance === humanDistance &&
+        horseTarget &&
+        humanTarget &&
+        compareIdentifiers(horseTarget.state.entityId, humanTarget.entityId) < 0)
+        ? horseTarget
+        : humanTarget;
     if (!target) return;
 
-    const delta = signedFacingDelta(attacker, target.positionMeters);
-    if (!shieldBraced && Math.abs(delta) > profile.strikeHalfArcRadians) {
+    const targetPosition = 'state' in target ? target.state.positionMeters : target.positionMeters;
+    const delta = signedFacingDelta(attacker, targetPosition);
+    if (!shieldBraced && !attackerMount && Math.abs(delta) > profile.strikeHalfArcRadians) {
       rotateToward(attacker, delta);
     }
-    if (
-      Math.abs(signedFacingDelta(attacker, target.positionMeters)) > profile.strikeHalfArcRadians
-    ) {
+    if (Math.abs(signedFacingDelta(attacker, targetPosition)) > profile.strikeHalfArcRadians) {
       return;
     }
 
@@ -311,7 +370,7 @@ export class MeleeCombat {
           randomUnit(this.seed, attacker.entityId, tick, sequence, 'region') * REGIONS.length,
         )
       ];
-    const baseAim = bodyAimPoint(target, region);
+    const baseAim = 'state' in target ? horseAimPoint(target.state) : bodyAimPoint(target, region);
     const readiness = characterReadiness(attacker.equipment, attacker.condition);
     const controlPenalty = 1.55 - readiness.weaponControl;
     const dispersionAngle =
@@ -331,7 +390,7 @@ export class MeleeCombat {
     attacker.meleeState = { phase: 'wind-up', phaseStartedTick: tick, phaseEndsTick: impactTick };
     this.pending.set(attacker.entityId, {
       attackerId: attacker.entityId,
-      targetId: target.entityId,
+      targetId: 'state' in target ? target.state.entityId : target.entityId,
       sequence,
       impactTick,
       recoveryEndsTick: impactTick + profile.recoveryTicks + timingPenalty,
@@ -350,6 +409,7 @@ export class MeleeCombat {
     obstacles: readonly ArenaObstacle[],
     committedGeometryOnly: boolean,
     terrain?: TerrainModel,
+    mounted?: MountedCombatContext,
   ): PlannedImpact | undefined {
     const pending = this.pending.get(attacker.entityId);
     if (!pending || pending.impactTick > tick || !attacker.equipment || !attacker.condition) {
@@ -359,13 +419,13 @@ export class MeleeCombat {
     if (!equipment) return undefined;
     const profile = meleeProfile(equipment.weapon);
     const committedTarget = entities.find(({ entityId }) => entityId === pending.targetId);
+    const committedHorse = mounted?.horses.find(({ state }) => state.entityId === pending.targetId);
+    const committedPosition =
+      committedTarget?.positionMeters ?? committedHorse?.state.positionMeters;
     if (
-      !committedTarget ||
+      !committedPosition ||
       Math.abs(
-        signedFacingDelta(
-          attacker,
-          committedGeometryOnly ? pending.aimPoint : committedTarget.positionMeters,
-        ),
+        signedFacingDelta(attacker, committedGeometryOnly ? pending.aimPoint : committedPosition),
       ) > profile.strikeHalfArcRadians
     ) {
       return {
@@ -398,10 +458,15 @@ export class MeleeCombat {
       const body = firstBodyContact(segment, entity);
       if (body) candidates.push({ ...body, kind: 'body', entity, region: body.region });
     }
+    for (const horse of mounted?.horses ?? []) {
+      if (horse.riderEntityId === attacker.entityId) continue;
+      const body = firstHorseBodyContact(segment, horse.state);
+      if (body) candidates.push({ ...body, kind: 'horse', horse, region: body.region });
+    }
     candidates.sort((a, b) => {
       const distance = a.distanceFraction - b.distanceFraction;
       if (Math.abs(distance) > 1e-8) return distance;
-      const priority = { obstacle: 0, corpse: 1, shield: 2, body: 3 } as const;
+      const priority = { obstacle: 0, corpse: 1, shield: 2, body: 3, horse: 3 } as const;
       return priority[a.kind] - priority[b.kind];
     });
     const first = candidates[0];
@@ -415,7 +480,9 @@ export class MeleeCombat {
     if (
       first.kind === 'obstacle' ||
       first.kind === 'corpse' ||
-      first.entity?.factionId === attacker.factionId
+      first.horse?.state.activity === 'incapacitated' ||
+      first.entity?.factionId === attacker.factionId ||
+      first.horse?.factionId === attacker.factionId
     ) {
       return {
         attackerId: attacker.entityId,
@@ -429,36 +496,68 @@ export class MeleeCombat {
         },
       };
     }
-    const contactTarget = first.entity!;
+    const contactTarget = first.entity;
     if (first.kind === 'shield') {
       return {
         attackerId: attacker.entityId,
-        targetId: contactTarget.entityId,
+        targetId: contactTarget!.entityId,
         event: {
           tick,
           attackerId: attacker.entityId,
-          targetId: contactTarget.entityId,
+          targetId: contactTarget!.entityId,
           result: 'shield-block',
           contactPositionMeters: first.position,
         },
       };
     }
     const control = characterReadiness(attacker.equipment, attacker.condition).weaponControl;
+    const mount = horseForRider(mounted, attacker.entityId);
+    const chargeBonus =
+      mount &&
+      mount.state.gait === 'canter' &&
+      mount.state.speedMetersPerSecond >= 3 &&
+      Math.abs(signedFacingDelta(attacker, first.position)) <= Math.PI / 10
+        ? Math.min(0.22, mount.state.speedMetersPerSecond * 0.035)
+        : 0;
     const severity = clamp(
       profile.severityMinimum +
         profile.severityRange *
           randomUnit(this.seed, attacker.entityId, pending.sequence, tick, 'severity') *
           (0.65 + control * 0.35),
       0.1,
-      1,
+      1 - chargeBonus,
     );
+    const chargedSeverity = Math.min(1, severity + chargeBonus);
+    if (first.kind === 'horse') {
+      const horseId = first.horse!.state.entityId;
+      return {
+        attackerId: attacker.entityId,
+        targetId: horseId,
+        event: {
+          tick,
+          attackerId: attacker.entityId,
+          targetId: horseId,
+          result: 'hit',
+          region: first.region,
+          contactPositionMeters: first.position,
+        },
+        horseHit: {
+          sourceKind: 'melee',
+          sourceId: attacker.entityId,
+          attackerId: attacker.entityId,
+          horseEntityId: horseId,
+          severity: chargedSeverity,
+          contactPositionMeters: first.position,
+        },
+      };
+    }
     return {
       attackerId: attacker.entityId,
-      targetId: contactTarget.entityId,
+      targetId: contactTarget!.entityId,
       event: {
         tick,
         attackerId: attacker.entityId,
-        targetId: contactTarget.entityId,
+        targetId: contactTarget!.entityId,
         result: 'hit',
         region: first.region,
         contactPositionMeters: first.position,
@@ -467,11 +566,11 @@ export class MeleeCombat {
         sourceKind: 'melee',
         sourceId: attacker.entityId,
         attackerId: attacker.entityId,
-        targetId: contactTarget.entityId,
+        targetId: contactTarget!.entityId,
         sequence: pending.sequence,
         region: first.region!,
         kind: profile.woundKind,
-        severity,
+        severity: chargedSeverity,
       },
     };
   }

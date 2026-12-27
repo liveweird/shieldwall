@@ -172,6 +172,7 @@ interface Figure {
   pose: WarriorPoseState;
   poseTransition?: { from: WarriorRotations; tick: number };
   lastPoseTick: number;
+  mounted: boolean;
   leaderMarker?: Mesh;
   moraleMarker?: Mesh;
 }
@@ -578,9 +579,12 @@ export class BattlefieldScene {
       observation?.scenarioId,
     );
     this.structureVisual = this.structures.update(observedStructures, obstacles);
+    const mountedHorseIds = new Set(observation?.mounts?.map(({ horseEntityId }) => horseEntityId));
     if (observation?.animalContacts !== undefined) {
       this.animals ??= new AnimalVisuals(this.scene, this.shadows);
-      this.callbacks.onAnimalVisual(this.animals.update(observation.animalContacts));
+      this.callbacks.onAnimalVisual(
+        this.animals.update(observation.animalContacts, mountedHorseIds),
+      );
     }
     const effectTick =
       observation?.battleOutcome && observation.battleOutcome.status !== 'ongoing'
@@ -600,18 +604,49 @@ export class BattlefieldScene {
     );
 
     const reactions = observedReactions(observation);
+    const mountedRiderIds = new Set(
+      (observation?.mounts ?? [])
+        .filter(({ phase }) => phase === 'mounted' || phase === 'dismounting')
+        .map(({ riderEntityId }) => riderEntityId),
+    );
+    const mountedRiderBob = new Map(
+      (observation?.mounts ?? []).flatMap(({ riderEntityId, horseEntityId, phase }) => {
+        if (phase !== 'mounted' && phase !== 'dismounting') return [];
+        const horse = observation?.animalContacts?.find(
+          ({ entityId, visibility }) => entityId === horseEntityId && visibility === 'visible',
+        );
+        if (!horse || horse.gait === 'stand' || horse.speedMetersPerSecond <= 0.01) return [];
+        const cadence = horse.gait === 'canter' ? 2.25 : horse.gait === 'trot' ? 1.9 : 1.15;
+        const speedFactor = Math.max(0.55, Math.min(1.7, horse.speedMetersPerSecond));
+        const phaseRadians =
+          ((horse.observedTick / 30) * cadence * speedFactor * Math.PI * 2) % (Math.PI * 2);
+        return [[riderEntityId, Math.abs(Math.sin(phaseRadians * 2)) * 0.025] as const];
+      }),
+    );
     const settled =
       observation?.battleOutcome !== undefined && observation.battleOutcome.status !== 'ongoing';
     const expectedFigures = new Set<string>();
     const expectedLastSeen = new Set<string>();
     for (const entity of observation?.ownEntities ?? []) {
       expectedFigures.add(entity.entityId);
-      this.updateOwnFigure(entity, reactions.get(entity.entityId), settled);
+      this.updateOwnFigure(
+        entity,
+        reactions.get(entity.entityId),
+        settled,
+        mountedRiderIds.has(entity.entityId),
+        mountedRiderBob.get(entity.entityId) ?? 0,
+      );
     }
     for (const contact of observation?.enemyContacts ?? []) {
       if (contact.visibility === 'visible') {
         expectedFigures.add(contact.entityId);
-        this.updateEnemyFigure(contact, reactions.get(contact.entityId), settled);
+        this.updateEnemyFigure(
+          contact,
+          reactions.get(contact.entityId),
+          settled,
+          mountedRiderIds.has(contact.entityId),
+          mountedRiderBob.get(contact.entityId) ?? 0,
+        );
       } else {
         expectedLastSeen.add(contact.entityId);
         this.updateLastSeen(contact);
@@ -1413,6 +1448,7 @@ export class BattlefieldScene {
       ...(stowedGear ? { stowedGear } : {}),
       pose: initialWarriorPoseState(),
       lastPoseTick: -1,
+      mounted: false,
     };
     this.syncFigureShadowCasters(figure);
     this.figures.set(entityId, figure);
@@ -1605,6 +1641,8 @@ export class BattlefieldScene {
     entity: LivingEntity,
     reaction: ObservedReaction | undefined,
     settled: boolean,
+    mounted: boolean,
+    mountedBobMeters: number,
   ): void {
     const leader = (entity.leadershipExpertise ?? 0) > 0;
     let figure = this.figures.get(entity.entityId);
@@ -1641,6 +1679,8 @@ export class BattlefieldScene {
       shieldBraced: entity.shieldBraced === true,
       incapacitated: entity.condition?.incapacitated === true,
       ...(reaction ? { reaction } : {}),
+      mounted,
+      mountedBobMeters,
       settled,
     });
     this.updateMoraleMarkers(
@@ -1656,6 +1696,8 @@ export class BattlefieldScene {
     contact: EnemyContact,
     reaction: ObservedReaction | undefined,
     settled: boolean,
+    mounted: boolean,
+    mountedBobMeters: number,
   ): void {
     let figure = this.figures.get(contact.entityId);
     if (!figure || figure.own) {
@@ -1678,6 +1720,8 @@ export class BattlefieldScene {
       ...(contact.rangedState ? { rangedState: contact.rangedState } : {}),
       shieldBraced: contact.shieldBraced === true,
       ...(reaction ? { reaction } : {}),
+      mounted,
+      mountedBobMeters,
       settled,
     });
     this.updateMoraleMarkers(
@@ -1784,13 +1828,17 @@ export class BattlefieldScene {
     figure.pose = updateWarriorPose(figure.pose, input);
     const { pose } = figure.pose;
     figure.root.rotation.x = pose.fallPitchRadians;
-    figure.root.position.y = input.positionMeters.y + pose.heightMeters;
-    if (figure.lastPoseTick >= 0 && previous.clip !== pose.clip) {
+    figure.root.position.y =
+      input.positionMeters.y + pose.heightMeters + (input.mountedBobMeters ?? 0);
+    const mounted = input.mounted === true;
+    const mountedChanged = figure.mounted !== mounted;
+    if (figure.lastPoseTick >= 0 && (previous.clip !== pose.clip || mountedChanged)) {
       figure.poseTransition = {
         from: figure.skin.rig.capture(),
         tick: poseTransitionTick(figure.pose, input),
       };
     }
+    figure.mounted = mounted;
     if (input.settled && pose.clip === 'Fall') delete figure.poseTransition;
     if (
       input.tick !== figure.lastPoseTick ||
@@ -1817,7 +1865,7 @@ export class BattlefieldScene {
       : 1;
     const mix = part * part * (3 - 2 * part);
     if (part === 1) delete figure.poseTransition;
-    figure.skin.rig.apply(clip, progress, mix, transition?.from);
+    figure.skin.rig.apply(clip, progress, mix, transition?.from, figure.mounted);
   }
 
   private updateSelectionRings(): void {

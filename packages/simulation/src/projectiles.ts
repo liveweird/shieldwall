@@ -16,11 +16,13 @@ import {
   bodyContainsPoint,
   fallenBodyContact,
   firstBodyContact,
+  firstHorseBodyContact,
   obstacleContact,
   shieldContact,
   shieldCoverageRadius,
   type Segment3,
 } from './meleeGeometry.js';
+import type { MountedCombatContext, MountedHorseCombatant } from './mountedCombat.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
 import type { TerrainModel } from './terrain.js';
 
@@ -48,6 +50,7 @@ interface FlightContact {
   readonly priority: number;
   readonly objectId: string;
   readonly target?: LivingEntity;
+  readonly horse?: MountedHorseCombatant;
   readonly region?: WoundRegion;
 }
 
@@ -95,6 +98,7 @@ function firstWorldContact(
   substepStart: number,
   substepEnd: number,
   terrain?: TerrainModel,
+  mounted?: MountedCombatContext,
 ): FlightContact | undefined {
   let first: FlightContact | undefined;
   const ground = terrain
@@ -208,6 +212,32 @@ function firstWorldContact(
         region: body.region,
       });
   }
+  for (const horse of mounted?.horses ?? []) {
+    if (horse.riderEntityId === arrow.shooterId) continue;
+    const state = horse.state;
+    const start = horse.startPositionMeters ?? state.positionMeters;
+    const atStart = interpolate(start, state.positionMeters, substepStart);
+    const atEnd = interpolate(start, state.positionMeters, substepEnd);
+    const pose = { ...state, positionMeters: atStart };
+    const relative: Segment3 = {
+      from: segment.from,
+      to: {
+        x: segment.to.x - (atEnd.x - atStart.x),
+        y: segment.to.y - (atEnd.y - atStart.y),
+        z: segment.to.z - (atEnd.z - atStart.z),
+      },
+    };
+    const body = firstHorseBodyContact(relative, pose);
+    if (body)
+      first = nearer(first, {
+        fraction: body.distanceFraction,
+        result: state.activity === 'incapacitated' ? 'corpse-hit' : 'body-hit',
+        priority: state.activity === 'incapacitated' ? 2 : 3,
+        objectId: state.entityId,
+        horse,
+        region: body.region,
+      });
+  }
   return first;
 }
 
@@ -267,6 +297,7 @@ export class ProjectileSystem {
     obstacles: readonly ArenaObstacle[],
     bounds: ArenaBoundsMeters,
     terrain?: TerrainModel,
+    mounted?: MountedCombatContext,
   ): DamageProposal[] {
     if (tick === this.lastTick) return [];
     if (tick !== this.lastTick + 1)
@@ -303,6 +334,7 @@ export class ProjectileSystem {
           step / substeps,
           (step + 1) / substeps,
           terrain,
+          mounted,
         );
         if (contact) {
           const position = interpolate(arrow.positionMeters, next.position, contact.fraction);
@@ -313,6 +345,19 @@ export class ProjectileSystem {
           );
           if (contact.result === 'body-hit' && contact.target && contact.region) {
             damage.push(this.wound(arrow, contact.target, contact.region, velocity));
+          }
+          if (contact.result === 'body-hit' && contact.horse) {
+            const profile = getArrowProfile(arrow.arrowProfileId)!;
+            const energy =
+              0.5 * profile.massKilograms * (velocity.x ** 2 + velocity.y ** 2 + velocity.z ** 2);
+            mounted?.onHorseHit({
+              sourceKind: 'arrow',
+              sourceId: arrow.projectileId,
+              attackerId: arrow.shooterId,
+              horseEntityId: contact.horse.state.entityId,
+              severity: Math.max(0.08, Math.min(0.85, energy / 80)),
+              contactPositionMeters: position,
+            });
           }
           this.finish(arrow, tick, position, contact);
           break;
@@ -360,9 +405,13 @@ export class ProjectileSystem {
       positionMeters: { ...position },
       result: contact.result,
       ...(contact.target ? { targetId: contact.target.entityId } : {}),
+      ...(contact.horse ? { targetId: contact.horse.state.entityId } : {}),
       ...(contact.region ? { region: contact.region } : {}),
       ...(contact.result === 'body-hit' && contact.target
         ? { friendlyFire: contact.target.factionId === arrow.factionId }
+        : {}),
+      ...(contact.result === 'body-hit' && contact.horse
+        ? { friendlyFire: contact.horse.factionId === arrow.factionId }
         : {}),
     });
   }

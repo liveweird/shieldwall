@@ -116,6 +116,8 @@ Use `--cliff-hamlet` to record the six-warrior climb from the hamlet to the towe
 
 Use `--free-animals` and `--free-animals-hazard` to record the neutral animal drills and their diagnostic terminal states. Run `docker compose run --build --rm -T tools pnpm exec tsx scripts/qualification/freeAnimals.ts` for fixed-tick and observation timings at 24, 80 and 200 combined actors.
 
+Open [Mounted approach](http://127.0.0.1:5173/?mode=command&arena=mounted-horses) in the local preview. Select the rider, issue **Mount horse**, and resume battle time to complete mounting. Use **Charge target** to run at the opponent, **Dismount** to return to foot movement, and **Approach layout** to switch between the open and barricaded lanes. Pass `--mounted open` or `--mounted barricaded` to the headless runner to replay either opening with scheduled orders.
+
 Use `--fire`, `--fire-wet` and `--fire-night` to record the Ember Meadow drills. Pass `fire-200` to the terrain benchmark to compare a daylight volley with and without active fire.
 
 Use `--structures` and `--structures-wet` to record the Timber Gate comparisons. Pass `structures-200` to the terrain benchmark to measure the collapse during a full-population volley.

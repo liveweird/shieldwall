@@ -42,6 +42,23 @@ export function animalSeesPoint(
 }
 
 /** Projects the public pose only, with memory frozen at the last observed tick. */
+export function animalSeenAt(
+  animal: AnimalReplayState,
+  seesPoint: (point: PositionMeters) => boolean,
+): boolean {
+  const profile = animalProfile(animal.profileId);
+  const heights =
+    animal.activity === 'incapacitated'
+      ? [profile.body.withersHeightMeters * 0.25]
+      : profile.targetSampleHeightsMeters;
+  return heights.some((height) =>
+    seesPoint({
+      ...animal.positionMeters,
+      y: animal.positionMeters.y + height,
+    }),
+  );
+}
+
 export class AnimalContactMemory {
   private readonly contacts = new Map<string, Map<string, AnimalContact>>();
 
@@ -49,6 +66,7 @@ export class AnimalContactMemory {
     factionIds: Iterable<string>,
     frame: VisualFrame,
     animals: readonly AnimalReplayState[],
+    ownerByHorse?: ReadonlyMap<string, string>,
   ): void {
     if (!animals.length) return;
     for (const factionId of factionIds) {
@@ -56,13 +74,9 @@ export class AnimalContactMemory {
       for (const animal of animals) {
         const profile = animalProfile(animal.profileId);
         const { positionMeters, activity } = animal;
-        const sampleHeights =
-          activity === 'incapacitated'
-            ? [profile.body.withersHeightMeters * 0.25]
-            : profile.targetSampleHeightsMeters;
-        const visible = sampleHeights.some((height) =>
-          frame.factionSeesPoint(factionId, { ...positionMeters, y: positionMeters.y + height }),
-        );
+        const own = ownerByHorse?.get(animal.entityId) === factionId;
+        const visible =
+          own || animalSeenAt(animal, (point) => frame.factionSeesPoint(factionId, point));
         if (visible) {
           memory.set(animal.entityId, {
             entityId: animal.entityId,
@@ -76,11 +90,22 @@ export class AnimalContactMemory {
             speedMetersPerSecond: animal.speedMetersPerSecond,
             observedTick: frame.tick,
             visibility: 'visible',
+            ...(own
+              ? {
+                  ownHorseCondition: {
+                    staminaFraction: animal.staminaFraction,
+                    fearFraction: animal.fearFraction,
+                    injuryFraction: animal.injuryFraction,
+                  },
+                }
+              : {}),
           });
         } else {
           const previous = memory.get(animal.entityId);
           if (previous?.visibility === 'visible') {
-            memory.set(animal.entityId, { ...previous, visibility: 'last-seen' });
+            const lastSeen = { ...previous, visibility: 'last-seen' as const };
+            delete lastSeen.ownHorseCondition;
+            memory.set(animal.entityId, lastSeen);
           }
         }
       }

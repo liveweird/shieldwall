@@ -6,6 +6,7 @@ import {
   parseIdentifier,
   parseScenario,
   type AiDecision,
+  type AnimalReplayState,
   type ArenaObstacle,
   type Command,
   type CommandOutcome,
@@ -19,6 +20,7 @@ import {
   type Identifier,
   type LivingEntity,
   type MeleeEvent,
+  type MountAssociation,
   type ObservedGroup,
   type PositionMeters,
   type RangedEvent,
@@ -28,8 +30,19 @@ import {
   type Tick,
   type TraceCommand,
 } from '../../contracts/src/index.js';
-import { AnimalSystem } from './animals.js';
-import { AnimalContactMemory, animalSeesPoint } from './animalPerception.js';
+import { AnimalSystem, type AnimalRidingInput } from './animals.js';
+import { AnimalContactMemory, animalSeenAt, animalSeesPoint } from './animalPerception.js';
+import { animalProfile } from './animalProfiles.js';
+import {
+  horseAcceptsRider,
+  MAX_BOARDING_SPEED_METERS_PER_SECOND,
+  MOUNT_DISTANCE_METERS,
+  mountedSlot,
+  mountTransition,
+  riderCanMount,
+  riderLoadKilograms,
+  seatRider,
+} from './mounts.js';
 import {
   advancePassage,
   createAdaptivePlan,
@@ -54,6 +67,7 @@ import {
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
+import { type HorseCombatHit, type MountedCombatContext } from './mountedCombat.js';
 import { ProjectileSystem } from './projectiles.js';
 import { RangedCombat } from './ranged.js';
 import {
@@ -74,6 +88,7 @@ import {
   COVER_ROUTING_RULESET_ID,
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
+  MOUNTED_COMBAT_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -227,6 +242,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FIRE_SESSION_BUILD;
     case FREE_ANIMALS_RULESET_ID:
       return FREE_ANIMALS_RULESET_ID;
+    case MOUNTED_COMBAT_RULESET_ID:
+      return MOUNTED_COMBAT_RULESET_ID;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -305,6 +322,15 @@ const ROUTING_REPLAN_BUDGET = 4;
 const STRUCTURE_REPLAN_BUDGET = 2;
 
 type RegroupOrder = Extract<CommandOrder, { kind: 'split' | 'merge' }>;
+type MountOrder = Extract<CommandOrder, { kind: 'mount' | 'dismount' }>;
+
+function isMountOrder(order: CommandOrder): order is MountOrder {
+  return order.kind === 'mount' || order.kind === 'dismount';
+}
+
+function isCharge(order: GroupOrder): boolean {
+  return order.kind === 'move' && order.style === 'charge';
+}
 
 function isRegroupOrder(order: CommandOrder): order is RegroupOrder {
   return order.kind === 'split' || order.kind === 'merge';
@@ -469,6 +495,14 @@ export class BattleSession {
   private readonly fireProjection?: FireObservationProjection;
   private readonly animals?: AnimalSystem;
   private readonly animalContacts?: AnimalContactMemory;
+  private readonly mounts?: Map<Identifier, MountAssociation>;
+  private readonly mountOrders = new Map<Identifier, CachedSubmission>();
+  private readonly mountedDestinations = new WeakMap<
+    GroupState,
+    ReadonlyMap<Identifier, GroundPointMeters>
+  >();
+  private readonly mountedProgress = new WeakMap<GroupState, GroupMovementState>();
+  private readonly changedMountRiders = new Set<Identifier>();
   private readonly structures?: StructureSystem;
   private readonly structureProjection?: StructureObservationProjection;
   private readonly dirtyTerrainFactions = new Set<Identifier>();
@@ -514,6 +548,9 @@ export class BattleSession {
   ) {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
+    if (parsed.rulesetId === MOUNTED_COMBAT_RULESET_ID) this.mounts = new Map();
+    else if (parsed.entities.some((entity) => entity.capabilities.includes('mount-horse')))
+      invalidScenario('The mount-horse capability requires the mounted combat ruleset.');
     this.terrainTrafficEnabled = supportsTerrainTrafficRuleset(parsed.rulesetId);
     if (supportsStructuresRuleset(parsed.rulesetId) !== (parsed.structures !== undefined))
       invalidScenario(
@@ -905,7 +942,9 @@ export class BattleSession {
     commandId?: Identifier,
   ): GroupState {
     const members = memberIds.map((id) => this.entityById.get(id)!);
-    const movementMembers = this.moraleSystem ? members.filter(canFollowOrders) : members;
+    const movementMembers = this.moraleSystem
+      ? members.filter((member) => this.canMoveOnFoot(member))
+      : members;
     const { centroid, offsets } = formationGeometry(
       movementMembers.length ? movementMembers : members,
     );
@@ -1021,10 +1060,23 @@ export class BattleSession {
       terminalOutcomes.push(...outcomes);
       const ordersExecuted = outcomes.some((outcome) => outcome.status === 'executed');
       if (ordersExecuted) this.refreshMoraleProjection();
+      if (this.mounts?.size) {
+        this.advanceMountTransitions(terminalOutcomes);
+        this.reconcileMovementParticipants();
+      }
       if (this.topologyReplans.size) this.replanKnownTopology();
       const startPositions = this.rangedCombat
         ? new Map(this.entities.map((entity) => [entity.entityId, clone(entity.positionMeters)]))
         : undefined;
+      const horseStarts =
+        this.mounts && this.animals!.states.length
+          ? new Map(
+              this.animals!.states.map(({ entityId, positionMeters }) => [
+                entityId,
+                positionMeters,
+              ]),
+            )
+          : undefined;
       if (this.rangedCombat) {
         this.rangedCombat.prepareEquipment(
           this.currentTick,
@@ -1034,7 +1086,7 @@ export class BattleSession {
         );
       }
       if (this.movementEnabled) this.advanceMovement(ordersExecuted);
-      if (startPositions) this.advanceRangedBattle(startPositions);
+      if (startPositions) this.advanceRangedBattle(startPositions, horseStarts, terminalOutcomes);
       else if (this.meleeCombat) this.advanceMelee();
       if (this.skirmishOutcome) this.advanceSkirmish(terminalOutcomes);
     }
@@ -1044,6 +1096,22 @@ export class BattleSession {
   private advanceSkirmish(terminalOutcomes: CommandOutcome[]): void {
     this.skirmishOutcome!.advance(this.currentTick, this.entities);
     if (this.battleFinished) {
+      for (const id of this.mountOrders.keys()) {
+        const pair = this.mounts!.get(id)!;
+        if (pair.phase === 'mounting') this.mounts!.delete(id);
+        else
+          this.mounts!.set(id, {
+            riderEntityId: id,
+            horseEntityId: pair.horseEntityId,
+            phase: 'mounted',
+          });
+        this.completeMountOrder(id, terminalOutcomes, 'battle-ended');
+        this.changedMountRiders.add(id);
+      }
+      if (this.changedMountRiders.size) {
+        this.reconcileMovementParticipants();
+        this.publishPerception();
+      }
       for (const pending of this.pending.splice(0)) {
         const entry = this.submissions.get(pending.cacheKey);
         if (entry?.outcome.status !== 'accepted') continue;
@@ -1122,14 +1190,18 @@ export class BattleSession {
         revision: group.revision,
         memberIds: clone(group.memberIds),
         activeOrder: clone(group.activeOrder),
-        ...(group.movement === undefined ? {} : { movement: clone(group.movement) }),
+        ...(group.movement === undefined
+          ? {}
+          : { movement: clone(this.observedGroupMovement(group)!) }),
         ...(group.formation === undefined ? {} : { formation: clone(group.formation) }),
         ...(supportsMoveDestinationOffsets(this.scenario.rulesetId)
           ? { moveDestinationOffsetsMeters: group.offsets }
           : {}),
         ...(this.moraleProjection
           ? {
-              movementMemberIds: clone(group.movementMemberIds),
+              movementMemberIds: this.mounts
+                ? [...group.movementMemberIds, ...this.mountedGroupMembers(group)]
+                : clone(group.movementMemberIds),
               cohesion: this.moraleProjection.cohesionByGroup.get(group.groupId) ?? 0,
               ...(this.moraleProjection.leaderByGroup.has(group.groupId)
                 ? { leaderEntityId: this.moraleProjection.leaderByGroup.get(group.groupId)! }
@@ -1159,6 +1231,7 @@ export class BattleSession {
       ...(this.animalContacts
         ? { animalContacts: this.animalContacts.contactsForFaction(factionId) }
         : {}),
+      ...(this.mounts ? { mounts: this.observedMounts(factionId) } : {}),
       ...(this.skirmishOutcome ? { battleOutcome: this.skirmishOutcome.current() } : {}),
       ...(this.meleeCombat
         ? {
@@ -1239,6 +1312,7 @@ export class BattleSession {
       commands: this.traceCommands,
       finalTick: this.currentTick,
       ...(this.animals ? { finalAnimals: [...this.animals.states] } : {}),
+      ...(this.mounts ? { finalMounts: [...this.mounts.values()] } : {}),
       ...(this.skirmishOutcome ? { aiDecisions: this.aiDecisions } : {}),
       ...(this.movementEnabled
         ? {
@@ -1276,11 +1350,20 @@ export class BattleSession {
       return 'recipient-unavailable';
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
+    const order = command.order;
+    if (isMountOrder(order)) {
+      if (!this.mounts) return 'unsupported-order';
+      if (!group.memberIds.includes(order.riderEntityId)) return 'invalid-membership';
+      if (!this.mountOrderIsAvailable(group.factionId, order)) return 'mount-unavailable';
+      return undefined;
+    }
     if (command.order.kind === 'rally' && !this.moraleSystem) return 'unsupported-order';
     if (
       command.order.kind === 'shoot' &&
       (!this.rangedEnabled ||
-        !group.memberIds.some((id) => this.entityById.get(id)?.equipment?.ranged))
+        !group.memberIds.some(
+          (id) => !this.mounts?.has(id) && this.entityById.get(id)?.equipment?.ranged,
+        ))
     )
       return 'unsupported-order';
     if (
@@ -1290,6 +1373,11 @@ export class BattleSession {
     )
       return 'unsupported-order';
     if (command.order.kind === 'move') {
+      if (
+        command.order.style === 'charge' &&
+        (!this.mounts || this.mountedGroupMembers(group).length !== group.memberIds.length)
+      )
+        return 'unsupported-order';
       return moveDestinationRejection(
         command.order.destinationMeters,
         group.offsets,
@@ -1301,6 +1389,8 @@ export class BattleSession {
     if (command.order.kind === 'form') {
       if (!this.formationOrdersEnabled) return 'unsupported-order';
       if (command.order.formation.filesPerRank > group.memberIds.length) return 'invalid-formation';
+      if (command.order.formation.stance === 'shieldwall' && this.mountedGroupMembers(group).length)
+        return 'unsupported-order';
     }
     if (isRegroupOrder(command.order)) return this.regroupRejection(group, command.order);
   }
@@ -1363,7 +1453,8 @@ export class BattleSession {
     for (const pending of due) {
       const entry = this.submissions.get(pending.cacheKey);
       if (entry?.outcome.status !== 'accepted') continue;
-      if (this.commandRejection(entry.boundFactionId, entry.command)) {
+      const rejection = this.commandRejection(entry.boundFactionId, entry.command);
+      if (rejection) {
         const outcome: CommandOutcome = {
           schemaVersion: SCHEMA_VERSION,
           commandId: entry.command.commandId,
@@ -1371,7 +1462,7 @@ export class BattleSession {
           acceptedTick: entry.outcome.acceptedTick,
           cancelledTick: this.currentTick,
           sequence: entry.outcome.sequence,
-          reason: 'stale-group',
+          reason: rejection === 'mount-unavailable' ? rejection : 'stale-group',
         };
         this.updateOutcome(entry, outcome);
         terminalOutcomes.push(outcome);
@@ -1381,6 +1472,23 @@ export class BattleSession {
       const order = entry.command.order;
       if (isRegroupOrder(order)) {
         this.executeRegroup(group, order, entry.command.commandId);
+      } else if (isMountOrder(order)) {
+        const horseId =
+          order.kind === 'mount'
+            ? order.horseEntityId
+            : this.mounts!.get(order.riderEntityId)!.horseEntityId;
+        this.mounts!.set(
+          order.riderEntityId,
+          mountTransition(
+            order.riderEntityId,
+            horseId,
+            order.kind === 'mount' ? 'mounting' : 'dismounting',
+            this.currentTick,
+          ),
+        );
+        this.changedMountRiders.add(order.riderEntityId);
+        this.mountOrders.set(order.riderEntityId, entry);
+        continue;
       } else {
         group.activeOrder = clone(order);
         if (this.movementEnabled) this.installMovementOrder(group, order, entry.command.commandId);
@@ -1437,18 +1545,21 @@ export class BattleSession {
   }
 
   private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
+    if (this.mounts) this.installMountedDestinations(group, order);
     group.passage = undefined;
     group.reformation = undefined;
     group.nextRecoveryTick = undefined;
     if (group.movementMemberIds.length === 0) {
       group.route = [];
       if (order.kind === 'form') group.formation = clone(order.formation);
-      group.movement = {
-        status: 'blocked',
-        reason: 'morale',
-        changedTick: this.currentTick,
-        commandId,
-      };
+      const mounted = this.mountedGroupMembers(group);
+      group.movement = mounted.length
+        ? {
+            status: order.kind === 'move' || order.kind === 'form' ? 'moving' : 'holding',
+            changedTick: this.currentTick,
+            commandId,
+          }
+        : { status: 'blocked', reason: 'morale', changedTick: this.currentTick, commandId };
       return;
     }
     if (
@@ -1495,6 +1606,334 @@ export class BattleSession {
           commandId,
           reason: 'no-route',
         };
+  }
+
+  private canMoveOnFoot(entity: LivingEntity): boolean {
+    return canFollowOrders(entity) && !this.mounts?.has(entity.entityId);
+  }
+
+  private mountedGroupMembers(group: GroupState): Identifier[] {
+    return group.memberIds.filter(
+      (id) =>
+        this.mounts?.get(id)?.phase === 'mounted' && canFollowOrders(this.entityById.get(id)!),
+    );
+  }
+
+  private observedMounts(factionId: Identifier): MountAssociation[] {
+    if (!this.mounts?.size) return [];
+    const visibleHorses = new Set(
+      this.animalContacts!.contactsForFaction(factionId)
+        .filter((contact) => contact.visibility === 'visible')
+        .map((contact) => contact.entityId),
+    );
+    const observed: MountAssociation[] = [];
+    for (const mount of this.mounts.values()) {
+      const { riderEntityId, horseEntityId, phase } = mount;
+      if (this.entityById.get(riderEntityId)!.factionId === factionId) observed.push(mount);
+      else if (
+        phase !== 'mounting' &&
+        visibleHorses.has(horseEntityId) &&
+        this.perceptionFrame!.factionSeesEntity(factionId, riderEntityId)
+      )
+        observed.push({ riderEntityId, horseEntityId, phase: 'mounted' });
+    }
+    return observed;
+  }
+
+  private mountOrderIsAvailable(factionId: Identifier, order: MountOrder): boolean {
+    const rider = this.entityById.get(order.riderEntityId)!;
+    if (!riderCanMount(rider)) return false;
+    const pair = this.mounts!.get(rider.entityId);
+    if (order.kind === 'dismount') return pair?.phase === 'mounted';
+    if (
+      pair ||
+      [...this.mounts!.values()].some(({ horseEntityId }) => horseEntityId === order.horseEntityId)
+    )
+      return false;
+    const horse = this.animals!.states.find(({ entityId }) => entityId === order.horseEntityId);
+    return (
+      !!horse &&
+      this.animalContacts!.contactsForFaction(factionId).some(
+        ({ entityId, visibility }) => entityId === horse.entityId && visibility === 'visible',
+      ) &&
+      this.canBoardHorse(rider, horse)
+    );
+  }
+
+  private canBoardHorse(rider: LivingEntity, horse: AnimalReplayState): boolean {
+    return (
+      riderCanMount(rider) &&
+      horseAcceptsRider(horse) &&
+      horse.speedMetersPerSecond <= MAX_BOARDING_SPEED_METERS_PER_SECOND &&
+      distanceSquared(rider.positionMeters, horse.positionMeters) <= MOUNT_DISTANCE_METERS ** 2 &&
+      this.mountAccessIsClear(rider.entityId, horse.entityId, {
+        from: rider.positionMeters,
+        to: horse.positionMeters,
+      })
+    );
+  }
+
+  private mountAccessIsClear(riderId: Identifier, horseId: Identifier, sweep: Segment): boolean {
+    if (
+      !this.staticMovementSweepIsClear(sweep) ||
+      this.animals!.blocksSweep(sweep, CHARACTER_RADIUS_METERS, horseId)
+    )
+      return false;
+    return !this.entities.some(
+      ({ entityId, positionMeters }) =>
+        entityId !== riderId &&
+        (!this.mounts!.has(entityId) || this.mounts!.get(entityId)!.phase === 'mounting') &&
+        segmentsWithinDistance(
+          sweep,
+          { from: positionMeters, to: positionMeters },
+          CHARACTER_RADIUS_METERS * 2,
+        ),
+    );
+  }
+
+  private mountLanding(
+    rider: LivingEntity,
+    horse: AnimalReplayState,
+    forced: boolean,
+  ): PositionMeters | undefined {
+    const radius =
+      animalProfile(horse.profileId).body.clearanceRadiusMeters + CHARACTER_RADIUS_METERS + 0.06;
+    const angles = [
+      Math.PI / 2,
+      -Math.PI / 2,
+      Math.PI,
+      0,
+      Math.PI * 0.75,
+      -Math.PI * 0.75,
+      Math.PI * 0.25,
+      -Math.PI * 0.25,
+    ];
+    for (const distance of forced ? [radius, radius + 0.5, radius + 1] : [radius]) {
+      for (const angle of angles) {
+        const facing = horse.facingRadians + angle;
+        const point = {
+          x: horse.positionMeters.x + Math.sin(facing) * distance,
+          z: horse.positionMeters.z + Math.cos(facing) * distance,
+        };
+        if (
+          this.mountAccessIsClear(rider.entityId, horse.entityId, {
+            from: horse.positionMeters,
+            to: point,
+          })
+        )
+          return this.groundPosition(point);
+      }
+    }
+  }
+
+  private completeMountOrder(
+    riderId: Identifier,
+    outcomes: CommandOutcome[],
+    reason?: 'mount-unavailable' | 'battle-ended',
+  ): void {
+    const entry = this.mountOrders.get(riderId);
+    if (entry?.outcome.status !== 'accepted') return;
+    this.mountOrders.delete(riderId);
+    const outcome: CommandOutcome = {
+      schemaVersion: SCHEMA_VERSION,
+      commandId: entry.command.commandId,
+      acceptedTick: entry.outcome.acceptedTick,
+      sequence: entry.outcome.sequence,
+      ...(reason
+        ? { status: 'cancelled', cancelledTick: this.currentTick, reason }
+        : { status: 'executed', executeTick: this.currentTick }),
+    };
+    this.updateOutcome(entry, outcome);
+    outcomes.push(outcome);
+  }
+
+  private advanceMountTransitions(outcomes: CommandOutcome[]): void {
+    const horses = new Map(this.animals!.states.map((state) => [state.entityId, state]));
+    for (const [id, pair] of this.mounts!) {
+      const rider = this.entityById.get(id)!;
+      const horse = horses.get(pair.horseEntityId)!;
+      const forced = !riderCanMount(rider) || !horseAcceptsRider(horse);
+      const ready = pair.completeTick !== undefined && this.currentTick >= pair.completeTick;
+      if (pair.phase === 'mounting') {
+        if (forced || !this.canBoardHorse(rider, horse)) {
+          this.mounts!.delete(id);
+          this.completeMountOrder(id, outcomes, 'mount-unavailable');
+        } else if (ready) {
+          this.mounts!.set(id, {
+            riderEntityId: id,
+            horseEntityId: horse.entityId,
+            phase: 'mounted',
+          });
+          seatRider(rider, horse);
+          this.completeMountOrder(id, outcomes);
+        }
+      } else if (
+        forced ||
+        (pair.phase === 'dismounting' &&
+          ready &&
+          horse.speedMetersPerSecond <= MAX_BOARDING_SPEED_METERS_PER_SECOND)
+      ) {
+        const landing = this.mountLanding(rider, horse, forced);
+        if (landing) {
+          this.mounts!.delete(id);
+          rider.positionMeters = landing;
+          this.completeMountOrder(id, outcomes, forced ? 'mount-unavailable' : undefined);
+        } else if (forced) {
+          this.mounts!.set(id, {
+            riderEntityId: id,
+            horseEntityId: horse.entityId,
+            phase: 'dismounting',
+            completeTick: this.currentTick + 1,
+          });
+          this.completeMountOrder(id, outcomes, 'mount-unavailable');
+        } else {
+          this.mounts!.set(id, {
+            riderEntityId: id,
+            horseEntityId: horse.entityId,
+            phase: 'mounted',
+          });
+          this.completeMountOrder(id, outcomes, 'mount-unavailable');
+        }
+      }
+      if (this.mounts!.get(id)?.phase !== pair.phase) this.changedMountRiders.add(id);
+    }
+  }
+
+  private installMountedDestinations(group: GroupState, order: GroupOrder): void {
+    this.mountedDestinations.delete(group);
+    if (order.kind !== 'move' && order.kind !== 'form') return;
+    const ids = this.mountedGroupMembers(group);
+    if (ids.length === 0) return;
+    const center = order.kind === 'move' ? order.destinationMeters : group.centroid;
+    const facing =
+      order.kind === 'form'
+        ? order.formation.facingRadians
+        : normalizedTravelFacing(group.centroid, center);
+    const files = Math.min(
+      ids.length,
+      order.kind === 'form'
+        ? order.formation.filesPerRank
+        : (group.formation?.filesPerRank ?? Math.ceil(Math.sqrt(ids.length))),
+    );
+    const footDepth = group.offsets.reduce(
+      (depth, offset) =>
+        group.movementMemberIds.length > 0
+          ? Math.max(depth, -offset.x * Math.sin(facing) - offset.z * Math.cos(facing))
+          : 0,
+      0,
+    );
+    this.mountedDestinations.set(
+      group,
+      new Map(
+        ids.map((id, index) => [
+          id,
+          mountedSlot(center, facing, index, files, group.movementMemberIds.length > 0, footDepth),
+        ]),
+      ),
+    );
+  }
+
+  private ridingInputs(): ReadonlyMap<Identifier, AnimalRidingInput> | undefined {
+    if (!this.mounts?.size) return undefined;
+    const inputs = new Map<Identifier, AnimalRidingInput>();
+    for (const pair of this.mounts.values()) {
+      const rider = this.entityById.get(pair.riderEntityId)!;
+      inputs.set(pair.horseEntityId, {
+        gait: 'walk',
+        riderLoadKg: pair.phase === 'mounting' ? 0 : riderLoadKilograms(rider),
+        holding: pair.phase !== 'mounted',
+      });
+    }
+    for (const group of this.groups.values()) {
+      for (const id of this.mountedGroupMembers(group)) {
+        const pair = this.mounts.get(id)!;
+        const destinationMeters = this.mountedDestinations.get(group)?.get(id);
+        const order = group.activeOrder;
+        inputs.set(pair.horseEntityId, {
+          ...inputs.get(pair.horseEntityId)!,
+          gait: isCharge(order)
+            ? 'canter'
+            : order.kind === 'move' && !isWithdrawal(order)
+              ? 'trot'
+              : 'walk',
+          destinationMeters,
+          ...(order.kind === 'form' ? { facingRadians: order.formation.facingRadians } : {}),
+        });
+      }
+    }
+    return inputs;
+  }
+
+  private refreshMountedPoses(): void {
+    if (!this.mounts?.size) return;
+    const horses = new Map(this.animals!.states.map((state) => [state.entityId, state]));
+    for (const pair of this.mounts.values()) {
+      if (pair.phase === 'mounting') continue;
+      seatRider(this.entityById.get(pair.riderEntityId)!, horses.get(pair.horseEntityId)!);
+    }
+    for (const group of this.groups.values()) {
+      const ids = this.mountedGroupMembers(group);
+      if (!ids.length) {
+        this.mountedProgress.delete(group);
+        continue;
+      }
+      if (group.movementMemberIds.length === 0)
+        group.centroid = formationGeometry(ids.map((id) => this.entityById.get(id)!)).centroid;
+      const destinations = this.mountedDestinations.get(group);
+      if (!destinations) {
+        this.updateMountedProgress(group, 'holding');
+        continue;
+      }
+      const states = ids.map((id) => ({
+        horse: horses.get(this.mounts!.get(id)!.horseEntityId)!,
+        destination: destinations.get(id),
+      }));
+      const arrived = states.every(
+        ({ horse, destination }) =>
+          destination !== undefined &&
+          distanceSquared(horse.positionMeters, destination) <= 0.12 ** 2 &&
+          horse.speedMetersPerSecond <= MAX_BOARDING_SPEED_METERS_PER_SECOND,
+      );
+      if (arrived) this.updateMountedProgress(group, 'arrived');
+      else if (states.some(({ horse }) => horse.speedMetersPerSecond > 0))
+        this.updateMountedProgress(group, 'moving');
+      else
+        this.updateMountedProgress(
+          group,
+          'blocked',
+          states.some(({ horse }) => horse.routeMeters.length > 0) ? 'occupied' : 'no-route',
+        );
+    }
+  }
+
+  private updateMountedProgress(
+    group: GroupState,
+    status: GroupMovementState['status'],
+    reason?: GroupMovementState['reason'],
+  ): void {
+    const previous = this.mountedProgress.get(group);
+    if (
+      previous?.status === status &&
+      previous.reason === reason &&
+      previous.commandId === group.movement?.commandId
+    )
+      return;
+    this.mountedProgress.set(group, {
+      status,
+      changedTick: this.currentTick,
+      ...(group.movement?.commandId ? { commandId: group.movement.commandId } : {}),
+      ...(reason ? { reason } : {}),
+    });
+  }
+
+  private observedGroupMovement(group: GroupState): GroupMovementState | undefined {
+    const mounted = this.mountedProgress.get(group);
+    const foot = group.movement;
+    if (!mounted || !foot) return foot;
+    if (!group.movementMemberIds.length) return mounted;
+    if (foot.status === 'moving' || mounted.status === 'holding' || mounted.status === 'arrived')
+      return foot;
+    return mounted.status === 'moving' || foot.status === 'arrived' ? mounted : foot;
   }
 
   private installFormationOrder(
@@ -2265,10 +2704,16 @@ export class BattleSession {
 
   private advanceMovement(ordersExecuted: boolean): void {
     const startPositions = new Map(
-      this.entities.map((entity) => [
-        entity.entityId,
-        { x: entity.positionMeters.x, z: entity.positionMeters.z },
-      ]),
+      this.entities
+        .filter(
+          (entity) =>
+            !this.mounts?.has(entity.entityId) ||
+            this.mounts.get(entity.entityId)!.phase === 'mounting',
+        )
+        .map((entity) => [
+          entity.entityId,
+          { x: entity.positionMeters.x, z: entity.positionMeters.z },
+        ]),
     );
     const accepted = new Map<Identifier, Segment>();
     const movementLimits = new Map<Identifier, number>();
@@ -2512,6 +2957,7 @@ export class BattleSession {
       this.animals.advance(this.currentTick, {
         warriorStarts: startPositions,
         warriorSweeps: accepted,
+        riding: this.ridingInputs(),
         groundWetnessFraction: this.groundWetness,
         fire: this.fire!.current,
         flames: this.fireSources.filter(({ kind }) => kind === 'flame'),
@@ -2526,6 +2972,7 @@ export class BattleSession {
             ignoredVolumeId,
           ),
       });
+      this.refreshMountedPoses();
     }
     if (this.characterConditionEnabled) {
       for (const entity of this.entities) {
@@ -2645,7 +3092,10 @@ export class BattleSession {
   ): void {
     const routers = this.entities
       .filter(
-        (entity) => entity.moraleState?.status === 'routing' && !entity.condition?.incapacitated,
+        (entity) =>
+          entity.moraleState?.status === 'routing' &&
+          !entity.condition?.incapacitated &&
+          !this.mounts?.has(entity.entityId),
       )
       .sort((a, b) => (a.entityId < b.entityId ? -1 : a.entityId > b.entityId ? 1 : 0));
     const routingIds = new Set(routers.map((entity) => entity.entityId));
@@ -2732,8 +3182,13 @@ export class BattleSession {
   private engagedEntityIds(): ReadonlySet<string> {
     return new Set(
       [...this.groups.values()]
-        .filter((group) => group.activeOrder.kind === 'engage')
-        .flatMap((group) => group.movementMemberIds)
+        .flatMap((group) =>
+          group.activeOrder.kind === 'engage'
+            ? [...group.movementMemberIds, ...this.mountedGroupMembers(group)]
+            : isCharge(group.activeOrder)
+              ? this.mountedGroupMembers(group)
+              : [],
+        )
         .filter((id) => {
           const entity = this.entityById.get(id)!;
           return (
@@ -2750,7 +3205,8 @@ export class BattleSession {
     return new Set(
       [...this.groups.values()]
         .filter((group) => group.activeOrder.kind === 'shoot')
-        .flatMap((group) => group.memberIds),
+        .flatMap((group) => group.memberIds)
+        .filter((id) => !this.mounts?.has(id)),
     );
   }
 
@@ -2760,6 +3216,7 @@ export class BattleSession {
         .filter(
           (group) =>
             group.activeOrder.kind === 'engage' ||
+            isCharge(group.activeOrder) ||
             (group.activeOrder.kind === 'form' &&
               group.activeOrder.formation.stance === 'shieldwall'),
         )
@@ -2800,16 +3257,68 @@ export class BattleSession {
     if (!frame) return;
     this.perceptionFrame = frame;
     this.perceptionMemory!.capture(frame, this.entities);
-    if (this.animalContacts)
-      this.animalContacts.capture(this.factionIds, frame, this.animals!.states);
+    if (this.animalContacts) {
+      const ownerByHorse =
+        this.mounts &&
+        new Map(
+          [...this.mounts.values()].map(({ horseEntityId, riderEntityId }) => [
+            horseEntityId,
+            this.entityById.get(riderEntityId)!.factionId,
+          ]),
+        );
+      this.animalContacts.capture(this.factionIds, frame, this.animals!.states, ownerByHorse);
+    }
     this.observationProjection!.publishProjectiles(frame, this.projectiles!.observe());
     this.fireProjection?.capture(frame, this.fireSources, this.factionIds);
     const learned = this.structureProjection?.capture(frame, this.structures!.current);
     for (const factionId of learned ?? []) this.learnClearedStructures(factionId);
   }
 
-  /** One combat snapshot and damage commit for melee and independent arrow flight. */
-  private advanceRangedBattle(startPositions: ReadonlyMap<string, PositionMeters>): void {
+  private mountedCombatContext(
+    sight: VisualFrame,
+    hits: HorseCombatHit[],
+    startPositions?: ReadonlyMap<string, PositionMeters>,
+  ): MountedCombatContext | undefined {
+    if (!this.mounts || !this.animals!.states.length) return undefined;
+    const riders = new Map(
+      [...this.mounts.values()]
+        .filter(({ phase }) => phase !== 'mounting')
+        .map(({ horseEntityId, riderEntityId }) => [
+          horseEntityId,
+          this.entityById.get(riderEntityId)!,
+        ]),
+    );
+    return {
+      horses: this.animals!.states.flatMap((state) => {
+        const rider = riders.get(state.entityId);
+        return state.profileId === 'horse-v1'
+          ? [
+              {
+                state,
+                riderEntityId: rider?.entityId,
+                factionId: rider?.factionId,
+                startPositionMeters: startPositions?.get(state.entityId),
+              },
+            ]
+          : [];
+      }),
+      canSeeHorse: (attackerId, horseId) => {
+        const horse = this.animals!.states.find(({ entityId }) => entityId === horseId);
+        return (
+          horse !== undefined &&
+          animalSeenAt(horse, (point) => sight.observerSeesPoint(attackerId, point))
+        );
+      },
+      onHorseHit: (hit) => hits.push(hit),
+    };
+  }
+
+  /** One combat snapshot and damage commit for mounted contact, melee and arrow flight. */
+  private advanceRangedBattle(
+    startPositions: ReadonlyMap<string, PositionMeters>,
+    horseStarts: ReadonlyMap<string, PositionMeters> | undefined,
+    terminalOutcomes: CommandOutcome[],
+  ): void {
     const melee = this.meleeCombat!;
     const ranged = this.rangedCombat!;
     const projectiles = this.projectiles!;
@@ -2823,6 +3332,9 @@ export class BattleSession {
     melee.prepareTick(tick, this.entities, this.engagedEntityIds());
     const actionSight = this.makePerceptionFrame();
     if (actionSight) this.perceptionMemory!.capture(actionSight, this.entities);
+    const horseHits: HorseCombatHit[] = [];
+    const mountedCombat =
+      actionSight && this.mountedCombatContext(actionSight, horseHits, horseStarts);
     const fireExposure = this.fire
       ? evaluateFireExposure(
           this.fire.current,
@@ -2849,6 +3361,7 @@ export class BattleSession {
       obstacles,
       this.scenario.arenaBoundsMeters,
       this.terrain,
+      mountedCombat,
     );
     const meleeDamage = melee.resolveDueImpacts(
       tick,
@@ -2856,6 +3369,7 @@ export class BattleSession {
       obstacles,
       actionSight !== undefined,
       this.terrain,
+      mountedCombat,
     );
     projectiles.launch(releases);
     if (actionSight) {
@@ -2865,6 +3379,17 @@ export class BattleSession {
         this.entities,
         this.currentMeleeEvents,
         this.currentRangedEvents,
+        mountedCombat &&
+          ((factionId, animalId) => {
+            const horse = mountedCombat.horses.find(({ state }) => state.entityId === animalId);
+            return (
+              horse !== undefined &&
+              (horse.factionId === factionId ||
+                animalSeenAt(horse.state, (point) =>
+                  actionSight.factionSeesPoint(factionId, point),
+                ))
+            );
+          }),
       );
       this.currentMeleeEvents.length = 0;
       this.currentRangedEvents.length = 0;
@@ -2875,6 +3400,11 @@ export class BattleSession {
       ...(fireExposure?.burns ?? []),
     ]))
       casualties.add(id);
+    for (const hit of horseHits) {
+      const threat =
+        this.entityById.get(hit.attackerId)?.positionMeters ?? hit.contactPositionMeters;
+      this.animals!.injure(hit.horseEntityId, hit.severity, threat);
+    }
     const incapacitatedIds = [...casualties].sort();
     if (incapacitatedIds.length) this.removeIncapacitatedMembers(incapacitatedIds);
     this.refreshShieldBraces();
@@ -2889,6 +3419,10 @@ export class BattleSession {
     );
     if (reusableMoraleProjection) this.moraleProjection = reusableMoraleProjection;
     else this.refreshMoraleProjection();
+    if (this.mounts?.size) this.advanceMountTransitions(terminalOutcomes);
+    const acquisitionSight = this.changedMountRiders.size
+      ? this.makePerceptionFrame()
+      : actionSight;
     this.reconcileMovementParticipants();
     this.refreshShieldBraces();
     const shooting = this.shootingEntityIds();
@@ -2898,9 +3432,10 @@ export class BattleSession {
       this.entities,
       this.engagedEntityIds(),
       this.scenario.contactPolicy,
-      actionSight,
+      acquisitionSight,
+      acquisitionSight && this.mountedCombatContext(acquisitionSight, horseHits),
     );
-    ranged.acquireAttacks(tick, this.entities, shooting, this.rangedContacts(), actionSight);
+    ranged.acquireAttacks(tick, this.entities, shooting, this.rangedContacts(), acquisitionSight);
     this.refreshShieldBraces();
     this.publishPerception();
   }
@@ -2967,8 +3502,9 @@ export class BattleSession {
 
   private reconcileMovementParticipants(): void {
     for (const group of [...this.groups.values()]) {
-      const current = group.memberIds.filter((id) => canFollowOrders(this.entityById.get(id)!));
+      const current = group.memberIds.filter((id) => this.canMoveOnFoot(this.entityById.get(id)!));
       if (
+        !group.memberIds.some((id) => this.changedMountRiders.has(id)) &&
         current.length === group.movementMemberIds.length &&
         current.every((id, index) => id === group.movementMemberIds[index])
       )
@@ -2982,11 +3518,14 @@ export class BattleSession {
         commandId,
       );
       rebuilt.activeOrder = clone(group.activeOrder);
+      if (isCharge(rebuilt.activeOrder) && !this.mountedGroupMembers(rebuilt).length)
+        rebuilt.activeOrder = { kind: 'hold' };
       if (group.formation) rebuilt.formation = clone(group.formation);
       if (commandId) this.installMovementOrder(rebuilt, rebuilt.activeOrder, commandId);
       this.groups.set(rebuilt.groupId, rebuilt);
       this.markTrafficPlanningDirty(group.factionId);
     }
+    this.changedMountRiders.clear();
   }
 
   private refreshShieldBraces(): void {

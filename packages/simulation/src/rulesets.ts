@@ -9,6 +9,7 @@ export const FIRE_RULESET_ID = 'm3-fire-v1';
 export const STRUCTURES_RULESET_ID = 'm3-structures-v1';
 export const STRUCTURES_V3_RULESET_ID = 'm3-structures-v3';
 export const FREE_ANIMALS_RULESET_ID = 'm5-free-animals-v1';
+export const MOUNTED_COMBAT_RULESET_ID = 'm5-mounted-combat-v1';
 
 export function supportsStructuresRuleset(rulesetId: string | undefined): boolean {
   return rulesetId === STRUCTURES_RULESET_ID || rulesetId === STRUCTURES_V3_RULESET_ID;
@@ -18,6 +19,7 @@ export function supportsFireRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === FIRE_RULESET_ID ||
     rulesetId === FREE_ANIMALS_RULESET_ID ||
+    rulesetId === MOUNTED_COMBAT_RULESET_ID ||
     supportsStructuresRuleset(rulesetId)
   );
 }

@@ -1,4 +1,5 @@
 import type {
+  AnimalReplayState,
   ArenaObstacle,
   LivingEntity,
   PositionMeters,
@@ -27,6 +28,19 @@ interface Sphere {
   readonly center: PositionMeters;
   readonly radius: number;
   readonly region: WoundRegion;
+}
+
+function firstSphereContact(
+  segment: Segment3,
+  spheres: readonly Sphere[],
+): BodyContact | undefined {
+  let first: BodyContact | undefined;
+  for (const sphere of spheres) {
+    const contact = segmentSphere(segment, sphere);
+    if (contact && (!first || contact.distanceFraction < first.distanceFraction))
+      first = { ...contact, region: sphere.region };
+  }
+  return first;
 }
 
 function pointAt(segment: Segment3, fraction: number): PositionMeters {
@@ -100,6 +114,33 @@ function bodySpheres(entity: BodyPose): readonly Sphere[] {
   ];
 }
 
+/** Damage volumes follow equine anatomy and are independent of navigation clearance. */
+function horseBodySpheres(
+  horse: Pick<AnimalReplayState, 'positionMeters' | 'facingRadians'>,
+): readonly Sphere[] {
+  const { x, y, z } = horse.positionMeters;
+  const fx = Math.sin(horse.facingRadians);
+  const fz = Math.cos(horse.facingRadians);
+  return [
+    { center: { x, y: y + 0.88, z }, radius: 0.46, region: 'torso' },
+    {
+      center: { x: x + fx * 0.68, y: y + 1.16, z: z + fz * 0.68 },
+      radius: 0.26,
+      region: 'head',
+    },
+    {
+      center: { x: x + fx * 0.4, y: y + 0.52, z: z + fz * 0.4 },
+      radius: 0.24,
+      region: 'left-leg',
+    },
+    {
+      center: { x: x - fx * 0.48, y: y + 0.48, z: z - fz * 0.48 },
+      radius: 0.24,
+      region: 'right-leg',
+    },
+  ];
+}
+
 export function bodyContainsPoint(position: PositionMeters, entity: BodyPose): boolean {
   return bodySpheres(entity).some(
     ({ center, radius }) =>
@@ -128,14 +169,44 @@ export function bodyWithinReach(
 }
 
 export function firstBodyContact(segment: Segment3, entity: LivingEntity): BodyContact | undefined {
-  let first: BodyContact | undefined;
-  for (const sphere of bodySpheres(entity)) {
-    const contact = segmentSphere(segment, sphere);
-    if (contact && (!first || contact.distanceFraction < first.distanceFraction)) {
-      first = { ...contact, region: sphere.region };
-    }
-  }
-  return first;
+  return firstSphereContact(segment, bodySpheres(entity));
+}
+
+export function horseBodyContainsPoint(
+  position: PositionMeters,
+  horse: Pick<AnimalReplayState, 'positionMeters' | 'facingRadians'>,
+): boolean {
+  return horseBodySpheres(horse).some(
+    ({ center, radius }) =>
+      (position.x - center.x) ** 2 + (position.y - center.y) ** 2 + (position.z - center.z) ** 2 <=
+      radius ** 2,
+  );
+}
+
+export function firstHorseBodyContact(
+  segment: Segment3,
+  horse: Pick<AnimalReplayState, 'positionMeters' | 'facingRadians'>,
+): BodyContact | undefined {
+  return firstSphereContact(segment, horseBodySpheres(horse));
+}
+
+export function horseBodyWithinReach(
+  origin: PositionMeters,
+  horse: Pick<AnimalReplayState, 'positionMeters' | 'facingRadians'>,
+  reachMeters: number,
+): boolean {
+  if (horizontalDistance(origin, horse.positionMeters) > reachMeters + 0.95) return false;
+  return horseBodySpheres(horse).some(
+    ({ center, radius }) =>
+      Math.hypot(center.x - origin.x, center.y - origin.y, center.z - origin.z) <=
+      reachMeters + radius,
+  );
+}
+
+export function horseAimPoint(
+  horse: Pick<AnimalReplayState, 'positionMeters' | 'facingRadians'>,
+): PositionMeters {
+  return horseBodySpheres(horse)[0].center;
 }
 
 /** Fallen warriors retain a low strike obstruction matching their continued foot collision. */

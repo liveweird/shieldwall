@@ -48,6 +48,14 @@ import {
 import { createWeatherFordScenario, createWeatherScenario } from './weatherScenario.js';
 import { createFireScenario } from './fireScenario.js';
 import { createFreeAnimalScenario } from './animalScenario.js';
+import {
+  createMountedScenario,
+  MOUNTED_GROUP_ID,
+  MOUNTED_HORSE_ID,
+  MOUNTED_LAYOUTS,
+  MOUNTED_RIDER_ID,
+  MOUNTED_TARGET,
+} from './mountedScenario.js';
 import { createStructureScenario } from './structureScenario.js';
 import { createSandboxScenario } from './sandboxScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
@@ -675,6 +683,34 @@ async function main(): Promise<void> {
         ),
       )}\n`,
     );
+    return;
+  }
+  if (process.argv[2] === '--mounted') {
+    const requested = process.argv[3] ?? 'open';
+    const layout = MOUNTED_LAYOUTS.find((value) => value === requested);
+    if (!layout) throw new Error(`Unknown mounted layout. Choose ${MOUNTED_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    const battleId = `mounted-horses-${layout}-battle`;
+    const issue = trainingCommander(battleId);
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId,
+      scenario: createMountedScenario(layout),
+      finalTick: 600,
+      commands: [
+        issue(0, 'mount-horse', MOUNTED_GROUP_ID, 1, {
+          kind: 'mount',
+          riderEntityId: MOUNTED_RIDER_ID,
+          horseEntityId: MOUNTED_HORSE_ID,
+        }),
+        issue(30, 'charge-target', MOUNTED_GROUP_ID, 1, {
+          kind: 'move',
+          destinationMeters: MOUNTED_TARGET,
+          style: 'charge',
+        }),
+      ],
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
   if (process.argv[2] === '--ford' || process.argv[2] === '--terrain-sight') {

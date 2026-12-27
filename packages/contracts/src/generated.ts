@@ -14,7 +14,7 @@ export type BattleProtocol =
   | HeadlessRun
   | EquipmentCatalog;
 export type Identifier = string;
-export type Capability = 'group-movement';
+export type Capability = 'group-movement' | 'mount-horse';
 export type FacingRadians = number;
 export type WoundRegion = 'head' | 'torso' | 'left-arm' | 'right-arm' | 'left-leg' | 'right-leg';
 export type WoundKind = 'cut' | 'puncture' | 'blunt' | 'burn';
@@ -58,6 +58,15 @@ export type FireMaterialId = 'grass' | 'brush' | 'timber';
 export type CommandOrder =
   | GroupOrder
   | {
+      kind: 'mount';
+      riderEntityId: Identifier;
+      horseEntityId: Identifier;
+    }
+  | {
+      kind: 'dismount';
+      riderEntityId: Identifier;
+    }
+  | {
       kind: 'split';
       /**
        * @minItems 1
@@ -75,7 +84,7 @@ export type GroupOrder =
   | {
       kind: 'move';
       destinationMeters: GroundPointMeters;
-      style?: 'withdraw';
+      style?: 'withdraw' | 'charge';
     }
   | {
       kind: 'hold';
@@ -116,7 +125,7 @@ export type CommandOutcome =
       acceptedTick: Tick;
       cancelledTick: Tick;
       sequence: Tick;
-      reason: 'superseded' | 'stale-group' | 'battle-ended';
+      reason: 'superseded' | 'stale-group' | 'battle-ended' | 'mount-unavailable';
       schemaVersion: 1;
     }
   | {
@@ -140,7 +149,8 @@ export type RejectionCode =
   | 'group-id-unavailable'
   | 'invalid-formation'
   | 'battle-ended'
-  | 'ai-controlled-faction';
+  | 'ai-controlled-faction'
+  | 'mount-unavailable';
 export type FactionObservation = {
   schemaVersion: 1;
   rulesetId?: Identifier;
@@ -156,6 +166,10 @@ export type FactionObservation = {
    * @maxItems 198
    */
   animalContacts?: AnimalContact[];
+  /**
+   * @maxItems 198
+   */
+  mounts?: MountAssociation[];
   /**
    * @maxItems 64
    */
@@ -194,8 +208,8 @@ export type GroupMovementState = {
   phase?: 'compressing' | 'traversing' | 'reforming';
 };
 export type AnimalSpecies = 'horse' | 'dog';
-export type AnimalActivity = 'resting' | 'roaming' | 'fleeing' | 'incapacitated';
-export type AnimalGait = 'stand' | 'walk' | 'trot';
+export type AnimalActivity = 'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden';
+export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter';
 export type BattleOutcome =
   | {
       status: 'ongoing';
@@ -313,6 +327,33 @@ export type WorkerErrorCode =
   | 'invalid-scenario'
   | 'invalid-faction'
   | 'internal-error';
+export type ReplayTrace = {
+  schemaVersion: 1;
+  battleId: Identifier;
+  build: Identifier;
+  rulesetId: Identifier;
+  seed: number;
+  initialScenario: Scenario;
+  commands: TraceCommand[];
+  finalTick: Tick;
+  /**
+   * @maxItems 198
+   */
+  finalAnimals?: AnimalReplayState[];
+  /**
+   * @maxItems 198
+   */
+  finalMounts?: MountAssociation[];
+  /**
+   * @maxItems 128
+   */
+  aiDecisions?: AiDecision[];
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  finalObservations?: FactionObservation[];
+};
 export type AiPlan = 'advance' | 'hold' | 'withdraw' | 'rally';
 export type AiAction = 'hold' | 'advance' | 'engage' | 'form' | 'withdraw' | 'rally' | 'shoot';
 
@@ -588,6 +629,11 @@ export interface AnimalContact {
   activity: AnimalActivity;
   gait: AnimalGait;
   speedMetersPerSecond: number;
+  ownHorseCondition?: {
+    staminaFraction: number;
+    fearFraction: number;
+    injuryFraction: number;
+  };
   observedTick: Tick;
   visibility: 'visible' | 'last-seen';
 }
@@ -597,6 +643,12 @@ export interface AnimalBodyDimensions {
   shoulderWidthMeters: number;
   pelvisWidthMeters: number;
   clearanceRadiusMeters: number;
+}
+export interface MountAssociation {
+  riderEntityId: Identifier;
+  horseEntityId: Identifier;
+  phase: 'mounting' | 'mounted' | 'dismounting';
+  completeTick?: Tick;
 }
 export interface MeleeEvent {
   tick: Tick;
@@ -651,29 +703,6 @@ export interface ClockStatus {
   elapsedWallMicroseconds: Tick;
   overloaded: boolean;
   discontinuity: boolean;
-}
-export interface ReplayTrace {
-  schemaVersion: 1;
-  battleId: Identifier;
-  build: Identifier;
-  rulesetId: Identifier;
-  seed: number;
-  initialScenario: Scenario;
-  commands: TraceCommand[];
-  finalTick: Tick;
-  /**
-   * @maxItems 198
-   */
-  finalAnimals?: AnimalReplayState[];
-  /**
-   * @maxItems 128
-   */
-  aiDecisions?: AiDecision[];
-  /**
-   * @minItems 2
-   * @maxItems 2
-   */
-  finalObservations?: FactionObservation[];
 }
 export interface TraceCommand {
   receivedTick: Tick;

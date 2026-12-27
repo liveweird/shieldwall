@@ -38,6 +38,8 @@ export interface WarriorPoseInput {
   incapacitated?: boolean;
   settled?: boolean;
   reaction?: { tick: number; kind: 'hit' | 'block' };
+  mounted?: boolean;
+  mountedBobMeters?: number;
 }
 
 export interface WarriorPoseState {
@@ -205,13 +207,14 @@ export function updateWarriorPose(
     } else if (moved) {
       const strideMeters = input.shieldBraced ? GUARDED_STRIDE_METERS : MARCH_STRIDE_METERS;
       nextPose = pose(
-        input.shieldBraced ? 'GuardMarch' : 'March',
+        input.shieldBraced || input.mounted ? 'GuardMarch' : 'March',
         (accumulatedDistanceMeters % strideMeters) / strideMeters,
       );
     } else {
-      nextPose = input.shieldBraced
-        ? pose('Guard', 0)
-        : pose('Idle', (input.tick % IDLE_CYCLE_TICKS) / IDLE_CYCLE_TICKS);
+      nextPose =
+        input.shieldBraced || input.mounted
+          ? pose('Guard', 0)
+          : pose('Idle', (input.tick % IDLE_CYCLE_TICKS) / IDLE_CYCLE_TICKS);
     }
   }
 

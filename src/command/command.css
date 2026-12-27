@@ -333,6 +333,14 @@
   background: #27312e;
 }
 
+.command-preview__workspace.has-mount-controls > .command-preview__panel {
+  min-width: 0;
+}
+
+.command-preview__workspace.has-mount-controls .command-preview__order-actions {
+  flex-wrap: wrap;
+}
+
 .command-preview__panel-heading {
   display: flex;
   align-items: start;

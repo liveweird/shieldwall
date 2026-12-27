@@ -21,6 +21,16 @@ interface Clip {
 
 export type WarriorRotations = ReadonlyMap<string, Quaternion>;
 
+const SEATED_OFFSETS = new Map<string, Quaternion>([
+  ['Hips', Quaternion.FromEulerAngles(-0.08, 0, 0)],
+  ['UpperLeg.L', Quaternion.FromEulerAngles(-1.02, 0, -0.38)],
+  ['UpperLeg.R', Quaternion.FromEulerAngles(-1.02, 0, 0.38)],
+  ['LowerLeg.L', Quaternion.FromEulerAngles(1.34, 0, 0.08)],
+  ['LowerLeg.R', Quaternion.FromEulerAngles(1.34, 0, -0.08)],
+  ['Foot.L', Quaternion.FromEulerAngles(-0.3, 0, 0)],
+  ['Foot.R', Quaternion.FromEulerAngles(-0.3, 0, 0)],
+]);
+
 export async function loadWarriorContainer(source: string | Uint8Array, scene: Scene) {
   const { GLTFLoaderAnimationStartMode } = await import('@babylonjs/loaders/glTF');
   return LoadAssetContainerAsync(source, scene, {
@@ -68,12 +78,25 @@ export class WarriorRig {
     );
   }
 
-  apply(name: string, progress: number, mix = 1, previous?: WarriorRotations): void {
+  apply(
+    name: string,
+    progress: number,
+    mix = 1,
+    previous?: WarriorRotations,
+    seated = false,
+  ): void {
     const clip = this.clips.get(name);
     const frame = clip ? clip.firstFrame + progress * clip.frames : 0;
     for (const { name: jointName, node, rest } of this.joints) {
       const sample: unknown = clip?.tracks.get(node)?.evaluate(frame);
-      const rotation = sample instanceof Quaternion ? sample : rest;
+      const seatedOffset = seated ? SEATED_OFFSETS.get(jointName) : undefined;
+      // Lower-body joints use a stable straddling pose while the sampled clip continues
+      // to drive the torso, arms, weapon and reactions.
+      const rotation = seatedOffset
+        ? rest.multiply(seatedOffset)
+        : sample instanceof Quaternion
+          ? sample
+          : rest;
       const from = mix < 1 ? previous?.get(jointName) : undefined;
       const target = node.rotationQuaternion!;
       if (from) Quaternion.SlerpToRef(from, rotation, mix, target);

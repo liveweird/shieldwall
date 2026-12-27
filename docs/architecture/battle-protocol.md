@@ -251,6 +251,14 @@ All movement commits on simulation ticks. Infantry resolves first, with animal s
 
 `FactionObservation.animalContacts` carries the observed profile, body, pose, activity, gait and speed. Human observers confer contact. Unhandled animal perception affects the animal's behaviour. When the faction loses sight, its contact retains the last observed data and tick. The diagnostic `ReplayTrace.finalAnimals` verifies private animal state, including condition and pending behaviour. Both fields are required for the free-animal ruleset and omitted on earlier rulesets. The existing Worker transmits the faction observation and uses the same fixed-tick clock.
 
+## Mounted combat
+
+`m5-mounted-combat-v1` extends the animal rules with a `mount-horse` capability and two individual orders attached to the rider's group command envelope. `mount` names a rider and horse. `dismount` names the rider. The group must own that rider at submission and scheduled start. The simulation reserves each rider and horse exclusively at the scheduled tick, then completes the action after fixed battle ticks. Completion records `executed`. A lost claim, invalid transition or blocked voluntary landing cancels with `mount-unavailable`. Regrouping after a reservation starts preserves it by identity. The rider's current group supplies subsequent movement and engagement intent.
+
+The animal owns the pair's physical movement. The rider supplies load and follows at seated elevation. The horse keeps its own body clearance, condition and weapon-contact geometry. A mounted rider takes no infantry movement slot. A `move` with `style: "charge"` requests a canter and mounted weapon engagement from an entirely mounted group. Ordinary moves and formations work with mixed groups. Shooting is a foot order for the S25 rider.
+
+`FactionObservation.mounts` is required in S25. Owners receive current association and transition timing, and their horse contact includes stamina, fear and injury. An opponent receives the seated association while both horse and rider are currently seen. Condition and transition timing are private to the owner. Animals still acquire no faction sight. The diagnostic `ReplayTrace.finalMounts` records in-flight transitions as well as seated pairs alongside `finalAnimals`.
+
 ## Custom skirmish setup
 
 The [sandbox setup schema](../../packages/contracts/schema/sandbox-v1.schema.json) defines portable version 1 setup files. Each file names an arena, environment, seed, duration and two rosters. Both rosters must contain between one and 100 warriors. The setup parser validates JSON types and totals, then the scenario factory derives complete terrain, groups, grounded positions, equipment and CPU control. A browser match sends the resulting `Scenario` through the usual Worker initialization contract. Headless `--sandbox-settings` accepts the same setup document.
