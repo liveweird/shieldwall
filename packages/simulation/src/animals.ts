@@ -85,7 +85,7 @@ export interface AnimalAdvanceInputs {
 
 interface InternalAnimal {
   readonly profile: AnimalProfile;
-  readonly preferredGait: 'walk' | 'trot';
+  readonly preferredGait: 'walk' | 'trot' | 'pace';
   readonly waypoints: readonly GroundPointMeters[];
   positionMeters: PositionMeters;
   facingRadians: number;
@@ -143,6 +143,30 @@ function samePoint(left: GroundPointMeters | undefined, right: GroundPointMeters
 function assertFinitePoint(point: GroundPointMeters, label: string): void {
   if (!Number.isFinite(point.x) || !Number.isFinite(point.z))
     throw new RangeError(`${label} must contain finite coordinates.`);
+}
+
+function validateFreeGait(
+  profile: AnimalProfile,
+  gait: 'walk' | 'trot' | 'pace',
+  entityId: string,
+): void {
+  const valid = gait === 'walk' || gait === freeMovementFastGait(profile);
+  if (!valid)
+    throw new RangeError(
+      `Animal ${entityId} roam gait ${gait} is not valid for profile ${profile.profileId}.`,
+    );
+}
+
+function freeMovementFastGait(profile: AnimalProfile): 'trot' | 'pace' {
+  return profile.freeMovementFastGait ?? 'trot';
+}
+
+function freeGaitSpeed(profile: AnimalProfile, gait: 'walk' | 'trot' | 'pace'): number {
+  if (gait === 'walk') return profile.gait.walkMetersPerSecond;
+  const speed =
+    gait === 'pace' ? profile.gait.paceMetersPerSecond : profile.gait.trotMetersPerSecond;
+  if (gait === freeMovementFastGait(profile) && speed !== undefined) return speed;
+  throw new RangeError(`Gait ${gait} is not valid for profile ${profile.profileId}.`);
 }
 
 function snapshot(animal: InternalAnimal, entityId: string): AnimalSystemState {
@@ -203,6 +227,8 @@ export class AnimalSystem {
             `Animal entity IDs must be unique; ${initial.entityId} is repeated.`,
           );
         const profile = animalProfile(initial.profileId);
+        const preferredGait = initial.roamGait ?? 'walk';
+        validateFreeGait(profile, preferredGait, initial.entityId);
         let navigation = this.navigation.get(profile.profileId);
         if (!navigation) {
           navigation = new TerrainNavigation(terrain, obstacles, profile.traversal);
@@ -232,7 +258,7 @@ export class AnimalSystem {
         const destination = waypoints[0];
         this.animals.set(initial.entityId, {
           profile,
-          preferredGait: initial.roamGait ?? 'walk',
+          preferredGait,
           waypoints,
           positionMeters: Object.freeze({ ...initial.positionMeters }),
           facingRadians: normalizedFacing(initial.facingRadians),
@@ -361,6 +387,8 @@ export class AnimalSystem {
     }
 
     const riding = inputs.riding?.get(entityId);
+    if (riding && profile.profileId === 'dromedary-v1')
+      throw new RangeError(`Dromedary ${entityId} does not support riding or draft input.`);
     if (riding && (riding.draft || animal.fearFraction < condition.flightFearFraction)) {
       this.advanceRiddenAnimal(
         entityId,
@@ -405,22 +433,18 @@ export class AnimalSystem {
       animal.activity === 'resting' || !target
         ? 'stand'
         : animal.activity === 'fleeing'
-          ? 'trot'
+          ? freeMovementFastGait(profile)
           : animal.preferredGait;
-    const requestedSpeed =
-      intendedGait === 'stand'
-        ? 0
-        : intendedGait === 'walk'
-          ? profile.gait.walkMetersPerSecond
-          : profile.gait.trotMetersPerSecond;
+    const requestedSpeed = intendedGait === 'stand' ? 0 : freeGaitSpeed(profile, intendedGait);
     let speedCap = requestedSpeed;
+    let alignBeforeMovement = false;
     let probeSweep: TerrainSweep | undefined;
     if (target && requestedSpeed > 0) {
       const desiredFacing = travelFacing(start, target);
+      const turnDelta = shortestTurn(animal.facingRadians, desiredFacing);
       const maximumTurn = profile.gait.maxTurnRadiansPerSecond / TICK_HZ;
       animal.facingRadians = normalizedFacing(
-        animal.facingRadians +
-          clamp(shortestTurn(animal.facingRadians, desiredFacing), -maximumTurn, maximumTurn),
+        animal.facingRadians + clamp(turnDelta, -maximumTurn, maximumTurn),
       );
       const probeAllowance = Math.min(distance(start, target), requestedSpeed / TICK_HZ);
       const probe = {
@@ -436,13 +460,30 @@ export class AnimalSystem {
         inputs.groundWetnessFraction,
       );
       speedCap = probeSweep.traversable ? requestedSpeed * probeSweep.speedFactor : 0;
+      if (freeMovementFastGait(profile) === 'pace') {
+        const remaining = distance(start, target);
+        const nextTarget = this.nextRouteTarget(animal);
+        const nextTurn = nextTarget
+          ? Math.abs(shortestTurn(desiredFacing, travelFacing(target, nextTarget)))
+          : 0;
+        const needsArrivalStop = nextTurn > 0.3;
+        if (needsArrivalStop) {
+          const brakingSpeed = Math.sqrt(
+            Math.max(0, 2 * profile.gait.decelerationMetersPerSecondSquared * remaining),
+          );
+          speedCap = Math.min(speedCap, brakingSpeed);
+        }
+        alignBeforeMovement = Math.abs(turnDelta) > 0.08;
+        if (alignBeforeMovement) speedCap = 0;
+      }
     }
     const speedDelta =
       (speedCap >= animal.speedMetersPerSecond
         ? profile.gait.accelerationMetersPerSecondSquared
         : profile.gait.decelerationMetersPerSecondSquared) / TICK_HZ;
-    const nextSpeed =
-      speedCap >= animal.speedMetersPerSecond
+    const nextSpeed = alignBeforeMovement
+      ? 0
+      : speedCap >= animal.speedMetersPerSecond
         ? Math.min(speedCap, animal.speedMetersPerSecond + speedDelta)
         : Math.max(speedCap, animal.speedMetersPerSecond - speedDelta);
 
@@ -482,7 +523,7 @@ export class AnimalSystem {
       animal.gait = intendedGait;
       const fatigue =
         terrainSweep!.effortDistanceMeters *
-        (intendedGait === 'trot'
+        (intendedGait === freeMovementFastGait(profile)
           ? condition.trotFatiguePerEffortMeter
           : condition.walkFatiguePerEffortMeter);
       animal.staminaFraction = clamp(animal.staminaFraction - fatigue);
@@ -901,6 +942,12 @@ export class AnimalSystem {
       animal.replanAfterTick = route ? tick : tick + ROUTE_RETRY_TICKS;
     }
     return animal.routeMeters[0];
+  }
+
+  private nextRouteTarget(animal: InternalAnimal): GroundPointMeters | undefined {
+    if (animal.routeMeters.length > 1) return animal.routeMeters[1];
+    if (animal.activity !== 'roaming' || !animal.waypoints.length) return undefined;
+    return animal.waypoints[(animal.nextWaypointIndex + 1) % animal.waypoints.length];
   }
 
   private consumeReachedRoutePoints(animal: InternalAnimal): void {

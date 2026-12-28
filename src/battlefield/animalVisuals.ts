@@ -6,6 +6,7 @@ import {
   ShadowGenerator,
   StandardMaterial,
   TransformNode,
+  Vector3,
 } from '@babylonjs/core';
 import type { AnimalContact } from '../../packages/contracts/src/index.js';
 
@@ -81,6 +82,8 @@ export class AnimalVisuals {
   private readonly horseTack: StandardMaterial;
   private readonly dogCoat: StandardMaterial;
   private readonly dogDark: StandardMaterial;
+  private readonly dromedaryCoat: StandardMaterial;
+  private readonly dromedaryDark: StandardMaterial;
   private readonly marker: StandardMaterial;
   private latest: readonly AnimalContact[] = [];
 
@@ -94,6 +97,16 @@ export class AnimalVisuals {
     this.horseTack = animalMaterial(scene, 'animal-horse-tack', new Color3(0.28, 0.12, 0.055));
     this.dogCoat = animalMaterial(scene, 'animal-dog-coat', new Color3(0.5, 0.43, 0.32));
     this.dogDark = animalMaterial(scene, 'animal-dog-dark', new Color3(0.2, 0.17, 0.13));
+    this.dromedaryCoat = animalMaterial(
+      scene,
+      'animal-dromedary-coat',
+      new Color3(0.58, 0.43, 0.27),
+    );
+    this.dromedaryDark = animalMaterial(
+      scene,
+      'animal-dromedary-dark',
+      new Color3(0.24, 0.16, 0.1),
+    );
     this.marker = animalMaterial(scene, 'animal-last-seen', new Color3(0.76, 0.54, 0.23));
     this.marker.emissiveColor = new Color3(0.18, 0.1, 0.025);
   }
@@ -169,13 +182,188 @@ export class AnimalVisuals {
       this.horseTack,
       this.dogCoat,
       this.dogDark,
+      this.dromedaryCoat,
+      this.dromedaryDark,
       this.marker,
     ])
       value.dispose();
   }
 
   private createAnimal(contact: AnimalContact): AnimalVisual {
-    return contact.species === 'horse' ? this.createHorse(contact) : this.createDog(contact);
+    if (contact.species === 'horse') return this.createHorse(contact);
+    if (contact.species === 'dromedary') return this.createDromedary(contact);
+    return this.createDog(contact);
+  }
+
+  private createDromedary(contact: AnimalContact): AnimalVisual {
+    const { body } = contact;
+    const root = new TransformNode(`animal-${contact.entityId}`, this.scene);
+    root.parent = this.root;
+    const meshes: Mesh[] = [];
+    const torso = configureMesh(
+      MeshBuilder.CreateSphere(
+        `dromedary-${contact.entityId}-torso`,
+        { diameter: 1, segments: 12 },
+        this.scene,
+      ),
+      root,
+      this.dromedaryCoat,
+      this.shadows,
+    );
+    torso.scaling.set(
+      body.shoulderWidthMeters * 1.08,
+      body.withersHeightMeters * 0.3,
+      body.torsoLengthMeters * 0.86,
+    );
+    torso.position.y = body.withersHeightMeters * 0.85;
+    meshes.push(torso);
+
+    for (const [name, z, width] of [
+      ['shoulders', body.torsoLengthMeters * 0.27, body.shoulderWidthMeters * 1.14],
+      ['haunches', -body.torsoLengthMeters * 0.28, body.pelvisWidthMeters * 1.08],
+    ] as const) {
+      const mass = configureMesh(
+        MeshBuilder.CreateSphere(
+          `dromedary-${contact.entityId}-${name}`,
+          { diameter: 1, segments: 10 },
+          this.scene,
+        ),
+        root,
+        this.dromedaryCoat,
+        this.shadows,
+      );
+      mass.scaling.set(width, body.withersHeightMeters * 0.31, body.torsoLengthMeters * 0.42);
+      mass.position.set(0, body.withersHeightMeters * 0.84, z);
+      meshes.push(mass);
+    }
+
+    const hump = configureMesh(
+      MeshBuilder.CreateSphere(
+        `dromedary-${contact.entityId}-single-hump`,
+        { diameter: 1, segments: 12 },
+        this.scene,
+      ),
+      root,
+      this.dromedaryCoat,
+      this.shadows,
+    );
+    hump.scaling.set(
+      body.shoulderWidthMeters * 1.05,
+      body.withersHeightMeters * 0.36,
+      body.torsoLengthMeters * 0.48,
+    );
+    hump.position.set(0, body.withersHeightMeters, -body.torsoLengthMeters * 0.08);
+    meshes.push(hump);
+
+    const head = new TransformNode(`dromedary-${contact.entityId}-neck-head`, this.scene);
+    head.parent = root;
+    head.position.set(0, body.withersHeightMeters * 0.69, body.torsoLengthMeters * 0.25);
+    const neck = configureMesh(
+      MeshBuilder.CreateTube(
+        `dromedary-${contact.entityId}-neck`,
+        {
+          path: [
+            new Vector3(0, 0.05, -0.04),
+            new Vector3(0, 0.31, 0.02),
+            new Vector3(0, 0.62, 0.17),
+            new Vector3(0, 0.91, 0.34),
+          ],
+          radiusFunction: (index) => body.shoulderWidthMeters * (0.2 - index * 0.025),
+          tessellation: 10,
+          cap: Mesh.CAP_ALL,
+        },
+        this.scene,
+      ),
+      head,
+      this.dromedaryCoat,
+      this.shadows,
+    );
+    meshes.push(neck);
+    const skull = configureMesh(
+      MeshBuilder.CreateSphere(
+        `dromedary-${contact.entityId}-skull`,
+        { diameter: 1, segments: 10 },
+        this.scene,
+      ),
+      head,
+      this.dromedaryCoat,
+      this.shadows,
+    );
+    skull.scaling.set(
+      body.shoulderWidthMeters * 0.52,
+      body.withersHeightMeters * 0.14,
+      body.torsoLengthMeters * 0.22,
+    );
+    skull.position.set(0, body.withersHeightMeters * 0.61, body.torsoLengthMeters * 0.2);
+    skull.rotation.x = -0.08;
+    meshes.push(skull);
+    const muzzle = configureMesh(
+      MeshBuilder.CreateSphere(
+        `dromedary-${contact.entityId}-muzzle`,
+        { diameter: 1, segments: 8 },
+        this.scene,
+      ),
+      head,
+      this.dromedaryDark,
+      this.shadows,
+    );
+    muzzle.scaling.set(
+      body.shoulderWidthMeters * 0.48,
+      body.withersHeightMeters * 0.11,
+      body.torsoLengthMeters * 0.2,
+    );
+    muzzle.position.set(0, body.withersHeightMeters * 0.56, body.torsoLengthMeters * 0.36);
+    meshes.push(muzzle);
+    for (const side of [-1, 1]) {
+      const eye = configureMesh(
+        MeshBuilder.CreateSphere(
+          `dromedary-${contact.entityId}-eye-${side}`,
+          { diameter: 0.055, segments: 7 },
+          this.scene,
+        ),
+        head,
+        this.dromedaryDark,
+        this.shadows,
+      );
+      eye.position.set(
+        side * body.shoulderWidthMeters * 0.25,
+        body.withersHeightMeters * 0.64,
+        body.torsoLengthMeters * 0.25,
+      );
+      meshes.push(eye);
+      const ear = configureMesh(
+        MeshBuilder.CreateCylinder(
+          `dromedary-${contact.entityId}-ear-${side}`,
+          {
+            height: 0.13,
+            diameterTop: 0.025,
+            diameterBottom: 0.075,
+            tessellation: 6,
+          },
+          this.scene,
+        ),
+        head,
+        this.dromedaryDark,
+        this.shadows,
+      );
+      ear.position.set(
+        side * body.shoulderWidthMeters * 0.22,
+        body.withersHeightMeters * 0.65,
+        body.torsoLengthMeters * 0.13,
+      );
+      ear.rotation.z = side * -0.18;
+      meshes.push(ear);
+    }
+
+    const legs = this.createLegs(contact, root, meshes, this.dromedaryDark, 0.11, 0.15, {
+      legLengthRatio: 0.78,
+      footWidthMultiplier: 2.35,
+      minimumFootWidth: 0.17,
+      anchorRatio: 0.27,
+      roundedFeet: true,
+    });
+    const tail = this.createTail(contact, root, meshes, this.dromedaryDark, 0.38, 0.45);
+    return { root, meshes, tack: [], legs, head, tail };
   }
 
   private createHorse(contact: AnimalContact): AnimalVisual {
@@ -498,19 +686,26 @@ export class AnimalVisuals {
     legMaterial: StandardMaterial,
     diameterRatio: number,
     footLengthRatio: number,
+    options: {
+      legLengthRatio?: number;
+      footWidthMultiplier?: number;
+      minimumFootWidth?: number;
+      anchorRatio?: number;
+      roundedFeet?: boolean;
+    } = {},
   ): AnimalLeg[] {
     const { body } = contact;
-    const legLength = body.withersHeightMeters * 0.7;
+    const legLength = body.withersHeightMeters * (options.legLengthRatio ?? 0.7);
     const upperLength = legLength * 0.52;
     const lowerLength = legLength * 0.5;
     const footHeight = Math.max(0.055, body.withersHeightMeters * 0.075);
     const jointHeight = legLength - body.withersHeightMeters * 0.025 + footHeight / 2;
     const legs: AnimalLeg[] = [];
     for (const [index, [x, z]] of [
-      [-body.shoulderWidthMeters * 0.36, body.torsoLengthMeters * 0.32],
-      [body.shoulderWidthMeters * 0.36, body.torsoLengthMeters * 0.32],
-      [-body.pelvisWidthMeters * 0.36, -body.torsoLengthMeters * 0.32],
-      [body.pelvisWidthMeters * 0.36, -body.torsoLengthMeters * 0.32],
+      [-body.shoulderWidthMeters * 0.36, body.torsoLengthMeters * (options.anchorRatio ?? 0.32)],
+      [body.shoulderWidthMeters * 0.36, body.torsoLengthMeters * (options.anchorRatio ?? 0.32)],
+      [-body.pelvisWidthMeters * 0.36, -body.torsoLengthMeters * (options.anchorRatio ?? 0.32)],
+      [body.pelvisWidthMeters * 0.36, -body.torsoLengthMeters * (options.anchorRatio ?? 0.32)],
     ].entries()) {
       const hip = new TransformNode(`animal-${contact.entityId}-hip-${index}`, this.scene);
       hip.parent = root;
@@ -558,20 +753,24 @@ export class AnimalVisuals {
       );
       lowerLeg.rotation.x = index < 2 ? 0.055 : -0.065;
       meshes.push(lowerLeg);
-      const foot = configureMesh(
-        MeshBuilder.CreateBox(
-          `animal-${contact.entityId}-foot-${index}`,
-          {
-            width: Math.max(0.075, body.shoulderWidthMeters * diameterRatio * 1.45),
-            height: footHeight,
-            depth: body.torsoLengthMeters * footLengthRatio,
-          },
-          this.scene,
-        ),
-        knee,
-        legMaterial,
-        this.shadows,
+      const footWidth = Math.max(
+        options.minimumFootWidth ?? 0.075,
+        body.shoulderWidthMeters * diameterRatio * (options.footWidthMultiplier ?? 1.45),
       );
+      const footDepth = body.torsoLengthMeters * footLengthRatio;
+      const footMesh = options.roundedFeet
+        ? MeshBuilder.CreateSphere(
+            `animal-${contact.entityId}-foot-${index}`,
+            { diameter: 1, segments: 8 },
+            this.scene,
+          )
+        : MeshBuilder.CreateBox(
+            `animal-${contact.entityId}-foot-${index}`,
+            { width: footWidth, height: footHeight, depth: footDepth },
+            this.scene,
+          );
+      if (options.roundedFeet) footMesh.scaling.set(footWidth, footHeight, footDepth);
+      const foot = configureMesh(footMesh, knee, legMaterial, this.shadows);
       foot.position.set(
         0,
         upperLength - legLength,
@@ -623,15 +822,18 @@ export class AnimalVisuals {
     const phase = this.gaitPhase(contact) * Math.PI * 2;
     const moving = contact.gait !== 'stand' && contact.speedMetersPerSecond > 0.01;
     const activeMotion = moving || attacking;
-    const stride = activeMotion
+    const rawStride = activeMotion
       ? attacking
         ? 0.72
         : contact.gait === 'canter'
           ? 0.76
-          : contact.gait === 'trot'
-            ? 0.58
-            : 0.34
+          : contact.gait === 'pace'
+            ? 0.46
+            : contact.gait === 'trot'
+              ? 0.58
+              : 0.34
       : 0;
+    const stride = contact.species === 'dromedary' ? Math.min(rawStride, 0.46) : rawStride;
     for (const mesh of visual.tack) mesh.setEnabled(contact.activity === 'ridden' || associated);
     // Drop the body to the ground as the legs fold under the torso.
     const bodyDrop = contact.body.withersHeightMeters * 0.465;
@@ -650,7 +852,14 @@ export class AnimalVisuals {
     visual.root.rotation.y = contact.facingRadians;
     visual.root.rotation.z = incapacitated ? 0.1 : 0;
     for (const [index, { hip, knee }] of visual.legs.entries()) {
-      const diagonal = index === 0 || index === 3 ? 1 : -1;
+      const diagonal =
+        contact.species === 'dromedary'
+          ? index === 0 || index === 2
+            ? 1
+            : -1
+          : index === 0 || index === 3
+            ? 1
+            : -1;
       const fold = index < 2 ? 1 : -1;
       hip.rotation.x = incapacitated ? fold * 1.55 : Math.sin(phase) * stride * diagonal;
       knee.rotation.x = incapacitated ? -fold * 2.65 : 0;
@@ -676,7 +885,14 @@ export class AnimalVisuals {
     )
       return 0;
     if (contact.activity === 'attacking') return ((contact.observedTick / TICK_HZ) * 2.8) % 1;
-    const cadence = contact.gait === 'canter' ? 2.25 : contact.gait === 'trot' ? 1.9 : 1.15;
+    const cadence =
+      contact.gait === 'canter'
+        ? 2.25
+        : contact.gait === 'pace'
+          ? 1.7
+          : contact.gait === 'trot'
+            ? 1.9
+            : 1.15;
     const speedFactor = Math.max(0.55, Math.min(1.7, contact.speedMetersPerSecond));
     return ((contact.observedTick / TICK_HZ) * cadence * speedFactor) % 1;
   }
@@ -703,8 +919,9 @@ export class AnimalVisuals {
       const speciesMark = MeshBuilder.CreateDisc(
         `animal-last-seen-mark-${contact.entityId}`,
         {
-          radius: contact.species === 'horse' ? 0.18 : 0.12,
-          tessellation: contact.species === 'horse' ? 4 : 3,
+          radius:
+            contact.species === 'dromedary' ? 0.22 : contact.species === 'horse' ? 0.18 : 0.12,
+          tessellation: contact.species === 'dromedary' ? 6 : contact.species === 'horse' ? 4 : 3,
           sideOrientation: Mesh.DOUBLESIDE,
         },
         this.scene,

@@ -8,6 +8,7 @@ import type { TerrainTraversalProfile } from './terrainProfiles.js';
 export interface AnimalGaitProfile {
   readonly walkMetersPerSecond: number;
   readonly trotMetersPerSecond: number;
+  readonly paceMetersPerSecond?: number;
   readonly accelerationMetersPerSecondSquared: number;
   readonly decelerationMetersPerSecondSquared: number;
   readonly maxTurnRadiansPerSecond: number;
@@ -36,6 +37,7 @@ export interface AnimalProfile {
   readonly sightRangeMeters: number;
   readonly horizontalFieldOfViewRadians: number;
   readonly targetSampleHeightsMeters: readonly number[];
+  readonly freeMovementFastGait?: 'trot' | 'pace';
   readonly traversal: TerrainTraversalProfile;
   readonly gait: AnimalGaitProfile;
   readonly condition: AnimalConditionProfile;
@@ -150,9 +152,66 @@ const DOG: AnimalProfile = Object.freeze({
   }),
 });
 
+/** Provisional one-humped camel dimensions and level-ground free-movement rates. */
+const DROMEDARY: AnimalProfile = Object.freeze({
+  profileId: 'dromedary-v1',
+  species: 'dromedary',
+  body: Object.freeze({
+    withersHeightMeters: 1.82,
+    torsoLengthMeters: 2.25,
+    shoulderWidthMeters: 0.58,
+    pelvisWidthMeters: 0.62,
+    clearanceRadiusMeters: 1.65,
+  }),
+  eyeHeightMeters: 2.42,
+  sightRangeMeters: 76,
+  horizontalFieldOfViewRadians: Math.PI * 1.72,
+  targetSampleHeightsMeters: Object.freeze([0.65, 1.55, 2.5]),
+  freeMovementFastGait: 'pace',
+  traversal: Object.freeze({
+    radiusMeters: 1.65,
+    maxGradient: 0.38,
+    maxWadingDepthMeters: 0.68,
+    surfaceSpeedFactors: surfaces(1, 0.97, 0.58, 0.86),
+    surfaceEffortFactors: surfaces(1, 1.03, 1.7, 1.18),
+    vegetationSpeedFactors: vegetation(1, 0.68, 0.42),
+    vegetationEffortFactors: vegetation(1, 1.42, 1.92),
+    waterSpeedPenaltyPerMeter: 0.78,
+    waterEffortPerMeter: 1.08,
+    uphillSpeedPenaltyPerGradient: 1.42,
+    downhillSpeedPenaltyPerGradient: 0.56,
+    uphillEffortPerGradient: 1.58,
+    downhillEffortPerGradient: 0.38,
+  }),
+  gait: Object.freeze({
+    walkMetersPerSecond: 1.35,
+    // The shared profile shape includes trot for ridden horses. This profile uses pace.
+    trotMetersPerSecond: 0,
+    paceMetersPerSecond: 4.2,
+    accelerationMetersPerSecondSquared: 1.35,
+    decelerationMetersPerSecondSquared: 2,
+    maxTurnRadiansPerSecond: 0.95,
+  }),
+  condition: Object.freeze({
+    walkFatiguePerEffortMeter: 0.0012,
+    trotFatiguePerEffortMeter: 0.0045,
+    recoveryPerSecond: 0.04,
+    forcedRestStaminaFraction: 0.15,
+    resumeStaminaFraction: 0.5,
+    minimumRestTicks: 105,
+    fearDecayPerSecond: 0.065,
+    flightFearFraction: 0.32,
+    calmFearFraction: 0.13,
+    heatInjuryThreshold: 0.16,
+    heatInjuryPerSecond: 0.06,
+    incapacityInjuryFraction: 0.84,
+  }),
+});
+
 const PROFILES: Readonly<Record<AnimalProfileId, AnimalProfile>> = Object.freeze({
   'horse-v1': HORSE,
   'dog-v1': DOG,
+  'dromedary-v1': DROMEDARY,
 });
 
 export function animalProfile(profileId: AnimalProfileId): AnimalProfile {

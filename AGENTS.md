@@ -47,6 +47,7 @@ Follow the owner's global development and delegation workflow.
 - [M4 combat presentation checkpoint](docs/development/m4-presentation-checkpoint.md) covers battle-time poses, tactical detail and reduced effects.
 - [M4 sandbox preview](docs/development/m4-sandbox-preview.md) records what shipped and how to repeat the scale checks.
 - [S24 free animals checkpoint](docs/development/m5-free-animals-checkpoint.md) records the yard and fire drills, mixed clearance and observation checks.
+- [L03 Dromedary Yard checkpoint](docs/development/l03-dromedary-checkpoint.md) records matched gate routes, pace, sight, and mixed-species performance.
 - [M4 Cliff Hamlet checkpoint](docs/development/m4-cliff-hamlet-checkpoint.md) covers the courtyard climb, exterior landmarks, revised Norse kit and camera workload.
 - [M4 Barricade Trial checkpoint](docs/development/m4-barricade-trial-checkpoint.md) covers matched infantry detours, sight and arrow interception.
 - [M4 tactical flanking trial](docs/development/m4-flanking-trial-checkpoint.md) records matched open and sheltered advances, cover geometry, CPU behavior and replays.
@@ -90,6 +91,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Pass `--fire`, `--fire-wet` or `--fire-night` to the headless runner to export the Ember Meadow drills. Pass `fire-200` to the terrain benchmark to measure a 200-warrior volley with and without active fire.
 - Pass `--structures` or `--structures-wet` to record the dry and wet Timber Gate matches. Pass `structures-200` to measure the collider rebuild during a 200-warrior volley.
 - Pass `--free-animals` or `--free-animals-hazard` to record the S24 drills with diagnostic animal state. Run `docker compose run --build --rm -T tools pnpm exec tsx scripts/qualification/freeAnimals.ts` to measure the 24-, 80- and 200-actor workloads.
+- Pass `--dromedary narrow` or `--dromedary wide` to record Dromedary Yard. Add `--dromedary` to the free-animal qualification command for mixed-species workloads.
 - Pass `--sandbox-settings` to the headless runner and pipe in an exported builder setup to record the resulting seeded match.
 - Pass `--cliff-hamlet` to the headless runner to record the column ascent and courtyard reformation, or `--cliff-hamlet-skirmish` to record the opening against Hill's CPU.
 - Pass `--flanking-trial open` or `--flanking-trial sheltered` to the headless runner for the matched flanking trials. Run `docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/flanking.ts` to sample both openings tick by tick.

@@ -395,7 +395,8 @@ export function BattlefieldView({
             </option>
             {visibleAnimals.map(({ entityId, species }) => (
               <option key={entityId} value={entityId}>
-                {species === 'horse' ? 'Horse' : 'Dog'} · {entityId}
+                {species === 'horse' ? 'Horse' : species === 'dromedary' ? 'Dromedary' : 'Dog'} ·{' '}
+                {entityId}
               </option>
             ))}
           </select>

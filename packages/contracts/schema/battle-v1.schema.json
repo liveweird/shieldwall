@@ -958,11 +958,22 @@
         }
       }
     },
-    "AnimalProfileId": { "enum": ["horse-v1", "dog-v1"] },
-    "AnimalSpecies": { "enum": ["horse", "dog"] },
-    "AnimalGait": { "enum": ["stand", "walk", "trot", "canter"] },
+    "AnimalProfileId": { "enum": ["horse-v1", "dog-v1", "dromedary-v1"] },
+    "AnimalSpecies": { "enum": ["horse", "dog", "dromedary"] },
+    "AnimalGait": { "enum": ["stand", "walk", "trot", "canter", "pace"] },
     "AnimalActivity": {
       "enum": ["resting", "roaming", "fleeing", "incapacitated", "ridden", "pulling", "attacking"]
+    },
+    "LegacyAnimalProfileFields": {
+      "type": "object",
+      "properties": { "profileId": { "enum": ["horse-v1", "dog-v1"] } }
+    },
+    "DromedaryMovementFields": {
+      "type": "object",
+      "properties": {
+        "activity": { "enum": ["resting", "roaming", "fleeing", "incapacitated"] },
+        "gait": { "enum": ["stand", "walk", "pace"] }
+      }
     },
     "WarDogMode": { "enum": ["following", "holding", "released", "recalling", "separated"] },
     "DogHandlerAssociation": {
@@ -1178,12 +1189,15 @@
       "type": "object",
       "required": ["entityId", "profileId", "positionMeters", "facingRadians"],
       "additionalProperties": false,
+      "if": { "properties": { "profileId": { "const": "dromedary-v1" } } },
+      "then": { "properties": { "roamGait": { "enum": ["walk", "pace"] } } },
+      "else": { "properties": { "roamGait": { "enum": ["walk", "trot"] } } },
       "properties": {
         "entityId": { "$ref": "#/$defs/Identifier" },
         "profileId": { "$ref": "#/$defs/AnimalProfileId" },
         "positionMeters": { "$ref": "#/$defs/PositionMeters" },
         "facingRadians": { "$ref": "#/$defs/FacingRadians" },
-        "roamGait": { "enum": ["walk", "trot"] },
+        "roamGait": { "enum": ["walk", "trot", "pace"] },
         "roamWaypointsMeters": {
           "type": "array",
           "minItems": 1,
@@ -1208,6 +1222,17 @@
         "visibility"
       ],
       "additionalProperties": false,
+      "if": { "properties": { "profileId": { "const": "dromedary-v1" } } },
+      "then": {
+        "$ref": "#/$defs/DromedaryMovementFields",
+        "properties": { "species": { "const": "dromedary" }, "ownHorseCondition": false }
+      },
+      "else": {
+        "properties": {
+          "species": { "enum": ["horse", "dog"] },
+          "gait": { "enum": ["stand", "walk", "trot", "canter"] }
+        }
+      },
       "properties": {
         "entityId": { "$ref": "#/$defs/Identifier" },
         "profileId": { "$ref": "#/$defs/AnimalProfileId" },
@@ -1249,6 +1274,9 @@
         "restUntilTick"
       ],
       "additionalProperties": false,
+      "if": { "properties": { "profileId": { "const": "dromedary-v1" } } },
+      "then": { "$ref": "#/$defs/DromedaryMovementFields" },
+      "else": { "properties": { "gait": { "enum": ["stand", "walk", "trot", "canter"] } } },
       "properties": {
         "entityId": { "$ref": "#/$defs/Identifier" },
         "profileId": { "$ref": "#/$defs/AnimalProfileId" },
@@ -1690,7 +1718,8 @@
               "l01-mounted-ford-v2",
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
-              "m5-combined-skirmish-v1"
+              "m5-combined-skirmish-v1",
+              "l03-dromedary-v1"
             ]
           }
         }
@@ -1701,6 +1730,17 @@
       },
       "else": { "properties": { "animals": false } },
       "allOf": [
+        {
+          "if": { "properties": { "rulesetId": { "const": "l03-dromedary-v1" } } },
+          "else": {
+            "properties": {
+              "animals": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/LegacyAnimalProfileFields" }
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
@@ -2469,7 +2509,8 @@
                   "l01-mounted-ford-v2",
                   "m5-draft-transport-v1",
                   "m5-war-dogs-v1",
-                  "m5-combined-skirmish-v1"
+                  "m5-combined-skirmish-v1",
+                  "l03-dromedary-v1"
                 ]
               }
             }
@@ -2479,6 +2520,20 @@
             "properties": { "animalContacts": true }
           },
           "else": { "properties": { "animalContacts": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l03-dromedary-v1" } }
+          },
+          "else": {
+            "properties": {
+              "animalContacts": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/LegacyAnimalProfileFields" }
+              }
+            }
+          }
         },
         {
           "if": {
@@ -2947,7 +3002,8 @@
               "l01-mounted-ford-v2",
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
-              "m5-combined-skirmish-v1"
+              "m5-combined-skirmish-v1",
+              "l03-dromedary-v1"
             ]
           }
         }
@@ -2955,6 +3011,17 @@
       "then": { "required": ["finalAnimals"], "properties": { "finalAnimals": true } },
       "else": { "properties": { "finalAnimals": false } },
       "allOf": [
+        {
+          "if": { "properties": { "rulesetId": { "const": "l03-dromedary-v1" } } },
+          "else": {
+            "properties": {
+              "finalAnimals": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/LegacyAnimalProfileFields" }
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {

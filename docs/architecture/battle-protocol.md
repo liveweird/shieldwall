@@ -251,6 +251,8 @@ All movement commits on simulation ticks. Infantry resolves first, with animal s
 
 `FactionObservation.animalContacts` carries the observed profile, body, pose, activity, gait and speed. Human observers confer contact. Unhandled animal perception affects the animal's behaviour. When the faction loses sight, its contact retains the last observed data and tick. The diagnostic `ReplayTrace.finalAnimals` verifies private animal state, including condition and pending behaviour. Both fields are required for the free-animal ruleset and omitted on earlier rulesets. The existing Worker transmits the faction observation and uses the same fixed-tick clock.
 
+`l03-dromedary-v1` extends the free-animal rules with the neutral `dromedary-v1` profile. A dromedary initializes with `walk` or `pace` as its preferred gait, and can report `stand`, `walk` or `pace`. Fear-driven flight uses `pace`. Earlier rulesets reject the new profile, and horse and dog retain their existing gait fields. Only the diagnostic trace carries a dromedary's exact stamina, fear and injury.
+
 ## Mounted combat
 
 `m5-mounted-combat-v1` extends the animal rules with a `mount-horse` capability and two individual orders attached to the rider's group command envelope. `mount` names a rider and horse. `dismount` names the rider. The group must own that rider at submission and scheduled start. The simulation reserves each rider and horse exclusively at the scheduled tick, then completes the action after fixed battle ticks. Completion records `executed`. A lost claim, invalid transition or blocked voluntary landing cancels with `mount-unavailable`. Regrouping after a reservation starts preserves it by identity. The rider's current group supplies subsequent movement and engagement intent.
