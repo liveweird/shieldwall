@@ -143,3 +143,24 @@ Second checkpoint verification:
 - `docker compose run --build --rm tools pnpm verify` passed all four GLB validations with zero errors/warnings, strict type checking, 10 headless tests and production build. The initial Babylon bundle remains approximately 7.56 MB minified (1.69 MB gzip), with a separate lazy glTF loader chunk. Size optimization remains open.
 - `docker compose run --build --rm browser pnpm test:browser` passed all three software-WebGL browser tests, including imported figure counts and changed battlefield pixels, camera/time controls, and a complete exported six-phase benchmark. Individual low-LOD skin deformation and pose continuity are not isolated by the screenshot tests.
 - Independent review findings on LOD phase alignment, benchmark sampling, asset skin/texture validation and retained collision coverage were addressed. Further art, performance and cross-platform qualification remains tracked in the backlog.
+
+## Native 1080p and WebGL recovery follow-up
+
+Chrome `159.0.8154.113` on the Apple M5 Max ran the rigged GLB prototype at a fixed 1920 × 1080 drawing buffer and 1× animation speed. The six-phase control uses 24 and 200 figures in the overlook, close camera and continuous camera sweep. The figure counts include both skinned detail levels and the distant shadows. The native driver records the browser's hardware and heap hints where available. Those hints approximate browser memory and leave GPU memory unmeasured.
+
+| Renderer at 200 figures | Overlook p95 | Close p95 | Sweep p95 |
+| --- | ---: | ---: | ---: |
+| WebGL 2 baseline | 48.8 ms | 28.7 ms | 33.6 ms |
+| WebGL 2 geometry fix | 20.1 ms | 21.9 ms | 21.6 ms |
+| WebGPU baseline | 35.5 ms | 31.2 ms | 35.0 ms |
+| WebGPU geometry fix | 21.8 ms | 21.9 ms | 22.6 ms |
+
+Each renderer ran once per version. The baseline ran WebGL 2 first and the geometry fix ran WebGPU first. The 24-figure controls ranged from 9.0 to 9.9 ms p95. The 200-figure sweeps passed from about 100 m to 9.5 m, kept at least 4.81 m of camera clearance and activated up to 29 high-detail figures. The fixed WebGL 2 and WebGPU exports recorded JS heap hints of 245 and 259 MB. The paused WebGL 2 image comparison found a summed absolute RGB difference above 30 in 0.054% of overlook pixels and 0.151% of close pixels. The baseline WebGPU report exported all six samples before the optional paused screenshot timed out. [Raw timing export](benchmarks/m0-native-1080-crowd.json)
+
+In the recovery trial, Chrome lost the WebGL context through `WEBGL_lose_context`, restored it and reached a fresh close-camera measurement at 200 figures. The baseline reported 256 stale GPU query errors before Chrome capped reporting. After the fix, the same trial reported zero. Frame interval and CPU measurements resume after a fresh warm-up. GPU query timing stays unavailable for the recovered context until the renderer is initialized again. A separate prototype change keeps geometryless GLB nodes in the transform hierarchy and instances only meshes with geometry. The existing crowd browser test now checks for the original Babylon warning at 200 figures.
+
+The final version confines the timer suspension to WebGL 2. In an isolated Chrome profile, destroying the current WebGPU `GPUDevice` caused Babylon to request a fresh device and resume close-camera measurements at 200 figures. GPU frame spans were unavailable through the browser's WebGPU instrumentation in this trial. Hardware device-failure behavior remains unmeasured.
+
+The final build also passed 80-figure spot checks at the same resolution. WebGL 2 measured 9.4 ms frame p95 in the overlook and 9.1 ms close up. WebGPU measured 9.0 and 8.6 ms. See `test-results/s03-native-1080/middle-report.json`.
+
+The focused WebGL recovery and skinned-crowd browser checks passed. Containerized verification passed 887 tests across 140 files, followed by the static build. The final WebGL-scoped build also passed the six checks on the extracted static archive. See `test-results/s03-native-1080/verify.log`, `recovery-browser.log`, `recovery-final-report.json` and `webgpu-loss-report.json` in the same evidence directory.

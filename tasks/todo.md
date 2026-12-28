@@ -25,7 +25,8 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Acceptance: 200 visible independently animated combatants with weapons/shields, shadows and representative movement; record renderer, quality tier, CPU/GPU, resolution, memory and frame times. Capture a comparable smaller baseline.
   - Verify: timed whole-arena overview, close melee and continuous zoom sweep on macOS after warm-up. Inspect frame pacing, LOD transitions, unit/side recognition, movement and terrain readability.
   - Dependencies: S02.
-  - Progress: 24/80/200 procedural and imported skinned fixtures, render metrics and a repeatable six-phase benchmark at 24/200 implemented. On Mac WebGPU at 3024 × 1418, the final shared-pose configuration with individual distant shadows reached 51.7–52.7 FPS at 200, compared with direct independent rigs at 29–35 FPS. Native WebGL 2 successfully booted and rendered both views. The controlled 1080p target, shadow optimization, device-loss recovery and Mac GPU/memory evidence remain open. See recorded benchmarks.
+  - Earlier benchmark: the 24/80/200 procedural and skinned fixtures include a repeatable six-phase benchmark at 24/200. On Mac WebGPU at 3024 × 1418, the shared-pose configuration with individual distant shadows reached 51.7–52.7 FPS at 200. Direct independent rigs reached 29–35 FPS. Native WebGL 2 booted and rendered both views.
+  - At a controlled 1920 × 1080, the geometry fix reached 20.1–22.6 ms frame p95 with 200 figures across both native renderers and all three views. WebGL 2 and WebGPU restored the crowd and fresh measurements after simulated loss. Hardware GPU memory and broader shadow optimization remain open. [Native 1080p follow-up](../docs/development/m0-feasibility.md#native-1080p-and-webgl-recovery-follow-up).
 
 - [x] **S04 — Headless physics and formation risk spike**
   - Scope: temporary simulation fixture, Rapier/spatial queries and group/individual movement prototype.
@@ -346,7 +347,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Shuttle one identified crate between the landings. Verified exclusive cargo location, deck occupancy, shared capacity, cancellation and occupied-slot recovery. [Ferry cargo checkpoint](../docs/development/l02-ferry-cargo-checkpoint.md).
   - [x] Qualify the loaded Reed Shoal detour. The direct crossing fails clearance, the marked channel clears both ways, and an occupied turn resumes without detaching passengers or cargo. [Reed Shoal checkpoint](../docs/development/l02-ferry-route-checkpoint.md).
   - [x] Qualify dockside damage and evacuation. The moored wreck cancels its pending operations, retains cargo and waits for room to evacuate the whole crew. [Quay Fire checkpoint](../docs/development/l02-ferry-fire-checkpoint.md).
-  - [ ] Define underway vessel loss, rescue and skirmish rules before introducing contested crossings.
+  - [x] Propose the rules for a disabled hull, whole-group rescue and its interaction with future skirmishes. [Underway rescue proposal](../docs/design/ferry-underway-loss.md).
+  - [ ] Review the underway rescue proposal and qualify a matched playable drill before introducing contested crossings.
 - [ ] **L03 — Additional animal species**
   - Scope: camels, elephants and other species appropriate to the culture, period and region.
   - Acceptance: validated profiles and historically supported roles with species-specific size, locomotion, load, fear, condition and command behavior.

@@ -36,7 +36,7 @@ Quay Fire starts with a damaged shuttle moored at the south landing. The same tw
 
 If the hull reaches zero integrity, fire resolves before commands and transfer commits on that tick. A boarding reservation is released with the group still ashore. An interrupted cargo transfer leaves the crate in its source location. An aboard manifest becomes an automatic evacuation request. The crew leaves together once the receiving paths and slots clear. A blocked evacuation keeps all passenger identities and positions aboard the stationary wreck. The wreck continues to occupy its hull footprint and carries any loaded crate after the crew leaves.
 
-The ordered crew can move again after evacuation. The owning faction sees hull integrity and the pending evacuation. Other factions receive the intact or destroyed state only under the usual sight rules. Underway loss, rescue and contested crossing rules remain open for a later skirmish slice.
+The ordered crew can move again after evacuation. The owning faction sees hull integrity and the pending evacuation. Other factions receive the intact or destroyed state only under the usual sight rules. The [underway rescue proposal](ferry-underway-loss.md) describes a separate recovery drill and the decisions needed for contested crossings.
 
 ## Implementation sequence
 
