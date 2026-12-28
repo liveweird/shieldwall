@@ -30,6 +30,9 @@
     },
     {
       "$ref": "#/$defs/EquipmentCatalog"
+    },
+    {
+      "$ref": "#/$defs/CampaignSave"
     }
   ],
   "$defs": {
@@ -889,6 +892,11 @@
             "timeLimitTick": { "$ref": "#/$defs/Tick" }
           }
         },
+        { "$ref": "#/$defs/TerminalBattleOutcome" }
+      ]
+    },
+    "TerminalBattleOutcome": {
+      "oneOf": [
         {
           "type": "object",
           "required": ["status", "timeLimitTick", "resolvedTick", "winnerFactionId", "reason"],
@@ -913,6 +921,45 @@
           }
         }
       ]
+    },
+    "CampaignChapterId": { "enum": ["meadow", "cliff-hamlet", "reedwater-ford"] },
+    "CampaignResult": {
+      "type": "object",
+      "required": ["chapterId", "battleId", "outcome"],
+      "additionalProperties": false,
+      "properties": {
+        "chapterId": { "$ref": "#/$defs/CampaignChapterId" },
+        "battleId": { "$ref": "#/$defs/Identifier" },
+        "outcome": { "$ref": "#/$defs/TerminalBattleOutcome" }
+      }
+    },
+    "CampaignAttempt": {
+      "type": "object",
+      "required": ["attemptId", "battleId", "chapterId", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "attemptId": { "$ref": "#/$defs/Identifier" },
+        "battleId": { "$ref": "#/$defs/Identifier" },
+        "chapterId": { "$ref": "#/$defs/CampaignChapterId" },
+        "status": { "enum": ["ready", "running"] }
+      }
+    },
+    "CampaignSave": {
+      "type": "object",
+      "required": ["schemaVersion", "campaignId", "runId", "revision", "results"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "campaignId": { "const": "l07-reed-march-v1" },
+        "runId": { "$ref": "#/$defs/Identifier" },
+        "revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "results": {
+          "type": "array",
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/CampaignResult" }
+        },
+        "attempt": { "$ref": "#/$defs/CampaignAttempt" }
+      }
     },
     "AiAction": {
       "enum": ["hold", "advance", "engage", "form", "withdraw", "rally", "shoot"]

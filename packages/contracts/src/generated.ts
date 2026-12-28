@@ -12,7 +12,8 @@ export type BattleProtocol =
   | WorkerResponse
   | ReplayTrace
   | HeadlessRun
-  | EquipmentCatalog;
+  | EquipmentCatalog
+  | CampaignSave;
 export type Scenario = {
   schemaVersion: 1;
   scenarioId: Identifier;
@@ -402,6 +403,8 @@ export type BattleOutcome =
       status: 'ongoing';
       timeLimitTick: Tick;
     }
+  | TerminalBattleOutcome;
+export type TerminalBattleOutcome =
   | {
       status: 'victory';
       timeLimitTick: Tick;
@@ -561,6 +564,7 @@ export type ReplayTrace = {
 };
 export type AiPlan = 'advance' | 'hold' | 'withdraw' | 'rally';
 export type AiAction = 'hold' | 'advance' | 'engage' | 'form' | 'withdraw' | 'rally' | 'shoot';
+export type CampaignChapterId = 'meadow' | 'cliff-hamlet' | 'reedwater-ford';
 
 export interface ArenaBoundsMeters {
   minX: number;
@@ -1251,4 +1255,26 @@ export interface QuiverProfile {
   label: string;
   emptyMassKilograms: number;
   capacity: number;
+}
+export interface CampaignSave {
+  schemaVersion: 1;
+  campaignId: 'l07-reed-march-v1';
+  runId: Identifier;
+  revision: number;
+  /**
+   * @maxItems 2
+   */
+  results: CampaignResult[];
+  attempt?: CampaignAttempt;
+}
+export interface CampaignResult {
+  chapterId: CampaignChapterId;
+  battleId: Identifier;
+  outcome: TerminalBattleOutcome;
+}
+export interface CampaignAttempt {
+  attemptId: Identifier;
+  battleId: Identifier;
+  chapterId: CampaignChapterId;
+  status: 'ready' | 'running';
 }

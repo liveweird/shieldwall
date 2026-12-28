@@ -2,6 +2,7 @@ import Ajv2020, { type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.
 import schema from '../schema/battle-v1.schema.json';
 import sandboxSchema from '../schema/sandbox-v1.schema.json';
 import type {
+  CampaignSave,
   Command,
   CommandOutcome,
   FactionObservation,
@@ -42,6 +43,7 @@ function validator<T>(name: string): ValidateFunction<T> {
 }
 
 const scenarioValidator = validator<Scenario>('Scenario');
+const campaignSaveValidator = validator<CampaignSave>('CampaignSave');
 const equipmentCatalogValidator = validator<EquipmentCatalog>('EquipmentCatalog');
 const commandValidator = validator<Command>('Command');
 const outcomeValidator = validator<CommandOutcome>('CommandOutcome');
@@ -77,6 +79,8 @@ function parse<T>(validate: ValidateFunction<T>, value: unknown, versioned = tru
 export const parseEquipmentCatalog = (value: unknown): EquipmentCatalog =>
   parse(equipmentCatalogValidator, value, false);
 export const parseScenario = (value: unknown): Scenario => parse(scenarioValidator, value);
+export const parseCampaignSave = (value: unknown): CampaignSave =>
+  parse(campaignSaveValidator, value);
 export const parseCommand = (value: unknown): Command => parse(commandValidator, value);
 export const parseCommandOutcome = (value: unknown): CommandOutcome =>
   parse(outcomeValidator, value);
