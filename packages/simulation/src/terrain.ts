@@ -32,6 +32,8 @@ const WET_SURFACE_EFFORT_INCREASES: Readonly<Record<TerrainCell['surface'], numb
   mud: 0.35,
   stone: 0.14,
 };
+const SNOW_SPEED_REDUCTION = 0.3;
+const SNOW_EFFORT_INCREASE = 0.25;
 // Provisional multipliers convert current speed into additional effective wading depth.
 // Softer beds leave less reserve for resisting the same flow.
 const WATER_CURRENT_FOOTING_SECONDS_PER_METER: Readonly<Record<TerrainCell['surface'], number>> = {
@@ -577,8 +579,15 @@ export class TerrainModel {
     segment: Segment,
     profile: TerrainTraversalProfile,
     groundWetnessFraction = 0,
+    snowCoverFraction = 0,
   ): TerrainSweep {
-    return this.inspectSweepInternal(segment, profile, groundWetnessFraction, true);
+    return this.inspectSweepInternal(
+      segment,
+      profile,
+      groundWetnessFraction,
+      snowCoverFraction,
+      true,
+    );
   }
 
   /** Returns undefined for an impassable sweep. Traversable costs may overflow to Infinity. */
@@ -586,26 +595,36 @@ export class TerrainModel {
     segment: Segment,
     profile: TerrainTraversalProfile,
     groundWetnessFraction = 0,
+    snowCoverFraction = 0,
   ): number | undefined {
-    return this.inspectSweepInternal(segment, profile, groundWetnessFraction, false);
+    return this.inspectSweepInternal(
+      segment,
+      profile,
+      groundWetnessFraction,
+      snowCoverFraction,
+      false,
+    );
   }
 
   private inspectSweepInternal(
     segment: Segment,
     profile: TerrainTraversalProfile,
     groundWetnessFraction: number,
+    snowCoverFraction: number,
     report: true,
   ): TerrainSweep;
   private inspectSweepInternal(
     segment: Segment,
     profile: TerrainTraversalProfile,
     groundWetnessFraction: number,
+    snowCoverFraction: number,
     report: false,
   ): number | undefined;
   private inspectSweepInternal(
     segment: Segment,
     profile: TerrainTraversalProfile,
     groundWetnessFraction: number,
+    snowCoverFraction: number,
     report: boolean,
   ): TerrainSweep | number | undefined {
     validateProfile(profile);
@@ -615,6 +634,9 @@ export class TerrainModel {
       groundWetnessFraction > 1
     ) {
       throw new RangeError('Ground wetness fraction must be finite and between zero and one.');
+    }
+    if (!Number.isFinite(snowCoverFraction) || snowCoverFraction < 0 || snowCoverFraction > 1) {
+      throw new RangeError('Snow cover fraction must be finite and between zero and one.');
     }
     const radius = profile.radiusMeters;
     const inset = {
@@ -770,7 +792,10 @@ export class TerrainModel {
             downhill * profile.downhillEffortPerGradient)
         : 0;
       let exposedFraction = 1;
-      if (groundWetnessFraction > 0 && waterSurfaceMeters !== undefined) {
+      if (
+        (groundWetnessFraction > 0 || snowCoverFraction > 0) &&
+        waterSurfaceMeters !== undefined
+      ) {
         const fromDepth = waterSurfaceMeters - from.y;
         const toDepth = waterSurfaceMeters - to.y;
         if (fromDepth > 0 && toDepth > 0) exposedFraction = 0;
@@ -780,21 +805,43 @@ export class TerrainModel {
         }
       }
       if (report) groundDistanceMeters += groundDistance;
-      if (groundWetnessFraction === 0 || exposedFraction === 0) {
+      if (snowCoverFraction === 0) {
+        if (groundWetnessFraction === 0 || exposedFraction === 0) {
+          if (report) effortDistanceMeters += groundDistance * effort;
+          travelCostMeters += groundDistance / speed;
+        } else {
+          const submergedFraction = 1 - exposedFraction;
+          const wetSpeedFactor =
+            1 - WET_SURFACE_SPEED_REDUCTIONS[cell.surface] * groundWetnessFraction;
+          if (report) {
+            const wetEffortFactor =
+              1 + WET_SURFACE_EFFORT_INCREASES[cell.surface] * groundWetnessFraction;
+            effortDistanceMeters +=
+              groundDistance * effort * (submergedFraction + exposedFraction * wetEffortFactor);
+          }
+          travelCostMeters +=
+            (groundDistance / speed) * (submergedFraction + exposedFraction / wetSpeedFactor);
+        }
+      } else if (exposedFraction === 0) {
         if (report) effortDistanceMeters += groundDistance * effort;
         travelCostMeters += groundDistance / speed;
       } else {
         const submergedFraction = 1 - exposedFraction;
         const wetSpeedFactor =
           1 - WET_SURFACE_SPEED_REDUCTIONS[cell.surface] * groundWetnessFraction;
+        const snowSpeedFactor = 1 - SNOW_SPEED_REDUCTION * snowCoverFraction;
         if (report) {
           const wetEffortFactor =
             1 + WET_SURFACE_EFFORT_INCREASES[cell.surface] * groundWetnessFraction;
+          const snowEffortFactor = 1 + SNOW_EFFORT_INCREASE * snowCoverFraction;
           effortDistanceMeters +=
-            groundDistance * effort * (submergedFraction + exposedFraction * wetEffortFactor);
+            groundDistance *
+            effort *
+            (submergedFraction + exposedFraction * wetEffortFactor * snowEffortFactor);
         }
         travelCostMeters +=
-          (groundDistance / speed) * (submergedFraction + exposedFraction / wetSpeedFactor);
+          (groundDistance / speed) *
+          (submergedFraction + exposedFraction / (wetSpeedFactor * snowSpeedFactor));
       }
     }
     if (!report) return travelCostMeters;
@@ -814,11 +861,17 @@ export class TerrainModel {
     profile: TerrainTraversalProfile,
     baseAllowance: number,
     groundWetnessFraction = 0,
+    snowCoverFraction = 0,
   ): GroundPointMeters {
     if (!Number.isFinite(baseAllowance) || baseAllowance < 0)
       throw new RangeError('Terrain step allowance must be finite and nonnegative.');
     if (baseAllowance === 0 || (from.x === target.x && from.z === target.z)) return { ...from };
-    const whole = this.inspectSweep({ from, to: target }, profile, groundWetnessFraction);
+    const whole = this.inspectSweep(
+      { from, to: target },
+      profile,
+      groundWetnessFraction,
+      snowCoverFraction,
+    );
     if (whole.traversable && whole.travelCostMeters <= baseAllowance + EPSILON)
       return { ...target };
     if (!this.sample(from)) return { ...from };
@@ -833,6 +886,7 @@ export class TerrainModel {
           { from, to: candidate },
           profile,
           groundWetnessFraction,
+          snowCoverFraction,
         );
         const costTolerance = Math.max(EPSILON, baseAllowance * 1e-8);
         if (inspected.traversable && inspected.travelCostMeters <= baseAllowance + costTolerance) {
@@ -847,7 +901,12 @@ export class TerrainModel {
       }
     }
     if (low === 0) {
-      const start = this.inspectSweep({ from, to: from }, profile, groundWetnessFraction);
+      const start = this.inspectSweep(
+        { from, to: from },
+        profile,
+        groundWetnessFraction,
+        snowCoverFraction,
+      );
       if (!start.traversable) return { ...from };
     }
     // The verified ratio brackets the useful interval in common cases. Twelve fixed refinements
@@ -855,7 +914,12 @@ export class TerrainModel {
     for (let iteration = 0; iteration < LIMIT_STEP_REFINEMENT_ITERATIONS; iteration += 1) {
       const middle = (low + high) / 2;
       const candidate = groundPointAt({ from, to: target }, middle);
-      const inspected = this.inspectSweep({ from, to: candidate }, profile, groundWetnessFraction);
+      const inspected = this.inspectSweep(
+        { from, to: candidate },
+        profile,
+        groundWetnessFraction,
+        snowCoverFraction,
+      );
       if (inspected.traversable && inspected.travelCostMeters <= baseAllowance + EPSILON)
         low = middle;
       else high = middle;

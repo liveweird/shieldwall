@@ -859,11 +859,15 @@ export function BattlefieldView({
         data-terrain-ground-vertices={terrainVisual?.groundVertices}
         data-terrain-water-triangles={terrainVisual?.waterTriangles}
         data-terrain-vegetation-meshes={terrainVisual?.vegetationMeshes}
+        data-terrain-snow-cover={terrainVisual?.snowCoverFraction}
         data-estate-buildings={terrainVisual?.estateBuildings}
         data-warrior-culture={warriorCulture ?? undefined}
         data-fog-end-meters={weatherVisual?.fogEndMeters}
         data-rain-streaks={weatherVisual?.rainStreaks}
         data-rain-phase={weatherVisual?.rainPhase}
+        data-snowflakes={weatherVisual?.snowflakes}
+        data-snow-phase={weatherVisual?.snowPhase}
+        data-snow-cover={weatherVisual?.snowCoverFraction}
         data-moonlit={weatherVisual?.moonlit}
         data-fire-effects={fireVisual.effects}
         data-fire-flames={fireVisual.flames}

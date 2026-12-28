@@ -117,6 +117,7 @@ export type RangedState =
     };
 export type AnimalProfileId = 'horse-v1' | 'dog-v1' | 'dromedary-v1';
 export type VehicleProfileId = 'cart-v1' | 'carriage-v1';
+export type SnowDepthMillimeters = number;
 export type FireMaterialId = 'grass' | 'brush' | 'timber';
 export type CommandOrder =
   | GroupOrder
@@ -789,6 +790,7 @@ export interface TerrainCell {
 }
 export interface EnvironmentDefinition {
   initialWetnessFraction: number;
+  initialSnowDepthMillimeters?: SnowDepthMillimeters;
   /**
    * @minItems 1
    * @maxItems 24
@@ -803,6 +805,7 @@ export interface EnvironmentForcing {
   illuminanceLux: number;
   meteorologicalOpticalRangeMeters: number;
   rainMillimetersPerHour: number;
+  snowfallMillimetersPerHour?: number;
   relativeHumidityFraction: number;
   windMetersPerSecond: {
     x: number;
@@ -1068,6 +1071,7 @@ export interface MeleeEvent {
 export interface ObservedEnvironment {
   forcing: EnvironmentForcing;
   groundWetnessFraction: number;
+  snowDepthMillimeters?: SnowDepthMillimeters;
   ambientSightRangeMeters: number;
 }
 export interface ObservedFireEffect {

@@ -128,6 +128,12 @@ import {
   type WeatherPreset,
 } from '../../packages/simulation/src/weatherScenario.js';
 import {
+  createWinterScenario,
+  WINTER_LAYOUTS,
+  WINTER_MARCH_DESTINATION,
+  type WinterLayout,
+} from '../../packages/simulation/src/winterScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -163,6 +169,7 @@ import {
   SANDBOX_CONDITIONS,
 } from '../../packages/simulation/src/sandboxScenario.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import { snowCoverFraction } from '../../packages/simulation/src/environment.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
 import {
   getArrowProfile,
@@ -271,6 +278,7 @@ const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
 const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
+const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -323,6 +331,8 @@ const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
   ? (requestedWeather as WeatherPreset)
   : 'front';
+const winterLayout: WinterLayout =
+  WINTER_LAYOUTS.find((layout) => layout === query.get('winter-layout')) ?? 'dry';
 const requestedFire = query.get('fire');
 const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
   ? (requestedFire as FirePreset)
@@ -362,6 +372,7 @@ const hasTerrain =
   isShallowCrossingArena ||
   isWeatherArena ||
   isWeatherFordArena ||
+  isWinterMeadowArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -410,6 +421,7 @@ const commandArenas = [
   'shallow-crossing',
   'weather',
   'weather-ford',
+  'winter-meadow',
   'fire',
   'structures',
   'custom',
@@ -445,6 +457,8 @@ function commandArenaHref(
   if (arena) params.set('arena', arena);
   if (arena === 'skirmish' && size === 40) params.set('size', '40');
   if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
+  if (arena === 'winter-meadow' && winterLayout !== 'dry')
+    params.set('winter-layout', winterLayout);
   if (arena === 'fire') params.set('fire', selectedFire);
   if (arena === 'structures') params.set('structures', selectedStructures);
   if (arena === 'ridge-fence') params.set('line', selectedRidgeFenceLine);
@@ -507,6 +521,8 @@ function combinedSkirmishHref(size: 24 | 80 | 200): string {
 
 function createCommandScenario() {
   switch (currentArena) {
+    case 'winter-meadow':
+      return createWinterScenario(winterLayout);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'listening-yard':
@@ -1136,38 +1152,42 @@ function CommandBattle({
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [remoteDelivery, setRemoteDelivery] = useState<'voice' | 'courier'>('voice');
   const [destinationX, setDestinationX] = useState(
-    isShallowCrossingArena
-      ? String(terrainGateOpeningOrders[0].destinationMeters.x)
-      : isMessengerGateArena
-        ? String(COURIER_DRILL_DESTINATION.x)
-        : isVoiceYardArena
-          ? String(VOICE_DRILL_DESTINATION.x)
-          : isDraftTransportArena
-            ? String(DRAFT_TARGET.x)
-            : isMountedHorsesArena
-              ? String(MOUNTED_TARGET.x)
-              : isMountedFordArena
-                ? String(MOUNTED_FORD_TARGET.x)
-                : isBarricadeTrial
-                  ? String(BARRICADE_DESTINATION.x)
-                  : '0',
+    isWinterMeadowArena
+      ? String(WINTER_MARCH_DESTINATION.x)
+      : isShallowCrossingArena
+        ? String(terrainGateOpeningOrders[0].destinationMeters.x)
+        : isMessengerGateArena
+          ? String(COURIER_DRILL_DESTINATION.x)
+          : isVoiceYardArena
+            ? String(VOICE_DRILL_DESTINATION.x)
+            : isDraftTransportArena
+              ? String(DRAFT_TARGET.x)
+              : isMountedHorsesArena
+                ? String(MOUNTED_TARGET.x)
+                : isMountedFordArena
+                  ? String(MOUNTED_FORD_TARGET.x)
+                  : isBarricadeTrial
+                    ? String(BARRICADE_DESTINATION.x)
+                    : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
-    isShallowCrossingArena
-      ? String(terrainGateOpeningOrders[0].destinationMeters.z)
-      : isMessengerGateArena
-        ? String(COURIER_DRILL_DESTINATION.z)
-        : isVoiceYardArena
-          ? String(VOICE_DRILL_DESTINATION.z)
-          : isDraftTransportArena
-            ? String(DRAFT_TARGET.z)
-            : isMountedHorsesArena
-              ? String(MOUNTED_TARGET.z)
-              : isMountedFordArena
-                ? String(MOUNTED_FORD_TARGET.z)
-                : isBarricadeTrial
-                  ? String(BARRICADE_DESTINATION.z)
-                  : '0',
+    isWinterMeadowArena
+      ? String(WINTER_MARCH_DESTINATION.z)
+      : isShallowCrossingArena
+        ? String(terrainGateOpeningOrders[0].destinationMeters.z)
+        : isMessengerGateArena
+          ? String(COURIER_DRILL_DESTINATION.z)
+          : isVoiceYardArena
+            ? String(VOICE_DRILL_DESTINATION.z)
+            : isDraftTransportArena
+              ? String(DRAFT_TARGET.z)
+              : isMountedHorsesArena
+                ? String(MOUNTED_TARGET.z)
+                : isMountedFordArena
+                  ? String(MOUNTED_FORD_TARGET.z)
+                  : isBarricadeTrial
+                    ? String(BARRICADE_DESTINATION.z)
+                    : '0',
   );
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
   const [splitSelection, setSplitSelection] = useState<{
@@ -2267,6 +2287,9 @@ function CommandBattle({
           <a className="command-preview__back" href={commandArenaHref('weather-ford')}>
             {isWeatherFordArena ? 'Restart weather ford' : 'Weather ford →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('winter-meadow')}>
+            {isWinterMeadowArena ? 'Restart Winter Meadow' : 'Winter Meadow →'}
+          </a>
           <a className="command-preview__back" href={commandArenaHref('fire')}>
             {isFireArena ? 'Restart Ember Meadow' : 'Ember Meadow →'}
           </a>
@@ -2280,6 +2303,7 @@ function CommandBattle({
               isPerceptionSkirmish ||
               isFordArena ||
               isWeatherPresentation ||
+              isWinterMeadowArena ||
               isFireArena ||
               isStructuresArena ||
               isRidgeFenceArena ||
@@ -2311,6 +2335,8 @@ function CommandBattle({
               'Reedwater Ford · Weather observation'
             ) : isWeatherArena ? (
               'Weather field · Stationary sight line'
+            ) : isWinterMeadowArena ? (
+              `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
             ) : isTerrainTrafficArena ? (
               'Stone Gates · Coordinated passage drill'
             ) : isShallowCrossingArena ? (
@@ -2423,6 +2449,30 @@ function CommandBattle({
             </select>
           </label>
           <span>Changing the setting restarts this fixed battlefield.</span>
+        </section>
+      )}
+
+      {isWinterMeadowArena && (
+        <section className="command-preview__weather-bar" aria-label="Winter Meadow controls">
+          <label htmlFor="winter-layout-setting">
+            Winter conditions
+            <select
+              id="winter-layout-setting"
+              value={winterLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('winter-meadow'), window.location.origin);
+                const layout = event.target.value as WinterLayout;
+                if (layout === 'dry') next.searchParams.delete('winter-layout');
+                else next.searchParams.set('winter-layout', layout);
+                window.location.assign(next);
+              }}
+            >
+              <option value="dry">Dry meadow</option>
+              <option value="snow">Settled snow</option>
+              <option value="falling">Falling snow</option>
+            </select>
+          </label>
+          <span>Changing conditions restarts the same march, archers and sight line.</span>
         </section>
       )}
 
@@ -3013,23 +3063,25 @@ function CommandBattle({
                     ? 'Observe the animals as they move and react'
                     : isListeningYardArena
                       ? 'Listen for the hidden patrol without revealing its position'
-                      : isShallowCrossingArena
-                        ? 'Exchange both Reed lines across the shallow river shelf'
-                        : isMessengerGateArena
-                          ? 'Carry the movement order through the gate to the receiver'
-                          : isVoiceYardArena
-                            ? 'Deliver the movement order from commander to receiver'
-                            : isFrankishEstateArena
-                              ? 'Command the Reed retinue around the estate and break the Hill retinue'
-                              : isCombinedSkirmishArena
-                                ? 'Coordinate the mixed force and break the opposing line'
-                                : isDraftTransportArena
-                                  ? 'Harness the horse and drive the vehicle to the marker'
-                                  : isMountedHorsesArena
-                                    ? 'Mount, charge and resolve contact'
-                                    : isMountedFordArena
-                                      ? 'Reach the north bank on foot and on horseback'
-                                      : 'Break the opposing force'}
+                      : isWinterMeadowArena
+                        ? 'March the Reed line across the meadow and observe the winter footing'
+                        : isShallowCrossingArena
+                          ? 'Exchange both Reed lines across the shallow river shelf'
+                          : isMessengerGateArena
+                            ? 'Carry the movement order through the gate to the receiver'
+                            : isVoiceYardArena
+                              ? 'Deliver the movement order from commander to receiver'
+                              : isFrankishEstateArena
+                                ? 'Command the Reed retinue around the estate and break the Hill retinue'
+                                : isCombinedSkirmishArena
+                                  ? 'Coordinate the mixed force and break the opposing line'
+                                  : isDraftTransportArena
+                                    ? 'Harness the horse and drive the vehicle to the marker'
+                                    : isMountedHorsesArena
+                                      ? 'Mount, charge and resolve contact'
+                                      : isMountedFordArena
+                                        ? 'Reach the north bank on foot and on horseback'
+                                        : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -3184,33 +3236,35 @@ function CommandBattle({
                 ? 'Voice Yard tactical arena'
                 : isMessengerGateArena
                   ? 'Messenger Gate tactical arena'
-                  : isShallowCrossingArena
-                    ? 'Shallow Crossing tactical arena'
-                    : isListeningYardArena
-                      ? 'Listening Yard tactical arena'
-                      : isFrankishEstateArena
-                        ? 'Frankish Estate tactical arena'
-                        : isStructuresArena
-                          ? 'Timber Gate tactical arena'
-                          : isFireArena
-                            ? 'Fire tactical arena'
-                            : supportsRanged
-                              ? 'Ranged tactical arena'
-                              : isCombinedSkirmishArena
-                                ? 'Combined skirmish tactical arena'
-                                : isSkirmishArena
-                                  ? 'Skirmish tactical arena'
-                                  : isMoraleArena
-                                    ? 'Morale tactical arena'
-                                    : isShieldwallArena
-                                      ? 'Shieldwall tactical arena'
-                                      : isDuelArena
-                                        ? 'Melee duel tactical arena'
-                                        : isTrafficArena
-                                          ? 'Traffic tactical arena'
-                                          : isChokepointArena
-                                            ? 'Chokepoint tactical arena'
-                                            : 'Condition drill tactical arena'
+                  : isWinterMeadowArena
+                    ? 'Winter Meadow tactical arena'
+                    : isShallowCrossingArena
+                      ? 'Shallow Crossing tactical arena'
+                      : isListeningYardArena
+                        ? 'Listening Yard tactical arena'
+                        : isFrankishEstateArena
+                          ? 'Frankish Estate tactical arena'
+                          : isStructuresArena
+                            ? 'Timber Gate tactical arena'
+                            : isFireArena
+                              ? 'Fire tactical arena'
+                              : supportsRanged
+                                ? 'Ranged tactical arena'
+                                : isCombinedSkirmishArena
+                                  ? 'Combined skirmish tactical arena'
+                                  : isSkirmishArena
+                                    ? 'Skirmish tactical arena'
+                                    : isMoraleArena
+                                      ? 'Morale tactical arena'
+                                      : isShieldwallArena
+                                        ? 'Shieldwall tactical arena'
+                                        : isDuelArena
+                                          ? 'Melee duel tactical arena'
+                                          : isTrafficArena
+                                            ? 'Traffic tactical arena'
+                                            : isChokepointArena
+                                              ? 'Chokepoint tactical arena'
+                                              : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -3465,7 +3519,11 @@ function CommandBattle({
               )}
             </section>
           )}
-          {(isWeatherPresentation || isFireArena || isStructuresArena || isCustomArena) && (
+          {(isWeatherPresentation ||
+            isWinterMeadowArena ||
+            isFireArena ||
+            isStructuresArena ||
+            isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
               <div className="command-preview__panel-heading">
                 <h2 id="conditions-title">Observed conditions</h2>
@@ -3494,6 +3552,26 @@ function CommandBattle({
                       {environment.forcing.rainMillimetersPerHour.toFixed(1)} mm/h
                     </dd>
                   </div>
+                  {isWinterMeadowArena && (
+                    <>
+                      <div>
+                        <dt>Snowfall</dt>
+                        <dd>
+                          {(environment.forcing.snowfallMillimetersPerHour ?? 0).toFixed(1)} mm/h
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Snow depth</dt>
+                        <dd>{(environment.snowDepthMillimeters ?? 0).toFixed(1)} mm</dd>
+                      </div>
+                      <div>
+                        <dt>Snow cover</dt>
+                        <dd>
+                          {displayPercent(snowCoverFraction(environment.snowDepthMillimeters))}
+                        </dd>
+                      </div>
+                    </>
+                  )}
                   <div>
                     <dt>Wind</dt>
                     <dd>
@@ -4929,49 +5007,51 @@ function CommandBattle({
                                   : ridgeFenceLinePreset === 'wounded'
                                     ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
                                     : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
-                                : isShallowCrossingArena
-                                  ? 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
-                                  : isTerrainTrafficArena
-                                    ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
-                                    : isFordArena
-                                      ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
-                                      : isTerrainSightArena
-                                        ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
-                                        : isPerceptionDrill
-                                          ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
-                                          : isPerceptionSkirmish
-                                            ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
-                                            : isRangedDrill
-                                              ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                                              : isRangedSkirmish
-                                                ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                                                : isSkirmishArena
-                                                  ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                                                  : isMoraleArena
-                                                    ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                                                    : isShieldwallArena
-                                                      ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                                                      : isDuelArena
-                                                        ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                                                        : isTrafficArena
-                                                          ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                                                          : isChokepointArena
-                                                            ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                                            : isMountedFordArena
-                                                              ? 'Preview the north-bank destination on foot, then mount and preview it again.'
-                                                              : isMessengerGateArena
-                                                                ? 'Try the voice call across the gate, then choose Courier and send the same order. Pause while the runner is outbound to inspect the authoritative pose; the guarded passage can intercept the message before receipt.'
-                                                                : isVoiceYardArena
-                                                                  ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
-                                                                  : isFerryFireArena
-                                                                    ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
-                                                                    : isFerryRouteArena
-                                                                      ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
-                                                                      : isFerryCargoArena
-                                                                        ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
-                                                                        : isPassengerFerryArena
-                                                                          ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
-                                                                          : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                : isWinterMeadowArena
+                                  ? 'Issue the matched march while paused, preview the route cost, then compare dry ground, settled cover and active snowfall. Use wide and close views without treating hidden contacts as visible.'
+                                  : isShallowCrossingArena
+                                    ? 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
+                                    : isTerrainTrafficArena
+                                      ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
+                                      : isFordArena
+                                        ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
+                                        : isTerrainSightArena
+                                          ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
+                                          : isPerceptionDrill
+                                            ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                                            : isPerceptionSkirmish
+                                              ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                                              : isRangedDrill
+                                                ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                                                : isRangedSkirmish
+                                                  ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                                                  : isSkirmishArena
+                                                    ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                                                    : isMoraleArena
+                                                      ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                                                      : isShieldwallArena
+                                                        ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                                                        : isDuelArena
+                                                          ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                                                          : isTrafficArena
+                                                            ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                                            : isChokepointArena
+                                                              ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                                              : isMountedFordArena
+                                                                ? 'Preview the north-bank destination on foot, then mount and preview it again.'
+                                                                : isMessengerGateArena
+                                                                  ? 'Try the voice call across the gate, then choose Courier and send the same order. Pause while the runner is outbound to inspect the authoritative pose; the guarded passage can intercept the message before receipt.'
+                                                                  : isVoiceYardArena
+                                                                    ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
+                                                                    : isFerryFireArena
+                                                                      ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
+                                                                      : isFerryRouteArena
+                                                                        ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
+                                                                        : isFerryCargoArena
+                                                                          ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
+                                                                          : isPassengerFerryArena
+                                                                            ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
+                                                                            : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

@@ -84,6 +84,7 @@ function terrainCost(
   points: readonly GroundPointMeters[],
   offsets: readonly GroundPointMeters[],
   groundWetnessFraction: number,
+  snowCoverFraction: number,
   profile = INFANTRY_TRAVERSAL_PROFILE,
 ): Pick<RoutePreview, 'terrainCostMeters'> {
   if (!model) return {};
@@ -101,6 +102,7 @@ function terrainCost(
               },
               profile,
               groundWetnessFraction,
+              snowCoverFraction,
             ).travelCostMeters,
         ),
       )
@@ -136,7 +138,7 @@ function mountedFordRoutePreview(
     const points = completeRoute(start, waypoints);
     return {
       points,
-      ...terrainCost(terrain, points, offset, groundWetnessFraction, profile),
+      ...terrainCost(terrain, points, offset, groundWetnessFraction, 0, profile),
     };
   });
   const [first] = routes;
@@ -223,6 +225,8 @@ export function calculateRoutePreview(
   const planning = terrain ? new TerrainNavigation(terrain, obstacles, profile, gates) : undefined;
   const groundWetnessFraction =
     planning?.setGroundWetness(observation.environment?.groundWetnessFraction ?? 0) ?? 0;
+  const snowCoverFraction =
+    planning?.setSnowDepth(observation.environment?.snowDepthMillimeters) ?? 0;
 
   const destinationFootprintIsClear = offsets.every((offset) => {
     const point = {
@@ -249,7 +253,7 @@ export function calculateRoutePreview(
       kind: 'formation',
       points,
       destination: copiedDestination,
-      ...terrainCost(terrain, points, offsets, groundWetnessFraction, profile),
+      ...terrainCost(terrain, points, offsets, groundWetnessFraction, snowCoverFraction, profile),
     };
   }
 
@@ -269,6 +273,13 @@ export function calculateRoutePreview(
     kind: 'single-file',
     points,
     destination: copiedDestination,
-    ...terrainCost(terrain, points, [{ x: 0, z: 0 }], groundWetnessFraction, profile),
+    ...terrainCost(
+      terrain,
+      points,
+      [{ x: 0, z: 0 }],
+      groundWetnessFraction,
+      snowCoverFraction,
+      profile,
+    ),
   };
 }

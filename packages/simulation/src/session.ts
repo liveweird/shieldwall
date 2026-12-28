@@ -94,6 +94,7 @@ import {
   TERRAIN_GATES_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
+  WINTER_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
   FRANKISH_RULESET_ID,
   FOOTSTEPS_RULESET_ID,
@@ -221,6 +222,7 @@ export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
 export const TERRAIN_GATES_SESSION_BUILD = TERRAIN_GATES_RULESET_ID;
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
+export const WINTER_SESSION_BUILD = WINTER_RULESET_ID;
 export const COVER_ROUTING_SESSION_BUILD = COVER_ROUTING_RULESET_ID;
 export const FRANKISH_SESSION_BUILD = FRANKISH_RULESET_ID;
 export const FOOTSTEPS_SESSION_BUILD = FOOTSTEPS_RULESET_ID;
@@ -254,6 +256,7 @@ export {
   TERRAIN_GATES_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
+  WINTER_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
   FOOTSTEPS_RULESET_ID,
   VOICE_ORDERS_RULESET_ID,
@@ -304,6 +307,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return WEATHER_SESSION_BUILD;
     case WEATHER_V2_RULESET_ID:
       return WEATHER_V2_SESSION_BUILD;
+    case WINTER_RULESET_ID:
+      return WINTER_SESSION_BUILD;
     case COVER_ROUTING_RULESET_ID:
       return COVER_ROUTING_SESSION_BUILD;
     case FRANKISH_RULESET_ID:
@@ -676,6 +681,7 @@ export class BattleSession {
   private fireSight?: DynamicSightConditions;
   private fireThreats?: ReadonlyMap<Identifier, GroundPointMeters>;
   private groundWetness = 0;
+  private snowCover = 0;
   private visibilityGeometry?: VisibilityGeometry;
   private readonly perceptionMemory?: PerceptionMemory;
   private readonly observationProjection?: ObservationProjection;
@@ -873,7 +879,7 @@ export class BattleSession {
       } catch (error) {
         invalidScenario(error instanceof Error ? error.message : 'Environment data is invalid.');
       }
-      this.updateTerrainWetness();
+      this.updateTerrainFooting();
     }
     this.scenario = clone(parsed);
     this.movementEnabled = this.scenario.rulesetId !== LEGACY_RULESET_ID;
@@ -1213,6 +1219,7 @@ export class BattleSession {
       combinedGates,
     );
     navigation.setGroundWetness(this.groundWetness);
+    navigation.setSnowDepth(this.environment?.current.snowDepthMillimeters);
     return { obstacles, gates: combinedGates, navigation };
   }
 
@@ -1570,7 +1577,7 @@ export class BattleSession {
       if (this.battleFinished) continue;
       if (this.environment) {
         this.environment.advance(this.currentTick);
-        this.updateTerrainWetness();
+        this.updateTerrainFooting();
       }
       if (this.fire) {
         this.fire.advance(this.currentTick, this.environment!.current);
@@ -3984,6 +3991,7 @@ export class BattleSession {
         sweep,
         INFANTRY_TRAVERSAL_PROFILE,
         this.groundWetness,
+        this.snowCover,
       );
       if (!evaluated.traversable) return false;
       this.terrainSweeps.set(sweep, evaluated);
@@ -4021,6 +4029,7 @@ export class BattleSession {
       INFANTRY_TRAVERSAL_PROFILE,
       baseAllowance,
       this.groundWetness,
+      this.snowCover,
     );
     return Math.min(1, Math.sqrt(distanceSquared(from, limited) / intendedSquared));
   }
@@ -4038,16 +4047,25 @@ export class BattleSession {
         INFANTRY_TRAVERSAL_PROFILE,
         allowance,
         this.groundWetness,
+        this.snowCover,
       ) ?? proposed
     );
   }
 
-  private updateTerrainWetness(): void {
-    const wetness = this.environment!.current.groundWetnessFraction;
+  private updateTerrainFooting(): void {
+    const { groundWetnessFraction: wetness, snowDepthMillimeters } = this.environment!.current;
     const next = this.physicalLayout.navigation!.setGroundWetness(wetness);
-    if (this.groundWetness === next) return;
+    const nextSnow = this.physicalLayout.navigation!.setSnowDepth(snowDepthMillimeters);
+    const snowChanged = this.snowCover !== nextSnow;
+    if (this.groundWetness === next && !snowChanged) return;
     this.groundWetness = next;
-    for (const layout of this.knownLayouts.values()) layout.navigation!.setGroundWetness(wetness);
+    this.snowCover = nextSnow;
+    for (const layout of this.knownLayouts.values()) {
+      layout.navigation!.setGroundWetness(wetness);
+      layout.navigation!.setSnowDepth(snowDepthMillimeters);
+    }
+    if (snowChanged)
+      for (const controller of this.aiCommanders.values()) controller.routeMemo.clear();
   }
 
   private advanceReformation(

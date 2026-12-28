@@ -158,6 +158,8 @@ Open [Reed March](http://127.0.0.1:5173/?mode=campaign) for a two-battle campaig
 
 Open [Shallow Crossing](http://127.0.0.1:5173/?mode=command&arena=shallow-crossing) and send both friendly lines to the opposite banks. Compare **Narrow ford** with **Wide shallows**. Pass `--shallow-crossing narrow` or `--shallow-crossing wide` to record the exchange. [Shallow Crossing checkpoint](docs/development/l08-shallow-crossing-checkpoint.md).
 
+Open [Winter Meadow](http://127.0.0.1:5173/?mode=command&arena=winter-meadow) and march the Reed line to X −4, Z −7. Compare **Dry meadow**, **Settled snow**, and **Falling snow**. The archer has a nearby target and a distant contact to check in snowfall. Pass `--winter-meadow dry`, `--winter-meadow snow`, or `--winter-meadow falling` for the matched exercises. [Winter Meadow checkpoint](docs/development/l09-winter-meadow-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

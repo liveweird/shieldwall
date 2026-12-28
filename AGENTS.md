@@ -43,6 +43,7 @@ Follow the owner's global development and delegation workflow.
 - [M3 terrain checkpoint](docs/development/m3-terrain-checkpoint.md) records the ford and sight drills, exact replays and terrain benchmark.
 - [M3 terrain traffic checkpoint](docs/development/m3-terrain-traffic-checkpoint.md) records coordinated movement through multiple gates and the population-cap workload.
 - [Weather design](docs/design/weather.md) describes the fixed-tick ambient timeline and its simulation inputs.
+- [Winter Meadow checkpoint](docs/development/l09-winter-meadow-checkpoint.md) records dry and snowy marches, sight and arrow dispersion, and tick-driven presentation.
 - [M3 weather checkpoint](docs/development/m3-weather-checkpoint.md) records the meadow, weather ford, replay and 200-warrior stress evidence.
 - [Fire design](docs/design/fire.md) covers tick-driven fuel, smoke, exposure and faction observation.
 - [M3 fire checkpoint](docs/development/m3-fire-checkpoint.md) records the Ember Meadow drills and the scale workload.
@@ -108,6 +109,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Pass `--voice-yard clear attempt`, `--voice-yard rain approach`, `--voice-yard screen attempt`, `--voice-yard clear cancel` or `--voice-yard clear interrupt` to record matched Voice Yard exercises.
 - Pass `--messenger-gate clear courier`, `--messenger-gate clear compare` or `--messenger-gate guarded courier` to record physical order delivery or interception.
 - Pass `--shallow-crossing narrow` or `--shallow-crossing wide` to record terrain-derived friendly traffic through the ford.
+- Pass `--winter-meadow dry`, `--winter-meadow snow`, or `--winter-meadow falling` to record the matched winter drills.
 - Pass `--ridge-fence intact`, `--ridge-fence wounded` or `--ridge-fence gap` to record the Ridge and Fence tactical drill.
 - Pass `--ferry clear` or `--ferry occupied` to record the passenger ferry round trip, including the guard's move in the occupied-landing case.
 - Pass `--ferry-cargo clear` or `--ferry-cargo occupied` to record the cargo delivery and its state through shore and deck transfers.

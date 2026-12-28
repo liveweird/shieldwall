@@ -18,4 +18,12 @@ At arrow release, rain up to 35 mm/h adds up to 35% dispersion. Reduced light an
 
 The coefficients are provisional game calibration. Meteorological optical range describes attenuation for a defined contrast target. Human recognition varies with adaptation and target size, and moonlight varies considerably with phase and conditions. [NOAA visibility observations](https://tidesandcurrents.noaa.gov/publications/VisibilityUserGuide.pdf), [National Park Service night vision](https://home.nps.gov/subjects/nightskies/how-light-works.htm), [Astronomy & Geophysics moonlight measurements](https://academic.oup.com/astrogeo/article/58/1/1.31/2938119).
 
-Snow, local smoke and firelight remain separate mechanics. Ambient forcing supplies the humidity and wind inputs for the fire hazard slice. Local hazards use their own faction-scoped projection.
+Ambient forcing supplies the humidity and wind inputs for the fire hazard slice. Local smoke and firelight use their own faction-scoped projection.
+
+## Winter ground and falling snow
+
+`l09-winter-v1` adds initial snow depth in millimetres and snowfall rate in millimetres of fresh depth per hour. Winter keyframes use zero rain. Each active tick adds the interpolated snowfall rate divided by 3,600 seconds and the tick frequency. The accumulated depth is capped at 100 mm. Cover rises linearly to 20 mm. The ground cost uses 0.02 steps of that cover fraction and invalidates cached route edges at a bucket change.
+
+Full snow cover reduces exposed-land speed by 30% and increases effort by 25%. A sweep still uses the existing depth-based wading factors for the submerged portion. Falling snow caps optical range at `2160 / rate` metres when the rate is positive. Full-rate snowfall in Winter Meadow gives 36 m of optical range and 24.12 m of ambient warrior-recognition range. Sight and arrow dispersion use this same optical bound and their existing light and geometry rules.
+
+The battlefield uses the public forcing and depth. Its ground tint reflects settled cover, fog uses the same optical bound, and bounded flakes advance with battle ticks. Reduced effects hides flakes while retaining practical visibility cues. The first winter slice uses provisional movement and optical calibration. Ice, melt, drift, and temperature-driven fire interaction require additional terrain and environment rules.

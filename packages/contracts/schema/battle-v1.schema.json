@@ -1872,6 +1872,24 @@
           "else": { "properties": { "couriers": false } }
         },
         {
+          "if": { "properties": { "rulesetId": { "const": "l09-winter-v1" } } },
+          "then": {
+            "required": ["terrain", "environment", "skirmish"],
+            "properties": {
+              "terrain": true,
+              "environment": { "$ref": "#/$defs/WinterEnvironmentDefinitionFields" },
+              "skirmish": true,
+              "contactPolicy": { "const": "line-of-sight" },
+              "fire": false
+            }
+          },
+          "else": {
+            "properties": {
+              "environment": { "$ref": "#/$defs/EarlierEnvironmentDefinitionFields" }
+            }
+          }
+        },
+        {
           "if": { "properties": { "rulesetId": { "const": "l03-dromedary-v1" } } },
           "else": {
             "properties": {
@@ -2721,6 +2739,36 @@
             "properties": { "courier": true, "courierDeliveries": true }
           },
           "else": { "properties": { "courier": false, "courierDeliveries": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l09-winter-v1" } }
+          },
+          "then": {
+            "required": ["environment"],
+            "properties": {
+              "environment": {
+                "type": "object",
+                "required": ["snowDepthMillimeters"],
+                "properties": {
+                  "snowDepthMillimeters": true,
+                  "forcing": { "$ref": "#/$defs/WinterForcingFields" }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "environment": {
+                "type": "object",
+                "properties": {
+                  "snowDepthMillimeters": false,
+                  "forcing": { "$ref": "#/$defs/EarlierForcingFields" }
+                }
+              }
+            }
+          }
         },
         {
           "if": {
@@ -3810,6 +3858,11 @@
           "minimum": 0,
           "maximum": 80
         },
+        "snowfallMillimetersPerHour": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 120
+        },
         "relativeHumidityFraction": {
           "type": "number",
           "minimum": 0,
@@ -3857,6 +3910,7 @@
           "minimum": 0,
           "maximum": 1
         },
+        "initialSnowDepthMillimeters": { "$ref": "#/$defs/SnowDepthMillimeters" },
         "keyframes": {
           "type": "array",
           "minItems": 1,
@@ -3880,10 +3934,51 @@
           "minimum": 0,
           "maximum": 1
         },
+        "snowDepthMillimeters": { "$ref": "#/$defs/SnowDepthMillimeters" },
         "ambientSightRangeMeters": {
           "type": "number",
           "minimum": 0,
           "maximum": 80
+        }
+      }
+    },
+    "SnowDepthMillimeters": { "type": "number", "minimum": 0, "maximum": 100 },
+    "WinterForcingFields": {
+      "type": "object",
+      "required": ["snowfallMillimetersPerHour"],
+      "properties": {
+        "snowfallMillimetersPerHour": true,
+        "rainMillimetersPerHour": { "const": 0 }
+      }
+    },
+    "EarlierForcingFields": {
+      "type": "object",
+      "properties": { "snowfallMillimetersPerHour": false }
+    },
+    "WinterEnvironmentDefinitionFields": {
+      "type": "object",
+      "required": ["initialSnowDepthMillimeters"],
+      "properties": {
+        "initialSnowDepthMillimeters": true,
+        "keyframes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "forcing": { "$ref": "#/$defs/WinterForcingFields" } }
+          }
+        }
+      }
+    },
+    "EarlierEnvironmentDefinitionFields": {
+      "type": "object",
+      "properties": {
+        "initialSnowDepthMillimeters": false,
+        "keyframes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "forcing": { "$ref": "#/$defs/EarlierForcingFields" } }
+          }
         }
       }
     },

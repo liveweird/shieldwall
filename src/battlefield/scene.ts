@@ -136,6 +136,7 @@ export interface TerrainVisualTelemetry {
   groundVertices: number;
   waterTriangles: number;
   vegetationMeshes: number;
+  snowCoverFraction?: number;
   estateBuildings?: number;
 }
 
@@ -387,6 +388,7 @@ export class BattlefieldScene {
   private vegetationMeshes: readonly Mesh[] = [];
   private authoredCanopy: Mesh | null = null;
   private terrainVisual: TerrainVisualTelemetry | null = null;
+  private updateTerrainSnowCover?: (snowDepthMillimeters: number | undefined) => number;
   private weatherVisual: WeatherVisualTelemetry | null = null;
   private fireVisual: FireVisualTelemetry = {
     effects: 0,
@@ -626,6 +628,14 @@ export class BattlefieldScene {
       observation?.battleId,
       observation?.scenarioId,
     );
+    if (this.updateTerrainSnowCover && this.terrainVisual) {
+      this.terrainVisual = {
+        ...this.terrainVisual,
+        snowCoverFraction: this.updateTerrainSnowCover(
+          observation?.environment?.snowDepthMillimeters,
+        ),
+      };
+    }
     this.structureVisual = this.structures.update(observedStructures, obstacles);
     this.updateHeardSounds();
     const mountedHorseIds = new Set([
@@ -1329,6 +1339,7 @@ export class BattlefieldScene {
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
       this.terrainVisual = null;
+      this.updateTerrainSnowCover = undefined;
       for (const child of this.arenaRoot.getChildren()) {
         if (child instanceof Mesh) this.shadows.removeShadowCaster(child, false);
         child.dispose(false, true);
@@ -1376,6 +1387,7 @@ export class BattlefieldScene {
             : undefined,
         );
         this.terrain = meshes.ground;
+        this.updateTerrainSnowCover = meshes.updateSnowCover;
         this.vegetationMeshes = meshes.vegetation;
         for (const mesh of meshes.vegetation) this.shadows.addShadowCaster(mesh, false);
         this.terrainVisual = {

@@ -1499,6 +1499,7 @@ export function decideAi(
       : undefined;
   if (observation.environment)
     fallbackNavigation?.setGroundWetness(observation.environment.groundWetnessFraction);
+  fallbackNavigation?.setSnowDepth(observation.environment?.snowDepthMillimeters);
   const sight = supportsPerceptionRuleset(observation.rulesetId)
     ? createBattleVisibilityGeometry(obstacles, terrain)
     : undefined;

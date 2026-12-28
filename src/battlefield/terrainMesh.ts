@@ -2,6 +2,7 @@ import {
   Color3,
   Mesh,
   StandardMaterial,
+  VertexBuffer,
   VertexData,
   type Scene,
   type TransformNode,
@@ -12,6 +13,7 @@ import type {
   Terrain,
 } from '../../packages/contracts/src/index.js';
 import type { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import { snowCoverFraction } from '../../packages/simulation/src/environment.js';
 import {
   ARENA_ART_DETAIL_BUDGET,
   arenaAppearance,
@@ -40,6 +42,7 @@ export interface TerrainMeshes {
   readonly ground: Mesh;
   readonly vegetation: readonly Mesh[];
   readonly waterTriangles: number;
+  updateSnowCover(snowDepthMillimeters: number | undefined): number;
 }
 
 export interface TerrainMeshOptions {
@@ -661,6 +664,38 @@ export function createTerrainMeshes(
   const groundMaterial = material(scene, `terrain-surface-${art}`, Color3.White());
   groundMaterial.emissiveColor = appearance.groundEmissive;
   ground.material = groundMaterial;
+  const groundBaseColors = Float32Array.from(groundData.colors);
+  const groundSnowColors = Float32Array.from(groundData.colors);
+  const snowEligible = Array.from({ length: groundData.positions.length / 3 }, (_, index) => {
+    const sample = model.sample({
+      x: groundData.positions[index * 3],
+      z: groundData.positions[index * 3 + 2],
+    });
+    return sample === undefined || sample.waterDepthMeters <= 0.001;
+  });
+  const diffuseSnow = new Color3(0.86, 0.89, 0.9);
+  const snowBuckets = 20;
+  let snowBucket = -1;
+  ground.setVerticesData(VertexBuffer.ColorKind, groundSnowColors, true, 4);
+  const updateSnowCover = (snowDepthMillimeters: number | undefined) => {
+    const cover = snowCoverFraction(snowDepthMillimeters);
+    const nextBucket = Math.round(cover * snowBuckets);
+    if (nextBucket === snowBucket) return nextBucket / snowBuckets;
+    snowBucket = nextBucket;
+    const blend = nextBucket / snowBuckets;
+    for (let index = 0; index < snowEligible.length; index += 1) {
+      const offset = index * 4;
+      const vertexBlend = snowEligible[index] ? blend : 0;
+      groundSnowColors[offset] =
+        groundBaseColors[offset] + (diffuseSnow.r - groundBaseColors[offset]) * vertexBlend;
+      groundSnowColors[offset + 1] =
+        groundBaseColors[offset + 1] + (diffuseSnow.g - groundBaseColors[offset + 1]) * vertexBlend;
+      groundSnowColors[offset + 2] =
+        groundBaseColors[offset + 2] + (diffuseSnow.b - groundBaseColors[offset + 2]) * vertexBlend;
+    }
+    ground.updateVerticesData(VertexBuffer.ColorKind, groundSnowColors, false, false);
+    return blend;
+  };
   ground.isPickable = true;
   ground.checkCollisions = true;
   ground.receiveShadows = true;
@@ -692,5 +727,6 @@ export function createTerrainMeshes(
       ...buildArtDetails(scene, root, model, specification, art, appearance),
     ],
     waterTriangles: waterData.indices.length / 3,
+    updateSnowCover,
   };
 }

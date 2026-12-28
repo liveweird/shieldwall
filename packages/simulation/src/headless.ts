@@ -111,6 +111,15 @@ import {
   type TerrainGateLayout,
 } from './terrainGateScenario.js';
 import {
+  createWinterScenario,
+  WINTER_ARCHER_GROUP_ID,
+  WINTER_LAYOUTS,
+  WINTER_MARCH_DESTINATION,
+  WINTER_MARCH_GROUP_ID,
+  WINTER_SNOWFALL_TICK,
+  type WinterLayout,
+} from './winterScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -652,6 +661,27 @@ export function shallowCrossingRun(layout: TerrainGateLayout): HeadlessRun {
   };
 }
 
+export function winterMeadowRun(layout: WinterLayout): HeadlessRun {
+  const scenario = createWinterScenario(layout);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'march-the-meadow', WINTER_MARCH_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: WINTER_MARCH_DESTINATION,
+      }),
+      issue(WINTER_SNOWFALL_TICK, 'shoot-across-the-meadow', WINTER_ARCHER_GROUP_ID, 1, {
+        kind: 'shoot',
+      }),
+    ],
+    finalTick: scenario.skirmish!.timeLimitTicks,
+  };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1177,6 +1207,17 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(shallowCrossingRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--winter-meadow') {
+    const requested = process.argv[3] ?? 'falling';
+    const layout = WINTER_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown Winter Meadow layout. Choose ${WINTER_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(winterMeadowRun(layout), createRapierSpatialQueries))}\n`,
     );
     return;
   }

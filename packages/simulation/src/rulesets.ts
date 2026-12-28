@@ -5,6 +5,7 @@ export const TERRAIN_TRAFFIC_RULESET_ID = 'm3-terrain-traffic-v1';
 export const TERRAIN_GATES_RULESET_ID = 'l08-terrain-gates-v1';
 export const WEATHER_RULESET_ID = 'm3-weather-v1';
 export const WEATHER_V2_RULESET_ID = 'm3-weather-v2';
+export const WINTER_RULESET_ID = 'l09-winter-v1';
 export const COVER_ROUTING_RULESET_ID = 'm4-cover-routing-v1';
 export const FRANKISH_RULESET_ID = 'l04-frankish-v1';
 export const FOOTSTEPS_RULESET_ID = 'l05-footsteps-v1';
@@ -65,6 +66,7 @@ export function supportsWeatherRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === WEATHER_RULESET_ID ||
     rulesetId === WEATHER_V2_RULESET_ID ||
+    rulesetId === WINTER_RULESET_ID ||
     rulesetId === COVER_ROUTING_RULESET_ID ||
     rulesetId === FRANKISH_RULESET_ID ||
     rulesetId === FOOTSTEPS_RULESET_ID ||

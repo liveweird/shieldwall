@@ -10,6 +10,10 @@ const WETTING_DEPTH_MILLIMETERS = 1.5;
 const DRYING_RATE_PER_SECOND = 0.0014;
 const SECONDS_PER_HOUR = 3600;
 const FOOTING_WETNESS_STEPS = 50;
+const FOOTING_SNOW_STEPS = 50;
+const FULL_SNOW_COVER_MILLIMETERS = 20;
+const SNOW_OPTICAL_RANGE_RATE_PRODUCT = 2160;
+const MAXIMUM_SNOW_DEPTH_MILLIMETERS = 100;
 
 function fraction(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -26,6 +30,31 @@ export function footingWetnessFraction(groundWetnessFraction: number): number {
   return Math.round(groundWetnessFraction * FOOTING_WETNESS_STEPS) / FOOTING_WETNESS_STEPS;
 }
 
+/** Provisional visible cover reaches one at 20 mm and remains bounded for renderer inputs. */
+export function snowCoverFraction(snowDepthMillimeters: number | undefined): number {
+  return snowDepthMillimeters === undefined
+    ? 0
+    : fraction(snowDepthMillimeters / FULL_SNOW_COVER_MILLIMETERS);
+}
+
+/** Quantize only the derived cover so authoritative depth can continue accumulating smoothly. */
+export function footingSnowCoverFraction(snowDepthMillimeters: number | undefined): number {
+  return (
+    Math.round(snowCoverFraction(snowDepthMillimeters) * FOOTING_SNOW_STEPS) / FOOTING_SNOW_STEPS
+  );
+}
+
+/** Falling snow can reduce, but never improve, the authored meteorological optical range. */
+export function effectiveOpticalRangeMeters(forcing: EnvironmentForcing): number {
+  const snowfall = forcing.snowfallMillimetersPerHour;
+  return snowfall === undefined || snowfall === 0
+    ? forcing.meteorologicalOpticalRangeMeters
+    : Math.min(
+        forcing.meteorologicalOpticalRangeMeters,
+        SNOW_OPTICAL_RANGE_RATE_PRODUCT / snowfall,
+      );
+}
+
 export function daylightFactor(illuminanceLux: number): number {
   return fraction(Math.log10(1 + illuminanceLux * 400) / 5);
 }
@@ -35,13 +64,13 @@ function fogRangeFactor(meteorologicalOpticalRangeMeters: number): number {
 }
 
 export function weatherDispersionScale(environment: ObservedEnvironment): number {
-  const { illuminanceLux, rainMillimetersPerHour, meteorologicalOpticalRangeMeters } =
-    environment.forcing;
+  const { illuminanceLux, rainMillimetersPerHour } = environment.forcing;
+  const effectiveRange = effectiveOpticalRangeMeters(environment.forcing);
   return (
     1 +
     0.35 * fraction(rainMillimetersPerHour / 35) +
     0.55 * (1 - daylightFactor(illuminanceLux)) +
-    0.25 * (1 - fogRangeFactor(meteorologicalOpticalRangeMeters))
+    0.25 * (1 - fogRangeFactor(effectiveRange))
   );
 }
 
@@ -73,21 +102,32 @@ function interpolateForcing(
       x: blend(previous.windMetersPerSecond.x, next.windMetersPerSecond.x),
       z: blend(previous.windMetersPerSecond.z, next.windMetersPerSecond.z),
     },
+    ...(previous.snowfallMillimetersPerHour === undefined &&
+    next.snowfallMillimetersPerHour === undefined
+      ? {}
+      : {
+          snowfallMillimetersPerHour: blend(
+            previous.snowfallMillimetersPerHour ?? 0,
+            next.snowfallMillimetersPerHour ?? 0,
+          ),
+        }),
   });
 }
 
 function weatherSnapshot(
   forcing: EnvironmentForcing,
   groundWetnessFraction: number,
+  snowDepthMillimeters?: number,
 ): ObservedEnvironment {
   return Object.freeze({
     forcing,
     groundWetnessFraction,
+    ...(snowDepthMillimeters === undefined ? {} : { snowDepthMillimeters }),
     ambientSightRangeMeters:
       MAXIMUM_AMBIENT_SIGHT_METERS *
       Math.min(
         daylightFactor(forcing.illuminanceLux),
-        fogRangeFactor(forcing.meteorologicalOpticalRangeMeters),
+        fogRangeFactor(effectiveOpticalRangeMeters(forcing)),
       ),
   });
 }
@@ -116,7 +156,11 @@ export class EnvironmentSystem {
       tick,
       forcing: freezeForcing(forcing),
     }));
-    this.snapshot = weatherSnapshot(this.keyframes[0].forcing, definition.initialWetnessFraction);
+    this.snapshot = weatherSnapshot(
+      this.keyframes[0].forcing,
+      definition.initialWetnessFraction,
+      definition.initialSnowDepthMillimeters,
+    );
   }
 
   get current(): ObservedEnvironment {
@@ -147,6 +191,19 @@ export class EnvironmentSystem {
       wetness *
       (1 - forcing.relativeHumidityFraction) *
       (1 + 0.03 * windSpeed);
-    this.snapshot = weatherSnapshot(forcing, fraction(wetness + (wetting - drying) / TICK_HZ));
+    const previousSnowDepth = this.snapshot.snowDepthMillimeters;
+    const snowDepth =
+      previousSnowDepth === undefined
+        ? undefined
+        : Math.min(
+            MAXIMUM_SNOW_DEPTH_MILLIMETERS,
+            previousSnowDepth +
+              (forcing.snowfallMillimetersPerHour ?? 0) / SECONDS_PER_HOUR / TICK_HZ,
+          );
+    this.snapshot = weatherSnapshot(
+      forcing,
+      fraction(wetness + (wetting - drying) / TICK_HZ),
+      snowDepth,
+    );
   }
 }

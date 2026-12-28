@@ -393,10 +393,11 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify terrain-only infantry bottleneck discovery with matched narrow and wide ford exchanges and existing reservations. [Shallow Crossing checkpoint](../docs/development/l08-shallow-crossing-checkpoint.md).
   - [ ] Extend passage detection to more complex shapes and supported profiles, then qualify higher-throughput lane sharing and dense interleaving.
 
-- [ ] **L09 — Snow and winter footing**
+- [x] **L09 — Snow and winter footing**
   - Scope: snow accumulation, winter surface cover, reduced traction, snowfall visibility and the weather presentation for cold conditions.
   - Verify: dry and snow-covered traversals, sight and accuracy in snowfall, presentation at both camera scales and equal-tick time controls.
   - Dependencies: S19, S20 and terrain traversal profiles.
+  - Evidence: matched marches, distant contact memory, first-arrow dispersion, and fixed-tick winter presentation. [Winter Meadow checkpoint](../docs/development/l09-winter-meadow-checkpoint.md).
 
 - [ ] **L10 — Walkable 3D structures and overlapping surfaces**
   - Scope: enterable towers and strongholds, stair and ramp connections, elevated walkways and platforms sharing a horizontal position with walkable ground below them.

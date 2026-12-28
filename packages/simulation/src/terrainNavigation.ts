@@ -4,7 +4,7 @@ import type {
   GroundPointMeters,
 } from '../../contracts/src/index.js';
 import type { TerrainModel } from './terrain.js';
-import { footingWetnessFraction } from './environment.js';
+import { footingSnowCoverFraction, footingWetnessFraction } from './environment.js';
 import type { NarrowGate } from './traffic.js';
 import { INFANTRY_TRAVERSAL_PROFILE, type TerrainTraversalProfile } from './terrainProfiles.js';
 import {
@@ -95,6 +95,7 @@ export class TerrainNavigation implements MovementPlanningQueries {
   private expandedNodes = 0;
   private cachedEdgeHits = 0;
   private groundWetnessFraction = 0;
+  private snowCoverFraction = 0;
 
   constructor(
     private readonly model: TerrainModel,
@@ -130,10 +131,24 @@ export class TerrainNavigation implements MovementPlanningQueries {
     return next;
   }
 
+  setSnowDepth(snowDepthMillimeters: number | undefined): number {
+    const next = footingSnowCoverFraction(snowDepthMillimeters);
+    if (next !== this.snowCoverFraction) {
+      this.snowCoverFraction = next;
+      this.edgeCaches.clear();
+    }
+    return next;
+  }
+
   sweepIsClear(sweep: Segment): boolean {
     return (
       this.sweepClearsObstacles(sweep) &&
-      this.model.inspectSweep(sweep, this.profile, this.groundWetnessFraction).traversable
+      this.model.inspectSweep(
+        sweep,
+        this.profile,
+        this.groundWetnessFraction,
+        this.snowCoverFraction,
+      ).traversable
     );
   }
 
@@ -177,6 +192,7 @@ export class TerrainNavigation implements MovementPlanningQueries {
           },
           this.profile,
           this.groundWetnessFraction,
+          this.snowCoverFraction,
         );
         if (sweepCost === undefined) return Number.POSITIVE_INFINITY;
         slowest = Math.max(slowest, sweepCost);
