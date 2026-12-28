@@ -34,6 +34,7 @@ Follow the owner's global development and delegation workflow.
 - [Listening Yard checkpoint](docs/development/l05-listening-yard-checkpoint.md) records movement-derived footstep reports, masked rain and closer-listener trials.
 - [M3 perception checkpoint](docs/development/m3-perception-checkpoint.md) records the sight drill, fog skirmish and scale benchmark.
 - [Voice Yard checkpoint](docs/development/l06-voice-yard-checkpoint.md) records delayed orders, masked speech and commander repositioning.
+- [Messenger Gate checkpoint](docs/development/l06-messenger-gate-checkpoint.md) records physical delivery, melee interception and the paired voice/courier exercise.
 - [Terrain design](docs/design/terrain.md) identifies the shared heightfield, traversal and water-depth rules.
 - [Water transport design](docs/design/water-transport.md) scopes the first proposed ferry drill and its passenger transfer rules.
 - [M3 terrain checkpoint](docs/development/m3-terrain-checkpoint.md) records the ford and sight drills, exact replays and terrain benchmark.
@@ -102,6 +103,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Pass `--flanking-trial open` or `--flanking-trial sheltered` to the headless runner for the matched flanking trials. Run `docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/flanking.ts` to sample both openings tick by tick.
 - Pass `--cover-route visible`, `--cover-route hidden` or `--cover-route absent` and an optional seed to export the CPU route trial. Run `docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/coverRoutes.ts` with an optional seed for the matched comparison.
 - Pass `--voice-yard clear attempt`, `--voice-yard rain approach`, `--voice-yard screen attempt`, `--voice-yard clear cancel` or `--voice-yard clear interrupt` to record matched Voice Yard exercises.
+- Pass `--messenger-gate clear courier`, `--messenger-gate clear compare` or `--messenger-gate guarded courier` to record physical order delivery or interception.
 - Pass `--ridge-fence intact`, `--ridge-fence wounded` or `--ridge-fence gap` to record the Ridge and Fence tactical drill.
 - Pass `--ferry clear` or `--ferry occupied` to record the passenger ferry round trip, including the guard's move in the occupied-landing case.
 - Pass `--ferry-cargo clear` or `--ferry-cargo occupied` to record the cargo delivery and its state through shore and deck transfers.

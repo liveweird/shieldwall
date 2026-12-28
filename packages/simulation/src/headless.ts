@@ -98,6 +98,13 @@ import {
   type VoiceYardLayout,
 } from './voiceYardScenario.js';
 import {
+  createCourierYardScenario,
+  COURIER_DRILL_DESTINATION,
+  COURIER_RECEIVER_GROUP_ID,
+  COURIER_YARD_LAYOUTS,
+  type CourierYardLayout,
+} from './courierYardScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -599,6 +606,31 @@ export function voiceYardRun(layout: VoiceYardLayout, exercise: VoiceYardExercis
   };
 }
 
+const COURIER_YARD_EXERCISES = ['courier', 'compare'] as const;
+type CourierYardExercise = (typeof COURIER_YARD_EXERCISES)[number];
+
+export function courierYardRun(
+  layout: CourierYardLayout,
+  exercise: CourierYardExercise,
+): HeadlessRun {
+  const scenario = createCourierYardScenario(layout);
+  const battleId = `${scenario.scenarioId}-${exercise}`;
+  const issue = trainingCommander(battleId);
+  const order = { kind: 'move', destinationMeters: COURIER_DRILL_DESTINATION } as const;
+  const commands: NonNullable<HeadlessRun['commands']> = [];
+  if (exercise === 'compare')
+    commands.push(issue(0, 'gate-call', COURIER_RECEIVER_GROUP_ID, 1, order));
+  const dispatch = issue(
+    exercise === 'compare' ? 40 : 0,
+    'gate-message',
+    COURIER_RECEIVER_GROUP_ID,
+    1,
+    order,
+  );
+  commands.push({ ...dispatch, command: { ...dispatch.command, delivery: 'courier' } });
+  return { schemaVersion: 1, battleId, scenario, commands, finalTick: 1_000 };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1094,6 +1126,23 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(voiceYardRun(layout, exercise), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--messenger-gate') {
+    const requested = process.argv[3] ?? 'clear';
+    const layout = COURIER_YARD_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown Messenger Gate layout. Choose ${COURIER_YARD_LAYOUTS.join(', ')}.`);
+    const requestedExercise = process.argv[4] ?? 'courier';
+    const exercise = COURIER_YARD_EXERCISES.find((value) => value === requestedExercise);
+    if (!exercise)
+      throw new Error(
+        `Unknown Messenger Gate exercise. Choose ${COURIER_YARD_EXERCISES.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(courierYardRun(layout, exercise), createRapierSpatialQueries))}\n`,
     );
     return;
   }

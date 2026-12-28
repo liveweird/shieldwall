@@ -375,7 +375,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify: audible/intelligible range, terrain/weather effects, delayed delivery and cancellation, messenger interception/death, leader loss, stale recipients, pause and speed invariance.
   - Dependencies: S06–S10, S14, S17–S19 and L05 acoustic rules.
   - [x] Qualify direct voiced orders with fixed-tick speech, clear/rain/screen comparisons, cancellation and ownership. [Voice Yard checkpoint](../docs/development/l06-voice-yard-checkpoint.md).
-  - [ ] Add messenger travel, interception, return and reassignment. Extend command delivery to regrouping and CPU planning.
+  - [x] Qualify messenger handoff, physical travel, receipt, and ordinary melee interception in the same ruleset as voiced orders. [Messenger Gate checkpoint](../docs/development/l06-messenger-gate-checkpoint.md).
+  - [ ] Add pursuit of moving recipients, automatic return, recall, reassignment, regroup delivery, succession, and CPU planning.
 - [ ] **L07 — Campaign**
   - Scope: persistent strategic progression and linked skirmishes, with design and historical setting to be specified after the sandbox.
   - Acceptance: agreed campaign scenario sequence uses the qualified battle simulation and preserves the relevant outcomes between battles.

@@ -257,6 +257,12 @@ The CPU estimates each archer's personal sight from its faction observation and 
 
 The existing accepted `executeTick` is the scheduled speech start for an order to another friendly group. The order remains accepted until the simulation resolves the utterance. A successful `executed` outcome names the installation tick, after casualties and revision checks for that tick. A failed or cancelled attempt leaves the previous recipient order installed. The command ID remains idempotent through its final outcome. The `cancel-delivery` control order addresses the commander's group and names the pending command ID. It uses the same ownership and revision checks as other local control orders.
 
+## Courier order delivery
+
+`l06-courier-orders-v1` adds `Scenario.couriers`, with one conscious owned human singleton per faction and a separate commander. The optional `Command.delivery: "courier"` marks remote tactical group orders in this ruleset. An ordinary remote order still uses voice. Each faction receives its own `courier` association and at most eight `courierDeliveries`, alongside its existing commander and voice records.
+
+Accepted `executeTick` schedules physical handoff. From that tick, the runner uses the normal infantry movement order to a fixed rendezvous with the bound receiver. Voice and courier attempts share the faction's remote-command channel. On receipt the command becomes `executed` and its order installs after current tick movement, casualty and membership processing. Couriers and recipients retain their existing battle identities, and factions observe opposing runners through ordinary contacts.
+
 ## Free animals
 
 `m5-free-animals-v1` extends `m3-fire-v1` with neutral, independent horse and dog profiles. It requires `Scenario.animals`, which may be empty, and line-of-sight contacts. Each `AnimalInitialization` has a profile, ID, ground-aligned pose and optional traversable waypoint locations and preferred gait. Human and animal IDs share one namespace. The 200-actor limit includes both collections. Animals are outside human group membership, skirmish objectives and combat targets.

@@ -51,6 +51,11 @@ export type Scenario = {
    */
   commanders?: VoiceCommander[];
   /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  couriers?: CourierAssociation[];
+  /**
    * @maxItems 200
    */
   groups: GroupDefinition[];
@@ -237,6 +242,7 @@ export type CommandOutcome =
         | 'war-dog-unavailable'
         | 'ferry-unavailable'
         | 'commander-unavailable'
+        | 'courier-unavailable'
         | 'receiver-unavailable'
         | 'delivery-unavailable'
         | 'delivery-failed'
@@ -271,6 +277,8 @@ export type RejectionCode =
   | 'ferry-unavailable'
   | 'commander-busy'
   | 'commander-unavailable'
+  | 'courier-busy'
+  | 'courier-unavailable'
   | 'receiver-unavailable'
   | 'delivery-unavailable';
 export type FactionObservation = {
@@ -293,6 +301,11 @@ export type FactionObservation = {
    */
   heardSounds?: HeardSound[];
   commander?: VoiceCommander;
+  courier?: CourierAssociation;
+  /**
+   * @maxItems 8
+   */
+  courierDeliveries?: CourierOrderDelivery[];
   /**
    * @maxItems 8
    */
@@ -713,6 +726,11 @@ export interface VoiceCommander {
   groupId: Identifier;
   entityId: Identifier;
 }
+export interface CourierAssociation {
+  factionId: Identifier;
+  groupId: Identifier;
+  entityId: Identifier;
+}
 export interface GroupDefinition {
   groupId: Identifier;
   factionId: Identifier;
@@ -821,6 +839,7 @@ export interface Command {
   groupId: Identifier;
   groupRevision: number;
   order: CommandOrder;
+  delivery?: 'courier';
   battleId: Identifier;
 }
 export interface WarDogOrder {
@@ -898,6 +917,19 @@ export interface HeardSound {
   listenerEntityId: Identifier;
   listenerPositionMeters: PositionMeters;
   bearingSector: number;
+}
+export interface CourierOrderDelivery {
+  commandId: Identifier;
+  recipientGroupId: Identifier;
+  recipientGroupRevision: number;
+  commanderEntityId: Identifier;
+  courierEntityId: Identifier;
+  receiverEntityId: Identifier;
+  rendezvousMeters: PositionMeters;
+  startTick: Tick;
+  deadlineTick: Tick;
+  status: 'outbound' | 'delivered' | 'failed' | 'cancelled';
+  finishedTick?: Tick;
 }
 export interface VoiceOrderDelivery {
   commandId: Identifier;

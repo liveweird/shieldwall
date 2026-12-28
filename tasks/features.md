@@ -19,7 +19,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | SW-009 | Units are virtual, mutable command groups. Split and join them according to current tactical needs with independent, persistent warriors. | S06–S10 |
 | SW-010 | Credible formations and tactics, especially shieldwalls. Orders set preferred spacing, facing and stance. Uneven ground, wounds and missing warriors produce irregular ranks, exposed flanks and persistent gaps. Re-forming takes physical movement, space and time. | S09, S10, S13, S14, S23 |
 | SW-011 | Leaders with faction-specific roles/titles, improving formation change speed, cohesion, morale and resistance to panic when with their groups. Leadership expertise belongs to individual characters. | S14, S21, L04 |
-| SW-012 | Optional player-character commander with immediate voice-range orders; more distant groups may require messengers. Communication takes time and a messenger can be intercepted or killed before delivery. Voice Yard exercises the first fixed-tick speaking and delivery lifecycle. | [L06](todo.md#later-milestones), [Voice Yard design](../docs/design/voice-yard.md) |
+| SW-012 | Optional player-character commander with immediate voice-range orders; more distant groups may require messengers. Communication takes time and a messenger can be intercepted or killed before delivery. Voice Yard exercises fixed-tick speech. Messenger Gate adds physical handoff, travel and melee interception. | [L06](todo.md#later-milestones), [Voice Yard design](../docs/design/voice-yard.md), [Messenger Gate design](../docs/design/messenger-gate.md) |
 
 ## Realism and combat systems
 

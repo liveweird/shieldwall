@@ -150,6 +150,8 @@ Open [Dromedary Yard](http://127.0.0.1:5173/?mode=command&arena=dromedary) and c
 
 Open [Voice Yard](http://127.0.0.1:5173/?mode=command&arena=voice-yard) and order the line to X 4, Z −6. It holds position while the commander speaks. In **Heavy rain**, move the commander to X 0, Z 0 before retrying. Pass `--voice-yard clear attempt`, `--voice-yard rain approach` or `--voice-yard screen attempt` to record the drill. [Voice Yard checkpoint](docs/development/l06-voice-yard-checkpoint.md).
 
+Open [Messenger Gate](http://127.0.0.1:5173/?mode=command&arena=messenger-gate). Try the line's move at X 4, Z −10 by voice, then choose **Courier** to send the runner across the gate. Try **Guarded gate** to see the gate guards intercept a message. Pass `--messenger-gate clear compare` or `--messenger-gate guarded courier` for the measured exercises. [Messenger Gate checkpoint](docs/development/l06-messenger-gate-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

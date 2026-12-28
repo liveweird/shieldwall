@@ -1752,6 +1752,16 @@
         "entityId": { "$ref": "#/$defs/Identifier" }
       }
     },
+    "CourierAssociation": {
+      "type": "object",
+      "required": ["factionId", "groupId", "entityId"],
+      "additionalProperties": false,
+      "properties": {
+        "factionId": { "$ref": "#/$defs/Identifier" },
+        "groupId": { "$ref": "#/$defs/Identifier" },
+        "entityId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
     "Scenario": {
       "type": "object",
       "if": {
@@ -1791,7 +1801,11 @@
           "else": { "properties": { "listeningPatrol": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l06-voice-orders-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l06-voice-orders-v1", "l06-courier-orders-v1"] }
+            }
+          },
           "then": {
             "required": ["terrain", "environment", "skirmish", "commanders"],
             "properties": {
@@ -1804,6 +1818,11 @@
             }
           },
           "else": { "properties": { "commanders": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l06-courier-orders-v1" } } },
+          "then": { "required": ["couriers"], "properties": { "couriers": true } },
+          "else": { "properties": { "couriers": false } }
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l03-dromedary-v1" } } },
@@ -2032,6 +2051,12 @@
           "maxItems": 2,
           "items": { "$ref": "#/$defs/VoiceCommander" }
         },
+        "couriers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/CourierAssociation" }
+        },
         "groups": {
           "type": "array",
           "maxItems": 200,
@@ -2232,6 +2257,8 @@
     },
     "Command": {
       "type": "object",
+      "if": { "required": ["delivery"], "properties": { "delivery": true } },
+      "then": { "properties": { "order": { "$ref": "#/$defs/GroupOrder" } } },
       "required": [
         "schemaVersion",
         "battleId",
@@ -2263,6 +2290,7 @@
         "order": {
           "$ref": "#/$defs/CommandOrder"
         },
+        "delivery": { "const": "courier" },
         "battleId": {
           "$ref": "#/$defs/Identifier"
         }
@@ -2290,6 +2318,8 @@
         "ferry-unavailable",
         "commander-busy",
         "commander-unavailable",
+        "courier-busy",
+        "courier-unavailable",
         "receiver-unavailable",
         "delivery-unavailable"
       ]
@@ -2398,6 +2428,7 @@
                 "war-dog-unavailable",
                 "ferry-unavailable",
                 "commander-unavailable",
+                "courier-unavailable",
                 "receiver-unavailable",
                 "delivery-unavailable",
                 "delivery-failed",
@@ -2573,6 +2604,42 @@
       "then": { "properties": { "finishedTick": false } },
       "else": { "required": ["finishedTick"], "properties": { "finishedTick": true } }
     },
+    "CourierOrderDelivery": {
+      "type": "object",
+      "required": [
+        "commandId",
+        "recipientGroupId",
+        "recipientGroupRevision",
+        "commanderEntityId",
+        "courierEntityId",
+        "receiverEntityId",
+        "rendezvousMeters",
+        "startTick",
+        "deadlineTick",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "commandId": { "$ref": "#/$defs/Identifier" },
+        "recipientGroupId": { "$ref": "#/$defs/Identifier" },
+        "recipientGroupRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commanderEntityId": { "$ref": "#/$defs/Identifier" },
+        "courierEntityId": { "$ref": "#/$defs/Identifier" },
+        "receiverEntityId": { "$ref": "#/$defs/Identifier" },
+        "rendezvousMeters": { "$ref": "#/$defs/PositionMeters" },
+        "startTick": { "$ref": "#/$defs/Tick" },
+        "deadlineTick": { "$ref": "#/$defs/Tick" },
+        "status": { "enum": ["outbound", "delivered", "failed", "cancelled"] },
+        "finishedTick": { "$ref": "#/$defs/Tick" }
+      },
+      "if": { "properties": { "status": { "const": "outbound" } } },
+      "then": { "properties": { "finishedTick": false } },
+      "else": { "required": ["finishedTick"], "properties": { "finishedTick": true } }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
@@ -2587,13 +2654,26 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l06-voice-orders-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l06-voice-orders-v1", "l06-courier-orders-v1"] }
+            }
           },
           "then": {
             "required": ["commander", "orderDeliveries"],
             "properties": { "commander": true, "orderDeliveries": true }
           },
           "else": { "properties": { "commander": false, "orderDeliveries": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l06-courier-orders-v1" } }
+          },
+          "then": {
+            "required": ["courier", "courierDeliveries"],
+            "properties": { "courier": true, "courierDeliveries": true }
+          },
+          "else": { "properties": { "courier": false, "courierDeliveries": false } }
         },
         {
           "if": {
@@ -2883,6 +2963,12 @@
           "items": { "$ref": "#/$defs/HeardSound" }
         },
         "commander": { "$ref": "#/$defs/VoiceCommander" },
+        "courier": { "$ref": "#/$defs/CourierAssociation" },
+        "courierDeliveries": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/CourierOrderDelivery" }
+        },
         "orderDeliveries": {
           "type": "array",
           "maxItems": 8,

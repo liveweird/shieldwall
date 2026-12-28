@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ContractError,
+  parseCommand,
+  parseFactionObservation,
+  parseScenario,
+} from '../../packages/contracts/src/index.js';
+import {
+  COURIER_DRILL_DESTINATION,
+  COURIER_RECEIVER_GROUP_ID,
+  createCourierYardScenario,
+} from '../../packages/simulation/src/courierYardScenario.js';
+import { createVoiceYardScenario } from '../../packages/simulation/src/voiceYardScenario.js';
+
+const scenario = createCourierYardScenario();
+const commander = scenario.commanders![0];
+const courier = scenario.couriers![0];
+const outbound = {
+  commandId: 'message-1',
+  recipientGroupId: COURIER_RECEIVER_GROUP_ID,
+  recipientGroupRevision: 1,
+  commanderEntityId: commander.entityId,
+  courierEntityId: courier.entityId,
+  receiverEntityId: 'reed-gate-receiver',
+  rendezvousMeters: { x: 0, y: 0, z: -10 },
+  startTick: 1,
+  deadlineTick: 900,
+  status: 'outbound',
+};
+const observation = {
+  schemaVersion: 1,
+  battleId: 'courier-contract',
+  scenarioId: scenario.scenarioId,
+  rulesetId: scenario.rulesetId,
+  factionId: 'reed',
+  tick: 20,
+  tickHz: 30,
+  ownEntities: scenario.entities.filter(({ factionId }) => factionId === 'reed'),
+  ownGroups: [],
+  enemyContacts: [],
+  commander,
+  orderDeliveries: [],
+  courier,
+  courierDeliveries: [outbound],
+};
+
+describe('Messenger Gate contracts', () => {
+  it('requires exactly two courier assignments only in the courier ruleset', () => {
+    const voice = createVoiceYardScenario();
+    expect(parseScenario(scenario)).toEqual(scenario);
+    expect(parseScenario(voice)).toEqual(voice);
+    expect(() => parseScenario({ ...voice, couriers: scenario.couriers })).toThrow(ContractError);
+    expect(() => parseScenario({ ...scenario, couriers: undefined })).toThrow(ContractError);
+    expect(() => parseScenario({ ...scenario, couriers: [courier] })).toThrow(ContractError);
+  });
+
+  it('keeps courier records scoped to the new observation and bounds terminal projections', () => {
+    expect(parseFactionObservation(observation)).toEqual(observation);
+    const delivered = { ...outbound, status: 'delivered', finishedTick: 300 };
+    expect(
+      parseFactionObservation({ ...observation, tick: 300, courierDeliveries: [delivered] }),
+    ).toMatchObject({ courierDeliveries: [delivered] });
+    for (const invalid of [
+      { ...outbound, finishedTick: 20 },
+      { ...outbound, status: 'failed' },
+      { ...outbound, blockerId: 'hidden-other-actor' },
+      { ...outbound, order: { kind: 'hold' } },
+    ]) {
+      expect(() =>
+        parseFactionObservation({ ...observation, courierDeliveries: [invalid] }),
+      ).toThrow(ContractError);
+    }
+    expect(() =>
+      parseFactionObservation({ ...observation, courierDeliveries: Array(9).fill(outbound) }),
+    ).toThrow(ContractError);
+    expect(() =>
+      parseFactionObservation({ ...observation, rulesetId: 'l06-voice-orders-v1' }),
+    ).toThrow(ContractError);
+  });
+
+  it('lets an ordinary tactical order explicitly select courier delivery', () => {
+    const command = {
+      schemaVersion: 1,
+      battleId: 'courier-contract',
+      commandId: 'message-1',
+      issuerFactionId: 'reed',
+      groupId: COURIER_RECEIVER_GROUP_ID,
+      groupRevision: 1,
+      order: { kind: 'move', destinationMeters: COURIER_DRILL_DESTINATION },
+    };
+    expect(parseCommand(command)).toEqual(command);
+    expect(parseCommand({ ...command, delivery: 'courier' })).toEqual({
+      ...command,
+      delivery: 'courier',
+    });
+    expect(() => parseCommand({ ...command, delivery: 'voice' })).toThrow(ContractError);
+    expect(() =>
+      parseCommand({
+        ...command,
+        delivery: 'courier',
+        order: { kind: 'cancel-delivery', targetCommandId: 'message-1' },
+      }),
+    ).toThrow(ContractError);
+  });
+});
