@@ -112,3 +112,7 @@ The formation qualification exercises wide and deep Reed openings in daylight an
 The Cover Route Trial enables a provisional route policy. The CPU compares the normal route to two approaches around the nearest known obstacle that interrupts the direct formation sweep. It checks each approach with the same known terrain navigation used for normal orders. It samples nominal arrow lanes from currently visible ranged contacts to the proposed path. Travel distance and the sampled length exposed to those lanes determine whether a detour is worthwhile.
 
 The group follows its chosen waypoints using ordinary move orders. It can finish a committed route after the building hides a contact. An arrived movement result for the current command advances the route. Failures, roster changes, sustained blockage, imminent combat and safety priorities can end the commitment. When the faction has no visible archer contact, it uses the usual approach policy. [Cover Route Trial](../development/m4-cover-route-checkpoint.md).
+
+## Ferry rescue in the contested crossing
+
+Contested Crossing gives the CPU an assigned relief operator and an authored approach. It checks observed wreck and crew status, relief authority and capacity, route and landing clearance from current observations, and time remaining. The operator and stranded group issue ordinary ferry orders, with each step gated by observed state and command feedback. Shore groups continue their own engagements while the rescue is in progress. [Contested crossing](ferry-contested-crossing.md#cpu-rescue).

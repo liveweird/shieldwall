@@ -46,6 +46,11 @@ import {
   type FerryLayout,
 } from './ferryScenario.js';
 import { createFerryCargoScenario, FERRY_CARGO_ID } from './ferryCargoScenario.js';
+import {
+  createFerryContestedScenario,
+  FERRY_CONTESTED_LAYOUTS,
+  type FerryContestedLayout,
+} from './ferryContestedScenario.js';
 import { createFerryRouteScenario, FERRY_ROUTE_STAGE } from './ferryRouteScenario.js';
 import {
   createFerryFireScenario,
@@ -555,6 +560,16 @@ export function ferryRescueRun(layout: FerryRescueLayout): HeadlessRun {
         ]),
   ];
   return { schemaVersion: 1, scenario, battleId, commands, finalTick: 1_100 };
+}
+
+export function ferryContestedRun(layout: FerryContestedLayout): HeadlessRun {
+  const scenario = createFerryContestedScenario(layout, true);
+  return {
+    schemaVersion: 1,
+    scenario,
+    battleId: `${scenario.scenarioId}-cpu`,
+    finalTick: scenario.skirmish!.timeLimitTicks,
+  };
 }
 
 export function cliffHamletRun(mode: 'ascent' | 'skirmish'): HeadlessRun {
@@ -1467,6 +1482,19 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(ferryRescueRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--ferry-contested') {
+    const requested = process.argv[3] ?? 'disabled';
+    const layout = FERRY_CONTESTED_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(
+        `Unknown contested crossing layout. Choose ${FERRY_CONTESTED_LAYOUTS.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(ferryContestedRun(layout), createRapierSpatialQueries))}\n`,
     );
     return;
   }

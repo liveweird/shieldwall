@@ -11,6 +11,7 @@ export class SkirmishOutcome {
     private readonly factions: readonly string[],
     private readonly spec: SkirmishSpec,
     initialEntities: readonly LivingEntity[],
+    private readonly countsAsSteadyCombatant: (entity: LivingEntity) => boolean = () => true,
   ) {
     this.outcome = { status: 'ongoing', timeLimitTick: spec.timeLimitTicks };
     for (const faction of factions) {
@@ -56,7 +57,9 @@ export class SkirmishOutcome {
       };
       return this.outcome;
     }
-    const steady = combatants.filter(canEngage);
+    const steady = combatants.filter(
+      (entity) => canEngage(entity) && this.countsAsSteadyCombatant(entity),
+    );
     const available = new Set(
       this.factions.filter(
         (faction) =>

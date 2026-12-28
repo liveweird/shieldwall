@@ -23,7 +23,7 @@ The scripted failure arms at an authored tick and resolves as the loaded shuttle
 
 The owner needs the cancelled crossing result, current wreck status, rescue approach, pending transfer state and the group's current vessel. The preview uses authored geometry and faction observations. Hidden occupancy can stall execution under a generic status. Other factions receive the wreck, rescue ferry, warriors and cargo through ordinary line of sight. A hidden loss or transfer leaves each remembered contact at its previously observed pose, state and tick. Replay records the terminal crossing outcome, both manifests, pending reservations and the crate's exclusive location.
 
-For a future contested crossing, a stranded warrior remains alive and physically present. Combat and morale use ordinary condition and observation rules once deck engagement is supported. Loss denies the route and can delay reinforcements without resolving the battle on its own. The first rescue drill measures the recovery sequence separately from the skirmish outcome. Resolve the combat availability of stranded groups, rescue orders for the CPU and the effect of sinking before enabling this in skirmishes.
+The first rescue drill measures recovery separately from the skirmish outcome. Contested Crossing puts the fight on the landing bank and applies stranded crew actions, CPU rescue and the effect of losing the route on the battle. [Contested crossing](ferry-contested-crossing.md).
 
 ## Acceptance
 
@@ -38,4 +38,4 @@ For a future contested crossing, a stranded warrior remains alive and physically
 
 Use a new opt-in ruleset. Specify the boundary in the battle schema and protocol before regenerating types. Use the existing containerized `docker compose run --build --rm tools pnpm verify` and `docker compose run --build --rm browser pnpm test:browser` checks, plus exact replay and a reference Mac playthrough on both renderer settings. Exercise blocked recovery and cancellation at the tick immediately before commit in the session tests.
 
-The drill assumes the disabled hull remains afloat and the relief group has capacity for the entire stranded group. Swimming, sinking, drift, tow dynamics, partial transfers, salvage and combat on moving decks need their own rules. Decide later whether a competitive rescue window should come from the battle time limit, hazard progression or both.
+The drill assumes the disabled hull remains afloat and the relief group has capacity for the entire stranded group. Swimming, sinking, drift, tow dynamics, partial transfers, salvage and combat on moving decks need their own rules. The contested drill uses the existing battle time limit as the rescue window.

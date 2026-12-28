@@ -45,6 +45,7 @@ export type Scenario = {
   vehicles?: VehicleInitialization[];
   waterTransport?: WaterTransportDefinition;
   ferryCargo?: FerryCargoDefinition;
+  ferryContested?: FerryContestedGroups;
   listeningPatrol?: ListeningPatrol;
   /**
    * @minItems 2
@@ -348,6 +349,7 @@ export type FactionObservation = {
    */
   ferryContacts?: FerryContact[];
   ferryRescue?: FerryRescueObservation;
+  ferryContested?: FerryContestedGroups;
   /**
    * @maxItems 1
    */
@@ -759,6 +761,10 @@ export interface FerryCargoDefinition {
     landingId: Identifier;
     positionMeters: PositionMeters;
   }[];
+}
+export interface FerryContestedGroups {
+  shuttleGroupId: Identifier;
+  reliefGroupId: Identifier;
 }
 export interface ListeningPatrol {
   groupId: Identifier;

@@ -58,6 +58,7 @@ import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
 import { findNarrowGates, type NarrowGate } from './traffic.js';
 import { draftHitchIsAligned, HARNESS_DISTANCE_METERS } from './vehiclePlanning.js';
 import { observedFireSightConditions } from './fireVision.js';
+import { decideFerryContestedOrders, type FerryContestedAiState } from './ferryContestedAi.js';
 
 const GROUP_EVALUATION_INTERVAL = 10;
 const COMMANDER_EVALUATION_INTERVAL = 30;
@@ -107,6 +108,7 @@ export interface AiCommanderState {
   readonly plan?: AiPlan;
   readonly reserveReleased: boolean;
   readonly groups: readonly GroupCommitment[];
+  readonly ferryContested?: FerryContestedAiState;
 }
 
 interface GroupMetrics {
@@ -1524,9 +1526,10 @@ export function decideAi(
         }
       : {}),
   };
-  const groups = [...observation.ownGroups].sort((left, right) =>
-    compareIdentifiers(left.groupId, right.groupId),
-  );
+  const ferry = decideFerryContestedOrders(observation, prior.ferryContested, feedback, terrain);
+  const groups = observation.ownGroups
+    .filter((group) => !ferry.claimed.includes(group.groupId))
+    .sort((left, right) => compareIdentifiers(left.groupId, right.groupId));
   const previousByGroup = new Map(prior.groups.map((group) => [group.groupId, group]));
   const visible = visibleContacts(observation);
   const failed = failedCommands(feedback);
@@ -1710,7 +1713,7 @@ export function decideAi(
     });
   }
 
-  const commands: Command[] = [];
+  const commands: Command[] = ferry.commands;
   const decisions: AiDecision[] = [];
   const nextGroups = new Map<string, GroupCommitment>();
   for (const group of groups) {
@@ -1819,6 +1822,7 @@ export function decideAi(
       groups: [...nextGroups.values()].sort((left, right) =>
         compareIdentifiers(left.groupId, right.groupId),
       ),
+      ...(ferry.state ? { ferryContested: ferry.state } : {}),
     },
     commands,
     decisions,

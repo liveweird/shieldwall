@@ -331,6 +331,10 @@ The operator orders `approach-ferry-rescue` and `return-ferry-rescue`. The stran
 
 The owning faction receives the authored rescue route without the loss trigger and can inspect the reservation and both manifests. Other factions receive coarse hull status at its observation tick without manifest or reservation data. Replay retains the full authored trigger, attached groups, deck slots and pending clear-tick progress. The earlier ferry rulesets keep their existing vessel bounds and serialization.
 
+`l02-ferry-contested-v1` uses the same ferry commands, rescue geometry, manifest observations and replay fields. It requires `Scenario.ferryContested` to name distinct shuttle and relief groups belonging to the owner of the authored rescue hulls. The relief group has one assigned operator. Only the owner receives `FactionObservation.ferryContested`. The CPU uses that assignment, ordinary observations and command feedback to stage the two groups and order rescue through the normal command envelope.
+
+The contested ruleset enables shore melee, condition and morale. Embarked warriors retain condition and count for incapacity. Only steady combatants ashore count toward resisting sustained break. The session evaluates the outcome after transfers, combat and morale. Loss of relief authority cancels pending rescue work under the existing `ferry-unavailable` reason, keeping the last committed hull poses and manifests. The battle deadline applies to both ferry and shore orders. [Contested crossing](../design/ferry-contested-crossing.md).
+
 ## Custom skirmish setup
 
 The [sandbox setup schema](../../packages/contracts/schema/sandbox-v1.schema.json) defines portable version 1 setup files. Each file names an arena, environment, seed, duration and two rosters. Both rosters must contain between one and 100 warriors. The setup parser validates JSON types and totals, then the scenario factory derives complete terrain, groups, grounded positions, equipment and CPU control. A browser match sends the resulting `Scenario` through the usual Worker initialization contract. Headless `--sandbox-settings` accepts the same setup document.

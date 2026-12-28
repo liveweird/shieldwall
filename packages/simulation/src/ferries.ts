@@ -15,7 +15,11 @@ import {
   type WaterTransportDefinition,
 } from '../../contracts/src/index.js';
 import { ferryProfile, type FerryProfile } from './ferryProfiles.js';
-import { ferryDeckEdgeToward, ferryHullSweepOverlaps } from './ferryRescueGeometry.js';
+import {
+  ferryDeckEdgeToward,
+  ferryDeckPosition,
+  ferryHullSweepOverlaps,
+} from './ferryRescueGeometry.js';
 import { sampleFireHeat, type FireFrame } from './fire.js';
 import { canFollowOrders } from './morale.js';
 import type { VisualFrame } from './perception.js';
@@ -86,6 +90,8 @@ export interface FerryGroupInput {
   readonly factionId: Identifier;
   readonly memberIds: readonly Identifier[];
   readonly passengerMassKilograms: number;
+  readonly hasConsciousMember: boolean;
+  readonly canOperate: boolean;
 }
 
 function normalizedFacing(from: GroundPointMeters, to: GroundPointMeters): number {
@@ -162,6 +168,7 @@ export class FerrySystem {
     private readonly terrain: TerrainModel,
     private readonly arena: ArenaBoundsMeters,
     private readonly obstacles: readonly ArenaObstacle[],
+    private readonly requireConsciousRescueAuthority = false,
   ) {
     this.rescue = definition.rescue;
     for (const landing of definition.landings) {
@@ -258,7 +265,14 @@ export class FerrySystem {
     if (kind === 'approach-ferry-rescue') return this.canApproachRescue(ferry, vesselId, group);
     if (kind === 'return-ferry-rescue') return this.canReturnFromRescue(ferry, vesselId, group);
     if (kind === 'transfer-ferry-rescue')
-      return this.canTransferRescue(ferry, vesselId, reliefVesselId, group, cargoMassKilograms);
+      return this.canTransferRescue(
+        ferry,
+        vesselId,
+        reliefVesselId,
+        group,
+        cargoMassKilograms,
+        entities,
+      );
     if (kind === 'board-ferry')
       return this.canBoard(ferry, group, entities, cargoMassKilograms, cargoBlocksTransfer);
     const controlledManifest =
@@ -363,6 +377,15 @@ export class FerrySystem {
   cancelTransfer(vesselId: Identifier, groupId?: Identifier): void {
     const ferry = this.ferries.get(vesselId);
     if (!ferry) return;
+    if (this.requireConsciousRescueAuthority && ferry.rescueMode) {
+      ferry.rescueMode = undefined;
+      ferry.rescueRouteLegIndex = undefined;
+      ferry.destinationLandingId = undefined;
+      ferry.speedMetersPerSecond = 0;
+      ferry.phase = 'blocked';
+      this.refreshSnapshot();
+      return;
+    }
     if (ferry.rescueTransfer) {
       ferry.rescueTransfer = undefined;
       this.refreshSnapshot();
@@ -479,6 +502,25 @@ export class FerrySystem {
     let movementAuthorityChanged = false;
     const completedVesselIds: Identifier[] = [];
     const cancelledVesselIds: Identifier[] = [];
+    if (this.requireConsciousRescueAuthority && this.rescue) {
+      const relief = this.ferries.get(this.rescue.reliefVesselId)!;
+      const operator = relief.manifest ? inputs.group(relief.manifest.groupId) : undefined;
+      if (relief.manifest && !operator?.canOperate) {
+        const source = this.ferries.get(this.rescue.disabledVesselId)!;
+        if (source.rescueTransfer) {
+          source.rescueTransfer = undefined;
+          cancelledVesselIds.push(this.rescue.disabledVesselId);
+        }
+        if (relief.rescueMode) {
+          relief.rescueMode = undefined;
+          relief.rescueRouteLegIndex = undefined;
+          relief.destinationLandingId = undefined;
+          relief.speedMetersPerSecond = 0;
+          relief.phase = 'blocked';
+          cancelledVesselIds.push(this.rescue.reliefVesselId);
+        }
+      }
+    }
     for (const [vesselId, ferry] of this.ferries) {
       if (ferry.rescueTransfer) {
         const result = this.advanceRescueTransfer(ferry, vesselId, inputs);
@@ -516,6 +558,7 @@ export class FerrySystem {
         if (this.advanceRescueVoyage(ferry, vesselId, inputs)) completedVesselIds.push(vesselId);
       } else if (
         (ferry.phase === 'crossing' || ferry.phase === 'blocked') &&
+        ferry.destinationLandingId !== undefined &&
         this.advanceCrossing(ferry, vesselId, inputs, tick)
       )
         completedVesselIds.push(vesselId);
@@ -641,7 +684,12 @@ export class FerrySystem {
     vesselId: Identifier,
     group: FerryGroupInput,
   ): boolean {
-    if (!this.rescue || vesselId !== this.rescue.reliefVesselId) return false;
+    if (
+      !this.rescue ||
+      vesselId !== this.rescue.reliefVesselId ||
+      (this.requireConsciousRescueAuthority && !group.canOperate)
+    )
+      return false;
     const disabled = this.ferries.get(this.rescue.disabledVesselId)!;
     return (
       disabled.status === 'disabled' &&
@@ -663,6 +711,7 @@ export class FerrySystem {
   ): boolean {
     return (
       !!this.rescue &&
+      (!this.requireConsciousRescueAuthority || group.canOperate) &&
       vesselId === this.rescue.reliefVesselId &&
       ferry.phase === 'alongside' &&
       ferry.manifest?.groupId === group.groupId &&
@@ -678,6 +727,7 @@ export class FerrySystem {
     reliefVesselId: Identifier | undefined,
     group: FerryGroupInput,
     reliefCargoMassKilograms: number,
+    entities: ReadonlyMap<Identifier, LivingEntity>,
   ): boolean {
     if (
       !this.rescue ||
@@ -693,6 +743,7 @@ export class FerrySystem {
       ferry.manifest.phase !== 'aboard'
     )
       return false;
+    if (this.requireConsciousRescueAuthority && !group.hasConsciousMember) return false;
     const relief = this.ferries.get(reliefVesselId)!;
     const operator = relief.manifest;
     return (
@@ -702,6 +753,8 @@ export class FerrySystem {
       relief.phase === 'alongside' &&
       this.rescuePosesAreAligned(ferry, relief) &&
       operator?.phase === 'aboard' &&
+      (!this.requireConsciousRescueAuthority ||
+        operator.memberIds.some((id) => canFollowOrders(entities.get(id)!))) &&
       !relief.rescuedManifest &&
       operator.memberIds.length + group.memberIds.length <= relief.profile.capacityPassengers &&
       operator.passengerMassKilograms + group.passengerMassKilograms + reliefCargoMassKilograms <=
@@ -742,6 +795,8 @@ export class FerrySystem {
       reliefGroup.groupRevision !== relief.manifest.groupRevision ||
       reliefGroup.memberIds.length !== relief.manifest.memberIds.length ||
       reliefGroup.memberIds.some((id, index) => id !== relief.manifest!.memberIds[index]) ||
+      (this.requireConsciousRescueAuthority &&
+        (!group.hasConsciousMember || !reliefGroup.canOperate)) ||
       relief.rescuedManifest ||
       relief.manifest.memberIds.length + source.manifest.memberIds.length >
         relief.profile.capacityPassengers ||
@@ -1489,19 +1544,7 @@ export class FerrySystem {
   }
 
   private deckPosition(ferry: InternalFerry, index: number): PositionMeters {
-    const lateral = ((index % 2) - 0.5) * 0.8;
-    const longitudinal = (Math.floor(index / 2) - 0.5) * 1.05;
-    return {
-      x:
-        ferry.positionMeters.x +
-        Math.cos(ferry.facingRadians) * lateral +
-        Math.sin(ferry.facingRadians) * longitudinal,
-      y: ferry.positionMeters.y + ferry.profile.deckElevationMeters,
-      z:
-        ferry.positionMeters.z -
-        Math.sin(ferry.facingRadians) * lateral +
-        Math.cos(ferry.facingRadians) * longitudinal,
-    };
+    return ferryDeckPosition(ferry.positionMeters, ferry.facingRadians, ferry.profile, index);
   }
 
   private hullSweepIsClear(

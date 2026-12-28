@@ -16,7 +16,7 @@ The player commands a double-ended shuttle on an authored straight corridor in s
 - **Disembarking.** Reserve and revalidate all receiving slots as one transfer. An occupied shore leaves everyone aboard, with a visible status explaining the wait. Once slots clear, commit the transfer once and restore normal infantry movement authority. Cancelling a pending transfer releases its reservations and leaves the group under its current movement authority.
 - **Commands and observations.** The scheduled command envelope handles stale revisions, duplicate commands and conflicting reservations. A group with a ferry reservation cannot move or regroup until that authority is released. Faction observations expose the owner's transfer, capacity and route status. Opponents see the hull and each passenger through ordinary sight rules. A remembered hull keeps its last observed pose and tick.
 
-Whole-group transfers and group control of the shuttle are provisional choices. Progressive boarding needs explicit control and cancellation rules for a group split between land and deck. A dedicated boatman or passenger-powered vessel needs an operator rule, including how injury or loss affects the crossing. Set those rules before adding contested crossings or assigning historical vessel capabilities.
+Whole-group transfers and group control of the shuttle are provisional choices. Progressive boarding needs explicit control and cancellation rules for a group split between land and deck. The contested crossing uses one assigned relief operator. A broader boatman or passenger-powered vessel design needs an operator rule, including how injury or loss affects the crossing, before assigning historical vessel capabilities.
 
 ## Cargo shuttle
 
@@ -41,6 +41,8 @@ The ordered crew can move again after evacuation. The owning faction sees hull i
 ## Underway rescue
 
 Midchannel Rescue compares an intact crossing with a shuttle that loses propulsion in deep water. The stopped hull retains its cargo. A relief ferry approaches alongside, takes the stranded crew aboard as a separate group, and returns it to shore. The occupied variant keeps the crew aboard until the receiving shore clears. [Underway rescue design](ferry-underway-loss.md) · [Midchannel Rescue checkpoint](../development/l02-ferry-rescue-checkpoint.md).
+
+Contested Crossing puts a shore fight at the receiving bank. A CPU-controlled relief operator can recover stranded reinforcements through the same orders as the player. Ferry loss denies the crossing and the shore fight still decides the result under the skirmish rules. [Contested crossing](ferry-contested-crossing.md).
 
 ## Implementation sequence
 

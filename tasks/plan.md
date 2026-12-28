@@ -348,7 +348,7 @@ Frankish Estate introduces the first regional kit and arena outside the Norse dr
 
 L01 is qualified. The current-aware drill extends the published depth-based ford with static current and bed footing. A mounted pair reaches the bank by tick 440 in still water, tick 443 in moderate flow and tick 500 after the strong-current detour. The still-water archives replay exactly, and both matched 200-warrior marches met the provisional tick budgets. [L01 checkpoint](../docs/development/l01-mounted-ford-checkpoint.md) · [Terrain design](../docs/design/terrain.md#mounted-ford)
 
-### First ferry drill (L02)
+### Water transport (L02)
 
 The first drill uses one ferry, two authored landings and one infantry group. Stage, board, cross, disembark and resume ordinary movement in a round trip. In the occupied variant, passengers stay aboard until all receiving space clears. Passengers retain identity and group membership through each atomic transfer. The cargo drill delivers the same identified crate from shore to deck to the far landing. Its carried mass shares the ferry's capacity with the crew. [Passenger checkpoint](../docs/development/l02-ferry-checkpoint.md) · [Cargo checkpoint](../docs/development/l02-ferry-cargo-checkpoint.md)
 
@@ -357,6 +357,8 @@ Reed Shoal adds an authored east channel around water too shallow for the hull. 
 Quay Fire tests a moored ferry's destruction against clear and occupied receiving ground. The wreck retains its collision footprint and cargo. The crew moves ashore as one group once all landing slots are clear. [Quay Fire checkpoint](../docs/development/l02-ferry-fire-checkpoint.md)
 
 Midchannel Rescue uses an afloat, disabled shuttle and a second ferry with enough spare capacity for the stranded group. The matched trials cover a normal crossing, a clear rescue, and a rescue with an occupied receiving shore. An atomic deck transfer preserves the stranded warriors' group and condition while their supply crate stays with the disabled hull. [Underway rescue design](../docs/design/ferry-underway-loss.md) · [Midchannel Rescue checkpoint](../docs/development/l02-ferry-rescue-checkpoint.md)
+
+Contested Crossing puts a shore fight at the reinforcement landing. A CPU relief operator can recover a stranded group when the observed approach, capacity, landing and remaining time allow it. Ferry loss delays or denies reinforcements. The existing skirmish clock and break rules decide the battle, with only warriors ashore contributing to the steady force. [Contested Crossing checkpoint](../docs/development/l02-contested-crossing-checkpoint.md)
 
 The first L03 drill uses a neutral dromedary. Matched gate widths exercise profile clearance, and a human observer can track how the animal's height and cover affect the faction contact. [Dromedary Yard checkpoint](../docs/development/l03-dromedary-checkpoint.md)
 

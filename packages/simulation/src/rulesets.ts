@@ -27,6 +27,7 @@ export const FERRY_CARGO_RULESET_ID = 'l02-ferry-cargo-v1';
 export const FERRY_ROUTE_RULESET_ID = 'l02-ferry-route-v1';
 export const FERRY_FIRE_RULESET_ID = 'l02-ferry-fire-v1';
 export const FERRY_RESCUE_RULESET_ID = 'l02-ferry-rescue-v1';
+export const FERRY_CONTESTED_RULESET_ID = 'l02-ferry-contested-v1';
 export const DROMEDARY_RULESET_ID = 'l03-dromedary-v1';
 export const OVERLAP_RULESET_ID = 'l10-overlap-v1';
 export const MELEE_CLEARANCE_RULESET_ID = 'l13-melee-clearance-v1';
@@ -36,7 +37,8 @@ export function supportsFerryCargoRuleset(rulesetId: string | undefined): boolea
     rulesetId === FERRY_CARGO_RULESET_ID ||
     rulesetId === FERRY_ROUTE_RULESET_ID ||
     rulesetId === FERRY_FIRE_RULESET_ID ||
-    rulesetId === FERRY_RESCUE_RULESET_ID
+    rulesetId === FERRY_RESCUE_RULESET_ID ||
+    rulesetId === FERRY_CONTESTED_RULESET_ID
   );
 }
 

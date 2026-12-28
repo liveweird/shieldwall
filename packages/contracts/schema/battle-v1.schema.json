@@ -1504,6 +1504,15 @@
         }
       }
     },
+    "FerryContestedGroups": {
+      "type": "object",
+      "required": ["shuttleGroupId", "reliefGroupId"],
+      "additionalProperties": false,
+      "properties": {
+        "shuttleGroupId": { "$ref": "#/$defs/Identifier" },
+        "reliefGroupId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
     "FerryRescueObservation": {
       "type": "object",
       "required": [
@@ -2100,7 +2109,8 @@
                   "l02-ferry-cargo-v1",
                   "l02-ferry-route-v1",
                   "l02-ferry-fire-v1",
-                  "l02-ferry-rescue-v1"
+                  "l02-ferry-rescue-v1",
+                  "l02-ferry-contested-v1"
                 ]
               }
             }
@@ -2125,7 +2135,8 @@
                   "l02-ferry-cargo-v1",
                   "l02-ferry-route-v1",
                   "l02-ferry-fire-v1",
-                  "l02-ferry-rescue-v1"
+                  "l02-ferry-rescue-v1",
+                  "l02-ferry-contested-v1"
                 ]
               }
             }
@@ -2137,7 +2148,16 @@
           "else": { "properties": { "ferryCargo": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } } },
+          "if": { "properties": { "rulesetId": { "const": "l02-ferry-contested-v1" } } },
+          "then": { "required": ["ferryContested"], "properties": { "ferryContested": true } },
+          "else": { "properties": { "ferryContested": false } }
+        },
+        {
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l02-ferry-rescue-v1", "l02-ferry-contested-v1"] }
+            }
+          },
           "then": {
             "properties": {
               "entities": { "type": "array", "maxItems": 197 },
@@ -2347,6 +2367,7 @@
         },
         "waterTransport": { "$ref": "#/$defs/WaterTransportDefinition" },
         "ferryCargo": { "$ref": "#/$defs/FerryCargoDefinition" },
+        "ferryContested": { "$ref": "#/$defs/FerryContestedGroups" },
         "listeningPatrol": { "$ref": "#/$defs/ListeningPatrol" },
         "commanders": {
           "type": "array",
@@ -3079,7 +3100,8 @@
                   "l02-ferry-cargo-v1",
                   "l02-ferry-route-v1",
                   "l02-ferry-fire-v1",
-                  "l02-ferry-rescue-v1"
+                  "l02-ferry-rescue-v1",
+                  "l02-ferry-contested-v1"
                 ]
               }
             }
@@ -3105,7 +3127,8 @@
                   "l02-ferry-cargo-v1",
                   "l02-ferry-route-v1",
                   "l02-ferry-fire-v1",
-                  "l02-ferry-rescue-v1"
+                  "l02-ferry-rescue-v1",
+                  "l02-ferry-contested-v1"
                 ]
               }
             }
@@ -3119,7 +3142,16 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } }
+            "properties": { "rulesetId": { "const": "l02-ferry-contested-v1" } }
+          },
+          "else": { "properties": { "ferryContested": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": {
+              "rulesetId": { "enum": ["l02-ferry-rescue-v1", "l02-ferry-contested-v1"] }
+            }
           },
           "then": {
             "properties": {
@@ -3154,7 +3186,9 @@
           "else": {
             "if": {
               "required": ["rulesetId"],
-              "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } }
+              "properties": {
+                "rulesetId": { "enum": ["l02-ferry-rescue-v1", "l02-ferry-contested-v1"] }
+              }
             },
             "then": {
               "properties": {
@@ -3398,6 +3432,7 @@
           "items": { "$ref": "#/$defs/FerryContact" }
         },
         "ferryRescue": { "$ref": "#/$defs/FerryRescueObservation" },
+        "ferryContested": { "$ref": "#/$defs/FerryContestedGroups" },
         "ferryCargoContacts": {
           "type": "array",
           "maxItems": 1,
@@ -3768,7 +3803,8 @@
                   "l02-ferry-cargo-v1",
                   "l02-ferry-route-v1",
                   "l02-ferry-fire-v1",
-                  "l02-ferry-rescue-v1"
+                  "l02-ferry-rescue-v1",
+                  "l02-ferry-contested-v1"
                 ]
               }
             }
@@ -3784,7 +3820,8 @@
                   "l02-ferry-cargo-v1",
                   "l02-ferry-route-v1",
                   "l02-ferry-fire-v1",
-                  "l02-ferry-rescue-v1"
+                  "l02-ferry-rescue-v1",
+                  "l02-ferry-contested-v1"
                 ]
               }
             }
@@ -3793,7 +3830,11 @@
           "else": { "properties": { "finalFerryCargo": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l02-ferry-rescue-v1", "l02-ferry-contested-v1"] }
+            }
+          },
           "then": {
             "properties": {
               "finalFerries": { "type": "array", "minItems": 2, "maxItems": 2 }
@@ -3814,7 +3855,11 @@
             }
           },
           "else": {
-            "if": { "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } } },
+            "if": {
+              "properties": {
+                "rulesetId": { "enum": ["l02-ferry-rescue-v1", "l02-ferry-contested-v1"] }
+              }
+            },
             "then": {
               "properties": {
                 "finalFerries": {

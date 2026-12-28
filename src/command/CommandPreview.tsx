@@ -82,6 +82,11 @@ import {
   FERRY_RESCUE_LAYOUTS,
   type FerryRescueLayout,
 } from '../../packages/simulation/src/ferryRescueScenario.js';
+import {
+  createFerryContestedScenario,
+  FERRY_CONTESTED_LAYOUTS,
+  type FerryContestedLayout,
+} from '../../packages/simulation/src/ferryContestedScenario.js';
 import { SHUTTLE_FERRY_PROFILE } from '../../packages/simulation/src/ferryProfiles.js';
 import {
   createWarDogScenario,
@@ -317,8 +322,14 @@ const isFerryCargoArena = query.get('arena') === 'ferry-cargo';
 const isFerryRouteArena = query.get('arena') === 'ferry-route';
 const isFerryFireArena = query.get('arena') === 'ferry-fire';
 const isFerryRescueArena = query.get('arena') === 'ferry-rescue';
+const isFerryContestedArena = query.get('arena') === 'ferry-contested';
+const isFerryRescuePresentation = isFerryRescueArena || isFerryContestedArena;
 const isFerryCargoPresentation =
-  isFerryCargoArena || isFerryRouteArena || isFerryFireArena || isFerryRescueArena;
+  isFerryCargoArena ||
+  isFerryRouteArena ||
+  isFerryFireArena ||
+  isFerryRescueArena ||
+  isFerryContestedArena;
 const isFerryArena = isPassengerFerryArena || isFerryCargoPresentation;
 const isWarDogsArena = query.get('arena') === 'war-dogs';
 const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
@@ -359,6 +370,9 @@ const ferryLayout: FerryLayout =
   FERRY_LAYOUTS.find((layout) => layout === query.get('ferry-layout')) ?? 'clear';
 const ferryRescueLayout: FerryRescueLayout =
   FERRY_RESCUE_LAYOUTS.find((layout) => layout === query.get('ferry-rescue-layout')) ?? 'disabled';
+const ferryContestedLayout: FerryContestedLayout =
+  FERRY_CONTESTED_LAYOUTS.find((layout) => layout === query.get('ferry-contested-layout')) ??
+  'disabled';
 const warDogLayout: WarDogLayout = query.get('war-dog-layout') === 'screened' ? 'screened' : 'open';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
@@ -480,6 +494,7 @@ const commandArenas = [
   'ferry-route',
   'ferry-fire',
   'ferry-rescue',
+  'ferry-contested',
   'war-dogs',
   'combined-skirmish',
   'frankish-estate',
@@ -531,6 +546,8 @@ function commandArenaHref(
     params.set('ferry-layout', ferryLayout);
   if (arena === 'ferry-rescue' && ferryRescueLayout !== 'disabled')
     params.set('ferry-rescue-layout', ferryRescueLayout);
+  if (arena === 'ferry-contested' && ferryContestedLayout !== 'disabled')
+    params.set('ferry-contested-layout', ferryContestedLayout);
   if (arena === 'war-dogs') params.set('war-dog-layout', warDogLayout);
   if (arena === 'combined-skirmish') params.set('size', String(combinedSkirmishSize));
   if (arena === 'listening-yard' && listeningYardLayout === 'rain')
@@ -603,6 +620,8 @@ function createCommandScenario() {
       return createFerryFireScenario(ferryLayout);
     case 'ferry-rescue':
       return createFerryRescueScenario(ferryRescueLayout);
+    case 'ferry-contested':
+      return createFerryContestedScenario(ferryContestedLayout);
     case 'mounted-horses':
       return createMountedScenario(mountedLayout);
     case 'mounted-ford':
@@ -1789,7 +1808,7 @@ function CommandBattle({
   const selectedGroupIsRescued =
     rescueReliefState?.rescuedManifest?.groupId === selectedGroup?.groupId;
   const selectedGroupOnFerry =
-    isFerryRescueArena &&
+    isFerryRescuePresentation &&
     selectedGroup !== undefined &&
     observation?.ferryContacts?.some(
       ({ ownState }) =>
@@ -2406,6 +2425,9 @@ function CommandBattle({
           <a className="command-preview__back" href={commandArenaHref('ferry-rescue')}>
             {isFerryRescueArena ? 'Restart Midchannel Rescue' : 'Midchannel Rescue →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('ferry-contested')}>
+            {isFerryContestedArena ? 'Restart contested crossing' : 'Contested crossing →'}
+          </a>
           <a className="command-preview__back" href={commandArenaHref('war-dogs')}>
             {isWarDogsArena ? 'Restart war dog trial' : 'War dog trial →'}
           </a>
@@ -2595,6 +2617,8 @@ function CommandBattle({
               `Quay Fire · ${ferryLayout === 'clear' ? 'Clear evacuation landing' : 'Occupied evacuation landing'}`
             ) : isFerryRescueArena ? (
               `Midchannel Rescue · ${ferryRescueLayout === 'intact' ? 'Intact control' : ferryRescueLayout === 'occupied' ? 'Occupied receiving shore' : 'Disabled shuttle'}`
+            ) : isFerryContestedArena ? (
+              `Contested Crossing · ${ferryContestedLayout === 'intact' ? 'Intact crossing' : 'Disabled shuttle'}`
             ) : isFerryRouteArena ? (
               'Reed Shoal · Cargo passage'
             ) : isFerryCargoArena ? (
@@ -3093,6 +3117,32 @@ function CommandBattle({
         </section>
       )}
 
+      {isFerryContestedArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Contested crossing controls"
+        >
+          <label htmlFor="ferry-contested-layout-setting">
+            Crossing trial
+            <select
+              id="ferry-contested-layout-setting"
+              value={ferryContestedLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('ferry-contested'), window.location.origin);
+                const selected = event.target.value as FerryContestedLayout;
+                if (selected === 'disabled') next.searchParams.delete('ferry-contested-layout');
+                else next.searchParams.set('ferry-contested-layout', selected);
+                window.location.assign(next);
+              }}
+            >
+              <option value="disabled">Disabled shuttle</option>
+              <option value="intact">Intact crossing</option>
+            </select>
+          </label>
+          <span>The shore fight continues while the crossing or rescue is underway.</span>
+        </section>
+      )}
+
       {isWarDogsArena && (
         <section
           className="command-preview__weather-bar command-preview__structure-bar"
@@ -3368,7 +3418,11 @@ function CommandBattle({
                                         ? 'Mount, charge and resolve contact'
                                         : isMountedFordArena
                                           ? 'Reach the north bank on foot and on horseback'
-                                          : 'Break the opposing force'}
+                                          : isFerryContestedArena
+                                            ? ferryContestedLayout === 'intact'
+                                              ? 'Cross the channel and reinforce the north bank'
+                                              : 'Hold the north bank and recover the stranded reinforcements'
+                                            : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -4350,7 +4404,7 @@ function CommandBattle({
               </div>
             </section>
           )}
-          {isFerryRescueArena && rescueSourceState && rescueReliefState && (
+          {isFerryRescuePresentation && rescueSourceState && rescueReliefState && (
             <section className="command-preview__panel" aria-labelledby="ferry-rescue-title">
               <div className="command-preview__panel-heading">
                 <h2 id="ferry-rescue-title">Underway rescue</h2>

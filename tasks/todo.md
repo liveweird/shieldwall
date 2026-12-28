@@ -350,6 +350,9 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Propose the rules for a disabled hull, whole-group rescue and its interaction with future skirmishes. [Underway rescue proposal](../docs/design/ferry-underway-loss.md).
   - [x] Review the underway rescue proposal and scope the intact, disabled and occupied-landing drills.
   - [x] Qualify the matched underway rescue drills before introducing contested crossings. The shipped transport traces and all three rescue variants replay exactly. The occupied landing passed on the reference Mac with WebGL 2 and WebGPU. [Midchannel Rescue checkpoint](../docs/development/l02-ferry-rescue-checkpoint.md).
+  - [x] Scope the contested crossing with provisional stranded crew actions, observation-driven CPU rescue and skirmish outcome rules. [Contested crossing](../docs/design/ferry-contested-crossing.md).
+  - [x] Implement the opt-in contested crossing with shore combat, player and CPU rescue, and attachment-aware steady force counts. [Ferry protocol](../docs/architecture/battle-protocol.md#ferry-shuttle).
+  - [x] Qualify the matched intact, rescued, blocked and unavailable cases. Terminal ordering, observation boundaries, exact new and archived replays and the player run through the Worker passed. [Contested Crossing checkpoint](../docs/development/l02-contested-crossing-checkpoint.md).
 - [ ] **L03 — Additional animal species**
   - Scope: camels, elephants and other species appropriate to the culture, period and region.
   - Acceptance: validated profiles and historically supported roles with species-specific size, locomotion, load, fear, condition and command behavior.

@@ -3,6 +3,23 @@ import type { FerryProfile } from './ferryProfiles.js';
 
 const EPSILON = 1e-9;
 
+export function ferryDeckPosition(
+  positionMeters: PositionMeters,
+  facingRadians: number,
+  profile: FerryProfile,
+  index: number,
+): PositionMeters {
+  const lateral = ((index % 2) - 0.5) * 0.8;
+  const longitudinal = (Math.floor(index / 2) - 0.5) * 1.05;
+  return {
+    x:
+      positionMeters.x + Math.cos(facingRadians) * lateral + Math.sin(facingRadians) * longitudinal,
+    y: positionMeters.y + profile.deckElevationMeters,
+    z:
+      positionMeters.z - Math.sin(facingRadians) * lateral + Math.cos(facingRadians) * longitudinal,
+  };
+}
+
 /** Returns the deck-edge point on a ferry's oriented hull that faces a target. */
 export function ferryDeckEdgeToward(
   positionMeters: PositionMeters,
