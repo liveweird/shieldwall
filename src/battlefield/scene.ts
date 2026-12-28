@@ -605,7 +605,11 @@ export class BattlefieldScene {
     }
     if (observation?.ferryContacts !== undefined) {
       this.ferries ??= new FerryVisuals(this.scene, this.shadows);
-      this.ferries.update(observation.ferryContacts, observation.ferryLandings ?? []);
+      this.ferries.update(
+        observation.ferryContacts,
+        observation.ferryLandings ?? [],
+        observation.ferryCargoContacts ?? [],
+      );
     }
     const effectTick =
       observation?.battleOutcome && observation.battleOutcome.status !== 'ongoing'

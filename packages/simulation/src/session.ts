@@ -15,6 +15,7 @@ import {
   type FactionObservation,
   type FormationSpec,
   type FerryOrder,
+  type FerryCargoOrder,
   type GroundPointMeters,
   type GroupMovementState,
   type GroupOrder,
@@ -99,9 +100,11 @@ import {
   MOUNTED_FORD_CURRENT_RULESET_ID,
   MOUNTED_FORD_RULESET_ID,
   FERRY_RULESET_ID,
+  FERRY_CARGO_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
+  supportsFerryRuleset,
   supportsMountedFordRuleset,
   supportsPerceptionRuleset,
   supportsStructuresRuleset,
@@ -111,6 +114,7 @@ import {
   supportsMoveDestinationOffsets,
 } from './rulesets.js';
 import { FerryContactMemory, FerrySystem, type FerryGroupInput } from './ferries.js';
+import { FerryCargoContactMemory, FerryCargoSystem } from './ferryCargo.js';
 import { VehicleContactMemory } from './vehiclePerception.js';
 import { draftSeatPosition, VehicleSystem } from './vehicles.js';
 import { vehicleProfile } from './vehicleProfiles.js';
@@ -195,6 +199,7 @@ export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
 export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
 export const FERRY_SESSION_BUILD = FERRY_RULESET_ID;
+export const FERRY_CARGO_SESSION_BUILD = FERRY_CARGO_RULESET_ID;
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -279,6 +284,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return MOUNTED_FORD_CURRENT_RULESET_ID;
     case FERRY_RULESET_ID:
       return FERRY_SESSION_BUILD;
+    case FERRY_CARGO_RULESET_ID:
+      return FERRY_CARGO_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -363,6 +370,7 @@ type MountOrder = Extract<CommandOrder, { kind: 'mount' | 'dismount' }>;
 type HarnessOrder = Extract<CommandOrder, { kind: 'harness' | 'unharness' }>;
 type DogOrder = Extract<CommandOrder, { kind: 'war-dog' }>;
 type SessionFerryOrder = Extract<CommandOrder, FerryOrder>;
+type SessionFerryCargoOrder = Extract<CommandOrder, FerryCargoOrder>;
 
 function isMountOrder(order: CommandOrder): order is MountOrder {
   return order.kind === 'mount' || order.kind === 'dismount';
@@ -383,6 +391,10 @@ function isFerryOrder(order: CommandOrder): order is SessionFerryOrder {
     order.kind === 'disembark-ferry' ||
     order.kind === 'cancel-ferry'
   );
+}
+
+function isFerryCargoOrder(order: CommandOrder): order is SessionFerryCargoOrder {
+  return order.kind === 'load-ferry-cargo' || order.kind === 'unload-ferry-cargo';
 }
 
 function harnessControlsHorse(harness: HarnessAssociation): boolean {
@@ -576,6 +588,9 @@ export class BattleSession {
   private readonly ferries?: FerrySystem;
   private readonly ferryContacts?: FerryContactMemory;
   private readonly ferryOrders = new Map<Identifier, CachedSubmission>();
+  private readonly ferryCargo?: FerryCargoSystem;
+  private readonly ferryCargoContacts?: FerryCargoContactMemory;
+  private readonly ferryCargoOrders = new Map<Identifier, CachedSubmission>();
   private readonly structures?: StructureSystem;
   private readonly structureProjection?: StructureObservationProjection;
   private readonly dirtyTerrainFactions = new Set<Identifier>();
@@ -658,6 +673,14 @@ export class BattleSession {
     this.physicalLayout = { obstacles, gates: terrainGates };
     if (supportsTerrainRuleset(parsed.rulesetId) !== (parsed.terrain !== undefined))
       invalidScenario('The terrain ruleset requires terrain and earlier rulesets reject it.');
+    if (supportsFerryRuleset(parsed.rulesetId) !== (parsed.waterTransport !== undefined))
+      invalidScenario(
+        'The ferry rulesets require authored water transport and earlier rulesets reject it.',
+      );
+    if ((parsed.rulesetId === FERRY_CARGO_RULESET_ID) !== (parsed.ferryCargo !== undefined))
+      invalidScenario(
+        'The ferry cargo ruleset requires authored cargo and earlier rulesets reject it.',
+      );
     if (parsed.terrain) {
       if (
         parsed.rulesetId !== MOUNTED_FORD_CURRENT_RULESET_ID &&
@@ -686,8 +709,15 @@ export class BattleSession {
           parsed.arenaBoundsMeters,
           obstacles,
         );
-        if (parsed.entities.length + parsed.waterTransport.vessels.length > 200)
-          invalidScenario('The combined warrior and ferry population cannot exceed 200 actors.');
+        if (
+          parsed.entities.length +
+            parsed.waterTransport.vessels.length +
+            (parsed.ferryCargo ? 1 : 0) >
+          200
+        )
+          invalidScenario(
+            'The combined warrior, ferry, and cargo population cannot exceed 200 actors.',
+          );
         const entityIds = new Set(parsed.entities.map(({ entityId }) => entityId));
         for (const ferry of this.ferries.states) {
           if (entityIds.has(ferry.vesselId))
@@ -703,6 +733,36 @@ export class BattleSession {
             invalidScenario(`Ferry ${ferry.vesselId} overlaps an initial entity.`);
         }
         this.ferryContacts = new FerryContactMemory();
+        if (parsed.ferryCargo) {
+          if (!parsed.factionIds.includes(parsed.ferryCargo.factionId))
+            invalidScenario('Ferry cargo ownership must reference a scenario faction.');
+          if (
+            this.ferries.states.some(({ factionId }) => factionId !== parsed.ferryCargo!.factionId)
+          )
+            invalidScenario('Ferry cargo and its ferry must share one faction authority.');
+          if (
+            entityIds.has(parsed.ferryCargo.cargoId) ||
+            this.ferries.states.some(({ vesselId }) => vesselId === parsed.ferryCargo!.cargoId)
+          )
+            invalidScenario(`Ferry cargo ${parsed.ferryCargo.cargoId} conflicts with an actor ID.`);
+          this.ferryCargo = new FerryCargoSystem(
+            parsed.ferryCargo,
+            this.ferries,
+            this.terrain!,
+            parsed.arenaBoundsMeters,
+            obstacles,
+          );
+          if (
+            parsed.entities.some(({ positionMeters }) =>
+              this.ferryCargo!.blocksSweep(
+                { from: positionMeters, to: positionMeters },
+                CHARACTER_RADIUS_METERS,
+              ),
+            )
+          )
+            invalidScenario(`Ferry cargo ${parsed.ferryCargo.cargoId} overlaps an initial entity.`);
+          this.ferryCargoContacts = new FerryCargoContactMemory();
+        }
       } catch (error) {
         if (error instanceof ContractError) throw error;
         invalidScenario(
@@ -1289,12 +1349,29 @@ export class BattleSession {
             const group = this.groups.get(groupId);
             return group && this.ferryGroupInput(group);
           },
+          cargoMassKilograms: (vesselId) => this.ferryCargo?.massForVessel(vesselId) ?? 0,
+          cargoBlocksTransfer: (sweep, radiusMeters) =>
+            this.ferryCargo?.blocksTransferSweep(sweep, radiusMeters) ?? false,
         });
         if (ferryProgress.movementAuthorityChanged) this.reconcileMovementParticipants();
         for (const vesselId of ferryProgress.completedVesselIds)
           this.completeFerryOrder(vesselId, terminalOutcomes);
         for (const vesselId of ferryProgress.cancelledVesselIds)
           this.completeFerryOrder(vesselId, terminalOutcomes, 'ferry-unavailable');
+        if (this.ferryCargo) {
+          const cargoProgress = this.ferryCargo.advance(
+            this.currentTick,
+            this.entityById,
+            (groupId) => {
+              const group = this.groups.get(groupId);
+              return group && this.ferryGroupInput(group);
+            },
+          );
+          for (const vesselId of cargoProgress.completedVesselIds)
+            this.completeFerryCargoOrder(vesselId, terminalOutcomes);
+          for (const vesselId of cargoProgress.cancelledVesselIds)
+            this.completeFerryCargoOrder(vesselId, terminalOutcomes, 'ferry-unavailable');
+        }
       }
       if (this.mounts?.size) {
         this.advanceMountTransitions(terminalOutcomes);
@@ -1338,7 +1415,7 @@ export class BattleSession {
   private advanceSkirmish(terminalOutcomes: CommandOutcome[]): void {
     this.skirmishOutcome!.advance(this.currentTick, this.entities);
     if (this.battleFinished) {
-      const ferryTransferPending = this.ferryOrders.size > 0;
+      const ferryTransferPending = this.ferryOrders.size > 0 || this.ferryCargoOrders.size > 0;
       for (const id of this.mountOrders.keys()) {
         const pair = this.mounts!.get(id)!;
         if (pair.phase === 'mounting') this.mounts!.delete(id);
@@ -1366,6 +1443,10 @@ export class BattleSession {
       for (const vesselId of this.ferryOrders.keys()) {
         this.ferries!.cancelTransfer(vesselId);
         this.completeFerryOrder(vesselId, terminalOutcomes, 'battle-ended');
+      }
+      for (const vesselId of this.ferryCargoOrders.keys()) {
+        this.ferryCargo!.cancelTransfer(vesselId);
+        this.completeFerryCargoOrder(vesselId, terminalOutcomes, 'battle-ended');
       }
       if (this.changedMountRiders.size || this.harnesses?.size || ferryTransferPending) {
         this.reconcileMovementParticipants();
@@ -1505,6 +1586,11 @@ export class BattleSession {
             ferryContacts: this.ferryContacts!.contactsForFaction(factionId),
           }
         : {}),
+      ...(this.ferryCargo
+        ? {
+            ferryCargoContacts: this.ferryCargoContacts!.contactsForFaction(factionId),
+          }
+        : {}),
       ...(this.harnesses ? { harnesses: this.observedHarnesses(factionId) } : {}),
       ...(this.warDogs
         ? {
@@ -1596,6 +1682,7 @@ export class BattleSession {
       ...(this.mounts ? { finalMounts: [...this.mounts.values()] } : {}),
       ...(this.vehicles ? { finalVehicles: [...this.vehicles.states] } : {}),
       ...(this.ferries ? { finalFerries: [...this.ferries.states] } : {}),
+      ...(this.ferryCargo ? { finalFerryCargo: this.ferryCargo.current } : {}),
       ...(this.harnesses ? { finalHarnesses: [...this.harnesses.values()] } : {}),
       ...(this.warDogs ? { finalWarDogs: [...this.warDogs.states] } : {}),
       ...(this.skirmishOutcome ? { aiDecisions: this.aiDecisions } : {}),
@@ -1636,8 +1723,28 @@ export class BattleSession {
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
     const order = command.order;
+    if (isFerryCargoOrder(order)) {
+      if (!this.ferryCargo) return 'unsupported-order';
+      if (this.ferryOrders.has(order.vesselId)) return 'ferry-unavailable';
+      if (
+        !this.ferryCargo.commandAvailable(
+          order.kind === 'load-ferry-cargo' ? 'load' : 'unload',
+          order.vesselId,
+          order.cargoId,
+          this.ferryGroupInput(group),
+          this.entityById,
+        )
+      )
+        return 'ferry-unavailable';
+      return undefined;
+    }
     if (isFerryOrder(order)) {
       if (!this.ferries) return 'unsupported-order';
+      if (this.ferryCargo?.controlsVessel(order.vesselId)) {
+        if (order.kind === 'cancel-ferry' && this.ferryCargo.controlsGroup(group.groupId))
+          return undefined;
+        return 'ferry-unavailable';
+      }
       const input = this.ferryGroupInput(group);
       if (
         (order.kind === 'board-ferry' &&
@@ -1648,12 +1755,16 @@ export class BattleSession {
           input,
           order.kind === 'cross-ferry' ? order.landingId : undefined,
           this.entityById,
+          this.ferryCargo?.massForVessel(order.vesselId) ?? 0,
+          (sweep, radiusMeters) =>
+            this.ferryCargo?.blocksTransferSweep(sweep, radiusMeters) ?? false,
         )
       )
         return 'ferry-unavailable';
       return undefined;
     }
-    if (this.ferries?.controlsGroup(group.groupId)) return 'ferry-unavailable';
+    if (this.ferries?.controlsGroup(group.groupId) || this.ferryCargo?.controlsGroup(group.groupId))
+      return 'ferry-unavailable';
     if (isMountOrder(order)) {
       if (!this.mounts) return 'unsupported-order';
       if (!group.memberIds.includes(order.riderEntityId)) return 'invalid-membership';
@@ -1755,6 +1866,7 @@ export class BattleSession {
       return 'recipient-unavailable';
     if (source.groupId === group.groupId) return 'invalid-membership';
     if (this.ferries?.controlsGroup(source.groupId)) return 'ferry-unavailable';
+    if (this.ferryCargo?.controlsGroup(source.groupId)) return 'ferry-unavailable';
     if (source.revision !== order.sourceGroupRevision) return 'stale-group';
   }
 
@@ -1832,7 +1944,22 @@ export class BattleSession {
       }
       const group = this.groups.get(entry.command.groupId)!;
       const order = entry.command.order;
-      if (isFerryOrder(order)) {
+      if (isFerryCargoOrder(order)) {
+        this.ferryCargo!.execute(
+          order.kind === 'load-ferry-cargo' ? 'load' : 'unload',
+          order.vesselId,
+          this.ferryGroupInput(group),
+          this.currentTick,
+        );
+        group.activeOrder = { kind: 'hold' };
+        if (this.movementEnabled)
+          this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
+        this.reconcileMovementParticipants();
+        this.ferryCargoOrders.set(order.vesselId, entry);
+        continue;
+      } else if (isFerryOrder(order)) {
+        if (order.kind === 'cancel-ferry' && this.ferryCargo?.cancelTransfer(order.vesselId))
+          this.completeFerryCargoOrder(order.vesselId, terminalOutcomes, 'superseded');
         this.ferries!.execute(
           order.kind,
           order.vesselId,
@@ -2374,6 +2501,27 @@ export class BattleSession {
     const entry = this.ferryOrders.get(vesselId);
     if (entry?.outcome.status !== 'accepted') return;
     this.ferryOrders.delete(vesselId);
+    const outcome: CommandOutcome = {
+      schemaVersion: SCHEMA_VERSION,
+      commandId: entry.command.commandId,
+      acceptedTick: entry.outcome.acceptedTick,
+      sequence: entry.outcome.sequence,
+      ...(reason
+        ? { status: 'cancelled', cancelledTick: this.currentTick, reason }
+        : { status: 'executed', executeTick: this.currentTick }),
+    };
+    this.updateOutcome(entry, outcome);
+    outcomes.push(outcome);
+  }
+
+  private completeFerryCargoOrder(
+    vesselId: Identifier,
+    outcomes: CommandOutcome[],
+    reason?: 'ferry-unavailable' | 'battle-ended' | 'superseded',
+  ): void {
+    const entry = this.ferryCargoOrders.get(vesselId);
+    if (entry?.outcome.status !== 'accepted') return;
+    this.ferryCargoOrders.delete(vesselId);
     const outcome: CommandOutcome = {
       schemaVersion: SCHEMA_VERSION,
       commandId: entry.command.commandId,
@@ -3075,6 +3223,7 @@ export class BattleSession {
     if (this.terrain) {
       if (!navigation!.sweepClearsObstacles(sweep)) return false;
       if (this.ferries?.blocksSweep(sweep, CHARACTER_RADIUS_METERS)) return false;
+      if (this.ferryCargo?.blocksSweep(sweep, CHARACTER_RADIUS_METERS)) return false;
       const evaluated = this.terrain.inspectSweep(
         sweep,
         INFANTRY_TRAVERSAL_PROFILE,
@@ -4279,6 +4428,7 @@ export class BattleSession {
     }
     this.vehicleContacts?.capture(this.factionIds, frame, this.vehicles!.states);
     this.ferryContacts?.capture(this.factionIds, frame, this.ferries!.states);
+    this.ferryCargoContacts?.capture(this.factionIds, frame, this.ferryCargo!);
     this.observationProjection!.publishProjectiles(frame, this.projectiles!.observe());
     this.fireProjection?.capture(frame, this.fireSources, this.factionIds);
     const learned = this.structureProjection?.capture(frame, this.structures!.current);

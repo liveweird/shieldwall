@@ -7,7 +7,11 @@ import {
   StandardMaterial,
   TransformNode,
 } from '@babylonjs/core';
-import type { FerryContact, FerryLanding } from '../../packages/contracts/src/index.js';
+import type {
+  FerryCargoContact,
+  FerryContact,
+  FerryLanding,
+} from '../../packages/contracts/src/index.js';
 import { SHUTTLE_FERRY_PROFILE } from '../../packages/simulation/src/ferryProfiles.js';
 
 interface FerryVisual {
@@ -27,11 +31,14 @@ function material(scene: Scene, name: string, color: Color3): StandardMaterial {
 export class FerryVisuals {
   private readonly root: TransformNode;
   private readonly vessels = new Map<string, FerryVisual>();
+  private readonly cargo = new Map<string, FerryVisual>();
   private readonly landingMeshes: Mesh[] = [];
   private readonly timber: StandardMaterial;
   private readonly darkTimber: StandardMaterial;
   private readonly landing: StandardMaterial;
   private readonly remembered: StandardMaterial;
+  private readonly cargoTimber: StandardMaterial;
+  private readonly cargoBinding: StandardMaterial;
   private landingKey = '';
 
   constructor(
@@ -44,9 +51,15 @@ export class FerryVisuals {
     this.landing = material(scene, 'ferry-landing', new Color3(0.58, 0.43, 0.2));
     this.remembered = material(scene, 'ferry-last-seen', new Color3(0.77, 0.56, 0.24));
     this.remembered.emissiveColor = new Color3(0.16, 0.09, 0.02);
+    this.cargoTimber = material(scene, 'ferry-cargo-timber', new Color3(0.52, 0.31, 0.12));
+    this.cargoBinding = material(scene, 'ferry-cargo-binding', new Color3(0.12, 0.09, 0.065));
   }
 
-  update(contacts: readonly FerryContact[], landings: readonly FerryLanding[]): void {
+  update(
+    contacts: readonly FerryContact[],
+    landings: readonly FerryLanding[],
+    cargoContacts: readonly FerryCargoContact[] = [],
+  ): void {
     this.updateLandings(landings);
     const observed = new Set<string>();
     for (const contact of contacts) {
@@ -69,16 +82,20 @@ export class FerryVisuals {
     for (const id of [...this.vessels.keys()]) {
       if (!observed.has(id)) this.removeFerry(id);
     }
+    this.updateCargo(cargoContacts);
   }
 
   dispose(): void {
     for (const id of [...this.vessels.keys()]) this.removeFerry(id);
+    for (const id of [...this.cargo.keys()]) this.removeCargo(id);
     this.clearLandings();
     this.root.dispose(false, false);
     this.timber.dispose();
     this.darkTimber.dispose();
     this.landing.dispose();
     this.remembered.dispose();
+    this.cargoTimber.dispose();
+    this.cargoBinding.dispose();
   }
 
   private createFerry(contact: FerryContact): FerryVisual {
@@ -122,6 +139,63 @@ export class FerryVisuals {
       meshes.push(rail);
     }
     return { root, meshes };
+  }
+
+  private updateCargo(contacts: readonly FerryCargoContact[]): void {
+    const observed = new Set<string>();
+    for (const contact of contacts) {
+      observed.add(contact.cargoId);
+      let visual = this.cargo.get(contact.cargoId);
+      if (!visual) {
+        visual = this.createCargo(contact.cargoId);
+        this.cargo.set(contact.cargoId, visual);
+      }
+      // Cargo is placed only from the observation. In particular, aboard cargo is not
+      // inferred from the locally rendered vessel pose.
+      visual.root.position.set(
+        contact.positionMeters.x,
+        contact.positionMeters.y,
+        contact.positionMeters.z,
+      );
+      const visible = contact.visibility === 'visible';
+      for (const [index, mesh] of visual.meshes.entries()) {
+        mesh.material = visible
+          ? index === 0
+            ? this.cargoTimber
+            : this.cargoBinding
+          : this.remembered;
+        mesh.visibility = visible ? 1 : 0.42;
+      }
+    }
+    for (const id of [...this.cargo.keys()]) {
+      if (!observed.has(id)) this.removeCargo(id);
+    }
+  }
+
+  private createCargo(cargoId: string): FerryVisual {
+    const root = new TransformNode(`ferry-cargo-${cargoId}`, this.scene);
+    root.parent = this.root;
+    const crate = this.configure(
+      MeshBuilder.CreateBox(
+        `ferry-cargo-${cargoId}-crate`,
+        { width: 0.92, height: 0.72, depth: 0.76 },
+        this.scene,
+      ),
+      root,
+      this.cargoTimber,
+    );
+    crate.position.y = 0.36;
+    const binding = this.configure(
+      MeshBuilder.CreateBox(
+        `ferry-cargo-${cargoId}-binding`,
+        { width: 0.98, height: 0.09, depth: 0.81 },
+        this.scene,
+      ),
+      root,
+      this.cargoBinding,
+    );
+    binding.position.y = 0.38;
+    return { root, meshes: [crate, binding] };
   }
 
   private updateLandings(landings: readonly FerryLanding[]): void {
@@ -181,6 +255,17 @@ export class FerryVisuals {
     }
     visual.root.dispose(false, false);
     this.vessels.delete(id);
+  }
+
+  private removeCargo(id: string): void {
+    const visual = this.cargo.get(id);
+    if (!visual) return;
+    for (const mesh of visual.meshes) {
+      this.shadows.removeShadowCaster(mesh);
+      mesh.dispose(false, true);
+    }
+    visual.root.dispose(false, false);
+    this.cargo.delete(id);
   }
 
   private clearLandings(): void {

@@ -45,6 +45,7 @@ import {
   FERRY_STAGE,
   type FerryLayout,
 } from './ferryScenario.js';
+import { createFerryCargoScenario, FERRY_CARGO_ID } from './ferryCargoScenario.js';
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
 import {
   createFlankingScenario,
@@ -303,6 +304,44 @@ export function ferryRun(layout: FerryLayout): HeadlessRun {
     }),
   ];
   return { schemaVersion: 1, scenario, battleId, commands, finalTick: 1_250 };
+}
+
+export function ferryCargoRun(layout: FerryLayout): HeadlessRun {
+  const scenario = createFerryCargoScenario(layout);
+  const battleId = `${scenario.scenarioId}-battle`;
+  const issue = trainingCommander(battleId);
+  const crewOrder = (tick: number, id: string, order: CommandOrder) =>
+    issue(tick, id, FERRY_CREW_ID, 1, order);
+  const commands = [
+    crewOrder(0, 'stage-crew', { kind: 'move', destinationMeters: FERRY_STAGE }),
+    crewOrder(140, 'board-crew', { kind: 'board-ferry', vesselId: FERRY_ID }),
+    crewOrder(200, 'load-crate', {
+      kind: 'load-ferry-cargo',
+      vesselId: FERRY_ID,
+      cargoId: FERRY_CARGO_ID,
+    }),
+    crewOrder(260, 'cross-loaded', {
+      kind: 'cross-ferry',
+      vesselId: FERRY_ID,
+      landingId: FERRY_NORTH_LANDING_ID,
+    }),
+    crewOrder(360, 'unload-crate', {
+      kind: 'unload-ferry-cargo',
+      vesselId: FERRY_ID,
+      cargoId: FERRY_CARGO_ID,
+    }),
+    ...(layout === 'occupied'
+      ? [
+          issue(480, 'clear-cargo-slot', FERRY_LANDING_GUARD_ID, 1, {
+            kind: 'move',
+            destinationMeters: FERRY_GUARD_CLEAR,
+          }),
+        ]
+      : []),
+    crewOrder(650, 'disembark-crew', { kind: 'disembark-ferry', vesselId: FERRY_ID }),
+    crewOrder(720, 'move-inland', { kind: 'move', destinationMeters: FERRY_NORTH_INLAND }),
+  ];
+  return { schemaVersion: 1, scenario, battleId, commands, finalTick: 875 };
 }
 
 export function cliffHamletRun(mode: 'ascent' | 'skirmish'): HeadlessRun {
@@ -835,14 +874,13 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
-  if (process.argv[2] === '--ferry') {
+  if (process.argv[2] === '--ferry' || process.argv[2] === '--ferry-cargo') {
     const requested = process.argv[3] ?? 'clear';
     const layout = FERRY_LAYOUTS.find((value) => value === requested);
     if (!layout) throw new Error(`Unknown ferry layout. Choose ${FERRY_LAYOUTS.join(', ')}.`);
     await initializeRapier();
-    process.stdout.write(
-      `${JSON.stringify(runHeadless(ferryRun(layout), createRapierSpatialQueries))}\n`,
-    );
+    const run = process.argv[2] === '--ferry' ? ferryRun(layout) : ferryCargoRun(layout);
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
   if (process.argv[2] === '--war-dogs') {

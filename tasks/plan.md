@@ -348,7 +348,7 @@ L01 is qualified. The current-aware drill extends the published depth-based ford
 
 ### First ferry drill (L02)
 
-The first drill uses one ferry, two authored landings and one infantry group. Stage, board, cross, disembark and resume ordinary movement in a round trip. In the occupied variant, passengers stay aboard until all receiving space clears. Passengers retain identity and group membership through each atomic transfer. The next slice adds an identified cargo load to the same crossing. [Ferry checkpoint](../docs/development/l02-ferry-checkpoint.md) · [Water transport design](../docs/design/water-transport.md)
+The first drill uses one ferry, two authored landings and one infantry group. Stage, board, cross, disembark and resume ordinary movement in a round trip. In the occupied variant, passengers stay aboard until all receiving space clears. Passengers retain identity and group membership through each atomic transfer. The cargo drill delivers the same identified crate from shore to deck to the far landing. Its carried mass shares the ferry's capacity with the crew. [Passenger checkpoint](../docs/development/l02-ferry-checkpoint.md) · [Cargo checkpoint](../docs/development/l02-ferry-cargo-checkpoint.md)
 
 ## 7. Main risks and decisions
 
