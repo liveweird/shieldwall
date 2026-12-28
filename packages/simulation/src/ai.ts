@@ -45,14 +45,16 @@ import {
   COMBINED_SKIRMISH_RULESET_ID,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
+  TERRAIN_GATES_RULESET_ID,
   supportsMoveDestinationOffsets,
   supportsPerceptionRuleset,
   supportsTerrainTrafficRuleset,
 } from './rulesets.js';
 import { TerrainModel } from './terrain.js';
+import { discoverTerrainGates } from './terrainBottlenecks.js';
 import { TerrainNavigation } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
-import { findNarrowGates } from './traffic.js';
+import { findNarrowGates, type NarrowGate } from './traffic.js';
 import { draftHitchIsAligned, HARNESS_DISTANCE_METERS } from './vehiclePlanning.js';
 import { observedFireSightConditions } from './fireVision.js';
 
@@ -62,6 +64,13 @@ const COMMITMENT_TICKS = 90;
 const SWITCH_MARGIN = 0.15;
 const SAFETY_RADIUS_METERS = 7;
 const ACTIONS: readonly AiAction[] = ['hold', 'advance', 'engage', 'form', 'withdraw', 'rally'];
+
+function uniqueGates(...lists: readonly (readonly NarrowGate[])[]): NarrowGate[] {
+  const gates = new Map<string, NarrowGate>();
+  for (const list of lists)
+    for (const gate of list) if (!gates.has(gate.key)) gates.set(gate.key, gate);
+  return [...gates.values()];
+}
 
 interface GroupCommitment {
   readonly groupId: string;
@@ -1478,7 +1487,14 @@ export function decideAi(
           terrain,
           obstacles,
           INFANTRY_TRAVERSAL_PROFILE,
-          supportsTerrainTrafficRuleset(observation.rulesetId) ? findNarrowGates(obstacles) : [],
+          supportsTerrainTrafficRuleset(observation.rulesetId)
+            ? uniqueGates(
+                findNarrowGates(obstacles),
+                observation.rulesetId === TERRAIN_GATES_RULESET_ID
+                  ? discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE)
+                  : [],
+              )
+            : [],
         )
       : undefined;
   if (observation.environment)

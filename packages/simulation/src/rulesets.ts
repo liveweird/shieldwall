@@ -2,6 +2,7 @@
 export const PERCEPTION_RULESET_ID = 'm3-perception-v1';
 export const TERRAIN_RULESET_ID = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_RULESET_ID = 'm3-terrain-traffic-v1';
+export const TERRAIN_GATES_RULESET_ID = 'l08-terrain-gates-v1';
 export const WEATHER_RULESET_ID = 'm3-weather-v1';
 export const WEATHER_V2_RULESET_ID = 'm3-weather-v2';
 export const COVER_ROUTING_RULESET_ID = 'm4-cover-routing-v1';
@@ -83,7 +84,11 @@ export function supportsMoveDestinationOffsets(rulesetId: string | undefined): b
 }
 
 export function supportsTerrainTrafficRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === TERRAIN_TRAFFIC_RULESET_ID || supportsWeatherRuleset(rulesetId);
+  return (
+    rulesetId === TERRAIN_TRAFFIC_RULESET_ID ||
+    rulesetId === TERRAIN_GATES_RULESET_ID ||
+    supportsWeatherRuleset(rulesetId)
+  );
 }
 
 export function supportsTerrainRuleset(rulesetId: string | undefined): boolean {

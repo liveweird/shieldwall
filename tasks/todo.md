@@ -390,6 +390,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Scope: discover natural bottlenecks from capability-specific traversability, coordinate higher-throughput lane sharing, and recover physically interwoven formations that need sequential member reshuffling.
   - Verify: opposing multi-group ford and ridge passages, tight corners, independent formation preferences, changing hazards, release fairness and 200-warrior stress.
   - Dependencies: S18a, S19b and supported locomotion profiles.
+  - [x] Qualify terrain-only infantry bottleneck discovery with matched narrow and wide ford exchanges and existing reservations. [Shallow Crossing checkpoint](../docs/development/l08-shallow-crossing-checkpoint.md).
+  - [ ] Extend passage detection to more complex shapes and supported profiles, then qualify higher-throughput lane sharing and dense interleaving.
 
 - [ ] **L09 — Snow and winter footing**
   - Scope: snow accumulation, winter surface cover, reduced traction, snowfall visibility and the weather presentation for cold conditions.

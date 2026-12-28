@@ -1,5 +1,6 @@
 import type {
   ArenaObstacle,
+  ArenaBoundsMeters,
   FactionObservation,
   GroundPointMeters,
   LivingEntity,
@@ -9,6 +10,7 @@ import { planFormationRoute } from '../../packages/simulation/src/movement.js';
 import { planObservedMountedRoute } from '../../packages/simulation/src/observedMountedPlanning.js';
 import { staticSweepIsClear } from '../../packages/simulation/src/spatial.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import { discoverTerrainGates } from '../../packages/simulation/src/terrainBottlenecks.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
 import {
   INFANTRY_TRAVERSAL_PROFILE,
@@ -17,8 +19,9 @@ import {
 import {
   supportsMountedFordRuleset,
   supportsTerrainTrafficRuleset,
+  TERRAIN_GATES_RULESET_ID,
 } from '../../packages/simulation/src/rulesets.js';
-import { findNarrowGates } from '../../packages/simulation/src/traffic.js';
+import { findNarrowGates, type NarrowGate } from '../../packages/simulation/src/traffic.js';
 import {
   draftRouteTraversalProfile,
   observedParkedVehicleObstacles,
@@ -30,6 +33,31 @@ export interface RoutePreview {
   readonly destination: GroundPointMeters;
   readonly terrainCostMeters?: number;
   readonly reason?: 'mixed-mounts';
+}
+
+let lastTerrainKey: string | undefined;
+let lastTerrainModel: TerrainModel | undefined;
+
+function previewTerrainModel(
+  observation: FactionObservation,
+  arena: ArenaBoundsMeters,
+): TerrainModel | undefined {
+  if (!observation.terrain) return undefined;
+  if (observation.rulesetId !== TERRAIN_GATES_RULESET_ID)
+    return new TerrainModel(arena, observation.terrain);
+  const key = JSON.stringify([arena, observation.terrain]);
+  if (lastTerrainKey !== key) {
+    lastTerrainKey = key;
+    lastTerrainModel = new TerrainModel(arena, observation.terrain);
+  }
+  return lastTerrainModel;
+}
+
+function uniqueGates(...lists: readonly (readonly NarrowGate[])[]): NarrowGate[] {
+  const gates = new Map<string, NarrowGate>();
+  for (const list of lists)
+    for (const gate of list) if (!gates.has(gate.key)) gates.set(gate.key, gate);
+  return [...gates.values()];
 }
 
 function finitePoint(point: GroundPointMeters): boolean {
@@ -172,7 +200,7 @@ export function calculateRoutePreview(
       observation.vehicleContacts?.filter(({ vehicleId }) => vehicleId !== team?.vehicleId) ?? [],
     ),
   ];
-  const terrain = observation.terrain ? new TerrainModel(arena, observation.terrain) : undefined;
+  const terrain = previewTerrainModel(observation, arena);
   if (supportsMountedFordRuleset(observation.rulesetId) && terrain) {
     const mounted = mountedFordRoutePreview(
       observation,
@@ -185,7 +213,12 @@ export function calculateRoutePreview(
     if (mounted) return mounted;
   }
   const gates = supportsTerrainTrafficRuleset(observation.rulesetId)
-    ? findNarrowGates(authoredObstacles)
+    ? uniqueGates(
+        findNarrowGates(authoredObstacles),
+        observation.rulesetId === TERRAIN_GATES_RULESET_ID && terrain
+          ? discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE)
+          : [],
+      )
     : [];
   const planning = terrain ? new TerrainNavigation(terrain, obstacles, profile, gates) : undefined;
   const groundWetnessFraction =

@@ -105,6 +105,12 @@ import {
   type CourierYardLayout,
 } from './courierYardScenario.js';
 import {
+  createTerrainGateScenario,
+  TERRAIN_GATE_LAYOUTS,
+  terrainGateOrders,
+  type TerrainGateLayout,
+} from './terrainGateScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -631,6 +637,21 @@ export function courierYardRun(
   return { schemaVersion: 1, battleId, scenario, commands, finalTick: 1_000 };
 }
 
+export function shallowCrossingRun(layout: TerrainGateLayout): HeadlessRun {
+  const scenario = createTerrainGateScenario(layout);
+  const battleId = `${scenario.scenarioId}-exchange`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: terrainGateOrders().map(({ groupId, destinationMeters }) =>
+      issue(0, `cross-${groupId}`, groupId, 1, { kind: 'move', destinationMeters }),
+    ),
+    finalTick: 2_600,
+  };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1143,6 +1164,19 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(courierYardRun(layout, exercise), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--shallow-crossing') {
+    const requested = process.argv[3] ?? 'narrow';
+    const layout = TERRAIN_GATE_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(
+        `Unknown Shallow Crossing layout. Choose ${TERRAIN_GATE_LAYOUTS.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(shallowCrossingRun(layout), createRapierSpatialQueries))}\n`,
     );
     return;
   }

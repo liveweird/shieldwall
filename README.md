@@ -156,6 +156,8 @@ Open [Messenger Gate](http://127.0.0.1:5173/?mode=command&arena=messenger-gate).
 
 Open [Reed March](http://127.0.0.1:5173/?mode=campaign) for a two-battle campaign. The Meadow result sends you to Cliff Hamlet or Reedwater Ford. Return to the journal between battles to see the saved outcome and continue. [Reed March checkpoint](docs/development/l07-reed-march-checkpoint.md).
 
+Open [Shallow Crossing](http://127.0.0.1:5173/?mode=command&arena=shallow-crossing) and send both friendly lines to the opposite banks. Compare **Narrow ford** with **Wide shallows**. Pass `--shallow-crossing narrow` or `--shallow-crossing wide` to record the exchange. [Shallow Crossing checkpoint](docs/development/l08-shallow-crossing-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

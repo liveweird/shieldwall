@@ -91,6 +91,7 @@ import {
   PERCEPTION_RULESET_ID,
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
+  TERRAIN_GATES_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
@@ -158,6 +159,7 @@ import {
   type FireSightSource,
 } from './fireVision.js';
 import { TerrainModel, type TerrainSweep } from './terrain.js';
+import { discoverTerrainGates } from './terrainBottlenecks.js';
 import { TerrainNavigation, type TerrainNavigationDiagnostics } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
 import { mountedFordTraversalProfile } from './mountedFordTraversal.js';
@@ -216,6 +218,7 @@ export const RANGED_SESSION_BUILD = 'm3-ranged-v1';
 export const PERCEPTION_SESSION_BUILD = 'm3-perception-v1';
 export const TERRAIN_SESSION_BUILD = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
+export const TERRAIN_GATES_SESSION_BUILD = TERRAIN_GATES_RULESET_ID;
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const COVER_ROUTING_SESSION_BUILD = COVER_ROUTING_RULESET_ID;
@@ -248,6 +251,7 @@ export {
   PERCEPTION_RULESET_ID,
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
+  TERRAIN_GATES_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
@@ -294,6 +298,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_SESSION_BUILD;
     case TERRAIN_TRAFFIC_RULESET_ID:
       return TERRAIN_TRAFFIC_SESSION_BUILD;
+    case TERRAIN_GATES_RULESET_ID:
+      return TERRAIN_GATES_SESSION_BUILD;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
     case WEATHER_V2_RULESET_ID:
@@ -402,6 +408,13 @@ interface ObstacleLayout {
 interface RetiringTrafficGate {
   readonly gate: NarrowGate;
   readonly moves: ReadonlyMap<GroupState, Identifier>;
+}
+
+function uniqueGates(...lists: readonly (readonly NarrowGate[])[]): NarrowGate[] {
+  const gates = new Map<string, NarrowGate>();
+  for (const list of lists)
+    for (const gate of list) if (!gates.has(gate.key)) gates.set(gate.key, gate);
+  return [...gates.values()];
 }
 
 const TRAFFIC_RETRY_LIMIT_TICKS = 300;
@@ -681,6 +694,7 @@ export class BattleSession {
   private moraleProjection?: MoraleProjection;
   private readonly routingPlans = new Map<string, RoutingPlan>();
   private readonly terrainTrafficEnabled: boolean;
+  private naturalTerrainGates: readonly NarrowGate[] = [];
   private trafficPlanningDirty = false;
   private nextTerrainTrafficTick = 0;
   private readonly terrainTrafficWaiters = new Map<GroupState, Identifier | undefined>();
@@ -766,7 +780,12 @@ export class BattleSession {
       } catch (error) {
         invalidScenario(error instanceof Error ? error.message : 'Terrain data is invalid.');
       }
-      this.physicalLayout = this.createObstacleLayout(obstacles, terrainGates);
+      if (parsed.rulesetId === TERRAIN_GATES_RULESET_ID)
+        this.naturalTerrainGates = discoverTerrainGates(this.terrain, INFANTRY_TRAVERSAL_PROFILE);
+      this.physicalLayout = this.createObstacleLayout(
+        obstacles,
+        uniqueGates(terrainGates, this.naturalTerrainGates),
+      );
       this.terrainSightCache = new TerrainSightCache();
     }
     if (parsed.waterTransport) {
@@ -1183,16 +1202,18 @@ export class BattleSession {
 
   private createObstacleLayout(
     obstacles: readonly ArenaObstacle[],
-    gates: readonly NarrowGate[] = findNarrowGates(obstacles),
+    gates?: readonly NarrowGate[],
   ): ObstacleLayout {
+    const combinedGates =
+      gates ?? uniqueGates(findNarrowGates(obstacles), this.naturalTerrainGates);
     const navigation = new TerrainNavigation(
       this.terrain!,
       obstacles,
       INFANTRY_TRAVERSAL_PROFILE,
-      gates,
+      combinedGates,
     );
     navigation.setGroundWetness(this.groundWetness);
-    return { obstacles, gates, navigation };
+    return { obstacles, gates: combinedGates, navigation };
   }
 
   private layoutFor(factionId: Identifier): ObstacleLayout {
