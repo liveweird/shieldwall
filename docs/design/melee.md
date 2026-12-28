@@ -16,6 +16,8 @@ Each strike has a wind-up and recovery. Base timing is provisional and is adjust
 
 A warrior must have enough stamina to pay the weapon cost before committing to a strike. A ready warrior can rest until that condition is met. These durations, arcs, accuracy distributions and wound coefficients are provisional gameplay parameters. The historical research provides representative shield and weapon dimensions and evidence of active use, with substantial variation in construction and technique. See the [equipment catalogue evidence](equipment-and-condition.md), [Warming's experimental investigation of round shields](https://combatarchaeology.org/wp-content/uploads/2014/10/CA-article-Experimental-archaeology-1.pdf) and [the reassessment of the Gokstad shields](https://doi.org/10.1080/17416124.2023.2187199).
 
+The separate [Clearance Trial](weapon-clearance.md) checks the space a sword or axe needs before its existing terminal contact.
+
 ## Contact geometry
 
 The authoritative model uses metre-based 3D analytical contact geometry. A reach-limited segment extends from a representative weapon hand location toward the committed aim. Upright warriors have anatomical spheres for the head, torso, arms and legs, a finite frontal disc represents the shield, and static obstacles are height-aware cuboids. Acquisition checks whether a standing body zone is within the weapon hand’s physical reach. The nearest contact selects the impact outcome. Shield control reduces the effective interception radius, and weapon control affects aim dispersion, strike timing and severity. The initial profiles model a right-hand weapon and centre-grip round shield. Friendly contact obstructs the strike. Results include `hit`, `shield-block`, `miss` and `obstructed`.

@@ -27,6 +27,7 @@ export const FERRY_ROUTE_RULESET_ID = 'l02-ferry-route-v1';
 export const FERRY_FIRE_RULESET_ID = 'l02-ferry-fire-v1';
 export const DROMEDARY_RULESET_ID = 'l03-dromedary-v1';
 export const OVERLAP_RULESET_ID = 'l10-overlap-v1';
+export const MELEE_CLEARANCE_RULESET_ID = 'l13-melee-clearance-v1';
 
 export function supportsFerryCargoRuleset(rulesetId: string | undefined): boolean {
   return (
@@ -98,6 +99,7 @@ export function supportsTerrainRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === TERRAIN_RULESET_ID ||
     rulesetId === OVERLAP_RULESET_ID ||
+    rulesetId === MELEE_CLEARANCE_RULESET_ID ||
     supportsFerryRuleset(rulesetId) ||
     supportsTerrainTrafficRuleset(rulesetId)
   );

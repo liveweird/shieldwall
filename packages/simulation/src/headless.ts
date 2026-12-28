@@ -128,6 +128,12 @@ import {
   RAISED_DECK_STAIR_WALKER_ID,
 } from './raisedDeckScenario.js';
 import {
+  CLEARANCE_STATIONS,
+  CLEARANCE_TRIAL_LAYOUTS,
+  createClearanceTrialScenario,
+  type ClearanceTrialLayout,
+} from './clearanceTrialScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -714,6 +720,21 @@ export function raisedDeckRun(): HeadlessRun {
   };
 }
 
+export function clearanceTrialRun(layout: ClearanceTrialLayout): HeadlessRun {
+  const scenario = createClearanceTrialScenario(layout);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: CLEARANCE_STATIONS.map(({ kind, groupId }) =>
+      issue(0, `engage-${kind}`, groupId, 1, { kind: 'engage' }),
+    ),
+    finalTick: scenario.skirmish!.timeLimitTicks,
+  };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1255,6 +1276,19 @@ async function main(): Promise<void> {
   }
   if (process.argv[2] === '--raised-deck') {
     process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckRun()))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--clearance-trial') {
+    const requested = process.argv[3] ?? 'posts';
+    const layout = CLEARANCE_TRIAL_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(
+        `Unknown Clearance Trial layout. Choose ${CLEARANCE_TRIAL_LAYOUTS.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(clearanceTrialRun(layout), createRapierSpatialQueries))}\n`,
+    );
     return;
   }
   if (process.argv[2] === '--mounted') {

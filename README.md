@@ -162,6 +162,8 @@ Open [Winter Meadow](http://127.0.0.1:5173/?mode=command&arena=winter-meadow) an
 
 Open [Raised Deck](http://127.0.0.1:5173/?mode=command&arena=raised-deck) and send both Reed walkers to X 0, Z 0. Choose **Ground** for one and **Raised platform** for the other. Pass `--raised-deck` to record the drill. [Raised Deck checkpoint](docs/development/l10-raised-deck-checkpoint.md).
 
+Open [Clearance Trial](http://127.0.0.1:5173/?mode=command&arena=clearance-trial) and compare the spear, sword and axe groups with **Side posts** and **Axe lane open**. Pass `--clearance-trial open`, `--clearance-trial posts`, or `--clearance-trial gap` for the matched exercises. [Clearance Trial checkpoint](docs/development/l13-clearance-trial-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

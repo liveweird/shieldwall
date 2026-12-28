@@ -115,6 +115,7 @@ import {
   FERRY_FIRE_RULESET_ID,
   DROMEDARY_RULESET_ID,
   OVERLAP_RULESET_ID,
+  MELEE_CLEARANCE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -249,6 +250,7 @@ export const FERRY_ROUTE_SESSION_BUILD = FERRY_ROUTE_RULESET_ID;
 export const FERRY_FIRE_SESSION_BUILD = FERRY_FIRE_RULESET_ID;
 export const DROMEDARY_SESSION_BUILD = DROMEDARY_RULESET_ID;
 export const OVERLAP_SESSION_BUILD = OVERLAP_RULESET_ID;
+export const MELEE_CLEARANCE_SESSION_BUILD = MELEE_CLEARANCE_RULESET_ID;
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -278,6 +280,7 @@ export {
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   OVERLAP_RULESET_ID,
+  MELEE_CLEARANCE_RULESET_ID,
 };
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
 
@@ -361,6 +364,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return DROMEDARY_SESSION_BUILD;
     case OVERLAP_RULESET_ID:
       return OVERLAP_SESSION_BUILD;
+    case MELEE_CLEARANCE_RULESET_ID:
+      return MELEE_CLEARANCE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -1017,6 +1022,7 @@ export class BattleSession {
         this.scenario.seed,
         this.observationProjection ? (event) => this.currentMeleeEvents.push(event) : undefined,
         this.fire !== undefined,
+        this.scenario.rulesetId === MELEE_CLEARANCE_RULESET_ID,
       );
       this.meleeCombat.initialize(this.entities);
     }
