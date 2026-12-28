@@ -17,14 +17,17 @@ async function completeTransfer(page: Page, buttonName: 'Board ferry' | 'Load ca
   await expect(page.getByRole('button', { name: buttonName, exact: true })).toBeEnabled();
   await page.getByRole('button', { name: buttonName, exact: true }).click();
   await page.getByRole('button', { name: '4×', exact: true }).click();
-  const status =
-    buttonName === 'Board ferry'
-      ? page.getByRole('status', { name: 'Ferry transfer status' })
-      : page.getByRole('status', { name: 'Ferry cargo status' });
-  await expect(status).toHaveAttribute(
-    'data-transfer-phase',
-    buttonName === 'Board ferry' ? 'aboard' : 'idle',
-  );
+  if (buttonName === 'Board ferry') {
+    await expect(page.getByRole('status', { name: 'Ferry transfer status' })).toHaveAttribute(
+      'data-transfer-phase',
+      'aboard',
+    );
+  } else {
+    await expect(page.getByRole('status', { name: 'Ferry cargo status' })).toHaveAttribute(
+      'data-cargo-location',
+      `aboard:${FERRY_ID}`,
+    );
+  }
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 }
 
@@ -63,17 +66,37 @@ test('carries cargo around Reed Shoal and returns through the authored channel',
   await moveSelectedGroup(page, '0', '15');
   await completeTransfer(page, 'Board ferry');
   await completeTransfer(page, 'Load cargo');
-  await expect(cargoStatus).toHaveAttribute('data-cargo-location', `aboard:${FERRY_ID}`);
 
+  const channelStates = await routeStatus.evaluateHandle((status) => {
+    const observed = new Map<string, string>();
+    const record = () => {
+      const state = `${status.getAttribute('data-route-motion')}:${status.getAttribute('data-route-progress')}`;
+      observed.set(state, status.textContent?.trim() ?? '');
+    };
+    const observer = new MutationObserver(record);
+    observer.observe(status, {
+      attributes: true,
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return { observed, observer };
+  });
   await page.getByRole('button', { name: 'Cross to other landing' }).click();
   await page.getByRole('button', { name: '1×', exact: true }).click();
-  await expect(routeStatus).toHaveAttribute('data-route-motion', 'sailing');
-  await expect(routeStatus).toHaveAttribute('data-route-progress', '1/3');
-  await expect(routeStatus).toContainText('Sailing channel leg 1 of 3');
-  await expect(routeStatus).toHaveAttribute('data-route-leg', '2', { timeout: 45_000 });
-  await expect(routeStatus).toHaveAttribute('data-route-motion', 'turning');
-  await expect(routeStatus).toContainText('Turning for channel leg 2 of 3');
-  await page.locator('canvas').screenshot({ path: test.info().outputPath('reed-shoal-turn.png') });
+  await expect
+    .poll(() => channelStates.evaluate(({ observed }) => observed.get('turning:2/3')), {
+      timeout: 45_000,
+    })
+    .toContain('Turning for channel leg 2 of 3');
+  expect(await channelStates.evaluate(({ observed }) => observed.get('sailing:1/3'))).toContain(
+    'Sailing channel leg 1 of 3',
+  );
+  await channelStates.evaluate(({ observer }) => observer.disconnect());
+  await channelStates.dispose();
+  await page
+    .locator('canvas')
+    .screenshot({ path: test.info().outputPath('reed-shoal-channel.png') });
   await page.getByRole('button', { name: '4×', exact: true }).click();
   await expect(ferryStatus).toHaveAttribute('data-ferry-phase', 'docked', { timeout: 60_000 });
   await expect(routeStatus).toHaveAttribute('data-route-progress', 'docked');
