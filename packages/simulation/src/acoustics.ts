@@ -20,6 +20,11 @@ const MAX_HEARD_SOUNDS_PER_FACTION = 16;
 const EAR_HEIGHT_METERS = 1.62;
 const FOOTSTEP_HEIGHT_METERS = 0.12;
 
+export interface FootstepListenerPose {
+  readonly positionMeters: PositionMeters;
+  readonly facingRadians: number;
+}
+
 function horizontalDistance(left: PositionMeters, right: PositionMeters): number {
   return Math.hypot(right.x - left.x, right.z - left.z);
 }
@@ -33,7 +38,7 @@ function bearingSector(from: PositionMeters, to: PositionMeters): number {
   return (Math.floor((radians + Math.PI / 8 + Math.PI * 2) / (Math.PI / 4)) + 8) % 8;
 }
 
-function facingFactor(listener: LivingEntity, source: PositionMeters): number {
+function facingFactor(listener: FootstepListenerPose, source: PositionMeters): number {
   const dx = source.x - listener.positionMeters.x;
   const dz = source.z - listener.positionMeters.z;
   const distance = Math.hypot(dx, dz);
@@ -42,6 +47,33 @@ function facingFactor(listener: LivingEntity, source: PositionMeters): number {
     (Math.sin(listener.facingRadians) * dx + Math.cos(listener.facingRadians) * dz) / distance;
   if (alignment >= -0.25) return alignment >= 0.25 ? 1 : SIDE_RANGE_FACTOR;
   return REAR_RANGE_FACTOR;
+}
+
+/** Exact authoritative audibility test for one reference footstep at an observed ground pose. */
+export function canHearReferenceFootstep(
+  listener: FootstepListenerPose,
+  sourcePositionMeters: PositionMeters,
+  environment: ObservedEnvironment,
+  geometry: VisibilityGeometry,
+): boolean {
+  const distance = horizontalDistance(listener.positionMeters, sourcePositionMeters);
+  if (distance <= 1e-12) return false;
+  const unobstructedRange =
+    BASE_FOOTSTEP_RANGE_METERS *
+    weatherFactor(environment) *
+    facingFactor(listener, sourcePositionMeters);
+  if (distance > unobstructedRange) return false;
+  const blocked = geometry.blocksVision(
+    {
+      ...listener.positionMeters,
+      y: listener.positionMeters.y + EAR_HEIGHT_METERS,
+    },
+    {
+      ...sourcePositionMeters,
+      y: sourcePositionMeters.y + FOOTSTEP_HEIGHT_METERS,
+    },
+  );
+  return distance <= unobstructedRange * (blocked ? OBSTRUCTED_RANGE_FACTOR : 1);
 }
 
 function weatherFactor(environment: ObservedEnvironment): number {
@@ -105,25 +137,8 @@ export class AcousticSystem {
       if (!isConscious(listener)) continue;
       for (const emitter of emitters) {
         if (emitter.entityId === listener.entityId) continue;
-        const distance = horizontalDistance(listener.positionMeters, emitter.positionMeters);
-        if (distance <= 1e-12) continue;
-        const unobstructedRange =
-          BASE_FOOTSTEP_RANGE_METERS *
-          weatherFactor(environment) *
-          facingFactor(listener, emitter.positionMeters);
-        if (distance > unobstructedRange) continue;
-        const blocked = this.geometry.blocksVision(
-          {
-            ...listener.positionMeters,
-            y: listener.positionMeters.y + EAR_HEIGHT_METERS,
-          },
-          {
-            ...emitter.positionMeters,
-            y: emitter.positionMeters.y + FOOTSTEP_HEIGHT_METERS,
-          },
-        );
-        const range = unobstructedRange * (blocked ? OBSTRUCTED_RANGE_FACTOR : 1);
-        if (distance > range) continue;
+        if (!canHearReferenceFootstep(listener, emitter.positionMeters, environment, this.geometry))
+          continue;
         const pairKey = `${listener.entityId}\u0000${emitter.entityId}`;
         const lastHeardTick = this.pairLastHeardTick.get(pairKey);
         if (lastHeardTick !== undefined && tick - lastHeardTick < PAIR_COOLDOWN_TICKS) continue;

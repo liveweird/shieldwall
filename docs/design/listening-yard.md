@@ -16,4 +16,10 @@ The visible report list and markers use `FactionObservation.heardSounds`. The so
 
 Start the clock in **Quiet** and let the patrol pass behind the storehouse. Try **Rain** at the same position, or move `reed-listener` to X 0, Z 2 before the patrol passes. The west end of the storehouse is open for a scouting move. The native footstep report control hides or shows the bearing markers while the simulation keeps running.
 
-Later L05 work includes other sound classes, hearing coverage estimates for a reference sound, richer propagation and masking, and CPU investigation.
+## Reference-footstep estimate
+
+Listening Yard offers **Sight** and **Reference footsteps** as two modalities of the same optional coverage overlay. Choose **Warrior** for the selected owned infantry warrior or **Group** to combine the coverage of conscious infantry members. One overlay can be active at a time. Violet outlines indicate grid points where the selected listeners could hear a reference footstep. The amber directional reports continue to reflect actual simulation detections and have their own visibility control.
+
+The estimate snapshots current owned poses, arena, observed obstacles, public terrain and weather. It samples a hypothetical step at ground points using the same profile as the simulation. Two-metre world spacing coarsens only when needed to limit the grid to 1,024 points. It works while the clock is paused and labels the observation tick used.
+
+Later L05 work includes other sound classes, richer propagation and masking, and CPU investigation.

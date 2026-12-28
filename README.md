@@ -30,6 +30,8 @@ Play [Ember Meadow](http://localhost:5173/?mode=command&arena=fire) to see how s
 
 Open [Listening Yard](http://localhost:5173/?mode=command&arena=listening-yard) to hear a moving patrol through cover. Compare **Quiet ground** with **Heavy rain** at the starting position, then move toward X 0, Z 2 in rain. The report shows a bearing from the listener. [Listening Yard checkpoint](docs/development/l05-listening-yard-checkpoint.md)
 
+In Listening Yard, choose **Reference footsteps** and **Warrior** or **Group** to estimate where the selected listeners could hear a reference step. Compare the violet coverage in quiet and rain while paused. Actual reports retain their amber direction markers and separate visibility control. [Reference-footstep checkpoint](docs/development/l05-reference-footsteps-checkpoint.md)
+
 Play [Timber Gate](http://localhost:5173/?mode=command&arena=structures) to compare a detour around intact cover with a crossing through an observed breach. The wet variant keeps the gate standing. The [Timber Gate checkpoint](docs/development/m3-structures-checkpoint.md) describes the route, controls and recordings.
 
 Open the [12v12 skirmish](http://localhost:5173/?mode=command&arena=skirmish) or the [40v40 skirmish](http://localhost:5173/?mode=command&arena=skirmish&size=40) to play Reed against the Hill CPU commander. Orders use the existing group, movement, formation, engagement, withdrawal and rally controls. The battle begins paused. Keep your force combat-ready while breaking the opponent, or incapacitate the opposing force before the four-minute battle limit. The result stops the game clock; you can inspect the battlefield and restart the seeded battle.

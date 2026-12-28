@@ -76,8 +76,8 @@ import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDia
 import type { FoleyListener } from './foley/index.js';
 import { RigidShieldBatches, type RigidShieldHandle } from './rigidShieldBatches.js';
 import {
+  type EstimateOverlayInput,
   SightOverlay,
-  type SightOverlayEstimate,
   type SightOverlayTelemetry,
 } from './sightOverlay.js';
 export type { SightOverlayTelemetry } from './sightOverlay.js';
@@ -876,7 +876,7 @@ export class BattlefieldScene {
     this.queueProjection();
   }
 
-  setSightEstimate(estimate?: SightOverlayEstimate): void {
+  setSightEstimate(estimate?: EstimateOverlayInput): void {
     if (this.disposed) return;
     this.callbacks.onSightVisual(this.sightOverlay.update(estimate));
     this.queueProjection();

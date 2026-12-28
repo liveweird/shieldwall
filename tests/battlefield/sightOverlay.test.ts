@@ -72,4 +72,39 @@ describe('estimated sight overlay', () => {
       engine.dispose();
     }
   });
+
+  it('draws reference hearing as a distinct violet cross mesh', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const overlay = new SightOverlay(scene);
+    try {
+      expect(
+        overlay.update({
+          kind: 'hearing',
+          spacingMeters: 2,
+          audibleSamples: [
+            { x: -2, y: 0.4, z: 0 },
+            { x: 2, y: 1.1, z: 2 },
+          ],
+        }),
+      ).toEqual({ meshes: 1, samples: 2 });
+      const mesh = scene.getMeshByName('estimated-hearing-grid')!;
+      expect(scene.getMeshByName('estimated-sight-grid')).toBeNull();
+      expect(mesh.getTotalVertices()).toBe(16);
+      expect(mesh.isPickable).toBe(false);
+      expect(mesh.checkCollisions).toBe(false);
+      expect(mesh.receiveShadows).toBe(false);
+      expect(mesh.material).toBeInstanceOf(StandardMaterial);
+      const material = mesh.material as StandardMaterial;
+      expect(material.disableLighting).toBe(true);
+      expect(material.emissiveColor.b).toBeGreaterThan(material.emissiveColor.g);
+      expect(material.emissiveColor.r).toBeGreaterThan(material.emissiveColor.g);
+      expect(overlay.update()).toEqual({ meshes: 0, samples: 0 });
+      expect(scene.getMeshByName('estimated-hearing-grid')).toBeNull();
+    } finally {
+      overlay.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
 });

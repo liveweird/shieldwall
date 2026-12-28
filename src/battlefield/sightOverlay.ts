@@ -2,9 +2,18 @@ import { Color3, Material, Mesh, Scene, StandardMaterial, VertexData } from '@ba
 import type { FactionObservation, PositionMeters } from '../../packages/contracts/src/index.js';
 
 export interface SightOverlayEstimate {
+  readonly kind?: 'sight';
   readonly spacingMeters: number;
   readonly visibleSamples: readonly PositionMeters[];
 }
+
+export interface HearingOverlayEstimate {
+  readonly kind: 'hearing';
+  readonly spacingMeters: number;
+  readonly audibleSamples: readonly PositionMeters[];
+}
+
+export type EstimateOverlayInput = SightOverlayEstimate | HearingOverlayEstimate;
 
 export interface SightOverlayTelemetry {
   readonly meshes: number;
@@ -62,67 +71,128 @@ export function observedSightGeometryKey(
 
 /** A single observation-derived dotted mesh with no gameplay or shadow participation. */
 export class SightOverlay {
-  private readonly material: StandardMaterial;
+  private readonly sightMaterial: StandardMaterial;
+  private readonly hearingMaterial: StandardMaterial;
   private mesh?: Mesh;
 
   constructor(private readonly scene: Scene) {
-    this.material = new StandardMaterial('estimated-sight-material', scene);
-    this.material.diffuseColor = new Color3(0.21, 0.75, 0.69);
-    this.material.emissiveColor = new Color3(0.33, 0.89, 0.82);
-    this.material.alpha = 0.66;
-    this.material.disableLighting = true;
-    this.material.backFaceCulling = false;
-    this.material.transparencyMode = Material.MATERIAL_ALPHABLEND;
-    this.material.zOffset = -2;
+    this.sightMaterial = this.createMaterial(
+      'estimated-sight-material',
+      new Color3(0.21, 0.75, 0.69),
+      new Color3(0.33, 0.89, 0.82),
+      0.66,
+    );
+    this.hearingMaterial = this.createMaterial(
+      'estimated-hearing-material',
+      new Color3(0.54, 0.31, 0.78),
+      new Color3(0.76, 0.5, 0.95),
+      0.78,
+    );
   }
 
-  update(estimate?: SightOverlayEstimate): SightOverlayTelemetry {
+  update(estimate?: EstimateOverlayInput): SightOverlayTelemetry {
     this.mesh?.dispose(false, false);
     this.mesh = undefined;
-    if (!estimate || estimate.visibleSamples.length === 0) return { meshes: 0, samples: 0 };
+    const hearing = estimate?.kind === 'hearing';
+    const samples = estimate ? (hearing ? estimate.audibleSamples : estimate.visibleSamples) : [];
+    if (!estimate || samples.length === 0) return { meshes: 0, samples: 0 };
 
     const radius = Math.max(0.1, Math.min(0.4, estimate.spacingMeters * 0.17));
     const positions: number[] = [];
     const normals: number[] = [];
     const indices: number[] = [];
-    for (const [index, sample] of estimate.visibleSamples.entries()) {
-      const vertex = index * 4;
-      const y = sample.y + 0.055;
-      positions.push(
-        sample.x - radius,
-        y,
-        sample.z,
-        sample.x,
-        y,
-        sample.z + radius,
-        sample.x + radius,
-        y,
-        sample.z,
-        sample.x,
-        y,
-        sample.z - radius,
-      );
-      normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-      indices.push(vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3);
+    for (const sample of samples) {
+      const y = sample.y + (hearing ? 0.065 : 0.055);
+      if (hearing) {
+        const thickness = radius * 0.22;
+        this.pushQuad(positions, normals, indices, sample.x, y, sample.z, radius, thickness, 1);
+        this.pushQuad(positions, normals, indices, sample.x, y, sample.z, radius, thickness, -1);
+      } else {
+        const vertex = positions.length / 3;
+        positions.push(
+          sample.x - radius,
+          y,
+          sample.z,
+          sample.x,
+          y,
+          sample.z + radius,
+          sample.x + radius,
+          y,
+          sample.z,
+          sample.x,
+          y,
+          sample.z - radius,
+        );
+        normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+        indices.push(vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3);
+      }
     }
-    const mesh = new Mesh('estimated-sight-grid', this.scene);
+    const mesh = new Mesh(hearing ? 'estimated-hearing-grid' : 'estimated-sight-grid', this.scene);
     const geometry = new VertexData();
     geometry.positions = positions;
     geometry.normals = normals;
     geometry.indices = indices;
     geometry.applyToMesh(mesh, false);
-    mesh.material = this.material;
+    mesh.material = hearing ? this.hearingMaterial : this.sightMaterial;
     mesh.isPickable = false;
     mesh.checkCollisions = false;
     mesh.receiveShadows = false;
     mesh.alwaysSelectAsActiveMesh = true;
     this.mesh = mesh;
-    return { meshes: 1, samples: estimate.visibleSamples.length };
+    return { meshes: 1, samples: samples.length };
   }
 
   dispose(): void {
     this.mesh?.dispose(false, false);
     this.mesh = undefined;
-    this.material.dispose();
+    this.sightMaterial.dispose();
+    this.hearingMaterial.dispose();
+  }
+
+  private createMaterial(
+    name: string,
+    diffuse: Color3,
+    emissive: Color3,
+    alpha: number,
+  ): StandardMaterial {
+    const material = new StandardMaterial(name, this.scene);
+    material.diffuseColor = diffuse;
+    material.emissiveColor = emissive;
+    material.alpha = alpha;
+    material.disableLighting = true;
+    material.backFaceCulling = false;
+    material.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    material.zOffset = -2;
+    return material;
+  }
+
+  private pushQuad(
+    positions: number[],
+    normals: number[],
+    indices: number[],
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    thickness: number,
+    slope: 1 | -1,
+  ): void {
+    const vertex = positions.length / 3;
+    positions.push(
+      x - radius - thickness,
+      y,
+      z - slope * (radius - thickness),
+      x - radius + thickness,
+      y,
+      z - slope * (radius + thickness),
+      x + radius + thickness,
+      y,
+      z + slope * (radius - thickness),
+      x + radius - thickness,
+      y,
+      z + slope * (radius + thickness),
+    );
+    normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+    indices.push(vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3);
   }
 }
