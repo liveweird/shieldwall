@@ -63,6 +63,7 @@ test('moves two Reed walkers to the same horizontal point on separate levels', a
   await expect(page.getByRole('button', { name: 'Rally group' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Shoot visible targets' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Hold position' })).toBeVisible();
+  await expect(page.getByText('Manage groups', { exact: true })).toBeHidden();
 
   await issueMove(page, GROUND_WALKER, 'ground');
   await issueMove(page, STAIR_WALKER, 'raised-platform');
@@ -92,6 +93,12 @@ test('moves two Reed walkers to the same horizontal point on separate levels', a
   await expect
     .poll(async () => Number(await projection.getAttribute('data-camera-y')))
     .toBeLessThan(raisedCameraY - 2.5);
+  await expect
+    .poll(async () => Number(await projection.getAttribute('data-camera-y')))
+    .toBeLessThan(2.5);
+  await expect
+    .poll(async () => Number(await projection.getAttribute('data-camera-x')))
+    .toBeGreaterThan(4);
   expect(errors).toEqual([]);
 });
 

@@ -4971,7 +4971,7 @@ function CommandBattle({
               )}
             </form>
 
-            <details className="command-preview__formation">
+            <details className="command-preview__formation" hidden={isRaisedDeckArena}>
               <summary>Formation</summary>
               <form className="command-preview__formation-form" onSubmit={issueFormation}>
                 <p className="command-preview__field-help">
@@ -5054,7 +5054,7 @@ function CommandBattle({
               </form>
             </details>
 
-            <details className="command-preview__group-management">
+            <details className="command-preview__group-management" hidden={isRaisedDeckArena}>
               <summary>Manage groups</summary>
               <div className="command-preview__group-orders">
                 <form className="command-preview__group-order" onSubmit={issueSplit}>

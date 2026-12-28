@@ -1015,6 +1015,13 @@ export class BattlefieldScene {
     this.camera.radius =
       preset === 'focus' ? Math.min(180, Math.max(24, formationRadius * 3.2)) : 9;
     this.camera.beta = preset === 'focus' ? 0.96 : 1.17;
+    const stair = this.observation?.walkableStructure?.stairs[0];
+    if (preset === 'close' && stair) {
+      this.camera.alpha =
+        stair.lowerLandingMeters.x === stair.upperLandingMeters.x ? 0 : Math.PI / 2;
+      this.camera.beta = 1.37;
+      this.camera.radius = 5.5;
+    }
     if (preset === 'close' && this.observation?.scenarioId === 'melee-duel') {
       this.camera.alpha = 0.26;
       this.camera.beta = 0.96;
