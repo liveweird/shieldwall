@@ -51,7 +51,12 @@ import {
 } from '../../packages/simulation/src/flankingScenario.js';
 import { COVER_ROUTE_BUILDING_ID } from '../../packages/simulation/src/coverRouteScenario.js';
 import { BARRICADE_OBSTACLE_ID } from '../../packages/simulation/src/barricadeScenario.js';
-import { arenaAppearance, createTerrainMeshes, type ArenaArtKind } from './terrainMesh.js';
+import {
+  arenaAppearance,
+  createTerrainMeshes,
+  SNOW_GROUND_COLOR,
+  type ArenaArtKind,
+} from './terrainMesh.js';
 import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js';
 import { createFrankishEstateArt, isFrankishEstateObstacle } from './frankishEstateArt.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
@@ -1459,11 +1464,13 @@ export class BattlefieldScene {
         (specification ? Math.min(0, ...specification.heightsMeters) : 0) - 0.035,
         centerZ,
       );
-      surroundings.material = material(
-        this.scene,
-        'surrounding-grass',
-        arenaAppearance(this.arenaArt).ground.grass.scale(0.55),
-      );
+      const appearance = arenaAppearance(this.arenaArt);
+      const drySurroundings = appearance.ground.grass.scale(0.55);
+      const surroundingsMaterial = material(this.scene, 'surrounding-grass', drySurroundings);
+      surroundings.material = surroundingsMaterial;
+      surroundings.onDisposeObservable.add(() => {
+        if (surroundings.material !== surroundingsMaterial) surroundingsMaterial.dispose();
+      });
       surroundings.parent = this.arenaRoot;
       surroundings.isPickable = false;
       surroundings.checkCollisions = true;
@@ -1488,7 +1495,35 @@ export class BattlefieldScene {
             : undefined,
         );
         this.terrain = meshes.ground;
-        this.updateTerrainSnowCover = meshes.updateSnowCover;
+        let surroundingsCover = 0;
+        const surroundingsTint = drySurroundings.clone();
+        let surroundingsColors: Float32Array | undefined;
+        this.updateTerrainSnowCover = (snowDepthMillimeters) => {
+          const cover = meshes.updateSnowCover(snowDepthMillimeters);
+          if (cover === surroundingsCover) return cover;
+          surroundingsCover = cover;
+          if (cover === 0) {
+            surroundings.removeVerticesData(VertexBuffer.ColorKind);
+            surroundingsColors = undefined;
+            surroundings.material = surroundingsMaterial;
+            return cover;
+          }
+          Color3.LerpToRef(drySurroundings, SNOW_GROUND_COLOR, cover, surroundingsTint);
+          const colors =
+            surroundingsColors ?? new Float32Array(surroundings.getTotalVertices() * 4);
+          for (let offset = 0; offset < colors.length; offset += 4) {
+            colors[offset] = surroundingsTint.r;
+            colors[offset + 1] = surroundingsTint.g;
+            colors[offset + 2] = surroundingsTint.b;
+            colors[offset + 3] = 1;
+          }
+          if (surroundingsColors)
+            surroundings.updateVerticesData(VertexBuffer.ColorKind, colors, false, false);
+          else surroundings.setVerticesData(VertexBuffer.ColorKind, colors, true, 4);
+          surroundingsColors = colors;
+          surroundings.material = meshes.ground.material;
+          return cover;
+        };
         this.vegetationMeshes = meshes.vegetation;
         for (const mesh of meshes.vegetation) this.shadows.addShadowCaster(mesh, false);
         this.terrainVisual = {

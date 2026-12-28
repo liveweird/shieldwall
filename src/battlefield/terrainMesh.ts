@@ -49,6 +49,8 @@ export interface TerrainMeshOptions {
   readonly suppressedVegetationPoints?: readonly GroundPointMeters[];
 }
 
+export const SNOW_GROUND_COLOR = new Color3(0.86, 0.89, 0.9);
+
 function material(scene: Scene, name: string, color: Color3): StandardMaterial {
   const value = new StandardMaterial(name, scene);
   value.diffuseColor = color;
@@ -673,7 +675,6 @@ export function createTerrainMeshes(
     });
     return sample === undefined || sample.waterDepthMeters <= 0.001;
   });
-  const diffuseSnow = new Color3(0.86, 0.89, 0.9);
   const snowBuckets = 20;
   let snowBucket = -1;
   ground.setVerticesData(VertexBuffer.ColorKind, groundSnowColors, true, 4);
@@ -687,11 +688,13 @@ export function createTerrainMeshes(
       const offset = index * 4;
       const vertexBlend = snowEligible[index] ? blend : 0;
       groundSnowColors[offset] =
-        groundBaseColors[offset] + (diffuseSnow.r - groundBaseColors[offset]) * vertexBlend;
+        groundBaseColors[offset] + (SNOW_GROUND_COLOR.r - groundBaseColors[offset]) * vertexBlend;
       groundSnowColors[offset + 1] =
-        groundBaseColors[offset + 1] + (diffuseSnow.g - groundBaseColors[offset + 1]) * vertexBlend;
+        groundBaseColors[offset + 1] +
+        (SNOW_GROUND_COLOR.g - groundBaseColors[offset + 1]) * vertexBlend;
       groundSnowColors[offset + 2] =
-        groundBaseColors[offset + 2] + (diffuseSnow.b - groundBaseColors[offset + 2]) * vertexBlend;
+        groundBaseColors[offset + 2] +
+        (SNOW_GROUND_COLOR.b - groundBaseColors[offset + 2]) * vertexBlend;
     }
     ground.updateVerticesData(VertexBuffer.ColorKind, groundSnowColors, false, false);
     return blend;

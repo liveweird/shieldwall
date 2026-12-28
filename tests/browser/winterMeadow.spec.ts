@@ -127,11 +127,11 @@ test('freezes observed snowfall, fog and contacts while reduced effects preserve
   await expect(visual).toHaveAttribute('data-snow-phase', frozenPhase!);
 
   await page.getByRole('button', { name: 'Overlook', exact: true }).click();
-  const overlookFog = Number(await visual.getAttribute('data-fog-end-meters'));
-  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
   await expect
     .poll(async () => Number(await visual.getAttribute('data-fog-end-meters')))
-    .toBe(36);
+    .toBeGreaterThan(36);
+  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
+  await expect.poll(async () => Number(await visual.getAttribute('data-fog-end-meters'))).toBe(36);
   const closeFog = await visual.getAttribute('data-fog-end-meters');
   await page.getByRole('button', { name: 'Reduced effects' }).click();
   await expect(visual).toHaveAttribute('data-snowflakes', '0');
