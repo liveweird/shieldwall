@@ -48,6 +48,8 @@ The [Stone Gates drill](http://localhost:5173/?mode=command&arena=terrain-traffi
 
 Open [Cliff Hamlet](http://localhost:5173/?mode=command&arena=cliff-hamlet) to assault a hilltop tower above four cottages. While paused, select Reed wall and issue **Advance up the path** to queue the courtyard move. Resume and use **Overlook** to follow the column or inspect a warrior up close. The Hill CPU defends the upper ground. [Cliff Hamlet checkpoint](docs/development/m4-cliff-hamlet-checkpoint.md).
 
+In the [Sight Drill](http://localhost:5173/?mode=command&arena=perception), choose **Warrior** or **Group** under **Estimated sight** to see sampled coverage using known terrain and observed effects. The overlay is available while paused. [Estimated sight checkpoint](docs/development/l05-estimated-sight-checkpoint.md)
+
 Open [Barricade Trial](http://localhost:5173/?mode=command&arena=barricade-trial) to compare an open approach with a solid timber obstacle. Switch **Approach layout** to restart with the same deployment, then preview and issue the prefilled move to see the detour. [Barricade Trial checkpoint](docs/development/m4-barricade-trial-checkpoint.md).
 
 Open the [Free Animals drill](http://localhost:5173/?mode=command&arena=free-animals) to watch a horse cross behind a screen and a dog use the narrower paddock gate. Move the Reed observer to change what the faction can see. Use **Inspect animal** for a close view of a visible animal. The [fire exercise](http://localhost:5173/?mode=command&arena=free-animals&animal-drill=hazard) demonstrates fear, withdrawal and injury. [Animal design](docs/design/animals.md).

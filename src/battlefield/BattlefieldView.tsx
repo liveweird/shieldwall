@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ClockStatus,
   FactionObservation,
   GroundPointMeters,
 } from '../../packages/contracts/src/index.js';
 import type { RoutePreview } from '../command/routePreview.js';
+import {
+  createObservedSightJob,
+  type ObservedSightEstimate,
+  type ObservedSightSelection,
+} from '../../packages/simulation/src/observedSight.js';
 import { BattlefieldFoley, type FoleyListener } from './foley/index.js';
 import {
   BattlefieldScene,
@@ -14,12 +19,20 @@ import {
   type ProjectedOwnEntity,
   type ProjectileVisualTelemetry,
   type RoutePreviewTelemetry,
+  type SightOverlayTelemetry,
   type StructureVisualTelemetry,
   type TerrainVisualTelemetry,
 } from './scene.js';
 import type { WeatherVisualTelemetry } from './weatherEffects.js';
 import type { FireVisualTelemetry } from './fireEffects.js';
+import { observedSightGeometryKey } from './sightOverlay.js';
 import './battlefield.css';
+
+type SightMode = 'off' | 'warrior' | 'group';
+type SightStatus = 'off' | 'choose' | 'waiting' | 'computing' | 'refreshing' | 'ready' | 'empty';
+
+const SIGHT_REFRESH_TICKS = 15;
+const SIGHT_WORK_BUDGET = 192;
 
 export interface BattlefieldViewProps {
   observation: FactionObservation | null;
@@ -67,6 +80,10 @@ export function BattlefieldView({
   const soundVolumeRef = useRef(0.3);
   const reducedEffectsRef = useRef(reducedEffects);
   const simplerDistantShadowsRef = useRef(simplerDistantShadows);
+  const sightGenerationRef = useRef(0);
+  const sightJobActiveRef = useRef(false);
+  const sightLastStartRef = useRef<{ key: string; tick: number } | undefined>(undefined);
+  const sightEstimateRef = useRef<ObservedSightEstimate | undefined>(undefined);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
@@ -113,6 +130,54 @@ export function BattlefieldView({
     shadowCasters: 0,
     pickableMeshes: 0,
   });
+  const [sightMode, setSightMode] = useState<SightMode>('off');
+  const [sightStatus, setSightStatus] = useState<SightStatus>('off');
+  const [sightEstimate, setSightEstimate] = useState<ObservedSightEstimate>();
+  const [sightVisual, setSightVisual] = useState<SightOverlayTelemetry>({
+    meshes: 0,
+    samples: 0,
+  });
+
+  const sightSelection = useMemo<ObservedSightSelection | undefined>(
+    () =>
+      sightMode === 'warrior'
+        ? selectedEntityId
+          ? { kind: 'warrior', entityId: selectedEntityId }
+          : undefined
+        : sightMode === 'group'
+          ? selectedGroupId
+            ? { kind: 'group', groupId: selectedGroupId }
+            : undefined
+          : undefined,
+    [selectedEntityId, selectedGroupId, sightMode],
+  );
+  const sightSelectionKey = sightSelection
+    ? sightSelection.kind === 'warrior'
+      ? `warrior:${sightSelection.entityId}`
+      : `group:${sightSelection.groupId}`
+    : '';
+  const sightObserverKey = (() => {
+    if (!observation || !sightSelection) return '';
+    if (sightSelection.kind === 'warrior') {
+      const entity = observation.ownEntities.find(
+        ({ entityId }) => entityId === sightSelection.entityId,
+      );
+      return entity
+        ? `${entity.entityId}:${entity.condition?.incapacitated === true ? 'unable' : 'conscious'}`
+        : 'missing';
+    }
+    const group = observation.ownGroups.find(({ groupId }) => groupId === sightSelection.groupId);
+    if (!group) return 'missing';
+    const entities = new Map(observation.ownEntities.map((entity) => [entity.entityId, entity]));
+    return `${group.groupId}:${group.revision}:${group.memberIds
+      .map(
+        (entityId) =>
+          `${entityId}:${entities.get(entityId)?.condition?.incapacitated === true ? 'unable' : 'conscious'}`,
+      )
+      .join(',')}`;
+  })();
+  const sightInvalidationKey = `${observation?.battleId ?? ''}:${sightSelectionKey}:${sightObserverKey}:${observedSightGeometryKey(observation)}`;
+  const hasSightObservation = observation !== null;
 
   useEffect(() => {
     const foley = new BattlefieldFoley();
@@ -171,6 +236,71 @@ export function BattlefieldView({
   }, [routePreview]);
 
   useEffect(() => {
+    const generation = sightGenerationRef.current + 1;
+    sightGenerationRef.current = generation;
+    sightJobActiveRef.current = false;
+    sightLastStartRef.current = undefined;
+    sightEstimateRef.current = undefined;
+    sceneRef.current?.setSightEstimate(undefined);
+    queueMicrotask(() => {
+      if (generation !== sightGenerationRef.current) return;
+      setSightEstimate(undefined);
+      if (sightMode === 'off') setSightStatus('off');
+      else if (!sightSelectionKey) setSightStatus('choose');
+      else if (!hasSightObservation) setSightStatus('waiting');
+      else setSightStatus('computing');
+    });
+  }, [hasSightObservation, sightInvalidationKey, sightMode, sightSelectionKey]);
+
+  useEffect(() => {
+    if (sightMode === 'off' || !observation || !sightSelection) return;
+    if (sightJobActiveRef.current) return;
+    const lastStart = sightLastStartRef.current;
+    if (lastStart?.key === sightInvalidationKey) {
+      const elapsedTicks = observation.tick - lastStart.tick;
+      if (elapsedTicks >= 0 && elapsedTicks < SIGHT_REFRESH_TICKS) return;
+    }
+    const job = createObservedSightJob(observation, sightSelection);
+    sightLastStartRef.current = { key: sightInvalidationKey, tick: observation.tick };
+    if (!job) {
+      const generation = sightGenerationRef.current;
+      queueMicrotask(() => {
+        if (generation === sightGenerationRef.current) setSightStatus('empty');
+      });
+      return;
+    }
+
+    const generation = sightGenerationRef.current;
+    sightJobActiveRef.current = true;
+    const step = () => {
+      if (generation !== sightGenerationRef.current) return;
+      const estimate = job.step(SIGHT_WORK_BUDGET);
+      if (!estimate) {
+        window.requestAnimationFrame(step);
+        return;
+      }
+      sightJobActiveRef.current = false;
+      sightEstimateRef.current = estimate;
+      setSightEstimate(estimate);
+      setSightStatus('ready');
+      sceneRef.current?.setSightEstimate(estimate);
+    };
+    window.requestAnimationFrame(() => {
+      if (generation !== sightGenerationRef.current) return;
+      setSightStatus(sightEstimateRef.current ? 'refreshing' : 'computing');
+      step();
+    });
+  }, [observation, sightInvalidationKey, sightMode, sightSelection, sightEstimate?.tick]);
+
+  useEffect(
+    () => () => {
+      sightGenerationRef.current += 1;
+      sightJobActiveRef.current = false;
+    },
+    [],
+  );
+
+  useEffect(() => {
     selectRef.current = onSelectEntity;
   }, [onSelectEntity]);
 
@@ -222,6 +352,10 @@ export function BattlefieldView({
           current.first?.gaitPhase === next.first?.gaitPhase
             ? current
             : next,
+        ),
+      onSightVisual: (next) =>
+        setSightVisual((current) =>
+          current.meshes === next.meshes && current.samples === next.samples ? current : next,
         ),
       onFoleyListener: (listener) => {
         foleyListenerRef.current = listener;
@@ -294,6 +428,7 @@ export function BattlefieldView({
         created.setSelection(selectedGroupRef.current, selectedEntityRef.current);
         created.setMoveDestination(moveDestinationRef.current);
         created.setRoutePreview(routePreviewRef.current);
+        created.setSightEstimate(sightEstimateRef.current);
         setReady(true);
       })
       .catch((failure: unknown) => {
@@ -369,6 +504,19 @@ export function BattlefieldView({
   const visibleAnimals = observation?.animalContacts?.filter(
     ({ visibility }) => visibility === 'visible',
   );
+  const sightMessage = sightEstimate
+    ? sightEstimate.visibleSamples.length > 0
+      ? `Sampled tick ${sightEstimate.tick} · ${sightEstimate.observerCount} conscious ${sightEstimate.observerCount === 1 ? 'observer' : 'observers'}`
+      : `No estimated ground visible at tick ${sightEstimate.tick}. Choose another conscious observer.`
+    : sightStatus === 'off'
+      ? 'Overlay off.'
+      : sightStatus === 'choose'
+        ? `Choose a ${sightMode === 'warrior' ? 'warrior' : 'group'} to estimate sight.`
+        : sightStatus === 'empty'
+          ? `The selected ${sightMode} has no conscious observers. Choose another selection.`
+          : sightStatus === 'waiting'
+            ? 'Waiting for an observed battlefield frame.'
+            : 'Estimating from the selected observers…';
 
   return (
     <section className="shieldwall-battlefield" aria-label="Battlefield view">
@@ -402,6 +550,35 @@ export function BattlefieldView({
           </select>
         )}
       </div>
+      <section className="shieldwall-battlefield__sight" aria-labelledby="estimated-sight-title">
+        <label htmlFor="estimated-sight-mode">
+          <strong id="estimated-sight-title">Estimated sight · standing person</strong>
+          <select
+            id="estimated-sight-mode"
+            aria-label="Estimated sight mode"
+            value={sightMode}
+            onChange={(event) => setSightMode(event.currentTarget.value as SightMode)}
+          >
+            <option value="off">Off</option>
+            <option value="warrior">Warrior</option>
+            <option value="group">Group</option>
+          </select>
+        </label>
+        <p>Based on known terrain and observed effects</p>
+        <p
+          className="shieldwall-battlefield__sight-status"
+          role={sightEstimate ? undefined : 'status'}
+          aria-live={sightEstimate ? 'off' : 'polite'}
+          data-sight-mode={sightMode}
+          data-sight-status={sightStatus}
+          data-sight-sampled-tick={sightEstimate?.tick}
+          data-sight-observers={sightEstimate?.observerCount ?? 0}
+          data-sight-samples={sightEstimate?.visibleSamples.length ?? 0}
+          data-sight-meshes={sightVisual.meshes}
+        >
+          {sightMessage}
+        </p>
+      </section>
       <div className="shieldwall-battlefield__settings" aria-label="Battlefield settings">
         <button
           className="shieldwall-battlefield__effects-toggle"
