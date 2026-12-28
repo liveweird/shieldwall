@@ -47,9 +47,34 @@ test('delays a clear remote order and can cancel a pending call', async ({ page 
   await expectHeldRecipient(channel);
   await expect(destination).not.toHaveAttribute('data-x');
 
-  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await page.evaluate(() => {
+    const buttons = Array.from(document.querySelectorAll('button'));
+    const play = buttons.find((button) => button.textContent?.trim() === '1×');
+    const pause = buttons.find((button) => button.textContent?.trim() === 'Pause');
+    if (!play || !pause) throw new Error('Expected the battle rate controls.');
+    return new Promise<void>((resolve, reject) => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[data-delivery-status="speaking"]')) return;
+        observer.disconnect();
+        window.clearTimeout(timeout);
+        pause.click();
+        resolve();
+      });
+      const timeout = window.setTimeout(() => {
+        observer.disconnect();
+        reject(new Error('The voice channel did not show a speaking frame.'));
+      }, 15_000);
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+      play.click();
+    });
+  });
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(delivery(page, 'speaking')).toBeVisible();
   await expect(destination).not.toHaveAttribute('data-x');
+  await page.getByRole('button', { name: '1×', exact: true }).click();
   const delivered = await waitForDelivery(page, 'delivered');
   await expect(delivered).toContainText('Delivered at tick 30');
   await expect(channel).toContainText('Move to X 4, Z -6');
