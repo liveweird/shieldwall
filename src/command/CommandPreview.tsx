@@ -132,6 +132,11 @@ import {
 } from '../../packages/simulation/src/structureScenario.js';
 import { createFrankishEstateScenario } from '../../packages/simulation/src/frankishEstateScenario.js';
 import {
+  createListeningYardScenario,
+  LISTENING_YARD_LAYOUTS,
+  type ListeningYardLayout,
+} from '../../packages/simulation/src/listeningYardScenario.js';
+import {
   createSandboxScenario,
   SANDBOX_ARENAS,
   SANDBOX_CONDITIONS,
@@ -244,12 +249,15 @@ const isFerryArena = isPassengerFerryArena || isFerryCargoPresentation;
 const isWarDogsArena = query.get('arena') === 'war-dogs';
 const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
 const isFrankishEstateArena = query.get('arena') === 'frankish-estate';
+const isListeningYardArena = query.get('arena') === 'listening-yard';
 const showsMountedControls = isMountedHorsesArena || isMountedFordArena || isCombinedSkirmishArena;
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
 const dromedaryLayout: DromedaryLayout =
   query.get('dromedary-layout') === 'wide' ? 'wide' : 'narrow';
+const listeningYardLayout: ListeningYardLayout =
+  query.get('listening-layout') === 'rain' ? 'rain' : 'quiet';
 const mountedLayout: MountedLayout =
   query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
 const mountedFordCurrent: MountedFordCurrentPreset =
@@ -319,6 +327,7 @@ const hasTerrain =
   isWarDogsArena ||
   isCombinedSkirmishArena ||
   isFrankishEstateArena ||
+  isListeningYardArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -363,6 +372,7 @@ const commandArenas = [
   'war-dogs',
   'combined-skirmish',
   'frankish-estate',
+  'listening-yard',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -402,6 +412,8 @@ function commandArenaHref(
     params.set('ferry-layout', ferryLayout);
   if (arena === 'war-dogs') params.set('war-dog-layout', warDogLayout);
   if (arena === 'combined-skirmish') params.set('size', String(combinedSkirmishSize));
+  if (arena === 'listening-yard' && listeningYardLayout === 'rain')
+    params.set('listening-layout', 'rain');
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -434,6 +446,8 @@ function combinedSkirmishHref(size: 24 | 80 | 200): string {
 
 function createCommandScenario() {
   switch (currentArena) {
+    case 'listening-yard':
+      return createListeningYardScenario(listeningYardLayout);
     case 'frankish-estate':
       return createFrankishEstateScenario();
     case 'combined-skirmish':
@@ -1645,6 +1659,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('frankish-estate')}>
             {isFrankishEstateArena ? 'Restart Frankish Estate' : 'Frankish Estate →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('listening-yard')}>
+            {isListeningYardArena ? 'Restart Listening Yard' : 'Listening Yard →'}
+          </a>
           {isFreeAnimalsArena && (
             <a
               className="command-preview__back"
@@ -1728,7 +1745,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               isCliffHamletArena ||
               isFerryArena ||
               isCombinedSkirmishArena ||
-              isFrankishEstateArena
+              isFrankishEstateArena ||
+              isListeningYardArena
                 ? 'Shieldwall'
                 : 'Command engine')}
           </h1>
@@ -1763,6 +1781,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               'Cliff Hamlet'
             ) : isFrankishEstateArena ? (
               'Frankish Estate · Reed retinue versus Hill retinue'
+            ) : isListeningYardArena ? (
+              `Listening Yard · ${listeningYardLayout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}`
             ) : isBarricadeTrial ? (
               `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
             ) : isDromedaryArena ? (
@@ -2288,6 +2308,39 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         </section>
       )}
 
+      {isListeningYardArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Listening Yard conditions"
+        >
+          <label htmlFor="listening-layout-setting">
+            Listening conditions
+            <select
+              id="listening-layout-setting"
+              value={listeningYardLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('listening-yard'), window.location.origin);
+                const layout = event.target.value as ListeningYardLayout;
+                if (layout === 'quiet') next.searchParams.delete('listening-layout');
+                else next.searchParams.set('listening-layout', layout);
+                window.location.assign(next);
+              }}
+            >
+              {LISTENING_YARD_LAYOUTS.map((layout) => (
+                <option key={layout} value={layout}>
+                  {layout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>
+            Reports give direction only: nearby footsteps may come from either side, with allegiance
+            and range unknown. Move the listener from X 0, Z 5 toward X 0, Z 2 while remaining
+            behind the storehouse.
+          </span>
+        </section>
+      )}
+
       {battleOutcome && (
         <section
           className={`command-preview__outcome is-${battleLost ? 'defeat' : battleOutcome.status}`}
@@ -2300,17 +2353,19 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   ? 'Observe the neutral dromedary and compare the matched yard layouts'
                   : isFreeAnimalsArena
                     ? 'Observe the animals as they move and react'
-                    : isFrankishEstateArena
-                      ? 'Command the Reed retinue around the estate and break the Hill retinue'
-                      : isCombinedSkirmishArena
-                        ? 'Coordinate the mixed force and break the opposing line'
-                        : isDraftTransportArena
-                          ? 'Harness the horse and drive the vehicle to the marker'
-                          : isMountedHorsesArena
-                            ? 'Mount, charge and resolve contact'
-                            : isMountedFordArena
-                              ? 'Reach the north bank on foot and on horseback'
-                              : 'Break the opposing force'}
+                    : isListeningYardArena
+                      ? 'Listen for the hidden patrol without revealing its position'
+                      : isFrankishEstateArena
+                        ? 'Command the Reed retinue around the estate and break the Hill retinue'
+                        : isCombinedSkirmishArena
+                          ? 'Coordinate the mixed force and break the opposing line'
+                          : isDraftTransportArena
+                            ? 'Harness the horse and drive the vehicle to the marker'
+                            : isMountedHorsesArena
+                              ? 'Mount, charge and resolve contact'
+                              : isMountedFordArena
+                                ? 'Reach the north bank on foot and on horseback'
+                                : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -2437,29 +2492,31 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           aria-label={
             isCustomArena
               ? 'Custom tactical arena'
-              : isFrankishEstateArena
-                ? 'Frankish Estate tactical arena'
-                : isStructuresArena
-                  ? 'Timber Gate tactical arena'
-                  : isFireArena
-                    ? 'Fire tactical arena'
-                    : supportsRanged
-                      ? 'Ranged tactical arena'
-                      : isCombinedSkirmishArena
-                        ? 'Combined skirmish tactical arena'
-                        : isSkirmishArena
-                          ? 'Skirmish tactical arena'
-                          : isMoraleArena
-                            ? 'Morale tactical arena'
-                            : isShieldwallArena
-                              ? 'Shieldwall tactical arena'
-                              : isDuelArena
-                                ? 'Melee duel tactical arena'
-                                : isTrafficArena
-                                  ? 'Traffic tactical arena'
-                                  : isChokepointArena
-                                    ? 'Chokepoint tactical arena'
-                                    : 'Condition drill tactical arena'
+              : isListeningYardArena
+                ? 'Listening Yard tactical arena'
+                : isFrankishEstateArena
+                  ? 'Frankish Estate tactical arena'
+                  : isStructuresArena
+                    ? 'Timber Gate tactical arena'
+                    : isFireArena
+                      ? 'Fire tactical arena'
+                      : supportsRanged
+                        ? 'Ranged tactical arena'
+                        : isCombinedSkirmishArena
+                          ? 'Combined skirmish tactical arena'
+                          : isSkirmishArena
+                            ? 'Skirmish tactical arena'
+                            : isMoraleArena
+                              ? 'Morale tactical arena'
+                              : isShieldwallArena
+                                ? 'Shieldwall tactical arena'
+                                : isDuelArena
+                                  ? 'Melee duel tactical arena'
+                                  : isTrafficArena
+                                    ? 'Traffic tactical arena'
+                                    : isChokepointArena
+                                      ? 'Chokepoint tactical arena'
+                                      : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>

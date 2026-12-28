@@ -44,6 +44,7 @@ export type Scenario = {
   vehicles?: VehicleInitialization[];
   waterTransport?: WaterTransportDefinition;
   ferryCargo?: FerryCargoDefinition;
+  listeningPatrol?: ListeningPatrol;
   /**
    * @maxItems 200
    */
@@ -269,6 +270,10 @@ export type FactionObservation = {
    * @maxItems 198
    */
   animalContacts?: AnimalContact[];
+  /**
+   * @maxItems 16
+   */
+  heardSounds?: HeardSound[];
   /**
    * @minItems 2
    * @maxItems 2
@@ -676,6 +681,10 @@ export interface FerryCargoDefinition {
     positionMeters: PositionMeters;
   }[];
 }
+export interface ListeningPatrol {
+  groupId: Identifier;
+  destinationMeters: GroundPointMeters;
+}
 export interface GroupDefinition {
   groupId: Identifier;
   factionId: Identifier;
@@ -852,6 +861,15 @@ export interface AnimalBodyDimensions {
   shoulderWidthMeters: number;
   pelvisWidthMeters: number;
   clearanceRadiusMeters: number;
+}
+export interface HeardSound {
+  heardId: Identifier;
+  soundClass: 'footsteps';
+  observedTick: Tick;
+  expiresTick: Tick;
+  listenerEntityId: Identifier;
+  listenerPositionMeters: PositionMeters;
+  bearingSector: number;
 }
 export interface FerryContact {
   vesselId: Identifier;

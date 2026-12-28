@@ -1,0 +1,89 @@
+import { TICK_HZ, type LivingEntity, type Scenario } from '../../contracts/src/index.js';
+import { FOOTSTEPS_RULESET_ID } from './rulesets.js';
+import { sampleTerrain } from './terrainScenario.js';
+import { createWeatherDefinition } from './weatherScenario.js';
+
+export const LISTENING_YARD_LAYOUTS = ['quiet', 'rain'] as const;
+export type ListeningYardLayout = (typeof LISTENING_YARD_LAYOUTS)[number];
+export const LISTENING_SCOUT_GROUP_ID = 'reed-listener';
+export const LISTENING_SCOUT_ID = 'reed-listener-1';
+export const LISTENING_PATROL_GROUP_ID = 'hill-patrol';
+export const LISTENING_NEAR_SCREEN = { x: 0, z: 2 };
+
+const BOUNDS = { minX: -14, maxX: 14, minZ: -12, maxZ: 12 };
+
+function infantry(
+  entityId: string,
+  factionId: string,
+  x: number,
+  z: number,
+  facingRadians: number,
+): LivingEntity {
+  return {
+    entityId,
+    factionId,
+    speciesId: 'human',
+    capabilities: ['group-movement'],
+    positionMeters: { x, y: 0, z },
+    facingRadians,
+    equipment: { weaponProfileId: 'norse-spear', shieldProfileId: 'norse-round-shield' },
+    condition: {
+      stamina: 1,
+      morale: 0.9,
+      wounds: [],
+      bloodLossFraction: 0,
+      incapacitated: false,
+    },
+    leadershipExpertise: 0,
+  };
+}
+
+export function createListeningYardScenario(layout: ListeningYardLayout = 'quiet'): Scenario {
+  const environment = createWeatherDefinition('daylight');
+  if (layout === 'rain') environment.keyframes[0].forcing.rainMillimetersPerHour = 32;
+  const patrol = Array.from({ length: 3 }, (_, index) =>
+    infantry(`${LISTENING_PATROL_GROUP_ID}-${index + 1}`, 'hill', -4, -7 + index, Math.PI / 2),
+  );
+  return {
+    schemaVersion: 1,
+    rulesetId: FOOTSTEPS_RULESET_ID,
+    scenarioId: `listening-yard-${layout}`,
+    seed: 56_501,
+    tickHz: TICK_HZ,
+    arenaBoundsMeters: BOUNDS,
+    terrain: sampleTerrain(
+      BOUNDS,
+      14,
+      12,
+      () => 0,
+      () => ({ surface: 'grass' }),
+    ),
+    environment,
+    contactPolicy: 'line-of-sight',
+    factionIds: ['reed', 'hill'],
+    entities: [infantry(LISTENING_SCOUT_ID, 'reed', 0, 5, Math.PI), ...patrol],
+    groups: [
+      { groupId: LISTENING_SCOUT_GROUP_ID, factionId: 'reed', memberIds: [LISTENING_SCOUT_ID] },
+      {
+        groupId: LISTENING_PATROL_GROUP_ID,
+        factionId: 'hill',
+        memberIds: patrol.map(({ entityId }) => entityId),
+        initialFormation: { filesPerRank: 3, facingRadians: Math.PI / 2 },
+      },
+    ],
+    obstacles: [
+      {
+        obstacleId: 'listening-storehouse',
+        boundsMeters: { minX: -6, maxX: 6, minZ: -0.75, maxZ: 0.75 },
+        heightMeters: 3,
+      },
+    ],
+    listeningPatrol: { groupId: LISTENING_PATROL_GROUP_ID, destinationMeters: { x: 4, z: -6 } },
+    skirmish: {
+      aiFactionIds: [],
+      timeLimitTicks: 1_800,
+      breakGraceTicks: 450,
+      breakSteadyFraction: 0.25,
+    },
+  };
+}

@@ -247,6 +247,10 @@ The CPU estimates each archer's personal sight from its faction observation and 
 
 `l04-frankish-v1` extends the weather and terrain infantry rules with `frankish-spear-v1`, `frankish-sword-v1`, `frankish-round-shield-v1` and the `frankish-retinue-leader` role. Both fictional sides use this kit. Scenario and faction observation validation tie the new fields to this ruleset. The Worker sends the existing observation and command kinds. The browser selects the Frankish figure bundle from the observed `rulesetId` and builds the estate exterior from the observed obstacle bounds.
 
+## Heard footsteps
+
+`l05-footsteps-v1` adds a faction-local `heardSounds` array. Every item names the footstep class, observed and expiry ticks, the listening own warrior and their frozen position, and an eight-sector world bearing starting at north. Sequence assignment, retention and expiry are deterministic. The report carries no source fields and creates no visual contact. An optional `Scenario.listeningPatrol` authors a group and destination in the same version. Its starting move uses the ordinary authoritative scheduler.
+
 ## Free animals
 
 `m5-free-animals-v1` extends `m3-fire-v1` with neutral, independent horse and dog profiles. It requires `Scenario.animals`, which may be empty, and line-of-sight contacts. Each `AnimalInitialization` has a profile, ID, ground-aligned pose and optional traversable waypoint locations and preferred gait. Human and animal IDs share one namespace. The 200-actor limit includes both collections. Animals are outside human group membership, skirmish objectives and combat targets.
