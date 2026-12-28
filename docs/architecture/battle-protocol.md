@@ -293,7 +293,11 @@ The replay requires the final animal, mount, vehicle, harness and war dog collec
 
 `board-ferry`, `cross-ferry`, `disembark-ferry` and `cancel-ferry` name the vessel in the standard group command envelope. Crossing also names the destination landing. The group supplies the entire boarding party and retains its member IDs. A reserved group holds on the shore while boarding. On completion the manifest attaches the whole group to fixed deck slots. Disembarking remains pending while the path or shore slots are occupied. Cancellation releases a boarding reservation or keeps every disembarking passenger aboard. An invalid or lost claim reports `ferry-unavailable`.
 
-`FactionObservation.ferryLandings` and `ferryCorridors` expose the authored map. `ferryContacts` carries the hull pose and observation tick. Only the owner receives the current manifest, landing, destination and transfer status. `ReplayTrace.finalFerries` retains the full authoritative vessel and manifest, including pending transfer timing. Ferry collections are specific to this ruleset. [Water transport design](../design/water-transport.md).
+`FactionObservation.ferryLandings` and `ferryCorridors` expose the authored map. `ferryContacts` carries the hull pose and observation tick. Only the owner receives the current manifest, landing, destination and transfer status. `ReplayTrace.finalFerries` retains the full authoritative vessel and manifest, including pending transfer timing. These fields are required by the ferry rulesets. [Water transport design](../design/water-transport.md).
+
+`l02-ferry-cargo-v1` extends the ferry boundary with a single `Scenario.ferryCargo` definition. It gives the crate a world-unique ID, faction and weight, and specifies one cargo slot at each landing. `load-ferry-cargo` and `unload-ferry-cargo` name the vessel and crate. The existing command envelope supplies the controlling passenger group and revision. `cancel-ferry` releases an active cargo transfer. A cargo transfer occupies the ferry's order slot until the crate moves atomically, cancellation supersedes it, or the battle ends.
+
+`FactionObservation.ferryCargoContacts` gives the owner the crate's location and current transfer. Other factions receive its observed pose and tick. `ReplayTrace.finalFerryCargo` records the crate in exactly one location with any pending transfer. Cargo fields are specific to the cargo ruleset.
 
 ## Custom skirmish setup
 

@@ -8,11 +8,13 @@ import {
 } from '../../packages/contracts/src/index.js';
 import {
   FERRY_CREW_ID,
+  FERRY_ID,
   FERRY_NORTH_LANDING_ID,
   FERRY_SOUTH_LANDING_ID,
   type FerryLayout,
 } from '../../packages/simulation/src/ferryScenario.js';
-import { ferryRun, runHeadless } from '../../packages/simulation/src/headless.js';
+import { FERRY_CARGO_ID } from '../../packages/simulation/src/ferryCargoScenario.js';
+import { ferryCargoRun, ferryRun, runHeadless } from '../../packages/simulation/src/headless.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
@@ -33,13 +35,13 @@ function throughTick(input: HeadlessRun, finalTick: number) {
 
 const CHECKPOINTS = [19, 150, 225, 380, 590, 850, 885, 1_000, 1_250];
 
-function runThroughWorker(input: HeadlessRun, rate: 1 | 2 | 4) {
+function runThroughWorker(input: HeadlessRun, rate: 1 | 2 | 4, ticks = CHECKPOINTS) {
   let now = 0;
   let requestId = 0;
   let observation: FactionObservation | undefined;
   const outcomes = new Map<string, CommandOutcome>();
   const snapshots = new Map<number, FactionObservation>();
-  const checkpoints = new Set(CHECKPOINTS);
+  const checkpoints = new Set(ticks);
   const worker = new WorkerSession((message) => {
     const { payload } = message;
     if (payload.kind === 'error') throw new Error(payload.message);
@@ -177,5 +179,117 @@ describe('ferry drill', () => {
     expect(normal.outcomes.get('disembark-north')).toMatchObject({ status: 'executed' });
     expect(runThroughWorker(input, 2)).toEqual(normal);
     expect(runThroughWorker(input, 4)).toEqual(normal);
+  }, 20_000);
+});
+
+describe('ferry cargo drill', () => {
+  it.each(['clear', 'occupied'] satisfies FerryLayout[])(
+    'retains the crate at its source until atomic transfer in the %s layout',
+    (layout) => {
+      const input = ferryCargoRun(layout);
+      const ticks = [220, 280, 450, input.finalTick];
+      const phases = ticks.map((tick) => throughTick(input, tick));
+      expect(phases[0].finalFerryCargo).toMatchObject({
+        location: { kind: 'shore', landingId: FERRY_SOUTH_LANDING_ID },
+        transfer: { action: 'load', phase: 'transferring' },
+      });
+      expect(phases[1].finalFerryCargo).toMatchObject({
+        location: { kind: 'aboard', vesselId: FERRY_ID },
+      });
+      expect(phases[1].finalFerries?.[0].phase).toBe('crossing');
+      if (layout === 'occupied') {
+        expect(phases[2].finalFerryCargo).toMatchObject({
+          location: { kind: 'aboard' },
+          transfer: { action: 'unload', phase: 'awaiting-shore' },
+        });
+        expect(
+          phases[2].commands.find(({ command }) => command.commandId === 'unload-crate')?.outcome
+            .status,
+        ).toBe('accepted');
+      } else {
+        expect(phases[2].finalFerryCargo?.location).toEqual({
+          kind: 'shore',
+          landingId: FERRY_NORTH_LANDING_ID,
+        });
+      }
+      const final = phases.at(-1)!;
+      expect(final.finalFerryCargo).toEqual({
+        cargoId: FERRY_CARGO_ID,
+        factionId: 'reed',
+        massKilograms: 96,
+        location: { kind: 'shore', landingId: FERRY_NORTH_LANDING_ID },
+      });
+      expect(final.finalFerries?.[0].manifest).toBeUndefined();
+      for (const { command, outcome } of final.commands) {
+        expect(outcome.status, command.commandId).toBe('executed');
+      }
+      for (const trace of phases) {
+        const [reed, hill] = trace.finalObservations!;
+        expect(reed.ferryCargoContacts).toMatchObject([
+          { cargoId: FERRY_CARGO_ID, ownState: trace.finalFerryCargo },
+        ]);
+        expect(hill.ferryCargoContacts?.every((contact) => contact.ownState === undefined)).toBe(
+          true,
+        );
+        const replay = replayTrace(trace, createRapierSpatialQueries);
+        try {
+          expect(JSON.stringify(replay.exportTrace())).toBe(JSON.stringify(trace));
+        } finally {
+          replay.dispose();
+        }
+      }
+    },
+  );
+
+  it('lets an explicit cancel keep a blocked crate aboard without changing passenger authority', () => {
+    const input = ferryCargoRun('occupied');
+    const prior = input.commands!.find(({ command }) => command.commandId === 'unload-crate')!;
+    const cancelled = throughTick(
+      {
+        ...input,
+        commands: [
+          ...input.commands!.filter(({ receivedTick }) => receivedTick < 455),
+          {
+            ...prior,
+            receivedTick: 455,
+            command: {
+              ...prior.command,
+              commandId: 'cancel-cargo',
+              order: { kind: 'cancel-ferry', vesselId: FERRY_ID },
+            },
+          },
+        ],
+      },
+      470,
+    );
+    expect(cancelled.finalFerryCargo?.location).toEqual({ kind: 'aboard', vesselId: FERRY_ID });
+    expect(cancelled.finalFerryCargo?.transfer).toBeUndefined();
+    expect(cancelled.finalFerries?.[0].manifest).toMatchObject({
+      groupId: FERRY_CREW_ID,
+      phase: 'aboard',
+    });
+    expect(
+      cancelled.commands.find(({ command }) => command.commandId === 'unload-crate')?.outcome,
+    ).toMatchObject({ status: 'cancelled', reason: 'superseded' });
   });
+
+  it('rejects a structurally valid replay with the wrong reserved vessel', () => {
+    const trace = throughTick(ferryCargoRun('occupied'), 450);
+    trace.finalFerryCargo!.transfer!.vesselId = 'other-vessel';
+    expect(() => replayTrace(trace, createRapierSpatialQueries)).toThrow(
+      'Trace outcomes do not match deterministic replay.',
+    );
+  });
+
+  it('matches cargo locations and outcomes at equal Worker ticks at three rates', () => {
+    const input = ferryCargoRun('occupied');
+    const checkpoints = [220, 280, 450, 600, 875];
+    const normal = runThroughWorker(input, 1, checkpoints);
+    expect(normal.snapshots.get(450)?.ferryCargoContacts?.[0].ownState?.transfer?.phase).toBe(
+      'awaiting-shore',
+    );
+    expect(normal.outcomes.get('unload-crate')).toMatchObject({ status: 'executed' });
+    expect(runThroughWorker(input, 2, checkpoints)).toEqual(normal);
+    expect(runThroughWorker(input, 4, checkpoints)).toEqual(normal);
+  }, 20_000);
 });

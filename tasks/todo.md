@@ -343,7 +343,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Scope the first playable ferry drill, including capacity reservations, a fixed-tick round trip, and the behavior of an occupied landing. [Ferry design proposal](../docs/design/water-transport.md).
   - [x] Define the versioned vessel, landing, manifest and transfer contracts. Invalid fixtures are rejected and older archives replay exactly. [Ferry protocol](../docs/architecture/battle-protocol.md#ferry-shuttle).
   - [x] Qualify the authoritative round trip and occupied-landing recovery. Capacity, passenger identity and equal-tick Worker outcomes passed, including browser playthroughs and exact archive comparisons. [Passenger ferry checkpoint](../docs/development/l02-ferry-checkpoint.md).
-  - [ ] Shuttle one identified crate between the landings. Verify exclusive cargo location, relative deck occupancy, combined passenger and cargo mass, and cancellation or recovery when the receiving slot is occupied.
+  - [x] Shuttle one identified crate between the landings. Verified exclusive cargo location, deck occupancy, shared capacity, cancellation and occupied-slot recovery. [Ferry cargo checkpoint](../docs/development/l02-ferry-cargo-checkpoint.md).
   - [ ] Qualify authored routes around shallow water and obstructions, including turns and the return trip under load.
   - [ ] Qualify dockside damage and evacuation. Define underway vessel loss and the rules for a skirmish before introducing contested crossings.
 - [ ] **L03 — Additional animal species**

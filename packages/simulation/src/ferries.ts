@@ -48,6 +48,8 @@ interface InternalFerry {
 export interface FerryAdvanceInputs {
   readonly entities: ReadonlyMap<Identifier, LivingEntity>;
   readonly group: (groupId: Identifier) => FerryGroupInput | undefined;
+  readonly cargoMassKilograms?: (vesselId: Identifier) => number;
+  readonly cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean;
 }
 
 export interface FerryAdvanceResult {
@@ -180,10 +182,13 @@ export class FerrySystem {
     group: FerryGroupInput,
     landingId: Identifier | undefined,
     entities: ReadonlyMap<Identifier, LivingEntity>,
+    cargoMassKilograms = 0,
+    cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean,
   ): boolean {
     const ferry = this.ferries.get(vesselId);
     if (!ferry || ferry.factionId !== group.factionId) return false;
-    if (kind === 'board-ferry') return this.canBoard(ferry, group, entities);
+    if (kind === 'board-ferry')
+      return this.canBoard(ferry, group, entities, cargoMassKilograms, cargoBlocksTransfer);
     if (ferry.manifest?.groupId !== group.groupId) return false;
     if (kind === 'cancel-ferry')
       return (
@@ -253,6 +258,22 @@ export class FerrySystem {
     this.refreshSnapshot();
   }
 
+  cargoBayPosition(vesselId: Identifier): PositionMeters | undefined {
+    const ferry = this.ferries.get(vesselId);
+    if (!ferry) return undefined;
+    return {
+      x:
+        ferry.positionMeters.x +
+        Math.cos(ferry.facingRadians) * ferry.profile.cargoBayLateralMeters +
+        Math.sin(ferry.facingRadians) * ferry.profile.cargoBayForwardMeters,
+      y: ferry.positionMeters.y + ferry.profile.deckElevationMeters,
+      z:
+        ferry.positionMeters.z +
+        -Math.sin(ferry.facingRadians) * ferry.profile.cargoBayLateralMeters +
+        Math.cos(ferry.facingRadians) * ferry.profile.cargoBayForwardMeters,
+    };
+  }
+
   advance(tick: number, inputs: FerryAdvanceInputs): FerryAdvanceResult {
     let movementAuthorityChanged = false;
     const completedVesselIds: Identifier[] = [];
@@ -261,7 +282,17 @@ export class FerrySystem {
       const manifest = ferry.manifest;
       if (manifest?.phase === 'boarding' && manifest.completeTick === tick) {
         const group = inputs.group(manifest.groupId);
-        if (!group || !this.boardingReservationIsValid(ferry, manifest, group, inputs.entities)) {
+        if (
+          !group ||
+          !this.boardingReservationIsValid(
+            ferry,
+            manifest,
+            group,
+            inputs.entities,
+            inputs.cargoMassKilograms?.(vesselId) ?? 0,
+            inputs.cargoBlocksTransfer,
+          )
+        ) {
           ferry.manifest = undefined;
           cancelledVesselIds.push(vesselId);
         } else {
@@ -286,7 +317,7 @@ export class FerrySystem {
         current.completeTick !== undefined &&
         current.completeTick <= tick
       ) {
-        if (this.shoreIsClear(ferry, inputs.entities)) {
+        if (this.shoreIsClear(ferry, inputs.entities, inputs.cargoBlocksTransfer)) {
           this.completeDisembark(ferry, inputs.entities);
           completedVesselIds.push(vesselId);
         } else
@@ -297,7 +328,7 @@ export class FerrySystem {
           });
       } else if (
         current?.phase === 'awaiting-landing' &&
-        this.shoreIsClear(ferry, inputs.entities)
+        this.shoreIsClear(ferry, inputs.entities, inputs.cargoBlocksTransfer)
       ) {
         this.completeDisembark(ferry, inputs.entities);
         completedVesselIds.push(vesselId);
@@ -402,6 +433,8 @@ export class FerrySystem {
     ferry: InternalFerry,
     group: FerryGroupInput,
     entities: ReadonlyMap<Identifier, LivingEntity>,
+    cargoMassKilograms: number,
+    cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean,
   ): boolean {
     if (ferry.phase !== 'docked' || ferry.manifest || ferry.landingId === undefined) return false;
     const corridor = this.corridors.get(ferry.corridorId)!;
@@ -410,10 +443,11 @@ export class FerrySystem {
       corridor.landingIds.some(
         (id) => group.memberIds.length > this.landings.get(id)!.shoreSlotsMeters.length,
       ) ||
-      group.passengerMassKilograms > ferry.profile.capacityMassKilograms + EPSILON
+      group.passengerMassKilograms + cargoMassKilograms >
+        ferry.profile.capacityMassKilograms + EPSILON
     )
       return false;
-    return this.boardingAreaIsClear(ferry, group.memberIds, entities);
+    return this.boardingAreaIsClear(ferry, group.memberIds, entities, cargoBlocksTransfer);
   }
 
   private boardingReservationIsValid(
@@ -421,21 +455,25 @@ export class FerrySystem {
     manifest: FerryManifest,
     group: FerryGroupInput,
     entities: ReadonlyMap<Identifier, LivingEntity>,
+    cargoMassKilograms: number,
+    cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean,
   ): boolean {
     if (
       group.groupRevision !== manifest.groupRevision ||
       group.memberIds.length !== manifest.memberIds.length ||
       !group.memberIds.every((id, index) => id === manifest.memberIds[index]) ||
-      group.passengerMassKilograms > ferry.profile.capacityMassKilograms + EPSILON
+      group.passengerMassKilograms + cargoMassKilograms >
+        ferry.profile.capacityMassKilograms + EPSILON
     )
       return false;
-    return this.boardingAreaIsClear(ferry, group.memberIds, entities);
+    return this.boardingAreaIsClear(ferry, group.memberIds, entities, cargoBlocksTransfer);
   }
 
   private boardingAreaIsClear(
     ferry: InternalFerry,
     memberIds: readonly Identifier[],
     entities: ReadonlyMap<Identifier, LivingEntity>,
+    cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean,
   ): boolean {
     const landing = this.landings.get(ferry.landingId!)!;
     const passengers = new Set(memberIds);
@@ -452,6 +490,7 @@ export class FerrySystem {
           { from: member.positionMeters, to: this.deckPosition(ferry, index) },
           passengers,
           entities,
+          cargoBlocksTransfer,
         )
       );
     });
@@ -507,6 +546,7 @@ export class FerrySystem {
   private shoreIsClear(
     ferry: InternalFerry,
     entities: ReadonlyMap<Identifier, LivingEntity>,
+    cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean,
   ): boolean {
     const landing = this.landings.get(ferry.landingId!)!;
     const memberIds = ferry.manifest!.memberIds;
@@ -519,6 +559,7 @@ export class FerrySystem {
           { from: entities.get(id)!.positionMeters, to: slot },
           passengers,
           entities,
+          cargoBlocksTransfer,
         )
       );
     });
@@ -528,8 +569,10 @@ export class FerrySystem {
     path: Segment,
     passengers: ReadonlySet<Identifier>,
     entities: ReadonlyMap<Identifier, LivingEntity>,
+    cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean,
   ): boolean {
     if (!this.sweepClearsSolids(path, CHARACTER_RADIUS_METERS)) return false;
+    if (cargoBlocksTransfer?.(path, CHARACTER_RADIUS_METERS)) return false;
     for (const entity of entities.values()) {
       if (
         !passengers.has(entity.entityId) &&

@@ -18,6 +18,12 @@ The player commands a double-ended shuttle on an authored straight corridor in s
 
 Whole-group transfers and group control of the shuttle are provisional choices. Progressive boarding needs explicit control and cancellation rules for a group split between land and deck. A dedicated boatman or passenger-powered vessel needs an operator rule, including how injury or loss affects the crossing. Set those rules before adding contested crossings or assigning historical vessel capabilities.
 
+## Cargo shuttle
+
+Two passengers deliver a 96 kg supply crate between the same two landings. An aboard group can load the crate from the docked ferry's landing or unload it to that landing's cargo slot. A cargo transfer reserves the crate, its destination and the controlling group for 30 ticks. The crate stays at its source until the transfer commits. If the receiving space is occupied, the crate stays aboard until its path and slot clear. Cancelling leaves the crate in its current location. The crew can leave a delivered crate ashore or leave an onboard crate on the ferry for another boarding party.
+
+The crate uses a dedicated deck bay and counts against the 320 kg limit alongside people, equipment and ammunition. It occupies space on land. The ferry uses the same full-load clearance depth for both passenger and cargo drills. The crate mass, deck bay and transfer time are provisional gameplay parameters. Own cargo observations show the authoritative location and transfer. An opponent receives a visible or remembered crate pose through ordinary sight rules.
+
 ## Implementation sequence
 
 1. **Define the boundary.** Specify the vessel, landings, corridor, passenger manifest and command lifecycle in a new ruleset. Add schema tests for invalid corridors and berths, over-capacity inputs and commands with conflicting authority. Regenerate types before integrating the session and Worker. [Battle protocol](../architecture/battle-protocol.md)

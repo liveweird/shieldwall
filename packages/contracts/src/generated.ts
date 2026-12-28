@@ -43,6 +43,7 @@ export type Scenario = {
    */
   vehicles?: VehicleInitialization[];
   waterTransport?: WaterTransportDefinition;
+  ferryCargo?: FerryCargoDefinition;
   /**
    * @maxItems 200
    */
@@ -108,6 +109,7 @@ export type FireMaterialId = 'grass' | 'brush' | 'timber';
 export type CommandOrder =
   | GroupOrder
   | FerryOrder
+  | FerryCargoOrder
   | WarDogOrder
   | {
       kind: 'harness';
@@ -181,6 +183,17 @@ export type FerryOrder =
       kind: 'cross-ferry';
       vesselId: Identifier;
       landingId: Identifier;
+    };
+export type FerryCargoOrder =
+  | {
+      kind: 'load-ferry-cargo';
+      vesselId: Identifier;
+      cargoId: Identifier;
+    }
+  | {
+      kind: 'unload-ferry-cargo';
+      vesselId: Identifier;
+      cargoId: Identifier;
     };
 export type CommandOutcome =
   | {
@@ -271,6 +284,10 @@ export type FactionObservation = {
    */
   ferryContacts?: FerryContact[];
   /**
+   * @maxItems 1
+   */
+  ferryCargoContacts?: FerryCargoContact[];
+  /**
    * @maxItems 198
    */
   warDogs?: WarDogObservation[];
@@ -327,6 +344,15 @@ export type AnimalSpecies = 'horse' | 'dog';
 export type AnimalActivity =
   'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden' | 'pulling' | 'attacking';
 export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter';
+export type FerryCargoLocation =
+  | {
+      kind: 'shore';
+      landingId: Identifier;
+    }
+  | {
+      kind: 'aboard';
+      vesselId: Identifier;
+    };
 export type WarDogMode = 'following' | 'holding' | 'released' | 'recalling' | 'separated';
 export type VehicleStatus = 'intact' | 'destroyed';
 export type BattleOutcome =
@@ -460,6 +486,7 @@ export type ReplayTrace = {
    * @maxItems 1
    */
   finalFerries?: FerryReplayState[];
+  finalFerryCargo?: FerryCargoState;
   /**
    * @maxItems 198
    */
@@ -626,6 +653,20 @@ export interface FerryInitialization {
   profileId: 'shuttle-ferry-v1';
   corridorId: Identifier;
   landingId: Identifier;
+}
+export interface FerryCargoDefinition {
+  cargoId: Identifier;
+  factionId: Identifier;
+  massKilograms: number;
+  initialLandingId: Identifier;
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  shoreSlots: {
+    landingId: Identifier;
+    positionMeters: PositionMeters;
+  }[];
 }
 export interface GroupDefinition {
   groupId: Identifier;
@@ -838,6 +879,30 @@ export interface FerryManifest {
   memberIds: Identifier[];
   passengerMassKilograms: number;
   phase: 'boarding' | 'aboard' | 'disembarking' | 'awaiting-landing';
+  completeTick?: Tick;
+}
+export interface FerryCargoContact {
+  cargoId: Identifier;
+  factionId: Identifier;
+  positionMeters: PositionMeters;
+  observedTick: Tick;
+  visibility: 'visible' | 'last-known';
+  ownState?: FerryCargoState;
+}
+export interface FerryCargoState {
+  cargoId: Identifier;
+  factionId: Identifier;
+  massKilograms: number;
+  location: FerryCargoLocation;
+  transfer?: FerryCargoTransfer;
+}
+export interface FerryCargoTransfer {
+  action: 'load' | 'unload';
+  phase: 'transferring' | 'awaiting-shore';
+  vesselId: Identifier;
+  landingId: Identifier;
+  groupId: Identifier;
+  groupRevision: number;
   completeTick?: Tick;
 }
 export interface WarDogObservation {
