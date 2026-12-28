@@ -101,7 +101,12 @@ test('imports skinned figures, switches LOD at close range and retains all 200 a
 }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
+  const geometryWarnings: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.text().includes('Instances should only be created for meshes with geometry.'))
+      geometryWarnings.push(message.text());
+  });
   await page.goto('/?renderer=webgl&quality=skinned');
   await expect(page.getByText('Running', { exact: true })).toBeVisible({ timeout: 45_000 });
   const panel = page.getByRole('complementary', { name: 'Rendering performance' });
@@ -152,6 +157,7 @@ test('imports skinned figures, switches LOD at close range and retains all 200 a
   });
   expect(crowdReport.highDetailFigures).toBeGreaterThan(0);
   expect(crowdReport.highDetailFigures + crowdReport.lowDetailFigures).toBe(200);
+  expect(geometryWarnings).toEqual([]);
   expect(errors).toEqual([]);
 });
 

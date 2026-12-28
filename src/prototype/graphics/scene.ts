@@ -384,6 +384,15 @@ export class GraphicsPrototypeScene implements PrototypeScene {
 
     this.instrumentation = new EngineInstrumentation(engine);
     this.instrumentation.captureGPUFrameTime = true;
+    engine.onContextLostObservable.add(() => {
+      // Babylon retains its pending GPU timer query after context loss. Stop
+      // polling it because that handle cannot be used by the restored context.
+      this.instrumentation.captureGPUFrameTime = false;
+    });
+    engine.onContextRestoredObservable.add(() => {
+      this.lastFrameAt = performance.now();
+      this.resetMetricsWindow();
+    });
     this.camera = this.createCamera();
     this.shadows = this.createLighting();
     this.createTerrain();
@@ -954,7 +963,9 @@ export class GraphicsPrototypeScene implements PrototypeScene {
     const mean = total / samples.length;
     const gpuCounter = this.instrumentation.gpuFrameTimeCounter;
     const gpuFrameTimeMs =
-      gpuCounter.count > this.gpuCountAtReset && gpuCounter.current > 0
+      this.instrumentation.captureGPUFrameTime &&
+      gpuCounter.count > this.gpuCountAtReset &&
+      gpuCounter.current > 0
         ? gpuCounter.current / 1_000_000
         : null;
     this.options.onMetrics({

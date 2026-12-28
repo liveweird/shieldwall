@@ -379,10 +379,15 @@ export class SkinnedCrowd {
       for (const child of sourceParent.getChildren()) {
         let clone: TransformNode;
         if (child instanceof Mesh) {
-          const instance = child.createInstance(`${name}-${sourceName(child.name)}`);
-          instance.isPickable = false;
-          this.shadows.addShadowCaster(instance, false);
-          clone = instance;
+          if (child.geometry) {
+            const instance = child.createInstance(`${name}-${sourceName(child.name)}`);
+            instance.isPickable = false;
+            this.shadows.addShadowCaster(instance, false);
+            clone = instance;
+          } else {
+            clone = new TransformNode(`${name}-${sourceName(child.name)}`, this.scene);
+            copyRootTransform(child, clone);
+          }
         } else if (child instanceof TransformNode) {
           const transformClone = child.clone(`${name}-${sourceName(child.name)}`, null, true);
           if (!transformClone) throw new Error(`Could not clone low-detail node ${child.name}.`);
