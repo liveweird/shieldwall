@@ -646,6 +646,11 @@ export interface FerryCorridor {
    * @maxItems 2
    */
   landingIds: Identifier[];
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  waypointsMeters?: PositionMeters[];
 }
 export interface FerryInitialization {
   vesselId: Identifier;
@@ -867,6 +872,7 @@ export interface FerryReplayState {
   phase: 'docked' | 'crossing' | 'blocked';
   landingId?: Identifier;
   destinationLandingId?: Identifier;
+  routeLegIndex?: number;
   manifest?: FerryManifest;
 }
 export interface FerryManifest {

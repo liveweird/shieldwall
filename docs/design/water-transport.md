@@ -24,6 +24,12 @@ Two passengers deliver a 96 kg supply crate between the same two landings. An ab
 
 The crate uses a dedicated deck bay and counts against the 320 kg limit alongside people, equipment and ammunition. It occupies space on land. The ferry uses the same full-load clearance depth for both passenger and cargo drills. The crate mass, deck bay and transfer time are provisional gameplay parameters. Own cargo observations show the authoritative location and transfer. An opponent receives a visible or remembered crate pose through ordinary sight rules.
 
+## Reed Shoal channel
+
+Reed Shoal leaves too little water under the hull on the direct course. The authored east channel uses two intermediate waypoints. The player still chooses the destination landing. The ferry follows the same points in reverse on the return.
+
+The shuttle turns in place before each leg and aligns with the authored berth before docking. This drill uses a provisional 90° per second turn rate. The clearance check for a turn uses a square that contains the hull at every angle. A straight leg uses the continuously swept hull rectangle against the terrain. Both checks use the same full-load draft limit and are verified during scenario initialization and movement. When an obstruction stops a turn or leg, the ship keeps its pose, crew and cargo and retries on subsequent ticks.
+
 ## Implementation sequence
 
 1. **Define the boundary.** Specify the vessel, landings, corridor, passenger manifest and command lifecycle in a new ruleset. Add schema tests for invalid corridors and berths, over-capacity inputs and commands with conflicting authority. Regenerate types before integrating the session and Worker. [Battle protocol](../architecture/battle-protocol.md)

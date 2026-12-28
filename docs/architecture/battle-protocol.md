@@ -297,7 +297,9 @@ The replay requires the final animal, mount, vehicle, harness and war dog collec
 
 `l02-ferry-cargo-v1` extends the ferry boundary with a single `Scenario.ferryCargo` definition. It gives the crate a world-unique ID, faction and weight, and specifies one cargo slot at each landing. `load-ferry-cargo` and `unload-ferry-cargo` name the vessel and crate. The existing command envelope supplies the controlling passenger group and revision. `cancel-ferry` releases an active cargo transfer. A cargo transfer occupies the ferry's order slot until the crate moves atomically, cancellation supersedes it, or the battle ends.
 
-`FactionObservation.ferryCargoContacts` gives the owner the crate's location and current transfer. Other factions receive its observed pose and tick. `ReplayTrace.finalFerryCargo` records the crate in exactly one location with any pending transfer. Cargo fields are specific to the cargo ruleset.
+`FactionObservation.ferryCargoContacts` gives the owner the crate's location and current transfer. Other factions receive its observed pose and tick. `ReplayTrace.finalFerryCargo` records the crate in exactly one location with any pending transfer. Cargo fields appear in rulesets that support cargo.
+
+`l02-ferry-route-v1` extends the cargo boundary with `FerryCorridor.waypointsMeters`. The authored interior points are ordered from the first landing toward the second. `cross-ferry` still names the destination landing. The ferry reverses the order on a return trip. Its one-based `routeLegIndex` identifies the next target in the directed route and appears in current owned state and replay diagnostics while crossing or blocked. Turning has zero translational speed. Docking and the terminal crossing outcome follow alignment to the destination berth. [Reed Shoal channel](../design/water-transport.md#reed-shoal-channel).
 
 ## Custom skirmish setup
 

@@ -344,7 +344,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Define the versioned vessel, landing, manifest and transfer contracts. Invalid fixtures are rejected and older archives replay exactly. [Ferry protocol](../docs/architecture/battle-protocol.md#ferry-shuttle).
   - [x] Qualify the authoritative round trip and occupied-landing recovery. Capacity, passenger identity and equal-tick Worker outcomes passed, including browser playthroughs and exact archive comparisons. [Passenger ferry checkpoint](../docs/development/l02-ferry-checkpoint.md).
   - [x] Shuttle one identified crate between the landings. Verified exclusive cargo location, deck occupancy, shared capacity, cancellation and occupied-slot recovery. [Ferry cargo checkpoint](../docs/development/l02-ferry-cargo-checkpoint.md).
-  - [ ] Qualify authored routes around shallow water and obstructions, including turns and the return trip under load.
+  - [x] Qualify the loaded Reed Shoal detour. The direct crossing fails clearance, the marked channel clears both ways, and an occupied turn resumes without detaching passengers or cargo. [Reed Shoal checkpoint](../docs/development/l02-ferry-route-checkpoint.md).
   - [ ] Qualify dockside damage and evacuation. Define underway vessel loss and the rules for a skirmish before introducing contested crossings.
 - [ ] **L03 — Additional animal species**
   - Scope: camels, elephants and other species appropriate to the culture, period and region.

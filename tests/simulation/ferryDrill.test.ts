@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   parseWorkerResponse,
+  TICK_HZ,
   type CommandOutcome,
   type FactionObservation,
   type HeadlessRun,
@@ -14,7 +15,12 @@ import {
   type FerryLayout,
 } from '../../packages/simulation/src/ferryScenario.js';
 import { FERRY_CARGO_ID } from '../../packages/simulation/src/ferryCargoScenario.js';
-import { ferryCargoRun, ferryRun, runHeadless } from '../../packages/simulation/src/headless.js';
+import {
+  ferryCargoRun,
+  ferryRouteRun,
+  ferryRun,
+  runHeadless,
+} from '../../packages/simulation/src/headless.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
@@ -85,9 +91,10 @@ function runThroughWorker(input: HeadlessRun, rate: 1 | 2 | 4, ticks = CHECKPOIN
     expect(observation?.ferryContacts?.[0].ownState?.landingId).toBe(FERRY_SOUTH_LANDING_ID);
     send({ kind: 'set-rate', rate });
 
+    const wallTimeLimit = now + (input.finalTick * 1_000) / (TICK_HZ * rate) + 1_000;
     for (let tick = 0; tick < input.finalTick;) {
       now += 5;
-      if (now > 50_000) throw new Error(`The ferry Worker stopped at tick ${tick}.`);
+      if (now > wallTimeLimit) throw new Error(`The ferry Worker stopped at tick ${tick}.`);
       worker.pulse(now);
       tick = observation!.tick;
       while (commands[0]?.receivedTick === tick) {
@@ -292,4 +299,71 @@ describe('ferry cargo drill', () => {
     expect(runThroughWorker(input, 2, checkpoints)).toEqual(normal);
     expect(runThroughWorker(input, 4, checkpoints)).toEqual(normal);
   }, 20_000);
+});
+
+describe('Reed Shoal ferry route', () => {
+  it('replays the loaded detour, turning at the ordered waypoints on both legs', () => {
+    const input = ferryRouteRun();
+    const traces = [360, 500, 1_150, 1_290, input.finalTick].map((tick) =>
+      throughTick(input, tick),
+    );
+    for (const [index, trace] of traces.entries()) {
+      const ferry = trace.finalFerries![0];
+      const cargo = trace.finalFerryCargo!;
+      if (index < 4) {
+        expect(ferry).toMatchObject({ phase: 'crossing', routeLegIndex: 2 });
+        expect(ferry.positionMeters.x).toBe(7);
+        expect(cargo.location).toEqual({ kind: 'aboard', vesselId: FERRY_ID });
+        expect(ferry.manifest?.memberIds).toEqual(input.scenario.groups[0].memberIds);
+        const cargoPosition = trace.finalObservations![0].ferryCargoContacts![0].positionMeters;
+        expect(
+          Math.hypot(
+            cargoPosition.x - ferry.positionMeters.x,
+            cargoPosition.z - ferry.positionMeters.z,
+          ),
+        ).toBeCloseTo(Math.hypot(0.6, 1.55));
+      }
+      if (index === 0 || index === 2) {
+        expect(ferry.speedMetersPerSecond).toBe(0);
+        expect(ferry.positionMeters.z).toBe(index === 0 ? 10 : -10);
+        expect(ferry.facingRadians).toBeGreaterThan(index === 0 ? Math.PI / 2 : 0);
+        expect(ferry.facingRadians).toBeLessThan(index === 0 ? Math.PI : Math.PI / 2);
+      }
+      if (index === 1 || index === 3) {
+        expect(ferry.speedMetersPerSecond).toBe(2.4);
+        expect(Math.abs(ferry.positionMeters.z)).toBeLessThan(3);
+      }
+      const replay = replayTrace(trace, createRapierSpatialQueries);
+      try {
+        expect(JSON.stringify(replay.exportTrace())).toBe(JSON.stringify(trace));
+      } finally {
+        replay.dispose();
+      }
+    }
+    const completed = traces.at(-1)!;
+    for (const { command, outcome } of completed.commands) {
+      expect(outcome.status, command.commandId).toBe('executed');
+    }
+    expect(completed.finalFerries![0]).toMatchObject({
+      phase: 'docked',
+      landingId: FERRY_SOUTH_LANDING_ID,
+      facingRadians: Math.PI / 2,
+    });
+    expect(completed.finalFerries![0].routeLegIndex).toBeUndefined();
+    expect(completed.finalFerryCargo?.location).toEqual({
+      kind: 'shore',
+      landingId: FERRY_SOUTH_LANDING_ID,
+    });
+  });
+
+  it('keeps the loaded turns and both deliveries identical at equal Worker ticks', () => {
+    const input = ferryRouteRun();
+    const checkpoints = [320, 360, 500, 790, 1_150, 1_290, input.finalTick];
+    const reference = runThroughWorker(input, 1, checkpoints);
+    expect(reference.snapshots.get(360)?.ferryContacts?.[0].ownState?.routeLegIndex).toBe(2);
+    expect(reference.outcomes.get('sail-north')).toMatchObject({ status: 'executed' });
+    expect(reference.outcomes.get('sail-south')).toMatchObject({ status: 'executed' });
+    expect(runThroughWorker(input, 2, checkpoints)).toEqual(reference);
+    expect(runThroughWorker(input, 4, checkpoints)).toEqual(reference);
+  }, 35_000);
 });
