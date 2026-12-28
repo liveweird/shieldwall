@@ -36,6 +36,7 @@ Follow the owner's global development and delegation workflow.
 - [M3 perception checkpoint](docs/development/m3-perception-checkpoint.md) records the sight drill, fog skirmish and scale benchmark.
 - [Voice Yard checkpoint](docs/development/l06-voice-yard-checkpoint.md) records delayed orders, masked speech and commander repositioning.
 - [Messenger Gate checkpoint](docs/development/l06-messenger-gate-checkpoint.md) records physical delivery, melee interception and the paired voice/courier exercise.
+- [Reed March checkpoint](docs/development/l07-reed-march-checkpoint.md) records campaign branches, exact terminal outcomes and durable journal checks.
 - [Terrain design](docs/design/terrain.md) identifies the shared heightfield, traversal and water-depth rules.
 - [Water transport design](docs/design/water-transport.md) scopes the first proposed ferry drill and its passenger transfer rules.
 - [M3 terrain checkpoint](docs/development/m3-terrain-checkpoint.md) records the ford and sight drills, exact replays and terrain benchmark.

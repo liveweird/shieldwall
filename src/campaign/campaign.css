@@ -1,0 +1,148 @@
+.campaign-hub {
+  min-height: 100dvh;
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background:
+    linear-gradient(#1d2623e8, #1d2623e8),
+    repeating-linear-gradient(90deg, transparent 0 42px, #d3b77b0a 42px 43px);
+}
+
+.campaign-hub__header,
+.campaign-card,
+.campaign-journal {
+  width: min(100%, 900px);
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.campaign-hub__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  border-top: 3px solid var(--accent);
+}
+
+.campaign-hub h1,
+.campaign-hub h2,
+.campaign-hub p {
+  margin-block: 0;
+}
+
+.campaign-hub h1,
+.campaign-hub h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+}
+
+.campaign-hub h1 {
+  margin-top: 0.2rem;
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+.campaign-hub__header p,
+.campaign-card > p,
+.campaign-journal > p {
+  margin-top: 0.55rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.campaign-hub__header nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.campaign-hub a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+.campaign-hub__eyebrow {
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.campaign-card,
+.campaign-journal {
+  padding: 1.5rem;
+}
+
+.campaign-card {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+}
+
+.campaign-card button {
+  margin-top: 0.5rem;
+  border-color: var(--accent);
+}
+
+.campaign-card--alert {
+  border-color: var(--opposing);
+}
+
+.campaign-card--epilogue {
+  border-color: var(--accent);
+}
+
+.campaign-card__notice {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--accent);
+}
+
+.campaign-card__error {
+  color: #efad96;
+}
+
+.campaign-journal {
+  display: grid;
+  gap: 1rem;
+}
+
+.campaign-journal ol {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.campaign-journal li {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.campaign-journal li div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.campaign-journal li span,
+.campaign-journal small {
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .campaign-hub__header {
+    align-items: start;
+    flex-direction: column;
+  }
+
+  .campaign-hub__header nav {
+    justify-content: flex-start;
+  }
+}

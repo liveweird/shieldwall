@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   parseWorkerResponse,
   type BattleRate,
+  type CampaignSave,
   type ClockStatus,
   type Command,
   type CommandOrder,
@@ -165,6 +166,8 @@ import {
 } from '../../packages/simulation/src/equipment.js';
 import { calculateRoutePreview, type RoutePreview } from './routePreview.js';
 import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/storage.js';
+import { campaignChapter, createCampaignScenario } from '../campaign/manifest.js';
+import { claimAttempt, completeAttempt, readCampaign } from '../campaign/storage.js';
 import './command.css';
 
 type ConnectionStatus = 'initializing' | 'ready' | 'error';
@@ -238,6 +241,9 @@ function reservesSplitId(entry: LifecycleEntry): boolean {
 
 const rates: BattleRate[] = [0, 1, 2, 4];
 const query = new URLSearchParams(location.search);
+const campaignRunId = query.get('campaignRun');
+const campaignAttemptId = query.get('campaignAttempt');
+const hasCampaignQuery = campaignRunId !== null || campaignAttemptId !== null;
 const isChokepointArena = query.get('arena') === 'chokepoint';
 const isTrafficArena = query.get('arena') === 'traffic';
 const isDuelArena = query.get('arena') === 'duel';
@@ -895,6 +901,144 @@ function groupTitle(groupId: string): string {
 
 type CustomBattle = { configuration: SandboxConfiguration; scenario: Scenario };
 
+interface CampaignBattleContext {
+  save: CampaignSave;
+  attemptId: string;
+  battleId: string;
+  scenario: Scenario;
+}
+
+type CampaignPersistence =
+  | { status: 'idle' }
+  | { status: 'saving' }
+  | { status: 'saved' }
+  | { status: 'error'; message: string };
+
+function campaignVersion(save: CampaignSave) {
+  return { runId: save.runId, revision: save.revision };
+}
+
+function CampaignLaunchError({ message }: { message: string }) {
+  return (
+    <main className="command-preview">
+      <header className="command-preview__header">
+        <div>
+          <a className="command-preview__back" href="/?mode=campaign">
+            ← Reed March
+          </a>
+          <h1>Campaign battle unavailable</h1>
+        </div>
+      </header>
+      <div className="command-preview__error" role="alert">
+        <p>{message}</p>
+        <p>Return to the campaign journal to continue with the current chapter.</p>
+      </div>
+    </main>
+  );
+}
+
+function validateCampaignUrl(save: CampaignSave, attemptId: string): CampaignBattleContext {
+  const allowed = new Set(['mode', 'arena', 'campaignRun', 'campaignAttempt', 'renderer']);
+  for (const [name] of query) {
+    if (!allowed.has(name)) throw new Error(`Campaign battles do not accept the “${name}” option.`);
+  }
+  for (const name of ['mode', 'arena', 'campaignRun', 'campaignAttempt', 'renderer']) {
+    if (query.getAll(name).length > 1)
+      throw new Error(`Campaign battle option “${name}” must appear only once.`);
+  }
+  if (query.get('mode') !== 'command') throw new Error('Campaign battles require command mode.');
+  const renderer = query.get('renderer');
+  if (renderer !== null && renderer !== 'webgl')
+    throw new Error('Campaign battles accept only the WebGL renderer override.');
+  if (save.runId !== campaignRunId) throw new Error('This campaign run is no longer current.');
+  const attempt = save.attempt;
+  if (!attempt || attempt.attemptId !== attemptId)
+    throw new Error('This chapter attempt is stale or no longer available.');
+  if (attempt.status !== 'ready')
+    throw new Error('This chapter attempt is already active. Restart it from Reed March.');
+  const chapter = campaignChapter(attempt.chapterId);
+  if (query.get('arena') !== chapter.arena)
+    throw new Error('The campaign arena was changed from its authored chapter.');
+  const scenario = createCampaignScenario(attempt.chapterId);
+  if (scenario.scenarioId !== chapter.scenarioId || scenario.rulesetId !== chapter.rulesetId)
+    throw new Error('The authored campaign scenario no longer matches its manifest.');
+  return { save, attemptId, battleId: attempt.battleId, scenario };
+}
+
+function CampaignBattleLaunch({ runId, attemptId }: { runId: string; attemptId: string }) {
+  const [context, setContext] = useState<CampaignBattleContext | null>(null);
+  const [launchError, setLaunchError] = useState('');
+  const [persistence, setPersistence] = useState<CampaignPersistence>({ status: 'idle' });
+  const terminalObservationRef = useRef<FactionObservation | null>(null);
+  const completingRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const stored = await readCampaign();
+        if (stored.status !== 'ready')
+          throw new Error(
+            stored.status === 'recovery'
+              ? stored.reason
+              : 'No Reed March campaign is available for this battle.',
+          );
+        if (stored.save.runId !== runId) throw new Error('This campaign run has been replaced.');
+        const prepared = validateCampaignUrl(stored.save, attemptId);
+        const claimed = await claimAttempt(campaignVersion(stored.save), attemptId);
+        if (!active) return;
+        setContext({ ...prepared, save: claimed });
+      } catch (failure) {
+        if (active)
+          setLaunchError(failure instanceof Error ? failure.message : 'Campaign claim failed.');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [attemptId, runId]);
+
+  const persistTerminal = useCallback(
+    async (observation?: FactionObservation) => {
+      const terminal = observation ?? terminalObservationRef.current;
+      if (!context || !terminal || completingRef.current) return;
+      terminalObservationRef.current = terminal;
+      completingRef.current = true;
+      setPersistence({ status: 'saving' });
+      try {
+        await completeAttempt(campaignVersion(context.save), context.attemptId, terminal);
+        setPersistence({ status: 'saved' });
+      } catch (failure) {
+        setPersistence({
+          status: 'error',
+          message:
+            failure instanceof Error ? failure.message : 'The campaign result was not saved.',
+        });
+      } finally {
+        completingRef.current = false;
+      }
+    },
+    [context],
+  );
+
+  if (launchError) return <CampaignLaunchError message={launchError} />;
+  if (!context)
+    return (
+      <main className="command-preview">
+        <p role="status">Claiming the Reed March chapter…</p>
+      </main>
+    );
+  return (
+    <CommandBattle
+      customBattle={null}
+      campaignBattle={context}
+      campaignPersistence={persistence}
+      onCampaignTerminal={persistTerminal}
+      onRetryCampaign={() => void persistTerminal()}
+    />
+  );
+}
+
 function loadCustomBattle(): CustomBattle | { errors: readonly string[] } | null {
   if (!isCustomArena) return null;
   try {
@@ -911,6 +1055,11 @@ function loadCustomBattle(): CustomBattle | { errors: readonly string[] } | null
 
 export function CommandPreview() {
   const [customBattle] = useState(loadCustomBattle);
+  if (hasCampaignQuery) {
+    if (!campaignRunId || !campaignAttemptId)
+      return <CampaignLaunchError message="The campaign battle link is incomplete." />;
+    return <CampaignBattleLaunch runId={campaignRunId} attemptId={campaignAttemptId} />;
+  }
   if (customBattle && 'errors' in customBattle) {
     return (
       <main className="command-preview">
@@ -936,7 +1085,19 @@ export function CommandPreview() {
   return <CommandBattle customBattle={customBattle} />;
 }
 
-function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) {
+function CommandBattle({
+  customBattle,
+  campaignBattle,
+  campaignPersistence = { status: 'idle' },
+  onCampaignTerminal,
+  onRetryCampaign,
+}: {
+  customBattle: CustomBattle | null;
+  campaignBattle?: CampaignBattleContext;
+  campaignPersistence?: CampaignPersistence;
+  onCampaignTerminal?: (observation: FactionObservation) => void;
+  onRetryCampaign?: () => void;
+}) {
   const customConfiguration = customBattle?.configuration;
   const workerRef = useRef<Worker | null>(null);
   const requestIdRef = useRef(0);
@@ -948,6 +1109,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
   const observationRef = useRef<FactionObservation | null>(null);
   const routePreviewRef = useRef<DisplayedRoutePreview | null>(null);
   const lifecyclesRef = useRef<LifecycleEntry[]>([]);
+  const campaignTerminalSentRef = useRef(false);
   const [status, setStatus] = useState<ConnectionStatus>('initializing');
   const [error, setError] = useState('');
   const [observation, setObservation] = useState<FactionObservation | null>(null);
@@ -1020,7 +1182,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
       type: 'module',
     });
     workerRef.current = worker;
-    const battleId = crypto.randomUUID();
+    const battleId = campaignBattle?.battleId ?? crypto.randomUUID();
     battleIdRef.current = battleId;
     let rateSample: { tick: number; timeMs: number; requestedRate: BattleRate } | null = null;
 
@@ -1036,6 +1198,15 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
       observationRef.current = nextObservation;
       setObservation(nextObservation);
       setClock(nextClock);
+      if (
+        onCampaignTerminal &&
+        nextObservation.battleOutcome?.status !== undefined &&
+        nextObservation.battleOutcome.status !== 'ongoing' &&
+        !campaignTerminalSentRef.current
+      ) {
+        campaignTerminalSentRef.current = true;
+        onCampaignTerminal(nextObservation);
+      }
       rateRef.current =
         nextObservation.battleOutcome && nextObservation.battleOutcome.status !== 'ongoing'
           ? null
@@ -1222,14 +1393,16 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
       setStatus('error');
     };
 
-    const scenario = customBattle?.scenario ?? createCommandScenario();
+    const scenario = campaignBattle?.scenario ?? customBattle?.scenario ?? createCommandScenario();
     send({
       kind: 'initialize',
       battleId,
-      scenario: {
-        ...scenario,
-        contactPolicy: supportsPerception ? scenario.contactPolicy : contactPolicy,
-      },
+      scenario: campaignBattle
+        ? scenario
+        : {
+            ...scenario,
+            contactPolicy: supportsPerception ? scenario.contactPolicy : contactPolicy,
+          },
       playerFactionId: 'reed',
       initialRate: 0,
     });
@@ -1259,7 +1432,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
       worker.terminate();
       document.title = previousTitle;
     };
-  }, [customBattle, customConfiguration]);
+  }, [campaignBattle, customBattle, customConfiguration, onCampaignTerminal]);
 
   const selectedGroup = observation?.ownGroups.find((group) => group.groupId === selectedGroupId);
   const selectedEntity = observation?.ownEntities.find(
@@ -1934,6 +2107,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         <div>
           <a className="command-preview__back" href="/">
             ← Prototype preview
+          </a>
+          <a className="command-preview__back" href="/?mode=campaign">
+            {campaignBattle ? '← Reed March' : 'Reed March campaign →'}
           </a>
           <a className="command-preview__back" href={sandboxHref('setup')}>
             {isCustomArena ? 'Edit scenario' : 'Scenario setup →'}
@@ -2812,18 +2988,42 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   {(battleOutcome.resolvedTick / observation!.tickHz).toFixed(1)} s
                 </p>
               </div>
-              <a
-                className="command-preview__back"
-                href={
-                  isFreeAnimalsArena
-                    ? freeAnimalHref(animalDrill)
-                    : isDromedaryArena
-                      ? commandArenaHref('dromedary')
-                      : commandArenaHref(currentArena ?? 'skirmish', skirmishSize)
-                }
-              >
-                Restart battle
-              </a>
+              {campaignBattle ? (
+                <div>
+                  {campaignPersistence.status === 'saving' && (
+                    <p role="status">Recording the chapter in the campaign journal…</p>
+                  )}
+                  {campaignPersistence.status === 'saved' && (
+                    <a className="command-preview__back" href="/?mode=campaign">
+                      Continue Reed March
+                    </a>
+                  )}
+                  {campaignPersistence.status === 'error' && (
+                    <div className="command-preview__error" role="alert">
+                      <p>{campaignPersistence.message}</p>
+                      <button type="button" onClick={onRetryCampaign}>
+                        Retry saving result
+                      </button>
+                      <a className="command-preview__back" href="/?mode=campaign">
+                        Return to Reed March
+                      </a>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <a
+                  className="command-preview__back"
+                  href={
+                    isFreeAnimalsArena
+                      ? freeAnimalHref(animalDrill)
+                      : isDromedaryArena
+                        ? commandArenaHref('dromedary')
+                        : commandArenaHref(currentArena ?? 'skirmish', skirmishSize)
+                  }
+                >
+                  Restart battle
+                </a>
+              )}
             </>
           )}
         </section>

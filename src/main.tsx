@@ -7,19 +7,23 @@ if (!root) throw new Error('Missing application root');
 
 const mode = new URLSearchParams(location.search).get('mode');
 const Preview =
-  mode === 'command'
+  mode === 'campaign'
     ? lazy(() =>
-        import('./command/CommandPreview').then(({ CommandPreview }) => ({
-          default: CommandPreview,
-        })),
+        import('./campaign/CampaignHub').then(({ CampaignHub }) => ({ default: CampaignHub })),
       )
-    : mode === 'setup'
+    : mode === 'command'
       ? lazy(() =>
-          import('./sandbox/SandboxBuilder').then(({ SandboxBuilder }) => ({
-            default: SandboxBuilder,
+          import('./command/CommandPreview').then(({ CommandPreview }) => ({
+            default: CommandPreview,
           })),
         )
-      : lazy(() => import('./App').then(({ App }) => ({ default: App })));
+      : mode === 'setup'
+        ? lazy(() =>
+            import('./sandbox/SandboxBuilder').then(({ SandboxBuilder }) => ({
+              default: SandboxBuilder,
+            })),
+          )
+        : lazy(() => import('./App').then(({ App }) => ({ default: App })));
 
 createRoot(root).render(
   <Suspense fallback={<p role="status">Preparing Shieldwall…</p>}>

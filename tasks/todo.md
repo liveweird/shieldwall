@@ -383,7 +383,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Acceptance: agreed campaign scenario sequence uses the qualified battle simulation and preserves the relevant outcomes between battles.
   - Verify: versioned campaign state, scenario transitions, battle outcome integration, save compatibility and end-to-end progression.
   - Dependencies: M4 and any culture or communication features selected for the campaign.
-  - [ ] Qualify the two-battle Reed March with outcome-dependent chapter selection and durable checkpoint saves. [Reed March design](../docs/architecture/campaign-save.md).
+  - [x] Qualify the two-battle Reed March with outcome-dependent chapter selection and durable checkpoint saves. [Reed March checkpoint](../docs/development/l07-reed-march-checkpoint.md).
   - [ ] Design broader campaign progression, roster continuity and additional authored campaigns.
 
 - [ ] **L08 — General terrain bottlenecks and dense interleaving**
