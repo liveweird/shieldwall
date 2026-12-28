@@ -96,6 +96,22 @@ export function CampaignHub() {
     }
   }
 
+  async function resetCompletedRun() {
+    if (busy || state.status !== 'ready' || campaignProgress(state.save).status !== 'complete')
+      return;
+    setBusy(true);
+    setError('');
+    try {
+      const save = await startNewRun(crypto.randomUUID(), version(state.save));
+      setState({ status: 'ready', save });
+    } catch (failure) {
+      setError(actionError(failure));
+      await loadCampaign();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const save = state.status === 'ready' ? state.save : null;
   const progress = save ? campaignProgress(save) : null;
   const chapter =
@@ -156,6 +172,18 @@ export function CampaignHub() {
           <span className="campaign-hub__eyebrow">Campaign complete</span>
           <h2>{epilogue.title}</h2>
           <p>{epilogue.body}</p>
+          <details className="campaign-card__replay">
+            <summary>Start a new march</summary>
+            <p>Starting again replaces the completed journal in this browser.</p>
+            <button type="button" disabled={busy} onClick={() => void resetCompletedRun()}>
+              Begin new run
+            </button>
+          </details>
+          {error && (
+            <p className="campaign-card__error" role="alert">
+              {error}
+            </p>
+          )}
         </section>
       ) : (
         <section className="campaign-card" aria-labelledby="current-chapter-title">

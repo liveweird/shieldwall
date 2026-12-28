@@ -64,6 +64,14 @@ test('plays the Reed victory branch through two authoritative campaign battles',
   await page.reload();
   await expect(page.getByRole('heading', { name: 'The road remains contested' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Journal' }).locator('li')).toHaveCount(2);
+  await page.getByText('Start a new march', { exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Journal' }).locator('li')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Begin new run' }).click();
+  await expect(page.getByRole('heading', { name: 'The Meadow' })).toBeVisible();
+  await expect(page.getByText('No battles recorded yet.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'The Meadow' })).toBeVisible();
+  await expect(page.getByText('No battles recorded yet.')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
