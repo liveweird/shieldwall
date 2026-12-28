@@ -37,6 +37,7 @@ import {
 } from './mountedCombat.js';
 import type { VisualFrame } from './perception.js';
 import type { TerrainModel } from './terrain.js';
+import { weaponClearanceSegments } from './weaponClearance.js';
 
 const EVENT_LIMIT = 64;
 const TURN_PER_WIND_UP_RADIANS = Math.PI / 12;
@@ -83,6 +84,32 @@ function compareIdentifiers(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function segmentOverlapsObstacle(segment: Segment3, obstacle: ArenaObstacle): boolean {
+  const base = obstacle.baseElevationMeters ?? 0;
+  return (
+    Math.max(segment.from.x, segment.to.x) >= obstacle.boundsMeters.minX &&
+    Math.min(segment.from.x, segment.to.x) <= obstacle.boundsMeters.maxX &&
+    Math.max(segment.from.y, segment.to.y) >= base &&
+    Math.min(segment.from.y, segment.to.y) <= base + obstacle.heightMeters &&
+    Math.max(segment.from.z, segment.to.z) >= obstacle.boundsMeters.minZ &&
+    Math.min(segment.from.z, segment.to.z) <= obstacle.boundsMeters.maxZ
+  );
+}
+
+function segmentNearFriendly(segment: Segment3, entity: LivingEntity, fallen: boolean): boolean {
+  const horizontalRadius = fallen ? 0.3 : 0.51;
+  const minimumY = entity.positionMeters.y + (fallen ? -0.06 : 0.35);
+  const maximumY = entity.positionMeters.y + (fallen ? 0.54 : 1.8);
+  return (
+    Math.max(segment.from.x, segment.to.x) >= entity.positionMeters.x - horizontalRadius &&
+    Math.min(segment.from.x, segment.to.x) <= entity.positionMeters.x + horizontalRadius &&
+    Math.max(segment.from.y, segment.to.y) >= minimumY &&
+    Math.min(segment.from.y, segment.to.y) <= maximumY &&
+    Math.max(segment.from.z, segment.to.z) >= entity.positionMeters.z - horizontalRadius &&
+    Math.min(segment.from.z, segment.to.z) <= entity.positionMeters.z + horizontalRadius
+  );
+}
+
 export { isIncapacitated } from './combatDamage.js';
 
 function hash32(input: string): number {
@@ -115,6 +142,7 @@ export class MeleeCombat {
     private readonly seed: number,
     private readonly onEvent?: (event: MeleeEvent) => void,
     reserveFireWound = false,
+    private readonly weaponClearanceEnabled = false,
   ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Melee seed must be a safe integer.');
     this.damage = new CombatDamage(seed, reserveFireWound);
@@ -438,6 +466,28 @@ export class MeleeCombat {
       { from: handPosition(attacker, profile.handLateralOffsetMeters), to: pending.aimPoint },
       equipment.weapon.reachMeters,
     );
+    if (this.weaponClearanceEnabled) {
+      const clearance = this.firstClearanceContact(
+        weaponClearanceSegments(equipment.weapon.kind, segment),
+        attacker,
+        entities,
+        obstacles,
+        terrain,
+      );
+      if (clearance) {
+        return {
+          attackerId: attacker.entityId,
+          targetId: pending.targetId,
+          event: {
+            tick,
+            attackerId: attacker.entityId,
+            targetId: pending.targetId,
+            result: 'obstructed',
+            contactPositionMeters: clearance.position,
+          },
+        };
+      }
+    }
     const candidates: ContactCandidate[] = [];
     const ground = terrain?.firstGroundContact(segment);
     if (ground) candidates.push({ ...ground, kind: 'obstacle' });
@@ -573,6 +623,38 @@ export class MeleeCombat {
         severity: chargedSeverity,
       },
     };
+  }
+
+  private firstClearanceContact(
+    segments: readonly Segment3[],
+    attacker: LivingEntity,
+    entities: readonly LivingEntity[],
+    obstacles: readonly ArenaObstacle[],
+    terrain?: TerrainModel,
+  ): GeometryContact | undefined {
+    for (const segment of segments) {
+      const contacts: GeometryContact[] = [];
+      const ground = terrain?.firstGroundContact(segment);
+      if (ground) contacts.push(ground);
+      for (const obstacle of obstacles) {
+        if (!segmentOverlapsObstacle(segment, obstacle)) continue;
+        const contact = obstacleContact(segment, obstacle);
+        if (contact) contacts.push(contact);
+      }
+      for (const entity of entities) {
+        if (entity.entityId === attacker.entityId || entity.factionId !== attacker.factionId)
+          continue;
+        const fallen = isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] });
+        if (!segmentNearFriendly(segment, entity, fallen)) continue;
+        const contact = fallen
+          ? fallenBodyContact(segment, entity)
+          : firstBodyContact(segment, entity);
+        if (contact) contacts.push(contact);
+      }
+      contacts.sort((left, right) => left.distanceFraction - right.distanceFraction);
+      if (contacts[0]) return contacts[0];
+    }
+    return undefined;
   }
 
   private pushEvent(event: MeleeEvent): void {

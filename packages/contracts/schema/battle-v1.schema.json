@@ -1890,6 +1890,19 @@
           }
         },
         {
+          "if": { "properties": { "rulesetId": { "const": "l13-melee-clearance-v1" } } },
+          "then": {
+            "required": ["terrain", "skirmish"],
+            "properties": {
+              "terrain": true,
+              "skirmish": true,
+              "contactPolicy": { "const": "line-of-sight" },
+              "environment": false,
+              "fire": false
+            }
+          }
+        },
+        {
           "if": { "properties": { "rulesetId": { "const": "l03-dromedary-v1" } } },
           "else": {
             "properties": {

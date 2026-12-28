@@ -134,6 +134,11 @@ import {
   type WinterLayout,
 } from '../../packages/simulation/src/winterScenario.js';
 import {
+  CLEARANCE_TRIAL_LAYOUTS,
+  createClearanceTrialScenario,
+  type ClearanceTrialLayout,
+} from '../../packages/simulation/src/clearanceTrialScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -279,6 +284,7 @@ const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
 const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
+const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -333,6 +339,13 @@ const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather a
   : 'front';
 const winterLayout: WinterLayout =
   WINTER_LAYOUTS.find((layout) => layout === query.get('winter-layout')) ?? 'dry';
+const clearanceLayout: ClearanceTrialLayout =
+  CLEARANCE_TRIAL_LAYOUTS.find((layout) => layout === query.get('clearance-layout')) ?? 'posts';
+const CLEARANCE_LABELS: Readonly<Record<ClearanceTrialLayout, string>> = {
+  open: 'Open ground',
+  posts: 'Side posts',
+  gap: 'Axe lane open',
+};
 const requestedFire = query.get('fire');
 const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
   ? (requestedFire as FirePreset)
@@ -373,6 +386,7 @@ const hasTerrain =
   isWeatherArena ||
   isWeatherFordArena ||
   isWinterMeadowArena ||
+  isClearanceTrial ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -422,6 +436,7 @@ const commandArenas = [
   'weather',
   'weather-ford',
   'winter-meadow',
+  'clearance-trial',
   'fire',
   'structures',
   'custom',
@@ -459,6 +474,8 @@ function commandArenaHref(
   if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
   if (arena === 'winter-meadow' && winterLayout !== 'dry')
     params.set('winter-layout', winterLayout);
+  if (arena === 'clearance-trial' && clearanceLayout !== 'posts')
+    params.set('clearance-layout', clearanceLayout);
   if (arena === 'fire') params.set('fire', selectedFire);
   if (arena === 'structures') params.set('structures', selectedStructures);
   if (arena === 'ridge-fence') params.set('line', selectedRidgeFenceLine);
@@ -523,6 +540,8 @@ function createCommandScenario() {
   switch (currentArena) {
     case 'winter-meadow':
       return createWinterScenario(winterLayout);
+    case 'clearance-trial':
+      return createClearanceTrialScenario(clearanceLayout);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'listening-yard':
@@ -2290,6 +2309,9 @@ function CommandBattle({
           <a className="command-preview__back" href={commandArenaHref('winter-meadow')}>
             {isWinterMeadowArena ? 'Restart Winter Meadow' : 'Winter Meadow →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('clearance-trial')}>
+            {isClearanceTrial ? 'Restart Clearance Trial' : 'Clearance Trial →'}
+          </a>
           <a className="command-preview__back" href={commandArenaHref('fire')}>
             {isFireArena ? 'Restart Ember Meadow' : 'Ember Meadow →'}
           </a>
@@ -2304,6 +2326,7 @@ function CommandBattle({
               isFordArena ||
               isWeatherPresentation ||
               isWinterMeadowArena ||
+              isClearanceTrial ||
               isFireArena ||
               isStructuresArena ||
               isRidgeFenceArena ||
@@ -2337,6 +2360,8 @@ function CommandBattle({
               'Weather field · Stationary sight line'
             ) : isWinterMeadowArena ? (
               `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
+            ) : isClearanceTrial ? (
+              `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
             ) : isTerrainTrafficArena ? (
               'Stone Gates · Coordinated passage drill'
             ) : isShallowCrossingArena ? (
@@ -2473,6 +2498,31 @@ function CommandBattle({
             </select>
           </label>
           <span>Changing conditions restarts the same march, archers and sight line.</span>
+        </section>
+      )}
+
+      {isClearanceTrial && (
+        <section className="command-preview__weather-bar" aria-label="Clearance Trial controls">
+          <label>
+            Clearance layout
+            <select
+              value={clearanceLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('clearance-trial'), window.location.origin);
+                const layout = event.target.value as ClearanceTrialLayout;
+                if (layout === 'posts') next.searchParams.delete('clearance-layout');
+                else next.searchParams.set('clearance-layout', layout);
+                window.location.assign(next);
+              }}
+            >
+              {CLEARANCE_TRIAL_LAYOUTS.map((layout) => (
+                <option key={layout} value={layout}>
+                  {CLEARANCE_LABELS[layout]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>Select a spear, sword or axe group and choose Engage nearby.</span>
         </section>
       )}
 
@@ -3238,33 +3288,35 @@ function CommandBattle({
                   ? 'Messenger Gate tactical arena'
                   : isWinterMeadowArena
                     ? 'Winter Meadow tactical arena'
-                    : isShallowCrossingArena
-                      ? 'Shallow Crossing tactical arena'
-                      : isListeningYardArena
-                        ? 'Listening Yard tactical arena'
-                        : isFrankishEstateArena
-                          ? 'Frankish Estate tactical arena'
-                          : isStructuresArena
-                            ? 'Timber Gate tactical arena'
-                            : isFireArena
-                              ? 'Fire tactical arena'
-                              : supportsRanged
-                                ? 'Ranged tactical arena'
-                                : isCombinedSkirmishArena
-                                  ? 'Combined skirmish tactical arena'
-                                  : isSkirmishArena
-                                    ? 'Skirmish tactical arena'
-                                    : isMoraleArena
-                                      ? 'Morale tactical arena'
-                                      : isShieldwallArena
-                                        ? 'Shieldwall tactical arena'
-                                        : isDuelArena
-                                          ? 'Melee duel tactical arena'
-                                          : isTrafficArena
-                                            ? 'Traffic tactical arena'
-                                            : isChokepointArena
-                                              ? 'Chokepoint tactical arena'
-                                              : 'Condition drill tactical arena'
+                    : isClearanceTrial
+                      ? 'Clearance Trial tactical arena'
+                      : isShallowCrossingArena
+                        ? 'Shallow Crossing tactical arena'
+                        : isListeningYardArena
+                          ? 'Listening Yard tactical arena'
+                          : isFrankishEstateArena
+                            ? 'Frankish Estate tactical arena'
+                            : isStructuresArena
+                              ? 'Timber Gate tactical arena'
+                              : isFireArena
+                                ? 'Fire tactical arena'
+                                : supportsRanged
+                                  ? 'Ranged tactical arena'
+                                  : isCombinedSkirmishArena
+                                    ? 'Combined skirmish tactical arena'
+                                    : isSkirmishArena
+                                      ? 'Skirmish tactical arena'
+                                      : isMoraleArena
+                                        ? 'Morale tactical arena'
+                                        : isShieldwallArena
+                                          ? 'Shieldwall tactical arena'
+                                          : isDuelArena
+                                            ? 'Melee duel tactical arena'
+                                            : isTrafficArena
+                                              ? 'Traffic tactical arena'
+                                              : isChokepointArena
+                                                ? 'Chokepoint tactical arena'
+                                                : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
