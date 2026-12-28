@@ -15,6 +15,7 @@ export const WAR_DOG_RULESET_ID = 'm5-war-dogs-v1';
 export const COMBINED_SKIRMISH_RULESET_ID = 'm5-combined-skirmish-v1';
 export const MOUNTED_FORD_RULESET_ID = 'l01-mounted-ford-v1';
 export const MOUNTED_FORD_CURRENT_RULESET_ID = 'l01-mounted-ford-v2';
+export const FERRY_RULESET_ID = 'l02-ferry-v1';
 
 export function supportsMountedFordRuleset(rulesetId: string | undefined): boolean {
   return rulesetId === MOUNTED_FORD_RULESET_ID || rulesetId === MOUNTED_FORD_CURRENT_RULESET_ID;
@@ -55,7 +56,11 @@ export function supportsTerrainTrafficRuleset(rulesetId: string | undefined): bo
 }
 
 export function supportsTerrainRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === TERRAIN_RULESET_ID || supportsTerrainTrafficRuleset(rulesetId);
+  return (
+    rulesetId === TERRAIN_RULESET_ID ||
+    rulesetId === FERRY_RULESET_ID ||
+    supportsTerrainTrafficRuleset(rulesetId)
+  );
 }
 
 export function supportsPerceptionRuleset(rulesetId: string | undefined): boolean {

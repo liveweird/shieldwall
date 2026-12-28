@@ -341,8 +341,11 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Dependencies: advanced water traversal and association/transport contracts from M5.
   - The proposed first drill uses one ferry to shuttle one infantry group between two authored landings. Prove exclusive movement authority, capacity and blocked-landing behavior before broadening the vessel and cargo profiles.
   - [x] Scope the first playable ferry drill, including capacity reservations, a fixed-tick round trip, and the behavior of an occupied landing. [Ferry design proposal](../docs/design/water-transport.md).
-  - [ ] Define the versioned vessel, landing, manifest and transfer contracts. Verify invalid fixtures and compatibility with earlier rulesets.
-  - [ ] Run the authoritative round trip and occupied-landing recovery through the Worker. Verify capacity and passenger identity throughout each transition, then qualify the drill at equal ticks, in browser and against archived replays.
+  - [x] Define the versioned vessel, landing, manifest and transfer contracts. Invalid fixtures are rejected and older archives replay exactly. [Ferry protocol](../docs/architecture/battle-protocol.md#ferry-shuttle).
+  - [x] Qualify the authoritative round trip and occupied-landing recovery. Capacity, passenger identity and equal-tick Worker outcomes passed, including browser playthroughs and exact archive comparisons. [Passenger ferry checkpoint](../docs/development/l02-ferry-checkpoint.md).
+  - [ ] Shuttle one identified crate between the landings. Verify exclusive cargo location, relative deck occupancy, combined passenger and cargo mass, and cancellation or recovery when the receiving slot is occupied.
+  - [ ] Qualify authored routes around shallow water and obstructions, including turns and the return trip under load.
+  - [ ] Qualify dockside damage and evacuation. Define underway vessel loss and the rules for a skirmish before introducing contested crossings.
 - [ ] **L03 — Additional animal species**
   - Scope: camels, elephants and other species appropriate to the culture, period and region.
   - Acceptance: validated profiles and historically supported roles with species-specific size, locomotion, load, fear, condition and command behavior.

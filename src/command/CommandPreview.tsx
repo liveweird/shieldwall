@@ -57,6 +57,12 @@ import {
   type DraftLayout,
 } from '../../packages/simulation/src/draftScenario.js';
 import {
+  createFerryScenario,
+  FERRY_LAYOUTS,
+  type FerryLayout,
+} from '../../packages/simulation/src/ferryScenario.js';
+import { SHUTTLE_FERRY_PROFILE } from '../../packages/simulation/src/ferryProfiles.js';
+import {
   createWarDogScenario,
   WAR_DOG_LAYOUTS,
   type WarDogLayout,
@@ -220,6 +226,7 @@ const isFreeAnimalsArena = query.get('arena') === 'free-animals';
 const isMountedHorsesArena = query.get('arena') === 'mounted-horses';
 const isMountedFordArena = query.get('arena') === 'mounted-ford';
 const isDraftTransportArena = query.get('arena') === 'draft-transport';
+const isFerryArena = query.get('arena') === 'ferry';
 const isWarDogsArena = query.get('arena') === 'war-dogs';
 const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
 const showsMountedControls = isMountedHorsesArena || isMountedFordArena || isCombinedSkirmishArena;
@@ -235,6 +242,8 @@ const draftProfile: VehicleProfileId =
 const draftLoaded = query.get('draft-load') !== 'empty';
 const draftLayout: DraftLayout =
   DRAFT_LAYOUTS.find((layout) => layout === query.get('draft-layout')) ?? 'lane';
+const ferryLayout: FerryLayout =
+  FERRY_LAYOUTS.find((layout) => layout === query.get('ferry-layout')) ?? 'clear';
 const warDogLayout: WarDogLayout = query.get('war-dog-layout') === 'screened' ? 'screened' : 'open';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
@@ -288,6 +297,7 @@ const hasTerrain =
   isMountedHorsesArena ||
   isMountedFordArena ||
   isDraftTransportArena ||
+  isFerryArena ||
   isWarDogsArena ||
   isCombinedSkirmishArena ||
   isCustomArena;
@@ -326,6 +336,7 @@ const commandArenas = [
   'mounted-horses',
   'mounted-ford',
   'draft-transport',
+  'ferry',
   'war-dogs',
   'combined-skirmish',
 ] as const;
@@ -359,6 +370,7 @@ function commandArenaHref(
     params.set('draft-load', draftLoaded ? 'loaded' : 'empty');
     params.set('draft-layout', draftLayout);
   }
+  if (arena === 'ferry' && ferryLayout !== 'clear') params.set('ferry-layout', ferryLayout);
   if (arena === 'war-dogs') params.set('war-dog-layout', warDogLayout);
   if (arena === 'combined-skirmish') params.set('size', String(combinedSkirmishSize));
   for (const name of ['renderer', 'vision']) {
@@ -399,6 +411,8 @@ function createCommandScenario() {
       return createWarDogScenario(warDogLayout);
     case 'draft-transport':
       return createDraftScenario(draftProfile, draftLoaded, draftLayout);
+    case 'ferry':
+      return createFerryScenario(ferryLayout);
     case 'mounted-horses':
       return createMountedScenario(mountedLayout);
     case 'mounted-ford':
@@ -514,6 +528,21 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'war-dog') {
     return `${command.order.action[0].toUpperCase() + command.order.action.slice(1)} ${command.order.dogEntityId} · ${target}`;
+  }
+  if (
+    command.order.kind === 'board-ferry' ||
+    command.order.kind === 'disembark-ferry' ||
+    command.order.kind === 'cancel-ferry'
+  ) {
+    const action = {
+      'board-ferry': 'Board',
+      'disembark-ferry': 'Disembark from',
+      'cancel-ferry': 'Cancel transfer on',
+    }[command.order.kind];
+    return `${action} ${command.order.vesselId} · ${target}`;
+  }
+  if (command.order.kind === 'cross-ferry') {
+    return `Cross on ${command.order.vesselId} to ${command.order.landingId} · ${target}`;
   }
   return `${describeOrder(command.order)} · ${target}`;
 }
@@ -1062,6 +1091,37 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
       ({ riderEntityId, horseEntityId }) =>
         riderEntityId === draftDriver.entityId || horseEntityId === draftHorse.entityId,
     );
+  const ownedFerry = observation?.ferryContacts?.find(
+    ({ factionId, visibility }) => factionId === observation.factionId && visibility === 'visible',
+  );
+  const ferryState = ownedFerry?.ownState;
+  const ferryManifest = ferryState?.manifest;
+  const selectedGroupOwnsFerry = ferryManifest?.groupId === selectedGroup?.groupId;
+  const ferryCurrentLanding = observation?.ferryLandings?.find(
+    ({ landingId }) => landingId === ferryState?.landingId,
+  );
+  const ferryPassengerCapacity = Math.min(
+    SHUTTLE_FERRY_PROFILE.capacityPassengers,
+    ...(observation?.ferryLandings?.map(({ shoreSlotsMeters }) => shoreSlotsMeters.length) ?? []),
+  );
+  const canBoardFerry =
+    selectedMembers.length > 0 &&
+    selectedMembers.length <= ferryPassengerCapacity &&
+    selectedMembers.every((member, index) => {
+      const slot = ferryCurrentLanding?.shoreSlotsMeters[index];
+      return (
+        slot !== undefined &&
+        Math.hypot(member.positionMeters.x - slot.x, member.positionMeters.z - slot.z) <=
+          SHUTTLE_FERRY_PROFILE.stagingDistanceMeters
+      );
+    });
+  const ferryDestinationLanding = observation?.ferryLandings?.find(
+    ({ landingId }) => landingId !== ferryState?.landingId,
+  );
+  const ferryTransferActive =
+    ferryManifest?.phase === 'boarding' ||
+    ferryManifest?.phase === 'disembarking' ||
+    ferryManifest?.phase === 'awaiting-landing';
   const mountedTarget = isCombinedSkirmishArena ? COMBINED_MOUNT_TARGET : MOUNTED_TARGET;
   const draftTarget = isCombinedSkirmishArena
     ? draftVehicle?.profileId === 'carriage-v1'
@@ -1458,6 +1518,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('draft-transport')}>
             {isDraftTransportArena ? 'Restart draft trial' : 'Draft transport →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('ferry')}>
+            {isFerryArena ? 'Restart ferry drill' : 'Ferry drill →'}
+          </a>
           <a className="command-preview__back" href={commandArenaHref('war-dogs')}>
             {isWarDogsArena ? 'Restart war dog trial' : 'War dog trial →'}
           </a>
@@ -1545,6 +1608,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               isFlankingTrial ||
               isCoverRouteTrial ||
               isCliffHamletArena ||
+              isFerryArena ||
               isCombinedSkirmishArena
                 ? 'Shieldwall'
                 : 'Command engine')}
@@ -1592,6 +1656,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               `Mounted ford · ${mountedFordCurrent === 'still' ? 'Crossing drill' : mountedFordCurrent === 'moderate' ? 'Moderate cross-current' : 'Strong cross-current'}`
             ) : isDraftTransportArena ? (
               `Draft transport · ${draftProfile === 'cart-v1' ? 'Cart' : 'Carriage'} · ${draftLoaded ? 'Loaded' : 'Empty'} · ${draftLayout === 'lane' ? 'Level lane' : draftLayout === 'grade' ? 'Muddy grade' : draftLayout === 'gate' ? 'Width gate' : 'Fire yard'}`
+            ) : isFerryArena ? (
+              `Ferry drill · ${ferryLayout === 'clear' ? 'Clear landings' : 'Occupied receiving landing'}`
             ) : isWarDogsArena ? (
               `War dog handling · ${warDogLayout === 'open' ? 'Open approach' : 'Sight screen'}`
             ) : isCombinedSkirmishArena ? (
@@ -1958,6 +2024,34 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         </section>
       )}
 
+      {isFerryArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Ferry drill controls"
+        >
+          <label htmlFor="ferry-layout-setting">
+            Receiving landing
+            <select
+              id="ferry-layout-setting"
+              value={ferryLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('ferry'), window.location.origin);
+                const selected = event.target.value as FerryLayout;
+                if (selected === 'clear') next.searchParams.delete('ferry-layout');
+                else next.searchParams.set('ferry-layout', selected);
+                window.location.assign(next);
+              }}
+            >
+              {FERRY_LAYOUTS.map((layout) => (
+                <option key={layout} value={layout}>
+                  {layout === 'clear' ? 'Clear' : 'Occupied'}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+      )}
+
       {isWarDogsArena && (
         <section
           className="command-preview__weather-bar command-preview__structure-bar"
@@ -2191,7 +2285,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           </Suspense>
         </section>
         <div
-          className={`command-preview__workspace${showsMountedControls || isDraftTransportArena ? ' has-mount-controls' : ''}`}
+          className={`command-preview__workspace${showsMountedControls || isDraftTransportArena || isFerryArena ? ' has-mount-controls' : ''}`}
         >
           {(isWeatherPresentation || isFireArena || isStructuresArena || isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
@@ -2538,6 +2632,105 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   }
                 >
                   Drive to marker
+                </button>
+              </div>
+            </section>
+          )}
+          {isFerryArena && ownedFerry && (
+            <section className="command-preview__panel" aria-labelledby="ferry-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="ferry-title">Ferry transfer</h2>
+                <span>
+                  {ferryState?.landingId ?? ferryState?.destinationLandingId ?? 'In channel'}
+                </span>
+              </div>
+              <p
+                role="status"
+                aria-label="Ferry transfer status"
+                aria-live="polite"
+                data-ferry-phase={ferryState?.phase ?? 'unavailable'}
+                data-transfer-phase={ferryManifest?.phase ?? 'empty'}
+              >
+                {ferryManifest?.phase === 'boarding'
+                  ? 'Boarding the whole group.'
+                  : ferryManifest?.phase === 'disembarking'
+                    ? 'Disembarking the whole group.'
+                    : ferryManifest?.phase === 'awaiting-landing'
+                      ? 'Receiving shore is occupied. Passengers remain aboard.'
+                      : ferryState?.phase === 'crossing'
+                        ? `Crossing to ${ferryState.destinationLandingId ?? 'the other landing'}.`
+                        : ferryState?.phase === 'blocked'
+                          ? 'The ferry is waiting for its channel route to clear.'
+                          : ferryManifest?.phase === 'aboard'
+                            ? 'Passengers aboard. Ready to cross or disembark.'
+                            : canBoardFerry
+                              ? 'Ferry docked and ready to board.'
+                              : 'Move the selected group onto the landing slots to board.'}
+              </p>
+              {ferryManifest && (
+                <p>
+                  Manifest {ferryManifest.memberIds.length}/{ferryPassengerCapacity} passengers ·{' '}
+                  {Math.round(ferryManifest.passengerMassKilograms)}/
+                  {SHUTTLE_FERRY_PROFILE.capacityMassKilograms} kg
+                </p>
+              )}
+              <div className="command-preview__order-actions" aria-label="Ferry commands">
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedGroup ||
+                    !canBoardFerry ||
+                    ferryState?.phase !== 'docked' ||
+                    ferryManifest !== undefined
+                  }
+                  onClick={() =>
+                    submitOrder({ kind: 'board-ferry', vesselId: ownedFerry.vesselId })
+                  }
+                >
+                  Board ferry
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedGroupOwnsFerry ||
+                    ferryManifest?.phase !== 'aboard' ||
+                    ferryState?.phase !== 'docked' ||
+                    !ferryDestinationLanding
+                  }
+                  onClick={() =>
+                    submitOrder({
+                      kind: 'cross-ferry',
+                      vesselId: ownedFerry.vesselId,
+                      landingId: ferryDestinationLanding!.landingId,
+                    })
+                  }
+                >
+                  Cross to other landing
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedGroupOwnsFerry ||
+                    ferryManifest?.phase !== 'aboard' ||
+                    ferryState?.phase !== 'docked'
+                  }
+                  onClick={() =>
+                    submitOrder({ kind: 'disembark-ferry', vesselId: ownedFerry.vesselId })
+                  }
+                >
+                  Disembark
+                </button>
+                <button
+                  type="button"
+                  disabled={ordersDisabled || !selectedGroupOwnsFerry || !ferryTransferActive}
+                  onClick={() =>
+                    submitOrder({ kind: 'cancel-ferry', vesselId: ownedFerry.vesselId })
+                  }
+                >
+                  Cancel transfer
                 </button>
               </div>
             </section>
@@ -3447,7 +3640,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                                                         ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
                                                         : isMountedFordArena
                                                           ? 'Preview the north-bank destination on foot, then mount and preview it again.'
-                                                          : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                                          : isFerryArena
+                                                            ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
+                                                            : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

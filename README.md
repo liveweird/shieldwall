@@ -132,6 +132,8 @@ Use `--mounted-ford foot` and `--mounted-ford mounted` to record matching approa
 
 Choose **River current** in the Mounted Ford drill to compare the same crossing in still, moderate or strong flow. Append `moderate` or `strong` to either headless command for the corresponding trace. Pass `current-200` to the terrain benchmark to compare a 200-warrior march in still and flowing water.
 
+Open the [Ferry drill](http://127.0.0.1:5173/?mode=command&arena=ferry). Move `reed-ferry-crew` to X 0, Z 8 on the south bank. Board, cross to the other landing and disembark. In the **Occupied** layout, move `reed-landing-guard` to X 6, Z −11 to clear the shore for the waiting passengers. Pass `--ferry clear` or `--ferry occupied` to the headless runner to record the full round trip. [Ferry checkpoint](docs/development/l02-ferry-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

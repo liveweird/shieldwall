@@ -287,6 +287,14 @@ The combined observation requires animal contacts, mounts, vehicle contacts, har
 
 The replay requires the final animal, mount, vehicle, harness and war dog collections. Player and CPU orders use the same command envelope and fixed-tick sequencing. The combined ruleset has its own replay build identity.
 
+## Ferry shuttle
+
+`l02-ferry-v1` extends the terrain rules with `Scenario.waterTransport`. The first profile uses one faction-owned vessel and two landings joined by a straight corridor. Each landing specifies a water-surface berth pose and numbered receiving slots on traversable shore. The vessel references a profile, corridor and initial landing. The ruleset uses the existing skirmish, line-of-sight and fixed-tick Worker contracts.
+
+`board-ferry`, `cross-ferry`, `disembark-ferry` and `cancel-ferry` name the vessel in the standard group command envelope. Crossing also names the destination landing. The group supplies the entire boarding party and retains its member IDs. A reserved group holds on the shore while boarding. On completion the manifest attaches the whole group to fixed deck slots. Disembarking remains pending while the path or shore slots are occupied. Cancellation releases a boarding reservation or keeps every disembarking passenger aboard. An invalid or lost claim reports `ferry-unavailable`.
+
+`FactionObservation.ferryLandings` and `ferryCorridors` expose the authored map. `ferryContacts` carries the hull pose and observation tick. Only the owner receives the current manifest, landing, destination and transfer status. `ReplayTrace.finalFerries` retains the full authoritative vessel and manifest, including pending transfer timing. Ferry collections are specific to this ruleset. [Water transport design](../design/water-transport.md).
+
 ## Custom skirmish setup
 
 The [sandbox setup schema](../../packages/contracts/schema/sandbox-v1.schema.json) defines portable version 1 setup files. Each file names an arena, environment, seed, duration and two rosters. Both rosters must contain between one and 100 warriors. The setup parser validates JSON types and totals, then the scenario factory derives complete terrain, groups, grounded positions, equipment and CPU control. A browser match sends the resulting `Scenario` through the usual Worker initialization contract. Headless `--sandbox-settings` accepts the same setup document.

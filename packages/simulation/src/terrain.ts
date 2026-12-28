@@ -287,7 +287,7 @@ function lineIntersection(
   };
 }
 
-/** Clip a terrain triangle against the convex swept-square footprint. */
+/** Clip a terrain triangle against a convex footprint. */
 function triangleFootprintIntersection(
   triangle: TerrainTriangle,
   footprint: readonly GroundPointMeters[],
@@ -867,6 +867,58 @@ export class TerrainModel {
     const fractions = this.groundSegmentFractions(segment);
     if (!fractions) throw new RangeError('Ground segment endpoints must be inside terrain bounds.');
     return fractions.map((fraction) => this.groundPositionAt(segment, fraction));
+  }
+
+  /** Checks the full horizontal footprint of a vessel over a straight, non-turning sweep. */
+  waterSupportsVesselSweep(
+    sweep: { from: PositionMeters; to: PositionMeters },
+    dimensions: { widthMeters: number; lengthMeters: number },
+    facingRadians: number,
+    minimumDepthMeters: number,
+  ): boolean {
+    const surface = sweep.from.y;
+    if (Math.abs(sweep.to.y - surface) > EPSILON) return false;
+    const forwardX = Math.sin(facingRadians) * (dimensions.lengthMeters / 2);
+    const forwardZ = Math.cos(facingRadians) * (dimensions.lengthMeters / 2);
+    const lateralX = Math.cos(facingRadians) * (dimensions.widthMeters / 2);
+    const lateralZ = -Math.sin(facingRadians) * (dimensions.widthMeters / 2);
+    const corners = ({ x, z }: GroundPointMeters) => [
+      { x: x + forwardX + lateralX, z: z + forwardZ + lateralZ },
+      { x: x + forwardX - lateralX, z: z + forwardZ - lateralZ },
+      { x: x - forwardX + lateralX, z: z - forwardZ + lateralZ },
+      { x: x - forwardX - lateralX, z: z - forwardZ - lateralZ },
+    ];
+    const footprint = convexHull([...corners(sweep.from), ...corners(sweep.to)]);
+    const cells = footprint.map((point) => this.locate(point));
+    if (cells.some((cell) => cell === undefined)) return false;
+    const xIndices = cells.map((cell) => cell!.xIndex);
+    const zIndices = cells.map((cell) => cell!.zIndex);
+    const maxX = Math.max(...xIndices);
+    const maxZ = Math.max(...zIndices);
+    const maximumBedHeight = surface - minimumDepthMeters;
+    for (let z = Math.min(...zIndices); z <= maxZ; z += 1) {
+      for (let x = Math.min(...xIndices); x <= maxX; x += 1) {
+        const first = (z * this.cellsX + x) * 2;
+        for (let index = first; index < first + 2; index += 1) {
+          const triangle = this.triangles[index];
+          const correctSurface =
+            triangle.waterSurfaceMeters !== undefined &&
+            Math.abs(triangle.waterSurfaceMeters - surface) <= EPSILON;
+          if (correctSurface && triangle.vertices.every(({ y }) => y <= maximumBedHeight + EPSILON))
+            continue;
+          const intersection = triangleFootprintIntersection(triangle, footprint);
+          if (
+            intersection.length &&
+            (!correctSurface ||
+              intersection.some(
+                (point) => triangleHeight(triangle, point) > maximumBedHeight + EPSILON,
+              ))
+          )
+            return false;
+        }
+      }
+    }
+    return true;
   }
 
   firstGroundContact(segment: Segment3): GeometryContact | undefined {

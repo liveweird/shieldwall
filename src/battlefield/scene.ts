@@ -57,6 +57,7 @@ import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
 import { AnimalVisuals, type AnimalVisualTelemetry } from './animalVisuals.js';
 import { VehicleVisuals } from './vehicleVisuals.js';
+import { FerryVisuals } from './ferryVisuals.js';
 import { loadWarriorContainer, WarriorRig, type WarriorRotations } from './warriorRig.js';
 import {
   initialWarriorPoseState,
@@ -329,6 +330,7 @@ export class BattlefieldScene {
   private readonly structures: TimberStructureVisuals;
   private animals?: AnimalVisuals;
   private vehicles?: VehicleVisuals;
+  private ferries?: FerryVisuals;
   private readonly resizeObserver: ResizeObserver;
   private readonly renderDiagnostics?: RenderDiagnostics;
   private readonly engineInstrumentation?: EngineInstrumentation;
@@ -568,6 +570,8 @@ export class BattlefieldScene {
       this.animals = undefined;
       this.vehicles?.dispose();
       this.vehicles = undefined;
+      this.ferries?.dispose();
+      this.ferries = undefined;
     }
     this.observation = observation;
     this.figureDetailDirty = true;
@@ -598,6 +602,10 @@ export class BattlefieldScene {
     if (observation?.vehicleContacts !== undefined) {
       this.vehicles ??= new VehicleVisuals(this.scene, this.shadows);
       this.vehicles.update(observation.vehicleContacts);
+    }
+    if (observation?.ferryContacts !== undefined) {
+      this.ferries ??= new FerryVisuals(this.scene, this.shadows);
+      this.ferries.update(observation.ferryContacts, observation.ferryLandings ?? []);
     }
     const effectTick =
       observation?.battleOutcome && observation.battleOutcome.status !== 'ongoing'
@@ -1017,6 +1025,7 @@ export class BattlefieldScene {
     this.structures.dispose();
     this.animals?.dispose();
     this.vehicles?.dispose();
+    this.ferries?.dispose();
     this.shadows.dispose();
     this.engineInstrumentation?.dispose();
     this.scene.dispose();

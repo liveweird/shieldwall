@@ -1,0 +1,193 @@
+import {
+  Color3,
+  Mesh,
+  MeshBuilder,
+  Scene,
+  ShadowGenerator,
+  StandardMaterial,
+  TransformNode,
+} from '@babylonjs/core';
+import type { FerryContact, FerryLanding } from '../../packages/contracts/src/index.js';
+import { SHUTTLE_FERRY_PROFILE } from '../../packages/simulation/src/ferryProfiles.js';
+
+interface FerryVisual {
+  root: TransformNode;
+  meshes: Mesh[];
+}
+
+function material(scene: Scene, name: string, color: Color3): StandardMaterial {
+  const value = new StandardMaterial(name, scene);
+  value.diffuseColor = color;
+  value.specularColor = new Color3(0.025, 0.02, 0.015);
+  value.roughness = 0.96;
+  return value;
+}
+
+/** Observation-only ferry hull and authored transfer landmarks. */
+export class FerryVisuals {
+  private readonly root: TransformNode;
+  private readonly vessels = new Map<string, FerryVisual>();
+  private readonly landingMeshes: Mesh[] = [];
+  private readonly timber: StandardMaterial;
+  private readonly darkTimber: StandardMaterial;
+  private readonly landing: StandardMaterial;
+  private readonly remembered: StandardMaterial;
+  private landingKey = '';
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly shadows: ShadowGenerator,
+  ) {
+    this.root = new TransformNode('observed-ferries', scene);
+    this.timber = material(scene, 'ferry-oak', new Color3(0.43, 0.25, 0.105));
+    this.darkTimber = material(scene, 'ferry-dark-oak', new Color3(0.2, 0.11, 0.045));
+    this.landing = material(scene, 'ferry-landing', new Color3(0.58, 0.43, 0.2));
+    this.remembered = material(scene, 'ferry-last-seen', new Color3(0.77, 0.56, 0.24));
+    this.remembered.emissiveColor = new Color3(0.16, 0.09, 0.02);
+  }
+
+  update(contacts: readonly FerryContact[], landings: readonly FerryLanding[]): void {
+    this.updateLandings(landings);
+    const observed = new Set<string>();
+    for (const contact of contacts) {
+      observed.add(contact.vesselId);
+      let visual = this.vessels.get(contact.vesselId);
+      if (!visual) {
+        visual = this.createFerry(contact);
+        this.vessels.set(contact.vesselId, visual);
+      }
+      visual.root.position.set(
+        contact.positionMeters.x,
+        contact.positionMeters.y,
+        contact.positionMeters.z,
+      );
+      visual.root.rotation.y = contact.facingRadians;
+      for (const mesh of visual.meshes) {
+        mesh.visibility = contact.visibility === 'visible' ? 1 : 0.42;
+      }
+    }
+    for (const id of [...this.vessels.keys()]) {
+      if (!observed.has(id)) this.removeFerry(id);
+    }
+  }
+
+  dispose(): void {
+    for (const id of [...this.vessels.keys()]) this.removeFerry(id);
+    this.clearLandings();
+    this.root.dispose(false, false);
+    this.timber.dispose();
+    this.darkTimber.dispose();
+    this.landing.dispose();
+    this.remembered.dispose();
+  }
+
+  private createFerry(contact: FerryContact): FerryVisual {
+    const root = new TransformNode(`ferry-${contact.vesselId}`, this.scene);
+    root.parent = this.root;
+    const meshes: Mesh[] = [];
+    const { body, deckElevationMeters } = SHUTTLE_FERRY_PROFILE;
+    const deck = this.configure(
+      MeshBuilder.CreateBox(
+        `ferry-${contact.vesselId}-deck`,
+        { width: body.widthMeters, height: 0.18, depth: body.lengthMeters },
+        this.scene,
+      ),
+      root,
+      contact.visibility === 'visible' ? this.timber : this.remembered,
+    );
+    deck.position.y = deckElevationMeters - 0.09;
+    meshes.push(deck);
+    for (const side of [-1, 1]) {
+      const hull = this.configure(
+        MeshBuilder.CreateBox(
+          `ferry-${contact.vesselId}-hull-${side}`,
+          { width: 0.22, height: 0.5, depth: body.lengthMeters + 0.1 },
+          this.scene,
+        ),
+        root,
+        this.darkTimber,
+      );
+      hull.position.set(side * (body.widthMeters / 2 - 0.12), 0, 0);
+      meshes.push(hull);
+      const rail = this.configure(
+        MeshBuilder.CreateBox(
+          `ferry-${contact.vesselId}-rail-${side}`,
+          { width: 0.09, height: 0.08, depth: body.lengthMeters - 0.2 },
+          this.scene,
+        ),
+        root,
+        this.timber,
+      );
+      rail.position.set(side * (body.widthMeters / 2 - 0.16), deckElevationMeters + 0.4, 0);
+      meshes.push(rail);
+    }
+    return { root, meshes };
+  }
+
+  private updateLandings(landings: readonly FerryLanding[]): void {
+    const key = JSON.stringify(landings);
+    if (key === this.landingKey) return;
+    this.clearLandings();
+    this.landingKey = key;
+    for (const authored of landings) {
+      const berth = MeshBuilder.CreateBox(
+        `ferry-landing-${authored.landingId}`,
+        { width: 2.8, height: 0.12, depth: 1.1 },
+        this.scene,
+      );
+      berth.parent = this.root;
+      berth.material = this.landing;
+      berth.isPickable = false;
+      berth.receiveShadows = true;
+      berth.position.set(
+        authored.berthPositionMeters.x,
+        authored.berthPositionMeters.y + 0.08,
+        authored.berthPositionMeters.z,
+      );
+      berth.rotation.y = authored.facingRadians;
+      this.shadows.addShadowCaster(berth, false);
+      this.landingMeshes.push(berth);
+      for (const [index, slot] of authored.shoreSlotsMeters.entries()) {
+        const marker = MeshBuilder.CreateTorus(
+          `ferry-landing-${authored.landingId}-slot-${index}`,
+          { diameter: 0.72, thickness: 0.045, tessellation: 20 },
+          this.scene,
+        );
+        marker.parent = this.root;
+        marker.material = this.landing;
+        marker.isPickable = false;
+        marker.position.set(slot.x, slot.y + 0.035, slot.z);
+        marker.rotation.x = Math.PI / 2;
+        this.landingMeshes.push(marker);
+      }
+    }
+  }
+
+  private configure(mesh: Mesh, parent: TransformNode, surface: StandardMaterial): Mesh {
+    mesh.parent = parent;
+    mesh.material = surface;
+    mesh.isPickable = false;
+    mesh.receiveShadows = true;
+    this.shadows.addShadowCaster(mesh, false);
+    return mesh;
+  }
+
+  private removeFerry(id: string): void {
+    const visual = this.vessels.get(id);
+    if (!visual) return;
+    for (const mesh of visual.meshes) {
+      this.shadows.removeShadowCaster(mesh);
+      mesh.dispose(false, true);
+    }
+    visual.root.dispose(false, false);
+    this.vessels.delete(id);
+  }
+
+  private clearLandings(): void {
+    for (const mesh of this.landingMeshes.splice(0)) {
+      this.shadows.removeShadowCaster(mesh);
+      mesh.dispose(false, true);
+    }
+    this.landingKey = '';
+  }
+}
