@@ -346,7 +346,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Shuttle one identified crate between the landings. Verified exclusive cargo location, deck occupancy, shared capacity, cancellation and occupied-slot recovery. [Ferry cargo checkpoint](../docs/development/l02-ferry-cargo-checkpoint.md).
   - [x] Qualify the loaded Reed Shoal detour. The direct crossing fails clearance, the marked channel clears both ways, and an occupied turn resumes without detaching passengers or cargo. [Reed Shoal checkpoint](../docs/development/l02-ferry-route-checkpoint.md).
   - [x] Qualify dockside damage and evacuation. The moored wreck cancels its pending operations, retains cargo and waits for room to evacuate the whole crew. [Quay Fire checkpoint](../docs/development/l02-ferry-fire-checkpoint.md).
-  - [ ] Define underway vessel loss, rescue and skirmish rules before introducing contested crossings.
+  - [x] Propose the rules for a disabled hull, whole-group rescue and its interaction with future skirmishes. [Underway rescue proposal](../docs/design/ferry-underway-loss.md).
+  - [ ] Review the underway rescue proposal and qualify a matched playable drill before introducing contested crossings.
 - [ ] **L03 — Additional animal species**
   - Scope: camels, elephants and other species appropriate to the culture, period and region.
   - Acceptance: validated profiles and historically supported roles with species-specific size, locomotion, load, fear, condition and command behavior.
