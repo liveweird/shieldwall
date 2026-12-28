@@ -7,7 +7,16 @@ The original S22a stylized Norse roster carries the S13 shieldwall poses and S21
 - `warrior-hill-high.glb`
 - `warrior-hill-low.glb`
 
+The original L04a early Carolingian roster uses the same rig, clips, semantic mesh names and faction/detail matrix:
+
+- `warrior-frankish-reed-high.glb`
+- `warrior-frankish-reed-low.glb`
+- `warrior-frankish-hill-high.glb`
+- `warrior-frankish-hill-low.glb`
+
 Run `node tools/assets/generate-warriors.mjs` from the repository root in the project's Node 24 tools container to reproduce them. The generator uses only the Node.js standard library. The generated GLBs are self-contained. Each high-detail binary embeds its small color/grain atlas PNG. Each low-detail binary embeds a four-texel, non-color metallic/roughness palette used only to preserve the original Body materials in one render primitive.
+
+The default Norse outputs remain the original S22a bytes. The same run additionally emits the Frankish files. Their soft cap, longer straight-cut tunic with woven borders, cross-faced round shield, asymmetrical long leader cloak, and blue/gold Reed versus green/russet Hill palette keep the Carolingian retinues distinct at tactical distance. Their spear, sword and shield spans come from [the Frankish measurement table](../../packages/simulation/src/frankishEquipmentMeasurements.json); unused modular equipment remains available so the loader and batching contract stays common.
 
 ## Loader contract
 
@@ -19,7 +28,7 @@ Run `node tools/assets/generate-warriors.mjs` from the repository root in the pr
 
 Both levels use tapered limbs, a flared split tunic, layered belt and hem, broad grounded footwear, and a hornless browed nasal helmet with cheek plates. The coordinated Reed teal/ochre and Hill oxblood/blue-grey palettes maintain faction contrast while skin, cloth, leather, wood, iron and fur remain materially distinct. Loadouts read through a metal-rimmed quartered shield, socketed leaf spear, guarded sword, bearded axe, tapered self bow with wrapped grip, reinforced quiver and clasped leader cloak. Ornament is limited to the shield quarters, garment trim and cloak edging.
 
-High-detail files add rounder profiles, ears and moustache, a helmet ridge and brow band, shield-rim fasteners, wrapped shins, quiver strap, cloak trim and more arrows. Cloth, leather and wood share an embedded grain and stripe atlas. Low detail keeps the same primary silhouettes with fewer radial segments, facial fittings and arrows. Its Body alone combines the original Cloth, Skin, LeatherWood and Iron source parts into one primitive: linear float `COLOR_0` stores their original base-color factors, the original `TEXCOORD_0` remains intact, and texel-center `TEXCOORD_1` samples an embedded nearest-filtered, non-mipmapped palette whose G and B channels carry roughness and metallic values. Source vertex/index ranges remain in the primitive extras for validation. Equipment meshes and materials remain separate and selectable. Both detail levels draw their equipment dimensions from [the simulation measurement table](../../packages/simulation/src/equipmentMeasurements.json). Asset validation checks the glTF binaries, low-Body packing and palette equivalence, and visible equipment spans against those dimensions.
+High-detail files add rounder profiles, ears and moustache, culture-specific head and garment fittings, shield-rim fasteners, quiver strap, cloak trim and more arrows. Cloth, leather and wood share an embedded grain and stripe atlas. Low detail keeps the same primary silhouettes with fewer radial segments, facial fittings and arrows. Its Body alone combines the original Cloth, Skin, LeatherWood and Iron source parts into one primitive: linear float `COLOR_0` stores their original base-color factors, the original `TEXCOORD_0` remains intact, and texel-center `TEXCOORD_1` samples an embedded nearest-filtered, non-mipmapped palette whose G and B channels carry roughness and metallic values. Source vertex/index ranges remain in the primitive extras for validation. Equipment meshes and materials remain separate and selectable. Both detail levels draw their equipment dimensions from the applicable [Norse](../../packages/simulation/src/equipmentMeasurements.json) or [Frankish](../../packages/simulation/src/frankishEquipmentMeasurements.json) measurement table. Asset validation checks both bundles, the glTF binaries, shared rig/clip contract, low-Body packing and palette equivalence, and visible equipment spans against those dimensions.
 
 ## Original source and provenance
 

@@ -133,6 +133,33 @@
         }
       }
     },
+    "FrankishCombatantFields": {
+      "type": "object",
+      "properties": {
+        "leadershipRoleId": { "const": "frankish-retinue-leader" },
+        "equipment": {
+          "type": "object",
+          "properties": {
+            "weaponProfileId": { "enum": ["frankish-spear-v1", "frankish-sword-v1"] },
+            "shieldProfileId": { "const": "frankish-round-shield-v1" },
+            "ranged": false
+          }
+        }
+      }
+    },
+    "EarlierCombatantFields": {
+      "type": "object",
+      "properties": {
+        "leadershipRoleId": { "enum": ["norse-retinue-leader", "norse-hersir"] },
+        "equipment": {
+          "type": "object",
+          "properties": {
+            "weaponProfileId": { "not": { "enum": ["frankish-spear-v1", "frankish-sword-v1"] } },
+            "shieldProfileId": { "not": { "const": "frankish-round-shield-v1" } }
+          }
+        }
+      }
+    },
     "RangedLoadout": {
       "type": "object",
       "required": ["bowProfileId", "arrowProfileId", "quiverProfileId"],
@@ -728,7 +755,7 @@
       }
     },
     "LeadershipRoleId": {
-      "enum": ["norse-retinue-leader", "norse-hersir"]
+      "enum": ["norse-retinue-leader", "norse-hersir", "frankish-retinue-leader"]
     },
     "LivingEntity": {
       "type": "object",
@@ -1856,6 +1883,30 @@
           },
           "then": { "required": ["dogHandlers"], "properties": { "dogHandlers": true } },
           "else": { "properties": { "dogHandlers": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l04-frankish-v1" } } },
+          "then": {
+            "required": ["terrain", "environment", "skirmish"],
+            "properties": {
+              "contactPolicy": { "const": "line-of-sight" },
+              "fire": false,
+              "entities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/FrankishCombatantFields",
+                  "type": "object",
+                  "required": ["equipment"],
+                  "properties": { "equipment": true }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "entities": { "type": "array", "items": { "$ref": "#/$defs/EarlierCombatantFields" } }
+            }
+          }
         }
       ],
       "required": [
@@ -2401,6 +2452,36 @@
         {
           "if": {
             "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l04-frankish-v1" } }
+          },
+          "then": {
+            "properties": {
+              "ownEntities": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/FrankishCombatantFields" }
+              },
+              "enemyContacts": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/FrankishCombatantFields" }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "ownEntities": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/EarlierCombatantFields" }
+              },
+              "enemyContacts": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/EarlierCombatantFields" }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
                 "enum": [
@@ -2577,7 +2658,9 @@
       ],
       "if": {
         "required": ["rulesetId"],
-        "properties": { "rulesetId": { "enum": ["m3-weather-v2", "m4-cover-routing-v1"] } }
+        "properties": {
+          "rulesetId": { "enum": ["m3-weather-v2", "m4-cover-routing-v1", "l04-frankish-v1"] }
+        }
       },
       "else": {
         "properties": {

@@ -243,6 +243,10 @@ A group Shoot order authorizes each archer to draw when their preferred personal
 
 The CPU estimates each archer's personal sight from its faction observation and may choose Shoot when one archer has a clear lane. The authoritative ranged system uses each archer's current personal sight for acquisition and release. A moving warrior or changing visibility can alter the target or lane between the order and the shot.
 
+## Frankish Estate
+
+`l04-frankish-v1` extends the weather and terrain infantry rules with `frankish-spear-v1`, `frankish-sword-v1`, `frankish-round-shield-v1` and the `frankish-retinue-leader` role. Both fictional sides use this kit. Scenario and faction observation validation tie the new fields to this ruleset. The Worker sends the existing observation and command kinds. The browser selects the Frankish figure bundle from the observed `rulesetId` and builds the estate exterior from the observed obstacle bounds.
+
 ## Free animals
 
 `m5-free-animals-v1` extends `m3-fire-v1` with neutral, independent horse and dog profiles. It requires `Scenario.animals`, which may be empty, and line-of-sight contacts. Each `AnimalInitialization` has a profile, ID, ground-aligned pose and optional traversable waypoint locations and preferred gait. Human and animal IDs share one namespace. The 200-actor limit includes both collections. Animals are outside human group membership, skirmish objectives and combat targets.

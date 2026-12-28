@@ -130,6 +130,7 @@ import {
   STRUCTURE_PRESETS,
   type StructurePreset,
 } from '../../packages/simulation/src/structureScenario.js';
+import { createFrankishEstateScenario } from '../../packages/simulation/src/frankishEstateScenario.js';
 import {
   createSandboxScenario,
   SANDBOX_ARENAS,
@@ -242,6 +243,7 @@ const isFerryCargoPresentation = isFerryCargoArena || isFerryRouteArena || isFer
 const isFerryArena = isPassengerFerryArena || isFerryCargoPresentation;
 const isWarDogsArena = query.get('arena') === 'war-dogs';
 const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
+const isFrankishEstateArena = query.get('arena') === 'frankish-estate';
 const showsMountedControls = isMountedHorsesArena || isMountedFordArena || isCombinedSkirmishArena;
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
@@ -316,6 +318,7 @@ const hasTerrain =
   isFerryArena ||
   isWarDogsArena ||
   isCombinedSkirmishArena ||
+  isFrankishEstateArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -359,6 +362,7 @@ const commandArenas = [
   'ferry-fire',
   'war-dogs',
   'combined-skirmish',
+  'frankish-estate',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -430,6 +434,8 @@ function combinedSkirmishHref(size: 24 | 80 | 200): string {
 
 function createCommandScenario() {
   switch (currentArena) {
+    case 'frankish-estate':
+      return createFrankishEstateScenario();
     case 'combined-skirmish':
       return createCombinedSkirmishScenario(combinedSkirmishSize);
     case 'war-dogs':
@@ -676,8 +682,16 @@ function displayWoundPart(value: string): string {
 
 function leadershipTitle(role: string | undefined): string {
   if (role === 'norse-hersir') return 'Hersir';
-  if (role === 'norse-retinue-leader') return 'Retinue leader';
+  if (role === 'norse-retinue-leader' || role === 'frankish-retinue-leader')
+    return 'Retinue leader';
   return 'Leader';
+}
+
+function groupTitle(groupId: string): string {
+  if (!isFrankishEstateArena) return groupId;
+  const faction = groupId.startsWith('hill-') ? 'Hill' : 'Reed';
+  const role = groupId.endsWith('-reserve') ? 'reserve' : 'wall';
+  return `${faction} retinue · ${role}`;
 }
 
 type CustomBattle = { configuration: SandboxConfiguration; scenario: Scenario };
@@ -1628,6 +1642,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={combinedSkirmishHref(combinedSkirmishSize)}>
             {isCombinedSkirmishArena ? 'Restart combined skirmish' : 'M5 combined skirmish →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('frankish-estate')}>
+            {isFrankishEstateArena ? 'Restart Frankish Estate' : 'Frankish Estate →'}
+          </a>
           {isFreeAnimalsArena && (
             <a
               className="command-preview__back"
@@ -1710,7 +1727,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               isCoverRouteTrial ||
               isCliffHamletArena ||
               isFerryArena ||
-              isCombinedSkirmishArena
+              isCombinedSkirmishArena ||
+              isFrankishEstateArena
                 ? 'Shieldwall'
                 : 'Command engine')}
           </h1>
@@ -1743,6 +1761,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               `Cover Route Trial · Reed archers ${coverRouteArchers === 'visible' ? 'visible to Hill at opening' : coverRouteArchers === 'hidden' ? 'hidden from Hill at opening' : 'absent at Hill opening'}`
             ) : isCliffHamletArena ? (
               'Cliff Hamlet'
+            ) : isFrankishEstateArena ? (
+              'Frankish Estate · Reed retinue versus Hill retinue'
             ) : isBarricadeTrial ? (
               `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
             ) : isDromedaryArena ? (
@@ -2257,6 +2277,17 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         </section>
       )}
 
+      {isFrankishEstateArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Frankish Estate forces"
+        >
+          <span>Reed retinue · {observation?.ownEntities.length ?? 0} warriors</span>
+          <span>Hill retinue · {observation?.enemyContacts.length ?? 0} observed warriors</span>
+          <span>Open west approach · sheltered barn route</span>
+        </section>
+      )}
+
       {battleOutcome && (
         <section
           className={`command-preview__outcome is-${battleLost ? 'defeat' : battleOutcome.status}`}
@@ -2269,15 +2300,17 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                   ? 'Observe the neutral dromedary and compare the matched yard layouts'
                   : isFreeAnimalsArena
                     ? 'Observe the animals as they move and react'
-                    : isCombinedSkirmishArena
-                      ? 'Coordinate the mixed force and break the opposing line'
-                      : isDraftTransportArena
-                        ? 'Harness the horse and drive the vehicle to the marker'
-                        : isMountedHorsesArena
-                          ? 'Mount, charge and resolve contact'
-                          : isMountedFordArena
-                            ? 'Reach the north bank on foot and on horseback'
-                            : 'Break the opposing force'}
+                    : isFrankishEstateArena
+                      ? 'Command the Reed retinue around the estate and break the Hill retinue'
+                      : isCombinedSkirmishArena
+                        ? 'Coordinate the mixed force and break the opposing line'
+                        : isDraftTransportArena
+                          ? 'Harness the horse and drive the vehicle to the marker'
+                          : isMountedHorsesArena
+                            ? 'Mount, charge and resolve contact'
+                            : isMountedFordArena
+                              ? 'Reach the north bank on foot and on horseback'
+                              : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -2404,27 +2437,29 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           aria-label={
             isCustomArena
               ? 'Custom tactical arena'
-              : isStructuresArena
-                ? 'Timber Gate tactical arena'
-                : isFireArena
-                  ? 'Fire tactical arena'
-                  : supportsRanged
-                    ? 'Ranged tactical arena'
-                    : isCombinedSkirmishArena
-                      ? 'Combined skirmish tactical arena'
-                      : isSkirmishArena
-                        ? 'Skirmish tactical arena'
-                        : isMoraleArena
-                          ? 'Morale tactical arena'
-                          : isShieldwallArena
-                            ? 'Shieldwall tactical arena'
-                            : isDuelArena
-                              ? 'Melee duel tactical arena'
-                              : isTrafficArena
-                                ? 'Traffic tactical arena'
-                                : isChokepointArena
-                                  ? 'Chokepoint tactical arena'
-                                  : 'Condition drill tactical arena'
+              : isFrankishEstateArena
+                ? 'Frankish Estate tactical arena'
+                : isStructuresArena
+                  ? 'Timber Gate tactical arena'
+                  : isFireArena
+                    ? 'Fire tactical arena'
+                    : supportsRanged
+                      ? 'Ranged tactical arena'
+                      : isCombinedSkirmishArena
+                        ? 'Combined skirmish tactical arena'
+                        : isSkirmishArena
+                          ? 'Skirmish tactical arena'
+                          : isMoraleArena
+                            ? 'Morale tactical arena'
+                            : isShieldwallArena
+                              ? 'Shieldwall tactical arena'
+                              : isDuelArena
+                                ? 'Melee duel tactical arena'
+                                : isTrafficArena
+                                  ? 'Traffic tactical arena'
+                                  : isChokepointArena
+                                    ? 'Chokepoint tactical arena'
+                                    : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -3236,7 +3271,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               )}
               {observation?.ownGroups.map((group) => (
                 <option key={group.groupId} value={group.groupId}>
-                  {group.groupId} · {group.memberIds.length} members
+                  {groupTitle(group.groupId)} · {group.memberIds.length} members
                 </option>
               ))}
             </select>

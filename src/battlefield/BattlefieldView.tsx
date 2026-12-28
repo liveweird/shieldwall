@@ -16,6 +16,7 @@ import {
   type RoutePreviewTelemetry,
   type StructureVisualTelemetry,
   type TerrainVisualTelemetry,
+  warriorCultureForObservation,
 } from './scene.js';
 import type { WeatherVisualTelemetry } from './weatherEffects.js';
 import type { FireVisualTelemetry } from './fireEffects.js';
@@ -113,6 +114,7 @@ export function BattlefieldView({
     shadowCasters: 0,
     pickableMeshes: 0,
   });
+  const warriorCulture = warriorCultureForObservation(observation);
 
   useEffect(() => {
     const foley = new BattlefieldFoley();
@@ -180,107 +182,113 @@ export function BattlefieldView({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || warriorCulture === null) return;
     let active = true;
     let battlefield: BattlefieldScene | undefined;
+    setReady(false);
+    setError('');
 
-    void BattlefieldScene.create(canvas, {
-      onSelectEntity: (entityId) => selectRef.current(entityId),
-      onMove: (destination) => moveRef.current(destination),
-      onVisibleCount: setVisibleCount,
-      onTerrainVisual: setTerrainVisual,
-      onWeatherVisual: setWeatherVisual,
-      onFireVisual: setFireVisual,
-      onStructureVisual: (next) =>
-        setStructureVisual((current) =>
-          current.structures === next.structures &&
-          current.meshes === next.meshes &&
-          current.pickableMeshes === next.pickableMeshes &&
-          current.shadowCasters === next.shadowCasters &&
-          current.debrisMeshes === next.debrisMeshes &&
-          current.status === next.status &&
-          current.visibility === next.visibility &&
-          current.solidBounds === next.solidBounds &&
-          current.observedTick === next.observedTick
-            ? current
-            : next,
-        ),
-      onAnimalVisual: (next) =>
-        setAnimalVisual((current) =>
-          current.visible === next.visible &&
-          current.lastSeen === next.lastSeen &&
-          current.meshes === next.meshes &&
-          current.liveMeshes === next.liveMeshes &&
-          current.markerMeshes === next.markerMeshes &&
-          current.shadowCasters === next.shadowCasters &&
-          current.pickableMeshes === next.pickableMeshes &&
-          current.first?.entityId === next.first?.entityId &&
-          current.first?.species === next.first?.species &&
-          current.first?.gait === next.first?.gait &&
-          current.first?.activity === next.first?.activity &&
-          current.first?.observedTick === next.first?.observedTick &&
-          current.first?.gaitPhase === next.first?.gaitPhase
-            ? current
-            : next,
-        ),
-      onFoleyListener: (listener) => {
-        foleyListenerRef.current = listener;
+    void BattlefieldScene.create(
+      canvas,
+      {
+        onSelectEntity: (entityId) => selectRef.current(entityId),
+        onMove: (destination) => moveRef.current(destination),
+        onVisibleCount: setVisibleCount,
+        onTerrainVisual: setTerrainVisual,
+        onWeatherVisual: setWeatherVisual,
+        onFireVisual: setFireVisual,
+        onStructureVisual: (next) =>
+          setStructureVisual((current) =>
+            current.structures === next.structures &&
+            current.meshes === next.meshes &&
+            current.pickableMeshes === next.pickableMeshes &&
+            current.shadowCasters === next.shadowCasters &&
+            current.debrisMeshes === next.debrisMeshes &&
+            current.status === next.status &&
+            current.visibility === next.visibility &&
+            current.solidBounds === next.solidBounds &&
+            current.observedTick === next.observedTick
+              ? current
+              : next,
+          ),
+        onAnimalVisual: (next) =>
+          setAnimalVisual((current) =>
+            current.visible === next.visible &&
+            current.lastSeen === next.lastSeen &&
+            current.meshes === next.meshes &&
+            current.liveMeshes === next.liveMeshes &&
+            current.markerMeshes === next.markerMeshes &&
+            current.shadowCasters === next.shadowCasters &&
+            current.pickableMeshes === next.pickableMeshes &&
+            current.first?.entityId === next.first?.entityId &&
+            current.first?.species === next.first?.species &&
+            current.first?.gait === next.first?.gait &&
+            current.first?.activity === next.first?.activity &&
+            current.first?.observedTick === next.first?.observedTick &&
+            current.first?.gaitPhase === next.first?.gaitPhase
+              ? current
+              : next,
+          ),
+        onFoleyListener: (listener) => {
+          foleyListenerRef.current = listener;
+        },
+        onContactVisual: (next) =>
+          setContactVisual((current) =>
+            current.lastSeen === next.lastSeen &&
+            current.enemyMeshes === next.enemyMeshes &&
+            current.enemyShadowCasters === next.enemyShadowCasters &&
+            current.friendlyCloaks === next.friendlyCloaks &&
+            current.lowDetailWarriors === next.lowDetailWarriors &&
+            current.highDetailWarriors === next.highDetailWarriors &&
+            current.fallenWarriors === next.fallenWarriors &&
+            current.pickableContacts === next.pickableContacts
+              ? current
+              : next,
+          ),
+        onProjectileVisual: (next) =>
+          setProjectileVisual((current) =>
+            current.count === next.count &&
+            current.observedTick === next.observedTick &&
+            current.first?.projectileId === next.first?.projectileId &&
+            current.first?.x === next.first?.x &&
+            current.first?.y === next.first?.y &&
+            current.first?.z === next.first?.z
+              ? current
+              : next,
+          ),
+        onProjectedOwnEntity: (next) =>
+          setProjectedOwnEntity((current) =>
+            current?.entityId === next?.entityId &&
+            current?.weaponKind === next?.weaponKind &&
+            current?.xRatio === next?.xRatio &&
+            current?.yRatio === next?.yRatio &&
+            current?.cameraPosition.x === next?.cameraPosition.x &&
+            current?.cameraPosition.y === next?.cameraPosition.y &&
+            current?.cameraPosition.z === next?.cameraPosition.z &&
+            current?.pose?.clip === next?.pose?.clip &&
+            current?.pose?.progress === next?.pose?.progress &&
+            current?.pose?.pitch === next?.pose?.pitch &&
+            current?.pose?.tick === next?.pose?.tick &&
+            current?.pose?.detail === next?.pose?.detail
+              ? current
+              : next,
+          ),
+        onProjectedMoveDestination: (next) =>
+          setProjectedMoveDestination((current) =>
+            current?.x === next?.x && current?.z === next?.z ? current : next,
+          ),
+        onRoutePreviewTelemetry: (next) =>
+          setRoutePreviewTelemetry((current) =>
+            current?.kind === next?.kind &&
+            current?.waypointCount === next?.waypointCount &&
+            current?.endpoint.x === next?.endpoint.x &&
+            current?.endpoint.z === next?.endpoint.z
+              ? current
+              : next,
+          ),
       },
-      onContactVisual: (next) =>
-        setContactVisual((current) =>
-          current.lastSeen === next.lastSeen &&
-          current.enemyMeshes === next.enemyMeshes &&
-          current.enemyShadowCasters === next.enemyShadowCasters &&
-          current.friendlyCloaks === next.friendlyCloaks &&
-          current.lowDetailWarriors === next.lowDetailWarriors &&
-          current.highDetailWarriors === next.highDetailWarriors &&
-          current.fallenWarriors === next.fallenWarriors &&
-          current.pickableContacts === next.pickableContacts
-            ? current
-            : next,
-        ),
-      onProjectileVisual: (next) =>
-        setProjectileVisual((current) =>
-          current.count === next.count &&
-          current.observedTick === next.observedTick &&
-          current.first?.projectileId === next.first?.projectileId &&
-          current.first?.x === next.first?.x &&
-          current.first?.y === next.first?.y &&
-          current.first?.z === next.first?.z
-            ? current
-            : next,
-        ),
-      onProjectedOwnEntity: (next) =>
-        setProjectedOwnEntity((current) =>
-          current?.entityId === next?.entityId &&
-          current?.weaponKind === next?.weaponKind &&
-          current?.xRatio === next?.xRatio &&
-          current?.yRatio === next?.yRatio &&
-          current?.cameraPosition.x === next?.cameraPosition.x &&
-          current?.cameraPosition.y === next?.cameraPosition.y &&
-          current?.cameraPosition.z === next?.cameraPosition.z &&
-          current?.pose?.clip === next?.pose?.clip &&
-          current?.pose?.progress === next?.pose?.progress &&
-          current?.pose?.pitch === next?.pose?.pitch &&
-          current?.pose?.tick === next?.pose?.tick &&
-          current?.pose?.detail === next?.pose?.detail
-            ? current
-            : next,
-        ),
-      onProjectedMoveDestination: (next) =>
-        setProjectedMoveDestination((current) =>
-          current?.x === next?.x && current?.z === next?.z ? current : next,
-        ),
-      onRoutePreviewTelemetry: (next) =>
-        setRoutePreviewTelemetry((current) =>
-          current?.kind === next?.kind &&
-          current?.waypointCount === next?.waypointCount &&
-          current?.endpoint.x === next?.endpoint.x &&
-          current?.endpoint.z === next?.endpoint.z
-            ? current
-            : next,
-        ),
-    })
+      warriorCulture,
+    )
       .then((created) => {
         if (!active) {
           created.dispose();
@@ -303,11 +311,12 @@ export function BattlefieldView({
     return () => {
       active = false;
       if (sceneRef.current === battlefield) sceneRef.current = null;
+      setReady(false);
       foleyListenerRef.current = null;
       foleyRef.current?.setObservation(observationRef.current, clockRef.current, null);
       battlefield?.dispose();
     };
-  }, []);
+  }, [warriorCulture]);
 
   function setCamera(preset: BattlefieldCameraPreset): void {
     sceneRef.current?.setCameraPreset(preset);
@@ -475,6 +484,8 @@ export function BattlefieldView({
         data-terrain-ground-vertices={terrainVisual?.groundVertices}
         data-terrain-water-triangles={terrainVisual?.waterTriangles}
         data-terrain-vegetation-meshes={terrainVisual?.vegetationMeshes}
+        data-estate-buildings={terrainVisual?.estateBuildings}
+        data-warrior-culture={warriorCulture ?? undefined}
         data-fog-end-meters={weatherVisual?.fogEndMeters}
         data-rain-streaks={weatherVisual?.rainStreaks}
         data-rain-phase={weatherVisual?.rainPhase}

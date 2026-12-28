@@ -67,6 +67,12 @@ import {
   createCliffHamletScenario,
 } from './cliffHamletScenario.js';
 import {
+  createFrankishEstateScenario,
+  FRANKISH_FLANK_DESTINATION,
+  FRANKISH_RESERVE_DESTINATION,
+  FRANKISH_WALL_DESTINATION,
+} from './frankishEstateScenario.js';
+import {
   createRidgeFenceScenario,
   RIDGE_FENCE_LINE_PRESETS,
   type RidgeFenceLinePreset,
@@ -448,6 +454,41 @@ export function cliffHamletRun(mode: 'ascent' | 'skirmish'): HeadlessRun {
       }),
     ],
     finalTick: mode === 'skirmish' ? scenario.skirmish!.timeLimitTicks : 1_800,
+  };
+}
+
+export function frankishEstateRun(mode: 'opening' | 'skirmish', seed?: number): HeadlessRun {
+  const scenario = createFrankishEstateScenario(seed);
+  const battleId = `frankish-estate-${mode}-${scenario.seed}`;
+  const issue = trainingCommander(battleId);
+  const commands = [
+    issue(0, 'advance-west-track', 'reed-wall', 1, {
+      kind: 'move',
+      destinationMeters: FRANKISH_WALL_DESTINATION,
+    }),
+    issue(0, 'advance-east-track', 'reed-reserve', 1, {
+      kind: 'move',
+      destinationMeters: FRANKISH_RESERVE_DESTINATION,
+    }),
+  ];
+  if (mode === 'skirmish') {
+    commands.push(
+      issue(420, 'engage-west-track', 'reed-wall', 1, { kind: 'engage' }),
+      issue(450, 'continue-around-barn', 'reed-reserve', 1, {
+        kind: 'move',
+        destinationMeters: FRANKISH_FLANK_DESTINATION,
+      }),
+      issue(900, 'engage-from-east', 'reed-reserve', 1, { kind: 'engage' }),
+    );
+  } else {
+    scenario.skirmish!.aiFactionIds = [];
+  }
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands,
+    finalTick: mode === 'opening' ? 510 : scenario.skirmish!.timeLimitTicks,
   };
 }
 
@@ -864,6 +905,19 @@ async function main(): Promise<void> {
     const mode = process.argv[2] === '--cliff-hamlet' ? 'ascent' : 'skirmish';
     process.stdout.write(
       `${JSON.stringify(runHeadless(cliffHamletRun(mode), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--frankish-estate') {
+    const mode = process.argv[3] ?? 'opening';
+    if (mode !== 'opening' && mode !== 'skirmish')
+      throw new Error('Choose a Frankish Estate opening or skirmish.');
+    const seed = process.argv[4] === undefined ? undefined : Number(process.argv[4]);
+    if (seed !== undefined && (!Number.isInteger(seed) || seed < 0 || seed > 0xffff_ffff))
+      throw new Error('Choose an integer seed from 0 to 4,294,967,295.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(frankishEstateRun(mode, seed), createRapierSpatialQueries))}\n`,
     );
     return;
   }
