@@ -1,0 +1,154 @@
+import {
+  Color3,
+  Mesh,
+  MeshBuilder,
+  Scene,
+  ShadowGenerator,
+  StandardMaterial,
+  TransformNode,
+} from '@babylonjs/core';
+import type { ArenaBoundsMeters, WalkableStructure } from '../../packages/contracts/src/index.js';
+import { WalkableStructureGeometry } from '../../packages/simulation/src/walkableStructure.js';
+
+export interface WalkableStructureVisualTelemetry {
+  platforms: number;
+  stairs: number;
+  meshes: number;
+  pickableMeshes: number;
+  shadowCasters: number;
+  raisedSurfaceId?: string;
+  raisedElevationMeters?: number;
+  raisedXRatio?: number;
+  raisedYRatio?: number;
+}
+
+function timberMaterial(scene: Scene, name: string, diffuse: Color3): StandardMaterial {
+  const value = new StandardMaterial(name, scene);
+  value.diffuseColor = diffuse;
+  value.specularColor = new Color3(0.035, 0.025, 0.015);
+  value.roughness = 0.94;
+  return value;
+}
+
+/** Observation-authored presentation of the exact collision solids used by raised walkways. */
+export class WalkableStructureVisuals {
+  private readonly root: TransformNode;
+  private readonly platformMaterial: StandardMaterial;
+  private readonly stairMaterial: StandardMaterial;
+  private meshes: Mesh[] = [];
+  private signature = '';
+  private telemetryValue: WalkableStructureVisualTelemetry = {
+    platforms: 0,
+    stairs: 0,
+    meshes: 0,
+    pickableMeshes: 0,
+    shadowCasters: 0,
+  };
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly shadows: ShadowGenerator,
+  ) {
+    this.root = new TransformNode('walkable-structure-root', scene);
+    this.platformMaterial = timberMaterial(
+      scene,
+      'walkable-platform-timber',
+      new Color3(0.37, 0.23, 0.11),
+    );
+    this.stairMaterial = timberMaterial(
+      scene,
+      'walkable-stair-timber',
+      new Color3(0.29, 0.17, 0.075),
+    );
+  }
+
+  update(
+    definition: WalkableStructure | undefined,
+    arena: ArenaBoundsMeters,
+  ): WalkableStructureVisualTelemetry {
+    const signature = JSON.stringify([definition, arena]);
+    if (signature === this.signature) return this.telemetryValue;
+    this.signature = signature;
+    this.clear();
+    if (!definition) {
+      this.telemetryValue = {
+        platforms: 0,
+        stairs: 0,
+        meshes: 0,
+        pickableMeshes: 0,
+        shadowCasters: 0,
+      };
+      return this.telemetryValue;
+    }
+
+    const geometry = new WalkableStructureGeometry(definition, arena);
+    for (const [solidIndex, solid] of geometry.solids.entries()) {
+      const height = solid.heightMeters;
+      const baseElevation = solid.baseElevationMeters ?? 0;
+      const mesh = MeshBuilder.CreateBox(
+        `walkable-${solid.obstacleId}`,
+        {
+          width: solid.boundsMeters.maxX - solid.boundsMeters.minX,
+          depth: solid.boundsMeters.maxZ - solid.boundsMeters.minZ,
+          height,
+        },
+        this.scene,
+      );
+      mesh.parent = this.root;
+      mesh.position.set(
+        (solid.boundsMeters.minX + solid.boundsMeters.maxX) / 2,
+        baseElevation + height / 2,
+        (solid.boundsMeters.minZ + solid.boundsMeters.maxZ) / 2,
+      );
+      const platform = geometry.platforms[solidIndex];
+      mesh.material = platform ? this.platformMaterial : this.stairMaterial;
+      mesh.isPickable = platform !== undefined;
+      mesh.checkCollisions = true;
+      mesh.receiveShadows = true;
+      if (platform) {
+        mesh.metadata = {
+          moveSurfaceId: platform.surfaceId,
+          moveSurfaceElevationMeters: platform.elevationMeters,
+        };
+      }
+      this.shadows.addShadowCaster(mesh, false);
+      this.meshes.push(mesh);
+    }
+
+    const raised = definition.platforms.find(({ surfaceId }) => surfaceId !== 'ground');
+    const shadowList = this.shadows.getShadowMap()?.renderList ?? [];
+    this.telemetryValue = {
+      platforms: definition.platforms.length,
+      stairs: definition.stairs.length,
+      meshes: this.meshes.length,
+      pickableMeshes: this.meshes.filter(({ isPickable }) => isPickable).length,
+      shadowCasters: this.meshes.filter((mesh) => shadowList.includes(mesh)).length,
+      ...(raised
+        ? {
+            raisedSurfaceId: raised.surfaceId,
+            raisedElevationMeters: raised.elevationMeters,
+          }
+        : {}),
+    };
+    return this.telemetryValue;
+  }
+
+  telemetry(): WalkableStructureVisualTelemetry {
+    return this.telemetryValue;
+  }
+
+  dispose(): void {
+    this.clear();
+    this.root.dispose(false, false);
+    this.platformMaterial.dispose();
+    this.stairMaterial.dispose();
+  }
+
+  private clear(): void {
+    for (const mesh of this.meshes) {
+      this.shadows.removeShadowCaster(mesh, false);
+      mesh.dispose(false, false);
+    }
+    this.meshes = [];
+  }
+}
