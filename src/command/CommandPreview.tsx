@@ -75,6 +75,13 @@ import {
 import { createFerryCargoScenario } from '../../packages/simulation/src/ferryCargoScenario.js';
 import { createFerryRouteScenario } from '../../packages/simulation/src/ferryRouteScenario.js';
 import { createFerryFireScenario } from '../../packages/simulation/src/ferryFireScenario.js';
+import {
+  createFerryRescueScenario,
+  FERRY_RELIEF_GROUP_ID,
+  FERRY_RELIEF_ID,
+  FERRY_RESCUE_LAYOUTS,
+  type FerryRescueLayout,
+} from '../../packages/simulation/src/ferryRescueScenario.js';
 import { SHUTTLE_FERRY_PROFILE } from '../../packages/simulation/src/ferryProfiles.js';
 import {
   createWarDogScenario,
@@ -309,7 +316,9 @@ const isPassengerFerryArena = query.get('arena') === 'ferry';
 const isFerryCargoArena = query.get('arena') === 'ferry-cargo';
 const isFerryRouteArena = query.get('arena') === 'ferry-route';
 const isFerryFireArena = query.get('arena') === 'ferry-fire';
-const isFerryCargoPresentation = isFerryCargoArena || isFerryRouteArena || isFerryFireArena;
+const isFerryRescueArena = query.get('arena') === 'ferry-rescue';
+const isFerryCargoPresentation =
+  isFerryCargoArena || isFerryRouteArena || isFerryFireArena || isFerryRescueArena;
 const isFerryArena = isPassengerFerryArena || isFerryCargoPresentation;
 const isWarDogsArena = query.get('arena') === 'war-dogs';
 const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
@@ -348,6 +357,8 @@ const draftLayout: DraftLayout =
   DRAFT_LAYOUTS.find((layout) => layout === query.get('draft-layout')) ?? 'lane';
 const ferryLayout: FerryLayout =
   FERRY_LAYOUTS.find((layout) => layout === query.get('ferry-layout')) ?? 'clear';
+const ferryRescueLayout: FerryRescueLayout =
+  FERRY_RESCUE_LAYOUTS.find((layout) => layout === query.get('ferry-rescue-layout')) ?? 'disabled';
 const warDogLayout: WarDogLayout = query.get('war-dog-layout') === 'screened' ? 'screened' : 'open';
 const requestedWeather = query.get('weather');
 const weatherPreset: WeatherPreset = WEATHER_PRESETS.includes(requestedWeather as WeatherPreset)
@@ -468,6 +479,7 @@ const commandArenas = [
   'ferry-cargo',
   'ferry-route',
   'ferry-fire',
+  'ferry-rescue',
   'war-dogs',
   'combined-skirmish',
   'frankish-estate',
@@ -517,6 +529,8 @@ function commandArenaHref(
     ferryLayout !== 'clear'
   )
     params.set('ferry-layout', ferryLayout);
+  if (arena === 'ferry-rescue' && ferryRescueLayout !== 'disabled')
+    params.set('ferry-rescue-layout', ferryRescueLayout);
   if (arena === 'war-dogs') params.set('war-dog-layout', warDogLayout);
   if (arena === 'combined-skirmish') params.set('size', String(combinedSkirmishSize));
   if (arena === 'listening-yard' && listeningYardLayout === 'rain')
@@ -587,6 +601,8 @@ function createCommandScenario() {
       return createFerryRouteScenario();
     case 'ferry-fire':
       return createFerryFireScenario(ferryLayout);
+    case 'ferry-rescue':
+      return createFerryRescueScenario(ferryRescueLayout);
     case 'mounted-horses':
       return createMountedScenario(mountedLayout);
     case 'mounted-ford':
@@ -746,6 +762,15 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'cross-ferry') {
     return `Cross on ${command.order.vesselId} to ${command.order.landingId} · ${target}`;
+  }
+  if (command.order.kind === 'approach-ferry-rescue') {
+    return `Approach disabled ferry on ${command.order.vesselId} · ${target}`;
+  }
+  if (command.order.kind === 'return-ferry-rescue') {
+    return `Return rescue ferry ${command.order.vesselId} · ${target}`;
+  }
+  if (command.order.kind === 'transfer-ferry-rescue') {
+    return `Transfer from ${command.order.vesselId} to ${command.order.reliefVesselId} · ${target}`;
   }
   if (command.order.kind === 'cancel-delivery') {
     return `Cancel voice delivery ${command.order.targetCommandId} · ${target}`;
@@ -1666,7 +1691,10 @@ function CommandBattle({
         riderEntityId === draftDriver.entityId || horseEntityId === draftHorse.entityId,
     );
   const ownedFerry = observation?.ferryContacts?.find(
-    ({ factionId, visibility }) => factionId === observation.factionId && visibility === 'visible',
+    ({ vesselId, factionId, visibility }) =>
+      factionId === observation.factionId &&
+      visibility === 'visible' &&
+      (!observation.ferryRescue || vesselId === observation.ferryRescue.disabledVesselId),
   );
   const ferryState = ownedFerry?.ownState;
   const ferryManifest = ferryState?.manifest;
@@ -1676,9 +1704,14 @@ function CommandBattle({
   const ferryCurrentLanding = observation?.ferryLandings?.find(
     ({ landingId }) => landingId === ferryState?.landingId,
   );
+  const ferryCorridor = observation?.ferryCorridors?.find(
+    ({ corridorId }) => corridorId === ferryState?.corridorId,
+  );
   const ferryPassengerCapacity = Math.min(
     SHUTTLE_FERRY_PROFILE.capacityPassengers,
-    ...(observation?.ferryLandings?.map(({ shoreSlotsMeters }) => shoreSlotsMeters.length) ?? []),
+    ...(observation?.ferryLandings
+      ?.filter(({ landingId }) => ferryCorridor?.landingIds.includes(landingId))
+      .map(({ shoreSlotsMeters }) => shoreSlotsMeters.length) ?? []),
   );
   const canBoardFerry =
     selectedMembers.length > 0 &&
@@ -1692,10 +1725,8 @@ function CommandBattle({
       );
     });
   const ferryDestinationLanding = observation?.ferryLandings?.find(
-    ({ landingId }) => landingId !== ferryState?.landingId,
-  );
-  const ferryCorridor = observation?.ferryCorridors?.find(
-    ({ corridorId }) => corridorId === ferryState?.corridorId,
+    ({ landingId }) =>
+      landingId !== ferryState?.landingId && ferryCorridor?.landingIds.includes(landingId),
   );
   const ferryRouteLegCount = (ferryCorridor?.waypointsMeters?.length ?? 0) + 1;
   const ferryRouteMotion =
@@ -1723,7 +1754,62 @@ function CommandBattle({
     ferryCargoState?.location.kind === 'aboard' &&
     ferryCargoState.location.vesselId === ownedFerry?.vesselId;
   const ferryCargoCombinedMass =
-    (ferryManifest?.passengerMassKilograms ?? 0) + (ferryCargoState?.massKilograms ?? 0);
+    (ferryManifest?.passengerMassKilograms ?? 0) +
+    (ferryState?.rescuedManifest?.passengerMassKilograms ?? 0) +
+    (ferryCargoState?.massKilograms ?? 0);
+  const rescueSource = observation?.ferryContacts?.find(
+    ({ vesselId }) => vesselId === observation.ferryRescue?.disabledVesselId,
+  );
+  const rescueRelief = observation?.ferryContacts?.find(
+    ({ vesselId }) => vesselId === observation.ferryRescue?.reliefVesselId,
+  );
+  const rescueSourceState = rescueSource?.ownState;
+  const rescueReliefState = rescueRelief?.ownState;
+  const rescueReliefManifest = rescueReliefState?.manifest;
+  const rescueReliefLanding = observation?.ferryLandings?.find(
+    ({ landingId }) => landingId === rescueReliefState?.landingId,
+  );
+  const rescueReliefPassengerCapacity = Math.min(
+    SHUTTLE_FERRY_PROFILE.capacityPassengers,
+    rescueReliefLanding?.shoreSlotsMeters.length ?? SHUTTLE_FERRY_PROFILE.capacityPassengers,
+  );
+  const canBoardRelief =
+    selectedMembers.length > 0 &&
+    selectedMembers.length <= rescueReliefPassengerCapacity &&
+    selectedMembers.every((member, index) => {
+      const slot = rescueReliefLanding?.shoreSlotsMeters[index];
+      return (
+        slot !== undefined &&
+        Math.hypot(member.positionMeters.x - slot.x, member.positionMeters.z - slot.z) <=
+          SHUTTLE_FERRY_PROFILE.stagingDistanceMeters
+      );
+    });
+  const selectedGroupOwnsRelief = rescueReliefManifest?.groupId === selectedGroup?.groupId;
+  const selectedGroupIsStranded = rescueSourceState?.manifest?.groupId === selectedGroup?.groupId;
+  const selectedGroupIsRescued =
+    rescueReliefState?.rescuedManifest?.groupId === selectedGroup?.groupId;
+  const selectedGroupOnFerry =
+    isFerryRescueArena &&
+    selectedGroup !== undefined &&
+    observation?.ferryContacts?.some(
+      ({ ownState }) =>
+        ownState?.manifest?.groupId === selectedGroup.groupId ||
+        ownState?.rescuedManifest?.groupId === selectedGroup.groupId,
+    );
+  const reliefCargoMass =
+    ferryCargoState?.location.kind === 'aboard' &&
+    ferryCargoState.location.vesselId === rescueRelief?.vesselId
+      ? ferryCargoState.massKilograms
+      : 0;
+  const rescuePassengerCount =
+    (rescueReliefManifest?.memberIds.length ?? 0) +
+    (rescueSourceState?.manifest?.memberIds.length ?? 0);
+  const rescueLoadMass =
+    (rescueReliefManifest?.passengerMassKilograms ?? 0) +
+    (rescueSourceState?.manifest?.passengerMassKilograms ??
+      rescueReliefState?.rescuedManifest?.passengerMassKilograms ??
+      0) +
+    reliefCargoMass;
   const canLoadFerryCargo =
     !ferryDestroyed &&
     selectedGroupOwnsFerry &&
@@ -2317,6 +2403,9 @@ function CommandBattle({
           <a className="command-preview__back" href={commandArenaHref('ferry-fire')}>
             {isFerryFireArena ? 'Restart Quay Fire' : 'Quay Fire evacuation →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('ferry-rescue')}>
+            {isFerryRescueArena ? 'Restart Midchannel Rescue' : 'Midchannel Rescue →'}
+          </a>
           <a className="command-preview__back" href={commandArenaHref('war-dogs')}>
             {isWarDogsArena ? 'Restart war dog trial' : 'War dog trial →'}
           </a>
@@ -2504,6 +2593,8 @@ function CommandBattle({
               `Draft transport · ${draftProfile === 'cart-v1' ? 'Cart' : 'Carriage'} · ${draftLoaded ? 'Loaded' : 'Empty'} · ${draftLayout === 'lane' ? 'Level lane' : draftLayout === 'grade' ? 'Muddy grade' : draftLayout === 'gate' ? 'Width gate' : 'Fire yard'}`
             ) : isFerryFireArena ? (
               `Quay Fire · ${ferryLayout === 'clear' ? 'Clear evacuation landing' : 'Occupied evacuation landing'}`
+            ) : isFerryRescueArena ? (
+              `Midchannel Rescue · ${ferryRescueLayout === 'intact' ? 'Intact control' : ferryRescueLayout === 'occupied' ? 'Occupied receiving shore' : 'Disabled shuttle'}`
             ) : isFerryRouteArena ? (
               'Reed Shoal · Cargo passage'
             ) : isFerryCargoArena ? (
@@ -2972,6 +3063,33 @@ function CommandBattle({
               ))}
             </select>
           </label>
+        </section>
+      )}
+
+      {isFerryRescueArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Ferry rescue drill controls"
+        >
+          <label htmlFor="ferry-rescue-layout-setting">
+            Rescue trial
+            <select
+              id="ferry-rescue-layout-setting"
+              value={ferryRescueLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('ferry-rescue'), window.location.origin);
+                const selected = event.target.value as FerryRescueLayout;
+                if (selected === 'disabled') next.searchParams.delete('ferry-rescue-layout');
+                else next.searchParams.set('ferry-rescue-layout', selected);
+                window.location.assign(next);
+              }}
+            >
+              <option value="disabled">Disabled shuttle</option>
+              <option value="intact">Intact control</option>
+              <option value="occupied">Occupied receiving shore</option>
+            </select>
+          </label>
+          <span>The matched control uses the same hulls, crews, route and current.</span>
         </section>
       )}
 
@@ -4232,6 +4350,146 @@ function CommandBattle({
               </div>
             </section>
           )}
+          {isFerryRescueArena && rescueSourceState && rescueReliefState && (
+            <section className="command-preview__panel" aria-labelledby="ferry-rescue-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="ferry-rescue-title">Underway rescue</h2>
+              </div>
+              <p
+                role="status"
+                aria-label="Ferry rescue status"
+                aria-live="polite"
+                data-wreck-status={rescueSourceState.status}
+                data-relief-phase={rescueReliefState.phase}
+                data-transfer-ticks={rescueSourceState.rescueTransfer?.clearTicks ?? 'idle'}
+                data-rescued-phase={rescueReliefState.rescuedManifest?.phase ?? 'empty'}
+                data-relief-operator-phase={rescueReliefManifest?.phase ?? 'empty'}
+              >
+                {rescueSourceState.rescueTransfer
+                  ? `Plank clear for ${rescueSourceState.rescueTransfer.clearTicks}/30 ticks.`
+                  : rescueReliefState.rescuedManifest?.phase === 'awaiting-landing'
+                    ? 'Receiving shore is occupied. The rescued group remains aboard.'
+                    : rescueReliefState.rescuedManifest?.phase === 'disembarking'
+                      ? 'The rescued group is disembarking as one unit.'
+                      : rescueReliefState.rescuedManifest?.phase === 'aboard'
+                        ? rescueReliefState.phase === 'docked'
+                          ? 'Rescued group alongside the relief operator at the landing.'
+                          : 'Rescued group aboard. Return to the relief landing.'
+                        : rescueReliefState.phase === 'alongside'
+                          ? 'Relief ferry alongside. Transfer the stranded group.'
+                          : rescueSourceState.status === 'disabled'
+                            ? !rescueSourceState.manifest
+                              ? 'Rescued group ashore.'
+                              : rescueReliefState.phase === 'blocked'
+                                ? 'Relief approach blocked. Waiting for clearance.'
+                                : rescueReliefState.phase === 'crossing'
+                                  ? 'Relief ferry approaching the disabled shuttle.'
+                                  : 'Shuttle disabled in deep water. Approach with the relief ferry.'
+                            : 'Stage and load the shuttle for departure.'}
+              </p>
+              <p>
+                Relief load {Math.round(rescueLoadMass)}/
+                {SHUTTLE_FERRY_PROFILE.capacityMassKilograms} kg
+                {rescueSourceState.status === 'disabled' && ferryCargoAboard
+                  ? ' · Crate remains aboard the wreck'
+                  : ''}
+              </p>
+              <div className="command-preview__order-actions" aria-label="Ferry rescue commands">
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedGroup ||
+                    selectedGroup.groupId !== FERRY_RELIEF_GROUP_ID ||
+                    !canBoardRelief ||
+                    rescueReliefState.phase !== 'docked' ||
+                    rescueReliefManifest !== undefined
+                  }
+                  onClick={() => submitOrder({ kind: 'board-ferry', vesselId: FERRY_RELIEF_ID })}
+                >
+                  Board relief ferry
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedGroupOwnsRelief ||
+                    rescueReliefManifest?.phase !== 'aboard' ||
+                    rescueSourceState.status !== 'disabled' ||
+                    !rescueSourceState.manifest ||
+                    rescueReliefState.phase !== 'docked'
+                  }
+                  onClick={() =>
+                    submitOrder({ kind: 'approach-ferry-rescue', vesselId: FERRY_RELIEF_ID })
+                  }
+                >
+                  Approach disabled ferry
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedGroupIsStranded ||
+                    rescueReliefState.phase !== 'alongside' ||
+                    rescueSourceState.rescueTransfer !== undefined ||
+                    rescueReliefState.rescuedManifest !== undefined ||
+                    rescuePassengerCount > SHUTTLE_FERRY_PROFILE.capacityPassengers ||
+                    rescueLoadMass > SHUTTLE_FERRY_PROFILE.capacityMassKilograms
+                  }
+                  onClick={() =>
+                    submitOrder({
+                      kind: 'transfer-ferry-rescue',
+                      vesselId: rescueSource!.vesselId,
+                      reliefVesselId: rescueRelief!.vesselId,
+                    })
+                  }
+                >
+                  Transfer stranded group
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedGroupOwnsRelief ||
+                    rescueReliefState.rescuedManifest?.phase !== 'aboard' ||
+                    rescueReliefState.phase !== 'alongside'
+                  }
+                  onClick={() =>
+                    submitOrder({ kind: 'return-ferry-rescue', vesselId: FERRY_RELIEF_ID })
+                  }
+                >
+                  Return to relief landing
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedGroupIsRescued ||
+                    rescueReliefState.rescuedManifest?.phase !== 'aboard' ||
+                    rescueReliefState.phase !== 'docked'
+                  }
+                  onClick={() =>
+                    submitOrder({ kind: 'disembark-ferry', vesselId: FERRY_RELIEF_ID })
+                  }
+                >
+                  Disembark rescued group
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedGroupIsStranded ||
+                    rescueSourceState.rescueTransfer === undefined
+                  }
+                  onClick={() =>
+                    submitOrder({ kind: 'cancel-ferry', vesselId: rescueSource!.vesselId })
+                  }
+                >
+                  Cancel rescue transfer
+                </button>
+              </div>
+            </section>
+          )}
           {isFerryCargoPresentation && ownedFerry && ownedFerryCargo && ferryCargoState && (
             <section className="command-preview__panel" aria-labelledby="ferry-cargo-title">
               <div className="command-preview__panel-heading">
@@ -4377,7 +4635,7 @@ function CommandBattle({
                 {supportsMorale && (
                   <button
                     type="button"
-                    disabled={!selectedGroup || ordersDisabled}
+                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
                     onClick={() => submitOrder({ kind: 'rally' })}
                   >
                     Rally group
@@ -4897,7 +5155,7 @@ function CommandBattle({
                   Destination level
                   <select
                     value={destinationSurfaceId}
-                    disabled={ordersDisabled}
+                    disabled={ordersDisabled || selectedGroupOnFerry}
                     onChange={(event) => {
                       setDestinationSurfaceId(event.target.value);
                       clearDraftRoutePreview();
@@ -4917,7 +5175,7 @@ function CommandBattle({
                     type="number"
                     step="any"
                     required
-                    disabled={ordersDisabled}
+                    disabled={ordersDisabled || selectedGroupOnFerry}
                     value={destinationX}
                     onChange={(event) => {
                       setDestinationX(event.target.value);
@@ -4931,7 +5189,7 @@ function CommandBattle({
                     type="number"
                     step="any"
                     required
-                    disabled={ordersDisabled}
+                    disabled={ordersDisabled || selectedGroupOnFerry}
                     value={destinationZ}
                     onChange={(event) => {
                       setDestinationZ(event.target.value);
@@ -4943,18 +5201,21 @@ function CommandBattle({
               <div className="command-preview__order-actions">
                 <button
                   type="button"
-                  disabled={!selectedGroup || ordersDisabled}
+                  disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
                   onClick={previewDraftRoute}
                 >
                   Preview route
                 </button>
-                <button type="submit" disabled={!selectedGroup || ordersDisabled}>
+                <button
+                  type="submit"
+                  disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                >
                   Issue move
                 </button>
                 {supportsShieldwall && (
                   <button
                     type="button"
-                    disabled={!selectedGroup || ordersDisabled}
+                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
                     onClick={() => {
                       const x = Number(destinationX);
                       const z = Number(destinationZ);
@@ -4973,7 +5234,7 @@ function CommandBattle({
                 {!isCombatArena && (
                   <button
                     type="button"
-                    disabled={!selectedGroup || ordersDisabled}
+                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
                     onClick={() => submitOrder({ kind: 'hold' })}
                   >
                     Hold position

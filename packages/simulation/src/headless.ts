@@ -53,6 +53,17 @@ import {
   FERRY_FIRE_GUARD_BLOCK,
   FERRY_FIRE_GUARD_CLEAR,
 } from './ferryFireScenario.js';
+import {
+  createFerryRescueScenario,
+  FERRY_RELIEF_GROUP_ID,
+  FERRY_RELIEF_GUARD_BLOCK,
+  FERRY_RELIEF_GUARD_CLEAR,
+  FERRY_RELIEF_ID,
+  FERRY_RELIEF_INLAND,
+  FERRY_RELIEF_STAGE,
+  FERRY_RESCUE_LAYOUTS,
+  type FerryRescueLayout,
+} from './ferryRescueScenario.js';
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
 import {
   createFlankingScenario,
@@ -482,6 +493,68 @@ export function ferryFireRun(layout: FerryLayout): HeadlessRun {
     }),
   ];
   return { schemaVersion: 1, scenario, battleId, commands, finalTick: 1_600 };
+}
+
+export function ferryRescueRun(layout: FerryRescueLayout): HeadlessRun {
+  const scenario = createFerryRescueScenario(layout);
+  const battleId = `${scenario.scenarioId}-battle`;
+  const issue = trainingCommander(battleId);
+  const crew = (tick: number, id: string, order: CommandOrder) =>
+    issue(tick, id, FERRY_CREW_ID, 1, order);
+  const relief = (tick: number, id: string, order: CommandOrder) =>
+    issue(tick, id, FERRY_RELIEF_GROUP_ID, 1, order);
+  const commands = [
+    crew(0, 'stage-crew', { kind: 'move', destinationMeters: FERRY_STAGE }),
+    relief(0, 'stage-relief', { kind: 'move', destinationMeters: FERRY_RELIEF_STAGE }),
+    crew(140, 'board-shuttle', { kind: 'board-ferry', vesselId: FERRY_ID }),
+    relief(140, 'board-relief', { kind: 'board-ferry', vesselId: FERRY_RELIEF_ID }),
+    crew(200, 'load-crate', {
+      kind: 'load-ferry-cargo',
+      vesselId: FERRY_ID,
+      cargoId: FERRY_CARGO_ID,
+    }),
+    crew(260, 'cross-shuttle', {
+      kind: 'cross-ferry',
+      vesselId: FERRY_ID,
+      landingId: FERRY_NORTH_LANDING_ID,
+    }),
+    ...(layout === 'intact'
+      ? [
+          crew(470, 'land-shuttle-crew', { kind: 'disembark-ferry', vesselId: FERRY_ID }),
+          crew(780, 'crew-inland', { kind: 'move', destinationMeters: FERRY_NORTH_INLAND }),
+        ]
+      : [
+          relief(380, 'approach-wreck', {
+            kind: 'approach-ferry-rescue',
+            vesselId: FERRY_RELIEF_ID,
+          }),
+          ...(layout === 'occupied'
+            ? [
+                issue(440, 'occupy-relief-shore', FERRY_LANDING_GUARD_ID, 1, {
+                  kind: 'move',
+                  destinationMeters: FERRY_RELIEF_GUARD_BLOCK,
+                }),
+              ]
+            : []),
+          crew(500, 'transfer-crew', {
+            kind: 'transfer-ferry-rescue',
+            vesselId: FERRY_ID,
+            reliefVesselId: FERRY_RELIEF_ID,
+          }),
+          relief(550, 'return-relief', { kind: 'return-ferry-rescue', vesselId: FERRY_RELIEF_ID }),
+          crew(680, 'land-rescued-crew', { kind: 'disembark-ferry', vesselId: FERRY_RELIEF_ID }),
+          ...(layout === 'occupied'
+            ? [
+                issue(770, 'clear-relief-shore', FERRY_LANDING_GUARD_ID, 1, {
+                  kind: 'move',
+                  destinationMeters: FERRY_RELIEF_GUARD_CLEAR,
+                }),
+              ]
+            : []),
+          crew(940, 'crew-inland', { kind: 'move', destinationMeters: FERRY_RELIEF_INLAND }),
+        ]),
+  ];
+  return { schemaVersion: 1, scenario, battleId, commands, finalTick: 1_100 };
 }
 
 export function cliffHamletRun(mode: 'ascent' | 'skirmish'): HeadlessRun {
@@ -1383,6 +1456,17 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(ferryRouteRun(), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--ferry-rescue') {
+    const requested = process.argv[3] ?? 'disabled';
+    const layout = FERRY_RESCUE_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown rescue layout. Choose ${FERRY_RESCUE_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(ferryRescueRun(layout), createRapierSpatialQueries))}\n`,
     );
     return;
   }

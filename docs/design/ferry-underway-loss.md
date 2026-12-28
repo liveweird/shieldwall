@@ -1,12 +1,14 @@
 # L02 underway ferry loss and rescue
 
-Status: proposed. This extends [Water transport](water-transport.md) and its [dockside evacuation rules](water-transport.md#dockside-damage-and-evacuation).
+Status: implemented in Midchannel Rescue. This extends [Water transport](water-transport.md) and its [dockside evacuation rules](water-transport.md#dockside-damage-and-evacuation).
 
 ## First rescue drill
 
 Recover the crew of a loaded ferry that loses propulsion in deep water. The failed ferry stays afloat, retains its cargo and occupies its final hull footprint. A second ferry approaches along a marked route and stops alongside. Its crew secures a short plank and brings the stranded group aboard. The rescue ferry brings them to a normal landing, where they can return to infantry movement.
 
 Use the existing provisional shuttle profiles, a two-person stranded group, one relief operator and the existing supply crate. Use matched controls with an intact shuttle and with a scripted loss at a reachable rescue station. Both variants use the same hulls, crews, route and current. Place the station where the infantry traversal predicate fails for the entire transfer area. Check that the retained cargo and ship poses remain observable after the rescued group returns ashore.
+
+The scripted failure arms at an authored tick and resolves as the loaded shuttle reaches the station. This lets the player stage, board and depart at their own pace. The relief operator boards at a separate berth, approaches the station along a parallel route, and returns to that berth after transfer. The fixed-heading approach reverses to back away from the wreck. Both decks meet the plank at the same height.
 
 ## Authority and collision
 
@@ -36,4 +38,4 @@ For a future contested crossing, a stranded warrior remains alive and physically
 
 Use a new opt-in ruleset. Specify the boundary in the battle schema and protocol before regenerating types. Use the existing containerized `docker compose run --build --rm tools pnpm verify` and `docker compose run --build --rm browser pnpm test:browser` checks, plus exact replay and a reference Mac playthrough on both renderer settings. Exercise blocked recovery and cancellation at the tick immediately before commit in the session tests.
 
-The proposal assumes a disabled hull remains afloat for the drill and the relief group has capacity for the entire stranded group. Swimming, sinking, drift, tow dynamics, partial transfers, salvage and combat on moving decks need their own rules. Decide later whether a competitive rescue window should come from the battle time limit, hazard progression or both.
+The drill assumes the disabled hull remains afloat and the relief group has capacity for the entire stranded group. Swimming, sinking, drift, tow dynamics, partial transfers, salvage and combat on moving decks need their own rules. Decide later whether a competitive rescue window should come from the battle time limit, hazard progression or both.

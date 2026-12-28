@@ -208,6 +208,19 @@ export type FerryOrder =
       kind: 'cross-ferry';
       vesselId: Identifier;
       landingId: Identifier;
+    }
+  | {
+      kind: 'approach-ferry-rescue';
+      vesselId: Identifier;
+    }
+  | {
+      kind: 'return-ferry-rescue';
+      vesselId: Identifier;
+    }
+  | {
+      kind: 'transfer-ferry-rescue';
+      vesselId: Identifier;
+      reliefVesselId: Identifier;
     };
 export type FerryCargoOrder =
   | {
@@ -322,18 +335,19 @@ export type FactionObservation = {
   orderDeliveries?: VoiceOrderDelivery[];
   /**
    * @minItems 2
-   * @maxItems 2
+   * @maxItems 4
    */
   ferryLandings?: FerryLanding[];
   /**
    * @minItems 1
-   * @maxItems 1
+   * @maxItems 2
    */
   ferryCorridors?: FerryCorridor[];
   /**
-   * @maxItems 1
+   * @maxItems 2
    */
   ferryContacts?: FerryContact[];
+  ferryRescue?: FerryRescueObservation;
   /**
    * @maxItems 1
    */
@@ -397,7 +411,7 @@ export type AnimalSpecies = 'horse' | 'dog' | 'dromedary';
 export type AnimalActivity =
   'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden' | 'pulling' | 'attacking';
 export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter' | 'pace';
-export type FerryHullStatus = 'intact' | 'destroyed';
+export type FerryHullStatus = 'intact' | 'disabled' | 'destroyed';
 export type FerryCargoLocation =
   | {
       kind: 'shore';
@@ -539,7 +553,7 @@ export type ReplayTrace = {
   finalTick: Tick;
   /**
    * @minItems 1
-   * @maxItems 1
+   * @maxItems 2
    */
   finalFerries?: FerryReplayState[];
   finalFerryCargo?: FerryCargoState;
@@ -672,19 +686,20 @@ export interface VehicleInitialization {
 export interface WaterTransportDefinition {
   /**
    * @minItems 2
-   * @maxItems 2
+   * @maxItems 4
    */
   landings: FerryLanding[];
   /**
    * @minItems 1
-   * @maxItems 1
+   * @maxItems 2
    */
   corridors: FerryCorridor[];
   /**
    * @minItems 1
-   * @maxItems 1
+   * @maxItems 2
    */
   vessels: FerryInitialization[];
+  rescue?: FerryRescueDefinition;
 }
 export interface FerryLanding {
   landingId: Identifier;
@@ -718,6 +733,19 @@ export interface FerryInitialization {
   moored?: true;
   initialIntegrityFraction?: number;
 }
+export interface FerryRescueDefinition {
+  disabledVesselId: Identifier;
+  reliefVesselId: Identifier;
+  stationMeters: PositionMeters;
+  reliefPositionMeters: PositionMeters;
+  facingRadians: FacingRadians;
+  lossTick?: Tick;
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  approachWaypointsMeters?: PositionMeters[];
+}
 export interface FerryCargoDefinition {
   cargoId: Identifier;
   factionId: Identifier;
@@ -725,7 +753,7 @@ export interface FerryCargoDefinition {
   initialLandingId: Identifier;
   /**
    * @minItems 2
-   * @maxItems 2
+   * @maxItems 4
    */
   shoreSlots: {
     landingId: Identifier;
@@ -1010,7 +1038,7 @@ export interface FerryReplayState {
   positionMeters: PositionMeters;
   facingRadians: FacingRadians;
   speedMetersPerSecond: number;
-  phase: 'docked' | 'crossing' | 'blocked';
+  phase: 'docked' | 'crossing' | 'blocked' | 'disabled' | 'alongside';
   landingId?: Identifier;
   destinationLandingId?: Identifier;
   routeLegIndex?: number;
@@ -1018,6 +1046,8 @@ export interface FerryReplayState {
   integrityFraction?: number;
   status?: FerryHullStatus;
   manifest?: FerryManifest;
+  rescuedManifest?: FerryManifest;
+  rescueTransfer?: FerryRescueTransfer;
 }
 export interface FerryManifest {
   groupId: Identifier;
@@ -1028,8 +1058,32 @@ export interface FerryManifest {
    */
   memberIds: Identifier[];
   passengerMassKilograms: number;
+  /**
+   * @minItems 1
+   * @maxItems 4
+   */
+  deckSlotIndices?: number[];
   phase: 'boarding' | 'aboard' | 'disembarking' | 'awaiting-landing';
   completeTick?: Tick;
+}
+export interface FerryRescueTransfer {
+  groupId: Identifier;
+  groupRevision: number;
+  reliefVesselId: Identifier;
+  clearTicks: number;
+}
+export interface FerryRescueObservation {
+  disabledVesselId: Identifier;
+  reliefVesselId: Identifier;
+  stationMeters: PositionMeters;
+  reliefPositionMeters: PositionMeters;
+  facingRadians: FacingRadians;
+  reliefLandingId: Identifier;
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  approachWaypointsMeters?: PositionMeters[];
 }
 export interface FerryCargoContact {
   cargoId: Identifier;

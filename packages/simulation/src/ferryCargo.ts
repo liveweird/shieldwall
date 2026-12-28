@@ -32,6 +32,13 @@ export interface FerryCargoAdvanceResult {
   readonly cancelledVesselIds: readonly Identifier[];
 }
 
+function passengerMassKilograms(ferry: FerryReplayState): number {
+  return (
+    (ferry.manifest?.passengerMassKilograms ?? 0) +
+    (ferry.rescuedManifest?.passengerMassKilograms ?? 0)
+  );
+}
+
 /** Fixed-tick authority for the single provisional supply crate and its transfers. */
 export class FerryCargoSystem {
   private state: FerryCargoState;
@@ -49,8 +56,8 @@ export class FerryCargoSystem {
     const landings = new Map(
       ferries.publicLandings.map((landing) => [landing.landingId, landing] as const),
     );
-    if (definition.shoreSlots.length !== 2)
-      throw new RangeError('Ferry cargo requires exactly two authored shore slots.');
+    if (definition.shoreSlots.length !== landings.size)
+      throw new RangeError('Ferry cargo requires one authored shore slot per landing.');
     for (const slot of definition.shoreSlots) {
       const landing = landings.get(slot.landingId);
       if (!landing || this.shoreSlots.has(slot.landingId))
@@ -113,8 +120,6 @@ export class FerryCargoSystem {
         throw new RangeError(`Ferry cargo slot ${slot.landingId} overlaps a passenger slot.`);
       this.shoreSlots.set(slot.landingId, structuredClone(slot.positionMeters));
     }
-    if (this.shoreSlots.size !== landings.size)
-      throw new RangeError('Ferry cargo shore slots must cover every ferry landing.');
     if (!this.shoreSlots.has(definition.initialLandingId))
       throw new RangeError('Ferry cargo initial landing must name an authored shore slot.');
     this.state = Object.freeze({
@@ -191,7 +196,7 @@ export class FerryCargoSystem {
       if (
         this.state.location.kind !== 'shore' ||
         this.state.location.landingId !== ferry.landingId ||
-        manifest.passengerMassKilograms + this.state.massKilograms >
+        passengerMassKilograms(ferry) + this.state.massKilograms >
           ferryProfile(ferry.profileId).capacityMassKilograms + EPSILON
       )
         return false;
@@ -256,11 +261,12 @@ export class FerryCargoSystem {
         });
       return { completedVesselIds: [], cancelledVesselIds: [] };
     }
+    const ferry = this.ferry(transfer.vesselId)!;
     if (
       transfer.action === 'load' &&
       (!this.pathIsClear(transfer.vesselId, transfer.landingId, input.memberIds, entities) ||
-        this.ferry(transfer.vesselId)!.manifest!.passengerMassKilograms + this.state.massKilograms >
-          ferryProfile(this.ferry(transfer.vesselId)!.profileId).capacityMassKilograms + EPSILON)
+        passengerMassKilograms(ferry) + this.state.massKilograms >
+          ferryProfile(ferry.profileId).capacityMassKilograms + EPSILON)
     ) {
       this.cancelTransfer(transfer.vesselId);
       return { completedVesselIds: [], cancelledVesselIds: [transfer.vesselId] };

@@ -691,6 +691,7 @@ export class BattlefieldScene {
         observation.ferryLandings ?? [],
         observation.ferryCargoContacts ?? [],
         observation.ferryCorridors ?? [],
+        observation.ferryRescue,
       );
     }
     const effectTick =

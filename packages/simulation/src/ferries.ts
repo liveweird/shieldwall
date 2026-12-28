@@ -15,6 +15,7 @@ import {
   type WaterTransportDefinition,
 } from '../../contracts/src/index.js';
 import { ferryProfile, type FerryProfile } from './ferryProfiles.js';
+import { ferryDeckEdgeToward, ferryHullSweepOverlaps } from './ferryRescueGeometry.js';
 import { sampleFireHeat, type FireFrame } from './fire.js';
 import { canFollowOrders } from './morale.js';
 import type { VisualFrame } from './perception.js';
@@ -46,9 +47,18 @@ interface InternalFerry {
   routeLegIndex?: number;
   routeTranslateAfterTick?: number;
   manifest?: FerryManifest;
+  rescuedManifest?: FerryManifest;
+  rescueTransfer?: {
+    readonly groupId: Identifier;
+    readonly groupRevision: number;
+    readonly reliefVesselId: Identifier;
+    clearTicks: number;
+  };
+  rescueMode?: 'approach' | 'return';
+  rescueRouteLegIndex?: number;
   readonly moored?: true;
   integrityFraction?: number;
-  status?: 'intact' | 'destroyed';
+  status?: 'intact' | 'destroyed' | 'disabled';
 }
 
 export interface FerryAdvanceInputs {
@@ -101,6 +111,9 @@ function copyManifest(manifest: FerryManifest): FerryManifest {
     memberIds: Object.freeze([...manifest.memberIds]) as string[],
     passengerMassKilograms: manifest.passengerMassKilograms,
     phase: manifest.phase,
+    ...(manifest.deckSlotIndices === undefined
+      ? {}
+      : { deckSlotIndices: Object.freeze([...manifest.deckSlotIndices]) as number[] }),
     ...(manifest.completeTick === undefined ? {} : { completeTick: manifest.completeTick }),
   });
 }
@@ -123,8 +136,15 @@ function snapshot(vesselId: Identifier, ferry: InternalFerry): FerryReplayState 
     ...(ferry.moored === undefined ? {} : { moored: ferry.moored }),
     ...(ferry.integrityFraction === undefined
       ? {}
-      : { integrityFraction: ferry.integrityFraction, status: ferry.status! }),
+      : { integrityFraction: ferry.integrityFraction }),
+    ...(ferry.status === undefined ? {} : { status: ferry.status }),
     ...(ferry.manifest === undefined ? {} : { manifest: copyManifest(ferry.manifest) }),
+    ...(ferry.rescuedManifest === undefined
+      ? {}
+      : { rescuedManifest: copyManifest(ferry.rescuedManifest) }),
+    ...(ferry.rescueTransfer === undefined
+      ? {}
+      : { rescueTransfer: Object.freeze({ ...ferry.rescueTransfer }) }),
   });
 }
 
@@ -133,6 +153,8 @@ export class FerrySystem {
   private readonly landings = new Map<Identifier, FerryLanding>();
   private readonly corridors = new Map<Identifier, FerryCorridor>();
   private readonly ferries = new Map<Identifier, InternalFerry>();
+  private readonly rescue: WaterTransportDefinition['rescue'];
+  private rescueReliefLandingId?: Identifier;
   private snapshot: readonly FerryReplayState[] = Object.freeze([]);
 
   constructor(
@@ -141,6 +163,7 @@ export class FerrySystem {
     private readonly arena: ArenaBoundsMeters,
     private readonly obstacles: readonly ArenaObstacle[],
   ) {
+    this.rescue = definition.rescue;
     for (const landing of definition.landings) {
       if (this.landings.has(landing.landingId))
         throw new RangeError(`Ferry landing IDs must be unique; ${landing.landingId} is repeated.`);
@@ -160,6 +183,7 @@ export class FerrySystem {
       this.corridors.set(corridor.corridorId, structuredClone(corridor));
     }
     for (const initial of definition.vessels) this.addFerry(initial);
+    this.validateRescueDefinition();
     this.refreshSnapshot();
   }
 
@@ -176,17 +200,25 @@ export class FerrySystem {
   }
 
   controlsEntity(entityId: Identifier): boolean {
-    return this.states.some(({ manifest }) => manifest?.memberIds.includes(entityId));
+    return this.states.some(
+      ({ manifest, rescuedManifest }) =>
+        manifest?.memberIds.includes(entityId) || rescuedManifest?.memberIds.includes(entityId),
+    );
   }
 
   hasEntityAboard(entityId: Identifier): boolean {
     return this.states.some(
-      ({ manifest }) => manifest?.phase !== 'boarding' && manifest?.memberIds.includes(entityId),
+      ({ manifest, rescuedManifest }) =>
+        (manifest?.phase !== 'boarding' && manifest?.memberIds.includes(entityId)) ||
+        (rescuedManifest?.phase !== 'boarding' && rescuedManifest?.memberIds.includes(entityId)),
     );
   }
 
   controlsGroup(groupId: Identifier): boolean {
-    return this.states.some(({ manifest }) => manifest?.groupId === groupId);
+    return this.states.some(
+      ({ manifest, rescuedManifest }) =>
+        manifest?.groupId === groupId || rescuedManifest?.groupId === groupId,
+    );
   }
 
   blocksSweep(sweep: Segment, radiusMeters: number): boolean {
@@ -205,32 +237,57 @@ export class FerrySystem {
   }
 
   commandAvailable(
-    kind: 'board-ferry' | 'cross-ferry' | 'disembark-ferry' | 'cancel-ferry',
+    kind:
+      | 'board-ferry'
+      | 'cross-ferry'
+      | 'disembark-ferry'
+      | 'cancel-ferry'
+      | 'approach-ferry-rescue'
+      | 'return-ferry-rescue'
+      | 'transfer-ferry-rescue',
     vesselId: Identifier,
     group: FerryGroupInput,
     landingId: Identifier | undefined,
     entities: ReadonlyMap<Identifier, LivingEntity>,
     cargoMassKilograms = 0,
     cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean,
+    reliefVesselId?: Identifier,
   ): boolean {
     const ferry = this.ferries.get(vesselId);
     if (!ferry || ferry.factionId !== group.factionId || ferry.status === 'destroyed') return false;
+    if (kind === 'approach-ferry-rescue') return this.canApproachRescue(ferry, vesselId, group);
+    if (kind === 'return-ferry-rescue') return this.canReturnFromRescue(ferry, vesselId, group);
+    if (kind === 'transfer-ferry-rescue')
+      return this.canTransferRescue(ferry, vesselId, reliefVesselId, group, cargoMassKilograms);
     if (kind === 'board-ferry')
       return this.canBoard(ferry, group, entities, cargoMassKilograms, cargoBlocksTransfer);
-    if (ferry.manifest?.groupId !== group.groupId) return false;
+    const controlledManifest =
+      ferry.manifest?.groupId === group.groupId
+        ? ferry.manifest
+        : ferry.rescuedManifest?.groupId === group.groupId
+          ? ferry.rescuedManifest
+          : undefined;
+    if (!controlledManifest) return false;
     if (kind === 'cancel-ferry')
       return (
-        ferry.manifest.phase === 'boarding' ||
-        ferry.manifest.phase === 'disembarking' ||
-        ferry.manifest.phase === 'awaiting-landing'
+        controlledManifest.phase === 'boarding' ||
+        controlledManifest.phase === 'disembarking' ||
+        controlledManifest.phase === 'awaiting-landing' ||
+        ferry.rescueTransfer?.groupId === group.groupId
       );
     if (kind === 'disembark-ferry')
-      return ferry.phase === 'docked' && ferry.manifest.phase === 'aboard';
+      return (
+        ferry.phase === 'docked' &&
+        controlledManifest.phase === 'aboard' &&
+        (controlledManifest !== ferry.manifest || ferry.rescuedManifest === undefined)
+      );
     if (ferry.moored) return false;
     const corridor = this.corridors.get(ferry.corridorId)!;
     return (
       ferry.phase === 'docked' &&
-      ferry.manifest.phase === 'aboard' &&
+      ferry.manifest?.groupId === group.groupId &&
+      ferry.manifest.groupRevision === group.groupRevision &&
+      ferry.manifest?.phase === 'aboard' &&
       landingId !== undefined &&
       landingId !== ferry.landingId &&
       corridor.landingIds.includes(landingId)
@@ -238,11 +295,19 @@ export class FerrySystem {
   }
 
   execute(
-    kind: 'board-ferry' | 'cross-ferry' | 'disembark-ferry' | 'cancel-ferry',
+    kind:
+      | 'board-ferry'
+      | 'cross-ferry'
+      | 'disembark-ferry'
+      | 'cancel-ferry'
+      | 'approach-ferry-rescue'
+      | 'return-ferry-rescue'
+      | 'transfer-ferry-rescue',
     vesselId: Identifier,
     group: FerryGroupInput,
     landingId: Identifier | undefined,
     tick: number,
+    reliefVesselId?: Identifier,
   ): void {
     const ferry = this.ferries.get(vesselId)!;
     if (kind === 'board-ferry') {
@@ -251,9 +316,28 @@ export class FerrySystem {
         groupRevision: group.groupRevision,
         memberIds: [...group.memberIds],
         passengerMassKilograms: group.passengerMassKilograms,
+        ...(this.rescue ? { deckSlotIndices: group.memberIds.map((_, index) => index) } : {}),
         phase: 'boarding',
         completeTick: tick + ferry.profile.transferTicks,
       });
+    } else if (kind === 'approach-ferry-rescue') {
+      ferry.phase = 'crossing';
+      ferry.landingId = undefined;
+      ferry.destinationLandingId = this.originalReliefLandingId();
+      ferry.rescueMode = 'approach';
+      ferry.rescueRouteLegIndex = 0;
+    } else if (kind === 'return-ferry-rescue') {
+      ferry.phase = 'crossing';
+      ferry.destinationLandingId = this.originalReliefLandingId();
+      ferry.rescueMode = 'return';
+      ferry.rescueRouteLegIndex = 0;
+    } else if (kind === 'transfer-ferry-rescue') {
+      ferry.rescueTransfer = {
+        groupId: group.groupId,
+        groupRevision: group.groupRevision,
+        reliefVesselId: reliefVesselId!,
+        clearTicks: 0,
+      };
     } else if (kind === 'cross-ferry') {
       ferry.phase = 'crossing';
       ferry.landingId = undefined;
@@ -263,24 +347,37 @@ export class FerrySystem {
         ferry.routeTranslateAfterTick = undefined;
       }
     } else if (kind === 'disembark-ferry') {
-      ferry.manifest = copyManifest({
-        ...ferry.manifest!,
+      const property = ferry.manifest?.groupId === group.groupId ? 'manifest' : 'rescuedManifest';
+      const manifest = ferry[property]!;
+      ferry[property] = copyManifest({
+        ...manifest,
         phase: 'disembarking',
         completeTick: tick + ferry.profile.transferTicks,
       });
     } else {
-      this.cancelTransfer(vesselId);
+      this.cancelTransfer(vesselId, group.groupId);
     }
     this.refreshSnapshot();
   }
 
-  cancelTransfer(vesselId: Identifier): void {
+  cancelTransfer(vesselId: Identifier, groupId?: Identifier): void {
     const ferry = this.ferries.get(vesselId);
-    if (!ferry?.manifest) return;
-    if (ferry.manifest.phase === 'boarding') ferry.manifest = undefined;
-    else if (ferry.manifest.phase === 'disembarking' || ferry.manifest.phase === 'awaiting-landing')
-      ferry.manifest = copyManifest({
-        ...ferry.manifest,
+    if (!ferry) return;
+    if (ferry.rescueTransfer) {
+      ferry.rescueTransfer = undefined;
+      this.refreshSnapshot();
+      return;
+    }
+    const property =
+      groupId !== undefined && ferry.rescuedManifest?.groupId === groupId
+        ? 'rescuedManifest'
+        : 'manifest';
+    const manifest = ferry[property];
+    if (!manifest) return;
+    if (manifest.phase === 'boarding') ferry[property] = undefined;
+    else if (manifest.phase === 'disembarking' || manifest.phase === 'awaiting-landing')
+      ferry[property] = copyManifest({
+        ...manifest,
         phase: 'aboard',
         completeTick: undefined,
       });
@@ -346,11 +443,48 @@ export class FerrySystem {
     return { newlyDestroyedVesselIds, movementAuthorityChanged };
   }
 
+  advanceRescueLoss(tick: number): {
+    readonly newlyDisabledVesselIds: readonly Identifier[];
+    readonly movementAuthorityChanged: false;
+  } {
+    if (!this.rescue || this.rescue.lossTick === undefined || tick < this.rescue.lossTick)
+      return { newlyDisabledVesselIds: [], movementAuthorityChanged: false };
+    const ferry = this.ferries.get(this.rescue.disabledVesselId)!;
+    if (ferry.status === 'disabled')
+      return { newlyDisabledVesselIds: [], movementAuthorityChanged: false };
+    if (
+      (ferry.phase !== 'crossing' && ferry.phase !== 'blocked') ||
+      !ferry.manifest ||
+      ferry.manifest.phase !== 'aboard' ||
+      Math.abs(shortestSignedAngle(ferry.facingRadians, this.rescue.facingRadians)) > EPSILON ||
+      distanceSquared(ferry.positionMeters, this.rescue.stationMeters) >
+        (ferry.profile.speedMetersPerSecond / TICK_HZ / 2 + EPSILON) ** 2
+    )
+      return { newlyDisabledVesselIds: [], movementAuthorityChanged: false };
+    ferry.speedMetersPerSecond = 0;
+    ferry.phase = 'disabled';
+    ferry.status = 'disabled';
+    ferry.landingId = undefined;
+    ferry.destinationLandingId = undefined;
+    ferry.routeLegIndex = undefined;
+    ferry.routeTranslateAfterTick = undefined;
+    this.refreshSnapshot();
+    return {
+      newlyDisabledVesselIds: [this.rescue.disabledVesselId],
+      movementAuthorityChanged: false,
+    };
+  }
+
   advance(tick: number, inputs: FerryAdvanceInputs): FerryAdvanceResult {
     let movementAuthorityChanged = false;
     const completedVesselIds: Identifier[] = [];
     const cancelledVesselIds: Identifier[] = [];
     for (const [vesselId, ferry] of this.ferries) {
+      if (ferry.rescueTransfer) {
+        const result = this.advanceRescueTransfer(ferry, vesselId, inputs);
+        if (result === 'completed') completedVesselIds.push(vesselId);
+        else if (result === 'cancelled') cancelledVesselIds.push(vesselId);
+      }
       const manifest = ferry.manifest;
       if (manifest?.phase === 'boarding' && manifest.completeTick === tick) {
         const group = inputs.group(manifest.groupId);
@@ -378,39 +512,445 @@ export class FerrySystem {
         }
         movementAuthorityChanged = true;
       }
-      if (
+      if (ferry.rescueMode) {
+        if (this.advanceRescueVoyage(ferry, vesselId, inputs)) completedVesselIds.push(vesselId);
+      } else if (
         (ferry.phase === 'crossing' || ferry.phase === 'blocked') &&
-        this.advanceCrossing(ferry, inputs, tick)
+        this.advanceCrossing(ferry, vesselId, inputs, tick)
       )
         completedVesselIds.push(vesselId);
-      const current = ferry.manifest;
-      if (
-        current?.phase === 'disembarking' &&
-        current.completeTick !== undefined &&
-        current.completeTick <= tick
-      ) {
-        if (this.shoreIsClear(ferry, inputs.entities, inputs.cargoBlocksTransfer)) {
-          this.completeDisembark(ferry, inputs.entities);
+      for (const property of ['manifest', 'rescuedManifest'] as const) {
+        const current = ferry[property];
+        if (
+          current?.phase === 'disembarking' &&
+          current.completeTick !== undefined &&
+          current.completeTick <= tick
+        ) {
+          if (this.shoreIsClear(ferry, current, inputs.entities, inputs.cargoBlocksTransfer)) {
+            this.completeDisembark(ferry, property, inputs.entities);
+            completedVesselIds.push(vesselId);
+          } else
+            ferry[property] = copyManifest({
+              ...current,
+              phase: 'awaiting-landing',
+              completeTick: undefined,
+            });
+        } else if (
+          current?.phase === 'awaiting-landing' &&
+          this.shoreIsClear(ferry, current, inputs.entities, inputs.cargoBlocksTransfer)
+        ) {
+          this.completeDisembark(ferry, property, inputs.entities);
           completedVesselIds.push(vesselId);
-        } else
-          ferry.manifest = copyManifest({
-            ...current,
-            phase: 'awaiting-landing',
-            completeTick: undefined,
-          });
-      } else if (
-        current?.phase === 'awaiting-landing' &&
-        this.shoreIsClear(ferry, inputs.entities, inputs.cargoBlocksTransfer)
-      ) {
-        this.completeDisembark(ferry, inputs.entities);
-        completedVesselIds.push(vesselId);
+        }
+        const positioned = ferry[property];
+        if (positioned && positioned.phase !== 'boarding')
+          this.positionPassengers(ferry, positioned, inputs.entities);
+        if (current && !ferry[property]) movementAuthorityChanged = true;
       }
-      if (ferry.manifest && ferry.manifest.phase !== 'boarding')
-        this.positionPassengers(ferry, inputs.entities);
-      if (current && !ferry.manifest) movementAuthorityChanged = true;
     }
     this.refreshSnapshot();
     return { movementAuthorityChanged, completedVesselIds, cancelledVesselIds };
+  }
+
+  private validateRescueDefinition(): void {
+    if (!this.rescue) return;
+    const disabled = this.ferries.get(this.rescue.disabledVesselId);
+    const relief = this.ferries.get(this.rescue.reliefVesselId);
+    if (!disabled || !relief || disabled === relief)
+      throw new RangeError('Ferry rescue must reference two distinct vessels.');
+    if (disabled.factionId !== relief.factionId)
+      throw new RangeError('Ferry rescue vessels must share one faction authority.');
+    this.rescueReliefLandingId = relief.landingId;
+    const reliefLanding = this.landings.get(relief.landingId!)!;
+    if (
+      Math.abs(shortestSignedAngle(reliefLanding.facingRadians, this.rescue.facingRadians)) >
+      EPSILON
+    )
+      throw new RangeError('Ferry rescue relief berth and alongside pose must share one heading.');
+    const rescueRoute = [
+      reliefLanding.berthPositionMeters,
+      ...(this.rescue.approachWaypointsMeters ?? []),
+      this.rescue.reliefPositionMeters,
+    ];
+    if (
+      rescueRoute.some(
+        (point, index) =>
+          index > 0 &&
+          (distanceSquared(rescueRoute[index - 1], point) <= EPSILON ||
+            Math.abs(
+              Math.sin(
+                normalizedFacing(rescueRoute[index - 1], point) - this.rescue!.facingRadians,
+              ),
+            ) > EPSILON),
+      )
+    )
+      throw new RangeError('Ferry rescue approach legs must follow the fixed hull heading.');
+    for (const [label, point] of [
+      ['station', this.rescue.stationMeters],
+      ['relief position', this.rescue.reliefPositionMeters],
+      ...((this.rescue.approachWaypointsMeters ?? []).map(
+        (point, index) => [`approach waypoint ${index + 1}`, point] as const,
+      ) as readonly (readonly [string, PositionMeters])[]),
+    ] as readonly (readonly [string, PositionMeters])[]) {
+      const sample = this.terrain.sample(point);
+      if (
+        !sample ||
+        sample.waterSurfaceMeters === undefined ||
+        Math.abs(sample.waterSurfaceMeters - point.y) > EPSILON ||
+        !this.turnAreaIsStaticallyClear(point, relief.profile)
+      )
+        throw new RangeError(`Ferry rescue ${label} must have safe deep-water clearance.`);
+    }
+    if (
+      this.hullsOverlap(
+        this.rescue.stationMeters,
+        this.rescue.facingRadians,
+        disabled.profile,
+        this.rescue.reliefPositionMeters,
+        this.rescue.facingRadians,
+        relief.profile,
+      )
+    )
+      throw new RangeError('Ferry rescue alongside poses overlap.');
+    if (
+      Math.abs(
+        this.rescue.stationMeters.y +
+          disabled.profile.deckElevationMeters -
+          (this.rescue.reliefPositionMeters.y + relief.profile.deckElevationMeters),
+      ) > EPSILON
+    )
+      throw new RangeError('Ferry rescue alongside deck edges must be level.');
+    const initial = [...this.ferries.values()];
+    for (let left = 0; left < initial.length; left += 1)
+      for (let right = left + 1; right < initial.length; right += 1)
+        if (
+          this.hullsOverlap(
+            initial[left].positionMeters,
+            initial[left].facingRadians,
+            initial[left].profile,
+            initial[right].positionMeters,
+            initial[right].facingRadians,
+            initial[right].profile,
+          )
+        )
+          throw new RangeError('Ferry rescue vessels overlap in their initial poses.');
+  }
+
+  private canApproachRescue(
+    ferry: InternalFerry,
+    vesselId: Identifier,
+    group: FerryGroupInput,
+  ): boolean {
+    if (!this.rescue || vesselId !== this.rescue.reliefVesselId) return false;
+    const disabled = this.ferries.get(this.rescue.disabledVesselId)!;
+    return (
+      disabled.status === 'disabled' &&
+      disabled.phase === 'disabled' &&
+      disabled.manifest?.phase === 'aboard' &&
+      ferry.phase === 'docked' &&
+      ferry.landingId === this.rescueReliefLandingId &&
+      ferry.manifest?.groupId === group.groupId &&
+      ferry.manifest.groupRevision === group.groupRevision &&
+      ferry.manifest.phase === 'aboard' &&
+      !ferry.rescuedManifest
+    );
+  }
+
+  private canReturnFromRescue(
+    ferry: InternalFerry,
+    vesselId: Identifier,
+    group: FerryGroupInput,
+  ): boolean {
+    return (
+      !!this.rescue &&
+      vesselId === this.rescue.reliefVesselId &&
+      ferry.phase === 'alongside' &&
+      ferry.manifest?.groupId === group.groupId &&
+      ferry.manifest.groupRevision === group.groupRevision &&
+      ferry.manifest.phase === 'aboard' &&
+      ferry.rescuedManifest?.phase === 'aboard'
+    );
+  }
+
+  private canTransferRescue(
+    ferry: InternalFerry,
+    vesselId: Identifier,
+    reliefVesselId: Identifier | undefined,
+    group: FerryGroupInput,
+    reliefCargoMassKilograms: number,
+  ): boolean {
+    if (
+      !this.rescue ||
+      vesselId !== this.rescue.disabledVesselId ||
+      reliefVesselId !== this.rescue.reliefVesselId ||
+      ferry.status !== 'disabled' ||
+      ferry.phase !== 'disabled' ||
+      ferry.rescueTransfer ||
+      ferry.manifest?.groupId !== group.groupId ||
+      ferry.manifest.groupRevision !== group.groupRevision ||
+      ferry.manifest.memberIds.length !== group.memberIds.length ||
+      group.memberIds.some((id, index) => id !== ferry.manifest!.memberIds[index]) ||
+      ferry.manifest.phase !== 'aboard'
+    )
+      return false;
+    const relief = this.ferries.get(reliefVesselId)!;
+    const operator = relief.manifest;
+    return (
+      relief.factionId === ferry.factionId &&
+      group.factionId === ferry.factionId &&
+      relief.status === 'intact' &&
+      relief.phase === 'alongside' &&
+      this.rescuePosesAreAligned(ferry, relief) &&
+      operator?.phase === 'aboard' &&
+      !relief.rescuedManifest &&
+      operator.memberIds.length + group.memberIds.length <= relief.profile.capacityPassengers &&
+      operator.passengerMassKilograms + group.passengerMassKilograms + reliefCargoMassKilograms <=
+        relief.profile.capacityMassKilograms + EPSILON
+    );
+  }
+
+  private advanceRescueTransfer(
+    source: InternalFerry,
+    sourceVesselId: Identifier,
+    inputs: FerryAdvanceInputs,
+  ): 'waiting' | 'completed' | 'cancelled' {
+    const transfer = source.rescueTransfer!;
+    const relief = this.ferries.get(transfer.reliefVesselId);
+    const group = inputs.group(transfer.groupId);
+    const reliefGroup = relief?.manifest ? inputs.group(relief.manifest.groupId) : undefined;
+    const cargoMass = inputs.cargoMassKilograms?.(transfer.reliefVesselId) ?? 0;
+    if (
+      !this.rescue ||
+      sourceVesselId !== this.rescue.disabledVesselId ||
+      transfer.reliefVesselId !== this.rescue.reliefVesselId ||
+      source.status !== 'disabled' ||
+      source.phase !== 'disabled' ||
+      group?.factionId !== source.factionId ||
+      source.manifest?.groupId !== transfer.groupId ||
+      source.manifest.groupRevision !== transfer.groupRevision ||
+      !group ||
+      group.groupRevision !== transfer.groupRevision ||
+      group.memberIds.length !== source.manifest.memberIds.length ||
+      group.memberIds.some((id, index) => id !== source.manifest!.memberIds[index]) ||
+      !relief ||
+      relief.status !== 'intact' ||
+      relief.phase !== 'alongside' ||
+      !this.rescuePosesAreAligned(source, relief) ||
+      !relief.manifest ||
+      relief.manifest.phase !== 'aboard' ||
+      !reliefGroup ||
+      reliefGroup.groupRevision !== relief.manifest.groupRevision ||
+      reliefGroup.memberIds.length !== relief.manifest.memberIds.length ||
+      reliefGroup.memberIds.some((id, index) => id !== relief.manifest!.memberIds[index]) ||
+      relief.rescuedManifest ||
+      relief.manifest.memberIds.length + source.manifest.memberIds.length >
+        relief.profile.capacityPassengers ||
+      reliefGroup.passengerMassKilograms + group.passengerMassKilograms + cargoMass >
+        relief.profile.capacityMassKilograms + EPSILON
+    ) {
+      source.rescueTransfer = undefined;
+      return 'cancelled';
+    }
+    if (!this.rescueTransferPathsAreClear(source, relief, inputs)) {
+      return 'waiting';
+    }
+    transfer.clearTicks += 1;
+    if (transfer.clearTicks < source.profile.transferTicks) return 'waiting';
+    const rescued = source.manifest;
+    const firstSlot = relief.manifest.memberIds.length;
+    relief.rescuedManifest = copyManifest({
+      ...rescued,
+      passengerMassKilograms: group.passengerMassKilograms,
+      phase: 'aboard',
+      completeTick: undefined,
+      deckSlotIndices: rescued.memberIds.map((_, index) => firstSlot + index),
+    });
+    this.positionPassengers(relief, relief.rescuedManifest, inputs.entities);
+    source.manifest = undefined;
+    source.rescueTransfer = undefined;
+    return 'completed';
+  }
+
+  private rescueTransferPathsAreClear(
+    source: InternalFerry,
+    relief: InternalFerry,
+    inputs: FerryAdvanceInputs,
+  ): boolean {
+    const sourceManifest = source.manifest!;
+    const ignored = new Set(sourceManifest.memberIds);
+    const firstSlot = relief.manifest!.memberIds.length;
+    const sourceEdge = ferryDeckEdgeToward(
+      source.positionMeters,
+      source.facingRadians,
+      source.profile,
+      relief.positionMeters,
+    );
+    const reliefEdge = ferryDeckEdgeToward(
+      relief.positionMeters,
+      relief.facingRadians,
+      relief.profile,
+      source.positionMeters,
+    );
+    return sourceManifest.memberIds.every((id, index) => {
+      const points = [
+        inputs.entities.get(id)!.positionMeters,
+        sourceEdge,
+        reliefEdge,
+        this.deckPosition(relief, firstSlot + index),
+      ];
+      return points
+        .slice(1)
+        .every((point, pathIndex) =>
+          this.transferPathIsClear(
+            { from: points[pathIndex], to: point },
+            ignored,
+            inputs.entities,
+            inputs.cargoBlocksTransfer,
+          ),
+        );
+    });
+  }
+
+  private rescuePosesAreAligned(source: InternalFerry, relief: InternalFerry): boolean {
+    return (
+      !!this.rescue &&
+      distanceSquared(source.positionMeters, this.rescue.stationMeters) <= 0.1 ** 2 + EPSILON &&
+      distanceSquared(relief.positionMeters, this.rescue.reliefPositionMeters) <= EPSILON &&
+      Math.abs(shortestSignedAngle(source.facingRadians, this.rescue.facingRadians)) <= EPSILON &&
+      Math.abs(shortestSignedAngle(relief.facingRadians, this.rescue.facingRadians)) <= EPSILON &&
+      !this.hullsOverlap(
+        source.positionMeters,
+        source.facingRadians,
+        source.profile,
+        relief.positionMeters,
+        relief.facingRadians,
+        relief.profile,
+      )
+    );
+  }
+
+  private originalReliefLandingId(): Identifier {
+    return this.rescueReliefLandingId!;
+  }
+
+  private advanceRescueVoyage(
+    ferry: InternalFerry,
+    vesselId: Identifier,
+    inputs: FerryAdvanceInputs,
+  ): boolean {
+    const mode = ferry.rescueMode!;
+    const landing = this.landings.get(ferry.destinationLandingId!)!;
+    const approach = [
+      ...(this.rescue!.approachWaypointsMeters ?? []),
+      this.rescue!.reliefPositionMeters,
+    ];
+    const targets =
+      mode === 'approach'
+        ? approach
+        : [
+            ...(this.rescue!.approachWaypointsMeters ?? []).slice().reverse(),
+            landing.berthPositionMeters,
+          ];
+    const index = ferry.rescueRouteLegIndex ?? 0;
+    const target = targets[index];
+    const distance = Math.hypot(
+      target.x - ferry.positionMeters.x,
+      target.z - ferry.positionMeters.z,
+    );
+    const fraction =
+      distance <= EPSILON
+        ? 1
+        : Math.min(1, ferry.profile.speedMetersPerSecond / TICK_HZ / distance);
+    const next = {
+      x: ferry.positionMeters.x + (target.x - ferry.positionMeters.x) * fraction,
+      y: ferry.positionMeters.y + (target.y - ferry.positionMeters.y) * fraction,
+      z: ferry.positionMeters.z + (target.z - ferry.positionMeters.z) * fraction,
+    };
+    if (
+      !this.rescueTranslationIsClear(
+        { from: ferry.positionMeters, to: next },
+        ferry,
+        vesselId,
+        inputs,
+      )
+    ) {
+      ferry.phase = 'blocked';
+      ferry.speedMetersPerSecond = 0;
+      return false;
+    }
+    ferry.positionMeters = Object.freeze(next);
+    ferry.facingRadians = normalizedRadians(this.rescue!.facingRadians);
+    ferry.phase = 'crossing';
+    ferry.speedMetersPerSecond = ferry.profile.speedMetersPerSecond;
+    if (fraction < 1) return false;
+    if (index + 1 < targets.length) {
+      ferry.rescueRouteLegIndex = index + 1;
+      return false;
+    }
+    ferry.speedMetersPerSecond = 0;
+    ferry.rescueMode = undefined;
+    ferry.rescueRouteLegIndex = undefined;
+    if (mode === 'approach') {
+      ferry.phase = 'alongside';
+      ferry.destinationLandingId = undefined;
+    } else {
+      ferry.phase = 'docked';
+      ferry.positionMeters = Object.freeze({ ...landing.berthPositionMeters });
+      ferry.facingRadians = landing.facingRadians;
+      ferry.landingId = landing.landingId;
+      ferry.destinationLandingId = undefined;
+    }
+    return true;
+  }
+
+  private rescueTranslationIsClear(
+    sweep: { from: PositionMeters; to: PositionMeters },
+    ferry: InternalFerry,
+    vesselId: Identifier,
+    inputs: FerryAdvanceInputs,
+  ): boolean {
+    const passengers = this.aboardPassengerIds();
+    const radius = Math.hypot(ferry.profile.body.lengthMeters, ferry.profile.body.widthMeters) / 2;
+    if (
+      [...inputs.entities.values()].some(
+        (entity) =>
+          !passengers.has(entity.entityId) &&
+          segmentsWithinDistance(
+            sweep,
+            { from: entity.positionMeters, to: entity.positionMeters },
+            radius + CHARACTER_RADIUS_METERS,
+          ),
+      ) ||
+      (inputs.cargoBlocksHull?.(sweep, radius) ?? false) ||
+      !this.hullSweepIsClear(sweep, ferry.facingRadians, ferry.profile)
+    )
+      return false;
+    for (const [otherId, other] of this.ferries) {
+      if (otherId === vesselId) continue;
+      if (
+        ferryHullSweepOverlaps(
+          sweep.from,
+          sweep.to,
+          ferry.facingRadians,
+          ferry.profile,
+          other.positionMeters,
+          other.facingRadians,
+          other.profile,
+          STATIC_SAFETY_METERS,
+        )
+      )
+        return false;
+    }
+    return true;
+  }
+
+  private aboardPassengerIds(): Set<Identifier> {
+    const passengerIds = new Set<Identifier>();
+    for (const ferry of this.ferries.values())
+      for (const manifest of [ferry.manifest, ferry.rescuedManifest])
+        if (manifest && manifest.phase !== 'boarding')
+          for (const memberId of manifest.memberIds) passengerIds.add(memberId);
+    return passengerIds;
   }
 
   private addFerry(initial: FerryInitialization): void {
@@ -432,7 +972,9 @@ export class FerrySystem {
       landingId: landing.landingId,
       ...(initial.moored === undefined ? {} : { moored: initial.moored }),
       ...(initial.initialIntegrityFraction === undefined
-        ? {}
+        ? this.rescue
+          ? { status: 'intact' as const }
+          : {}
         : {
             integrityFraction: initial.initialIntegrityFraction,
             status: 'intact' as const,
@@ -645,13 +1187,22 @@ export class FerrySystem {
     });
   }
 
-  private advanceCrossing(ferry: InternalFerry, inputs: FerryAdvanceInputs, tick: number): boolean {
+  private advanceCrossing(
+    ferry: InternalFerry,
+    vesselId: Identifier,
+    inputs: FerryAdvanceInputs,
+    tick: number,
+  ): boolean {
     return this.corridors.get(ferry.corridorId)!.waypointsMeters?.length
       ? this.advanceRoutedCrossing(ferry, inputs, tick)
-      : this.advanceDirectCrossing(ferry, inputs);
+      : this.advanceDirectCrossing(ferry, vesselId, inputs);
   }
 
-  private advanceDirectCrossing(ferry: InternalFerry, inputs: FerryAdvanceInputs): boolean {
+  private advanceDirectCrossing(
+    ferry: InternalFerry,
+    vesselId: Identifier,
+    inputs: FerryAdvanceInputs,
+  ): boolean {
     const target = this.landings.get(ferry.destinationLandingId!)!;
     const distance = Math.hypot(
       target.berthPositionMeters.x - ferry.positionMeters.x,
@@ -670,7 +1221,9 @@ export class FerrySystem {
         ferry.positionMeters.z + (target.berthPositionMeters.z - ferry.positionMeters.z) * fraction,
     };
     const sweep = { from: ferry.positionMeters, to: next };
-    const passengers = new Set(ferry.manifest?.memberIds ?? []);
+    const passengers = this.rescue
+      ? this.aboardPassengerIds()
+      : new Set(ferry.manifest?.memberIds ?? []);
     const radius = Math.hypot(ferry.profile.body.lengthMeters, ferry.profile.body.widthMeters) / 2;
     const occupied = [...inputs.entities.values()].some(
       (entity) =>
@@ -681,7 +1234,27 @@ export class FerrySystem {
           radius + CHARACTER_RADIUS_METERS,
         ),
     );
-    if (occupied || !this.hullSweepIsClear(sweep, ferry.facingRadians, ferry.profile)) {
+    const hullOccupied =
+      !!this.rescue &&
+      [...this.ferries.entries()].some(
+        ([otherVesselId, other]) =>
+          otherVesselId !== vesselId &&
+          ferryHullSweepOverlaps(
+            sweep.from,
+            sweep.to,
+            ferry.facingRadians,
+            ferry.profile,
+            other.positionMeters,
+            other.facingRadians,
+            other.profile,
+            STATIC_SAFETY_METERS,
+          ),
+      );
+    if (
+      occupied ||
+      hullOccupied ||
+      !this.hullSweepIsClear(sweep, ferry.facingRadians, ferry.profile)
+    ) {
       ferry.phase = 'blocked';
       ferry.speedMetersPerSecond = 0;
       return false;
@@ -842,12 +1415,17 @@ export class FerrySystem {
 
   private shoreIsClear(
     ferry: InternalFerry,
+    manifest: FerryManifest,
     entities: ReadonlyMap<Identifier, LivingEntity>,
     cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean,
   ): boolean {
     const landing = this.landings.get(ferry.landingId!)!;
-    const memberIds = ferry.manifest!.memberIds;
-    const passengers = new Set(memberIds);
+    const memberIds = manifest.memberIds;
+    const passengers = new Set([
+      ...memberIds,
+      ...(ferry.manifest?.memberIds ?? []),
+      ...(ferry.rescuedManifest?.memberIds ?? []),
+    ]);
     return memberIds.every((id, index) => {
       const slot = landing.shoreSlotsMeters[index];
       return (
@@ -886,25 +1464,26 @@ export class FerrySystem {
 
   private completeDisembark(
     ferry: InternalFerry,
+    property: 'manifest' | 'rescuedManifest',
     entities: ReadonlyMap<Identifier, LivingEntity>,
   ): void {
     const landing = this.landings.get(ferry.landingId!)!;
-    ferry.manifest!.memberIds.forEach((id, index) => {
+    ferry[property]!.memberIds.forEach((id, index) => {
       const entity = entities.get(id)!;
       entity.positionMeters = { ...landing.shoreSlotsMeters[index] };
       entity.facingRadians = landing.facingRadians;
     });
-    ferry.manifest = undefined;
+    ferry[property] = undefined;
   }
 
   private positionPassengers(
     ferry: InternalFerry,
+    manifest: FerryManifest,
     entities: ReadonlyMap<Identifier, LivingEntity>,
   ): void {
-    const manifest = ferry.manifest!;
     for (const [index, id] of manifest.memberIds.entries()) {
       const entity = entities.get(id)!;
-      entity.positionMeters = this.deckPosition(ferry, index);
+      entity.positionMeters = this.deckPosition(ferry, manifest.deckSlotIndices?.[index] ?? index);
       entity.facingRadians = ferry.facingRadians;
     }
   }
@@ -964,6 +1543,39 @@ export class FerrySystem {
         0,
         profile.minimumWaterDepthMeters,
       )
+    );
+  }
+
+  private hullsOverlap(
+    leftPosition: PositionMeters,
+    leftFacing: number,
+    leftProfile: FerryProfile,
+    rightPosition: PositionMeters,
+    rightFacing: number,
+    rightProfile: FerryProfile,
+  ): boolean {
+    const delta = {
+      x: rightPosition.x - leftPosition.x,
+      z: rightPosition.z - leftPosition.z,
+    };
+    const axes = [
+      { x: Math.sin(leftFacing), z: Math.cos(leftFacing) },
+      { x: Math.cos(leftFacing), z: -Math.sin(leftFacing) },
+      { x: Math.sin(rightFacing), z: Math.cos(rightFacing) },
+      { x: Math.cos(rightFacing), z: -Math.sin(rightFacing) },
+    ];
+    const halfExtent = (profile: FerryProfile, facing: number, axis: GroundPointMeters) =>
+      (profile.body.lengthMeters / 2) *
+        Math.abs(axis.x * Math.sin(facing) + axis.z * Math.cos(facing)) +
+      (profile.body.widthMeters / 2) *
+        Math.abs(axis.x * Math.cos(facing) - axis.z * Math.sin(facing));
+    return axes.every(
+      (axis) =>
+        Math.abs(delta.x * axis.x + delta.z * axis.z) <
+        halfExtent(leftProfile, leftFacing, axis) +
+          halfExtent(rightProfile, rightFacing, axis) +
+          STATIC_SAFETY_METERS -
+          EPSILON,
     );
   }
 

@@ -13,8 +13,11 @@ import type {
   FerryContact,
   FerryCorridor,
   FerryLanding,
+  FerryRescueObservation,
+  PositionMeters,
 } from '../../packages/contracts/src/index.js';
 import { SHUTTLE_FERRY_PROFILE } from '../../packages/simulation/src/ferryProfiles.js';
+import { ferryDeckEdgeToward } from '../../packages/simulation/src/ferryRescueGeometry.js';
 
 interface FerryVisual {
   root: TransformNode;
@@ -36,6 +39,7 @@ export class FerryVisuals {
   private readonly cargo = new Map<string, FerryVisual>();
   private readonly landingMeshes: Mesh[] = [];
   private readonly channelMeshes: Mesh[] = [];
+  private rescuePlank?: Mesh;
   private readonly timber: StandardMaterial;
   private readonly darkTimber: StandardMaterial;
   private readonly landing: StandardMaterial;
@@ -71,15 +75,20 @@ export class FerryVisuals {
     landings: readonly FerryLanding[],
     cargoContacts: readonly FerryCargoContact[] = [],
     corridors: readonly FerryCorridor[] = [],
+    rescue?: FerryRescueObservation,
   ): void {
     this.updateLandings(landings);
-    this.updateChannels(landings, corridors);
+    this.updateChannels(landings, corridors, rescue);
     const observed = new Set<string>();
     for (const contact of contacts) {
       observed.add(contact.vesselId);
       let visual = this.vessels.get(contact.vesselId);
       if (!visual) {
-        visual = this.createFerry(contact);
+        visual = this.createFerry(
+          contact,
+          contact.vesselId === rescue?.disabledVesselId ||
+            contact.vesselId === rescue?.reliefVesselId,
+        );
         this.vessels.set(contact.vesselId, visual);
       }
       visual.root.position.set(
@@ -89,7 +98,8 @@ export class FerryVisuals {
       );
       visual.root.rotation.y = contact.facingRadians;
       const ferryStatus = contact.status ?? contact.ownState?.status ?? 'intact';
-      const damaged = (contact.ownState?.integrityFraction ?? 1) < 0.65;
+      const damaged =
+        ferryStatus === 'disabled' || (contact.ownState?.integrityFraction ?? 1) < 0.65;
       visual.root.rotation.z = ferryStatus === 'destroyed' ? 0.065 : 0;
       visual.root.scaling.y = ferryStatus === 'destroyed' ? 0.72 : 1;
       for (const [index, mesh] of visual.meshes.entries()) {
@@ -110,6 +120,7 @@ export class FerryVisuals {
       if (!observed.has(id)) this.removeFerry(id);
     }
     this.updateCargo(cargoContacts);
+    this.updateRescuePlank(contacts, rescue);
   }
 
   dispose(): void {
@@ -117,6 +128,7 @@ export class FerryVisuals {
     for (const id of [...this.cargo.keys()]) this.removeCargo(id);
     this.clearLandings();
     this.clearChannels();
+    this.rescuePlank?.dispose(false, false);
     this.root.dispose(false, false);
     this.timber.dispose();
     this.darkTimber.dispose();
@@ -129,7 +141,56 @@ export class FerryVisuals {
     this.channel.dispose();
   }
 
-  private createFerry(contact: FerryContact): FerryVisual {
+  private updateRescuePlank(
+    contacts: readonly FerryContact[],
+    rescue: FerryRescueObservation | undefined,
+  ): void {
+    const disabled = contacts.find(({ vesselId }) => vesselId === rescue?.disabledVesselId);
+    const relief = contacts.find(({ vesselId }) => vesselId === rescue?.reliefVesselId);
+    const alongside =
+      disabled?.visibility === 'visible' &&
+      relief?.visibility === 'visible' &&
+      relief.ownState?.phase === 'alongside';
+    if (!alongside || !disabled || !relief) {
+      this.rescuePlank?.setEnabled(false);
+      return;
+    }
+    const disabledEdge = ferryDeckEdgeToward(
+      disabled.positionMeters,
+      disabled.facingRadians,
+      SHUTTLE_FERRY_PROFILE,
+      relief.positionMeters,
+    );
+    const reliefEdge = ferryDeckEdgeToward(
+      relief.positionMeters,
+      relief.facingRadians,
+      SHUTTLE_FERRY_PROFILE,
+      disabled.positionMeters,
+    );
+    const dx = reliefEdge.x - disabledEdge.x;
+    const dz = reliefEdge.z - disabledEdge.z;
+    if (!this.rescuePlank) {
+      this.rescuePlank = this.configure(
+        MeshBuilder.CreateBox(
+          'ferry-rescue-plank',
+          { width: 1, height: 0.1, depth: 0.68 },
+          this.scene,
+        ),
+        this.root,
+        this.landing,
+      );
+    }
+    this.rescuePlank.setEnabled(true);
+    this.rescuePlank.scaling.x = Math.hypot(dx, dz) + 0.1;
+    this.rescuePlank.position.set(
+      (disabledEdge.x + reliefEdge.x) / 2,
+      (disabledEdge.y + reliefEdge.y) / 2 + 0.05,
+      (disabledEdge.z + reliefEdge.z) / 2,
+    );
+    this.rescuePlank.rotation.y = -Math.atan2(dz, dx);
+  }
+
+  private createFerry(contact: FerryContact, openGangway: boolean): FerryVisual {
     const root = new TransformNode(`ferry-${contact.vesselId}`, this.scene);
     root.parent = this.root;
     const meshes: Mesh[] = [];
@@ -157,17 +218,30 @@ export class FerryVisuals {
       );
       hull.position.set(side * (body.widthMeters / 2 - 0.12), 0, 0);
       meshes.push(hull);
-      const rail = this.configure(
-        MeshBuilder.CreateBox(
-          `ferry-${contact.vesselId}-rail-${side}`,
-          { width: 0.09, height: 0.08, depth: body.lengthMeters - 0.2 },
-          this.scene,
-        ),
-        root,
-        this.timber,
-      );
-      rail.position.set(side * (body.widthMeters / 2 - 0.16), deckElevationMeters + 0.4, 0);
-      meshes.push(rail);
+      const railLength = body.lengthMeters - 0.2;
+      const railSegments = openGangway
+        ? [
+            { z: -(railLength + 0.9) / 4, length: (railLength - 0.9) / 2 },
+            { z: (railLength + 0.9) / 4, length: (railLength - 0.9) / 2 },
+          ]
+        : [{ z: 0, length: railLength }];
+      for (const [index, segment] of railSegments.entries()) {
+        const rail = this.configure(
+          MeshBuilder.CreateBox(
+            `ferry-${contact.vesselId}-rail-${side}-${index}`,
+            { width: 0.09, height: 0.08, depth: segment.length },
+            this.scene,
+          ),
+          root,
+          this.timber,
+        );
+        rail.position.set(
+          side * (body.widthMeters / 2 - 0.16),
+          deckElevationMeters + 0.4,
+          segment.z,
+        );
+        meshes.push(rail);
+      }
     }
     return { root, meshes };
   }
@@ -271,8 +345,9 @@ export class FerryVisuals {
   private updateChannels(
     landings: readonly FerryLanding[],
     corridors: readonly FerryCorridor[],
+    rescue: FerryRescueObservation | undefined,
   ): void {
-    const key = JSON.stringify({ landings, corridors });
+    const key = JSON.stringify({ landings, corridors, rescue });
     if (key === this.channelKey) return;
     this.clearChannels();
     this.channelKey = key;
@@ -287,33 +362,47 @@ export class FerryVisuals {
         ...corridor.waypointsMeters,
         endpoints[1].berthPositionMeters,
       ];
-      const line = MeshBuilder.CreateTube(
-        `ferry-channel-${corridor.corridorId}`,
-        {
-          path: authoredPath.map(({ x, y, z }) => new Vector3(x, y + 0.06, z)),
-          radius: 0.035,
-          tessellation: 8,
-          cap: Mesh.CAP_ALL,
-        },
+      this.drawChannel(corridor.corridorId, authoredPath, corridor.waypointsMeters);
+    }
+    if (rescue) {
+      const start = landings.find(({ landingId }) => landingId === rescue.reliefLandingId);
+      if (!start) return;
+      const markers = [...(rescue.approachWaypointsMeters ?? []), rescue.reliefPositionMeters];
+      this.drawChannel('rescue-approach', [start.berthPositionMeters, ...markers], markers);
+    }
+  }
+
+  private drawChannel(
+    id: string,
+    path: readonly PositionMeters[],
+    markers: readonly PositionMeters[],
+  ): void {
+    const line = MeshBuilder.CreateTube(
+      `ferry-channel-${id}`,
+      {
+        path: path.map(({ x, y, z }) => new Vector3(x, y + 0.06, z)),
+        radius: 0.035,
+        tessellation: 8,
+        cap: Mesh.CAP_ALL,
+      },
+      this.scene,
+    );
+    line.parent = this.root;
+    line.material = this.channel;
+    line.isPickable = false;
+    this.channelMeshes.push(line);
+    for (const [index, waypoint] of markers.entries()) {
+      const marker = MeshBuilder.CreateTorus(
+        `ferry-channel-${id}-waypoint-${index + 1}`,
+        { diameter: 0.5, thickness: 0.035, tessellation: 18 },
         this.scene,
       );
-      line.parent = this.root;
-      line.material = this.channel;
-      line.isPickable = false;
-      this.channelMeshes.push(line);
-      for (const [index, waypoint] of corridor.waypointsMeters.entries()) {
-        const marker = MeshBuilder.CreateTorus(
-          `ferry-channel-${corridor.corridorId}-waypoint-${index + 1}`,
-          { diameter: 0.5, thickness: 0.035, tessellation: 18 },
-          this.scene,
-        );
-        marker.parent = this.root;
-        marker.position.set(waypoint.x, waypoint.y + 0.065, waypoint.z);
-        marker.rotation.x = Math.PI / 2;
-        marker.material = this.channel;
-        marker.isPickable = false;
-        this.channelMeshes.push(marker);
-      }
+      marker.parent = this.root;
+      marker.position.set(waypoint.x, waypoint.y + 0.065, waypoint.z);
+      marker.rotation.x = Math.PI / 2;
+      marker.material = this.channel;
+      marker.isPickable = false;
+      this.channelMeshes.push(marker);
     }
   }
 

@@ -1461,20 +1461,72 @@
         "landings": {
           "type": "array",
           "minItems": 2,
-          "maxItems": 2,
+          "maxItems": 4,
           "items": { "$ref": "#/$defs/FerryLanding" }
         },
         "corridors": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 1,
+          "maxItems": 2,
           "items": { "$ref": "#/$defs/FerryCorridor" }
         },
         "vessels": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 1,
+          "maxItems": 2,
           "items": { "$ref": "#/$defs/FerryInitialization" }
+        },
+        "rescue": { "$ref": "#/$defs/FerryRescueDefinition" }
+      }
+    },
+    "FerryRescueDefinition": {
+      "type": "object",
+      "required": [
+        "disabledVesselId",
+        "reliefVesselId",
+        "stationMeters",
+        "reliefPositionMeters",
+        "facingRadians"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "disabledVesselId": { "$ref": "#/$defs/Identifier" },
+        "reliefVesselId": { "$ref": "#/$defs/Identifier" },
+        "stationMeters": { "$ref": "#/$defs/PositionMeters" },
+        "reliefPositionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "lossTick": { "$ref": "#/$defs/Tick" },
+        "approachWaypointsMeters": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/PositionMeters" }
+        }
+      }
+    },
+    "FerryRescueObservation": {
+      "type": "object",
+      "required": [
+        "disabledVesselId",
+        "reliefVesselId",
+        "stationMeters",
+        "reliefPositionMeters",
+        "facingRadians",
+        "reliefLandingId"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "disabledVesselId": { "$ref": "#/$defs/Identifier" },
+        "reliefVesselId": { "$ref": "#/$defs/Identifier" },
+        "stationMeters": { "$ref": "#/$defs/PositionMeters" },
+        "reliefPositionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "reliefLandingId": { "$ref": "#/$defs/Identifier" },
+        "approachWaypointsMeters": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/PositionMeters" }
         }
       }
     },
@@ -1516,6 +1568,34 @@
             "vesselId": { "$ref": "#/$defs/Identifier" },
             "landingId": { "$ref": "#/$defs/Identifier" }
           }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "vesselId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "approach-ferry-rescue" },
+            "vesselId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "vesselId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "return-ferry-rescue" },
+            "vesselId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "vesselId", "reliefVesselId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "transfer-ferry-rescue" },
+            "vesselId": { "$ref": "#/$defs/Identifier" },
+            "reliefVesselId": { "$ref": "#/$defs/Identifier" }
+          }
         }
       ]
     },
@@ -1534,6 +1614,13 @@
           "items": { "$ref": "#/$defs/Identifier" }
         },
         "passengerMassKilograms": { "type": "number", "exclusiveMinimum": 0, "maximum": 320 },
+        "deckSlotIndices": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 0, "maximum": 3 }
+        },
         "phase": { "enum": ["boarding", "aboard", "disembarking", "awaiting-landing"] },
         "completeTick": { "$ref": "#/$defs/Tick" }
       },
@@ -1541,7 +1628,18 @@
       "then": { "required": ["completeTick"], "properties": { "completeTick": true } },
       "else": { "properties": { "completeTick": false } }
     },
-    "FerryHullStatus": { "enum": ["intact", "destroyed"] },
+    "FerryHullStatus": { "enum": ["intact", "disabled", "destroyed"] },
+    "FerryRescueTransfer": {
+      "type": "object",
+      "required": ["groupId", "groupRevision", "reliefVesselId", "clearTicks"],
+      "additionalProperties": false,
+      "properties": {
+        "groupId": { "$ref": "#/$defs/Identifier" },
+        "groupRevision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "reliefVesselId": { "$ref": "#/$defs/Identifier" },
+        "clearTicks": { "type": "integer", "minimum": 0, "maximum": 30 }
+      }
+    },
     "FerryReplayState": {
       "type": "object",
       "required": [
@@ -1563,14 +1661,16 @@
         "positionMeters": { "$ref": "#/$defs/PositionMeters" },
         "facingRadians": { "$ref": "#/$defs/FacingRadians" },
         "speedMetersPerSecond": { "type": "number", "minimum": 0 },
-        "phase": { "enum": ["docked", "crossing", "blocked"] },
+        "phase": { "enum": ["docked", "crossing", "blocked", "disabled", "alongside"] },
         "landingId": { "$ref": "#/$defs/Identifier" },
         "destinationLandingId": { "$ref": "#/$defs/Identifier" },
         "routeLegIndex": { "type": "integer", "minimum": 1, "maximum": 9 },
         "moored": { "const": true },
         "integrityFraction": { "type": "number", "minimum": 0, "maximum": 1 },
         "status": { "$ref": "#/$defs/FerryHullStatus" },
-        "manifest": { "$ref": "#/$defs/FerryManifest" }
+        "manifest": { "$ref": "#/$defs/FerryManifest" },
+        "rescuedManifest": { "$ref": "#/$defs/FerryManifest" },
+        "rescueTransfer": { "$ref": "#/$defs/FerryRescueTransfer" }
       },
       "if": { "properties": { "phase": { "const": "docked" } } },
       "then": {
@@ -1583,11 +1683,22 @@
         }
       },
       "else": {
-        "required": ["destinationLandingId", "manifest"],
-        "properties": {
-          "landingId": false,
-          "destinationLandingId": true,
-          "manifest": { "type": "object", "properties": { "phase": { "const": "aboard" } } }
+        "if": { "properties": { "phase": { "enum": ["crossing", "blocked"] } } },
+        "then": {
+          "required": ["destinationLandingId", "manifest"],
+          "properties": {
+            "landingId": false,
+            "destinationLandingId": true,
+            "manifest": { "type": "object", "properties": { "phase": { "const": "aboard" } } }
+          }
+        },
+        "else": {
+          "properties": {
+            "landingId": false,
+            "destinationLandingId": false,
+            "routeLegIndex": false,
+            "speedMetersPerSecond": { "const": 0 }
+          }
         }
       }
     },
@@ -1606,7 +1717,13 @@
       "properties": {
         "moored": true,
         "integrityFraction": true,
-        "status": true,
+        "status": { "enum": ["intact", "destroyed"] },
+        "rescuedManifest": false,
+        "rescueTransfer": false,
+        "manifest": {
+          "type": "object",
+          "properties": { "deckSlotIndices": false }
+        },
         "phase": { "const": "docked" }
       },
       "if": { "properties": { "status": { "const": "destroyed" } } },
@@ -1615,7 +1732,42 @@
     },
     "FerryUndamagedStateFields": {
       "type": "object",
-      "properties": { "moored": false, "integrityFraction": false, "status": false }
+      "properties": {
+        "phase": { "enum": ["docked", "crossing", "blocked"] },
+        "moored": false,
+        "integrityFraction": false,
+        "status": false,
+        "rescuedManifest": false,
+        "rescueTransfer": false,
+        "manifest": {
+          "type": "object",
+          "properties": { "deckSlotIndices": false }
+        }
+      }
+    },
+    "FerryRescueStateFields": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "moored": false,
+        "integrityFraction": false,
+        "status": { "enum": ["intact", "disabled"] },
+        "manifest": {
+          "type": "object",
+          "required": ["deckSlotIndices"],
+          "properties": { "deckSlotIndices": true }
+        },
+        "rescuedManifest": {
+          "type": "object",
+          "required": ["deckSlotIndices"],
+          "properties": { "deckSlotIndices": true }
+        }
+      },
+      "if": { "properties": { "phase": { "const": "disabled" } } },
+      "then": {
+        "properties": { "status": { "const": "disabled" }, "manifest": true }
+      },
+      "else": { "properties": { "status": { "const": "intact" } } }
     },
     "FerryContact": {
       "type": "object",
@@ -1648,11 +1800,22 @@
     "FerryFireContactFields": {
       "type": "object",
       "required": ["status"],
-      "properties": { "status": true, "ownState": { "$ref": "#/$defs/FerryFireStateFields" } }
+      "properties": {
+        "status": { "enum": ["intact", "destroyed"] },
+        "ownState": { "$ref": "#/$defs/FerryFireStateFields" }
+      }
     },
     "FerryUndamagedContactFields": {
       "type": "object",
       "properties": { "status": false, "ownState": { "$ref": "#/$defs/FerryUndamagedStateFields" } }
+    },
+    "FerryRescueContactFields": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["intact", "disabled"] },
+        "ownState": { "$ref": "#/$defs/FerryRescueStateFields" }
+      }
     },
     "FerryCargoDefinition": {
       "type": "object",
@@ -1666,7 +1829,7 @@
         "shoreSlots": {
           "type": "array",
           "minItems": 2,
-          "maxItems": 2,
+          "maxItems": 4,
           "uniqueItems": true,
           "items": {
             "type": "object",
@@ -1936,7 +2099,8 @@
                   "l02-ferry-v1",
                   "l02-ferry-cargo-v1",
                   "l02-ferry-route-v1",
-                  "l02-ferry-fire-v1"
+                  "l02-ferry-fire-v1",
+                  "l02-ferry-rescue-v1"
                 ]
               }
             }
@@ -1957,7 +2121,12 @@
           "if": {
             "properties": {
               "rulesetId": {
-                "enum": ["l02-ferry-cargo-v1", "l02-ferry-route-v1", "l02-ferry-fire-v1"]
+                "enum": [
+                  "l02-ferry-cargo-v1",
+                  "l02-ferry-route-v1",
+                  "l02-ferry-fire-v1",
+                  "l02-ferry-rescue-v1"
+                ]
               }
             }
           },
@@ -1966,6 +2135,47 @@
             "properties": { "ferryCargo": true, "entities": { "type": "array", "maxItems": 198 } }
           },
           "else": { "properties": { "ferryCargo": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } } },
+          "then": {
+            "properties": {
+              "entities": { "type": "array", "maxItems": 197 },
+              "waterTransport": {
+                "type": "object",
+                "required": ["rescue"],
+                "properties": {
+                  "landings": { "type": "array", "minItems": 4, "maxItems": 4 },
+                  "corridors": { "type": "array", "minItems": 2, "maxItems": 2 },
+                  "vessels": { "type": "array", "minItems": 2, "maxItems": 2 },
+                  "rescue": true
+                }
+              },
+              "ferryCargo": {
+                "type": "object",
+                "properties": {
+                  "shoreSlots": { "type": "array", "minItems": 4, "maxItems": 4 }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "waterTransport": {
+                "type": "object",
+                "properties": {
+                  "landings": { "type": "array", "maxItems": 2 },
+                  "corridors": { "type": "array", "maxItems": 1 },
+                  "vessels": { "type": "array", "maxItems": 1 },
+                  "rescue": false
+                }
+              },
+              "ferryCargo": {
+                "type": "object",
+                "properties": { "shoreSlots": { "type": "array", "maxItems": 2 } }
+              }
+            }
+          }
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l02-ferry-fire-v1" } } },
@@ -2868,7 +3078,8 @@
                   "l02-ferry-v1",
                   "l02-ferry-cargo-v1",
                   "l02-ferry-route-v1",
-                  "l02-ferry-fire-v1"
+                  "l02-ferry-fire-v1",
+                  "l02-ferry-rescue-v1"
                 ]
               }
             }
@@ -2890,7 +3101,12 @@
             "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
-                "enum": ["l02-ferry-cargo-v1", "l02-ferry-route-v1", "l02-ferry-fire-v1"]
+                "enum": [
+                  "l02-ferry-cargo-v1",
+                  "l02-ferry-route-v1",
+                  "l02-ferry-fire-v1",
+                  "l02-ferry-rescue-v1"
+                ]
               }
             }
           },
@@ -2899,6 +3115,28 @@
             "properties": { "ferryCargoContacts": true }
           },
           "else": { "properties": { "ferryCargoContacts": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } }
+          },
+          "then": {
+            "properties": {
+              "ferryRescue": true,
+              "ferryLandings": { "type": "array", "minItems": 4, "maxItems": 4 },
+              "ferryCorridors": { "type": "array", "minItems": 2, "maxItems": 2 },
+              "ferryContacts": { "type": "array", "maxItems": 2 }
+            }
+          },
+          "else": {
+            "properties": {
+              "ferryRescue": false,
+              "ferryLandings": { "type": "array", "maxItems": 2 },
+              "ferryCorridors": { "type": "array", "maxItems": 1 },
+              "ferryContacts": { "type": "array", "maxItems": 1 }
+            }
+          }
         },
         {
           "if": {
@@ -2914,10 +3152,24 @@
             }
           },
           "else": {
-            "properties": {
-              "ferryContacts": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/FerryUndamagedContactFields" }
+            "if": {
+              "required": ["rulesetId"],
+              "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } }
+            },
+            "then": {
+              "properties": {
+                "ferryContacts": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/FerryRescueContactFields" }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "ferryContacts": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/FerryUndamagedContactFields" }
+                }
               }
             }
           }
@@ -3131,20 +3383,21 @@
         "ferryLandings": {
           "type": "array",
           "minItems": 2,
-          "maxItems": 2,
+          "maxItems": 4,
           "items": { "$ref": "#/$defs/FerryLanding" }
         },
         "ferryCorridors": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 1,
+          "maxItems": 2,
           "items": { "$ref": "#/$defs/FerryCorridor" }
         },
         "ferryContacts": {
           "type": "array",
-          "maxItems": 1,
+          "maxItems": 2,
           "items": { "$ref": "#/$defs/FerryContact" }
         },
+        "ferryRescue": { "$ref": "#/$defs/FerryRescueObservation" },
         "ferryCargoContacts": {
           "type": "array",
           "maxItems": 1,
@@ -3514,7 +3767,8 @@
                   "l02-ferry-v1",
                   "l02-ferry-cargo-v1",
                   "l02-ferry-route-v1",
-                  "l02-ferry-fire-v1"
+                  "l02-ferry-fire-v1",
+                  "l02-ferry-rescue-v1"
                 ]
               }
             }
@@ -3526,12 +3780,28 @@
           "if": {
             "properties": {
               "rulesetId": {
-                "enum": ["l02-ferry-cargo-v1", "l02-ferry-route-v1", "l02-ferry-fire-v1"]
+                "enum": [
+                  "l02-ferry-cargo-v1",
+                  "l02-ferry-route-v1",
+                  "l02-ferry-fire-v1",
+                  "l02-ferry-rescue-v1"
+                ]
               }
             }
           },
           "then": { "required": ["finalFerryCargo"], "properties": { "finalFerryCargo": true } },
           "else": { "properties": { "finalFerryCargo": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } } },
+          "then": {
+            "properties": {
+              "finalFerries": { "type": "array", "minItems": 2, "maxItems": 2 }
+            }
+          },
+          "else": {
+            "properties": { "finalFerries": { "type": "array", "maxItems": 1 } }
+          }
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l02-ferry-fire-v1" } } },
@@ -3544,10 +3814,21 @@
             }
           },
           "else": {
-            "properties": {
-              "finalFerries": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/FerryUndamagedStateFields" }
+            "if": { "properties": { "rulesetId": { "const": "l02-ferry-rescue-v1" } } },
+            "then": {
+              "properties": {
+                "finalFerries": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/FerryRescueStateFields" }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "finalFerries": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/FerryUndamagedStateFields" }
+                }
               }
             }
           }
@@ -3652,7 +3933,7 @@
         "finalFerries": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 1,
+          "maxItems": 2,
           "items": { "$ref": "#/$defs/FerryReplayState" }
         },
         "finalFerryCargo": { "$ref": "#/$defs/FerryCargoState" },

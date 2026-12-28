@@ -356,7 +356,7 @@ Reed Shoal adds an authored east channel around water too shallow for the hull. 
 
 Quay Fire tests a moored ferry's destruction against clear and occupied receiving ground. The wreck retains its collision footprint and cargo. The crew moves ashore as one group once all landing slots are clear. [Quay Fire checkpoint](../docs/development/l02-ferry-fire-checkpoint.md)
 
-The proposed underway rescue drill uses an afloat, disabled shuttle and a second ferry with enough spare capacity for the stranded group. Both vessels retain physical clearance requirements, and an atomic deck transfer preserves the stranded warriors' group and condition. [Underway rescue proposal](../docs/design/ferry-underway-loss.md)
+Midchannel Rescue uses an afloat, disabled shuttle and a second ferry with enough spare capacity for the stranded group. The matched trials cover a normal crossing, a clear rescue, and a rescue with an occupied receiving shore. An atomic deck transfer preserves the stranded warriors' group and condition while their supply crate stays with the disabled hull. [Underway rescue design](../docs/design/ferry-underway-loss.md) · [Midchannel Rescue checkpoint](../docs/development/l02-ferry-rescue-checkpoint.md)
 
 The first L03 drill uses a neutral dromedary. Matched gate widths exercise profile clearance, and a human observer can track how the animal's height and cover affect the faction contact. [Dromedary Yard checkpoint](../docs/development/l03-dromedary-checkpoint.md)
 
