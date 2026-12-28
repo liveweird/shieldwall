@@ -364,6 +364,7 @@ export class BattlefieldScene {
   private readonly sightOverlay: SightOverlay;
   private readonly heardSounds: HeardSoundVisuals;
   private heardSoundsVisible = true;
+  private tracksHeardSounds = false;
   private animals?: AnimalVisuals;
   private vehicles?: VehicleVisuals;
   private ferries?: FerryVisuals;
@@ -860,11 +861,11 @@ export class BattlefieldScene {
 
   private updateHeardSounds(): void {
     const observation = this.observation;
+    const reports = observation?.heardSounds;
+    if (reports === undefined && !this.tracksHeardSounds) return;
+    this.tracksHeardSounds = reports !== undefined;
     this.callbacks.onHeardSoundVisual(
-      this.heardSounds.update(
-        this.heardSoundsVisible ? (observation?.heardSounds ?? []) : [],
-        observation?.tick ?? 0,
-      ),
+      this.heardSounds.update(this.heardSoundsVisible ? (reports ?? []) : [], observation?.tick ?? 0),
     );
   }
 

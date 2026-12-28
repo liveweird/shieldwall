@@ -96,6 +96,9 @@ test('reports hidden footsteps by direction without disclosing the patrol', asyn
   await pause.click();
   await expectNoEnemyDisclosure(page);
 
+  await page.getByRole('link', { name: 'Restart Listening Yard' }).click();
+  await expect(metric(page, 'Battle tick')).toHaveText('0', { timeout: 45_000 });
+  await expect(layout).toHaveValue('rain');
   await page.getByLabel('Destination X').fill('0');
   await page.getByLabel('Destination Z').fill('2');
   await page.getByRole('button', { name: 'Issue move' }).click();
