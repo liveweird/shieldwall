@@ -37,6 +37,7 @@ test('delays a clear remote order and can cancel a pending call', async ({ page 
   await expect(page.getByRole('combobox', { name: 'Voice conditions' })).toHaveValue('clear');
   const channel = page.getByRole('region', { name: 'Voice order channel' });
   const destination = page.locator('.shieldwall-battlefield__destination');
+  const activeIntent = page.getByText('Active intent', { exact: true }).locator('..').locator('dd');
   await expect(channel).toBeVisible({ timeout: 45_000 });
   await expect(page.getByLabel('Selected group')).toHaveValue(RECIPIENT_GROUP_ID);
 
@@ -85,21 +86,22 @@ test('delays a clear remote order and can cancel a pending call', async ({ page 
   await page.getByLabel('Destination Z').fill('-6');
   await page.getByRole('button', { name: 'Issue move' }).click();
   await expect(delivery(page, 'pending')).toBeVisible();
-  await expect(destination).toHaveAttribute('data-x', '4');
+  await expect(activeIntent).toHaveText('Move to X 4, Z -6');
   await expect(page.getByRole('button', { name: 'Cancel delivery' })).toBeEnabled();
   await page.getByRole('button', { name: 'Cancel delivery' }).click();
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await waitForDelivery(page, 'cancelled');
   await expect(channel).toContainText('Move to X 4, Z -6');
-  await expect(destination).toHaveAttribute('data-x', '4');
+  await expect(activeIntent).toHaveText('Move to X 4, Z -6');
 
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('button', { name: 'Hold position' }).click();
   await expect(delivery(page, 'pending')).toBeVisible();
-  await expect(destination).toHaveAttribute('data-x', '4');
+  await expect(activeIntent).toHaveText('Move to X 4, Z -6');
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await waitForDelivery(page, 'delivered');
   await expect(channel).toContainText('Holding position');
+  await expect(activeIntent).toHaveText('Holding position');
   await expect(destination).not.toHaveAttribute('data-x');
   expect(errors).toEqual([]);
 });

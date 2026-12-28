@@ -46,10 +46,14 @@ jobs:
         if: always()
         run: docker compose --profile preview stop preview
 
-  browser:
-    name: Browser smoke
+  browser-shard:
+    name: Browser smoke shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Check out repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -57,7 +61,7 @@ jobs:
           persist-credentials: false
 
       - name: Run containerized browser smoke test
-        run: docker compose run --build --name shieldwall-browser-ci browser pnpm test:browser
+        run: docker compose run --build --name shieldwall-browser-ci browser pnpm test:browser --shard=${{ matrix.shard }}/2
 
       - name: Export browser failure artifacts
         if: failure()
@@ -71,7 +75,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: browser-failure-${{ github.run_id }}
+          name: browser-failure-${{ github.run_id }}-shard-${{ matrix.shard }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
@@ -79,3 +83,14 @@ jobs:
       - name: Remove browser test container
         if: always()
         run: docker rm --force shieldwall-browser-ci 2>/dev/null || true
+
+  browser:
+    name: Browser smoke
+    needs: browser-shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both browser shards to pass
+        env:
+          BROWSER_SHARDS_RESULT: ${{ needs['browser-shard'].result }}
+        run: test "$BROWSER_SHARDS_RESULT" = success
