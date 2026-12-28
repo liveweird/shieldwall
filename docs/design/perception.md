@@ -48,7 +48,15 @@ The CPU uses visible faction contacts for tactical decisions and estimates sight
 
 The tactical renderer creates enemy figures only for current visible contacts. Losing visibility disposes the complete figure and its equipment, animation, shadow and picking membership. A dated, non-pickable last-seen marker remains at the remembered position. Flanking, camera height, panning, rotating, close inspection and pause affect the player's perspective only. The contact list distinguishes live and last-seen entries with the observed tick. The map geometry is currently known to both commanders.
 
-Opt-in tactical sound plays published melee impacts and ranged releases and impacts using their event-time positions. Camera influence is limited to stereo placement and attenuation. The minimap will use the same faction projection and event-time knowledge. A future acoustic contact collection can carry an opaque contact identifier, observation tick, estimated position or bearing, confidence and uncertainty. Acoustic hints can exist without a known entity ID and without exact visual pose or equipment. Later selected-warrior sight and hearing overlays will present the authority's evaluated ranges and obstructions, including orientation, rather than camera visibility.
+Opt-in tactical sound plays published melee impacts and ranged releases and impacts using their event-time positions. Camera influence is limited to stereo placement and attenuation. The minimap will use the same faction projection and event-time knowledge. A future acoustic contact collection can carry an opaque contact identifier, observation tick, estimated position or bearing, confidence and uncertainty. Acoustic hints can exist without a known entity ID and without exact visual pose or equipment.
+
+## Estimated sight overlay
+
+The first L05 overlay estimates where a selected warrior or group could see a standing person. It samples a ground grid using the same human eye, facing and target-height rules as personal sight. Group mode combines each conscious roster member's sight in their own facing, including members routing away from the group.
+
+The estimate uses known terrain and obstructions, ambient light and observed smoke, flame and visible vehicles. An unconfirmed breach or hidden plume can change true sight before it changes the faction's information. Enemy contacts are independent of the estimate. The overlay displays the observation tick used for each completed result and can run while battle time is paused. It defaults to Off and uses the existing faction observation without sending commands or creating a new Worker message.
+
+The grid is anchored to world coordinates. It starts at two-metre spacing and coarsens when needed to stay at or below 1,024 samples. The renderer publishes a completed snapshot and refreshes it during battle play. [Verification and scale results](../development/l05-estimated-sight-checkpoint.md)
 
 ## Terrain and acoustics
 

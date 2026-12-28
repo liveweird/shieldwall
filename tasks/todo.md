@@ -366,6 +366,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Acceptance: visualize terrain/obstacle-, orientation- and weather-dependent sight and estimated hearing for a chosen sound class. Distinct unit/group overlays remain useful at different zoom levels and obey fog of war. Heard contacts expose only simulated detection information.
   - Verify: facing and rear/peripheral response, matched open, ridge, tree, building and fence paths for the sight and sound rules, sound strength and environmental masking, group coverage, active pause and camera sweeps, hidden-enemy/unknown-obstacle leak regressions.
   - Dependencies: S17–S19 and stable camera/observation contracts.
+  - [x] Qualify the observation-derived sight estimate for an owned warrior or group, including active pause, bounded rendering effort and hidden-world independence. [Estimated sight checkpoint](../docs/development/l05-estimated-sight-checkpoint.md).
+  - [ ] Define acoustic detection, uncertain heard contacts and hearing overlays for the first supported sound classes.
 - [ ] **L06 — Optional commander character and delayed orders**
   - Scope: commander position, voice-based order range, localized orders, messengers, delivery and recipient lifecycle.
   - Acceptance: commander can give direct orders within effective voice conditions or send a messenger to a distant group. Messengers require actual travel and may be intercepted or killed, causing a failed delivery. Explicit pending/delivered/failed states and group-regroup policy. CPU opponent uses the same constraints if enabled.

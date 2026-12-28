@@ -46,6 +46,12 @@ interface SightObserver {
   readonly conscious: boolean;
 }
 
+export interface StandingSightObserver {
+  readonly positionMeters: PositionMeters;
+  readonly facingRadians: number;
+  readonly conscious: boolean;
+}
+
 interface SightSubject {
   readonly entityId: string;
   readonly positionMeters: PositionMeters;
@@ -211,6 +217,23 @@ function canSeeSubject(
     dynamicSight?.sightRangeAt(subject.positionMeters, sightRangeMeters) ?? sightRangeMeters;
   if (!withinSightBroadPhase(observer, subject.positionMeters, range)) return false;
   return hasClearSightline(observer, subject, geometry, dynamicSight);
+}
+
+/** Shared human eye, standing head/torso samples, range and 180-degree facing evaluation. */
+export function canSeeStandingTarget(
+  observer: StandingSightObserver,
+  targetGroundPosition: PositionMeters,
+  geometry: VisibilityGeometry,
+  sightRangeMeters = MAXIMUM_AMBIENT_SIGHT_METERS,
+  dynamicSight?: DynamicSightConditions,
+): boolean {
+  return canSeeSubject(
+    { entityId: '', ...observer },
+    { entityId: 'standing-target', positionMeters: targetGroundPosition, fallen: false },
+    geometry,
+    Math.min(MAXIMUM_AMBIENT_SIGHT_METERS, sightRangeMeters),
+    dynamicSight,
+  );
 }
 
 function eyePosition(observer: SightObserver): PositionMeters {

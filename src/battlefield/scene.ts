@@ -75,6 +75,12 @@ import { createGraphicsEngine } from '../graphics/engine.js';
 import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDiagnostics.js';
 import type { FoleyListener } from './foley/index.js';
 import { RigidShieldBatches, type RigidShieldHandle } from './rigidShieldBatches.js';
+import {
+  SightOverlay,
+  type SightOverlayEstimate,
+  type SightOverlayTelemetry,
+} from './sightOverlay.js';
+export type { SightOverlayTelemetry } from './sightOverlay.js';
 
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
 
@@ -92,6 +98,7 @@ interface BattlefieldCallbacks {
   onFireVisual(telemetry: FireVisualTelemetry): void;
   onStructureVisual(telemetry: StructureVisualTelemetry): void;
   onAnimalVisual(telemetry: AnimalVisualTelemetry): void;
+  onSightVisual(telemetry: SightOverlayTelemetry): void;
   onFoleyListener(listener: FoleyListener): void;
 }
 
@@ -351,6 +358,7 @@ export class BattlefieldScene {
   private readonly weather: WeatherEffects;
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
+  private readonly sightOverlay: SightOverlay;
   private animals?: AnimalVisuals;
   private vehicles?: VehicleVisuals;
   private ferries?: FerryVisuals;
@@ -470,6 +478,7 @@ export class BattlefieldScene {
     this.weather = new WeatherEffects(this.scene, ambient, sun);
     this.fire = new FireEffects(this.scene);
     this.structures = new TimberStructureVisuals(this.scene, this.shadows);
+    this.sightOverlay = new SightOverlay(this.scene);
     this.camera.onViewMatrixChangedObservable.add(() => {
       this.figureDetailDirty = true;
       this.foleyListenerDirty = true;
@@ -844,6 +853,12 @@ export class BattlefieldScene {
     this.queueProjection();
   }
 
+  setSightEstimate(estimate?: SightOverlayEstimate): void {
+    if (this.disposed) return;
+    this.callbacks.onSightVisual(this.sightOverlay.update(estimate));
+    this.queueProjection();
+  }
+
   setRoutePreview(preview: RoutePreview | null | undefined): void {
     if (this.disposed) return;
     this.routePreview = preview ?? null;
@@ -1052,6 +1067,7 @@ export class BattlefieldScene {
     this.weather.dispose();
     this.fire.dispose();
     this.structures.dispose();
+    this.sightOverlay.dispose();
     this.animals?.dispose();
     this.vehicles?.dispose();
     this.ferries?.dispose();

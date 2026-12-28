@@ -50,6 +50,8 @@ Open [Cliff Hamlet](http://localhost:5173/?mode=command&arena=cliff-hamlet) to a
 
 Open [Frankish Estate](http://localhost:5173/?mode=command&arena=frankish-estate) for a 12v12 Carolingian farmstead skirmish. Reed wall can move up the west track to X −6, Z 3. Reed reserve can go around the barn to X 19, Z −6. Use **Close inspection** on the retinue leader to see the Carolingian sword and round shield. [Frankish Estate design](docs/design/frankish-estate.md)
 
+In the [Sight Drill](http://localhost:5173/?mode=command&arena=perception), choose **Warrior** or **Group** under **Estimated sight** to see sampled coverage using known terrain and observed effects. The overlay is available while paused. [Estimated sight checkpoint](docs/development/l05-estimated-sight-checkpoint.md)
+
 Open [Barricade Trial](http://localhost:5173/?mode=command&arena=barricade-trial) to compare an open approach with a solid timber obstacle. Switch **Approach layout** to restart with the same deployment, then preview and issue the prefilled move to see the detour. [Barricade Trial checkpoint](docs/development/m4-barricade-trial-checkpoint.md).
 
 Open the [Free Animals drill](http://localhost:5173/?mode=command&arena=free-animals) to watch a horse cross behind a screen and a dog use the narrower paddock gate. Move the Reed observer to change what the faction can see. Use **Inspect animal** for a close view of a visible animal. The [fire exercise](http://localhost:5173/?mode=command&arena=free-animals&animal-drill=hazard) demonstrates fear, withdrawal and injury. [Animal design](docs/design/animals.md).
