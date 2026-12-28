@@ -864,8 +864,9 @@ export class BattlefieldScene {
     const reports = observation?.heardSounds;
     if (reports === undefined && !this.tracksHeardSounds) return;
     this.tracksHeardSounds = reports !== undefined;
+    const visibleReports = this.heardSoundsVisible ? (reports ?? []) : [];
     this.callbacks.onHeardSoundVisual(
-      this.heardSounds.update(this.heardSoundsVisible ? (reports ?? []) : [], observation?.tick ?? 0),
+      this.heardSounds.update(visibleReports, observation?.tick ?? 0),
     );
   }
 
