@@ -45,7 +45,8 @@ import {
   COMBINED_SKIRMISH_RULESET_ID,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
-  TERRAIN_GATES_RULESET_ID,
+  TERRAIN_GATES_V2_RULESET_ID,
+  supportsTerrainGateRuleset,
   supportsMoveDestinationOffsets,
   supportsPerceptionRuleset,
   supportsTerrainTrafficRuleset,
@@ -1490,8 +1491,12 @@ export function decideAi(
           supportsTerrainTrafficRuleset(observation.rulesetId)
             ? uniqueGates(
                 findNarrowGates(obstacles),
-                observation.rulesetId === TERRAIN_GATES_RULESET_ID
-                  ? discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE)
+                supportsTerrainGateRuleset(observation.rulesetId)
+                  ? discoverTerrainGates(
+                      terrain,
+                      INFANTRY_TRAVERSAL_PROFILE,
+                      observation.rulesetId === TERRAIN_GATES_V2_RULESET_ID,
+                    )
                   : [],
               )
             : [],

@@ -93,6 +93,7 @@ import {
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
   TERRAIN_GATES_RULESET_ID,
+  TERRAIN_GATES_V2_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -116,6 +117,7 @@ import {
   DROMEDARY_RULESET_ID,
   OVERLAP_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
+  supportsTerrainGateRuleset,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -233,6 +235,7 @@ export const PERCEPTION_SESSION_BUILD = 'm3-perception-v1';
 export const TERRAIN_SESSION_BUILD = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
 export const TERRAIN_GATES_SESSION_BUILD = TERRAIN_GATES_RULESET_ID;
+export const TERRAIN_GATES_V2_SESSION_BUILD = TERRAIN_GATES_V2_RULESET_ID;
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const WINTER_SESSION_BUILD = WINTER_RULESET_ID;
@@ -269,6 +272,7 @@ export {
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
   TERRAIN_GATES_RULESET_ID,
+  TERRAIN_GATES_V2_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -320,6 +324,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_TRAFFIC_SESSION_BUILD;
     case TERRAIN_GATES_RULESET_ID:
       return TERRAIN_GATES_SESSION_BUILD;
+    case TERRAIN_GATES_V2_RULESET_ID:
+      return TERRAIN_GATES_V2_SESSION_BUILD;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
     case WEATHER_V2_RULESET_ID:
@@ -824,8 +830,12 @@ export class BattleSession {
       } catch (error) {
         invalidScenario(error instanceof Error ? error.message : 'Terrain data is invalid.');
       }
-      if (parsed.rulesetId === TERRAIN_GATES_RULESET_ID)
-        this.naturalTerrainGates = discoverTerrainGates(this.terrain, INFANTRY_TRAVERSAL_PROFILE);
+      if (supportsTerrainGateRuleset(parsed.rulesetId))
+        this.naturalTerrainGates = discoverTerrainGates(
+          this.terrain,
+          INFANTRY_TRAVERSAL_PROFILE,
+          parsed.rulesetId === TERRAIN_GATES_V2_RULESET_ID,
+        );
       this.physicalLayout = this.createObstacleLayout(
         obstacles,
         uniqueGates(terrainGates, this.naturalTerrainGates),

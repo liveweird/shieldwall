@@ -327,6 +327,11 @@ const listeningYardLayout: ListeningYardLayout =
   query.get('listening-layout') === 'rain' ? 'rain' : 'quiet';
 const terrainGateLayout: TerrainGateLayout =
   TERRAIN_GATE_LAYOUTS.find((layout) => layout === query.get('crossing-layout')) ?? 'narrow';
+const terrainGateLayoutLabels: Record<TerrainGateLayout, string> = {
+  narrow: 'Narrow ford',
+  wide: 'Wide shallows',
+  single: 'Single lane',
+};
 const terrainGateOpeningOrders = terrainGateOrders();
 const voiceYardLayout: VoiceYardLayout =
   VOICE_YARD_LAYOUTS.find((layout) => layout === query.get('voice-layout')) ?? 'clear';
@@ -2460,7 +2465,7 @@ function CommandBattle({
             ) : isTerrainTrafficArena ? (
               'Stone Gates · Coordinated passage drill'
             ) : isShallowCrossingArena ? (
-              `Shallow Crossing · ${terrainGateLayout === 'narrow' ? 'Narrow ford' : 'Wide shallows'}`
+              `Shallow Crossing · ${terrainGateLayoutLabels[terrainGateLayout]}`
             ) : isFordArena ? (
               'Reedwater Ford · CPU skirmish'
             ) : isTerrainSightArena ? (
@@ -3173,7 +3178,9 @@ function CommandBattle({
         <section
           className="command-preview__weather-bar command-preview__structure-bar"
           aria-label="Shallow Crossing conditions"
-          data-authored-bed-width-meters={terrainGateLayout === 'narrow' ? '1.4' : '9'}
+          data-authored-bed-width-meters={
+            terrainGateLayout === 'narrow' ? '1.4' : terrainGateLayout === 'wide' ? '9' : '0.8'
+          }
         >
           <label htmlFor="crossing-layout-setting">
             Shallow crossing
@@ -3190,7 +3197,7 @@ function CommandBattle({
             >
               {TERRAIN_GATE_LAYOUTS.map((layout) => (
                 <option key={layout} value={layout}>
-                  {layout === 'narrow' ? 'Narrow ford' : 'Wide shallows'}
+                  {terrainGateLayoutLabels[layout]}
                 </option>
               ))}
             </select>
@@ -3201,8 +3208,10 @@ function CommandBattle({
             {terrainGateOpeningOrders[0].destinationMeters.z}; send{' '}
             {terrainGateOpeningOrders[1].groupId} to X{' '}
             {terrainGateOpeningOrders[1].destinationMeters.x}, Z{' '}
-            {terrainGateOpeningOrders[1].destinationMeters.z}. The shallow terrain itself defines
-            the available lanes.
+            {terrainGateOpeningOrders[1].destinationMeters.z}.{' '}
+            {terrainGateLayout === 'single'
+              ? 'The shifted shallow bed leaves one shared lane, so the lines must cross in turn.'
+              : 'The shallow terrain itself defines the available lanes.'}
           </span>
         </section>
       )}

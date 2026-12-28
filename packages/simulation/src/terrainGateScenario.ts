@@ -1,9 +1,9 @@
 import type { GroundPointMeters, Scenario } from '../../contracts/src/index.js';
 import { createPerceptionScenario } from './demoScenario.js';
-import { TERRAIN_GATES_RULESET_ID } from './rulesets.js';
+import { TERRAIN_GATES_RULESET_ID, TERRAIN_GATES_V2_RULESET_ID } from './rulesets.js';
 import { applyTerrain, sampleTerrain } from './terrainScenario.js';
 
-export const TERRAIN_GATE_LAYOUTS = ['narrow', 'wide'] as const;
+export const TERRAIN_GATE_LAYOUTS = ['narrow', 'wide', 'single'] as const;
 export type TerrainGateLayout = (typeof TERRAIN_GATE_LAYOUTS)[number];
 
 const BOUNDS = { minX: -16, maxX: 16, minZ: -16, maxZ: 16 };
@@ -35,13 +35,19 @@ export function terrainGateOrders(): readonly {
 export function createTerrainGateScenario(layout: TerrainGateLayout = 'narrow'): Scenario {
   const base = createPerceptionScenario();
   const footman = base.entities.find(({ factionId }) => factionId === 'hill')!;
-  const halfLevelBed = layout === 'narrow' ? 0.7 : 4.5;
+  const singleLane = layout === 'single';
+  const middleX = singleLane ? 0.4 : 0;
+  const halfLevelBed = layout === 'wide' ? 4.5 : singleLane ? 0.4 : 0.7;
+  const bankRun = singleLane ? 0.65 : 2.1;
   const terrain = sampleTerrain(
     BOUNDS,
-    64,
+    singleLane ? 40 : 64,
     64,
     (x, z) => {
-      const deepBedFraction = Math.min(1, Math.max(0, (Math.abs(x) - halfLevelBed) / 2.1));
+      const deepBedFraction = Math.min(
+        1,
+        Math.max(0, (Math.abs(x - middleX) - halfLevelBed) / bankRun),
+      );
       const channelFraction = Math.min(1, Math.max(0, (4 - Math.abs(z)) / 2.75));
       const bed = -0.16 - 1.26 * deepBedFraction;
       return 0.2 + (bed - 0.2) * channelFraction;
@@ -75,7 +81,7 @@ export function createTerrainGateScenario(layout: TerrainGateLayout = 'narrow'):
     {
       ...base,
       scenarioId: `shallow-crossing-${layout}`,
-      rulesetId: TERRAIN_GATES_RULESET_ID,
+      rulesetId: singleLane ? TERRAIN_GATES_V2_RULESET_ID : TERRAIN_GATES_RULESET_ID,
       seed: 130_801,
       arenaBoundsMeters: BOUNDS,
       contactPolicy: 'line-of-sight',
