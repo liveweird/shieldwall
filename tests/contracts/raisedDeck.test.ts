@@ -25,9 +25,8 @@ const ownGroup = {
   memberIds: [RAISED_DECK_GROUND_WALKER_ID],
   activeOrder: move,
 };
-const observation = {
+const observationBase = {
   schemaVersion: 1,
-  rulesetId: scenario.rulesetId,
   scenarioId: scenario.scenarioId,
   battleId: 'raised-deck-contract',
   factionId: 'reed',
@@ -36,6 +35,10 @@ const observation = {
   ownGroups: [ownGroup],
   ownEntities: scenario.entities.filter(({ factionId }) => factionId === 'reed'),
   enemyContacts: [],
+};
+const observation = {
+  ...observationBase,
+  rulesetId: scenario.rulesetId,
   walkableStructure: structure,
   ownSurfaceAssignments: scenario.surfaceAssignments!.filter(({ entityId }) =>
     entityId.startsWith('reed-'),
@@ -83,16 +86,11 @@ describe('Raised Deck surface contracts', () => {
     expect(() =>
       parseFactionObservation({ ...observation, ownSurfaceAssignments: undefined }),
     ).toThrow(ContractError);
-    const {
-      walkableStructure: _structure,
-      ownSurfaceAssignments: _assignments,
-      ...current
-    } = observation;
     expect(() =>
-      parseFactionObservation({ ...current, rulesetId: 'l08-terrain-gates-v1' }),
+      parseFactionObservation({ ...observationBase, rulesetId: 'l08-terrain-gates-v1' }),
     ).toThrow(ContractError);
     const predecessor = {
-      ...current,
+      ...observationBase,
       rulesetId: 'l08-terrain-gates-v1',
       ownGroups: [{ ...ownGroup, activeOrder: { kind: 'hold' } }],
     };

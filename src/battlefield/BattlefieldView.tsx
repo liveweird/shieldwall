@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  ClockStatus,
-  FactionObservation,
-  GroundPointMeters,
-} from '../../packages/contracts/src/index.js';
+import type { ClockStatus, FactionObservation } from '../../packages/contracts/src/index.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import {
   createObservedSightJob,
