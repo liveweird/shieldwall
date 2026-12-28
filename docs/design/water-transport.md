@@ -30,6 +30,14 @@ Reed Shoal leaves too little water under the hull on the direct course. The auth
 
 The shuttle turns in place before each leg and aligns with the authored berth before docking. This drill uses a provisional 90° per second turn rate. The clearance check for a turn uses a square that contains the hull at every angle. A straight leg uses the continuously swept hull rectangle against the terrain. Both checks use the same full-load draft limit and are verified during scenario initialization and movement. When an obstruction stops a turn or leg, the ship keeps its pose, crew and cargo and retries on subsequent ticks.
 
+## Dockside damage and evacuation
+
+Quay Fire starts with a damaged shuttle moored at the south landing. The same two-person crew brings the crate aboard before a scripted shore fire heats the hull. Shared fire sampling controls the provisional integrity loss. The ship stays at the berth throughout this drill.
+
+If the hull reaches zero integrity, fire resolves before commands and transfer commits on that tick. A boarding reservation is released with the group still ashore. An interrupted cargo transfer leaves the crate in its source location. An aboard manifest becomes an automatic evacuation request. The crew leaves together once the receiving paths and slots clear. A blocked evacuation keeps all passenger identities and positions aboard the stationary wreck. The wreck continues to occupy its hull footprint and carries any loaded crate after the crew leaves.
+
+The ordered crew can move again after evacuation. The owning faction sees hull integrity and the pending evacuation. Other factions receive the intact or destroyed state only under the usual sight rules. Underway loss, rescue and contested crossing rules remain open for a later skirmish slice.
+
 ## Implementation sequence
 
 1. **Define the boundary.** Specify the vessel, landings, corridor, passenger manifest and command lifecycle in a new ruleset. Add schema tests for invalid corridors and berths, over-capacity inputs and commands with conflicting authority. Regenerate types before integrating the session and Worker. [Battle protocol](../architecture/battle-protocol.md)

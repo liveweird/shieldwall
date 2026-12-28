@@ -138,6 +138,8 @@ Play the [Ferry Cargo drill](http://127.0.0.1:5173/?mode=command&arena=ferry-car
 
 Play [Reed Shoal](http://127.0.0.1:5173/?mode=command&arena=ferry-route) to follow the marked east channel around shallow water. Stage at X 0, Z 15, board and load. Cross, unload on the far bank, then reload and return. Pass `--ferry-route` to record both loaded crossings. [Reed Shoal checkpoint](docs/development/l02-ferry-route-checkpoint.md).
 
+Play [Quay Fire](http://127.0.0.1:5173/?mode=command&arena=ferry-fire&ferry-layout=occupied) to evacuate a moored ferry after its damaged hull gives way. Stage at X 0, Z 8, board and load the crate. Move the guard onto X −1.5, Z 8 before ignition to block the receiving shore. Move the guard to X −6, Z 11 to let the crew leave the wreck. Pass `--ferry-fire clear` or `--ferry-fire occupied` to record the drill. [Quay Fire checkpoint](docs/development/l02-ferry-fire-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

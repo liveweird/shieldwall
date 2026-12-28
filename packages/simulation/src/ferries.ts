@@ -15,6 +15,7 @@ import {
   type WaterTransportDefinition,
 } from '../../contracts/src/index.js';
 import { ferryProfile, type FerryProfile } from './ferryProfiles.js';
+import { sampleFireHeat, type FireFrame } from './fire.js';
 import { canFollowOrders } from './morale.js';
 import type { VisualFrame } from './perception.js';
 import {
@@ -45,6 +46,9 @@ interface InternalFerry {
   routeLegIndex?: number;
   routeTranslateAfterTick?: number;
   manifest?: FerryManifest;
+  readonly moored?: true;
+  integrityFraction?: number;
+  status?: 'intact' | 'destroyed';
 }
 
 export interface FerryAdvanceInputs {
@@ -59,6 +63,11 @@ export interface FerryAdvanceResult {
   readonly movementAuthorityChanged: boolean;
   readonly completedVesselIds: readonly Identifier[];
   readonly cancelledVesselIds: readonly Identifier[];
+}
+
+export interface FerryFireDamageResult {
+  readonly newlyDestroyedVesselIds: readonly Identifier[];
+  readonly movementAuthorityChanged: boolean;
 }
 
 export interface FerryGroupInput {
@@ -111,6 +120,10 @@ function snapshot(vesselId: Identifier, ferry: InternalFerry): FerryReplayState 
       ? {}
       : { destinationLandingId: ferry.destinationLandingId }),
     ...(ferry.routeLegIndex === undefined ? {} : { routeLegIndex: ferry.routeLegIndex }),
+    ...(ferry.moored === undefined ? {} : { moored: ferry.moored }),
+    ...(ferry.integrityFraction === undefined
+      ? {}
+      : { integrityFraction: ferry.integrityFraction, status: ferry.status! }),
     ...(ferry.manifest === undefined ? {} : { manifest: copyManifest(ferry.manifest) }),
   });
 }
@@ -201,7 +214,7 @@ export class FerrySystem {
     cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean,
   ): boolean {
     const ferry = this.ferries.get(vesselId);
-    if (!ferry || ferry.factionId !== group.factionId) return false;
+    if (!ferry || ferry.factionId !== group.factionId || ferry.status === 'destroyed') return false;
     if (kind === 'board-ferry')
       return this.canBoard(ferry, group, entities, cargoMassKilograms, cargoBlocksTransfer);
     if (ferry.manifest?.groupId !== group.groupId) return false;
@@ -213,6 +226,7 @@ export class FerrySystem {
       );
     if (kind === 'disembark-ferry')
       return ferry.phase === 'docked' && ferry.manifest.phase === 'aboard';
+    if (ferry.moored) return false;
     const corridor = this.corridors.get(ferry.corridorId)!;
     return (
       ferry.phase === 'docked' &&
@@ -291,6 +305,45 @@ export class FerrySystem {
         -Math.sin(ferry.facingRadians) * ferry.profile.cargoBayLateralMeters +
         Math.cos(ferry.facingRadians) * ferry.profile.cargoBayForwardMeters,
     };
+  }
+
+  advanceFireDamage(tick: number, frame: FireFrame): FerryFireDamageResult {
+    if (frame.tick !== tick)
+      throw new RangeError(`Ferry fire frame tick ${frame.tick} does not match tick ${tick}.`);
+    const newlyDestroyedVesselIds: Identifier[] = [];
+    let movementAuthorityChanged = false;
+    let changed = false;
+    for (const [vesselId, ferry] of this.ferries) {
+      if (ferry.integrityFraction === undefined || ferry.status === 'destroyed') continue;
+      const heat = Math.max(
+        ...this.hullFireSamplePoints(ferry).map(
+          (point) => sampleFireHeat(frame, point, point, this.obstacles).strengthFraction,
+        ),
+      );
+      if (heat <= 0) continue;
+      ferry.integrityFraction = Math.max(
+        0,
+        ferry.integrityFraction - (heat * ferry.profile.fireDamagePerSecond) / TICK_HZ,
+      );
+      changed = true;
+      if (ferry.integrityFraction > 0) continue;
+      ferry.integrityFraction = 0;
+      ferry.status = 'destroyed';
+      ferry.speedMetersPerSecond = 0;
+      if (ferry.manifest?.phase === 'boarding') {
+        ferry.manifest = undefined;
+        movementAuthorityChanged = true;
+      } else if (ferry.manifest) {
+        ferry.manifest = copyManifest({
+          ...ferry.manifest,
+          phase: 'awaiting-landing',
+          completeTick: undefined,
+        });
+      }
+      newlyDestroyedVesselIds.push(vesselId);
+    }
+    if (changed) this.refreshSnapshot();
+    return { newlyDestroyedVesselIds, movementAuthorityChanged };
   }
 
   advance(tick: number, inputs: FerryAdvanceInputs): FerryAdvanceResult {
@@ -377,7 +430,41 @@ export class FerrySystem {
       speedMetersPerSecond: 0,
       phase: 'docked',
       landingId: landing.landingId,
+      ...(initial.moored === undefined ? {} : { moored: initial.moored }),
+      ...(initial.initialIntegrityFraction === undefined
+        ? {}
+        : {
+            integrityFraction: initial.initialIntegrityFraction,
+            status: 'intact' as const,
+          }),
     });
+  }
+
+  private hullFireSamplePoints(ferry: InternalFerry): PositionMeters[] {
+    const halfLength = ferry.profile.body.lengthMeters / 2;
+    const halfWidth = ferry.profile.body.widthMeters / 2;
+    const offsets = [
+      [0, 0],
+      [-halfWidth, -halfLength],
+      [halfWidth, -halfLength],
+      [-halfWidth, halfLength],
+      [halfWidth, halfLength],
+      [0, -halfLength],
+      [0, halfLength],
+      [-halfWidth, 0],
+      [halfWidth, 0],
+    ] as const;
+    return offsets.map(([lateral, forward]) => ({
+      x:
+        ferry.positionMeters.x +
+        Math.cos(ferry.facingRadians) * lateral +
+        Math.sin(ferry.facingRadians) * forward,
+      y: ferry.positionMeters.y,
+      z:
+        ferry.positionMeters.z -
+        Math.sin(ferry.facingRadians) * lateral +
+        Math.cos(ferry.facingRadians) * forward,
+    }));
   }
 
   private validateLanding(landing: FerryLanding): void {
@@ -931,6 +1018,7 @@ export class FerryContactMemory {
             speedMetersPerSecond: ferry.speedMetersPerSecond,
             observedTick: frame.tick,
             visibility: 'visible',
+            ...(ferry.status === undefined ? {} : { status: ferry.status }),
             ...(own ? { ownState: structuredClone(ferry) } : {}),
           });
         } else {

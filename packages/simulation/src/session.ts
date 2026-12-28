@@ -102,6 +102,7 @@ import {
   FERRY_RULESET_ID,
   FERRY_CARGO_RULESET_ID,
   FERRY_ROUTE_RULESET_ID,
+  FERRY_FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -203,6 +204,7 @@ export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
 export const FERRY_SESSION_BUILD = FERRY_RULESET_ID;
 export const FERRY_CARGO_SESSION_BUILD = FERRY_CARGO_RULESET_ID;
 export const FERRY_ROUTE_SESSION_BUILD = FERRY_ROUTE_RULESET_ID;
+export const FERRY_FIRE_SESSION_BUILD = FERRY_FIRE_RULESET_ID;
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -291,6 +293,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FERRY_CARGO_SESSION_BUILD;
     case FERRY_ROUTE_RULESET_ID:
       return FERRY_ROUTE_SESSION_BUILD;
+    case FERRY_FIRE_RULESET_ID:
+      return FERRY_FIRE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -1341,6 +1345,13 @@ export class BattleSession {
         this.vehicles?.advanceDamage(this.currentTick, this.fire.current);
         const destroyed = this.structures?.advance(this.fire.current);
         if (destroyed?.length) this.removePhysicalStructures(destroyed);
+        const ferryDamage = this.ferries?.advanceFireDamage(this.currentTick, this.fire.current);
+        for (const vesselId of ferryDamage?.newlyDestroyedVesselIds ?? []) {
+          this.ferryCargo?.cancelTransfer(vesselId);
+          this.completeFerryCargoOrder(vesselId, terminalOutcomes, 'ferry-unavailable');
+          this.completeFerryOrder(vesselId, terminalOutcomes, 'ferry-unavailable');
+        }
+        if (ferryDamage?.movementAuthorityChanged) this.reconcileMovementParticipants();
         this.updateFireSight();
       }
       const outcomes = this.executeCurrentTick();

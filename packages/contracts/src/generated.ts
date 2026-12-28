@@ -344,6 +344,7 @@ export type AnimalSpecies = 'horse' | 'dog';
 export type AnimalActivity =
   'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden' | 'pulling' | 'attacking';
 export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter';
+export type FerryHullStatus = 'intact' | 'destroyed';
 export type FerryCargoLocation =
   | {
       kind: 'shore';
@@ -658,6 +659,8 @@ export interface FerryInitialization {
   profileId: 'shuttle-ferry-v1';
   corridorId: Identifier;
   landingId: Identifier;
+  moored?: true;
+  initialIntegrityFraction?: number;
 }
 export interface FerryCargoDefinition {
   cargoId: Identifier;
@@ -859,6 +862,7 @@ export interface FerryContact {
   speedMetersPerSecond: number;
   observedTick: Tick;
   visibility: 'visible' | 'last-known';
+  status?: FerryHullStatus;
   ownState?: FerryReplayState;
 }
 export interface FerryReplayState {
@@ -873,6 +877,9 @@ export interface FerryReplayState {
   landingId?: Identifier;
   destinationLandingId?: Identifier;
   routeLegIndex?: number;
+  moored?: true;
+  integrityFraction?: number;
+  status?: FerryHullStatus;
   manifest?: FerryManifest;
 }
 export interface FerryManifest {

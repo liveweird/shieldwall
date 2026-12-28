@@ -10,6 +10,7 @@ export interface FerryProfile {
   readonly minimumWaterDepthMeters: number;
   readonly speedMetersPerSecond: number;
   readonly turnRadiansPerSecond: number;
+  readonly fireDamagePerSecond: number;
   readonly deckElevationMeters: number;
   readonly cargoBayForwardMeters: number;
   readonly cargoBayLateralMeters: number;
@@ -27,6 +28,7 @@ export const SHUTTLE_FERRY_PROFILE: FerryProfile = Object.freeze({
   minimumWaterDepthMeters: 0.75,
   speedMetersPerSecond: 2.4,
   turnRadiansPerSecond: Math.PI / 2,
+  fireDamagePerSecond: 0.02,
   deckElevationMeters: 0.35,
   cargoBayForwardMeters: 1.55,
   cargoBayLateralMeters: -0.6,
