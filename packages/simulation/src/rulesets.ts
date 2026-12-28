@@ -29,6 +29,7 @@ export const FERRY_FIRE_RULESET_ID = 'l02-ferry-fire-v1';
 export const FERRY_RESCUE_RULESET_ID = 'l02-ferry-rescue-v1';
 export const FERRY_CONTESTED_RULESET_ID = 'l02-ferry-contested-v1';
 export const DROMEDARY_RULESET_ID = 'l03-dromedary-v1';
+export const PACK_DELIVERY_RULESET_ID = 'l03-pack-delivery-v1';
 export const OVERLAP_RULESET_ID = 'l10-overlap-v1';
 export const MELEE_CLEARANCE_RULESET_ID = 'l13-melee-clearance-v1';
 
@@ -59,6 +60,7 @@ export function supportsFireRuleset(rulesetId: string | undefined): boolean {
     rulesetId === FIRE_RULESET_ID ||
     rulesetId === FREE_ANIMALS_RULESET_ID ||
     rulesetId === DROMEDARY_RULESET_ID ||
+    rulesetId === PACK_DELIVERY_RULESET_ID ||
     rulesetId === MOUNTED_COMBAT_RULESET_ID ||
     rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
     rulesetId === WAR_DOG_RULESET_ID ||

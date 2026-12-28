@@ -35,6 +35,7 @@ export type Scenario = {
    * @maxItems 198
    */
   animals?: AnimalInitialization[];
+  packDelivery?: PackDeliveryDefinition;
   /**
    * @maxItems 198
    */
@@ -321,6 +322,10 @@ export type FactionObservation = {
    */
   animalContacts?: AnimalContact[];
   /**
+   * @maxItems 1
+   */
+  groundPackContacts?: GroundPackContact[];
+  /**
    * @maxItems 16
    */
   heardSounds?: HeardSound[];
@@ -413,6 +418,7 @@ export type AnimalSpecies = 'horse' | 'dog' | 'dromedary';
 export type AnimalActivity =
   'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden' | 'pulling' | 'attacking';
 export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter' | 'pace';
+export type PackPosture = 'standing' | 'kneeling';
 export type FerryHullStatus = 'intact' | 'disabled' | 'destroyed';
 export type FerryCargoLocation =
   | {
@@ -563,6 +569,7 @@ export type ReplayTrace = {
    * @maxItems 198
    */
   finalAnimals?: AnimalReplayState[];
+  finalPackDelivery?: PackDeliveryReplayState;
   /**
    * @maxItems 198
    */
@@ -672,6 +679,25 @@ export interface AnimalInitialization {
 export interface GroundPointMeters {
   x: number;
   z: number;
+}
+export interface PackDeliveryDefinition {
+  camelId: Identifier;
+  handlerId: Identifier;
+  cargoId: Identifier;
+  leftMassKg: number;
+  rightMassKg: number;
+  source: PackDeliveryBay;
+  destination: PackDeliveryBay;
+  /**
+   * @maxItems 16
+   */
+  routeMeters: GroundPointMeters[];
+}
+export interface PackDeliveryBay {
+  camelPositionMeters: GroundPointMeters;
+  handlerPositionMeters: GroundPointMeters;
+  packPositionMeters: GroundPointMeters;
+  facingRadians: FacingRadians;
 }
 export interface DogHandlerAssociation {
   handlerEntityId: Identifier;
@@ -976,6 +1002,7 @@ export interface AnimalContact {
   activity: AnimalActivity;
   gait: AnimalGait;
   speedMetersPerSecond: number;
+  packGear?: PackGear;
   ownHorseCondition?: {
     staminaFraction: number;
     fearFraction: number;
@@ -990,6 +1017,16 @@ export interface AnimalBodyDimensions {
   shoulderWidthMeters: number;
   pelvisWidthMeters: number;
   clearanceRadiusMeters: number;
+}
+export interface PackGear {
+  posture: PackPosture;
+  loaded: boolean;
+}
+export interface GroundPackContact {
+  cargoId: Identifier;
+  positionMeters: PositionMeters;
+  observedTick: Tick;
+  visibility: 'visible' | 'last-seen';
 }
 export interface HeardSound {
   heardId: Identifier;
@@ -1241,6 +1278,14 @@ export interface AnimalReplayState {
   routeDestinationMeters?: GroundPointMeters;
   routeMeters?: GroundPointMeters[];
   replanAfterTick?: Tick;
+}
+export interface PackDeliveryReplayState {
+  phase: 'approach' | 'loading' | 'delivering' | 'unloading' | 'delivered' | 'failed';
+  location: 'source' | 'saddle' | 'destination';
+  led: boolean;
+  posture: PackPosture;
+  clearTicks: number;
+  routeIndex: number;
 }
 export interface WarDogReplayState {
   handlerEntityId: Identifier;

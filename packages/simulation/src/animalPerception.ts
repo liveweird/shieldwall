@@ -1,9 +1,16 @@
 import type {
   AnimalContact,
   AnimalReplayState,
+  PackGear,
+  PackPosture,
   PositionMeters,
 } from '../../contracts/src/index.js';
-import { animalProfile, type AnimalProfile } from './animalProfiles.js';
+import {
+  animalProfile,
+  ANIMAL_LOW_POSE_DROP_FRACTION,
+  DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS,
+  type AnimalProfile,
+} from './animalProfiles.js';
 import {
   pointSightIsClear,
   type DynamicSightConditions,
@@ -20,6 +27,7 @@ export function animalSeesPoint(
   ambientSightRangeMeters: number,
   dynamicSight?: DynamicSightConditions,
   ignoredVolumeId?: string,
+  posture?: PackPosture,
 ): boolean {
   if (animal.activity === 'incapacitated') return false;
   const ambientRange = Math.min(profile.sightRangeMeters, ambientSightRangeMeters);
@@ -36,7 +44,12 @@ export function animalSeesPoint(
   if (forward < boundary - 1e-12) return false;
   const eye = {
     ...animal.positionMeters,
-    y: animal.positionMeters.y + profile.eyeHeightMeters,
+    y:
+      animal.positionMeters.y +
+      profile.eyeHeightMeters -
+      (posture === 'kneeling'
+        ? profile.body.withersHeightMeters * ANIMAL_LOW_POSE_DROP_FRACTION
+        : 0),
   };
   return pointSightIsClear(eye, point, geometry, dynamicSight, ignoredVolumeId);
 }
@@ -45,8 +58,11 @@ export function animalSeesPoint(
 export function animalSeenAt(
   animal: AnimalReplayState,
   seesPoint: (point: PositionMeters) => boolean,
+  posture?: PackPosture,
 ): boolean {
   const profile = animalProfile(animal.profileId);
+  const bodyDrop =
+    posture === 'kneeling' ? profile.body.withersHeightMeters * ANIMAL_LOW_POSE_DROP_FRACTION : 0;
   const heights =
     animal.activity === 'incapacitated'
       ? [profile.body.withersHeightMeters * 0.25]
@@ -54,7 +70,7 @@ export function animalSeenAt(
   return heights.some((height) =>
     seesPoint({
       ...animal.positionMeters,
-      y: animal.positionMeters.y + height,
+      y: animal.positionMeters.y + Math.max(0, height - bodyDrop),
     }),
   );
 }
@@ -67,6 +83,7 @@ export class AnimalContactMemory {
     frame: VisualFrame,
     animals: readonly AnimalReplayState[],
     ownerByAnimal?: ReadonlyMap<string, string>,
+    packGearByAnimal?: ReadonlyMap<string, PackGear>,
   ): void {
     if (!animals.length) return;
     for (const factionId of factionIds) {
@@ -75,19 +92,28 @@ export class AnimalContactMemory {
         const profile = animalProfile(animal.profileId);
         const { positionMeters, activity } = animal;
         const own = ownerByAnimal?.get(animal.entityId) === factionId;
+        const packGear = packGearByAnimal?.get(animal.entityId);
         const visible =
-          own || animalSeenAt(animal, (point) => frame.factionSeesPoint(factionId, point));
+          own ||
+          animalSeenAt(
+            animal,
+            (point) => frame.factionSeesPoint(factionId, point),
+            packGear?.posture,
+          );
         if (visible) {
           memory.set(animal.entityId, {
             entityId: animal.entityId,
             profileId: animal.profileId,
             species: profile.species,
-            body: profile.body,
+            body: packGear?.loaded
+              ? { ...profile.body, clearanceRadiusMeters: DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS }
+              : profile.body,
             positionMeters: { ...positionMeters },
             facingRadians: animal.facingRadians,
             activity,
             gait: animal.gait,
             speedMetersPerSecond: animal.speedMetersPerSecond,
+            ...(packGear ? { packGear: { ...packGear } } : {}),
             observedTick: frame.tick,
             visibility: 'visible',
             ...(own && profile.species === 'horse'

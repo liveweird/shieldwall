@@ -64,6 +64,51 @@ function advance(
   });
 }
 
+it('charges the loaded dromedary more effort per metre at a lower led walk ceiling', () => {
+  function sampleWalk(loaded: boolean) {
+    const system = new AnimalSystem(
+      [initial('camel', { profileId: 'dromedary-v1', roamWaypointsMeters: undefined })],
+      flatTerrain(),
+      [],
+    );
+    const control = {
+      holding: false,
+      loaded,
+      handlerEntityId: 'handler',
+      destinationMeters: { x: 0, z: 20 },
+      coupled: {
+        maximumTurnRadiansPerSecond: 0.4,
+        canCommit: () => true,
+        commit: () => {},
+        stop: () => {},
+      },
+    };
+    try {
+      for (let tick = 1; tick <= 210; tick += 1)
+        advance(system, tick, { leading: new Map([['camel', control]]) });
+      const walking = system.states[0];
+      const hold = new Map([['camel', { ...control, holding: true }]]);
+      for (let tick = 211; tick <= 270; tick += 1) advance(system, tick, { leading: hold });
+      const rested = system.states[0];
+      expect(rested.gait).toBe('stand');
+      expect(rested.speedMetersPerSecond).toBe(0);
+      expect(rested.staminaFraction).toBeGreaterThan(walking.staminaFraction);
+      return {
+        speed: walking.speedMetersPerSecond,
+        effortPerMetre: (1 - walking.staminaFraction) / walking.positionMeters.z,
+      };
+    } finally {
+      system.dispose();
+    }
+  }
+
+  const empty = sampleWalk(false);
+  const loaded = sampleWalk(true);
+  expect(empty.speed).toBeCloseTo(1.35, 10);
+  expect(loaded.speed).toBeCloseTo(1.08, 10);
+  expect(loaded.effortPerMetre).toBeCloseTo(empty.effortPerMetre * 1.25, 10);
+});
+
 describe('S24 free-animal profiles', () => {
   it('publishes deeply immutable measured bodies and provisional level gaits', () => {
     const horse = animalProfile('horse-v1');

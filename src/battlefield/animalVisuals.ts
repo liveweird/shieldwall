@@ -9,6 +9,7 @@ import {
   Vector3,
 } from '@babylonjs/core';
 import type { AnimalContact } from '../../packages/contracts/src/index.js';
+import { ANIMAL_LOW_POSE_DROP_FRACTION } from '../../packages/simulation/src/animalProfiles.js';
 
 export interface AnimalVisualTelemetry {
   visible: number;
@@ -32,6 +33,7 @@ interface AnimalVisual {
   root: TransformNode;
   meshes: Mesh[];
   tack: Mesh[];
+  packLoad: Mesh[];
   legs: AnimalLeg[];
   head: TransformNode;
   tail: TransformNode;
@@ -363,7 +365,43 @@ export class AnimalVisuals {
       roundedFeet: true,
     });
     const tail = this.createTail(contact, root, meshes, this.dromedaryDark, 0.38, 0.45);
-    return { root, meshes, tack: [], legs, head, tail };
+    const tack: Mesh[] = [];
+    const packLoad: Mesh[] = [];
+    if (contact.packGear) {
+      const saddle = configureMesh(
+        MeshBuilder.CreateBox(
+          `dromedary-${contact.entityId}-pack-saddle`,
+          {
+            width: body.pelvisWidthMeters * 1.15,
+            height: 0.16,
+            depth: body.torsoLengthMeters * 0.58,
+          },
+          this.scene,
+        ),
+        root,
+        this.horseTack,
+        this.shadows,
+      );
+      saddle.position.set(0, body.withersHeightMeters * 1.02, -body.torsoLengthMeters * 0.08);
+      meshes.push(saddle);
+      tack.push(saddle);
+      for (const side of [-1, 1]) {
+        const pack = configureMesh(
+          MeshBuilder.CreateBox(
+            `dromedary-${contact.entityId}-water-pack-${side}`,
+            { width: 0.62, height: 0.72, depth: 0.88 },
+            this.scene,
+          ),
+          root,
+          this.horseTack,
+          this.shadows,
+        );
+        pack.position.set(side * 0.64, body.withersHeightMeters * 0.84, -0.12);
+        meshes.push(pack);
+        packLoad.push(pack);
+      }
+    }
+    return { root, meshes, tack, packLoad, legs, head, tail };
   }
 
   private createHorse(contact: AnimalContact): AnimalVisual {
@@ -515,7 +553,7 @@ export class AnimalVisuals {
     const legs = this.createLegs(contact, root, meshes, this.horseDark, 0.15, 0.16);
     const tail = this.createTail(contact, root, meshes, this.horseDark, 0.45, 0.84);
     const tack = this.createHorseTack(contact, root, meshes);
-    return { root, meshes, tack, legs, head, tail };
+    return { root, meshes, tack, packLoad: [], legs, head, tail };
   }
 
   private createDog(contact: AnimalContact): AnimalVisual {
@@ -638,7 +676,7 @@ export class AnimalVisuals {
     }
     const legs = this.createLegs(contact, root, meshes, this.dogDark, 0.19, 0.18);
     const tail = this.createTail(contact, root, meshes, this.dogCoat, 0.46, 1.02);
-    return { root, meshes, tack: [], legs, head, tail };
+    return { root, meshes, tack: [], packLoad: [], legs, head, tail };
   }
 
   private createHorseTack(contact: AnimalContact, root: TransformNode, meshes: Mesh[]): Mesh[] {
@@ -834,13 +872,17 @@ export class AnimalVisuals {
               : 0.34
       : 0;
     const stride = contact.species === 'dromedary' ? Math.min(rawStride, 0.46) : rawStride;
-    for (const mesh of visual.tack) mesh.setEnabled(contact.activity === 'ridden' || associated);
+    const packGear = contact.packGear;
+    for (const mesh of visual.tack)
+      mesh.setEnabled(contact.activity === 'ridden' || associated || packGear !== undefined);
+    for (const mesh of visual.packLoad) mesh.setEnabled(packGear?.loaded === true);
     // Drop the body to the ground as the legs fold under the torso.
-    const bodyDrop = contact.body.withersHeightMeters * 0.465;
+    const bodyDrop = contact.body.withersHeightMeters * ANIMAL_LOW_POSE_DROP_FRACTION;
+    const kneeling = packGear?.posture === 'kneeling';
     visual.root.position.set(
       contact.positionMeters.x,
       contact.positionMeters.y +
-        (incapacitated
+        (incapacitated || kneeling
           ? -bodyDrop
           : attacking
             ? Math.max(0, Math.sin(phase)) * contact.body.withersHeightMeters * 0.08
@@ -861,8 +903,9 @@ export class AnimalVisuals {
             ? 1
             : -1;
       const fold = index < 2 ? 1 : -1;
-      hip.rotation.x = incapacitated ? fold * 1.55 : Math.sin(phase) * stride * diagonal;
-      knee.rotation.x = incapacitated ? -fold * 2.65 : 0;
+      hip.rotation.x =
+        incapacitated || kneeling ? fold * 1.55 : Math.sin(phase) * stride * diagonal;
+      knee.rotation.x = incapacitated || kneeling ? -fold * 2.65 : 0;
     }
     visual.head.rotation.x = incapacitated
       ? 0.35

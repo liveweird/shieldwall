@@ -1058,6 +1058,86 @@
         "gait": { "enum": ["stand", "walk", "pace"] }
       }
     },
+    "PackPosture": { "enum": ["standing", "kneeling"] },
+    "PackGear": {
+      "type": "object",
+      "required": ["posture", "loaded"],
+      "additionalProperties": false,
+      "properties": {
+        "posture": { "$ref": "#/$defs/PackPosture" },
+        "loaded": { "type": "boolean" }
+      }
+    },
+    "PackDeliveryBay": {
+      "type": "object",
+      "required": [
+        "camelPositionMeters",
+        "handlerPositionMeters",
+        "packPositionMeters",
+        "facingRadians"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "camelPositionMeters": { "$ref": "#/$defs/GroundPointMeters" },
+        "handlerPositionMeters": { "$ref": "#/$defs/GroundPointMeters" },
+        "packPositionMeters": { "$ref": "#/$defs/GroundPointMeters" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" }
+      }
+    },
+    "PackDeliveryDefinition": {
+      "type": "object",
+      "required": [
+        "camelId",
+        "handlerId",
+        "cargoId",
+        "leftMassKg",
+        "rightMassKg",
+        "source",
+        "destination",
+        "routeMeters"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "camelId": { "$ref": "#/$defs/Identifier" },
+        "handlerId": { "$ref": "#/$defs/Identifier" },
+        "cargoId": { "$ref": "#/$defs/Identifier" },
+        "leftMassKg": { "type": "number", "exclusiveMinimum": 0, "maximum": 45 },
+        "rightMassKg": { "type": "number", "exclusiveMinimum": 0, "maximum": 45 },
+        "source": { "$ref": "#/$defs/PackDeliveryBay" },
+        "destination": { "$ref": "#/$defs/PackDeliveryBay" },
+        "routeMeters": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/GroundPointMeters" }
+        }
+      }
+    },
+    "GroundPackContact": {
+      "type": "object",
+      "required": ["cargoId", "positionMeters", "observedTick", "visibility"],
+      "additionalProperties": false,
+      "properties": {
+        "cargoId": { "$ref": "#/$defs/Identifier" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "observedTick": { "$ref": "#/$defs/Tick" },
+        "visibility": { "enum": ["visible", "last-seen"] }
+      }
+    },
+    "PackDeliveryReplayState": {
+      "type": "object",
+      "required": ["phase", "location", "led", "posture", "clearTicks", "routeIndex"],
+      "additionalProperties": false,
+      "properties": {
+        "phase": {
+          "enum": ["approach", "loading", "delivering", "unloading", "delivered", "failed"]
+        },
+        "location": { "enum": ["source", "saddle", "destination"] },
+        "led": { "type": "boolean" },
+        "posture": { "$ref": "#/$defs/PackPosture" },
+        "clearTicks": { "type": "integer", "minimum": 0, "maximum": 60 },
+        "routeIndex": { "type": "integer", "minimum": 0, "maximum": 16 }
+      }
+    },
     "WarDogMode": { "enum": ["following", "holding", "released", "recalling", "separated"] },
     "DogHandlerAssociation": {
       "type": "object",
@@ -1313,7 +1393,8 @@
       "else": {
         "properties": {
           "species": { "enum": ["horse", "dog"] },
-          "gait": { "enum": ["stand", "walk", "trot", "canter"] }
+          "gait": { "enum": ["stand", "walk", "trot", "canter"] },
+          "packGear": false
         }
       },
       "properties": {
@@ -1326,6 +1407,7 @@
         "activity": { "$ref": "#/$defs/AnimalActivity" },
         "gait": { "$ref": "#/$defs/AnimalGait" },
         "speedMetersPerSecond": { "type": "number", "minimum": 0, "maximum": 12 },
+        "packGear": { "$ref": "#/$defs/PackGear" },
         "ownHorseCondition": {
           "type": "object",
           "additionalProperties": false,
@@ -1994,7 +2076,8 @@
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
-              "l03-dromedary-v1"
+              "l03-dromedary-v1",
+              "l03-pack-delivery-v1"
             ]
           }
         }
@@ -2090,7 +2173,9 @@
           }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l03-dromedary-v1" } } },
+          "if": {
+            "properties": { "rulesetId": { "enum": ["l03-dromedary-v1", "l03-pack-delivery-v1"] } }
+          },
           "else": {
             "properties": {
               "animals": {
@@ -2099,6 +2184,29 @@
               }
             }
           }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l03-pack-delivery-v1" } } },
+          "then": {
+            "required": ["packDelivery", "terrain", "skirmish", "environment", "fire"],
+            "properties": {
+              "packDelivery": true,
+              "terrain": true,
+              "skirmish": true,
+              "environment": true,
+              "fire": true,
+              "animals": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "properties": { "profileId": { "const": "dromedary-v1" } }
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            }
+          },
+          "else": { "properties": { "packDelivery": false } }
         },
         {
           "if": {
@@ -2355,6 +2463,7 @@
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalInitialization" }
         },
+        "packDelivery": { "$ref": "#/$defs/PackDeliveryDefinition" },
         "dogHandlers": {
           "type": "array",
           "maxItems": 198,
@@ -3257,7 +3366,8 @@
                   "m5-draft-transport-v1",
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1",
-                  "l03-dromedary-v1"
+                  "l03-dromedary-v1",
+                  "l03-pack-delivery-v1"
                 ]
               }
             }
@@ -3271,13 +3381,42 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l03-dromedary-v1" } }
+            "properties": { "rulesetId": { "enum": ["l03-dromedary-v1", "l03-pack-delivery-v1"] } }
           },
           "else": {
             "properties": {
               "animalContacts": {
                 "type": "array",
                 "items": { "$ref": "#/$defs/LegacyAnimalProfileFields" }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l03-pack-delivery-v1" } }
+          },
+          "then": {
+            "required": ["groundPackContacts"],
+            "properties": {
+              "groundPackContacts": true,
+              "animalContacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "if": { "properties": { "profileId": { "const": "dromedary-v1" } } },
+                  "then": { "required": ["packGear"], "properties": { "packGear": true } }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "groundPackContacts": false,
+              "animalContacts": {
+                "type": "array",
+                "items": { "type": "object", "properties": { "packGear": false } }
               }
             }
           }
@@ -3396,6 +3535,11 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalContact" }
+        },
+        "groundPackContacts": {
+          "type": "array",
+          "maxItems": 1,
+          "items": { "$ref": "#/$defs/GroundPackContact" }
         },
         "heardSounds": {
           "type": "array",
@@ -3775,7 +3919,8 @@
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
-              "l03-dromedary-v1"
+              "l03-dromedary-v1",
+              "l03-pack-delivery-v1"
             ]
           }
         }
@@ -3784,7 +3929,9 @@
       "else": { "properties": { "finalAnimals": false } },
       "allOf": [
         {
-          "if": { "properties": { "rulesetId": { "const": "l03-dromedary-v1" } } },
+          "if": {
+            "properties": { "rulesetId": { "enum": ["l03-dromedary-v1", "l03-pack-delivery-v1"] } }
+          },
           "else": {
             "properties": {
               "finalAnimals": {
@@ -3793,6 +3940,14 @@
               }
             }
           }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l03-pack-delivery-v1" } } },
+          "then": {
+            "required": ["finalPackDelivery"],
+            "properties": { "finalPackDelivery": true }
+          },
+          "else": { "properties": { "finalPackDelivery": false } }
         },
         {
           "if": {
@@ -3987,6 +4142,7 @@
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalReplayState" }
         },
+        "finalPackDelivery": { "$ref": "#/$defs/PackDeliveryReplayState" },
         "finalWarDogs": {
           "type": "array",
           "maxItems": 198,

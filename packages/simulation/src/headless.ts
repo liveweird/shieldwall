@@ -98,6 +98,13 @@ import { createFireScenario } from './fireScenario.js';
 import { createFreeAnimalScenario } from './animalScenario.js';
 import { createDromedaryScenario, DROMEDARY_LAYOUTS } from './dromedaryScenario.js';
 import {
+  createPackDeliveryScenario,
+  PACK_DELIVERY_GUARD_CLEAR,
+  PACK_DELIVERY_GUARD_GROUP_ID,
+  PACK_DELIVERY_LAYOUTS,
+  type PackDeliveryLayout,
+} from './packDeliveryScenario.js';
+import {
   createListeningYardScenario,
   LISTENING_NEAR_SCREEN,
   LISTENING_SCOUT_GROUP_ID,
@@ -569,6 +576,27 @@ export function ferryContestedRun(layout: FerryContestedLayout): HeadlessRun {
     scenario,
     battleId: `${scenario.scenarioId}-cpu`,
     finalTick: scenario.skirmish!.timeLimitTicks,
+  };
+}
+
+export function packDeliveryRun(layout: PackDeliveryLayout): HeadlessRun {
+  const scenario = createPackDeliveryScenario(layout);
+  const battleId = `${scenario.scenarioId}-battle`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    scenario,
+    battleId,
+    commands:
+      layout === 'occupied'
+        ? [
+            issue(900, 'clear-water-yard', PACK_DELIVERY_GUARD_GROUP_ID, 1, {
+              kind: 'move',
+              destinationMeters: PACK_DELIVERY_GUARD_CLEAR,
+            }),
+          ]
+        : [],
+    finalTick: layout === 'narrow' ? 1_750 : 1_500,
   };
 }
 
@@ -1289,6 +1317,17 @@ async function main(): Promise<void> {
           createRapierSpatialQueries,
         ),
       )}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--water-delivery') {
+    const requested = process.argv[3] ?? 'narrow';
+    const layout = PACK_DELIVERY_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown water delivery layout. Choose ${PACK_DELIVERY_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(packDeliveryRun(layout), createRapierSpatialQueries))}\n`,
     );
     return;
   }

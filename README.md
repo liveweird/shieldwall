@@ -154,6 +154,8 @@ Play [Contested Crossing](http://127.0.0.1:5173/?mode=command&arena=ferry-contes
 
 Open [Dromedary Yard](http://127.0.0.1:5173/?mode=command&arena=dromedary) and compare the narrow and wide openings as the animal follows the same waypoints. Move the observer to change what is visible around the enclosure. Pass `--dromedary narrow` or `--dromedary wide` to record the drill. [Dromedary Yard design](docs/design/dromedary.md)
 
+Open [Nile Water Delivery](http://127.0.0.1:5173/?mode=command&arena=water-delivery) and start the clock to follow the handler and the water packs. Compare the loaded detour with the wide gate. In the occupied receiving yard, move the yard guard to clear the unloading bay. Record the matched runs with `--water-delivery narrow`, `--water-delivery wide` or `--water-delivery occupied`. [Delivery checkpoint](docs/development/l03-water-delivery-checkpoint.md)
+
 Open [Voice Yard](http://127.0.0.1:5173/?mode=command&arena=voice-yard) and order the line to X 4, Z −6. It holds position while the commander speaks. In **Heavy rain**, move the commander to X 0, Z 0 before retrying. Pass `--voice-yard clear attempt`, `--voice-yard rain approach` or `--voice-yard screen attempt` to record the drill. [Voice Yard checkpoint](docs/development/l06-voice-yard-checkpoint.md).
 
 Open [Messenger Gate](http://127.0.0.1:5173/?mode=command&arena=messenger-gate). Try the line's move at X 4, Z −10 by voice, then choose **Courier** to send the runner across the gate. Try **Guarded gate** to see the gate guards intercept a message. Pass `--messenger-gate clear compare` or `--messenger-gate guarded courier` for the measured exercises. [Messenger Gate checkpoint](docs/development/l06-messenger-gate-checkpoint.md).

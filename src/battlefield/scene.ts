@@ -63,6 +63,7 @@ import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
 import { AnimalVisuals, type AnimalVisualTelemetry } from './animalVisuals.js';
+import { GroundPackVisuals } from './groundPackVisuals.js';
 import { VehicleVisuals } from './vehicleVisuals.js';
 import { FerryVisuals } from './ferryVisuals.js';
 import {
@@ -384,6 +385,7 @@ export class BattlefieldScene {
   private heardSoundsVisible = true;
   private tracksHeardSounds = false;
   private animals?: AnimalVisuals;
+  private groundPacks?: GroundPackVisuals;
   private vehicles?: VehicleVisuals;
   private ferries?: FerryVisuals;
   private readonly resizeObserver: ResizeObserver;
@@ -636,6 +638,8 @@ export class BattlefieldScene {
       this.figures.clear();
       this.animals?.dispose();
       this.animals = undefined;
+      this.groundPacks?.dispose();
+      this.groundPacks = undefined;
       this.vehicles?.dispose();
       this.vehicles = undefined;
       this.ferries?.dispose();
@@ -679,6 +683,10 @@ export class BattlefieldScene {
       this.callbacks.onAnimalVisual(
         this.animals.update(observation.animalContacts, mountedHorseIds),
       );
+    }
+    if (observation?.groundPackContacts !== undefined) {
+      this.groundPacks ??= new GroundPackVisuals(this.scene, this.shadows);
+      this.groundPacks.update(observation.groundPackContacts);
     }
     if (observation?.vehicleContacts !== undefined) {
       this.vehicles ??= new VehicleVisuals(this.scene, this.shadows);
@@ -1145,6 +1153,7 @@ export class BattlefieldScene {
     this.sightOverlay.dispose();
     this.heardSounds.dispose();
     this.animals?.dispose();
+    this.groundPacks?.dispose();
     this.vehicles?.dispose();
     this.ferries?.dispose();
     this.shadows.dispose();

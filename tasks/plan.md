@@ -360,7 +360,11 @@ Midchannel Rescue uses an afloat, disabled shuttle and a second ferry with enoug
 
 Contested Crossing puts a shore fight at the reinforcement landing. A CPU relief operator can recover a stranded group when the observed approach, capacity, landing and remaining time allow it. Ferry loss delays or denies reinforcements. The existing skirmish clock and break rules decide the battle, with only warriors ashore contributing to the steady force. [Contested Crossing checkpoint](../docs/development/l02-contested-crossing-checkpoint.md)
 
+### Additional animal species (L03)
+
 The first L03 drill uses a neutral dromedary. Matched gate widths exercise profile clearance, and a human observer can track how the animal's height and cover affect the faction contact. [Dromedary Yard checkpoint](../docs/development/l03-dromedary-checkpoint.md)
+
+The first working role is civilian water delivery near Fatimid Cairo around 1047. A scripted on-foot handler leads a camel with a balanced pair of water packs between two yards. The narrow route detours, the wide gate admits the loaded camel, and an occupied receiving bay keeps both packs on the saddle until unloading can finish. Further working roles, player handling and combat stay in the L03 backlog. [Nile water delivery checkpoint](../docs/development/l03-water-delivery-checkpoint.md)
 
 ## 7. Main risks and decisions
 

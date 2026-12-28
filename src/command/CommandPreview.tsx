@@ -50,6 +50,16 @@ import {
   type DromedaryLayout,
 } from '../../packages/simulation/src/dromedaryScenario.js';
 import {
+  createPackDeliveryScenario,
+  PACK_DELIVERY_CAMEL_ID,
+  PACK_DELIVERY_GUARD_CLEAR,
+  PACK_DELIVERY_GUARD_GROUP_ID,
+  PACK_DELIVERY_LAYOUTS,
+  PACK_DELIVERY_RECEIVING_POINT,
+  PACK_DELIVERY_SIDE_MASS_KG,
+  type PackDeliveryLayout,
+} from '../../packages/simulation/src/packDeliveryScenario.js';
+import {
   createMountedScenario,
   MOUNTED_LAYOUTS,
   MOUNTED_TARGET,
@@ -314,6 +324,7 @@ const isStructuresArena = query.get('arena') === 'structures';
 const isCustomArena = query.get('arena') === 'custom';
 const isFreeAnimalsArena = query.get('arena') === 'free-animals';
 const isDromedaryArena = query.get('arena') === 'dromedary';
+const isPackDeliveryArena = query.get('arena') === 'water-delivery';
 const isMountedHorsesArena = query.get('arena') === 'mounted-horses';
 const isMountedFordArena = query.get('arena') === 'mounted-ford';
 const isDraftTransportArena = query.get('arena') === 'draft-transport';
@@ -343,6 +354,8 @@ const combinedSkirmishSize =
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
 const dromedaryLayout: DromedaryLayout =
   query.get('dromedary-layout') === 'wide' ? 'wide' : 'narrow';
+const packDeliveryLayout: PackDeliveryLayout =
+  PACK_DELIVERY_LAYOUTS.find((layout) => layout === query.get('water-delivery-layout')) ?? 'narrow';
 const listeningYardLayout: ListeningYardLayout =
   query.get('listening-layout') === 'rain' ? 'rain' : 'quiet';
 const terrainGateLayout: TerrainGateLayout =
@@ -437,6 +450,7 @@ const hasTerrain =
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isDromedaryArena ||
+  isPackDeliveryArena ||
   isMountedHorsesArena ||
   isMountedFordArena ||
   isDraftTransportArena ||
@@ -486,6 +500,7 @@ const commandArenas = [
   'custom',
   'free-animals',
   'dromedary',
+  'water-delivery',
   'mounted-horses',
   'mounted-ford',
   'draft-transport',
@@ -531,6 +546,8 @@ function commandArenaHref(
   if (arena === 'shallow-crossing' && terrainGateLayout !== 'narrow')
     params.set('crossing-layout', terrainGateLayout);
   if (arena === 'dromedary' && dromedaryLayout === 'wide') params.set('dromedary-layout', 'wide');
+  if (arena === 'water-delivery' && packDeliveryLayout !== 'narrow')
+    params.set('water-delivery-layout', packDeliveryLayout);
   if (arena === 'mounted-horses') params.set('mounted-layout', mountedLayout);
   if (arena === 'mounted-ford' && mountedFordCurrent !== 'still')
     params.set('current', mountedFordCurrent);
@@ -630,6 +647,8 @@ function createCommandScenario() {
       return createFreeAnimalScenario(animalDrill);
     case 'dromedary':
       return createDromedaryScenario(dromedaryLayout);
+    case 'water-delivery':
+      return createPackDeliveryScenario(packDeliveryLayout);
     case 'barricade-trial':
       return createBarricadeScenario(barricadeLayout);
     case 'cliff-hamlet':
@@ -2352,6 +2371,25 @@ function CommandBattle({
   const dromedaryObservation = observation?.animalContacts?.find(
     ({ entityId }) => entityId === 'yard-dromedary',
   );
+  const deliveryCamel = observation?.animalContacts?.find(
+    ({ entityId }) => entityId === PACK_DELIVERY_CAMEL_ID,
+  );
+  const deliveryPack = observation?.groundPackContacts?.[0];
+  const deliveryPackAtDestination =
+    deliveryPack?.positionMeters.x === PACK_DELIVERY_RECEIVING_POINT.x &&
+    deliveryPack.positionMeters.z === PACK_DELIVERY_RECEIVING_POINT.z;
+  const groundPackStatus = deliveryPackAtDestination
+    ? deliveryPack.visibility === 'visible'
+      ? 'pair delivered'
+      : 'pair last seen at receiving yard'
+    : deliveryPack?.visibility === 'visible'
+      ? 'pair at filling yard'
+      : deliveryPack
+        ? 'pair last seen at filling yard'
+        : undefined;
+  const deliveryLoadStatus = deliveryCamel?.packGear?.loaded
+    ? `${PACK_DELIVERY_SIDE_MASS_KG * 2} kg pair loaded`
+    : 'empty saddle';
   const windSpeed = environment
     ? Math.hypot(
         environment.forcing.windMetersPerSecond.x,
@@ -2400,6 +2438,9 @@ function CommandBattle({
           </a>
           <a className="command-preview__back" href={commandArenaHref('dromedary')}>
             {isDromedaryArena ? 'Restart Dromedary Yard' : 'Dromedary Yard →'}
+          </a>
+          <a className="command-preview__back" href={commandArenaHref('water-delivery')}>
+            {isPackDeliveryArena ? 'Restart Nile water delivery' : 'Nile water delivery →'}
           </a>
           <a className="command-preview__back" href={commandArenaHref('mounted-horses')}>
             {isMountedHorsesArena ? 'Restart mounted trial' : 'Mounted trial →'}
@@ -2601,6 +2642,8 @@ function CommandBattle({
               `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
             ) : isDromedaryArena ? (
               `Dromedary Yard · ${dromedaryLayout === 'narrow' ? 'Narrow passage' : 'Wide yard'}`
+            ) : isPackDeliveryArena ? (
+              `Nile water delivery · ${packDeliveryLayout === 'narrow' ? 'Loaded detour' : packDeliveryLayout === 'wide' ? 'Wide gate' : 'Occupied receiving yard'}`
             ) : isFreeAnimalsArena ? (
               animalDrill === 'yard' ? (
                 'Free animals · Observation lifecycle drill'
@@ -3230,6 +3273,54 @@ function CommandBattle({
         </section>
       )}
 
+      {isPackDeliveryArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Nile water delivery controls"
+        >
+          <label htmlFor="water-delivery-layout-setting">
+            Delivery layout
+            <select
+              id="water-delivery-layout-setting"
+              value={packDeliveryLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('water-delivery'), window.location.origin);
+                const selected = event.target.value as PackDeliveryLayout;
+                if (selected === 'narrow') next.searchParams.delete('water-delivery-layout');
+                else next.searchParams.set('water-delivery-layout', selected);
+                window.location.assign(next);
+              }}
+            >
+              <option value="narrow">Loaded detour · 3.8 m gate</option>
+              <option value="wide">Wide gate · 4.4 m</option>
+              <option value="occupied">Occupied receiving yard</option>
+            </select>
+          </label>
+          <span
+            role="status"
+            aria-label="Water delivery status"
+            data-camel-visibility={deliveryCamel?.visibility ?? 'unobserved'}
+            data-camel-posture={deliveryCamel?.packGear?.posture ?? 'unknown'}
+            data-camel-loaded={String(deliveryCamel?.packGear?.loaded ?? false)}
+            data-ground-pack-location={
+              deliveryPackAtDestination ? 'destination' : deliveryPack ? 'source' : 'none'
+            }
+            data-ground-pack-x={deliveryPack?.positionMeters.x ?? ''}
+            data-ground-pack-z={deliveryPack?.positionMeters.z ?? ''}
+          >
+            {deliveryCamel
+              ? `Water camel · ${deliveryCamel.visibility === 'visible' ? 'Visible' : 'Last seen'} · ${deliveryCamel.packGear?.posture ?? 'standing'} · ${groundPackStatus ?? deliveryLoadStatus}`
+              : (groundPackStatus ?? 'Water delivery · Outside current sight')}
+          </span>
+          {packDeliveryLayout === 'occupied' && (
+            <span>
+              Move {PACK_DELIVERY_GUARD_GROUP_ID} to X {PACK_DELIVERY_GUARD_CLEAR.x}, Z{' '}
+              {PACK_DELIVERY_GUARD_CLEAR.z} to clear the receiving bay.
+            </span>
+          )}
+        </section>
+      )}
+
       {isFrankishEstateArena && (
         <section
           className="command-preview__weather-bar command-preview__structure-bar"
@@ -3422,7 +3513,9 @@ function CommandBattle({
                                             ? ferryContestedLayout === 'intact'
                                               ? 'Cross the channel and reinforce the north bank'
                                               : 'Hold the north bank and recover the stranded reinforcements'
-                                            : 'Break the opposing force'}
+                                            : isPackDeliveryArena
+                                              ? 'Observe the handler deliver the balanced water packs'
+                                              : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -3434,7 +3527,7 @@ function CommandBattle({
             <>
               <div role="status">
                 <h2>
-                  {isFreeAnimalsArena || isDromedaryArena
+                  {isFreeAnimalsArena || isDromedaryArena || isPackDeliveryArena
                     ? 'Drill complete'
                     : battleOutcome.status === 'draw'
                       ? 'Draw'
@@ -5587,7 +5680,12 @@ function CommandBattle({
                                                                             ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
                                                                             : isPassengerFerryArena
                                                                               ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
-                                                                              : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                                                              : isPackDeliveryArena
+                                                                                ? packDeliveryLayout ===
+                                                                                  'occupied'
+                                                                                  ? 'Start the clock, then clear the receiving yard with reed-water-yard-guard. The scripted handler retains the load until the bay is clear.'
+                                                                                  : 'Start the clock and follow the scripted handler. Compare the loaded detour around the 3.8 m opening with the direct route through the 4.4 m gate.'
+                                                                                : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

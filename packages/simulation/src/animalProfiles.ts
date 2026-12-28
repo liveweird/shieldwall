@@ -48,6 +48,9 @@ const surfaces = (grass: number, earth: number, mud: number, stone: number) =>
 const vegetation = (none: number, scrub: number, woodland: number) =>
   Object.freeze({ none, scrub, woodland });
 
+export const ANIMAL_LOW_POSE_DROP_FRACTION = 0.465;
+export const DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS = 1.95;
+
 const HORSE: AnimalProfile = Object.freeze({
   profileId: 'horse-v1',
   species: 'horse',

@@ -359,7 +359,9 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify: profile, collision, movement, role and mixed-entity combat scenarios.
   - Dependencies: M5.
   - [x] Qualify the neutral Dromedary Yard with matched clearance, walk and pace, condition and observation. [Dromedary Yard checkpoint](../docs/development/l03-dromedary-checkpoint.md).
-  - [ ] Define regional working roles, loads and handling before adding dromedary command or combat behavior.
+  - [x] Scope one historically grounded working role and define its load and handling rules. [Nile water delivery design](../docs/design/dromedary.md#nile-water-delivery).
+  - [x] Define the versioned pack and lead contract and qualify the scripted delivery drill. The checks cover matched empty and loaded movement, blocked and interrupted transfers, sight and exact replays. [Battle protocol](../docs/architecture/battle-protocol.md#pack-dromedary-delivery), [Nile Water Delivery checkpoint](../docs/development/l03-water-delivery-checkpoint.md).
+  - [ ] Scope further working roles and any command or combat behavior as regional evidence and qualified mechanics permit.
 - [ ] **L04 — Additional cultures, arenas and tactical doctrines**
   - Scope: Slavs, Byzantines, Moors, Arabs, Franks and Normans, sequenced by region and period. Expand historical units, weapons, armor, titles, maps, tactics and plausible commander behavior.
   - Acceptance: content and tactics have period-specific evidence and appropriate capabilities, are distinguishable in the interface and follow common engine rules.

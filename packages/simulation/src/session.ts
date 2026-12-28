@@ -24,6 +24,7 @@ import {
   type LivingEntity,
   type MeleeEvent,
   type MountAssociation,
+  type PackGear,
   type HarnessAssociation,
   type VehicleReplayState,
   type ObservedGroup,
@@ -38,9 +39,10 @@ import {
   type VoiceOrderDelivery,
 } from '../../contracts/src/index.js';
 import { AcousticSystem } from './acoustics.js';
-import { AnimalSystem, type AnimalRidingInput } from './animals.js';
+import { AnimalSystem, type AnimalLeadInput, type AnimalRidingInput } from './animals.js';
 import { AnimalContactMemory, animalSeenAt, animalSeesPoint } from './animalPerception.js';
-import { animalProfile } from './animalProfiles.js';
+import { animalProfile, DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS } from './animalProfiles.js';
+import { GroundPackContactMemory, PackDeliverySystem } from './packDelivery.js';
 import { WarDogSystem } from './warDogs.js';
 import {
   horseAcceptsRider,
@@ -117,6 +119,7 @@ import {
   FERRY_RESCUE_RULESET_ID,
   FERRY_CONTESTED_RULESET_ID,
   DROMEDARY_RULESET_ID,
+  PACK_DELIVERY_RULESET_ID,
   OVERLAP_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
   supportsTerrainGateRuleset,
@@ -203,6 +206,7 @@ import {
   distanceSquared,
   expandForFormation,
   pointInside,
+  segmentEntersBounds,
   segmentsWithinDistance,
   staticSweepIsClear,
   type Segment,
@@ -256,6 +260,7 @@ export const FERRY_FIRE_SESSION_BUILD = FERRY_FIRE_RULESET_ID;
 export const FERRY_RESCUE_SESSION_BUILD = FERRY_RESCUE_RULESET_ID;
 export const FERRY_CONTESTED_SESSION_BUILD = FERRY_CONTESTED_RULESET_ID;
 export const DROMEDARY_SESSION_BUILD = DROMEDARY_RULESET_ID;
+export const PACK_DELIVERY_SESSION_BUILD = PACK_DELIVERY_RULESET_ID;
 export const OVERLAP_SESSION_BUILD = OVERLAP_RULESET_ID;
 export const MELEE_CLEARANCE_SESSION_BUILD = MELEE_CLEARANCE_RULESET_ID;
 export const LEGACY_RULESET_ID = 'm1-command-v1';
@@ -376,6 +381,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FERRY_CONTESTED_SESSION_BUILD;
     case DROMEDARY_RULESET_ID:
       return DROMEDARY_SESSION_BUILD;
+    case PACK_DELIVERY_RULESET_ID:
+      return PACK_DELIVERY_SESSION_BUILD;
     case OVERLAP_RULESET_ID:
       return OVERLAP_SESSION_BUILD;
     case MELEE_CLEARANCE_RULESET_ID:
@@ -705,6 +712,8 @@ export class BattleSession {
   private readonly fireProjection?: FireObservationProjection;
   private readonly animals?: AnimalSystem;
   private readonly animalContacts?: AnimalContactMemory;
+  private readonly packDelivery?: PackDeliverySystem;
+  private readonly groundPackContacts?: GroundPackContactMemory;
   private readonly warDogs?: WarDogSystem;
   private readonly mounts?: Map<Identifier, MountAssociation>;
   private readonly mountOrders = new Map<Identifier, CachedSubmission>();
@@ -778,6 +787,7 @@ export class BattleSession {
     const parsed = parseScenario(value);
     if (
       parsed.rulesetId !== DROMEDARY_RULESET_ID &&
+      parsed.rulesetId !== PACK_DELIVERY_RULESET_ID &&
       parsed.animals?.some(({ profileId }) => profileId === 'dromedary-v1')
     )
       invalidScenario('The dromedary profile requires the dromedary ruleset.');
@@ -1217,6 +1227,85 @@ export class BattleSession {
           obstacles,
           spatialFactory,
         );
+        if (this.scenario.rulesetId === PACK_DELIVERY_RULESET_ID) {
+          const definition = this.scenario.packDelivery!;
+          const dromedaries = this.animals.states.filter(
+            ({ profileId }) => profileId === 'dromedary-v1',
+          );
+          const camel = this.animals.states.find(({ entityId }) => entityId === definition.camelId);
+          const handler = this.entityById.get(definition.handlerId);
+          const allIds = new Set([
+            ...this.entities.map(({ entityId }) => entityId),
+            ...this.animals.states.map(({ entityId }) => entityId),
+          ]);
+          if (dromedaries.length !== 1 || camel?.profileId !== 'dromedary-v1')
+            invalidScenario('Pack delivery requires exactly one referenced dromedary.');
+          if (
+            !handler ||
+            handler.speciesId !== 'human' ||
+            !canFollowOrders(handler) ||
+            handler.entityId === definition.camelId
+          )
+            invalidScenario('Pack delivery requires one conscious human handler.');
+          if (allIds.has(definition.cargoId))
+            invalidScenario(`Pack cargo ${definition.cargoId} conflicts with an actor ID.`);
+          if (
+            distanceSquared(camel.positionMeters, definition.source.camelPositionMeters) > 1e-12 ||
+            distanceSquared(handler.positionMeters, definition.source.handlerPositionMeters) > 1e-12
+          )
+            invalidScenario('Pack delivery actors must start at their authored source positions.');
+          const handlerOffset = Math.sqrt(
+            distanceSquared(
+              definition.source.camelPositionMeters,
+              definition.source.handlerPositionMeters,
+            ),
+          );
+          const servicePoints = [definition.source, definition.destination];
+          if (
+            handlerOffset > 3 ||
+            handlerOffset < DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS + CHARACTER_RADIUS_METERS ||
+            servicePoints.some((bay) => {
+              const expected = {
+                x: bay.camelPositionMeters.x - Math.sin(bay.facingRadians) * handlerOffset,
+                z: bay.camelPositionMeters.z - Math.cos(bay.facingRadians) * handlerOffset,
+              };
+              return distanceSquared(expected, bay.handlerPositionMeters) > 1e-12;
+            })
+          )
+            invalidScenario(
+              'Pack delivery handler points must be aligned behind each camel bay within handling reach and physical clearance.',
+            );
+          if (
+            [
+              definition.source.camelPositionMeters,
+              ...definition.routeMeters,
+              definition.destination.camelPositionMeters,
+            ].some(
+              (point) =>
+                !this.animals!.cargoPointIsValid(
+                  definition.camelId,
+                  point,
+                  DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS,
+                ),
+            )
+          )
+            invalidScenario(
+              'Pack delivery loaded route points must fit terrain and static clearance.',
+            );
+          if (
+            servicePoints.some(
+              (bay) =>
+                !this.physicalLayout.navigation!.sweepIsClear({
+                  from: bay.handlerPositionMeters,
+                  to: bay.handlerPositionMeters,
+                }) ||
+                !this.animals!.cargoPointIsValid(definition.camelId, bay.packPositionMeters, 0.82),
+            )
+          )
+            invalidScenario('Pack delivery service and pack points must fit traversable terrain.');
+          this.packDelivery = new PackDeliverySystem(definition);
+          this.groundPackContacts = new GroundPackContactMemory();
+        }
         for (const { entityId, positionMeters } of this.entities) {
           if (
             this.animals.blocksSweep(
@@ -1259,7 +1348,9 @@ export class BattleSession {
             this.perceptionFrame!,
             this.animals.states,
             ownerByAnimal,
+            this.packGearByAnimal(),
           );
+          this.captureGroundPackContacts(this.perceptionFrame!);
         }
       } catch (error) {
         this.animals?.dispose();
@@ -2219,6 +2310,9 @@ export class BattleSession {
       ...(this.animalContacts
         ? { animalContacts: this.animalContacts.contactsForFaction(factionId) }
         : {}),
+      ...(this.groundPackContacts
+        ? { groundPackContacts: this.groundPackContacts.contactsForFaction(factionId) }
+        : {}),
       ...(this.acoustics ? { heardSounds: [...this.acoustics.soundsForFaction(factionId)] } : {}),
       ...(this.mounts ? { mounts: this.observedMounts(factionId) } : {}),
       ...(this.vehicleContacts
@@ -2350,6 +2444,7 @@ export class BattleSession {
       commands: this.traceCommands,
       finalTick: this.currentTick,
       ...(this.animals ? { finalAnimals: [...this.animals.states] } : {}),
+      ...(this.packDelivery ? { finalPackDelivery: this.packDelivery.current } : {}),
       ...(this.mounts ? { finalMounts: [...this.mounts.values()] } : {}),
       ...(this.vehicles ? { finalVehicles: [...this.vehicles.states] } : {}),
       ...(this.ferries ? { finalFerries: [...this.ferries.states] } : {}),
@@ -2395,6 +2490,15 @@ export class BattleSession {
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
     const order = command.order;
+    if (
+      this.packDelivery &&
+      (group.memberIds.includes(this.packDelivery.definition.handlerId) ||
+        (order.kind === 'merge' &&
+          this.groups
+            .get(order.sourceGroupId)
+            ?.memberIds.includes(this.packDelivery.definition.handlerId)))
+    )
+      return 'recipient-unavailable';
     const reliefGroupId = this.scenario.ferryContested?.reliefGroupId;
     if (
       reliefGroupId &&
@@ -4049,6 +4153,196 @@ export class BattleSession {
     return inputs;
   }
 
+  private leadingInputs(
+    starts: ReadonlyMap<Identifier, GroundPointMeters>,
+    accepted: Map<Identifier, Segment>,
+  ): ReadonlyMap<Identifier, AnimalLeadInput> | undefined {
+    if (!this.packDelivery) return undefined;
+    const camelId = this.packDelivery.definition.camelId;
+    const handlerId = this.packDelivery.definition.handlerId;
+    const handler = this.entityById.get(handlerId)!;
+    const from = starts.get(handlerId)!;
+    let pending: Segment | undefined;
+    const input = this.packDelivery.leadingInput({
+      maximumTurnRadiansPerSecond: 0.4,
+      canCommit: (camelSweep, facingRadians) => {
+        const to = this.packDelivery!.handlerPositionFor({
+          positionMeters: this.groundPosition(camelSweep.to),
+          facingRadians,
+        });
+        const handlerSweep = { from, to };
+        const leadSegment = { from: to, to: camelSweep.to };
+        const maximumStep =
+          (this.characterConditionEnabled
+            ? characterReadiness(handler.equipment!, handler.condition!, handler.ammunition)
+                .movementSpeedMetersPerSecond
+            : GROUP_SPEED_METERS_PER_SECOND) / TICK_HZ;
+        if (
+          Math.hypot(to.x - from.x, to.z - from.z) > maximumStep + 1e-9 ||
+          !this.staticMovementSweepIsClear(handlerSweep) ||
+          this.physicalLayout.obstacles.some(({ boundsMeters }) =>
+            segmentEntersBounds(leadSegment, boundsMeters),
+          ) ||
+          this.entities.some(
+            ({ entityId, positionMeters }) =>
+              entityId !== handlerId &&
+              segmentsWithinDistance(
+                leadSegment,
+                { from: positionMeters, to: positionMeters },
+                0.1,
+              ),
+          ) ||
+          !sweepClearOfWarriors(
+            handlerSweep,
+            new Set([handlerId]),
+            starts,
+            accepted,
+            undefined,
+            this.vehicles,
+          ) ||
+          this.animals!.blocksSweep(handlerSweep, CHARACTER_RADIUS_METERS, camelId)
+        )
+          return false;
+        pending = handlerSweep;
+        return true;
+      },
+      commit: (_position, facingRadians) => {
+        if (!pending) return;
+        handler.positionMeters = this.groundPosition(pending.to);
+        handler.facingRadians = facingRadians;
+        accepted.set(handlerId, pending);
+        const group = [...this.groups.values()].find(({ memberIds }) =>
+          memberIds.includes(handlerId),
+        );
+        if (group) group.centroid = { ...pending.to };
+        pending = undefined;
+      },
+      stop: () => {
+        pending = undefined;
+      },
+    });
+    return input ? new Map([[camelId, input]]) : undefined;
+  }
+
+  private advancePackHandlerApproach(
+    starts: ReadonlyMap<Identifier, GroundPointMeters>,
+    accepted: Map<Identifier, Segment>,
+  ): void {
+    if (
+      !this.packDelivery ||
+      this.packDelivery.current.led ||
+      this.packDelivery.current.phase === 'failed' ||
+      this.packDelivery.current.phase === 'delivered'
+    )
+      return;
+    const handlerId = this.packDelivery.definition.handlerId;
+    const handler = this.entityById.get(handlerId)!;
+    if (handler.condition?.incapacitated) return;
+    const camel = this.animals!.states.find(
+      ({ entityId }) => entityId === this.packDelivery!.definition.camelId,
+    )!;
+    const target = this.packDelivery.handlerPositionFor(camel);
+    const from = starts.get(handlerId)!;
+    const maximumStep =
+      (this.characterConditionEnabled
+        ? characterReadiness(handler.equipment!, handler.condition!, handler.ammunition)
+            .movementSpeedMetersPerSecond
+        : GROUP_SPEED_METERS_PER_SECOND) / TICK_HZ;
+    const to = stepToward(from, target, maximumStep);
+    const sweep = { from, to };
+    if (
+      !this.staticMovementSweepIsClear(sweep) ||
+      !sweepClearOfWarriors(
+        sweep,
+        new Set([handlerId]),
+        starts,
+        accepted,
+        this.animals,
+        this.vehicles,
+      )
+    )
+      return;
+    handler.positionMeters = this.groundPosition(to);
+    handler.facingRadians = normalizedTravelFacing(from, to);
+    accepted.set(handlerId, sweep);
+    const group = [...this.groups.values()].find(({ memberIds }) => memberIds.includes(handlerId));
+    if (group) group.centroid = { ...to };
+  }
+
+  private advancePackDelivery(): void {
+    if (!this.packDelivery) return;
+    const camel = this.animals!.states.find(
+      ({ entityId }) => entityId === this.packDelivery!.definition.camelId,
+    )!;
+    const handler = this.entityById.get(this.packDelivery.definition.handlerId)!;
+    const phase = this.packDelivery.current.phase;
+    const location = phase === 'loading' ? 'source' : 'destination';
+    const packPoint = this.packDelivery.definition[location].packPositionMeters;
+    const transferSweep = { from: packPoint, to: camel.positionMeters };
+    const transferPathClear =
+      this.staticMovementSweepIsClear(transferSweep) &&
+      !this.entities.some(
+        ({ entityId, positionMeters }) =>
+          entityId !== handler.entityId &&
+          segmentsWithinDistance(
+            transferSweep,
+            { from: positionMeters, to: positionMeters },
+            CHARACTER_RADIUS_METERS * 2,
+          ),
+      ) &&
+      !this.animals!.blocksSweep(transferSweep, CHARACTER_RADIUS_METERS, camel.entityId);
+    const packFootprintClear =
+      this.animals!.cargoPointIsValid(camel.entityId, packPoint, 0.82) &&
+      !this.entities.some(
+        ({ entityId, positionMeters }) =>
+          entityId !== handler.entityId &&
+          Math.hypot(positionMeters.x - packPoint.x, positionMeters.z - packPoint.z) <
+            0.82 + CHARACTER_RADIUS_METERS,
+      ) &&
+      !this.animals!.blocksSweep({ from: packPoint, to: packPoint }, 0.82, camel.entityId);
+    const loadedEnvelopeClear =
+      phase !== 'loading' ||
+      (this.animals!.cargoClearanceIsValid(
+        camel.entityId,
+        DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS,
+      ) &&
+        !this.entities.some(({ positionMeters }) =>
+          segmentsWithinDistance(
+            { from: camel.positionMeters, to: camel.positionMeters },
+            { from: positionMeters, to: positionMeters },
+            DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS + CHARACTER_RADIUS_METERS,
+          ),
+        ) &&
+        !this.animals!.blocksSweep(
+          { from: camel.positionMeters, to: camel.positionMeters },
+          DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS,
+          camel.entityId,
+        ));
+    const transferClear = transferPathClear && packFootprintClear && loadedEnvelopeClear;
+    const leadSegment = { from: handler.positionMeters, to: camel.positionMeters };
+    const leadClear =
+      !this.physicalLayout.obstacles.some(({ boundsMeters }) =>
+        segmentEntersBounds(leadSegment, boundsMeters),
+      ) &&
+      !this.entities.some(
+        ({ entityId, positionMeters }) =>
+          entityId !== handler.entityId &&
+          segmentsWithinDistance(leadSegment, { from: positionMeters, to: positionMeters }, 0.1),
+      ) &&
+      !this.animals!.blocksSweep(leadSegment, 0.1, camel.entityId);
+    const profile = animalProfile(camel.profileId);
+    this.packDelivery.advance(
+      this.currentTick,
+      camel,
+      handler,
+      transferClear,
+      leadClear,
+      profile.condition.flightFearFraction,
+      profile.condition.forcedRestStaminaFraction,
+    );
+    this.animals!.setCargoLoad(camel.entityId, this.packDelivery.current.location === 'saddle');
+  }
+
   private refreshMountedPoses(): void {
     if (!this.mounts?.size && !this.harnesses?.size) return;
     const horses = new Map(this.animals!.states.map((state) => [state.entityId, state]));
@@ -5401,6 +5695,7 @@ export class BattleSession {
       }
     }
     if (this.animals?.states.length) {
+      if (this.packDelivery) this.advancePackHandlerApproach(startPositions, accepted);
       this.vehicles?.beginMovementTick();
       const ambientSightRange = this.environment!.current.ambientSightRangeMeters;
       const dynamicSight = vehicleSightConditions(this.vehicles?.states ?? [], this.fireSight);
@@ -5408,6 +5703,7 @@ export class BattleSession {
         warriorStarts: startPositions,
         warriorSweeps: accepted,
         riding: this.ridingInputs(),
+        ...(this.packDelivery ? { leading: this.leadingInputs(startPositions, accepted) } : {}),
         ...(this.vehicles
           ? {
               vehicleBlocksSweep: (sweep: Segment, radiusMeters: number, animalId: string) => {
@@ -5430,6 +5726,9 @@ export class BattleSession {
             ambientSightRange,
             dynamicSight,
             ignoredVolumeId,
+            this.packDelivery?.definition.camelId === animal.entityId
+              ? this.packDelivery.packGear.posture
+              : undefined,
           ),
       });
       this.refreshMountedPoses();
@@ -5759,8 +6058,15 @@ export class BattleSession {
             ),
         );
       if (!this.scenario.vehicles || this.vehicles)
-        this.animalContacts.capture(this.factionIds, frame, this.animals!.states, ownerByAnimal);
+        this.animalContacts.capture(
+          this.factionIds,
+          frame,
+          this.animals!.states,
+          ownerByAnimal,
+          this.packGearByAnimal(),
+        );
     }
+    if (this.packDelivery) this.captureGroundPackContacts(frame);
     this.vehicleContacts?.capture(this.factionIds, frame, this.vehicles!.states);
     this.ferryContacts?.capture(this.factionIds, frame, this.ferries!.states);
     this.ferryCargoContacts?.capture(this.factionIds, frame, this.ferryCargo!);
@@ -5769,6 +6075,38 @@ export class BattleSession {
     this.fireProjection?.capture(frame, this.fireSources, this.factionIds);
     const learned = this.structureProjection?.capture(frame, this.structures!.current);
     for (const factionId of learned ?? []) this.learnClearedStructures(factionId);
+  }
+
+  private packGearByAnimal(): ReadonlyMap<string, PackGear> | undefined {
+    return this.packDelivery
+      ? new Map([[this.packDelivery.definition.camelId, this.packDelivery.packGear]])
+      : undefined;
+  }
+
+  private captureGroundPackContacts(frame: VisualFrame): void {
+    if (!this.packDelivery || !this.groundPackContacts) return;
+    const bay =
+      this.packDelivery.groundLocation === 'source'
+        ? this.packDelivery.definition.source
+        : this.packDelivery.groundLocation === 'destination'
+          ? this.packDelivery.definition.destination
+          : undefined;
+    const position = bay ? this.groundPosition(bay.packPositionMeters) : undefined;
+    const camel = this.animals!.states.find(
+      ({ entityId }) => entityId === this.packDelivery!.definition.camelId,
+    )!;
+    this.groundPackContacts.capture(
+      this.factionIds,
+      frame,
+      this.packDelivery.definition.cargoId,
+      position,
+      (factionId) =>
+        animalSeenAt(
+          camel,
+          (point) => frame.factionSeesPoint(factionId, point),
+          this.packDelivery!.packGear.posture,
+        ),
+    );
   }
 
   private mountedCombatContext(
@@ -5977,6 +6315,7 @@ export class BattleSession {
     );
     ranged?.acquireAttacks(tick, this.entities, shooting, this.rangedContacts(), acquisitionSight);
     this.refreshShieldBraces();
+    if (this.packDelivery) this.advancePackDelivery();
     this.publishPerception();
   }
 

@@ -80,4 +80,67 @@ describe('observed dromedary rig', () => {
       engine.dispose();
     }
   });
+
+  it('keeps the working rig and both packs inside their walk and kneeling envelopes', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const light = new DirectionalLight('test-sun', new Vector3(-1, -2, 1), scene);
+    const shadows = new ShadowGenerator(256, light);
+    const visuals = new AnimalVisuals(scene, shadows);
+    try {
+      let standingHeight = 0;
+      for (const [loaded, posture, tick, facingRadians] of [
+        [false, 'standing', 0, 0],
+        [true, 'standing', 7, Math.PI / 4],
+        [true, 'standing', 15, Math.PI / 2],
+        [true, 'standing', 23, Math.PI],
+        [true, 'kneeling', 24, Math.PI / 4],
+        [false, 'kneeling', 25, Math.PI / 4],
+      ] as const) {
+        const clearanceRadiusMeters = loaded ? 1.95 : BODY.clearanceRadiusMeters;
+        const entityId = 'cairo-water-camel';
+        visuals.update([
+          {
+            ...contact(tick),
+            entityId,
+            body: { ...BODY, clearanceRadiusMeters },
+            facingRadians,
+            gait: posture === 'kneeling' ? 'stand' : 'walk',
+            speedMetersPerSecond: posture === 'kneeling' ? 0 : loaded ? 1.08 : 1.35,
+            packGear: { loaded, posture },
+          },
+        ]);
+        const meshes = scene.meshes.filter(({ name }) => name.includes(entityId));
+        const enabled = meshes.filter((mesh) => mesh.isEnabled());
+        expect(enabled.filter(({ name }) => name.includes('water-pack'))).toHaveLength(
+          loaded ? 2 : 0,
+        );
+        expect(enabled.some(({ name }) => name.includes('pack-saddle'))).toBe(true);
+        let maximumHeight = 0;
+        for (const mesh of enabled) {
+          mesh.computeWorldMatrix(true);
+          for (const corner of mesh.getBoundingInfo().boundingBox.vectorsWorld) {
+            expect(Math.hypot(corner.x, corner.z)).toBeLessThanOrEqual(clearanceRadiusMeters);
+            maximumHeight = Math.max(maximumHeight, corner.y);
+          }
+        }
+        if (posture === 'standing') standingHeight = maximumHeight;
+        else expect(maximumHeight).toBeLessThan(standingHeight - 0.3);
+      }
+      visuals.update([
+        {
+          ...contact(25, 'last-seen'),
+          entityId: 'cairo-water-camel',
+          packGear: { loaded: true, posture: 'kneeling' },
+        },
+      ]);
+      expect(scene.meshes.some(({ name }) => name.includes('water-pack'))).toBe(false);
+      expect(visuals.telemetry()).toMatchObject({ visible: 0, lastSeen: 1 });
+    } finally {
+      visuals.dispose();
+      shadows.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
 });
