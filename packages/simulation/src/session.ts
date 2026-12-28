@@ -32,6 +32,7 @@ import {
   type ReplayTrace,
   type RejectionCode,
   type Scenario,
+  type SurfaceAssignment,
   type Tick,
   type TraceCommand,
   type VoiceOrderDelivery,
@@ -113,6 +114,7 @@ import {
   FERRY_ROUTE_RULESET_ID,
   FERRY_FIRE_RULESET_ID,
   DROMEDARY_RULESET_ID,
+  OVERLAP_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -164,6 +166,16 @@ import { TerrainModel, type TerrainSweep } from './terrain.js';
 import { discoverTerrainGates } from './terrainBottlenecks.js';
 import { TerrainNavigation, type TerrainNavigationDiagnostics } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
+import {
+  advanceSupportedStep,
+  StairReservationTable,
+  supportedSweepsConflict,
+} from './surfaceMovement.js';
+import {
+  WalkableStructureGeometry,
+  validateSurfaceAssignments,
+  type SurfaceRouteStep,
+} from './walkableStructure.js';
 import { mountedFordTraversalProfile } from './mountedFordTraversal.js';
 import { ObservationProjection } from './observationProjection.js';
 import { StructureObservationProjection, StructureSystem } from './structures.js';
@@ -237,6 +249,7 @@ export const FERRY_CARGO_SESSION_BUILD = FERRY_CARGO_RULESET_ID;
 export const FERRY_ROUTE_SESSION_BUILD = FERRY_ROUTE_RULESET_ID;
 export const FERRY_FIRE_SESSION_BUILD = FERRY_FIRE_RULESET_ID;
 export const DROMEDARY_SESSION_BUILD = DROMEDARY_RULESET_ID;
+export const OVERLAP_SESSION_BUILD = OVERLAP_RULESET_ID;
 export const MELEE_CLEARANCE_SESSION_BUILD = MELEE_CLEARANCE_RULESET_ID;
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
@@ -266,6 +279,7 @@ export {
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
+  OVERLAP_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
 };
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
@@ -348,6 +362,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FERRY_FIRE_SESSION_BUILD;
     case DROMEDARY_RULESET_ID:
       return DROMEDARY_SESSION_BUILD;
+    case OVERLAP_RULESET_ID:
+      return OVERLAP_SESSION_BUILD;
     case MELEE_CLEARANCE_RULESET_ID:
       return MELEE_CLEARANCE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
@@ -557,7 +573,10 @@ export function supportsSkirmishRuleset(rulesetId: string): boolean {
 }
 
 export function supportsRangedRuleset(rulesetId: string): boolean {
-  return rulesetId === RANGED_RULESET_ID || supportsPerceptionRuleset(rulesetId);
+  return (
+    rulesetId === RANGED_RULESET_ID ||
+    (rulesetId !== OVERLAP_RULESET_ID && supportsPerceptionRuleset(rulesetId))
+  );
 }
 
 function supportsDynamicGroups(rulesetId: string): boolean {
@@ -649,6 +668,10 @@ export class BattleSession {
   private readonly shieldwallEnabled: boolean;
   private readonly rangedEnabled: boolean;
   private readonly terrain?: TerrainModel;
+  private readonly walkableStructure?: WalkableStructureGeometry;
+  private readonly surfaceAssignments?: Map<Identifier, SurfaceAssignment>;
+  private readonly surfaceRoutes = new Map<Identifier, SurfaceRouteStep[]>();
+  private readonly stairReservations?: StairReservationTable;
   private physicalLayout: ObstacleLayout;
   private readonly knownLayouts = new Map<Identifier, ObstacleLayout>();
   private readonly retiringTrafficGates = new Map<Identifier, RetiringTrafficGate[]>();
@@ -780,6 +803,16 @@ export class BattleSession {
       invalidScenario(
         'The ferry cargo ruleset requires authored cargo and earlier rulesets reject it.',
       );
+    if (
+      parsed.rulesetId === OVERLAP_RULESET_ID &&
+      parsed.terrain &&
+      (parsed.terrain.heightsMeters.some((height) => Math.abs(height) > 1e-9) ||
+        parsed.terrain.cells.some(
+          (cell) =>
+            cell.waterSurfaceMeters !== undefined || cell.waterCurrentMetersPerSecond !== undefined,
+        ))
+    )
+      invalidScenario('Raised deck terrain must remain flat, dry, and passable.');
     if (parsed.terrain) {
       if (
         parsed.rulesetId !== MOUNTED_FORD_CURRENT_RULESET_ID &&
@@ -798,6 +831,31 @@ export class BattleSession {
         uniqueGates(terrainGates, this.naturalTerrainGates),
       );
       this.terrainSightCache = new TerrainSightCache();
+    }
+    if (
+      parsed.rulesetId === OVERLAP_RULESET_ID
+        ? parsed.walkableStructure === undefined || parsed.surfaceAssignments === undefined
+        : parsed.walkableStructure !== undefined || parsed.surfaceAssignments !== undefined
+    )
+      invalidScenario(
+        'The overlap ruleset requires a walkable structure and surface assignments, which earlier rulesets reject.',
+      );
+    if (parsed.rulesetId === OVERLAP_RULESET_ID) {
+      try {
+        this.walkableStructure = new WalkableStructureGeometry(
+          parsed.walkableStructure!,
+          parsed.arenaBoundsMeters,
+        );
+        this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
+        this.stairReservations = new StairReservationTable(
+          this.walkableStructure.connections.map(({ connectionId }) => connectionId),
+        );
+      } catch (error) {
+        if (error instanceof ContractError) throw error;
+        invalidScenario(
+          error instanceof Error ? error.message : 'Walkable structure initialization is invalid.',
+        );
+      }
     }
     if (parsed.waterTransport) {
       try {
@@ -874,7 +932,12 @@ export class BattleSession {
         );
       }
     }
-    validateScenarioReferences(parsed, this.terrain, this.physicalLayout.navigation);
+    validateScenarioReferences(
+      parsed,
+      this.terrain,
+      this.physicalLayout.navigation,
+      this.walkableStructure,
+    );
     if (parsed.environment) {
       try {
         this.environment = new EnvironmentSystem(
@@ -910,7 +973,10 @@ export class BattleSession {
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
     if (supportsPerceptionRuleset(this.scenario.rulesetId)) {
-      this.visibilityGeometry = createBattleVisibilityGeometry(obstacles, this.terrain);
+      this.visibilityGeometry = createBattleVisibilityGeometry(
+        [...obstacles, ...(this.walkableStructure?.solids ?? [])],
+        this.terrain,
+      );
       this.perceptionMemory = new PerceptionMemory();
       this.observationProjection = new ObservationProjection();
       if (this.scenario.rulesetId === FOOTSTEPS_RULESET_ID)
@@ -1667,7 +1733,10 @@ export class BattleSession {
           this.meleeRequestedIds(),
         );
       }
-      if (this.movementEnabled) this.advanceMovement(ordersExecuted);
+      if (this.walkableStructure) {
+        this.advanceSurfaceMovement();
+        this.publishPerception();
+      } else if (this.movementEnabled) this.advanceMovement(ordersExecuted);
       if (startPositions) this.advanceRangedBattle(startPositions, horseStarts, terminalOutcomes);
       else if (this.meleeCombat) this.advanceMelee();
       if (this.skirmishOutcome) this.advanceSkirmish(terminalOutcomes);
@@ -2113,6 +2182,14 @@ export class BattleSession {
             arenaBoundsMeters: clone(this.scenario.arenaBoundsMeters),
             obstacles: clone([...this.layoutFor(factionId).obstacles]),
             ...(this.terrain ? { terrain: this.scenario.terrain! } : {}),
+            ...(this.walkableStructure
+              ? {
+                  walkableStructure: clone(this.scenario.walkableStructure!),
+                  ownSurfaceAssignments: ownEntities.map(({ entityId }) =>
+                    clone(this.surfaceAssignments!.get(entityId)!),
+                  ),
+                }
+              : {}),
           }
         : {}),
       ...(this.environment ? { environment: this.environment.current } : {}),
@@ -2209,6 +2286,14 @@ export class BattleSession {
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
     const order = command.order;
+    if (this.walkableStructure) {
+      if (order.kind !== 'move' && order.kind !== 'hold') return 'unsupported-order';
+      if (group.memberIds.length !== 1) return 'unsupported-order';
+      if (order.kind === 'move' && !canFollowOrders(this.entityById.get(group.memberIds[0])!))
+        return 'recipient-unavailable';
+    } else if (order.kind === 'move' && order.destinationSurfaceId !== undefined) {
+      return 'unsupported-order';
+    }
     const courier = this.courierOrders?.courier(boundFactionId);
     if (command.delivery !== undefined && !this.courierOrders) return 'unsupported-order';
     if (
@@ -2341,6 +2426,10 @@ export class BattleSession {
     )
       return 'unsupported-order';
     if (command.order.kind === 'move') {
+      if (this.walkableStructure) {
+        if (command.order.destinationSurfaceId === undefined) return 'unsupported-order';
+        return this.surfaceMoveRejection(group, command.order);
+      }
       if (
         command.order.style === 'charge' &&
         (!this.mounts || this.mountedOnlyGroupMembers(group).length !== group.memberIds.length)
@@ -2436,6 +2525,37 @@ export class BattleSession {
     if (this.ferries?.controlsGroup(source.groupId)) return 'ferry-unavailable';
     if (this.ferryCargo?.controlsGroup(source.groupId)) return 'ferry-unavailable';
     if (source.revision !== order.sourceGroupRevision) return 'stale-group';
+  }
+
+  private surfaceMoveRejection(
+    group: GroupState,
+    order: Extract<GroupOrder, { kind: 'move' }>,
+  ): RejectionCode | undefined {
+    const outside = moveDestinationRejection(
+      order.destinationMeters,
+      [],
+      this.scenario.arenaBoundsMeters,
+    );
+    if (outside) return outside;
+    const entity = this.entityById.get(group.memberIds[0])!;
+    const assignment = this.surfaceAssignments!.get(entity.entityId)!;
+    const destination = this.walkableStructure!.supportPose(
+      order.destinationSurfaceId!,
+      order.destinationMeters,
+      CHARACTER_RADIUS_METERS,
+    );
+    if (
+      !destination ||
+      this.walkableStructure!.connection(order.destinationSurfaceId!) !== undefined
+    )
+      return 'impassable-terrain';
+    return this.walkableStructure!.route(
+      { supportId: assignment.supportId, positionMeters: entity.positionMeters },
+      { supportId: order.destinationSurfaceId!, positionMeters: destination },
+      CHARACTER_RADIUS_METERS,
+    )
+      ? undefined
+      : 'impassable-terrain';
   }
 
   private ferryGroupInput(group: GroupState): FerryGroupInput {
@@ -2779,6 +2899,10 @@ export class BattleSession {
   }
 
   private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
+    if (this.walkableStructure) {
+      this.installSurfaceMovementOrder(group, order, commandId);
+      return;
+    }
     if (
       supportsMountedFordRuleset(this.scenario.rulesetId) &&
       order.kind === 'move' &&
@@ -2858,6 +2982,54 @@ export class BattleSession {
           changedTick: this.currentTick,
           commandId,
           reason: 'no-route',
+        };
+  }
+
+  private installSurfaceMovementOrder(
+    group: GroupState,
+    order: GroupOrder,
+    commandId: Identifier,
+  ): void {
+    const entityId = group.memberIds[0];
+    group.route = [];
+    group.passage = undefined;
+    group.reformation = undefined;
+    group.nextRecoveryTick = undefined;
+    if (order.kind !== 'move') {
+      this.surfaceRoutes.delete(entityId);
+      if (!this.walkableStructure!.connection(this.surfaceAssignments!.get(entityId)!.supportId))
+        this.stairReservations!.releaseEntity(entityId);
+      group.movement = { status: 'holding', changedTick: this.currentTick, commandId };
+      return;
+    }
+    const entity = this.entityById.get(entityId)!;
+    const assignment = this.surfaceAssignments!.get(entityId)!;
+    const destination = this.walkableStructure!.supportPose(
+      order.destinationSurfaceId!,
+      order.destinationMeters,
+      CHARACTER_RADIUS_METERS,
+    );
+    const route = destination
+      ? this.walkableStructure!.route(
+          { supportId: assignment.supportId, positionMeters: entity.positionMeters },
+          { supportId: order.destinationSurfaceId!, positionMeters: destination },
+          CHARACTER_RADIUS_METERS,
+        )
+      : undefined;
+    if (!this.walkableStructure!.connection(assignment.supportId))
+      this.stairReservations!.releaseEntity(entityId);
+    this.surfaceRoutes.set(entityId, [...(route ?? [])]);
+    group.movement = route
+      ? {
+          status: route.length === 0 ? 'arrived' : 'moving',
+          changedTick: this.currentTick,
+          commandId,
+        }
+      : {
+          status: 'blocked',
+          reason: 'no-route',
+          changedTick: this.currentTick,
+          commandId,
         };
   }
 
@@ -4591,6 +4763,228 @@ export class BattleSession {
     return { waiting, yielding, stagingOffsets };
   }
 
+  private advanceSurfaceMovement(): void {
+    const accepted = new Map<Identifier, { from: PositionMeters; to: PositionMeters }>();
+    const sweepConflicts = (
+      entityId: Identifier,
+      sweep: { from: PositionMeters; to: PositionMeters },
+    ) =>
+      this.entities.some((other) => {
+        if (other.entityId === entityId) return false;
+        const otherSweep = accepted.get(other.entityId) ?? {
+          from: other.positionMeters,
+          to: other.positionMeters,
+        };
+        return supportedSweepsConflict(sweep, otherSweep, CHARACTER_RADIUS_METERS * 2, 1.8);
+      });
+    const stepAllowance = (entity: LivingEntity) =>
+      characterReadiness(entity.equipment!, entity.condition!, entity.ammunition)
+        .movementSpeedMetersPerSecond / TICK_HZ;
+    const moving = [...this.groups.values()]
+      .filter((group) => group.activeOrder.kind === 'move' && group.memberIds.length === 1)
+      .sort((left, right) =>
+        left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
+      );
+    const stairCandidates = moving.flatMap((group) => {
+      const entityId = group.memberIds[0];
+      const route = this.surfaceRoutes.get(entityId) ?? [];
+      const assignment = this.surfaceAssignments!.get(entityId)!;
+      const currentConnection = this.walkableStructure!.connection(assignment.supportId);
+      const connection =
+        currentConnection ??
+        route
+          .map(({ supportId }) => this.walkableStructure!.connection(supportId))
+          .find((candidate) => candidate !== undefined);
+      if (!connection) return [];
+      const entity = this.entityById.get(entityId)!;
+      const next = route[0];
+      if (!currentConnection && next?.supportId === assignment.supportId) {
+        const current = { supportId: assignment.supportId, positionMeters: entity.positionMeters };
+        const approach = advanceSupportedStep(
+          this.walkableStructure!,
+          current,
+          next,
+          stepAllowance(entity),
+        );
+        if (
+          sweepConflicts(entityId, {
+            from: entity.positionMeters,
+            to: approach.position.positionMeters,
+          })
+        ) {
+          this.stairReservations!.releaseEntity(entityId);
+          return [];
+        }
+      }
+      const stairTarget = [...route]
+        .reverse()
+        .find(({ supportId }) => supportId === connection.connectionId)?.positionMeters;
+      const direction =
+        (stairTarget?.y ?? entity.positionMeters.y) > connection.lowerLandingMeters.y
+          ? ('up' as const)
+          : ('down' as const);
+      return [{ entityId, connectionId: connection.connectionId, direction }];
+    });
+    const intents = [...new Set(stairCandidates.map(({ connectionId }) => connectionId))].flatMap(
+      (connectionId) => {
+        const candidates = stairCandidates.filter(
+          (candidate) => candidate.connectionId === connectionId,
+        );
+        const holder = this.stairReservations!.snapshot.find(
+          (reservation) => reservation.connectionId === connectionId,
+        );
+        if (holder) return candidates.filter(({ entityId }) => entityId === holder.entityId);
+        const connection = this.walkableStructure!.connection(connectionId)!;
+        candidates.sort((left, right) => {
+          const proximity = (entityId: Identifier) => {
+            const position = this.entityById.get(entityId)!.positionMeters;
+            return Math.min(
+              Math.hypot(
+                position.x - connection.lowerLandingMeters.x,
+                position.y - connection.lowerLandingMeters.y,
+                position.z - connection.lowerLandingMeters.z,
+              ),
+              Math.hypot(
+                position.x - connection.upperLandingMeters.x,
+                position.y - connection.upperLandingMeters.y,
+                position.z - connection.upperLandingMeters.z,
+              ),
+            );
+          };
+          return (
+            proximity(left.entityId) - proximity(right.entityId) ||
+            (left.entityId < right.entityId ? -1 : left.entityId > right.entityId ? 1 : 0)
+          );
+        });
+        return candidates.slice(0, 1);
+      },
+    );
+    const stairDecisions = new Map(
+      this.stairReservations!.resolve(this.currentTick, intents).map(
+        (decision) => [decision.entityId, decision.status] as const,
+      ),
+    );
+    for (const group of moving) {
+      const entityId = group.memberIds[0];
+      const entity = this.entityById.get(entityId)!;
+      const assignment = this.surfaceAssignments!.get(entityId)!;
+      const route = this.surfaceRoutes.get(entityId) ?? [];
+      if (route.length === 0) {
+        this.updateMovement(group, { status: 'arrived' });
+        continue;
+      }
+
+      let current = { supportId: assignment.supportId, positionMeters: entity.positionMeters };
+      let target = route[0];
+      const needsReservedStair = route.some(
+        ({ supportId }) => this.walkableStructure!.connection(supportId) !== undefined,
+      );
+      if (
+        needsReservedStair &&
+        stairDecisions.get(entityId) !== 'advance' &&
+        stairDecisions.get(entityId) !== 'reverse'
+      ) {
+        this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        continue;
+      }
+      while (target) {
+        if (
+          current.supportId !== target.supportId &&
+          this.walkableStructure!.connection(target.supportId) &&
+          stairDecisions.get(entityId) !== 'advance' &&
+          stairDecisions.get(entityId) !== 'reverse'
+        )
+          break;
+        const transition = advanceSupportedStep(this.walkableStructure!, current, target, 0);
+        if (!transition.arrived) break;
+        current = transition.position;
+        route.shift();
+        target = route[0];
+      }
+      if (current.supportId !== assignment.supportId) {
+        this.surfaceAssignments!.set(entityId, {
+          entityId,
+          supportId: current.supportId,
+        });
+        if (
+          this.walkableStructure!.connection(assignment.supportId) &&
+          !this.walkableStructure!.connection(current.supportId)
+        )
+          this.stairReservations!.releaseEntity(entityId);
+      }
+      if (current.positionMeters !== entity.positionMeters)
+        entity.positionMeters = clone(current.positionMeters);
+      if (!target) {
+        this.stairReservations!.releaseEntity(entityId);
+        this.updateMovement(group, { status: 'arrived' });
+        continue;
+      }
+      if (
+        current.supportId !== target.supportId ||
+        (this.walkableStructure!.connection(current.supportId) &&
+          stairDecisions.get(entityId) !== 'advance' &&
+          stairDecisions.get(entityId) !== 'reverse')
+      ) {
+        this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        continue;
+      }
+
+      const result = advanceSupportedStep(
+        this.walkableStructure!,
+        current,
+        target,
+        stepAllowance(entity),
+      );
+      const sweep = { from: entity.positionMeters, to: result.position.positionMeters };
+      if (sweepConflicts(entityId, sweep)) {
+        this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        continue;
+      }
+      accepted.set(entityId, sweep);
+      const dx = result.position.positionMeters.x - entity.positionMeters.x;
+      const dz = result.position.positionMeters.z - entity.positionMeters.z;
+      if (Math.hypot(dx, dz) > 1e-9)
+        entity.facingRadians = normalizedTravelFacing(
+          entity.positionMeters,
+          result.position.positionMeters,
+        );
+      entity.positionMeters = clone(result.position.positionMeters);
+      this.surfaceAssignments!.set(entityId, {
+        entityId,
+        supportId: result.position.supportId,
+      });
+      group.centroid = { x: entity.positionMeters.x, z: entity.positionMeters.z };
+      if (result.arrived) route.shift();
+      if (route.length === 0) {
+        this.stairReservations!.releaseEntity(entityId);
+        this.updateMovement(group, { status: 'arrived' });
+      } else {
+        this.updateMovement(group, { status: 'moving' });
+      }
+    }
+    for (const entity of this.entities) {
+      const condition = entity.condition!;
+      if (condition.incapacitated) continue;
+      const sweep = accepted.get(entity.entityId);
+      const travelled = sweep
+        ? Math.hypot(
+            sweep.to.x - sweep.from.x,
+            sweep.to.y - sweep.from.y,
+            sweep.to.z - sweep.from.z,
+          )
+        : 0;
+      entity.condition = {
+        ...condition,
+        stamina: advanceCharacterCondition(
+          condition,
+          entity.equipment!,
+          travelled,
+          entity.ammunition,
+        ).stamina,
+      };
+    }
+  }
+
   private advanceMovement(ordersExecuted: boolean): void {
     const startPositions = new Map(
       this.entities
@@ -5209,7 +5603,8 @@ export class BattleSession {
     this.vehicleContacts?.capture(this.factionIds, frame, this.vehicles!.states);
     this.ferryContacts?.capture(this.factionIds, frame, this.ferries!.states);
     this.ferryCargoContacts?.capture(this.factionIds, frame, this.ferryCargo!);
-    this.observationProjection!.publishProjectiles(frame, this.projectiles!.observe());
+    if (this.projectiles)
+      this.observationProjection!.publishProjectiles(frame, this.projectiles.observe());
     this.fireProjection?.capture(frame, this.fireSources, this.factionIds);
     const learned = this.structureProjection?.capture(frame, this.structures!.current);
     for (const factionId of learned ?? []) this.learnClearedStructures(factionId);
@@ -5655,10 +6050,12 @@ function validateScenarioReferences(
   scenario: Scenario,
   terrain?: TerrainModel,
   terrainNavigation?: TerrainNavigation,
+  walkableStructure?: WalkableStructureGeometry,
 ): void {
   if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
     invalidScenario('Expected a supported battle rulesetId.');
   const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
+  const overlapEnabled = scenario.rulesetId === OVERLAP_RULESET_ID;
   const rangedEnabled = supportsRangedRuleset(scenario.rulesetId);
   if (
     (scenario.contactPolicy === 'line-of-sight') !==
@@ -5700,7 +6097,6 @@ function validateScenarioReferences(
   ) {
     invalidScenario('Flat movement arena coordinates must be within 10,000 metres of the origin.');
   }
-
   const factions = new Set(scenario.factionIds);
   const entityIds = new Set<Identifier>();
   const entities = new Map<Identifier, LivingEntity>();
@@ -5740,15 +6136,16 @@ function validateScenarioReferences(
       if (entity.leadershipRoleId && entity.leadershipExpertise === 0)
         invalidScenario(`Entity ${entity.entityId} leadership role requires positive expertise.`);
     } else if (
-      entity.leadershipExpertise !== undefined ||
-      entity.leadershipRoleId !== undefined ||
-      entity.condition?.morale !== undefined
+      !overlapEnabled &&
+      (entity.leadershipExpertise !== undefined ||
+        entity.leadershipRoleId !== undefined ||
+        entity.condition?.morale !== undefined)
     ) {
       invalidScenario(
         `Entity ${entity.entityId} morale and leadership require the morale ruleset.`,
       );
     }
-    if (scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID || meleeEnabled) {
+    if (scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID || meleeEnabled || overlapEnabled) {
       if (
         !entity.equipment ||
         !entity.condition ||
@@ -5768,8 +6165,9 @@ function validateScenarioReferences(
             `Entity ${entity.entityId} requires initial blood loss and incapacity state.`,
           );
       } else if (
-        entity.condition.bloodLossFraction !== undefined ||
-        entity.condition.incapacitated !== undefined
+        !overlapEnabled &&
+        (entity.condition.bloodLossFraction !== undefined ||
+          entity.condition.incapacitated !== undefined)
       ) {
         invalidScenario(`Entity ${entity.entityId} melee condition requires the melee ruleset.`);
       }
@@ -5789,7 +6187,7 @@ function validateScenarioReferences(
     ) {
       invalidScenario(`Entity ${entity.entityId} is outside the arena.`);
     }
-    if (terrain) {
+    if (terrain && !walkableStructure) {
       const sample = terrain.sample(entity.positionMeters);
       if (!sample || Math.abs(entity.positionMeters.y - sample.heightMeters) > 1e-6)
         invalidScenario(`Entity ${entity.entityId} must start at the terrain elevation.`);
@@ -5800,15 +6198,22 @@ function validateScenarioReferences(
         ).traversable
       )
         invalidScenario(`Entity ${entity.entityId} starts on impassable terrain.`);
-    } else if (movementEnabled && entity.positionMeters.y !== 0) {
+    } else if (!walkableStructure && movementEnabled && entity.positionMeters.y !== 0) {
       invalidScenario(`Entity ${entity.entityId} must start on the flat arena plane.`);
     }
     if (movementEnabled) {
       for (const other of entities.values()) {
         if (
           other.entityId !== entity.entityId &&
-          distanceSquared(entity.positionMeters, other.positionMeters) <
-            (CHARACTER_RADIUS_METERS * 2) ** 2
+          (walkableStructure
+            ? supportedSweepsConflict(
+                { from: entity.positionMeters, to: entity.positionMeters },
+                { from: other.positionMeters, to: other.positionMeters },
+                CHARACTER_RADIUS_METERS * 2,
+                1.8,
+              )
+            : distanceSquared(entity.positionMeters, other.positionMeters) <
+              (CHARACTER_RADIUS_METERS * 2) ** 2)
         )
           invalidScenario(`Entity ${entity.entityId} overlaps another initial character.`);
       }
@@ -5899,8 +6304,19 @@ function validateScenarioReferences(
       invalidScenario(
         `Group ${group.groupId} initial shoot requires a ranged-equipped member under the ranged ruleset.`,
       );
-    if (group.initialFormation !== undefined && !shieldwallEnabled)
+    if (
+      group.initialFormation !== undefined &&
+      !shieldwallEnabled &&
+      !(
+        overlapEnabled &&
+        group.memberIds.length === 1 &&
+        group.initialFormation.filesPerRank === 1 &&
+        group.initialFormation.stance === undefined
+      )
+    )
       invalidScenario(`Group ${group.groupId} initial formation requires the shieldwall ruleset.`);
+    if (overlapEnabled && group.memberIds.length !== 1)
+      invalidScenario(`Raised deck group ${group.groupId} must remain a singleton.`);
     if (
       supportsDynamicGroups(scenario.rulesetId) &&
       GROUP_CREATION_PREFIXES.some((prefix) => group.groupId.startsWith(prefix))

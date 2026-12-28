@@ -134,6 +134,11 @@ import {
   type WinterLayout,
 } from '../../packages/simulation/src/winterScenario.js';
 import {
+  createRaisedDeckScenario,
+  RAISED_DECK_DESTINATION,
+  RAISED_DECK_PLATFORM_ID,
+} from '../../packages/simulation/src/raisedDeckScenario.js';
+import {
   CLEARANCE_TRIAL_LAYOUTS,
   createClearanceTrialScenario,
   type ClearanceTrialLayout,
@@ -239,12 +244,17 @@ function groupMoveIntent(
     return pending.command.order.kind === 'move'
       ? {
           destination: pending.command.order.destinationMeters,
+          destinationSurfaceId: pending.command.order.destinationSurfaceId,
           commandId: pending.command.commandId,
         }
       : null;
   }
   return group?.activeOrder.kind === 'move' && group.movement?.status !== 'arrived'
-    ? { destination: group.activeOrder.destinationMeters, commandId: group.movement?.commandId }
+    ? {
+        destination: group.activeOrder.destinationMeters,
+        destinationSurfaceId: group.activeOrder.destinationSurfaceId,
+        commandId: group.movement?.commandId,
+      }
     : null;
 }
 
@@ -284,6 +294,7 @@ const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
 const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
+const isRaisedDeckArena = query.get('arena') === 'raised-deck';
 const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
@@ -386,6 +397,7 @@ const hasTerrain =
   isWeatherArena ||
   isWeatherFordArena ||
   isWinterMeadowArena ||
+  isRaisedDeckArena ||
   isClearanceTrial ||
   isFireArena ||
   isStructuresArena ||
@@ -407,7 +419,8 @@ const hasTerrain =
   isMessengerGateArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
-const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
+const supportsRanged =
+  isRangedDrill || isRangedSkirmish || (supportsPerception && !isRaisedDeckArena);
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
 const supportsMorale = isMoraleArena || isSkirmishArena || supportsRanged;
 const supportsShieldwall = isShieldwallArena || supportsMorale;
@@ -436,6 +449,7 @@ const commandArenas = [
   'weather',
   'weather-ford',
   'winter-meadow',
+  'raised-deck',
   'clearance-trial',
   'fire',
   'structures',
@@ -538,6 +552,8 @@ function combinedSkirmishHref(size: 24 | 80 | 200): string {
 
 function createCommandScenario() {
   switch (currentArena) {
+    case 'raised-deck':
+      return createRaisedDeckScenario();
     case 'winter-meadow':
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
@@ -658,7 +674,15 @@ function describeOrder(order: GroupOrder): string {
   }
   const action =
     order.style === 'withdraw' ? 'Withdraw to' : order.style === 'charge' ? 'Charge to' : 'Move to';
-  return `${action} X ${order.destinationMeters.x}, Z ${order.destinationMeters.z}`;
+  return `${action} X ${order.destinationMeters.x}, Z ${order.destinationMeters.z}${order.destinationSurfaceId ? ` on ${destinationLevelLabel(order.destinationSurfaceId)}` : ''}`;
+}
+
+function destinationLevelLabel(surfaceId: string): string {
+  return surfaceId === RAISED_DECK_PLATFORM_ID
+    ? 'Raised platform'
+    : surfaceId === 'ground'
+      ? 'Ground'
+      : surfaceId;
 }
 
 function isGroupOrder(order: CommandOrder): order is GroupOrder {
@@ -1171,43 +1195,48 @@ function CommandBattle({
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [remoteDelivery, setRemoteDelivery] = useState<'voice' | 'courier'>('voice');
   const [destinationX, setDestinationX] = useState(
-    isWinterMeadowArena
-      ? String(WINTER_MARCH_DESTINATION.x)
-      : isShallowCrossingArena
-        ? String(terrainGateOpeningOrders[0].destinationMeters.x)
-        : isMessengerGateArena
-          ? String(COURIER_DRILL_DESTINATION.x)
-          : isVoiceYardArena
-            ? String(VOICE_DRILL_DESTINATION.x)
-            : isDraftTransportArena
-              ? String(DRAFT_TARGET.x)
-              : isMountedHorsesArena
-                ? String(MOUNTED_TARGET.x)
-                : isMountedFordArena
-                  ? String(MOUNTED_FORD_TARGET.x)
-                  : isBarricadeTrial
-                    ? String(BARRICADE_DESTINATION.x)
-                    : '0',
+    isRaisedDeckArena
+      ? String(RAISED_DECK_DESTINATION.x)
+      : isWinterMeadowArena
+        ? String(WINTER_MARCH_DESTINATION.x)
+        : isShallowCrossingArena
+          ? String(terrainGateOpeningOrders[0].destinationMeters.x)
+          : isMessengerGateArena
+            ? String(COURIER_DRILL_DESTINATION.x)
+            : isVoiceYardArena
+              ? String(VOICE_DRILL_DESTINATION.x)
+              : isDraftTransportArena
+                ? String(DRAFT_TARGET.x)
+                : isMountedHorsesArena
+                  ? String(MOUNTED_TARGET.x)
+                  : isMountedFordArena
+                    ? String(MOUNTED_FORD_TARGET.x)
+                    : isBarricadeTrial
+                      ? String(BARRICADE_DESTINATION.x)
+                      : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
-    isWinterMeadowArena
-      ? String(WINTER_MARCH_DESTINATION.z)
-      : isShallowCrossingArena
-        ? String(terrainGateOpeningOrders[0].destinationMeters.z)
-        : isMessengerGateArena
-          ? String(COURIER_DRILL_DESTINATION.z)
-          : isVoiceYardArena
-            ? String(VOICE_DRILL_DESTINATION.z)
-            : isDraftTransportArena
-              ? String(DRAFT_TARGET.z)
-              : isMountedHorsesArena
-                ? String(MOUNTED_TARGET.z)
-                : isMountedFordArena
-                  ? String(MOUNTED_FORD_TARGET.z)
-                  : isBarricadeTrial
-                    ? String(BARRICADE_DESTINATION.z)
-                    : '0',
+    isRaisedDeckArena
+      ? String(RAISED_DECK_DESTINATION.z)
+      : isWinterMeadowArena
+        ? String(WINTER_MARCH_DESTINATION.z)
+        : isShallowCrossingArena
+          ? String(terrainGateOpeningOrders[0].destinationMeters.z)
+          : isMessengerGateArena
+            ? String(COURIER_DRILL_DESTINATION.z)
+            : isVoiceYardArena
+              ? String(VOICE_DRILL_DESTINATION.z)
+              : isDraftTransportArena
+                ? String(DRAFT_TARGET.z)
+                : isMountedHorsesArena
+                  ? String(MOUNTED_TARGET.z)
+                  : isMountedFordArena
+                    ? String(MOUNTED_FORD_TARGET.z)
+                    : isBarricadeTrial
+                      ? String(BARRICADE_DESTINATION.z)
+                      : '0',
   );
+  const [destinationSurfaceId, setDestinationSurfaceId] = useState('ground');
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
   const [splitSelection, setSplitSelection] = useState<{
     groupId: string;
@@ -1322,7 +1351,14 @@ function CommandBattle({
               ? previewedGroup.activeOrder.destinationMeters
               : null;
           const replacementPreview = replacementIntent
-            ? calculateRoutePreview(nextObservation, previewedGroup.groupId, replacementIntent)
+            ? calculateRoutePreview(
+                nextObservation,
+                previewedGroup.groupId,
+                replacementIntent,
+                previewedGroup.activeOrder.kind === 'move'
+                  ? previewedGroup.activeOrder.destinationSurfaceId
+                  : undefined,
+              )
             : null;
           const replacementDisplay = replacementPreview
             ? {
@@ -1417,6 +1453,7 @@ function CommandBattle({
                     currentObservation,
                     currentPreview.groupId,
                     restoredIntent.destination,
+                    restoredIntent.destinationSurfaceId,
                   )
                 : null;
             const restoredDisplay =
@@ -1816,6 +1853,12 @@ function CommandBattle({
   const selectedFooting = selectedEntity
     ? terrainModel?.sample(selectedEntity.positionMeters)
     : undefined;
+  const raisedDeckPlatform = observation?.walkableStructure?.platforms.find(
+    ({ surfaceId }) => surfaceId === RAISED_DECK_PLATFORM_ID,
+  );
+  const selectedSupportId = observation?.ownSurfaceAssignments?.find(({ entityId }) =>
+    selectedGroup?.memberIds.includes(entityId),
+  )?.supportId;
   const selectedWeapon = selectedEntity?.equipment
     ? getWeaponProfile(selectedEntity.equipment.weaponProfileId)
     : undefined;
@@ -1835,6 +1878,9 @@ function CommandBattle({
       ? {
           x:
             movementMembers.reduce((sum, entity) => sum + entity.positionMeters.x, 0) /
+            movementMembers.length,
+          y:
+            movementMembers.reduce((sum, entity) => sum + entity.positionMeters.y, 0) /
             movementMembers.length,
           z:
             movementMembers.reduce((sum, entity) => sum + entity.positionMeters.z, 0) /
@@ -1919,13 +1965,29 @@ function CommandBattle({
       (command.groupId === selectedGroupId ||
         (command.order.kind === 'merge' && command.order.sourceGroupId === selectedGroupId)),
   );
-  const moveDestination =
-    groupMoveIntent(
-      selectedGroup,
-      lifecycles,
-      observation?.commander?.groupId,
-      observation?.courier?.groupId,
-    )?.destination ?? null;
+  const selectedMoveIntent = groupMoveIntent(
+    selectedGroup,
+    lifecycles,
+    observation?.commander?.groupId,
+    observation?.courier?.groupId,
+  );
+  const selectedMovePreview =
+    observation && selectedGroup && selectedMoveIntent
+      ? calculateRoutePreview(
+          observation,
+          selectedGroup.groupId,
+          selectedMoveIntent.destination,
+          selectedMoveIntent.destinationSurfaceId,
+        )
+      : null;
+  const moveDestination = selectedMoveIntent
+    ? {
+        ...(selectedMovePreview?.destination ?? selectedMoveIntent.destination),
+        ...(selectedMoveIntent.destinationSurfaceId
+          ? { surfaceId: selectedMoveIntent.destinationSurfaceId }
+          : {}),
+      }
+    : null;
 
   function setRoutePreview(next: DisplayedRoutePreview | null) {
     routePreviewRef.current = next;
@@ -1938,9 +2000,10 @@ function CommandBattle({
     destination: GroundPointMeters,
     source: DisplayedRoutePreview['source'],
     commandId?: string,
+    destinationSurface?: string,
   ) {
     if (!observation) return null;
-    const preview = calculateRoutePreview(observation, groupId, destination);
+    const preview = calculateRoutePreview(observation, groupId, destination, destinationSurface);
     return preview ? { preview, groupId, groupRevision, source, commandId } : null;
   }
 
@@ -1957,7 +2020,14 @@ function CommandBattle({
     );
     setRoutePreview(
       group && intent
-        ? previewFor(group.groupId, group.revision, intent.destination, 'move', intent.commandId)
+        ? previewFor(
+            group.groupId,
+            group.revision,
+            intent.destination,
+            'move',
+            intent.commandId,
+            intent.destinationSurfaceId,
+          )
         : null,
     );
   }
@@ -2023,6 +2093,7 @@ function CommandBattle({
             order.destinationMeters,
             'move',
             command.commandId,
+            order.destinationSurfaceId,
           ),
         );
       } else {
@@ -2055,23 +2126,41 @@ function CommandBattle({
     const x = Number(destinationX);
     const z = Number(destinationZ);
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    submitOrder({ kind: 'move', destinationMeters: { x, z } });
+    submitOrder({
+      kind: 'move',
+      destinationMeters: { x, z },
+      ...(isRaisedDeckArena ? { destinationSurfaceId } : {}),
+    });
   }
 
   function previewDraftRoute() {
     const x = Number(destinationX);
     const z = Number(destinationZ);
     if (!selectedGroup || !Number.isFinite(x) || !Number.isFinite(z)) return;
-    setRoutePreview(previewFor(selectedGroup.groupId, selectedGroup.revision, { x, z }, 'draft'));
+    setRoutePreview(
+      previewFor(
+        selectedGroup.groupId,
+        selectedGroup.revision,
+        { x, z },
+        'draft',
+        undefined,
+        isRaisedDeckArena ? destinationSurfaceId : undefined,
+      ),
+    );
   }
 
-  function moveOnBattlefield(point: GroundPointMeters) {
+  function moveOnBattlefield(point: GroundPointMeters & { surfaceId?: string }) {
     if (ordersDisabled) return;
     const x = Math.round(point.x * 100) / 100;
     const z = Math.round(point.z * 100) / 100;
     setDestinationX(String(x));
     setDestinationZ(String(z));
-    submitOrder({ kind: 'move', destinationMeters: { x, z } });
+    if (isRaisedDeckArena) setDestinationSurfaceId(point.surfaceId ?? 'ground');
+    submitOrder({
+      kind: 'move',
+      destinationMeters: { x, z },
+      ...(isRaisedDeckArena ? { destinationSurfaceId: point.surfaceId ?? 'ground' } : {}),
+    });
   }
 
   function toggleSplitMember(entityId: string) {
@@ -2309,6 +2398,9 @@ function CommandBattle({
           <a className="command-preview__back" href={commandArenaHref('winter-meadow')}>
             {isWinterMeadowArena ? 'Restart Winter Meadow' : 'Winter Meadow →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('raised-deck')}>
+            {isRaisedDeckArena ? 'Restart Raised Deck' : 'Raised Deck →'}
+          </a>
           <a className="command-preview__back" href={commandArenaHref('clearance-trial')}>
             {isClearanceTrial ? 'Restart Clearance Trial' : 'Clearance Trial →'}
           </a>
@@ -2326,6 +2418,7 @@ function CommandBattle({
               isFordArena ||
               isWeatherPresentation ||
               isWinterMeadowArena ||
+              isRaisedDeckArena ||
               isClearanceTrial ||
               isFireArena ||
               isStructuresArena ||
@@ -2360,6 +2453,8 @@ function CommandBattle({
               'Weather field · Stationary sight line'
             ) : isWinterMeadowArena ? (
               `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
+            ) : isRaisedDeckArena ? (
+              'Raised Deck · Overlapping destinations'
             ) : isClearanceTrial ? (
               `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
             ) : isTerrainTrafficArena ? (
@@ -2498,6 +2593,19 @@ function CommandBattle({
             </select>
           </label>
           <span>Changing conditions restarts the same march, archers and sight line.</span>
+        </section>
+      )}
+
+      {isRaisedDeckArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Raised Deck guidance"
+        >
+          <strong>Two levels, one horizontal destination</strong>
+          <span>
+            Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform
+            explicitly; right-clicking the deck selects its level.
+          </span>
         </section>
       )}
 
@@ -3113,25 +3221,27 @@ function CommandBattle({
                     ? 'Observe the animals as they move and react'
                     : isListeningYardArena
                       ? 'Listen for the hidden patrol without revealing its position'
-                      : isWinterMeadowArena
-                        ? 'March the Reed line across the meadow and observe the winter footing'
-                        : isShallowCrossingArena
-                          ? 'Exchange both Reed lines across the shallow river shelf'
-                          : isMessengerGateArena
-                            ? 'Carry the movement order through the gate to the receiver'
-                            : isVoiceYardArena
-                              ? 'Deliver the movement order from commander to receiver'
-                              : isFrankishEstateArena
-                                ? 'Command the Reed retinue around the estate and break the Hill retinue'
-                                : isCombinedSkirmishArena
-                                  ? 'Coordinate the mixed force and break the opposing line'
-                                  : isDraftTransportArena
-                                    ? 'Harness the horse and drive the vehicle to the marker'
-                                    : isMountedHorsesArena
-                                      ? 'Mount, charge and resolve contact'
-                                      : isMountedFordArena
-                                        ? 'Reach the north bank on foot and on horseback'
-                                        : 'Break the opposing force'}
+                      : isRaisedDeckArena
+                        ? 'Move both Reed walkers to the same X and Z on separate levels'
+                        : isWinterMeadowArena
+                          ? 'March the Reed line across the meadow and observe the winter footing'
+                          : isShallowCrossingArena
+                            ? 'Exchange both Reed lines across the shallow river shelf'
+                            : isMessengerGateArena
+                              ? 'Carry the movement order through the gate to the receiver'
+                              : isVoiceYardArena
+                                ? 'Deliver the movement order from commander to receiver'
+                                : isFrankishEstateArena
+                                  ? 'Command the Reed retinue around the estate and break the Hill retinue'
+                                  : isCombinedSkirmishArena
+                                    ? 'Coordinate the mixed force and break the opposing line'
+                                    : isDraftTransportArena
+                                      ? 'Harness the horse and drive the vehicle to the marker'
+                                      : isMountedHorsesArena
+                                        ? 'Mount, charge and resolve contact'
+                                        : isMountedFordArena
+                                          ? 'Reach the north bank on foot and on horseback'
+                                          : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -3288,35 +3398,37 @@ function CommandBattle({
                   ? 'Messenger Gate tactical arena'
                   : isWinterMeadowArena
                     ? 'Winter Meadow tactical arena'
-                    : isClearanceTrial
-                      ? 'Clearance Trial tactical arena'
-                      : isShallowCrossingArena
-                        ? 'Shallow Crossing tactical arena'
-                        : isListeningYardArena
-                          ? 'Listening Yard tactical arena'
-                          : isFrankishEstateArena
-                            ? 'Frankish Estate tactical arena'
-                            : isStructuresArena
-                              ? 'Timber Gate tactical arena'
-                              : isFireArena
-                                ? 'Fire tactical arena'
-                                : supportsRanged
-                                  ? 'Ranged tactical arena'
-                                  : isCombinedSkirmishArena
-                                    ? 'Combined skirmish tactical arena'
-                                    : isSkirmishArena
-                                      ? 'Skirmish tactical arena'
-                                      : isMoraleArena
-                                        ? 'Morale tactical arena'
-                                        : isShieldwallArena
-                                          ? 'Shieldwall tactical arena'
-                                          : isDuelArena
-                                            ? 'Melee duel tactical arena'
-                                            : isTrafficArena
-                                              ? 'Traffic tactical arena'
-                                              : isChokepointArena
-                                                ? 'Chokepoint tactical arena'
-                                                : 'Condition drill tactical arena'
+                    : isRaisedDeckArena
+                      ? 'Raised Deck tactical arena'
+                      : isClearanceTrial
+                        ? 'Clearance Trial tactical arena'
+                        : isShallowCrossingArena
+                          ? 'Shallow Crossing tactical arena'
+                          : isListeningYardArena
+                            ? 'Listening Yard tactical arena'
+                            : isFrankishEstateArena
+                              ? 'Frankish Estate tactical arena'
+                              : isStructuresArena
+                                ? 'Timber Gate tactical arena'
+                                : isFireArena
+                                  ? 'Fire tactical arena'
+                                  : supportsRanged
+                                    ? 'Ranged tactical arena'
+                                    : isCombinedSkirmishArena
+                                      ? 'Combined skirmish tactical arena'
+                                      : isSkirmishArena
+                                        ? 'Skirmish tactical arena'
+                                        : isMoraleArena
+                                          ? 'Morale tactical arena'
+                                          : isShieldwallArena
+                                            ? 'Shieldwall tactical arena'
+                                            : isDuelArena
+                                              ? 'Melee duel tactical arena'
+                                              : isTrafficArena
+                                                ? 'Traffic tactical arena'
+                                                : isChokepointArena
+                                                  ? 'Chokepoint tactical arena'
+                                                  : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -4452,8 +4564,20 @@ function CommandBattle({
                 </div>
                 <div>
                   <dt>Group position</dt>
-                  <dd>{groupPosition ? displayPoint(groupPosition) : '—'}</dd>
+                  <dd>
+                    {groupPosition
+                      ? `${displayPoint(groupPosition)}${isRaisedDeckArena ? ` · Y ${groupPosition.y.toFixed(2)} m` : ''}`
+                      : '—'}
+                  </dd>
                 </div>
+                {isRaisedDeckArena && selectedSupportId && (
+                  <div>
+                    <dt>Current level</dt>
+                    <dd data-support-id={selectedSupportId}>
+                      {destinationLevelLabel(selectedSupportId)}
+                    </dd>
+                  </div>
+                )}
                 {selectedEntity && (
                   <div>
                     <dt>Selected warrior</dt>
@@ -4759,6 +4883,24 @@ function CommandBattle({
             )}
 
             <form className="command-preview__order-form" onSubmit={issueMove}>
+              {isRaisedDeckArena && (
+                <label>
+                  Destination level
+                  <select
+                    value={destinationSurfaceId}
+                    disabled={ordersDisabled}
+                    onChange={(event) => {
+                      setDestinationSurfaceId(event.target.value);
+                      clearDraftRoutePreview();
+                    }}
+                  >
+                    <option value="ground">Ground · Y 0 m</option>
+                    <option value={RAISED_DECK_PLATFORM_ID}>
+                      Raised platform · Y {raisedDeckPlatform?.elevationMeters ?? 3} m
+                    </option>
+                  </select>
+                </label>
+              )}
               <div className="command-preview__coordinates">
                 <label>
                   Destination X
@@ -4811,6 +4953,7 @@ function CommandBattle({
                         submitOrder({
                           kind: 'move',
                           destinationMeters: { x, z },
+                          ...(isRaisedDeckArena ? { destinationSurfaceId } : {}),
                           style: 'withdraw',
                         });
                     }}
@@ -4833,9 +4976,15 @@ function CommandBattle({
                   className={`command-preview__route-status is-${displayedRoutePreview.preview.kind}`}
                   role="status"
                   aria-live="polite"
+                  data-destination-surface={displayedRoutePreview.preview.destinationSurfaceId}
+                  data-destination-y={displayedRoutePreview.preview.destination.y}
                 >
                   <div>
-                    <strong>Terrain route estimate</strong>
+                    <strong>
+                      {displayedRoutePreview.preview.destinationSurfaceId
+                        ? 'Three-dimensional route estimate'
+                        : 'Terrain route estimate'}
+                    </strong>
                     <span>
                       {displayedRoutePreview.preview.kind === 'formation'
                         ? 'Formation-width route'
@@ -4846,10 +4995,19 @@ function CommandBattle({
                             : 'Unreachable in known terrain'}
                     </span>
                   </div>
-                  <p>
-                    Terrain only, from the time of the preview. The actual adaptive route may change
-                    with occupied space, compression and reformation.
-                  </p>
+                  {displayedRoutePreview.preview.destinationSurfaceId ? (
+                    <p>
+                      Route to{' '}
+                      {destinationLevelLabel(displayedRoutePreview.preview.destinationSurfaceId)} at
+                      Y {(displayedRoutePreview.preview.destination.y ?? 0).toFixed(1)} m. The
+                      actual route may still change with occupied space.
+                    </p>
+                  ) : (
+                    <p>
+                      Terrain only, from the time of the preview. The actual adaptive route may
+                      change with occupied space, compression and reformation.
+                    </p>
+                  )}
                   {displayedRoutePreview.preview.terrainCostMeters !== undefined && (
                     <p>
                       Travel cost {displayedRoutePreview.preview.terrainCostMeters.toFixed(1)}{' '}
@@ -4865,7 +5023,7 @@ function CommandBattle({
               )}
             </form>
 
-            <details className="command-preview__formation">
+            <details className="command-preview__formation" hidden={isRaisedDeckArena}>
               <summary>Formation</summary>
               <form className="command-preview__formation-form" onSubmit={issueFormation}>
                 <p className="command-preview__field-help">
@@ -4948,7 +5106,7 @@ function CommandBattle({
               </form>
             </details>
 
-            <details className="command-preview__group-management">
+            <details className="command-preview__group-management" hidden={isRaisedDeckArena}>
               <summary>Manage groups</summary>
               <div className="command-preview__group-orders">
                 <form className="command-preview__group-order" onSubmit={issueSplit}>
@@ -5059,51 +5217,53 @@ function CommandBattle({
                                   : ridgeFenceLinePreset === 'wounded'
                                     ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
                                     : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
-                                : isWinterMeadowArena
-                                  ? 'Issue the matched march while paused, preview the route cost, then compare dry ground, settled cover and active snowfall. Use wide and close views without treating hidden contacts as visible.'
-                                  : isShallowCrossingArena
-                                    ? 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
-                                    : isTerrainTrafficArena
-                                      ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
-                                      : isFordArena
-                                        ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
-                                        : isTerrainSightArena
-                                          ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
-                                          : isPerceptionDrill
-                                            ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
-                                            : isPerceptionSkirmish
-                                              ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
-                                              : isRangedDrill
-                                                ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                                                : isRangedSkirmish
-                                                  ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                                                  : isSkirmishArena
-                                                    ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                                                    : isMoraleArena
-                                                      ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                                                      : isShieldwallArena
-                                                        ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                                                        : isDuelArena
-                                                          ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                                                          : isTrafficArena
-                                                            ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                                                            : isChokepointArena
-                                                              ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                                              : isMountedFordArena
-                                                                ? 'Preview the north-bank destination on foot, then mount and preview it again.'
-                                                                : isMessengerGateArena
-                                                                  ? 'Try the voice call across the gate, then choose Courier and send the same order. Pause while the runner is outbound to inspect the authoritative pose; the guarded passage can intercept the message before receipt.'
-                                                                  : isVoiceYardArena
-                                                                    ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
-                                                                    : isFerryFireArena
-                                                                      ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
-                                                                      : isFerryRouteArena
-                                                                        ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
-                                                                        : isFerryCargoArena
-                                                                          ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
-                                                                          : isPassengerFerryArena
-                                                                            ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
-                                                                            : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                : isRaisedDeckArena
+                                  ? 'Issue the ground walker and stair walker separate moves to X 0, Z 0. Choose the destination level explicitly, preview the three-dimensional route, and inspect both warriors after they overlap vertically.'
+                                  : isWinterMeadowArena
+                                    ? 'Issue the matched march while paused, preview the route cost, then compare dry ground, settled cover and active snowfall. Use wide and close views without treating hidden contacts as visible.'
+                                    : isShallowCrossingArena
+                                      ? 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
+                                      : isTerrainTrafficArena
+                                        ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
+                                        : isFordArena
+                                          ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
+                                          : isTerrainSightArena
+                                            ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
+                                            : isPerceptionDrill
+                                              ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                                              : isPerceptionSkirmish
+                                                ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                                                : isRangedDrill
+                                                  ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                                                  : isRangedSkirmish
+                                                    ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                                                    : isSkirmishArena
+                                                      ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                                                      : isMoraleArena
+                                                        ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                                                        : isShieldwallArena
+                                                          ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                                                          : isDuelArena
+                                                            ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                                                            : isTrafficArena
+                                                              ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                                              : isChokepointArena
+                                                                ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                                                : isMountedFordArena
+                                                                  ? 'Preview the north-bank destination on foot, then mount and preview it again.'
+                                                                  : isMessengerGateArena
+                                                                    ? 'Try the voice call across the gate, then choose Courier and send the same order. Pause while the runner is outbound to inspect the authoritative pose; the guarded passage can intercept the message before receipt.'
+                                                                    : isVoiceYardArena
+                                                                      ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
+                                                                      : isFerryFireArena
+                                                                        ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
+                                                                        : isFerryRouteArena
+                                                                          ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
+                                                                          : isFerryCargoArena
+                                                                            ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
+                                                                            : isPassengerFerryArena
+                                                                              ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
+                                                                              : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>

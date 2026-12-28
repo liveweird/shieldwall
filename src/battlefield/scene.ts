@@ -65,6 +65,10 @@ import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberS
 import { AnimalVisuals, type AnimalVisualTelemetry } from './animalVisuals.js';
 import { VehicleVisuals } from './vehicleVisuals.js';
 import { FerryVisuals } from './ferryVisuals.js';
+import {
+  WalkableStructureVisuals,
+  type WalkableStructureVisualTelemetry,
+} from './walkableStructureVisuals.js';
 import { loadWarriorContainer, WarriorRig, type WarriorRotations } from './warriorRig.js';
 import {
   initialWarriorPoseState,
@@ -75,6 +79,7 @@ import {
 } from './warriorPose.js';
 export type { StructureVisualTelemetry } from './timberStructureVisuals.js';
 export type { AnimalVisualTelemetry } from './animalVisuals.js';
+export type { WalkableStructureVisualTelemetry } from './walkableStructureVisuals.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDiagnostics.js';
@@ -93,9 +98,9 @@ export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
 
 interface BattlefieldCallbacks {
   onSelectEntity(entityId: string): void;
-  onMove(destination: GroundPointMeters): void;
+  onMove(destination: BattlefieldMoveTarget): void;
   onProjectedOwnEntity(projection: ProjectedOwnEntity | null): void;
-  onProjectedMoveDestination(destination: GroundPointMeters | null): void;
+  onProjectedMoveDestination(destination: BattlefieldMoveTarget | null): void;
   onRoutePreviewTelemetry(telemetry: RoutePreviewTelemetry | null): void;
   onVisibleCount(count: number): void;
   onContactVisual(telemetry: ContactVisualTelemetry): void;
@@ -104,10 +109,16 @@ interface BattlefieldCallbacks {
   onWeatherVisual(telemetry: WeatherVisualTelemetry | null): void;
   onFireVisual(telemetry: FireVisualTelemetry): void;
   onStructureVisual(telemetry: StructureVisualTelemetry): void;
+  onWalkableStructureVisual(telemetry: WalkableStructureVisualTelemetry): void;
   onAnimalVisual(telemetry: AnimalVisualTelemetry): void;
   onSightVisual(telemetry: SightOverlayTelemetry): void;
   onHeardSoundVisual(telemetry: HeardSoundVisualTelemetry): void;
   onFoleyListener(listener: FoleyListener): void;
+}
+
+export interface BattlefieldMoveTarget extends GroundPointMeters {
+  y?: number;
+  surfaceId?: string;
 }
 
 export interface ProjectedOwnEntity {
@@ -148,7 +159,7 @@ export interface TerrainVisualTelemetry {
 export interface RoutePreviewTelemetry {
   kind: RoutePreview['kind'];
   waypointCount: number;
-  endpoint: GroundPointMeters;
+  endpoint: RoutePreview['destination'];
 }
 
 type WarriorDetail = 'high' | 'low';
@@ -367,6 +378,7 @@ export class BattlefieldScene {
   private readonly weather: WeatherEffects;
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
+  private readonly walkableStructures: WalkableStructureVisuals;
   private readonly sightOverlay: SightOverlay;
   private readonly heardSounds: HeardSoundVisuals;
   private heardSoundsVisible = true;
@@ -386,6 +398,7 @@ export class BattlefieldScene {
   private selectedGroupId = '';
   private selectedEntityId: string | null = null;
   private routePreview: RoutePreview | null = null;
+  private moveDestination: BattlefieldMoveTarget | null = null;
   private projectileTelemetry: ProjectileVisualTelemetry = { count: 0 };
   private routeGeometryKey = '';
   private terrain: Mesh | null = null;
@@ -409,6 +422,13 @@ export class BattlefieldScene {
     pickableMeshes: 0,
     shadowCasters: 0,
     debrisMeshes: 0,
+  };
+  private walkableStructureVisual: WalkableStructureVisualTelemetry = {
+    platforms: 0,
+    stairs: 0,
+    meshes: 0,
+    pickableMeshes: 0,
+    shadowCasters: 0,
   };
   private currentTerrainKey = '';
   private arenaArt: ArenaArtKind = 'meadow';
@@ -491,6 +511,7 @@ export class BattlefieldScene {
     this.weather = new WeatherEffects(this.scene, ambient, sun);
     this.fire = new FireEffects(this.scene);
     this.structures = new TimberStructureVisuals(this.scene, this.shadows);
+    this.walkableStructures = new WalkableStructureVisuals(this.scene, this.shadows);
     this.sightOverlay = new SightOverlay(this.scene);
     this.heardSounds = new HeardSoundVisuals(this.scene);
     this.camera.onViewMatrixChangedObservable.add(() => {
@@ -642,6 +663,10 @@ export class BattlefieldScene {
       };
     }
     this.structureVisual = this.structures.update(observedStructures, obstacles);
+    this.walkableStructureVisual = this.walkableStructures.update(
+      observation?.walkableStructure,
+      bounds,
+    );
     this.updateHeardSounds();
     const mountedHorseIds = new Set([
       ...(observation?.mounts?.map(({ horseEntityId }) => horseEntityId) ?? []),
@@ -906,8 +931,9 @@ export class BattlefieldScene {
     this.queueProjection();
   }
 
-  setMoveDestination(destination: GroundPointMeters | null | undefined): void {
+  setMoveDestination(destination: BattlefieldMoveTarget | null | undefined): void {
     if (this.disposed) return;
+    this.moveDestination = destination ?? null;
     if (!destination) {
       this.destinationMarker.setEnabled(false);
       this.queueProjection();
@@ -915,7 +941,7 @@ export class BattlefieldScene {
     }
     this.destinationMarker.position.set(
       destination.x,
-      this.terrainMarkerHeight(destination) + 0.045,
+      (destination.y ?? this.terrainMarkerHeight(destination)) + 0.045,
       destination.z,
     );
     this.destinationMarker.setEnabled(true);
@@ -989,6 +1015,13 @@ export class BattlefieldScene {
     this.camera.radius =
       preset === 'focus' ? Math.min(180, Math.max(24, formationRadius * 3.2)) : 9;
     this.camera.beta = preset === 'focus' ? 0.96 : 1.17;
+    const stair = this.observation?.walkableStructure?.stairs[0];
+    if (preset === 'close' && stair) {
+      this.camera.alpha =
+        stair.lowerLandingMeters.x === stair.upperLandingMeters.x ? 0 : Math.PI / 2;
+      this.camera.beta = 1.37;
+      this.camera.radius = 5.5;
+    }
     if (preset === 'close' && this.observation?.scenarioId === 'melee-duel') {
       this.camera.alpha = 0.26;
       this.camera.beta = 0.96;
@@ -1107,6 +1140,7 @@ export class BattlefieldScene {
     this.weather.dispose();
     this.fire.dispose();
     this.structures.dispose();
+    this.walkableStructures.dispose();
     this.sightOverlay.dispose();
     this.heardSounds.dispose();
     this.animals?.dispose();
@@ -1146,13 +1180,85 @@ export class BattlefieldScene {
     this.pointerDown = null;
     if (!down || down.button !== event.button) return;
     if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAG_THRESHOLD_PIXELS) return;
-    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY);
+    const canvasBounds = this.canvas.getBoundingClientRect();
+    const pointerX =
+      ((event.clientX - canvasBounds.left) * this.engine.getRenderWidth()) / canvasBounds.width;
+    const pointerY =
+      ((event.clientY - canvasBounds.top) * this.engine.getRenderHeight()) / canvasBounds.height;
+    const pointerPicks = this.scene.multiPick(pointerX, pointerY) ?? [];
+    const surfacePick =
+      event.button === 2
+        ? pointerPicks.find(({ pickedMesh }) => pickedMesh?.metadata?.moveSurfaceId !== undefined)
+        : undefined;
+    const surfaceRay =
+      event.button === 2 && !surfacePick
+        ? (() => {
+            const near = Vector3.Unproject(
+              new Vector3(pointerX, pointerY, 0),
+              this.engine.getRenderWidth(),
+              this.engine.getRenderHeight(),
+              Matrix.IdentityReadOnly,
+              this.camera.getViewMatrix(),
+              this.camera.getProjectionMatrix(),
+            );
+            const far = Vector3.Unproject(
+              new Vector3(pointerX, pointerY, 1),
+              this.engine.getRenderWidth(),
+              this.engine.getRenderHeight(),
+              Matrix.IdentityReadOnly,
+              this.camera.getViewMatrix(),
+              this.camera.getProjectionMatrix(),
+            );
+            return { origin: near, direction: far.subtract(near).normalize() };
+          })()
+        : undefined;
+    const authoredSurfacePick = surfaceRay
+      ? this.observation?.walkableStructure?.platforms.flatMap((platform) => {
+          if (Math.abs(surfaceRay.direction.y) < 1e-8) return [];
+          const distance =
+            (platform.elevationMeters - surfaceRay.origin.y) / surfaceRay.direction.y;
+          if (distance < 0) return [];
+          const point = surfaceRay.origin.add(surfaceRay.direction.scale(distance));
+          return point.x >= platform.boundsMeters.minX &&
+            point.x <= platform.boundsMeters.maxX &&
+            point.z >= platform.boundsMeters.minZ &&
+            point.z <= platform.boundsMeters.maxZ
+            ? [{ platform, point }]
+            : [];
+        })[0]
+      : undefined;
+    const pick = surfacePick ?? this.scene.pick(pointerX, pointerY);
+    if (authoredSurfacePick) {
+      this.callbacks.onMove({
+        x: authoredSurfacePick.point.x,
+        y: authoredSurfacePick.platform.elevationMeters,
+        z: authoredSurfacePick.point.z,
+        surfaceId: authoredSurfacePick.platform.surfaceId,
+      });
+      return;
+    }
     if (!pick?.hit || !pick.pickedMesh) return;
     if (event.button === 0) {
       const entityId = pick.pickedMesh.metadata?.ownEntityId as string | undefined;
       if (entityId) this.callbacks.onSelectEntity(entityId);
-    } else if (event.button === 2 && pick.pickedMesh === this.terrain && pick.pickedPoint) {
-      this.callbacks.onMove({ x: pick.pickedPoint.x, z: pick.pickedPoint.z });
+    } else if (event.button === 2 && pick.pickedPoint) {
+      const surfaceId = pick.pickedMesh.metadata?.moveSurfaceId as string | undefined;
+      if (pick.pickedMesh === this.terrain) {
+        this.callbacks.onMove({
+          x: pick.pickedPoint.x,
+          z: pick.pickedPoint.z,
+          surfaceId: 'ground',
+        });
+      } else if (surfaceId) {
+        this.callbacks.onMove({
+          x: pick.pickedPoint.x,
+          y:
+            (pick.pickedMesh.metadata?.moveSurfaceElevationMeters as number | undefined) ??
+            pick.pickedPoint.y,
+          z: pick.pickedPoint.z,
+          surfaceId,
+        });
+      }
     }
   };
 
@@ -1208,17 +1314,18 @@ export class BattlefieldScene {
     for (const child of this.routeRoot.getChildren()) child.dispose(false, false);
     if (!preview || preview.kind === 'unreachable') return;
 
-    const displayPoints = this.terrainModel
-      ? preview.points
-          .slice(1)
-          .flatMap((point, index) =>
-            this.terrainModel!.splitGroundSegment({ from: preview.points[index], to: point }),
-          )
-      : preview.points;
+    const displayPoints =
+      this.terrainModel && !preview.destinationSurfaceId
+        ? preview.points
+            .slice(1)
+            .flatMap((point, index) =>
+              this.terrainModel!.splitGroundSegment({ from: preview.points[index], to: point }),
+            )
+        : preview.points;
     const points = displayPoints.reduce<Vector3[]>((route, point) => {
       const next = new Vector3(
         point.x,
-        this.terrainMarkerHeight(point) + ROUTE_HEIGHT_METERS,
+        (point.y ?? this.terrainMarkerHeight(point)) + ROUTE_HEIGHT_METERS,
         point.z,
       );
       const previous = route.at(-1);
@@ -1233,7 +1340,8 @@ export class BattlefieldScene {
     } else {
       this.createDashedRoute(points);
     }
-    const waypointPoints = this.terrainModel ? preview.points : points;
+    const waypointPoints =
+      this.terrainModel && !preview.destinationSurfaceId ? preview.points : points;
     for (const [index, point] of waypointPoints.slice(1, -1).entries()) {
       const waypoint = MeshBuilder.CreateCylinder(
         `route-waypoint-${index}`,
@@ -1246,7 +1354,7 @@ export class BattlefieldScene {
       );
       waypoint.position.set(
         point.x,
-        this.terrainMarkerHeight(point) + ROUTE_HEIGHT_METERS,
+        (point.y ?? this.terrainMarkerHeight(point)) + ROUTE_HEIGHT_METERS,
         point.z,
       );
       waypoint.rotation.y = preview.kind === 'single-file' ? Math.PI / 4 : 0;
@@ -2053,7 +2161,7 @@ export class BattlefieldScene {
       }
       ring.position.set(
         entity.positionMeters.x,
-        this.terrainMarkerHeight(entity.positionMeters) + 0.055,
+        entity.positionMeters.y + 0.055,
         entity.positionMeters.z,
       );
       ring.material = isSelected ? this.selectedMaterial : this.groupMaterial;
@@ -2077,6 +2185,28 @@ export class BattlefieldScene {
       this.callbacks.onWeatherVisual(this.weatherVisual);
       this.callbacks.onFireVisual(this.fireVisual);
       this.callbacks.onStructureVisual(this.structureVisual);
+      const raisedPlatform = this.observation?.walkableStructure?.platforms.find(
+        ({ surfaceId }) => surfaceId === this.walkableStructureVisual.raisedSurfaceId,
+      );
+      if (raisedPlatform) {
+        const projectedPlatform = Vector3.Project(
+          new Vector3(
+            (raisedPlatform.boundsMeters.minX + raisedPlatform.boundsMeters.maxX) / 2,
+            raisedPlatform.elevationMeters + 0.01,
+            (raisedPlatform.boundsMeters.minZ + raisedPlatform.boundsMeters.maxZ) / 2,
+          ),
+          Matrix.IdentityReadOnly,
+          this.scene.getTransformMatrix(),
+          new Viewport(0, 0, this.engine.getRenderWidth(), this.engine.getRenderHeight()),
+        );
+        this.callbacks.onWalkableStructureVisual({
+          ...this.walkableStructureVisual,
+          raisedXRatio: projectedPlatform.x / this.engine.getRenderWidth(),
+          raisedYRatio: projectedPlatform.y / this.engine.getRenderHeight(),
+        });
+      } else {
+        this.callbacks.onWalkableStructureVisual(this.walkableStructureVisual);
+      }
       const foliageOpacity = this.camera.radius < 13 ? 0.48 : 1;
       if (this.authoredCanopy && this.authoredCanopy.visibility !== foliageOpacity) {
         this.authoredCanopy.visibility = foliageOpacity;
@@ -2102,7 +2232,9 @@ export class BattlefieldScene {
         this.destinationMarker.rotation.y = this.camera.alpha + Math.PI / 2;
         this.callbacks.onProjectedMoveDestination({
           x: this.destinationMarker.position.x,
+          y: this.destinationMarker.position.y - 0.045,
           z: this.destinationMarker.position.z,
+          ...(this.moveDestination?.surfaceId ? { surfaceId: this.moveDestination.surfaceId } : {}),
         });
       } else {
         this.callbacks.onProjectedMoveDestination(null);

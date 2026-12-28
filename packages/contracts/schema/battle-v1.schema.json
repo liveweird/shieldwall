@@ -1890,6 +1890,21 @@
           }
         },
         {
+          "if": { "properties": { "rulesetId": { "const": "l10-overlap-v1" } } },
+          "then": {
+            "required": ["terrain", "walkableStructure", "surfaceAssignments"],
+            "properties": {
+              "terrain": true,
+              "walkableStructure": true,
+              "surfaceAssignments": true,
+              "contactPolicy": { "const": "line-of-sight" },
+              "skirmish": false,
+              "obstacles": { "type": "array", "maxItems": 0 }
+            }
+          },
+          "else": { "properties": { "walkableStructure": false, "surfaceAssignments": false } }
+        },
+        {
           "if": { "properties": { "rulesetId": { "const": "l13-melee-clearance-v1" } } },
           "then": {
             "required": ["terrain", "skirmish"],
@@ -2147,6 +2162,8 @@
         },
         "skirmish": { "$ref": "#/$defs/SkirmishSpec" },
         "terrain": { "$ref": "#/$defs/Terrain" },
+        "walkableStructure": { "$ref": "#/$defs/WalkableStructure" },
+        "surfaceAssignments": { "$ref": "#/$defs/SurfaceAssignments" },
         "environment": { "$ref": "#/$defs/EnvironmentDefinition" },
         "fire": { "$ref": "#/$defs/FireDefinition" },
         "structures": {
@@ -2187,6 +2204,7 @@
             "destinationMeters": {
               "$ref": "#/$defs/GroundPointMeters"
             },
+            "destinationSurfaceId": { "$ref": "#/$defs/Identifier" },
             "style": {
               "enum": ["withdraw", "charge"]
             }
@@ -2786,6 +2804,34 @@
         {
           "if": {
             "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l10-overlap-v1" } }
+          },
+          "then": {
+            "required": ["walkableStructure", "ownSurfaceAssignments"],
+            "properties": { "walkableStructure": true, "ownSurfaceAssignments": true }
+          },
+          "else": {
+            "properties": {
+              "walkableStructure": false,
+              "ownSurfaceAssignments": false,
+              "ownGroups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "activeOrder": {
+                      "type": "object",
+                      "properties": { "destinationSurfaceId": false }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
             "properties": { "rulesetId": { "const": "l04-frankish-v1" } }
           },
           "then": {
@@ -3141,6 +3187,8 @@
           "$ref": "#/$defs/ArenaBoundsMeters"
         },
         "terrain": { "$ref": "#/$defs/Terrain" },
+        "walkableStructure": { "$ref": "#/$defs/WalkableStructure" },
+        "ownSurfaceAssignments": { "$ref": "#/$defs/SurfaceAssignments" },
         "environment": { "$ref": "#/$defs/ObservedEnvironment" },
         "fireEffects": {
           "type": "array",
@@ -3994,6 +4042,73 @@
           }
         }
       }
+    },
+    "WalkablePlatform": {
+      "type": "object",
+      "required": ["surfaceId", "boundsMeters", "elevationMeters", "thicknessMeters"],
+      "additionalProperties": false,
+      "properties": {
+        "surfaceId": { "$ref": "#/$defs/Identifier" },
+        "boundsMeters": { "$ref": "#/$defs/ArenaBoundsMeters" },
+        "elevationMeters": { "type": "number", "minimum": 2.5, "maximum": 5 },
+        "thicknessMeters": { "type": "number", "minimum": 0.1, "maximum": 0.5 }
+      }
+    },
+    "WalkableStair": {
+      "type": "object",
+      "required": [
+        "connectionId",
+        "fromSurfaceId",
+        "toSurfaceId",
+        "lowerLandingMeters",
+        "upperLandingMeters",
+        "widthMeters",
+        "stepCount"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "connectionId": { "$ref": "#/$defs/Identifier" },
+        "fromSurfaceId": { "$ref": "#/$defs/Identifier" },
+        "toSurfaceId": { "$ref": "#/$defs/Identifier" },
+        "lowerLandingMeters": { "$ref": "#/$defs/GroundPointMeters" },
+        "upperLandingMeters": { "$ref": "#/$defs/GroundPointMeters" },
+        "widthMeters": { "type": "number", "minimum": 1, "maximum": 3 },
+        "stepCount": { "type": "integer", "minimum": 2, "maximum": 16 }
+      }
+    },
+    "WalkableStructure": {
+      "type": "object",
+      "required": ["platforms", "stairs"],
+      "additionalProperties": false,
+      "properties": {
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": { "$ref": "#/$defs/WalkablePlatform" }
+        },
+        "stairs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": { "$ref": "#/$defs/WalkableStair" }
+        }
+      }
+    },
+    "SurfaceAssignment": {
+      "type": "object",
+      "required": ["entityId", "supportId"],
+      "additionalProperties": false,
+      "properties": {
+        "entityId": { "$ref": "#/$defs/Identifier" },
+        "supportId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
+    "SurfaceAssignments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": { "$ref": "#/$defs/SurfaceAssignment" }
     },
     "Terrain": {
       "type": "object",

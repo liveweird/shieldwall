@@ -404,6 +404,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Acceptance: movement and orders identify the intended surface. Warriors use supported connections, retain the correct elevation, and wait or adapt formations in narrow passages. Floors, walls and openings affect sight and projectile trajectories. Targeting, picking and camera inspection resolve the same surfaces.
   - Verify: a tower with a ground entrance, a climb and a fighting platform, plus an overlapping walkway and ground route. Check route selection, contact across elevations, projectile and sight obstruction, browser selection and deterministic replay.
   - Dependencies: S18, S19b and the S22a cliff approach.
+  - [x] Qualify a singleton movement drill with a supported stair, shared horizontal destinations on both levels, and a floor that physically blocks sight. [Raised Deck checkpoint](../docs/development/l10-raised-deck-checkpoint.md).
 
 - [ ] **L11 — Windows browser qualification (deferred)**
   - Scope: Windows-specific playtesting, compatibility work and native GPU qualification. Resume when the owner reopens Windows work.

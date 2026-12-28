@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  ClockStatus,
-  FactionObservation,
-  GroundPointMeters,
-} from '../../packages/contracts/src/index.js';
+import type { ClockStatus, FactionObservation } from '../../packages/contracts/src/index.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import {
   createObservedSightJob,
@@ -20,6 +16,7 @@ import {
   BattlefieldScene,
   type AnimalVisualTelemetry,
   type BattlefieldCameraPreset,
+  type BattlefieldMoveTarget,
   type ContactVisualTelemetry,
   type HeardSoundVisualTelemetry,
   type ProjectedOwnEntity,
@@ -28,6 +25,7 @@ import {
   type SightOverlayTelemetry,
   type StructureVisualTelemetry,
   type TerrainVisualTelemetry,
+  type WalkableStructureVisualTelemetry,
   warriorCultureForObservation,
 } from './scene.js';
 import type { WeatherVisualTelemetry } from './weatherEffects.js';
@@ -82,11 +80,11 @@ export interface BattlefieldViewProps {
   clock: ClockStatus | null;
   selectedGroupId: string;
   selectedEntityId: string | null;
-  moveDestination?: GroundPointMeters | null;
+  moveDestination?: BattlefieldMoveTarget | null;
   routePreview?: RoutePreview | null;
   initialSimplerDistantShadows?: boolean;
   onSelectEntity(entityId: string): void;
-  onMove(destination: GroundPointMeters): void;
+  onMove(destination: BattlefieldMoveTarget): void;
 }
 
 export function BattlefieldView({
@@ -144,7 +142,7 @@ export function BattlefieldView({
   const [projectileVisual, setProjectileVisual] = useState<ProjectileVisualTelemetry>({ count: 0 });
   const [projectedOwnEntity, setProjectedOwnEntity] = useState<ProjectedOwnEntity | null>(null);
   const [projectedMoveDestination, setProjectedMoveDestination] =
-    useState<GroundPointMeters | null>(null);
+    useState<BattlefieldMoveTarget | null>(null);
   const [routePreviewTelemetry, setRoutePreviewTelemetry] = useState<RoutePreviewTelemetry | null>(
     null,
   );
@@ -165,6 +163,14 @@ export function BattlefieldView({
     shadowCasters: 0,
     debrisMeshes: 0,
   });
+  const [walkableStructureVisual, setWalkableStructureVisual] =
+    useState<WalkableStructureVisualTelemetry>({
+      platforms: 0,
+      stairs: 0,
+      meshes: 0,
+      pickableMeshes: 0,
+      shadowCasters: 0,
+    });
   const [animalVisual, setAnimalVisual] = useState<AnimalVisualTelemetry>({
     visible: 0,
     lastSeen: 0,
@@ -412,6 +418,20 @@ export function BattlefieldView({
               ? current
               : next,
           ),
+        onWalkableStructureVisual: (next) =>
+          setWalkableStructureVisual((current) =>
+            current.platforms === next.platforms &&
+            current.stairs === next.stairs &&
+            current.meshes === next.meshes &&
+            current.pickableMeshes === next.pickableMeshes &&
+            current.shadowCasters === next.shadowCasters &&
+            current.raisedSurfaceId === next.raisedSurfaceId &&
+            current.raisedElevationMeters === next.raisedElevationMeters &&
+            current.raisedXRatio === next.raisedXRatio &&
+            current.raisedYRatio === next.raisedYRatio
+              ? current
+              : next,
+          ),
         onAnimalVisual: (next) =>
           setAnimalVisual((current) =>
             current.visible === next.visible &&
@@ -493,13 +513,19 @@ export function BattlefieldView({
           ),
         onProjectedMoveDestination: (next) =>
           setProjectedMoveDestination((current) =>
-            current?.x === next?.x && current?.z === next?.z ? current : next,
+            current?.x === next?.x &&
+            current?.y === next?.y &&
+            current?.z === next?.z &&
+            current?.surfaceId === next?.surfaceId
+              ? current
+              : next,
           ),
         onRoutePreviewTelemetry: (next) =>
           setRoutePreviewTelemetry((current) =>
             current?.kind === next?.kind &&
             current?.waypointCount === next?.waypointCount &&
             current?.endpoint.x === next?.endpoint.x &&
+            current?.endpoint.y === next?.endpoint.y &&
             current?.endpoint.z === next?.endpoint.z
               ? current
               : next,
@@ -885,6 +911,15 @@ export function BattlefieldView({
         data-gate-visibility={structureVisual.visibility}
         data-gate-solid-bounds={structureVisual.solidBounds}
         data-gate-observed-tick={structureVisual.observedTick}
+        data-walkable-platforms={walkableStructureVisual.platforms}
+        data-walkable-stairs={walkableStructureVisual.stairs}
+        data-walkable-meshes={walkableStructureVisual.meshes}
+        data-walkable-pickable-meshes={walkableStructureVisual.pickableMeshes}
+        data-walkable-shadow-casters={walkableStructureVisual.shadowCasters}
+        data-raised-surface-id={walkableStructureVisual.raisedSurfaceId}
+        data-raised-elevation-meters={walkableStructureVisual.raisedElevationMeters}
+        data-raised-x-ratio={walkableStructureVisual.raisedXRatio}
+        data-raised-y-ratio={walkableStructureVisual.raisedYRatio}
       >
         {ready ? `Visible warriors: ${visibleCount}` : 'Preparing battlefield'}
       </p>
@@ -948,10 +983,12 @@ export function BattlefieldView({
         className="shieldwall-battlefield__destination"
         aria-hidden="true"
         data-x={projectedMoveDestination?.x}
+        data-y={projectedMoveDestination?.y}
         data-z={projectedMoveDestination?.z}
+        data-surface-id={projectedMoveDestination?.surfaceId}
       >
         {projectedMoveDestination
-          ? `Move destination at X ${projectedMoveDestination.x}, Z ${projectedMoveDestination.z}`
+          ? `Move destination at X ${projectedMoveDestination.x}, Y ${projectedMoveDestination.y ?? 0}, Z ${projectedMoveDestination.z}${projectedMoveDestination.surfaceId ? ` on ${projectedMoveDestination.surfaceId}` : ''}`
           : 'No move destination rendered'}
       </output>
       <output
@@ -961,10 +998,12 @@ export function BattlefieldView({
         data-kind={routePreviewTelemetry?.kind}
         data-waypoint-count={routePreviewTelemetry?.waypointCount}
         data-endpoint-x={routePreviewTelemetry?.endpoint.x}
+        data-endpoint-y={routePreviewTelemetry?.endpoint.y}
         data-endpoint-z={routePreviewTelemetry?.endpoint.z}
+        data-endpoint-surface={routePreview?.destinationSurfaceId}
       >
         {routePreviewTelemetry
-          ? `${routePreviewTelemetry.kind} route with ${routePreviewTelemetry.waypointCount} waypoints to X ${routePreviewTelemetry.endpoint.x}, Z ${routePreviewTelemetry.endpoint.z}`
+          ? `${routePreviewTelemetry.kind} route with ${routePreviewTelemetry.waypointCount} waypoints to X ${routePreviewTelemetry.endpoint.x}, Y ${routePreviewTelemetry.endpoint.y ?? 0}, Z ${routePreviewTelemetry.endpoint.z}`
           : 'No route preview rendered'}
       </output>
       {error && (

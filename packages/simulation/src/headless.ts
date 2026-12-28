@@ -120,6 +120,14 @@ import {
   type WinterLayout,
 } from './winterScenario.js';
 import {
+  createRaisedDeckScenario,
+  RAISED_DECK_DESTINATION,
+  RAISED_DECK_GROUND_ID,
+  RAISED_DECK_GROUND_WALKER_ID,
+  RAISED_DECK_PLATFORM_ID,
+  RAISED_DECK_STAIR_WALKER_ID,
+} from './raisedDeckScenario.js';
+import {
   CLEARANCE_STATIONS,
   CLEARANCE_TRIAL_LAYOUTS,
   createClearanceTrialScenario,
@@ -688,6 +696,30 @@ export function winterMeadowRun(layout: WinterLayout): HeadlessRun {
   };
 }
 
+export function raisedDeckRun(): HeadlessRun {
+  const scenario = createRaisedDeckScenario();
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'stand-below-deck', RAISED_DECK_GROUND_WALKER_ID, 1, {
+        kind: 'move',
+        destinationMeters: RAISED_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      }),
+      issue(0, 'climb-to-deck', RAISED_DECK_STAIR_WALKER_ID, 1, {
+        kind: 'move',
+        destinationMeters: RAISED_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+      }),
+    ],
+    finalTick: 750,
+  };
+}
+
 export function clearanceTrialRun(layout: ClearanceTrialLayout): HeadlessRun {
   const scenario = createClearanceTrialScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -1240,6 +1272,10 @@ async function main(): Promise<void> {
     process.stdout.write(
       `${JSON.stringify(runHeadless(winterMeadowRun(layout), createRapierSpatialQueries))}\n`,
     );
+    return;
+  }
+  if (process.argv[2] === '--raised-deck') {
+    process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckRun()))}\n`);
     return;
   }
   if (process.argv[2] === '--clearance-trial') {
