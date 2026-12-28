@@ -413,6 +413,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 - [ ] **L12 — Further combat audio polish**
   - Scope: refine the shield, impact and bow sounds, and tune the balance across camera distances and battle speeds after more playtesting.
   - Verify: compare close duel, archery and mixed-fight excerpts at normal speed and 4×. Confirm the cues remain distinguishable and the overview remains audible. Preserve faction observation limits and repeat pause, mute and restart checks.
+  - [x] Record the approved mix across both camera scales and battle rates, with stereo captures and counts for each cue. [Combat audio baseline](../docs/development/l12-foley-baseline.md).
 
 - [ ] **L13 — Follow-on infantry combat proposals**
   - Scope: retain and prioritize the candidate equipment, combat, terrain, formation and command refinements in the [combat specification review](../docs/design/combat-spec-review.md#candidate-register). That register is self-contained and records calibration questions, deferrals and explicit exclusions.
