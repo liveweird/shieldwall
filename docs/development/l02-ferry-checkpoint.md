@@ -40,4 +40,6 @@ Container verification passed format, lint, dependency lock, schema drift, asset
 
 Both focused Playwright cases passed. The reference Mac ran the occupied landing at 1920 × 1080 in Chrome with explicit WebGL and automatic renderer selection. In both runs the three passengers waited aboard, disembarked after the guard moved, and reached the inland destination. See `test-results/l02-ferry/browser-focused.log` and `test-results/l02-ferry/native-report.json`.
 
+All 58 browser cases passed locally in 16.9 minutes. The static release archive passed its six general smoke tests and both ferry tests. On the exact passenger commit, GitHub's verification job passed and its browser job reached the 20-minute limit. The browser job now has 30 minutes for the same suite. [Hosted run](https://github.com/liveweird/shieldwall/actions/runs/52199787024)
+
 This checkpoint covers passenger transport. Cargo, turns and longer water routes, and vessel damage and loss remain under L02 in the [backlog](../../tasks/todo.md#later-milestones).
