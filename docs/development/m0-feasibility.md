@@ -161,4 +161,6 @@ In the recovery trial, Chrome lost the WebGL context through `WEBGL_lose_context
 
 The final version confines the timer suspension to WebGL 2. In an isolated Chrome profile, destroying the current WebGPU `GPUDevice` caused Babylon to request a fresh device and resume close-camera measurements at 200 figures. GPU frame spans were unavailable through the browser's WebGPU instrumentation in this trial. Hardware device-failure behavior remains unmeasured.
 
+The final build also passed 80-figure spot checks at the same resolution. WebGL 2 measured 9.4 ms frame p95 in the overlook and 9.1 ms close up. WebGPU measured 9.0 and 8.6 ms. See `test-results/s03-native-1080/middle-report.json`.
+
 The focused WebGL recovery and skinned-crowd browser checks passed. Containerized verification passed 887 tests across 140 files, followed by the static build. The final WebGL-scoped build also passed the six checks on the extracted static archive. See `test-results/s03-native-1080/verify.log`, `recovery-browser.log`, `recovery-final-report.json` and `webgpu-loss-report.json` in the same evidence directory.
