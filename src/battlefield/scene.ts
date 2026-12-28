@@ -81,6 +81,8 @@ import {
   type SightOverlayTelemetry,
 } from './sightOverlay.js';
 export type { SightOverlayTelemetry } from './sightOverlay.js';
+import { HeardSoundVisuals, type HeardSoundVisualTelemetry } from './heardSoundVisuals.js';
+export type { HeardSoundVisualTelemetry } from './heardSoundVisuals.js';
 
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
 
@@ -99,6 +101,7 @@ interface BattlefieldCallbacks {
   onStructureVisual(telemetry: StructureVisualTelemetry): void;
   onAnimalVisual(telemetry: AnimalVisualTelemetry): void;
   onSightVisual(telemetry: SightOverlayTelemetry): void;
+  onHeardSoundVisual(telemetry: HeardSoundVisualTelemetry): void;
   onFoleyListener(listener: FoleyListener): void;
 }
 
@@ -359,6 +362,8 @@ export class BattlefieldScene {
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
   private readonly sightOverlay: SightOverlay;
+  private readonly heardSounds: HeardSoundVisuals;
+  private heardSoundsVisible = true;
   private animals?: AnimalVisuals;
   private vehicles?: VehicleVisuals;
   private ferries?: FerryVisuals;
@@ -479,6 +484,7 @@ export class BattlefieldScene {
     this.fire = new FireEffects(this.scene);
     this.structures = new TimberStructureVisuals(this.scene, this.shadows);
     this.sightOverlay = new SightOverlay(this.scene);
+    this.heardSounds = new HeardSoundVisuals(this.scene);
     this.camera.onViewMatrixChangedObservable.add(() => {
       this.figureDetailDirty = true;
       this.foleyListenerDirty = true;
@@ -620,6 +626,7 @@ export class BattlefieldScene {
       observation?.scenarioId,
     );
     this.structureVisual = this.structures.update(observedStructures, obstacles);
+    this.updateHeardSounds();
     const mountedHorseIds = new Set([
       ...(observation?.mounts?.map(({ horseEntityId }) => horseEntityId) ?? []),
       ...(observation?.harnesses
@@ -845,6 +852,22 @@ export class BattlefieldScene {
     };
   }
 
+  setHeardSoundsVisible(visible: boolean): void {
+    if (this.disposed || this.heardSoundsVisible === visible) return;
+    this.heardSoundsVisible = visible;
+    this.updateHeardSounds();
+  }
+
+  private updateHeardSounds(): void {
+    const observation = this.observation;
+    this.callbacks.onHeardSoundVisual(
+      this.heardSounds.update(
+        this.heardSoundsVisible ? (observation?.heardSounds ?? []) : [],
+        observation?.tick ?? 0,
+      ),
+    );
+  }
+
   setSelection(groupId: string, entityId: string | null): void {
     this.selectedGroupId = groupId;
     this.selectedEntityId = entityId;
@@ -1068,6 +1091,7 @@ export class BattlefieldScene {
     this.fire.dispose();
     this.structures.dispose();
     this.sightOverlay.dispose();
+    this.heardSounds.dispose();
     this.animals?.dispose();
     this.vehicles?.dispose();
     this.ferries?.dispose();

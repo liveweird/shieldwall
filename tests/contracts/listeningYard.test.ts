@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ContractError,
+  parseFactionObservation,
+  parseScenario,
+} from '../../packages/contracts/src/index.js';
+import {
+  createListeningYardScenario,
+  LISTENING_SCOUT_ID,
+} from '../../packages/simulation/src/listeningYardScenario.js';
+import { createWeatherScenario } from '../../packages/simulation/src/weatherScenario.js';
+
+const scenario = createListeningYardScenario();
+const older = createWeatherScenario('daylight');
+
+describe('Listening Yard contracts', () => {
+  it('scopes authored patrol movement to the footstep ruleset', () => {
+    expect(parseScenario(scenario)).toEqual(scenario);
+    expect(parseScenario(older)).toEqual(older);
+    expect(() => parseScenario({ ...older, listeningPatrol: scenario.listeningPatrol })).toThrow(
+      ContractError,
+    );
+    expect(() => parseScenario({ ...scenario, environment: undefined })).toThrow(ContractError);
+  });
+
+  it('requires a coarse report collection and excludes source information', () => {
+    const report = {
+      heardId: 'heard-1',
+      soundClass: 'footsteps',
+      listenerEntityId: LISTENING_SCOUT_ID,
+      listenerPositionMeters: { x: 0, y: 0, z: 5 },
+      bearingSector: 4,
+      observedTick: 30,
+      expiresTick: 180,
+    };
+    const observation = {
+      schemaVersion: 1,
+      battleId: 'listening-contract',
+      scenarioId: scenario.scenarioId,
+      rulesetId: scenario.rulesetId,
+      factionId: 'reed',
+      tick: 40,
+      tickHz: 30,
+      ownEntities: [scenario.entities[0]],
+      ownGroups: [],
+      enemyContacts: [],
+      heardSounds: [report],
+    };
+    expect(parseFactionObservation(observation)).toEqual(observation);
+    expect(parseFactionObservation({ ...observation, heardSounds: [] })).toMatchObject({
+      heardSounds: [],
+    });
+    expect(() => parseFactionObservation({ ...observation, heardSounds: undefined })).toThrow(
+      ContractError,
+    );
+    expect(() =>
+      parseFactionObservation({ ...observation, rulesetId: older.rulesetId, heardSounds: [] }),
+    ).toThrow(ContractError);
+    for (const invalid of [
+      { ...report, bearingSector: 8 },
+      { ...report, bearingSector: 2.5 },
+      { ...report, soundClass: 'shout' },
+      { ...report, sourceEntityId: 'hill-patrol-1' },
+      { ...report, sourcePositionMeters: { x: 0, y: 0, z: -6 } },
+      { ...report, sourceFactionId: 'hill' },
+      { ...report, distanceMeters: 11 },
+      { ...report, intensity: 1 },
+    ]) {
+      expect(() => parseFactionObservation({ ...observation, heardSounds: [invalid] })).toThrow(
+        ContractError,
+      );
+    }
+  });
+});

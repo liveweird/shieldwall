@@ -825,6 +825,15 @@
         }
       }
     },
+    "ListeningPatrol": {
+      "type": "object",
+      "required": ["groupId", "destinationMeters"],
+      "additionalProperties": false,
+      "properties": {
+        "groupId": { "$ref": "#/$defs/Identifier" },
+        "destinationMeters": { "$ref": "#/$defs/GroundPointMeters" }
+      }
+    },
     "GroupDefinition": {
       "type": "object",
       "required": ["groupId", "factionId", "memberIds"],
@@ -1758,6 +1767,20 @@
       "else": { "properties": { "animals": false } },
       "allOf": [
         {
+          "if": { "properties": { "rulesetId": { "const": "l05-footsteps-v1" } } },
+          "then": {
+            "required": ["terrain", "environment", "skirmish"],
+            "properties": {
+              "terrain": true,
+              "environment": true,
+              "skirmish": true,
+              "contactPolicy": { "const": "line-of-sight" },
+              "fire": false
+            }
+          },
+          "else": { "properties": { "listeningPatrol": false } }
+        },
+        {
           "if": { "properties": { "rulesetId": { "const": "l03-dromedary-v1" } } },
           "else": {
             "properties": {
@@ -1977,6 +2000,7 @@
         },
         "waterTransport": { "$ref": "#/$defs/WaterTransportDefinition" },
         "ferryCargo": { "$ref": "#/$defs/FerryCargoDefinition" },
+        "listeningPatrol": { "$ref": "#/$defs/ListeningPatrol" },
         "groups": {
           "type": "array",
           "maxItems": 200,
@@ -2446,9 +2470,39 @@
         }
       }
     },
+    "HeardSound": {
+      "type": "object",
+      "required": [
+        "heardId",
+        "soundClass",
+        "observedTick",
+        "expiresTick",
+        "listenerEntityId",
+        "listenerPositionMeters",
+        "bearingSector"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "heardId": { "$ref": "#/$defs/Identifier" },
+        "soundClass": { "const": "footsteps" },
+        "observedTick": { "$ref": "#/$defs/Tick" },
+        "expiresTick": { "$ref": "#/$defs/Tick" },
+        "listenerEntityId": { "$ref": "#/$defs/Identifier" },
+        "listenerPositionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "bearingSector": { "type": "integer", "minimum": 0, "maximum": 7 }
+      }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l05-footsteps-v1" } }
+          },
+          "then": { "required": ["heardSounds"], "properties": { "heardSounds": true } },
+          "else": { "properties": { "heardSounds": false } }
+        },
         {
           "if": {
             "required": ["rulesetId"],
@@ -2659,7 +2713,9 @@
       "if": {
         "required": ["rulesetId"],
         "properties": {
-          "rulesetId": { "enum": ["m3-weather-v2", "m4-cover-routing-v1", "l04-frankish-v1"] }
+          "rulesetId": {
+            "enum": ["m3-weather-v2", "m4-cover-routing-v1", "l04-frankish-v1", "l05-footsteps-v1"]
+          }
         }
       },
       "else": {
@@ -2728,6 +2784,11 @@
           "type": "array",
           "maxItems": 198,
           "items": { "$ref": "#/$defs/AnimalContact" }
+        },
+        "heardSounds": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/HeardSound" }
         },
         "ferryLandings": {
           "type": "array",

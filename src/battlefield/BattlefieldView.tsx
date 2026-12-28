@@ -16,6 +16,7 @@ import {
   type AnimalVisualTelemetry,
   type BattlefieldCameraPreset,
   type ContactVisualTelemetry,
+  type HeardSoundVisualTelemetry,
   type ProjectedOwnEntity,
   type ProjectileVisualTelemetry,
   type RoutePreviewTelemetry,
@@ -26,6 +27,7 @@ import {
 } from './scene.js';
 import type { WeatherVisualTelemetry } from './weatherEffects.js';
 import type { FireVisualTelemetry } from './fireEffects.js';
+import { heardBearingLabel } from './heardSoundVisuals.js';
 import { observedSightGeometryKey } from './sightOverlay.js';
 import './battlefield.css';
 
@@ -34,6 +36,12 @@ type SightStatus = 'off' | 'choose' | 'waiting' | 'computing' | 'refreshing' | '
 
 const SIGHT_REFRESH_TICKS = 15;
 const SIGHT_WORK_BUDGET = 192;
+
+function heardFreshness(observedTick: number, expiresTick: number, tick: number): string {
+  const lifetime = Math.max(1, expiresTick - observedTick);
+  const ageFraction = Math.max(0, Math.min(1, (tick - observedTick) / lifetime));
+  return ageFraction < 0.34 ? 'Fresh' : ageFraction < 0.72 ? 'Recent' : 'Fading';
+}
 
 export interface BattlefieldViewProps {
   observation: FactionObservation | null;
@@ -85,6 +93,7 @@ export function BattlefieldView({
   const sightJobActiveRef = useRef(false);
   const sightLastStartRef = useRef<{ key: string; tick: number } | undefined>(undefined);
   const sightEstimateRef = useRef<ObservedSightEstimate | undefined>(undefined);
+  const heardSoundsVisibleRef = useRef(true);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [visibleCount, setVisibleCount] = useState(0);
@@ -131,6 +140,11 @@ export function BattlefieldView({
     shadowCasters: 0,
     pickableMeshes: 0,
   });
+  const [heardSoundVisual, setHeardSoundVisual] = useState<HeardSoundVisualTelemetry>({
+    reports: 0,
+    meshes: 0,
+  });
+  const [heardSoundsVisible, setHeardSoundsVisible] = useState(true);
   const warriorCulture = warriorCultureForObservation(observation);
   const [sightMode, setSightMode] = useState<SightMode>('off');
   const [sightStatus, setSightStatus] = useState<SightStatus>('off');
@@ -363,6 +377,19 @@ export function BattlefieldView({
           setSightVisual((current) =>
             current.meshes === next.meshes && current.samples === next.samples ? current : next,
           ),
+        onHeardSoundVisual: (next) =>
+          setHeardSoundVisual((current) =>
+            current.reports === next.reports &&
+            current.meshes === next.meshes &&
+            current.first?.heardId === next.first?.heardId &&
+            current.first?.observedTick === next.first?.observedTick &&
+            current.first?.expiresTick === next.first?.expiresTick &&
+            current.first?.bearingSector === next.first?.bearingSector &&
+            current.first?.listenerX === next.first?.listenerX &&
+            current.first?.listenerZ === next.first?.listenerZ
+              ? current
+              : next,
+          ),
         onFoleyListener: (listener) => {
           foleyListenerRef.current = listener;
         },
@@ -432,6 +459,7 @@ export function BattlefieldView({
         sceneRef.current = created;
         created.setReducedEffects(reducedEffectsRef.current);
         created.setSimplerDistantShadows(simplerDistantShadowsRef.current);
+        created.setHeardSoundsVisible(heardSoundsVisibleRef.current);
         created.setObservation(observationRef.current);
         created.setSelection(selectedGroupRef.current, selectedEntityRef.current);
         created.setMoveDestination(moveDestinationRef.current);
@@ -526,6 +554,9 @@ export function BattlefieldView({
           : sightStatus === 'waiting'
             ? 'Waiting for an observed battlefield frame.'
             : 'Estimating from the selected observers…';
+  const heardSounds = observation?.heardSounds
+    ?.filter(({ expiresTick }) => expiresTick > observation.tick)
+    .sort((left, right) => right.observedTick - left.observedTick);
 
   return (
     <section className="shieldwall-battlefield" aria-label="Battlefield view">
@@ -588,6 +619,66 @@ export function BattlefieldView({
           {sightMessage}
         </p>
       </section>
+      {heardSounds !== undefined && (
+        <section
+          className="shieldwall-battlefield__heard-sounds"
+          aria-labelledby="heard-sounds-title"
+          data-heard-report-count={heardSoundVisual.reports}
+          data-heard-marker-meshes={heardSoundVisual.meshes}
+          data-heard-bearing-sector={heardSoundVisual.first?.bearingSector}
+          data-heard-observed-tick={heardSoundVisual.first?.observedTick}
+          data-heard-expires-tick={heardSoundVisual.first?.expiresTick}
+          data-heard-listener-x={heardSoundVisual.first?.listenerX}
+          data-heard-listener-z={heardSoundVisual.first?.listenerZ}
+        >
+          <div>
+            <span>
+              <strong id="heard-sounds-title">Heard footsteps</strong>
+              <small>Direction only · side and range unknown</small>
+            </span>
+            <label>
+              <input
+                type="checkbox"
+                checked={heardSoundsVisible}
+                onChange={(event) => {
+                  const visible = event.target.checked;
+                  heardSoundsVisibleRef.current = visible;
+                  setHeardSoundsVisible(visible);
+                  sceneRef.current?.setHeardSoundsVisible(visible);
+                }}
+              />
+              Show footstep reports
+            </label>
+          </div>
+          {!heardSoundsVisible ? (
+            <p>Footstep reports hidden.</p>
+          ) : heardSounds.length > 0 ? (
+            <ol aria-label="Heard footstep reports">
+              {heardSounds.map((report) => {
+                const ageSeconds =
+                  ((observation?.tick ?? report.observedTick) - report.observedTick) /
+                  (observation?.tickHz ?? 1);
+                return (
+                  <li key={report.heardId}>
+                    <strong>{heardBearingLabel(report.bearingSector)}</strong>
+                    <span>
+                      {heardFreshness(
+                        report.observedTick,
+                        report.expiresTick,
+                        observation?.tick ?? report.observedTick,
+                      )}{' '}
+                      · {ageSeconds < 0.1 ? 'now' : `${ageSeconds.toFixed(1)} s ago`}
+                    </span>
+                    <small>Listener {report.listenerEntityId}</small>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p role="status">No footsteps heard. Move a listener closer while staying in cover.</p>
+          )}
+        </section>
+      )}
       <div className="shieldwall-battlefield__settings" aria-label="Battlefield settings">
         <button
           className="shieldwall-battlefield__effects-toggle"

@@ -34,6 +34,7 @@ import {
   type Tick,
   type TraceCommand,
 } from '../../contracts/src/index.js';
+import { AcousticSystem } from './acoustics.js';
 import { AnimalSystem, type AnimalRidingInput } from './animals.js';
 import { AnimalContactMemory, animalSeenAt, animalSeesPoint } from './animalPerception.js';
 import { animalProfile } from './animalProfiles.js';
@@ -92,6 +93,7 @@ import {
   WEATHER_V2_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
   FRANKISH_RULESET_ID,
+  FOOTSTEPS_RULESET_ID,
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -201,6 +203,7 @@ export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const COVER_ROUTING_SESSION_BUILD = COVER_ROUTING_RULESET_ID;
 export const FRANKISH_SESSION_BUILD = FRANKISH_RULESET_ID;
+export const FOOTSTEPS_SESSION_BUILD = FOOTSTEPS_RULESET_ID;
 export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
 export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
@@ -229,6 +232,7 @@ export {
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
+  FOOTSTEPS_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -277,6 +281,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return COVER_ROUTING_SESSION_BUILD;
     case FRANKISH_RULESET_ID:
       return FRANKISH_SESSION_BUILD;
+    case FOOTSTEPS_RULESET_ID:
+      return FOOTSTEPS_SESSION_BUILD;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
     case FREE_ANIMALS_RULESET_ID:
@@ -619,6 +625,7 @@ export class BattleSession {
   private visibilityGeometry?: VisibilityGeometry;
   private readonly perceptionMemory?: PerceptionMemory;
   private readonly observationProjection?: ObservationProjection;
+  private readonly acoustics?: AcousticSystem;
   private perceptionFrame?: VisualFrame;
   private readonly currentMeleeEvents: MeleeEvent[] = [];
   private readonly currentRangedEvents: RangedEvent[] = [];
@@ -831,6 +838,8 @@ export class BattleSession {
       this.visibilityGeometry = createBattleVisibilityGeometry(obstacles, this.terrain);
       this.perceptionMemory = new PerceptionMemory();
       this.observationProjection = new ObservationProjection();
+      if (this.scenario.rulesetId === FOOTSTEPS_RULESET_ID)
+        this.acoustics = new AcousticSystem(this.visibilityGeometry);
     }
     if (parsed.fire) {
       try {
@@ -1031,6 +1040,23 @@ export class BattleSession {
           error instanceof Error ? error.message : 'Vehicle initialization is invalid.',
         );
       }
+    }
+    if (this.scenario.listeningPatrol) {
+      const patrol = this.scenario.listeningPatrol;
+      const group = this.groups.get(patrol.groupId)!;
+      this.submitCommand(
+        group.factionId,
+        {
+          schemaVersion: SCHEMA_VERSION,
+          battleId: this.battleId,
+          commandId: 'listening-patrol',
+          issuerFactionId: group.factionId,
+          groupId: group.groupId,
+          groupRevision: group.revision,
+          order: { kind: 'move', destinationMeters: patrol.destinationMeters },
+        },
+        'ai',
+      );
     }
   }
 
@@ -1606,6 +1632,7 @@ export class BattleSession {
       ...(this.animalContacts
         ? { animalContacts: this.animalContacts.contactsForFaction(factionId) }
         : {}),
+      ...(this.acoustics ? { heardSounds: [...this.acoustics.soundsForFaction(factionId)] } : {}),
       ...(this.mounts ? { mounts: this.observedMounts(factionId) } : {}),
       ...(this.vehicleContacts
         ? { vehicleContacts: this.vehicleContacts.contactsForFaction(factionId) }
@@ -4537,6 +4564,7 @@ export class BattleSession {
     const previousGroups = this.moraleGroups();
     const previousLeaders = this.moraleProjection!.leaderByGroup;
     const casualties = new Set(melee.damage.beginTick(tick, this.entities));
+    this.acoustics?.advance(tick, this.entities, startPositions, this.environment!.current);
     melee.prepareTick(tick, this.entities, this.engagedEntityIds());
     const actionSight = this.makePerceptionFrame();
     if (actionSight) this.perceptionMemory!.capture(actionSight, this.entities);
@@ -5215,6 +5243,32 @@ function validateScenarioReferences(
           );
       }
     }
+  }
+  if (scenario.listeningPatrol) {
+    const patrolGroup = scenario.groups.find(
+      ({ groupId }) => groupId === scenario.listeningPatrol!.groupId,
+    );
+    if (!patrolGroup) invalidScenario('The listening patrol must reference a scenario group.');
+    const members = patrolGroup.memberIds.map((memberId) => entities.get(memberId)!);
+    const { centroid, offsets } = formationGeometry(members);
+    const rejection = moveDestinationRejection(
+      scenario.listeningPatrol.destinationMeters,
+      offsets,
+      bounds,
+      terrain,
+    );
+    const route = rejection
+      ? undefined
+      : planFormationRoute(
+          centroid,
+          scenario.listeningPatrol.destinationMeters,
+          offsets,
+          bounds,
+          scenario.obstacles ?? [],
+          terrainNavigation,
+        );
+    if (rejection || route === undefined)
+      invalidScenario('The listening patrol destination must be viable for its group.');
   }
   for (const entity of scenario.entities) {
     const count = membership.get(entity.entityId) ?? 0;

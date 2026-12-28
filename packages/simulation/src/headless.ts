@@ -82,6 +82,13 @@ import { createFireScenario } from './fireScenario.js';
 import { createFreeAnimalScenario } from './animalScenario.js';
 import { createDromedaryScenario, DROMEDARY_LAYOUTS } from './dromedaryScenario.js';
 import {
+  createListeningYardScenario,
+  LISTENING_NEAR_SCREEN,
+  LISTENING_SCOUT_GROUP_ID,
+  LISTENING_YARD_LAYOUTS,
+  type ListeningYardLayout,
+} from './listeningYardScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -489,6 +496,47 @@ export function frankishEstateRun(mode: 'opening' | 'skirmish', seed?: number): 
     scenario,
     commands,
     finalTick: mode === 'opening' ? 510 : scenario.skirmish!.timeLimitTicks,
+  };
+}
+
+export function listeningYardRun(
+  layout: ListeningYardLayout,
+  exercise: 'listen' | 'approach' | 'investigate',
+): HeadlessRun {
+  const scenario = createListeningYardScenario(layout);
+  const battleId = `${scenario.scenarioId}-${exercise}`;
+  const issue = trainingCommander(battleId);
+  const commands: NonNullable<HeadlessRun['commands']> = [];
+  if (exercise === 'approach' || exercise === 'investigate') {
+    commands.push(
+      issue(0, 'listen-near-storehouse', LISTENING_SCOUT_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: LISTENING_NEAR_SCREEN,
+      }),
+    );
+  }
+  if (exercise === 'investigate') {
+    commands.push(
+      issue(180, 'move-to-storehouse-end', LISTENING_SCOUT_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: { x: -8, z: 2 },
+      }),
+      issue(360, 'round-storehouse', LISTENING_SCOUT_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: { x: -8, z: -5 },
+      }),
+      issue(530, 'look-along-patrol-route', LISTENING_SCOUT_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: { x: -4, z: -6 },
+      }),
+    );
+  }
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands,
+    finalTick: exercise === 'investigate' ? 700 : 210,
   };
 }
 
@@ -958,6 +1006,20 @@ async function main(): Promise<void> {
           createRapierSpatialQueries,
         ),
       )}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--listening-yard') {
+    const requested = process.argv[3] ?? 'quiet';
+    const layout = LISTENING_YARD_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown listening layout. Choose ${LISTENING_YARD_LAYOUTS.join(', ')}.`);
+    const exercise = process.argv[4] ?? 'listen';
+    if (exercise !== 'listen' && exercise !== 'approach' && exercise !== 'investigate')
+      throw new Error('Choose a Listening Yard exercise: listen, approach, or investigate.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(listeningYardRun(layout, exercise), createRapierSpatialQueries))}\n`,
     );
     return;
   }

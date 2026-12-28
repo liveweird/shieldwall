@@ -1,0 +1,162 @@
+import type {
+  HeardSound,
+  LivingEntity,
+  ObservedEnvironment,
+  PositionMeters,
+  Tick,
+} from '../../contracts/src/index.js';
+import type { VisibilityGeometry } from './perception.js';
+
+const STEP_BURST_DISTANCE_METERS = 1;
+const BASE_FOOTSTEP_RANGE_METERS = 18;
+const OBSTRUCTED_RANGE_FACTOR = 0.72;
+const SIDE_RANGE_FACTOR = 0.92;
+const REAR_RANGE_FACTOR = 0.84;
+/** Five seconds keeps reports observable at 4x without turning them into durable contacts. */
+const HEARD_SOUND_LIFETIME_TICKS = 150;
+/** At most one report per actual listener/source pair per second. */
+const PAIR_COOLDOWN_TICKS = 30;
+const MAX_HEARD_SOUNDS_PER_FACTION = 16;
+const EAR_HEIGHT_METERS = 1.62;
+const FOOTSTEP_HEIGHT_METERS = 0.12;
+
+function horizontalDistance(left: PositionMeters, right: PositionMeters): number {
+  return Math.hypot(right.x - left.x, right.z - left.z);
+}
+
+function isConscious(entity: LivingEntity): boolean {
+  return entity.speciesId === 'human' && entity.condition?.incapacitated !== true;
+}
+
+function bearingSector(from: PositionMeters, to: PositionMeters): number {
+  const radians = Math.atan2(to.x - from.x, to.z - from.z);
+  return (Math.floor((radians + Math.PI / 8 + Math.PI * 2) / (Math.PI / 4)) + 8) % 8;
+}
+
+function facingFactor(listener: LivingEntity, source: PositionMeters): number {
+  const dx = source.x - listener.positionMeters.x;
+  const dz = source.z - listener.positionMeters.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance <= 1e-12) return 1;
+  const alignment =
+    (Math.sin(listener.facingRadians) * dx + Math.cos(listener.facingRadians) * dz) / distance;
+  if (alignment >= -0.25) return alignment >= 0.25 ? 1 : SIDE_RANGE_FACTOR;
+  return REAR_RANGE_FACTOR;
+}
+
+function weatherFactor(environment: ObservedEnvironment): number {
+  const rain = Math.min(1, environment.forcing.rainMillimetersPerHour / 32);
+  const wind = Math.min(
+    1,
+    Math.hypot(
+      environment.forcing.windMetersPerSecond.x,
+      environment.forcing.windMetersPerSecond.z,
+    ) / 18,
+  );
+  return Math.max(0.35, 1 - rain * 0.35 - wind * 0.12);
+}
+
+function compareEntities(left: LivingEntity, right: LivingEntity): number {
+  return left.entityId < right.entityId ? -1 : left.entityId > right.entityId ? 1 : 0;
+}
+
+/** Deterministic, observation-safe memory for coarse sounds heard by each faction. */
+export class AcousticSystem {
+  private readonly accumulatedDistance = new Map<string, number>();
+  private readonly heardByFaction = new Map<string, HeardSound[]>();
+  private readonly nextHeardSequenceByFaction = new Map<string, number>();
+  private readonly pairLastHeardTick = new Map<string, Tick>();
+
+  constructor(private readonly geometry: VisibilityGeometry) {}
+
+  advance(
+    tick: Tick,
+    entities: readonly LivingEntity[],
+    startPositions: ReadonlyMap<string, PositionMeters>,
+    environment: ObservedEnvironment,
+  ): void {
+    for (const [factionId, sounds] of this.heardByFaction) {
+      const retained = sounds.filter(({ expiresTick }) => expiresTick > tick);
+      if (retained.length) this.heardByFaction.set(factionId, retained);
+      else this.heardByFaction.delete(factionId);
+    }
+
+    const emitters: LivingEntity[] = [];
+    for (const entity of [...entities].sort(compareEntities)) {
+      const start = startPositions.get(entity.entityId);
+      if (!start || !isConscious(entity)) {
+        this.accumulatedDistance.delete(entity.entityId);
+        continue;
+      }
+      const accumulated =
+        (this.accumulatedDistance.get(entity.entityId) ?? 0) +
+        horizontalDistance(start, entity.positionMeters);
+      if (accumulated + 1e-12 < STEP_BURST_DISTANCE_METERS) {
+        this.accumulatedDistance.set(entity.entityId, accumulated);
+        continue;
+      }
+      this.accumulatedDistance.set(entity.entityId, accumulated % STEP_BURST_DISTANCE_METERS);
+      emitters.push(entity);
+    }
+    if (!emitters.length) return;
+
+    const heardKeys = new Set<string>();
+    for (const listener of [...entities].sort(compareEntities)) {
+      if (!isConscious(listener)) continue;
+      for (const emitter of emitters) {
+        if (emitter.entityId === listener.entityId) continue;
+        const distance = horizontalDistance(listener.positionMeters, emitter.positionMeters);
+        if (distance <= 1e-12) continue;
+        const unobstructedRange =
+          BASE_FOOTSTEP_RANGE_METERS *
+          weatherFactor(environment) *
+          facingFactor(listener, emitter.positionMeters);
+        if (distance > unobstructedRange) continue;
+        const blocked = this.geometry.blocksVision(
+          {
+            ...listener.positionMeters,
+            y: listener.positionMeters.y + EAR_HEIGHT_METERS,
+          },
+          {
+            ...emitter.positionMeters,
+            y: emitter.positionMeters.y + FOOTSTEP_HEIGHT_METERS,
+          },
+        );
+        const range = unobstructedRange * (blocked ? OBSTRUCTED_RANGE_FACTOR : 1);
+        if (distance > range) continue;
+        const pairKey = `${listener.entityId}\u0000${emitter.entityId}`;
+        const lastHeardTick = this.pairLastHeardTick.get(pairKey);
+        if (lastHeardTick !== undefined && tick - lastHeardTick < PAIR_COOLDOWN_TICKS) continue;
+        this.pairLastHeardTick.set(pairKey, tick);
+        const sector = bearingSector(listener.positionMeters, emitter.positionMeters);
+        const key = `${listener.factionId}\u0000${listener.entityId}\u0000${sector}`;
+        if (heardKeys.has(key)) continue;
+        heardKeys.add(key);
+        const nextSequence = this.nextHeardSequenceByFaction.get(listener.factionId) ?? 0;
+        const sound: HeardSound = {
+          heardId: `footsteps-${tick}-${nextSequence}`,
+          soundClass: 'footsteps',
+          observedTick: tick,
+          expiresTick: tick + HEARD_SOUND_LIFETIME_TICKS,
+          listenerEntityId: listener.entityId,
+          listenerPositionMeters: { ...listener.positionMeters },
+          bearingSector: sector,
+        };
+        this.nextHeardSequenceByFaction.set(listener.factionId, nextSequence + 1);
+        const existing = this.heardByFaction.get(listener.factionId) ?? [];
+        const refreshed = existing.filter(
+          ({ listenerEntityId, bearingSector: existingSector }) =>
+            listenerEntityId !== listener.entityId || existingSector !== sector,
+        );
+        refreshed.push(sound);
+        if (refreshed.length > MAX_HEARD_SOUNDS_PER_FACTION)
+          refreshed.splice(0, refreshed.length - MAX_HEARD_SOUNDS_PER_FACTION);
+        this.heardByFaction.set(listener.factionId, refreshed);
+      }
+    }
+  }
+
+  soundsForFaction(factionId: string): readonly HeardSound[] {
+    return this.heardByFaction.get(factionId) ?? [];
+  }
+}

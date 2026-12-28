@@ -31,6 +31,7 @@ Follow the owner's global development and delegation workflow.
 - [Ranged design](docs/design/ranged.md) records historical bow profiles, ammunition, weapon switching, flight and shared damage.
 - [M3 ranged checkpoint](docs/development/m3-ranged-checkpoint.md) records the first archery drill and mixed CPU match.
 - [Perception design](docs/design/perception.md) defines individual sight, faction intelligence, event projection and the future acoustic boundary.
+- [Listening Yard checkpoint](docs/development/l05-listening-yard-checkpoint.md) records movement-derived footstep reports, masked rain and closer-listener trials.
 - [M3 perception checkpoint](docs/development/m3-perception-checkpoint.md) records the sight drill, fog skirmish and scale benchmark.
 - [Terrain design](docs/design/terrain.md) identifies the shared heightfield, traversal and water-depth rules.
 - [Water transport design](docs/design/water-transport.md) scopes the first proposed ferry drill and its passenger transfer rules.
@@ -93,6 +94,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Pass `--structures` or `--structures-wet` to record the dry and wet Timber Gate matches. Pass `structures-200` to measure the collider rebuild during a 200-warrior volley.
 - Pass `--free-animals` or `--free-animals-hazard` to record the S24 drills with diagnostic animal state. Run `docker compose run --build --rm -T tools pnpm exec tsx scripts/qualification/freeAnimals.ts` to measure the 24-, 80- and 200-actor workloads.
 - Pass `--dromedary narrow` or `--dromedary wide` to record Dromedary Yard. Add `--dromedary` to the free-animal qualification command for mixed-species workloads.
+- Pass `--listening-yard quiet listen`, `--listening-yard rain approach` or `--listening-yard quiet investigate` to record the first acoustic drill.
 - Pass `--sandbox-settings` to the headless runner and pipe in an exported builder setup to record the resulting seeded match.
 - Pass `--cliff-hamlet` to the headless runner to record the column ascent and courtyard reformation, or `--cliff-hamlet-skirmish` to record the opening against Hill's CPU.
 - Pass `--frankish-estate opening` or `--frankish-estate skirmish` to record the two approaches to the estate or the full CPU battle. Supply an optional seed after the mode.
