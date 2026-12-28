@@ -8,10 +8,14 @@ import type {
 } from '../../packages/contracts/src/index.js';
 import { planFormationRoute } from '../../packages/simulation/src/movement.js';
 import { planObservedMountedRoute } from '../../packages/simulation/src/observedMountedPlanning.js';
-import { staticSweepIsClear } from '../../packages/simulation/src/spatial.js';
+import {
+  CHARACTER_RADIUS_METERS,
+  staticSweepIsClear,
+} from '../../packages/simulation/src/spatial.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { discoverTerrainGates } from '../../packages/simulation/src/terrainBottlenecks.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
+import { WalkableStructureGeometry } from '../../packages/simulation/src/walkableStructure.js';
 import {
   INFANTRY_TRAVERSAL_PROFILE,
   type TerrainTraversalProfile,
@@ -29,10 +33,16 @@ import {
 
 export interface RoutePreview {
   readonly kind: 'formation' | 'single-file' | 'unreachable';
-  readonly points: GroundPointMeters[];
-  readonly destination: GroundPointMeters;
+  readonly points: RoutePreviewPoint[];
+  readonly destination: RoutePreviewPoint;
+  readonly destinationSurfaceId?: string;
   readonly terrainCostMeters?: number;
   readonly reason?: 'mixed-mounts';
+}
+
+export interface RoutePreviewPoint extends GroundPointMeters {
+  readonly y?: number;
+  readonly supportId?: string;
 }
 
 let lastTerrainKey: string | undefined;
@@ -151,6 +161,7 @@ export function calculateRoutePreview(
   observation: FactionObservation,
   groupId: string,
   destination: GroundPointMeters,
+  destinationSurfaceId?: string,
 ): RoutePreview | null {
   const group = observation.ownGroups.find((candidate) => candidate.groupId === groupId);
   const arena = observation.arenaBoundsMeters;
@@ -196,6 +207,52 @@ export function calculateRoutePreview(
       ? draftRouteTraversalProfile(vehicle.profileId, horse.body.clearanceRadiusMeters)
       : INFANTRY_TRAVERSAL_PROFILE;
   const authoredObstacles = observation.obstacles ?? [];
+
+  if (observation.walkableStructure && destinationSurfaceId) {
+    const assignments = new Map(
+      (observation.ownSurfaceAssignments ?? []).map(({ entityId, supportId }) => [
+        entityId,
+        supportId,
+      ]),
+    );
+    const supportIds = new Set(
+      members.map(({ entityId }) => assignments.get(entityId) ?? 'ground'),
+    );
+    const [fromSupportId] = supportIds;
+    const radius = CHARACTER_RADIUS_METERS;
+    const geometry = new WalkableStructureGeometry(observation.walkableStructure, arena);
+    const destinationPose = geometry.supportPose(destinationSurfaceId, destination, radius);
+    const fromY = members.reduce(
+      (total, { positionMeters }) => total + positionMeters.y / members.length,
+      0,
+    );
+    const fromPosition = { ...centroid, y: fromY };
+    const route =
+      supportIds.size === 1 && fromSupportId && destinationPose
+        ? geometry.route(
+            { supportId: fromSupportId, positionMeters: fromPosition },
+            { supportId: destinationSurfaceId, positionMeters: destinationPose },
+            radius,
+          )
+        : undefined;
+    if (!route || !destinationPose) {
+      return {
+        kind: 'unreachable',
+        points: [],
+        destination: { ...destination },
+        destinationSurfaceId,
+      };
+    }
+    return {
+      kind: 'formation',
+      points: [
+        { ...fromPosition, supportId: fromSupportId },
+        ...route.map(({ positionMeters, supportId }) => ({ ...positionMeters, supportId })),
+      ],
+      destination: { ...destinationPose, supportId: destinationSurfaceId },
+      destinationSurfaceId,
+    };
+  }
   const obstacles = [
     ...authoredObstacles,
     ...observedParkedVehicleObstacles(

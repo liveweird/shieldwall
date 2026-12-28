@@ -63,6 +63,8 @@ export type Scenario = {
   contactPolicy: 'hidden' | 'all-visible-sandbox' | 'line-of-sight';
   skirmish?: SkirmishSpec;
   terrain?: Terrain;
+  walkableStructure?: WalkableStructure;
+  surfaceAssignments?: SurfaceAssignments;
   environment?: EnvironmentDefinition;
   fire?: FireDefinition;
   /**
@@ -117,6 +119,11 @@ export type RangedState =
     };
 export type AnimalProfileId = 'horse-v1' | 'dog-v1' | 'dromedary-v1';
 export type VehicleProfileId = 'cart-v1' | 'carriage-v1';
+/**
+ * @minItems 1
+ * @maxItems 12
+ */
+export type SurfaceAssignments = SurfaceAssignment[];
 export type SnowDepthMillimeters = number;
 export type FireMaterialId = 'grass' | 'brush' | 'timber';
 export type CommandOrder =
@@ -165,6 +172,7 @@ export type GroupOrder =
   | {
       kind: 'move';
       destinationMeters: GroundPointMeters;
+      destinationSurfaceId?: Identifier;
       style?: 'withdraw' | 'charge';
     }
   | {
@@ -354,6 +362,8 @@ export type FactionObservation = {
   battleId: Identifier;
   arenaBoundsMeters?: ArenaBoundsMeters;
   terrain?: Terrain;
+  walkableStructure?: WalkableStructure;
+  ownSurfaceAssignments?: SurfaceAssignments;
   environment?: ObservedEnvironment;
   /**
    * @maxItems 128
@@ -787,6 +797,37 @@ export interface TerrainCell {
     z: number;
   };
   vegetation?: 'scrub' | 'woodland';
+}
+export interface WalkableStructure {
+  /**
+   * @minItems 1
+   * @maxItems 1
+   */
+  platforms: WalkablePlatform[];
+  /**
+   * @minItems 1
+   * @maxItems 1
+   */
+  stairs: WalkableStair[];
+}
+export interface WalkablePlatform {
+  surfaceId: Identifier;
+  boundsMeters: ArenaBoundsMeters;
+  elevationMeters: number;
+  thicknessMeters: number;
+}
+export interface WalkableStair {
+  connectionId: Identifier;
+  fromSurfaceId: Identifier;
+  toSurfaceId: Identifier;
+  lowerLandingMeters: GroundPointMeters;
+  upperLandingMeters: GroundPointMeters;
+  widthMeters: number;
+  stepCount: number;
+}
+export interface SurfaceAssignment {
+  entityId: Identifier;
+  supportId: Identifier;
 }
 export interface EnvironmentDefinition {
   initialWetnessFraction: number;

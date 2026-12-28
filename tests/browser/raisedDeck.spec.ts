@@ -1,0 +1,134 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const GROUND_WALKER = 'reed-ground-walker';
+const STAIR_WALKER = 'reed-stair-walker';
+
+function detail(page: Page, name: string) {
+  return page.getByText(name, { exact: true }).locator('..').locator('dd');
+}
+
+function metric(page: Page, name: string) {
+  return page.getByText(name, { exact: true }).locator('..').locator('strong');
+}
+
+async function expectSelectedGroup(page: Page, groupId: string) {
+  const selected = page.getByLabel('Selected group');
+  await expect
+    .poll(
+      async () => {
+        const error = page.locator('.command-preview__error');
+        if (await error.isVisible()) throw new Error((await error.textContent()) ?? 'Worker error');
+        return selected.inputValue();
+      },
+      { timeout: 45_000 },
+    )
+    .toBe(groupId);
+}
+
+async function issueMove(page: Page, groupId: string, surfaceId: 'ground' | 'raised-platform') {
+  await page.getByLabel('Selected group').selectOption(groupId);
+  await page.getByLabel('Destination level').selectOption(surfaceId);
+  await page.getByLabel('Destination X').fill('0');
+  await page.getByLabel('Destination Z').fill('0');
+  await page.getByRole('button', { name: 'Preview route' }).click();
+  const route = page.locator('.command-preview__route-status');
+  await expect(route).toHaveAttribute('data-destination-surface', surfaceId);
+  await expect(route).toHaveAttribute('data-destination-y', surfaceId === 'ground' ? '0' : '3');
+  await expect(route).toContainText('Three-dimensional route estimate');
+  const sceneRoute = page.locator('[data-route-preview-scene]');
+  await expect(sceneRoute).toHaveAttribute('data-endpoint-surface', surfaceId);
+  await expect(sceneRoute).toHaveAttribute('data-endpoint-y', surfaceId === 'ground' ? '0' : '3');
+  await page.getByRole('button', { name: 'Issue move' }).click();
+}
+
+test('moves two Reed walkers to the same horizontal point on separate levels', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await page.goto('/?mode=command&arena=raised-deck&renderer=webgl');
+  await expect(page.getByText('Raised Deck · Overlapping destinations')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Raised Deck guidance' })).toContainText(
+    'Two levels, one horizontal destination',
+  );
+  await expectSelectedGroup(page, GROUND_WALKER);
+  const visual = page.locator('[data-walkable-platforms]');
+  await expect(visual).toHaveAttribute('data-walkable-platforms', '1');
+  await expect(visual).toHaveAttribute('data-walkable-stairs', '1');
+  await expect(visual).toHaveAttribute('data-walkable-meshes', '12');
+  await expect(visual).toHaveAttribute('data-walkable-pickable-meshes', '1');
+  await expect(visual).toHaveAttribute('data-raised-surface-id', 'raised-platform');
+  await expect(visual).toHaveAttribute('data-raised-elevation-meters', '3');
+  await expect(page.getByRole('button', { name: 'Engage nearby' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Rally group' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Shoot visible targets' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hold position' })).toBeVisible();
+
+  await issueMove(page, GROUND_WALKER, 'ground');
+  await issueMove(page, STAIR_WALKER, 'raised-platform');
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(2);
+  await expect(metric(page, 'Battle tick')).toHaveText('0');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+
+  const selected = page.getByLabel('Selected group');
+  await selected.selectOption(GROUND_WALKER);
+  await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 120_000 });
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.00 m · Y 0.00 m');
+  await expect(detail(page, 'Current level')).toHaveText('Ground');
+  await selected.selectOption(STAIR_WALKER);
+  await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 120_000 });
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.00 m · Y 3.00 m');
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+
+  const projection = page.locator('[data-camera-y]');
+  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
+  await expect(projection).toHaveAttribute('data-entity-id', STAIR_WALKER);
+  const raisedCameraY = Number(await projection.getAttribute('data-camera-y'));
+  await selected.selectOption(GROUND_WALKER);
+  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
+  await expect(projection).toHaveAttribute('data-entity-id', GROUND_WALKER);
+  await expect
+    .poll(async () => Number(await projection.getAttribute('data-camera-y')))
+    .toBeLessThan(raisedCameraY - 2.5);
+  expect(errors).toEqual([]);
+});
+
+test('right-clicking the deck resolves its surface and Restart clears the drill', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await page.goto('/?mode=command&arena=raised-deck&renderer=webgl');
+  await expectSelectedGroup(page, GROUND_WALKER);
+  const battlefield = page.getByRole('region', { name: 'Battlefield view' });
+  await battlefield.scrollIntoViewIfNeeded();
+  const bounds = await battlefield.boundingBox();
+  if (!bounds) throw new Error('Raised Deck canvas has no bounds');
+  const visual = page.locator('[data-raised-x-ratio]');
+  await expect(visual).toHaveAttribute('data-raised-x-ratio', /\d/);
+  await expect(visual).toHaveAttribute('data-raised-y-ratio', /\d/);
+  const xRatio = Number(await visual.getAttribute('data-raised-x-ratio'));
+  const yRatio = Number(await visual.getAttribute('data-raised-y-ratio'));
+  await page.mouse.click(bounds.x + bounds.width * xRatio, bounds.y + bounds.height * yRatio, {
+    button: 'right',
+  });
+  await expect(page.getByLabel('Destination level')).toHaveValue('raised-platform');
+  const marker = page.locator('[data-surface-id]');
+  await expect(marker).toHaveAttribute('data-surface-id', 'raised-platform');
+  await expect(marker).toHaveAttribute('data-y', '3');
+  await expect(page.getByRole('region', { name: 'Command lifecycle' })).toContainText(
+    'on Raised platform',
+  );
+
+  await page.getByRole('link', { name: 'Restart Raised Deck' }).click();
+  await expect(page).toHaveURL(/arena=raised-deck/);
+  await expect(metric(page, 'Battle tick')).toHaveText('0');
+  await expect(page.getByRole('region', { name: 'Command lifecycle' })).toContainText(
+    'No commands submitted',
+  );
+  expect(errors).toEqual([]);
+});
