@@ -5,6 +5,7 @@ export const TERRAIN_TRAFFIC_RULESET_ID = 'm3-terrain-traffic-v1';
 export const WEATHER_RULESET_ID = 'm3-weather-v1';
 export const WEATHER_V2_RULESET_ID = 'm3-weather-v2';
 export const COVER_ROUTING_RULESET_ID = 'm4-cover-routing-v1';
+export const FRANKISH_RULESET_ID = 'l04-frankish-v1';
 export const FIRE_RULESET_ID = 'm3-fire-v1';
 export const STRUCTURES_RULESET_ID = 'm3-structures-v1';
 export const STRUCTURES_V3_RULESET_ID = 'm3-structures-v3';
@@ -59,12 +60,17 @@ export function supportsWeatherRuleset(rulesetId: string | undefined): boolean {
     rulesetId === WEATHER_RULESET_ID ||
     rulesetId === WEATHER_V2_RULESET_ID ||
     rulesetId === COVER_ROUTING_RULESET_ID ||
+    rulesetId === FRANKISH_RULESET_ID ||
     supportsFireRuleset(rulesetId)
   );
 }
 
 export function supportsMoveDestinationOffsets(rulesetId: string | undefined): boolean {
-  return rulesetId === WEATHER_V2_RULESET_ID || rulesetId === COVER_ROUTING_RULESET_ID;
+  return (
+    rulesetId === WEATHER_V2_RULESET_ID ||
+    rulesetId === COVER_ROUTING_RULESET_ID ||
+    rulesetId === FRANKISH_RULESET_ID
+  );
 }
 
 export function supportsTerrainTrafficRuleset(rulesetId: string | undefined): boolean {

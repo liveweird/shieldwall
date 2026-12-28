@@ -357,6 +357,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Acceptance: content and tactics have period-specific evidence and appropriate capabilities, are distinguishable in the interface and follow common engine rules.
   - Verify: ruleset/content validation, faction-specific assets/scenarios and matched AI doctrine comparisons.
   - Dependencies: M4; dependent animal content uses M5/L03 as appropriate.
+  - [x] Qualify the 12v12 Frankish Estate skirmish with original regional art, a retinue leader and infantry kit, two approaches, and the shared observation-bound CPU. [Frankish Estate checkpoint](../docs/development/l04-frankish-estate-checkpoint.md).
+  - [ ] Define evidence-supported doctrine and additional cultural rosters, including ranged and mounted roles, as source material and related mechanics permit.
 - [ ] **L05 — Optional sensing overlays and acoustic perception**
   - Scope: directional sight and hearing coverage for selected friendly warriors/groups, acoustic propagation and uncertain heard contacts, togglable tactical overlay UI.
   - Acceptance: visualize terrain/obstacle-, orientation- and weather-dependent sight and estimated hearing for a chosen sound class. Distinct unit/group overlays remain useful at different zoom levels and obey fog of war. Heard contacts expose only simulated detection information.

@@ -91,6 +91,7 @@ import {
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
+  FRANKISH_RULESET_ID,
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -198,6 +199,7 @@ export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const COVER_ROUTING_SESSION_BUILD = COVER_ROUTING_RULESET_ID;
+export const FRANKISH_SESSION_BUILD = FRANKISH_RULESET_ID;
 export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
 export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
@@ -271,6 +273,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return WEATHER_V2_SESSION_BUILD;
     case COVER_ROUTING_RULESET_ID:
       return COVER_ROUTING_SESSION_BUILD;
+    case FRANKISH_RULESET_ID:
+      return FRANKISH_SESSION_BUILD;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
     case FREE_ANIMALS_RULESET_ID:

@@ -342,6 +342,8 @@ Ember Meadow adds combustible fuel, wind-driven smoke, burn injuries and fire-in
 
 Timber Gate adds structural failure and changes cover, collision and traversability at the same tick. Factions can take advantage of the breach once their warriors see the cleared ground. The [battlefield checkpoint](../docs/development/m3-battlefield-gate.md) records the open-field, ford, fire and burning-structure scenarios used at the M3 gate.
 
+Frankish Estate introduces the first regional kit and arena outside the Norse drills. Two six-warrior groups per side use the established infantry rules on the west track and around the farm buildings. [Frankish Estate checkpoint](../docs/development/l04-frankish-estate-checkpoint.md)
+
 ### Mounted water traversal (L01)
 
 L01 is qualified. The current-aware drill extends the published depth-based ford with static current and bed footing. A mounted pair reaches the bank by tick 440 in still water, tick 443 in moderate flow and tick 500 after the strong-current detour. The still-water archives replay exactly, and both matched 200-warrior marches met the provisional tick budgets. [L01 checkpoint](../docs/development/l01-mounted-ford-checkpoint.md) · [Terrain design](../docs/design/terrain.md#mounted-ford)

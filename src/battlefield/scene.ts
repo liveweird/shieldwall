@@ -43,6 +43,7 @@ import {
   getWeaponProfile,
 } from '../../packages/simulation/src/equipment.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import { FRANKISH_RULESET_ID } from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
 import {
   FLANKING_BUILDING_ID,
@@ -52,6 +53,7 @@ import { COVER_ROUTE_BUILDING_ID } from '../../packages/simulation/src/coverRout
 import { BARRICADE_OBSTACLE_ID } from '../../packages/simulation/src/barricadeScenario.js';
 import { arenaAppearance, createTerrainMeshes, type ArenaArtKind } from './terrainMesh.js';
 import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js';
+import { createFrankishEstateArt, isFrankishEstateObstacle } from './frankishEstateArt.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
@@ -124,6 +126,7 @@ export interface TerrainVisualTelemetry {
   groundVertices: number;
   waterTriangles: number;
   vegetationMeshes: number;
+  estateBuildings?: number;
 }
 
 export interface RoutePreviewTelemetry {
@@ -133,6 +136,7 @@ export interface RoutePreviewTelemetry {
 }
 
 type WarriorDetail = 'high' | 'low';
+export type WarriorCulture = 'norse' | 'frankish';
 type WarriorContainers = Readonly<Record<'reed' | 'hill', Record<WarriorDetail, AssetContainer>>>;
 type RenderQualificationHost = {
   reset?: () => void;
@@ -188,6 +192,25 @@ const HIGH_DETAIL_EXIT_METERS = 24;
 const HIGH_DETAIL_WARRIOR_LIMIT = 24;
 const DETAIL_CHANGES_PER_FRAME = 6;
 const POSE_BLEND_TICKS = 4;
+export function warriorCultureForRuleset(rulesetId?: string): WarriorCulture {
+  return rulesetId === FRANKISH_RULESET_ID ? 'frankish' : 'norse';
+}
+
+export function warriorCultureForObservation(
+  observation: Pick<FactionObservation, 'rulesetId'> | null,
+): WarriorCulture | null {
+  return observation ? warriorCultureForRuleset(observation.rulesetId) : null;
+}
+
+function warriorAssetPath(
+  culture: WarriorCulture,
+  faction: 'reed' | 'hill',
+  detail: WarriorDetail,
+): string {
+  return culture === 'frankish'
+    ? `/assets/warrior-frankish-${faction}-${detail}.glb`
+    : `/assets/warrior-${faction}-${detail}.glb`;
+}
 
 type ObservedReaction = NonNullable<WarriorPoseInput['reaction']>;
 
@@ -525,6 +548,7 @@ export class BattlefieldScene {
   static async create(
     canvas: HTMLCanvasElement,
     callbacks: BattlefieldCallbacks,
+    culture: WarriorCulture,
   ): Promise<BattlefieldScene> {
     const qualificationHost = (window as QualificationWindow).__shieldwallRenderQualification;
     const preference =
@@ -534,10 +558,10 @@ export class BattlefieldScene {
     scene.useRightHandedSystem = true;
     try {
       const [ownHigh, ownLow, enemyHigh, enemyLow] = await Promise.all([
-        loadWarriorContainer('/assets/warrior-reed-high.glb', scene),
-        loadWarriorContainer('/assets/warrior-reed-low.glb', scene),
-        loadWarriorContainer('/assets/warrior-hill-high.glb', scene),
-        loadWarriorContainer('/assets/warrior-hill-low.glb', scene),
+        loadWarriorContainer(warriorAssetPath(culture, 'reed', 'high'), scene),
+        loadWarriorContainer(warriorAssetPath(culture, 'reed', 'low'), scene),
+        loadWarriorContainer(warriorAssetPath(culture, 'hill', 'high'), scene),
+        loadWarriorContainer(warriorAssetPath(culture, 'hill', 'low'), scene),
       ]);
       const battlefield = new BattlefieldScene(
         canvas,
@@ -1246,17 +1270,19 @@ export class BattlefieldScene {
       const enteringCliffHamlet = scenarioId === 'cliff-hamlet' && this.arenaArt !== 'cliff-hamlet';
       this.currentTerrainKey = terrainKey;
       this.arenaArt =
-        scenarioId === 'cliff-hamlet'
-          ? 'cliff-hamlet'
-          : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
-            ? 'barricade-trial'
-            : structureIds.length > 0
-              ? 'timber'
-              : specification?.cells.some(
-                    ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
-                  )
-                ? 'ford'
-                : 'meadow';
+        scenarioId === 'frankish-estate'
+          ? 'frankish-estate'
+          : scenarioId === 'cliff-hamlet'
+            ? 'cliff-hamlet'
+            : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
+              ? 'barricade-trial'
+              : structureIds.length > 0
+                ? 'timber'
+                : specification?.cells.some(
+                      ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                    )
+                  ? 'ford'
+                  : 'meadow';
       if (enteringCliffHamlet) this.camera.alpha = -1.08;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
@@ -1331,6 +1357,17 @@ export class BattlefieldScene {
       if (child instanceof Mesh) this.shadows.removeShadowCaster(child, false);
       child.dispose(false, true);
     }
+    const estateObstacles =
+      scenarioId === 'frankish-estate'
+        ? observedObstacles.filter(({ obstacleId }) =>
+            isFrankishEstateObstacle(scenarioId, obstacleId),
+          )
+        : [];
+    if (estateObstacles.length > 0) {
+      createFrankishEstateArt(this.scene, this.obstacleRoot, estateObstacles, this.shadows);
+      if (this.terrainVisual)
+        this.terrainVisual = { ...this.terrainVisual, estateBuildings: estateObstacles.length };
+    }
     const cliffHamletObstacles =
       scenarioId === 'cliff-hamlet'
         ? observedObstacles.filter(({ obstacleId }) => isCliffHamletObstacle(obstacleId))
@@ -1339,10 +1376,11 @@ export class BattlefieldScene {
       const hamlet = createCliffHamletArt(this.scene, this.obstacleRoot, cliffHamletObstacles);
       for (const mesh of hamlet.decoration) this.shadows.addShadowCaster(mesh, false);
     }
-    const ordinaryObstacles =
-      scenarioId === 'cliff-hamlet'
-        ? observedObstacles.filter(({ obstacleId }) => !isCliffHamletObstacle(obstacleId))
-        : observedObstacles;
+    const ordinaryObstacles = observedObstacles.filter(
+      ({ obstacleId }) =>
+        !isFrankishEstateObstacle(scenarioId, obstacleId) &&
+        (scenarioId !== 'cliff-hamlet' || !isCliffHamletObstacle(obstacleId)),
+    );
     for (const obstacle of ordinaryObstacles) {
       const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
       const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
@@ -1435,7 +1473,11 @@ export class BattlefieldScene {
       this.scene,
     );
     ground.position.set(centerX, 0, centerZ);
-    ground.material = material(this.scene, 'training-grass', new Color3(0.25, 0.33, 0.17));
+    ground.material = material(
+      this.scene,
+      'training-grass',
+      arenaAppearance(this.arenaArt).ground.grass,
+    );
     const positions = ground.getVerticesData(VertexBuffer.PositionKind);
     if (positions) {
       const colors = new Float32Array((positions.length / 3) * 4);

@@ -10,7 +10,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 |---|---|---|
 | SW-001 | Indie, solo-developed, noncommercial real-time tactics game named Shieldwall, inspired in genre by Myth 2: Soulblighter and Dawn of War. Focus on combat without bases, construction, production or resource harvesting. | Project principles, M0–M4 |
 | SW-002 | Historically grounded setting within 700–1200 CE, initially Vikings/Norse warbands. Distinct unit types, equipment and weapons supported by period- and region-specific research. | S11, S21 |
-| SW-003 | Additional cultures and locations, including Slavs, Byzantines, Moors, Arabs, Franks and Normans, with appropriate period-specific terminology, weapons, armor, units, tactics and environments. | L04 |
+| SW-003 | Additional cultures and locations, including Slavs, Byzantines, Moors, Arabs, Franks and Normans, with appropriate period-specific terminology, weapons, armor, units, tactics and environments. The first cultural expansion is Frankish Estate. | [L04](todo.md#later-milestones), [Frankish Estate design](../docs/design/frankish-estate.md) |
 | SW-004 | Sandbox first, with several attractive arenas, an initial roster and skirmish scenarios against AI. Custom scenario setup. Campaign later. | S15, S20, S21, S23; L07 |
 | SW-005 | Battles at small-group skirmish scale, up to approximately 100 combatants per side. Test 12v12 and 40v40 as intermediate populations. | S03, S04, S15, S23 |
 | SW-006 | Active pause, with camera movement, selection and order planning during pause. | S06–S08 |

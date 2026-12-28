@@ -79,7 +79,7 @@ export type MeleeState =
       phaseEndsTick: Tick;
     };
 export type Tick = number;
-export type LeadershipRoleId = 'norse-retinue-leader' | 'norse-hersir';
+export type LeadershipRoleId = 'norse-retinue-leader' | 'norse-hersir' | 'frankish-retinue-leader';
 export type MoraleStatus = 'steady' | 'shaken' | 'routing' | 'recovering';
 export type WeaponState =
   | {

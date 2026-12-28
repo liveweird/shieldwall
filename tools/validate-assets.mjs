@@ -2,9 +2,18 @@ import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
 import { validateBytes } from 'gltf-validator';
 import measurements from '../packages/simulation/src/equipmentMeasurements.json' with { type: 'json' };
+import frankishMeasurements from '../packages/simulation/src/frankishEquipmentMeasurements.json' with { type: 'json' };
 
 const sides = ['reed', 'hill'];
 const levels = ['high', 'low'];
+const bundles = [
+  { culture: 'norse', prefix: 'warrior', measurements },
+  {
+    culture: 'frankish',
+    prefix: 'warrior-frankish',
+    measurements: { ...measurements, ...frankishMeasurements },
+  },
+];
 const requiredMeshes = ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver', 'LeaderCloak'];
 const lowBodySourceMaterials = ['Cloth', 'Skin', 'LeatherWood', 'Iron'];
 const lowEquipmentMaterials = {
@@ -295,6 +304,19 @@ function meshSpan(asset, meshName, axis, primitiveIndex) {
   );
 }
 
+function primitivePrefixSpan(asset, bytes, meshName, primitiveIndex, vertexCount, axis) {
+  const { primitives } = asset.meshes.find(({ name }) => name === meshName);
+  const positions = readAccessor(
+    asset,
+    bytes,
+    primitives[primitiveIndex].attributes.POSITION,
+  ).slice(0, vertexCount);
+  return (
+    Math.max(...positions.map((position) => position[axis])) -
+    Math.min(...positions.map((position) => position[axis]))
+  );
+}
+
 /** Each capped tube stores two side rings followed by its two cap centers and rims. */
 function tubeLengths(asset, bytes, meshName, primitiveIndex, tubeCount) {
   const { primitives } = asset.meshes.find(({ name }) => name === meshName);
@@ -317,13 +339,14 @@ function tubeLengths(asset, bytes, meshName, primitiveIndex, tubeCount) {
   });
 }
 
-function validateEquipmentScale(asset, bytes, filename, level) {
+function validateEquipmentScale(asset, bytes, filename, level, kitMeasurements) {
   const bowSegments = tubeLengths(asset, bytes, 'Bow', 0, 4);
   const arrowLengths = tubeLengths(asset, bytes, 'Quiver', 1, level === 'high' ? 5 : 3);
   const spans = {
     spear: meshSpan(asset, 'Spear', 1),
     spearHead: meshSpan(asset, 'Spear', 1, 1),
     sword: meshSpan(asset, 'Sword', 1),
+    swordBlade: primitivePrefixSpan(asset, bytes, 'Sword', 0, 42, 1),
     axe: meshSpan(asset, 'Axe', 1),
     axeHead: meshSpan(asset, 'Axe', 1, 1),
     bow: bowSegments.reduce((sum, length) => sum + length, 0),
@@ -334,17 +357,18 @@ function validateEquipmentScale(asset, bytes, filename, level) {
     longestQuiverArrow: Math.max(...arrowLengths),
   };
   const targets = {
-    spear: measurements.spear.lengthMeters,
-    spearHead: measurements.spear.headLengthMeters,
-    sword: measurements.sword.lengthMeters,
-    axe: measurements.axe.lengthMeters,
-    axeHead: measurements.axe.headLengthMeters,
-    bow: measurements.selfBow.lengthMeters,
-    shieldWidth: measurements.roundShield.diameterMeters,
-    shieldHeight: measurements.roundShield.diameterMeters,
-    shieldBoardDepth: measurements.roundShield.boardThicknessMeters,
-    shortestQuiverArrow: measurements.arrow.lengthMeters,
-    longestQuiverArrow: measurements.arrow.lengthMeters,
+    spear: kitMeasurements.spear.lengthMeters,
+    spearHead: kitMeasurements.spear.headLengthMeters,
+    sword: kitMeasurements.sword.lengthMeters,
+    swordBlade: kitMeasurements.sword.headLengthMeters,
+    axe: kitMeasurements.axe.lengthMeters,
+    axeHead: kitMeasurements.axe.headLengthMeters,
+    bow: kitMeasurements.selfBow.lengthMeters,
+    shieldWidth: kitMeasurements.roundShield.diameterMeters,
+    shieldHeight: kitMeasurements.roundShield.diameterMeters,
+    shieldBoardDepth: kitMeasurements.roundShield.boardThicknessMeters,
+    shortestQuiverArrow: kitMeasurements.arrow.lengthMeters,
+    longestQuiverArrow: kitMeasurements.arrow.lengthMeters,
   };
   for (const [part, target] of Object.entries(targets)) {
     if (!Number.isFinite(spans[part]) || Math.abs(spans[part] - target) > 0.001) {
@@ -360,8 +384,10 @@ const results = [];
 let errors = 0;
 let canonicalRig;
 for (const side of sides) {
-  for (const level of levels) {
-    const filename = `warrior-${side}-${level}.glb`;
+  for (const { bundle, level } of bundles.flatMap((bundle) =>
+    levels.map((level) => ({ bundle, level })),
+  )) {
+    const filename = `${bundle.prefix}-${side}-${level}.glb`;
     const bytes = await readFile(new URL(`../public/assets/${filename}`, import.meta.url));
     const report = await validateBytes(new Uint8Array(bytes), { uri: filename, maxIssues: 100 });
     if (report.issues.numErrors > 0) {
@@ -370,6 +396,15 @@ for (const side of sides) {
       continue;
     }
     const asset = readGlbJson(bytes);
+    const metadata = asset.extras?.shieldwall;
+    if (
+      metadata?.artRevision !== (bundle.culture === 'frankish' ? 'L04a' : 'S22a') ||
+      (bundle.culture === 'frankish'
+        ? metadata.culture !== 'frankish'
+        : metadata.culture !== undefined)
+    ) {
+      throw new Error(`${filename}: culture/revision metadata does not match its asset bundle.`);
+    }
     for (const name of requiredMeshes) {
       if (!asset.nodes?.some((node) => node.name === name && node.mesh !== undefined)) {
         throw new Error(`${filename}: missing gear/body node ${name}`);
@@ -444,22 +479,50 @@ for (const side of sides) {
       level === 'low' ? validateLowBodyPalette(asset, bytes, filename) : undefined;
     results.push({
       filename,
+      culture: bundle.culture,
       side,
       level,
       bytes: bytes.length,
       triangles: triangleCount(asset),
       joints: skin.joints.length,
       warnings: report.issues.numWarnings,
-      equipmentSpansMeters: validateEquipmentScale(asset, bytes, filename, level),
+      equipmentSpansMeters: validateEquipmentScale(
+        asset,
+        bytes,
+        filename,
+        level,
+        bundle.measurements,
+      ),
       ...(lowBodyPalette ? { lowBodyPalette } : {}),
     });
   }
 }
+for (const bundle of bundles) {
+  for (const side of sides) {
+    const high = results.find(
+      (item) => item.culture === bundle.culture && item.side === side && item.level === 'high',
+    );
+    const low = results.find(
+      (item) => item.culture === bundle.culture && item.side === side && item.level === 'low',
+    );
+    if (high && low && low.triangles >= high.triangles) {
+      throw new Error(
+        `${bundle.culture}/${side}: low detail must have fewer triangles than high detail.`,
+      );
+    }
+  }
+}
 for (const side of sides) {
-  const high = results.find((item) => item.side === side && item.level === 'high');
-  const low = results.find((item) => item.side === side && item.level === 'low');
-  if (high && low && low.triangles >= high.triangles) {
-    throw new Error(`${side}: low detail must have fewer triangles than high detail.`);
+  for (const level of levels) {
+    const norse = results.find(
+      (item) => item.culture === 'norse' && item.side === side && item.level === level,
+    );
+    const frankish = results.find(
+      (item) => item.culture === 'frankish' && item.side === side && item.level === level,
+    );
+    if (norse && frankish && norse.triangles === frankish.triangles) {
+      throw new Error(`${side}/${level}: culture-specific silhouette geometry is not distinct.`);
+    }
   }
 }
 console.log(JSON.stringify({ errors, results }, null, 2));

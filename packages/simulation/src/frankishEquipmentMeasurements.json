@@ -1,0 +1,19 @@
+{
+  "spear": {
+    "lengthMeters": 2.15,
+    "reachMeters": 1.6,
+    "headLengthMeters": 0.285,
+    "massKilograms": 1.2
+  },
+  "sword": {
+    "lengthMeters": 0.933,
+    "reachMeters": 0.806,
+    "headLengthMeters": 0.806,
+    "massKilograms": 1.0489
+  },
+  "roundShield": {
+    "diameterMeters": 0.84,
+    "boardThicknessMeters": 0.008,
+    "massKilograms": 2.9
+  }
+}

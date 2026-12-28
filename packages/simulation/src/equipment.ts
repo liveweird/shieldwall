@@ -11,6 +11,7 @@ import {
   type ShieldProfile,
 } from '../../contracts/src/index.js';
 import measurements from './equipmentMeasurements.json';
+import frankishMeasurements from './frankishEquipmentMeasurements.json';
 
 const PROVISIONAL_EQUIPMENT_CATALOG: EquipmentCatalog = {
   weapons: [
@@ -38,6 +39,20 @@ const PROVISIONAL_EQUIPMENT_CATALOG: EquipmentCatalog = {
       massKilograms: 0.65,
       hands: 1,
     },
+    {
+      profileId: 'frankish-spear-v1',
+      label: 'Frankish spear',
+      kind: 'spear',
+      ...frankishMeasurements.spear,
+      hands: 1,
+    },
+    {
+      profileId: 'frankish-sword-v1',
+      label: 'Carolingian sword',
+      kind: 'sword',
+      ...frankishMeasurements.sword,
+      hands: 1,
+    },
   ],
   shields: [
     {
@@ -46,6 +61,13 @@ const PROVISIONAL_EQUIPMENT_CATALOG: EquipmentCatalog = {
       kind: 'round-shield',
       ...measurements.roundShield,
       massKilograms: 3.1,
+      grip: 'center-grip',
+    },
+    {
+      profileId: 'frankish-round-shield-v1',
+      label: 'Frankish round shield',
+      kind: 'round-shield',
+      ...frankishMeasurements.roundShield,
       grip: 'center-grip',
     },
   ],
