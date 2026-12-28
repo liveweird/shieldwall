@@ -144,6 +144,13 @@ import {
   type VoiceYardLayout,
 } from '../../packages/simulation/src/voiceYardScenario.js';
 import {
+  COURIER_DRILL_DESTINATION,
+  COURIER_MUSTER_DESTINATION,
+  COURIER_YARD_LAYOUTS,
+  createCourierYardScenario,
+  type CourierYardLayout,
+} from '../../packages/simulation/src/courierYardScenario.js';
+import {
   createSandboxScenario,
   SANDBOX_ARENAS,
   SANDBOX_CONDITIONS,
@@ -187,12 +194,15 @@ function pendingGroupCommand(
   group: ObservedGroup | undefined,
   lifecycles: LifecycleEntry[],
   commanderGroupId?: string,
+  courierGroupId?: string,
 ) {
   return lifecycles.find(
     ({ command, outcome }) =>
       outcome?.status === 'accepted' &&
       command.groupId === group?.groupId &&
-      (commanderGroupId === undefined || command.groupId === commanderGroupId) &&
+      (commanderGroupId === undefined ||
+        command.groupId === commanderGroupId ||
+        command.groupId === courierGroupId) &&
       command.groupRevision === group.revision,
   );
 }
@@ -201,8 +211,9 @@ function groupMoveIntent(
   group: ObservedGroup | undefined,
   lifecycles: LifecycleEntry[],
   commanderGroupId?: string,
+  courierGroupId?: string,
 ) {
-  const pending = pendingGroupCommand(group, lifecycles, commanderGroupId);
+  const pending = pendingGroupCommand(group, lifecycles, commanderGroupId, courierGroupId);
   if (pending) {
     return pending.command.order.kind === 'move'
       ? {
@@ -267,6 +278,7 @@ const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
 const isFrankishEstateArena = query.get('arena') === 'frankish-estate';
 const isListeningYardArena = query.get('arena') === 'listening-yard';
 const isVoiceYardArena = query.get('arena') === 'voice-yard';
+const isMessengerGateArena = query.get('arena') === 'messenger-gate';
 const showsMountedControls = isMountedHorsesArena || isMountedFordArena || isCombinedSkirmishArena;
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
@@ -277,6 +289,8 @@ const listeningYardLayout: ListeningYardLayout =
   query.get('listening-layout') === 'rain' ? 'rain' : 'quiet';
 const voiceYardLayout: VoiceYardLayout =
   VOICE_YARD_LAYOUTS.find((layout) => layout === query.get('voice-layout')) ?? 'clear';
+const courierYardLayout: CourierYardLayout =
+  COURIER_YARD_LAYOUTS.find((layout) => layout === query.get('courier-layout')) ?? 'clear';
 const mountedLayout: MountedLayout =
   query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
 const mountedFordCurrent: MountedFordCurrentPreset =
@@ -348,6 +362,7 @@ const hasTerrain =
   isFrankishEstateArena ||
   isListeningYardArena ||
   isVoiceYardArena ||
+  isMessengerGateArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -394,6 +409,7 @@ const commandArenas = [
   'frankish-estate',
   'listening-yard',
   'voice-yard',
+  'messenger-gate',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -437,6 +453,8 @@ function commandArenaHref(
     params.set('listening-layout', 'rain');
   if (arena === 'voice-yard' && voiceYardLayout !== 'clear')
     params.set('voice-layout', voiceYardLayout);
+  if (arena === 'messenger-gate' && courierYardLayout !== 'clear')
+    params.set('courier-layout', courierYardLayout);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -473,6 +491,8 @@ function createCommandScenario() {
       return createListeningYardScenario(listeningYardLayout);
     case 'voice-yard':
       return createVoiceYardScenario(voiceYardLayout);
+    case 'messenger-gate':
+      return createCourierYardScenario(courierYardLayout);
     case 'frankish-estate':
       return createFrankishEstateScenario();
     case 'combined-skirmish':
@@ -647,6 +667,132 @@ function describeCommand(command: Command): string {
   return `${describeOrder(command.order)} · ${target}`;
 }
 
+type VoiceDelivery = NonNullable<FactionObservation['orderDeliveries']>[number];
+type CourierDelivery = NonNullable<FactionObservation['courierDeliveries']>[number];
+
+function MessengerDeliveryList({
+  lifecycles,
+  pendingVoiceOrders,
+  pendingCourierOrders,
+  voiceDeliveries,
+  courierDeliveries,
+  rejectedCourierOrders,
+}: {
+  lifecycles: LifecycleEntry[];
+  pendingVoiceOrders: LifecycleEntry[];
+  pendingCourierOrders: LifecycleEntry[];
+  voiceDeliveries: VoiceDelivery[];
+  courierDeliveries: CourierDelivery[];
+  rejectedCourierOrders: LifecycleEntry[];
+}) {
+  if (
+    !pendingVoiceOrders.length &&
+    !pendingCourierOrders.length &&
+    !voiceDeliveries.length &&
+    !courierDeliveries.length &&
+    !rejectedCourierOrders.length
+  ) {
+    return (
+      <p className="command-preview__field-help">
+        Try the voice call, then choose Courier and send the runner through the gate.
+      </p>
+    );
+  }
+  const commandDescription = (commandId: string, fallback: string) => {
+    const lifecycle = lifecycles.find(({ command }) => command.commandId === commandId);
+    return lifecycle ? describeCommand(lifecycle.command) : fallback;
+  };
+  return (
+    <ol
+      className="command-preview__voice-deliveries"
+      aria-label="Own messenger deliveries"
+      aria-live="polite"
+    >
+      {pendingVoiceOrders.map(({ command, outcome }) => (
+        <li
+          key={command.commandId}
+          data-command-id={command.commandId}
+          data-delivery-kind="voice"
+          data-delivery-status="pending"
+        >
+          <strong>Voice pending</strong>
+          <span>
+            Accepted remotely · call starts at scheduled tick{' '}
+            {outcome?.status === 'accepted' ? outcome.executeTick : '—'}
+          </span>
+          <small>{describeCommand(command)}</small>
+        </li>
+      ))}
+      {pendingCourierOrders.map(({ command, outcome }) => (
+        <li
+          key={command.commandId}
+          data-command-id={command.commandId}
+          data-delivery-kind="courier"
+          data-delivery-status="pending"
+        >
+          <strong>Courier pending</strong>
+          <span>
+            Accepted remotely · runner starts at scheduled tick{' '}
+            {outcome?.status === 'accepted' ? outcome.executeTick : '—'}
+          </span>
+          <small>{describeCommand(command)}</small>
+        </li>
+      ))}
+      {[...voiceDeliveries].reverse().map((delivery) => (
+        <li
+          key={`voice-${delivery.commandId}`}
+          data-command-id={delivery.commandId}
+          data-delivery-kind="voice"
+          data-delivery-status={delivery.status}
+        >
+          <strong>Voice {delivery.status}</strong>
+          <span>
+            {delivery.status === 'speaking'
+              ? `Speaking through tick ${delivery.deadlineTick}`
+              : `${delivery.status === 'delivered' ? 'Delivered' : delivery.status === 'failed' ? 'Failed' : 'Cancelled'} at tick ${delivery.finishedTick ?? '—'}`}
+          </span>
+          <small>{commandDescription(delivery.commandId, delivery.commandId)}</small>
+        </li>
+      ))}
+      {[...courierDeliveries].reverse().map((delivery) => (
+        <li
+          key={`courier-${delivery.commandId}`}
+          data-command-id={delivery.commandId}
+          data-delivery-kind="courier"
+          data-delivery-status={delivery.status}
+        >
+          <strong>
+            {delivery.status === 'outbound' ? 'Courier outbound' : `Courier ${delivery.status}`}
+          </strong>
+          <span>
+            {delivery.status === 'outbound'
+              ? `Left at tick ${delivery.startTick} · deadline ${delivery.deadlineTick}`
+              : `${delivery.status[0].toUpperCase() + delivery.status.slice(1)} at tick ${delivery.finishedTick ?? '—'}`}
+          </span>
+          <small>
+            {commandDescription(
+              delivery.commandId,
+              `${delivery.recipientGroupId} r${delivery.recipientGroupRevision}`,
+            )}
+          </small>
+        </li>
+      ))}
+      {rejectedCourierOrders.map(({ command, outcome }) => (
+        <li
+          key={`rejected-${command.commandId}`}
+          data-command-id={command.commandId}
+          data-delivery-kind="courier"
+          data-delivery-status="rejected"
+        >
+          <strong>Courier rejected</strong>
+          <span>{outcome?.status === 'rejected' ? outcome.reason : 'delivery-unavailable'}</span>
+          <small>{describeCommand(command)}</small>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function nextFriendlyGroupSuffix(
   observation: FactionObservation | null,
   lifecycles: readonly LifecycleEntry[],
@@ -810,31 +956,36 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
+  const [remoteDelivery, setRemoteDelivery] = useState<'voice' | 'courier'>('voice');
   const [destinationX, setDestinationX] = useState(
-    isVoiceYardArena
-      ? String(VOICE_DRILL_DESTINATION.x)
-      : isDraftTransportArena
-        ? String(DRAFT_TARGET.x)
-        : isMountedHorsesArena
-          ? String(MOUNTED_TARGET.x)
-          : isMountedFordArena
-            ? String(MOUNTED_FORD_TARGET.x)
-            : isBarricadeTrial
-              ? String(BARRICADE_DESTINATION.x)
-              : '0',
+    isMessengerGateArena
+      ? String(COURIER_DRILL_DESTINATION.x)
+      : isVoiceYardArena
+        ? String(VOICE_DRILL_DESTINATION.x)
+        : isDraftTransportArena
+          ? String(DRAFT_TARGET.x)
+          : isMountedHorsesArena
+            ? String(MOUNTED_TARGET.x)
+            : isMountedFordArena
+              ? String(MOUNTED_FORD_TARGET.x)
+              : isBarricadeTrial
+                ? String(BARRICADE_DESTINATION.x)
+                : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
-    isVoiceYardArena
-      ? String(VOICE_DRILL_DESTINATION.z)
-      : isDraftTransportArena
-        ? String(DRAFT_TARGET.z)
-        : isMountedHorsesArena
-          ? String(MOUNTED_TARGET.z)
-          : isMountedFordArena
-            ? String(MOUNTED_FORD_TARGET.z)
-            : isBarricadeTrial
-              ? String(BARRICADE_DESTINATION.z)
-              : '0',
+    isMessengerGateArena
+      ? String(COURIER_DRILL_DESTINATION.z)
+      : isVoiceYardArena
+        ? String(VOICE_DRILL_DESTINATION.z)
+        : isDraftTransportArena
+          ? String(DRAFT_TARGET.z)
+          : isMountedHorsesArena
+            ? String(MOUNTED_TARGET.z)
+            : isMountedFordArena
+              ? String(MOUNTED_FORD_TARGET.z)
+              : isBarricadeTrial
+                ? String(BARRICADE_DESTINATION.z)
+                : '0',
   );
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
   const [splitSelection, setSplitSelection] = useState<{
@@ -898,7 +1049,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         (nextObservation.ownGroups.some((group) => group.groupId === selectedGroupIdRef.current)
           ? selectedGroupIdRef.current
           : (nextObservation.ownGroups.find(
-              (group) => group.groupId !== nextObservation.commander?.groupId,
+              (group) =>
+                group.groupId !== nextObservation.commander?.groupId &&
+                group.groupId !== nextObservation.courier?.groupId,
             )?.groupId ??
             nextObservation.ownGroups[0]?.groupId ??
             ''));
@@ -1026,6 +1179,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               currentGroup,
               updated,
               currentObservation?.commander?.groupId,
+              currentObservation?.courier?.groupId,
             );
             const restored =
               currentObservation && restoredIntent
@@ -1330,19 +1484,67 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
     ({ entityId }) => entityId === voiceCommander?.entityId,
   );
   const voiceRecipientGroup = observation?.ownGroups.find(
-    ({ groupId }) => groupId !== voiceCommander?.groupId,
+    ({ groupId }) =>
+      groupId !== voiceCommander?.groupId && groupId !== observation?.courier?.groupId,
   );
   const voiceDeliveries = observation?.orderDeliveries ?? [];
   const pendingVoiceOrders = lifecycles.filter(
     ({ command, outcome }) =>
       outcome?.status === 'accepted' &&
+      command.delivery === undefined &&
       command.groupId !== voiceCommander?.groupId &&
+      command.groupId !== observation?.courier?.groupId &&
       isGroupOrder(command.order) &&
       !voiceDeliveries.some(({ commandId }) => commandId === command.commandId),
   );
   const activeVoiceCommandId =
     voiceDeliveries.find(({ status }) => status === 'speaking')?.commandId ??
     pendingVoiceOrders[0]?.command.commandId;
+  const courier = observation?.courier;
+  const courierGroup = observation?.ownGroups.find(({ groupId }) => groupId === courier?.groupId);
+  const courierEntity = observation?.ownEntities.find(
+    ({ entityId }) => entityId === courier?.entityId,
+  );
+  const courierDeliveries = observation?.courierDeliveries ?? [];
+  const pendingCourierOrders = lifecycles.filter(
+    ({ command, outcome }) =>
+      command.delivery === 'courier' &&
+      outcome?.status === 'accepted' &&
+      !courierDeliveries.some(({ commandId }) => commandId === command.commandId),
+  );
+  const rejectedCourierOrders = lifecycles.filter(
+    ({ command, outcome }) => command.delivery === 'courier' && outcome?.status === 'rejected',
+  );
+  const activeCourierDelivery = courierDeliveries.find(({ status }) => status === 'outbound');
+  const courierAvailable =
+    courierEntity !== undefined &&
+    courierEntity.meleeState?.phase !== 'incapacitated' &&
+    courierGroup?.memberIds.length === 1 &&
+    courierGroup.memberIds[0] === courierEntity.entityId;
+  const courierAtMuster =
+    courierEntity !== undefined &&
+    Math.hypot(
+      courierEntity.positionMeters.x - COURIER_MUSTER_DESTINATION.x,
+      courierEntity.positionMeters.z - COURIER_MUSTER_DESTINATION.z,
+    ) <= 0.75;
+  const courierReturningToMuster =
+    courierGroup?.movement?.status === 'moving' &&
+    courierGroup.activeOrder.kind === 'move' &&
+    Math.hypot(
+      courierGroup.activeOrder.destinationMeters.x - COURIER_MUSTER_DESTINATION.x,
+      courierGroup.activeOrder.destinationMeters.z - COURIER_MUSTER_DESTINATION.z,
+    ) <= 0.01;
+  const courierRunnerState = !courierAvailable
+    ? 'Runner unavailable'
+    : activeCourierDelivery
+      ? 'Carrying message outbound'
+      : courierReturningToMuster
+        ? 'Returning to muster'
+        : courierGroup?.movement?.status === 'moving'
+          ? 'Moving independently'
+          : courierAtMuster
+            ? 'Ready at muster'
+            : 'Idle away from muster';
   const movementMembers = selectedMembers.filter((entity) =>
     (selectedGroup?.movementMemberIds ?? selectedGroup?.memberIds)?.includes(entity.entityId),
   );
@@ -1486,8 +1688,12 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         (command.order.kind === 'merge' && command.order.sourceGroupId === selectedGroupId)),
   );
   const moveDestination =
-    groupMoveIntent(selectedGroup, lifecycles, observation?.commander?.groupId)?.destination ??
-    null;
+    groupMoveIntent(
+      selectedGroup,
+      lifecycles,
+      observation?.commander?.groupId,
+      observation?.courier?.groupId,
+    )?.destination ?? null;
 
   function setRoutePreview(next: DisplayedRoutePreview | null) {
     routePreviewRef.current = next;
@@ -1511,7 +1717,12 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
   }
 
   function selectGroupRoute(group: ObservedGroup | undefined) {
-    const intent = groupMoveIntent(group, lifecycles, observation?.commander?.groupId);
+    const intent = groupMoveIntent(
+      group,
+      lifecycles,
+      observation?.commander?.groupId,
+      observation?.courier?.groupId,
+    );
     setRoutePreview(
       group && intent
         ? previewFor(group.groupId, group.revision, intent.destination, 'move', intent.commandId)
@@ -1551,6 +1762,11 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
 
   function submitOrder(order: CommandOrder): Command | null {
     if (!selectedGroup || ordersDisabled) return null;
+    const remoteDeliveredOrder =
+      observation?.commander !== undefined &&
+      selectedGroup.groupId !== observation.commander.groupId &&
+      selectedGroup.groupId !== observation.courier?.groupId &&
+      isGroupOrder(order);
     const command: Command = {
       schemaVersion: 1,
       commandId: `command-${crypto.randomUUID()}`,
@@ -1558,16 +1774,15 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
       groupId: selectedGroup.groupId,
       groupRevision: selectedGroup.revision,
       order,
+      ...(isMessengerGateArena && remoteDeliveredOrder && remoteDelivery === 'courier'
+        ? { delivery: 'courier' as const }
+        : {}),
       battleId: battleIdRef.current,
     };
     const updated = [{ command }, ...lifecyclesRef.current];
     lifecyclesRef.current = updated;
     setLifecycles(updated);
-    const remoteVoiceOrder =
-      observation?.commander !== undefined &&
-      selectedGroup.groupId !== observation.commander.groupId &&
-      isGroupOrder(order);
-    if (!remoteVoiceOrder) {
+    if (!remoteDeliveredOrder) {
       if (order.kind === 'move') {
         setRoutePreview(
           previewFor(
@@ -1788,6 +2003,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('voice-yard')}>
             {isVoiceYardArena ? 'Restart Voice Yard' : 'Voice Yard →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('messenger-gate')}>
+            {isMessengerGateArena ? 'Restart Messenger Gate' : 'Messenger Gate →'}
+          </a>
           {isFreeAnimalsArena && (
             <a
               className="command-preview__back"
@@ -1873,7 +2091,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               isCombinedSkirmishArena ||
               isFrankishEstateArena ||
               isListeningYardArena ||
-              isVoiceYardArena
+              isVoiceYardArena ||
+              isMessengerGateArena
                 ? 'Shieldwall'
                 : 'Command engine')}
           </h1>
@@ -1912,6 +2131,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               `Listening Yard · ${listeningYardLayout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}`
             ) : isVoiceYardArena ? (
               `Voice Yard · ${voiceYardLayout === 'clear' ? 'Clear call' : voiceYardLayout === 'rain' ? 'Heavy rain' : 'Screened receiver'}`
+            ) : isMessengerGateArena ? (
+              `Messenger Gate · ${courierYardLayout === 'clear' ? 'Clear passage' : 'Guarded passage'}`
             ) : isBarricadeTrial ? (
               `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
             ) : isDromedaryArena ? (
@@ -2506,6 +2727,38 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         </section>
       )}
 
+      {isMessengerGateArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Messenger Gate conditions"
+        >
+          <label htmlFor="courier-layout-setting">
+            Gate conditions
+            <select
+              id="courier-layout-setting"
+              value={courierYardLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('messenger-gate'), window.location.origin);
+                const layout = event.target.value as CourierYardLayout;
+                if (layout === 'clear') next.searchParams.delete('courier-layout');
+                else next.searchParams.set('courier-layout', layout);
+                window.location.assign(next);
+              }}
+            >
+              {COURIER_YARD_LAYOUTS.map((layout) => (
+                <option key={layout} value={layout}>
+                  {layout === 'clear' ? 'Clear gate' : 'Guarded gate'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>
+            Compare a blocked voice call with a physical runner. The recipient keeps its current
+            order until the messenger reaches the receiver.
+          </span>
+        </section>
+      )}
+
       {battleOutcome && (
         <section
           className={`command-preview__outcome is-${battleLost ? 'defeat' : battleOutcome.status}`}
@@ -2520,19 +2773,21 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                     ? 'Observe the animals as they move and react'
                     : isListeningYardArena
                       ? 'Listen for the hidden patrol without revealing its position'
-                      : isVoiceYardArena
-                        ? 'Deliver the movement order from commander to receiver'
-                        : isFrankishEstateArena
-                          ? 'Command the Reed retinue around the estate and break the Hill retinue'
-                          : isCombinedSkirmishArena
-                            ? 'Coordinate the mixed force and break the opposing line'
-                            : isDraftTransportArena
-                              ? 'Harness the horse and drive the vehicle to the marker'
-                              : isMountedHorsesArena
-                                ? 'Mount, charge and resolve contact'
-                                : isMountedFordArena
-                                  ? 'Reach the north bank on foot and on horseback'
-                                  : 'Break the opposing force'}
+                      : isMessengerGateArena
+                        ? 'Carry the movement order through the gate to the receiver'
+                        : isVoiceYardArena
+                          ? 'Deliver the movement order from commander to receiver'
+                          : isFrankishEstateArena
+                            ? 'Command the Reed retinue around the estate and break the Hill retinue'
+                            : isCombinedSkirmishArena
+                              ? 'Coordinate the mixed force and break the opposing line'
+                              : isDraftTransportArena
+                                ? 'Harness the horse and drive the vehicle to the marker'
+                                : isMountedHorsesArena
+                                  ? 'Mount, charge and resolve contact'
+                                  : isMountedFordArena
+                                    ? 'Reach the north bank on foot and on horseback'
+                                    : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -2661,31 +2916,33 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               ? 'Custom tactical arena'
               : isVoiceYardArena
                 ? 'Voice Yard tactical arena'
-                : isListeningYardArena
-                  ? 'Listening Yard tactical arena'
-                  : isFrankishEstateArena
-                    ? 'Frankish Estate tactical arena'
-                    : isStructuresArena
-                      ? 'Timber Gate tactical arena'
-                      : isFireArena
-                        ? 'Fire tactical arena'
-                        : supportsRanged
-                          ? 'Ranged tactical arena'
-                          : isCombinedSkirmishArena
-                            ? 'Combined skirmish tactical arena'
-                            : isSkirmishArena
-                              ? 'Skirmish tactical arena'
-                              : isMoraleArena
-                                ? 'Morale tactical arena'
-                                : isShieldwallArena
-                                  ? 'Shieldwall tactical arena'
-                                  : isDuelArena
-                                    ? 'Melee duel tactical arena'
-                                    : isTrafficArena
-                                      ? 'Traffic tactical arena'
-                                      : isChokepointArena
-                                        ? 'Chokepoint tactical arena'
-                                        : 'Condition drill tactical arena'
+                : isMessengerGateArena
+                  ? 'Messenger Gate tactical arena'
+                  : isListeningYardArena
+                    ? 'Listening Yard tactical arena'
+                    : isFrankishEstateArena
+                      ? 'Frankish Estate tactical arena'
+                      : isStructuresArena
+                        ? 'Timber Gate tactical arena'
+                        : isFireArena
+                          ? 'Fire tactical arena'
+                          : supportsRanged
+                            ? 'Ranged tactical arena'
+                            : isCombinedSkirmishArena
+                              ? 'Combined skirmish tactical arena'
+                              : isSkirmishArena
+                                ? 'Skirmish tactical arena'
+                                : isMoraleArena
+                                  ? 'Morale tactical arena'
+                                  : isShieldwallArena
+                                    ? 'Shieldwall tactical arena'
+                                    : isDuelArena
+                                      ? 'Melee duel tactical arena'
+                                      : isTrafficArena
+                                        ? 'Traffic tactical arena'
+                                        : isChokepointArena
+                                          ? 'Chokepoint tactical arena'
+                                          : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -2705,6 +2962,112 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         <div
           className={`command-preview__workspace${showsMountedControls || isDraftTransportArena || isFerryArena ? ' has-mount-controls' : ''}`}
         >
+          {isMessengerGateArena && (
+            <section
+              className="command-preview__panel command-preview__voice-channel"
+              role="region"
+              aria-label="Messenger order channel"
+              data-active-delivery={activeCourierDelivery?.commandId ?? 'none'}
+            >
+              <div className="command-preview__panel-heading">
+                <div>
+                  <span className="command-preview__eyebrow">Own command channel</span>
+                  <h2>Messenger orders</h2>
+                </div>
+                <span>Tick {observation?.tick ?? '—'}</span>
+              </div>
+              {voiceCommander && voiceCommanderEntity && voiceCommanderGroup && courier ? (
+                <>
+                  <dl className="command-preview__conditions">
+                    <div>
+                      <dt>Runner</dt>
+                      <dd
+                        data-runner-x={courierEntity?.positionMeters.x}
+                        data-runner-z={courierEntity?.positionMeters.z}
+                      >
+                        {courier.entityId} · X {courierEntity?.positionMeters.x.toFixed(1) ?? '—'},
+                        Z {courierEntity?.positionMeters.z.toFixed(1) ?? '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Runner state</dt>
+                      <dd>{courierRunnerState}</dd>
+                    </div>
+                    <div>
+                      <dt>Recipient order</dt>
+                      <dd>
+                        {voiceRecipientGroup
+                          ? describeOrder(voiceRecipientGroup.activeOrder)
+                          : 'No available recipient'}
+                      </dd>
+                    </div>
+                  </dl>
+                  <label htmlFor="messenger-delivery-method">
+                    Delivery method
+                    <select
+                      id="messenger-delivery-method"
+                      value={remoteDelivery}
+                      onChange={(event) =>
+                        setRemoteDelivery(event.target.value === 'courier' ? 'courier' : 'voice')
+                      }
+                    >
+                      <option value="voice">Voice call</option>
+                      <option value="courier">Courier</option>
+                    </select>
+                  </label>
+                  <p className="command-preview__field-help">
+                    Applies to the recipient only. Commander and runner orders remain immediate.
+                  </p>
+                  <div className="command-preview__order-actions" aria-label="Messenger Gate focus">
+                    <button
+                      type="button"
+                      disabled={!voiceRecipientGroup}
+                      onClick={() => {
+                        if (!voiceRecipientGroup) return;
+                        chooseGroup(voiceRecipientGroup.groupId);
+                        setDestinationX(String(COURIER_DRILL_DESTINATION.x));
+                        setDestinationZ(String(COURIER_DRILL_DESTINATION.z));
+                      }}
+                    >
+                      Select recipient
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        chooseEntity(voiceCommander.entityId);
+                        setDestinationX('0');
+                        setDestinationZ('9');
+                      }}
+                    >
+                      Select commander
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!courierAvailable}
+                      onClick={() => {
+                        if (!courierEntity) return;
+                        chooseEntity(courierEntity.entityId);
+                        setDestinationX(String(COURIER_MUSTER_DESTINATION.x));
+                        setDestinationZ(String(COURIER_MUSTER_DESTINATION.z));
+                      }}
+                    >
+                      Select runner
+                    </button>
+                  </div>
+                  <MessengerDeliveryList
+                    lifecycles={lifecycles}
+                    pendingVoiceOrders={pendingVoiceOrders}
+                    pendingCourierOrders={pendingCourierOrders}
+                    voiceDeliveries={voiceDeliveries}
+                    courierDeliveries={courierDeliveries}
+                    rejectedCourierOrders={rejectedCourierOrders}
+                  />
+                </>
+              ) : (
+                <p>Waiting for the own-faction commander and runner observation.</p>
+              )}
+            </section>
+          )}
           {isVoiceYardArena && (
             <section
               className="command-preview__panel command-preview__voice-channel"
@@ -4326,17 +4689,19 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                                                           ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
                                                           : isMountedFordArena
                                                             ? 'Preview the north-bank destination on foot, then mount and preview it again.'
-                                                            : isVoiceYardArena
-                                                              ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
-                                                              : isFerryFireArena
-                                                                ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
-                                                                : isFerryRouteArena
-                                                                  ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
-                                                                  : isFerryCargoArena
-                                                                    ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
-                                                                    : isPassengerFerryArena
-                                                                      ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
-                                                                      : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                                            : isMessengerGateArena
+                                                              ? 'Try the voice call across the gate, then choose Courier and send the same order. Pause while the runner is outbound to inspect the authoritative pose; the guarded passage can intercept the message before receipt.'
+                                                              : isVoiceYardArena
+                                                                ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
+                                                                : isFerryFireArena
+                                                                  ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
+                                                                  : isFerryRouteArena
+                                                                    ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
+                                                                    : isFerryCargoArena
+                                                                      ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
+                                                                      : isPassengerFerryArena
+                                                                        ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
+                                                                        : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>
