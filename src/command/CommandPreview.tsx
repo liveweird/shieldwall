@@ -46,7 +46,9 @@ import {
 } from '../../packages/simulation/src/mountedScenario.js';
 import {
   createMountedFordScenario,
+  MOUNTED_FORD_CURRENT_PRESETS,
   MOUNTED_FORD_TARGET,
+  type MountedFordCurrentPreset,
 } from '../../packages/simulation/src/mountedFordScenario.js';
 import {
   createDraftScenario,
@@ -226,6 +228,8 @@ const combinedSkirmishSize =
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
 const mountedLayout: MountedLayout =
   query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
+const mountedFordCurrent: MountedFordCurrentPreset =
+  MOUNTED_FORD_CURRENT_PRESETS.find((preset) => preset === query.get('current')) ?? 'still';
 const draftProfile: VehicleProfileId =
   query.get('draft-profile') === 'carriage-v1' ? 'carriage-v1' : 'cart-v1';
 const draftLoaded = query.get('draft-load') !== 'empty';
@@ -348,6 +352,8 @@ function commandArenaHref(
   if (arena === 'cover-route') params.set('archers', coverRouteArchers);
   if (arena === 'barricade-trial') params.set('layout', barricadeLayout);
   if (arena === 'mounted-horses') params.set('mounted-layout', mountedLayout);
+  if (arena === 'mounted-ford' && mountedFordCurrent !== 'still')
+    params.set('current', mountedFordCurrent);
   if (arena === 'draft-transport') {
     params.set('draft-profile', draftProfile);
     params.set('draft-load', draftLoaded ? 'loaded' : 'empty');
@@ -396,7 +402,7 @@ function createCommandScenario() {
     case 'mounted-horses':
       return createMountedScenario(mountedLayout);
     case 'mounted-ford':
-      return createMountedFordScenario();
+      return createMountedFordScenario(mountedFordCurrent);
     case 'free-animals':
       return createFreeAnimalScenario(animalDrill);
     case 'barricade-trial':
@@ -1583,7 +1589,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             ) : isMountedHorsesArena ? (
               `Mounted approach · ${mountedLayout === 'open' ? 'Open lane' : 'Solid barricade'}`
             ) : isMountedFordArena ? (
-              'Mounted ford · Crossing drill'
+              `Mounted ford · ${mountedFordCurrent === 'still' ? 'Crossing drill' : mountedFordCurrent === 'moderate' ? 'Moderate cross-current' : 'Strong cross-current'}`
             ) : isDraftTransportArena ? (
               `Draft transport · ${draftProfile === 'cart-v1' ? 'Cart' : 'Carriage'} · ${draftLoaded ? 'Loaded' : 'Empty'} · ${draftLayout === 'lane' ? 'Level lane' : draftLayout === 'grade' ? 'Muddy grade' : draftLayout === 'gate' ? 'Width gate' : 'Fire yard'}`
             ) : isWarDogsArena ? (
@@ -1858,6 +1864,41 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             </select>
           </label>
           <span>The same rider, horse and target restart in each matched layout.</span>
+        </section>
+      )}
+
+      {isMountedFordArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Mounted ford controls"
+        >
+          <label htmlFor="mounted-ford-current-setting">
+            River current
+            <select
+              id="mounted-ford-current-setting"
+              value={mountedFordCurrent}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('mounted-ford'), window.location.origin);
+                const selected = event.target.value as MountedFordCurrentPreset;
+                if (selected === 'still') next.searchParams.delete('current');
+                else next.searchParams.set('current', selected);
+                window.location.assign(next);
+              }}
+            >
+              {MOUNTED_FORD_CURRENT_PRESETS.map((preset) => (
+                <option key={preset} value={preset}>
+                  {preset === 'still'
+                    ? 'Still water'
+                    : preset === 'moderate'
+                      ? 'Moderate · 0.25 m/s'
+                      : 'Strong · 0.85 m/s'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>
+            The same rider, horse, riverbed and destination restart in each matched condition.
+          </span>
         </section>
       )}
 

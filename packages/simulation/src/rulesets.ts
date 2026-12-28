@@ -14,6 +14,11 @@ export const DRAFT_TRANSPORT_RULESET_ID = 'm5-draft-transport-v1';
 export const WAR_DOG_RULESET_ID = 'm5-war-dogs-v1';
 export const COMBINED_SKIRMISH_RULESET_ID = 'm5-combined-skirmish-v1';
 export const MOUNTED_FORD_RULESET_ID = 'l01-mounted-ford-v1';
+export const MOUNTED_FORD_CURRENT_RULESET_ID = 'l01-mounted-ford-v2';
+
+export function supportsMountedFordRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === MOUNTED_FORD_RULESET_ID || rulesetId === MOUNTED_FORD_CURRENT_RULESET_ID;
+}
 
 export function supportsStructuresRuleset(rulesetId: string | undefined): boolean {
   return rulesetId === STRUCTURES_RULESET_ID || rulesetId === STRUCTURES_V3_RULESET_ID;
@@ -27,7 +32,7 @@ export function supportsFireRuleset(rulesetId: string | undefined): boolean {
     rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
     rulesetId === WAR_DOG_RULESET_ID ||
     rulesetId === COMBINED_SKIRMISH_RULESET_ID ||
-    rulesetId === MOUNTED_FORD_RULESET_ID ||
+    supportsMountedFordRuleset(rulesetId) ||
     supportsStructuresRuleset(rulesetId)
   );
 }

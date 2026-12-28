@@ -109,6 +109,31 @@ describe('versioned battle contracts', () => {
     );
   });
 
+  it('accepts a bounded current vector only in cells with authored water', () => {
+    const cells = [
+      { surface: 'stone', waterSurfaceMeters: 0, waterCurrentMetersPerSecond: { x: 0.25, z: 0 } },
+    ];
+    const withCurrent = {
+      ...scenario,
+      rulesetId: 'l01-mounted-ford-v2',
+      contactPolicy: 'line-of-sight',
+      animals: [],
+      terrain: { cellsX: 1, cellsZ: 1, heightsMeters: [-0.5, -0.5, -0.5, -0.5], cells },
+    };
+    expect(parseScenario(withCurrent)).toEqual(withCurrent);
+    for (const cell of [
+      { surface: 'stone', waterCurrentMetersPerSecond: { x: 0.25, z: 0 } },
+      { ...cells[0], waterCurrentMetersPerSecond: { x: 3.01, z: 0 } },
+      { ...cells[0], waterCurrentMetersPerSecond: { x: 0, z: Infinity } },
+      { ...cells[0], waterCurrentMetersPerSecond: { x: 0.25 } },
+      { ...cells[0], waterCurrentMetersPerSecond: { x: 0.25, z: 0, y: 1 } },
+    ]) {
+      expect(() =>
+        parseScenario({ ...withCurrent, terrain: { ...withCurrent.terrain, cells: [cell] } }),
+      ).toThrow(ContractError);
+    }
+  });
+
   it('validates worker control messages and separates protocol errors from command outcomes', () => {
     const request: WorkerRequest = {
       schemaVersion: 1,

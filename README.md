@@ -130,6 +130,8 @@ Use `--structures` and `--structures-wet` to record the Timber Gate comparisons.
 
 Use `--mounted-ford foot` and `--mounted-ford mounted` to record matching approaches to the north bank. Open `/?mode=command&arena=mounted-ford` in the preview to compare the routes interactively.
 
+Choose **River current** in the Mounted Ford drill to compare the same crossing in still, moderate or strong flow. Append `moderate` or `strong` to either headless command for the corresponding trace. Pass `current-200` to the terrain benchmark to compare a 200-warrior march in still and flowing water.
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

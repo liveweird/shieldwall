@@ -32,6 +32,14 @@ const WET_SURFACE_EFFORT_INCREASES: Readonly<Record<TerrainCell['surface'], numb
   mud: 0.35,
   stone: 0.14,
 };
+// Provisional multipliers convert current speed into additional effective wading depth.
+// Softer beds leave less reserve for resisting the same flow.
+const WATER_CURRENT_FOOTING_SECONDS_PER_METER: Readonly<Record<TerrainCell['surface'], number>> = {
+  grass: 0.5,
+  earth: 0.55,
+  mud: 0.65,
+  stone: 0.35,
+};
 const VALIDATED_PROFILES = new WeakSet<object>();
 const VEGETATION = {
   scrub: { heightMeters: 1.2, opticalDepthPerMeter: 0.75 },
@@ -75,7 +83,7 @@ interface TerrainTriangle {
   readonly gradientX: number;
   readonly gradientZ: number;
   readonly gradientMagnitude: number;
-  readonly maximumWaterDepthMeters: number;
+  readonly maximumEffectiveWadingDepthMeters: number;
   readonly waterSurfaceMeters?: number;
 }
 
@@ -86,6 +94,18 @@ interface HeightTile {
 
 function finiteInRange(value: number, minimum: number, maximum: number): boolean {
   return Number.isFinite(value) && value >= minimum && value <= maximum;
+}
+
+function currentMagnitude(cell: TerrainCell): number {
+  const current = cell.waterCurrentMetersPerSecond;
+  return current ? Math.hypot(current.x, current.z) : 0;
+}
+
+function effectiveWadingDepthMeters(cell: TerrainCell, waterDepthMeters: number): number {
+  const magnitude = currentMagnitude(cell);
+  return magnitude === 0
+    ? waterDepthMeters
+    : waterDepthMeters * (1 + magnitude * WATER_CURRENT_FOOTING_SECONDS_PER_METER[cell.surface]);
 }
 
 function interpolate(from: number, to: number, fraction: number): number {
@@ -320,7 +340,7 @@ export class TerrainModel {
   readonly spacingZ: number;
   private readonly triangles: readonly TerrainTriangle[];
   private readonly maximumTriangleGradientMagnitude: number;
-  private readonly maximumTriangleWaterDepthMeters: number;
+  private readonly maximumTriangleEffectiveWadingDepthMeters: number;
   private readonly maximumHeightMeters: number;
   private readonly uniformHeightMeters: number | undefined;
   private readonly heightTiles: readonly HeightTile[];
@@ -388,11 +408,35 @@ export class TerrainModel {
       ) {
         throw new RangeError('Terrain water surface must be finite and between -20 and 40 metres.');
       }
+      const current = cell.waterCurrentMetersPerSecond;
+      if (
+        current !== undefined &&
+        (typeof current !== 'object' ||
+          current === null ||
+          cell.waterSurfaceMeters === undefined ||
+          !finiteInRange(current.x, -3, 3) ||
+          !finiteInRange(current.z, -3, 3))
+      ) {
+        throw new RangeError(
+          'Terrain water current requires water and finite X/Z speeds between -3 and 3 metres per second.',
+        );
+      }
       if (cell.vegetation !== undefined && !vegetation.includes(cell.vegetation))
         throw new RangeError('Terrain cell vegetation is invalid.');
     }
 
-    const cells = terrain.cells.map((cell) => Object.freeze({ ...cell }));
+    const cells = terrain.cells.map((cell) =>
+      Object.freeze({
+        ...cell,
+        ...(cell.waterCurrentMetersPerSecond === undefined
+          ? {}
+          : {
+              waterCurrentMetersPerSecond: Object.freeze({
+                ...cell.waterCurrentMetersPerSecond,
+              }),
+            }),
+      }),
+    );
     this.bounds = Object.freeze({ ...bounds });
     this.terrain = Object.freeze({
       cellsX: terrain.cellsX,
@@ -415,19 +459,19 @@ export class TerrainModel {
     this.heightTiles = this.buildHeightTiles();
     this.triangles = this.buildTriangles();
     let maximumTriangleGradientMagnitude = 0;
-    let maximumTriangleWaterDepthMeters = 0;
+    let maximumTriangleEffectiveWadingDepthMeters = 0;
     for (const triangle of this.triangles) {
       maximumTriangleGradientMagnitude = Math.max(
         maximumTriangleGradientMagnitude,
         triangle.gradientMagnitude,
       );
-      maximumTriangleWaterDepthMeters = Math.max(
-        maximumTriangleWaterDepthMeters,
-        triangle.maximumWaterDepthMeters,
+      maximumTriangleEffectiveWadingDepthMeters = Math.max(
+        maximumTriangleEffectiveWadingDepthMeters,
+        triangle.maximumEffectiveWadingDepthMeters,
       );
     }
     this.maximumTriangleGradientMagnitude = maximumTriangleGradientMagnitude;
-    this.maximumTriangleWaterDepthMeters = maximumTriangleWaterDepthMeters;
+    this.maximumTriangleEffectiveWadingDepthMeters = maximumTriangleEffectiveWadingDepthMeters;
     let lowestWaterSurfaceMeters: number | undefined;
     let highestWaterSurfaceMeters: number | undefined;
     let waterBounds: ArenaBoundsMeters | undefined;
@@ -590,7 +634,7 @@ export class TerrainModel {
 
     if (
       this.maximumTriangleGradientMagnitude > maximumGradient ||
-      this.maximumTriangleWaterDepthMeters > maximumWadingDepthMeters
+      this.maximumTriangleEffectiveWadingDepthMeters > maximumWadingDepthMeters
     ) {
       let footprint: GroundPointMeters[] | undefined;
       hardChecks: for (const [xIndex, zIndex] of this.potentiallyUnsafeFootprintCells(
@@ -607,7 +651,7 @@ export class TerrainModel {
         ) {
           const triangle = this.triangles[triangleIndex];
           const unsafeGrade = triangle.gradientMagnitude > maximumGradient;
-          const unsafeDepth = triangle.maximumWaterDepthMeters > maximumWadingDepthMeters;
+          const unsafeDepth = triangle.maximumEffectiveWadingDepthMeters > maximumWadingDepthMeters;
           // Most authored triangles are wholly safe for infantry and need no polygon clipping.
           if (!unsafeGrade && !unsafeDepth) continue;
           footprint ??= sweptSquare(segment, radius);
@@ -621,7 +665,8 @@ export class TerrainModel {
             ...intersection.map((point) => triangleHeight(triangle, point)),
           );
           const touchedDepth = Math.max(0, triangle.waterSurfaceMeters! - minimumTouchedHeight);
-          if (touchedDepth > maximumWadingDepthMeters) {
+          const cell = this.cell(xIndex, zIndex);
+          if (effectiveWadingDepthMeters(cell, touchedDepth) > maximumWadingDepthMeters) {
             traversable = false;
             break hardChecks;
           }
@@ -664,6 +709,22 @@ export class TerrainModel {
         waterSurfaceMeters === undefined
           ? 0
           : Math.max(0, waterSurfaceMeters - this.heightAtLocation(location));
+      const current = cell.waterCurrentMetersPerSecond;
+      const currentSpeed = currentMagnitude(cell);
+      let submergedFraction = 0;
+      let currentWaterDepthMeters = 0;
+      if (currentSpeed > 0 && waterSurfaceMeters !== undefined) {
+        const fromDepth = waterSurfaceMeters - from.y;
+        const toDepth = waterSurfaceMeters - to.y;
+        if (fromDepth > 0 && toDepth > 0) {
+          submergedFraction = 1;
+          currentWaterDepthMeters = (fromDepth + toDepth) / 2;
+        } else if (fromDepth > 0 || toDepth > 0) {
+          const shorelineFraction = fromDepth / (fromDepth - toDepth);
+          submergedFraction = fromDepth > 0 ? shorelineFraction : 1 - shorelineFraction;
+          currentWaterDepthMeters = Math.max(fromDepth, toDepth) / 2;
+        }
+      }
       const directionalGradient =
         horizontalDistance <= EPSILON ? 0 : verticalDistance / horizontalDistance;
       const uphill = Math.max(0, directionalGradient);
@@ -672,6 +733,20 @@ export class TerrainModel {
         MIN_SPEED_FACTOR,
         1 - waterDepthMeters * profile.waterSpeedPenaltyPerMeter,
       );
+      const currentResistance =
+        currentSpeed === 0 || currentWaterDepthMeters === 0 || horizontalDistance <= EPSILON
+          ? 0
+          : currentWaterDepthMeters *
+            submergedFraction *
+            WATER_CURRENT_FOOTING_SECONDS_PER_METER[cell.surface] *
+            (0.25 * currentSpeed +
+              0.75 *
+                Math.max(
+                  0,
+                  -(current!.x * (to.x - from.x) + current!.z * (to.z - from.z)) /
+                    horizontalDistance,
+                ));
+      const currentSpeedFactor = currentResistance === 0 ? 1 : 1 / (1 + currentResistance);
       const gradeSpeed =
         1 /
         (1 +
@@ -682,12 +757,14 @@ export class TerrainModel {
         profile.surfaceSpeedFactors[cell.surface] *
           profile.vegetationSpeedFactors[vegetation] *
           waterSpeed *
+          currentSpeedFactor *
           gradeSpeed,
       );
       const effort = report
         ? profile.surfaceEffortFactors[cell.surface] *
           profile.vegetationEffortFactors[vegetation] *
           (1 + waterDepthMeters * profile.waterEffortPerMeter) *
+          (1 + currentResistance) *
           (1 +
             uphill * profile.uphillEffortPerGradient +
             downhill * profile.downhillEffortPerGradient)
@@ -917,7 +994,8 @@ export class TerrainModel {
     for (let zIndex = 0; zIndex < this.cellsZ; zIndex += 1) {
       for (let xIndex = 0; xIndex < this.cellsX; xIndex += 1) {
         const [minimum, maximumX, maximumZ, maximum] = this.cellCorners(xIndex, zIndex);
-        const waterSurfaceMeters = this.cell(xIndex, zIndex).waterSurfaceMeters;
+        const cell = this.cell(xIndex, zIndex);
+        const waterSurfaceMeters = cell.waterSurfaceMeters;
         const create = (
           vertices: readonly [PositionMeters, PositionMeters, PositionMeters],
           heightStepX: number,
@@ -925,6 +1003,10 @@ export class TerrainModel {
         ): TerrainTriangle => {
           const gradientX = heightStepX / this.spacingX;
           const gradientZ = heightStepZ / this.spacingZ;
+          const maximumWaterDepthMeters =
+            waterSurfaceMeters === undefined
+              ? 0
+              : Math.max(0, waterSurfaceMeters - Math.min(...vertices.map(({ y }) => y)));
           return {
             vertices,
             heightStepX,
@@ -932,10 +1014,10 @@ export class TerrainModel {
             gradientX,
             gradientZ,
             gradientMagnitude: Math.hypot(gradientX, gradientZ),
-            maximumWaterDepthMeters:
-              waterSurfaceMeters === undefined
-                ? 0
-                : Math.max(0, waterSurfaceMeters - Math.min(...vertices.map(({ y }) => y))),
+            maximumEffectiveWadingDepthMeters: effectiveWadingDepthMeters(
+              cell,
+              maximumWaterDepthMeters,
+            ),
             ...(waterSurfaceMeters === undefined ? {} : { waterSurfaceMeters }),
           };
         };
@@ -1088,9 +1170,9 @@ export class TerrainModel {
         // Whole-triangle maxima bound every clipped footprint subset.
         if (
           first.gradientMagnitude <= maximumGradient &&
-          first.maximumWaterDepthMeters <= maximumWadingDepthMeters &&
+          first.maximumEffectiveWadingDepthMeters <= maximumWadingDepthMeters &&
           second.gradientMagnitude <= maximumGradient &&
-          second.maximumWaterDepthMeters <= maximumWadingDepthMeters
+          second.maximumEffectiveWadingDepthMeters <= maximumWadingDepthMeters
         ) {
           continue;
         }

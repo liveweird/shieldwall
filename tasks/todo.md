@@ -325,17 +325,24 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 
 ## Later milestones
 
-- [ ] **L01 — Advanced water traversal: mounted crossings**
+- [x] **L01 — Advanced water traversal: mounted crossings**
   - Scope: species- and load-dependent depth limits, currents and footing, mounted route eligibility, mixed-group navigation and crossing previews.
   - Acceptance: infantry detours from depths beyond its wading capability; appropriate mounted warriors can cross where the mount's load, condition, depth and other physical constraints allow. Deep water remains inaccessible to unsupported movement types. Mixed groups receive an explicit blocked route or can deliberately split.
   - Verify: boundary depths, shallow wading fatigue, mounted vs on-foot eligibility, mixed-group routing, current/footing impact and equal-tick outcomes across speeds.
   - Dependencies: S18, S24, S25; draft vehicle eligibility may be extended with S26.
-  - First slice: preview the same ford approach on foot and mounted. The infantry takes a western detour and a qualifying horse crosses the deeper shelf. Split mixed groups to send them independently. Current-aware traversal and its qualification remain open. [Mounted ford design](../docs/design/terrain.md#mounted-ford).
+  - [x] Publish the depth-based drill. Infantry detours west, a qualifying horse crosses the deeper shelf, and the player must split a mixed group to send it across. The release evidence includes 666 passing tests, four focused browser checks and seven exact replay comparisons. [Drill and evidence](https://github.com/liveweird/shieldwall/releases/tag/l01-mounted-ford).
+  - [x] Verify shared current and footing rules, continuous footprint and stationary eligibility, directional costs, and stationary or retreat behavior after a mounted capability change.
+  - [x] Play the matched current variants through the Worker. The mounted pair crosses the shelf in moderate flow and detours in strong flow. Preview, executed moves and the already-mounted CPU planning fixture use the same eligibility.
+  - [x] Qualify equal-tick outcomes across speeds, exact new and archived replays, the browser and reference Mac playthroughs, and matched 200-warrior marches. [Qualification checkpoint](../docs/development/l01-mounted-ford-checkpoint.md).
 - [ ] **L02 — Water transport: boats and ferries**
   - Scope: vessel profiles, shoreline access, water movement/collision, boarding and passenger/cargo associations, capacity, transport orders.
   - Acceptance: eligible units board at supported shore locations within capacity, cross deep water via suitable vessel, and disembark onto traversable terrain. No duplicated passengers, cargo or conflicting movement authority.
   - Verify: capacity and occupancy invariants, boarding and disembark limits, vessel route and collision, unavailable transport, damage/loss behavior and fog/time invariance.
   - Dependencies: advanced water traversal and association/transport contracts from M5.
+  - The proposed first drill uses one ferry to shuttle one infantry group between two authored landings. Prove exclusive movement authority, capacity and blocked-landing behavior before broadening the vessel and cargo profiles.
+  - [x] Scope the first playable ferry drill, including capacity reservations, a fixed-tick round trip, and the behavior of an occupied landing. [Ferry design proposal](../docs/design/water-transport.md).
+  - [ ] Define the versioned vessel, landing, manifest and transfer contracts. Verify invalid fixtures and compatibility with earlier rulesets.
+  - [ ] Run the authoritative round trip and occupied-landing recovery through the Worker. Verify capacity and passenger identity throughout each transition, then qualify the drill at equal ticks, in browser and against archived replays.
 - [ ] **L03 — Additional animal species**
   - Scope: camels, elephants and other species appropriate to the culture, period and region.
   - Acceptance: validated profiles and historically supported roles with species-specific size, locomotion, load, fear, condition and command behavior.

@@ -33,6 +33,7 @@ Follow the owner's global development and delegation workflow.
 - [Perception design](docs/design/perception.md) defines individual sight, faction intelligence, event projection and the future acoustic boundary.
 - [M3 perception checkpoint](docs/development/m3-perception-checkpoint.md) records the sight drill, fog skirmish and scale benchmark.
 - [Terrain design](docs/design/terrain.md) identifies the shared heightfield, traversal and water-depth rules.
+- [Water transport design](docs/design/water-transport.md) scopes the first proposed ferry drill and its passenger transfer rules.
 - [M3 terrain checkpoint](docs/development/m3-terrain-checkpoint.md) records the ford and sight drills, exact replays and terrain benchmark.
 - [M3 terrain traffic checkpoint](docs/development/m3-terrain-traffic-checkpoint.md) records coordinated movement through multiple gates and the population-cap workload.
 - [Weather design](docs/design/weather.md) describes the fixed-tick ambient timeline and its simulation inputs.
@@ -51,6 +52,7 @@ Follow the owner's global development and delegation workflow.
 - [M4 tactical flanking trial](docs/development/m4-flanking-trial-checkpoint.md) records matched open and sheltered advances, cover geometry, CPU behavior and replays.
 - [M4 CPU cover route trial](docs/development/m4-cover-route-checkpoint.md) records observed-threat route comparisons and exact replays.
 - [M4 Ridge and Fence checkpoint](docs/development/m4-ridge-fence-checkpoint.md) records matched formation, elevation and cover trials in the playable drill.
+- [L01 Mounted Ford checkpoint](docs/development/l01-mounted-ford-checkpoint.md) records matched current variants, exact replays and the 200-warrior workload.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 

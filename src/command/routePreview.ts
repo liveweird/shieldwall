@@ -5,9 +5,8 @@ import type {
   LivingEntity,
   ObservedGroup,
 } from '../../packages/contracts/src/index.js';
-import { mountedFordTraversalProfile } from '../../packages/simulation/src/mountedFordTraversal.js';
 import { planFormationRoute } from '../../packages/simulation/src/movement.js';
-import { mountedSlot, riderLoadKilograms } from '../../packages/simulation/src/mounts.js';
+import { planObservedMountedRoute } from '../../packages/simulation/src/observedMountedPlanning.js';
 import { staticSweepIsClear } from '../../packages/simulation/src/spatial.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
@@ -16,7 +15,7 @@ import {
   type TerrainTraversalProfile,
 } from '../../packages/simulation/src/terrainProfiles.js';
 import {
-  MOUNTED_FORD_RULESET_ID,
+  supportsMountedFordRuleset,
   supportsTerrainTrafficRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { findNarrowGates } from '../../packages/simulation/src/traffic.js';
@@ -90,51 +89,30 @@ function mountedFordRoutePreview(
   obstacles: readonly ArenaObstacle[],
   destination: GroundPointMeters,
 ): RoutePreview | undefined {
-  const memberIds = new Set(members.map(({ entityId }) => entityId));
-  const mounts = group.memberIds
-    .filter((id) => memberIds.has(id))
-    .flatMap((id) =>
-      (observation.mounts ?? []).filter(
-        ({ phase, riderEntityId }) => phase === 'mounted' && riderEntityId === id,
-      ),
-    );
-  if (!mounts.length) return undefined;
   const unreachable: RoutePreview = { kind: 'unreachable', points: [], destination };
-  if (mounts.length !== members.length) return { ...unreachable, reason: 'mixed-mounts' };
-  const center = {
-    x: members.reduce((sum, member) => sum + member.positionMeters.x, 0) / members.length,
-    z: members.reduce((sum, member) => sum + member.positionMeters.z, 0) / members.length,
-  };
-  const facing = Math.atan2(destination.x - center.x, destination.z - center.z);
-  const files = Math.min(
-    mounts.length,
-    group.formation?.filesPerRank ?? Math.ceil(Math.sqrt(mounts.length)),
-  );
   const offset = [{ x: 0, z: 0 }];
-  const routes = mounts.map(({ horseEntityId, riderEntityId }, index) => {
-    const horse = observation.animalContacts?.find(
-      ({ entityId, visibility }) => entityId === horseEntityId && visibility === 'visible',
-    );
-    const rider = members.find(({ entityId }) => entityId === riderEntityId);
-    if (!horse?.ownHorseCondition || !rider) return undefined;
-    const profile = mountedFordTraversalProfile(
-      horse.profileId,
-      riderLoadKilograms(rider),
-      horse.ownHorseCondition.injuryFraction,
-    );
-    const navigation = new TerrainNavigation(terrain, obstacles, profile);
-    const wetness = navigation.setGroundWetness(
-      observation.environment?.groundWetnessFraction ?? 0,
-    );
-    const start = { x: horse.positionMeters.x, z: horse.positionMeters.z };
-    const slot = mountedSlot(destination, facing, index, files, false);
-    const waypoints = navigation.route(start, slot, offset);
-    if (!waypoints) return undefined;
+  const planned = planObservedMountedRoute(
+    observation,
+    group,
+    members,
+    terrain,
+    obstacles,
+    destination,
+  );
+  if (planned.kind === 'not-mounted') return undefined;
+  if (planned.kind === 'unreachable')
+    return planned.reason === 'mixed-mounts'
+      ? { ...unreachable, reason: 'mixed-mounts' }
+      : unreachable;
+  const routes = planned.paths.map(({ start, waypoints, groundWetnessFraction, profile }) => {
     const points = completeRoute(start, waypoints);
-    return { points, ...terrainCost(terrain, points, offset, wetness, profile) };
+    return {
+      points,
+      ...terrainCost(terrain, points, offset, groundWetnessFraction, profile),
+    };
   });
   const [first] = routes;
-  if (!first || routes.some((route) => route === undefined)) return unreachable;
+  if (!first) return unreachable;
   return { kind: 'formation', destination, ...first };
 }
 
@@ -195,7 +173,7 @@ export function calculateRoutePreview(
     ),
   ];
   const terrain = observation.terrain ? new TerrainModel(arena, observation.terrain) : undefined;
-  if (observation.rulesetId === MOUNTED_FORD_RULESET_ID && terrain) {
+  if (supportsMountedFordRuleset(observation.rulesetId) && terrain) {
     const mounted = mountedFordRoutePreview(
       observation,
       group,

@@ -261,6 +261,8 @@ The animal owns the pair's physical movement. The rider supplies load and follow
 
 `l01-mounted-ford-v1` uses the same scenario, observation and replay fields. Mounted move validation checks each horse's destination slot with its current traversal profile. A move for a mixed infantry and mounted group can be scheduled, but execution blocks the whole group with movement reason `no-route`. Use a scheduled `split` to issue the two moves independently.
 
+`l01-mounted-ford-v2` accepts optional `TerrainCell.waterCurrentMetersPerSecond` with finite `x` and `z` components in [−3, 3]. The cell must declare `waterSurfaceMeters`. Current is static known terrain, appears in faction terrain and in the replay's initial scenario, and has no separate event stream. Scenario validation reserves authored current for this ruleset. An omitted or zero vector yields the same wading eligibility and costs as still water. [Terrain and footing rules](../design/terrain.md#current-and-submerged-footing)
+
 ## Draft transport
 
 `m5-draft-transport-v1` extends the mounted rules and requires `Scenario.vehicles`. Each vehicle has a world-unique ID, owning faction, profile, ground-aligned pose and initial cargo mass in kilograms. Vehicles share the 200-actor limit with warriors and animals. The profile supplies body dimensions, empty mass, maximum cargo and traversal limits.

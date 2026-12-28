@@ -95,10 +95,12 @@ import {
   DRAFT_TRANSPORT_RULESET_ID,
   WAR_DOG_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
+  MOUNTED_FORD_CURRENT_RULESET_ID,
   MOUNTED_FORD_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
+  supportsMountedFordRuleset,
   supportsPerceptionRuleset,
   supportsStructuresRuleset,
   supportsTerrainRuleset,
@@ -269,6 +271,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return COMBINED_SKIRMISH_RULESET_ID;
     case MOUNTED_FORD_RULESET_ID:
       return MOUNTED_FORD_RULESET_ID;
+    case MOUNTED_FORD_CURRENT_RULESET_ID:
+      return MOUNTED_FORD_CURRENT_RULESET_ID;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -602,7 +606,7 @@ export class BattleSession {
     if (
       parsed.rulesetId === MOUNTED_COMBAT_RULESET_ID ||
       parsed.rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
-      parsed.rulesetId === MOUNTED_FORD_RULESET_ID ||
+      supportsMountedFordRuleset(parsed.rulesetId) ||
       combined
     )
       this.mounts = new Map();
@@ -636,6 +640,11 @@ export class BattleSession {
     if (supportsTerrainRuleset(parsed.rulesetId) !== (parsed.terrain !== undefined))
       invalidScenario('The terrain ruleset requires terrain and earlier rulesets reject it.');
     if (parsed.terrain) {
+      if (
+        parsed.rulesetId !== MOUNTED_FORD_CURRENT_RULESET_ID &&
+        parsed.terrain.cells.some((cell) => cell.waterCurrentMetersPerSecond !== undefined)
+      )
+        invalidScenario('Authored water current requires the current-aware mounted ford ruleset.');
       try {
         this.terrain = new TerrainModel(parsed.arenaBoundsMeters, parsed.terrain);
       } catch (error) {
@@ -1593,7 +1602,7 @@ export class BattleSession {
         (!this.mounts || this.mountedOnlyGroupMembers(group).length !== group.memberIds.length)
       )
         return 'unsupported-order';
-      if (this.scenario.rulesetId === MOUNTED_FORD_RULESET_ID) {
+      if (supportsMountedFordRuleset(this.scenario.rulesetId)) {
         const mounted = this.mountedOnlyGroupMembers(group);
         if (mounted.length > 0 && group.movementMemberIds.length > 0)
           return moveDestinationRejection(
@@ -1799,7 +1808,7 @@ export class BattleSession {
 
   private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
     if (
-      this.scenario.rulesetId === MOUNTED_FORD_RULESET_ID &&
+      supportsMountedFordRuleset(this.scenario.rulesetId) &&
       order.kind === 'move' &&
       group.movementMemberIds.length > 0 &&
       this.mountedOnlyGroupMembers(group).length > 0
@@ -1967,7 +1976,7 @@ export class BattleSession {
     const pair = this.mounts!.get(rider.entityId);
     if (order.kind === 'dismount') {
       if (pair?.phase !== 'mounted') return false;
-      if (this.scenario.rulesetId !== MOUNTED_FORD_RULESET_ID) return true;
+      if (!supportsMountedFordRuleset(this.scenario.rulesetId)) return true;
       const horse = this.animals!.states.find(({ entityId }) => entityId === pair.horseEntityId)!;
       return !this.mountedFordHorseExceedsFootDepth(horse);
     }
@@ -2255,7 +2264,7 @@ export class BattleSession {
           this.completeMountOrder(id, outcomes, forced ? 'mount-unavailable' : undefined);
         } else if (
           forced &&
-          this.scenario.rulesetId === MOUNTED_FORD_RULESET_ID &&
+          supportsMountedFordRuleset(this.scenario.rulesetId) &&
           this.mountedFordHorseExceedsFootDepth(horse)
         ) {
           const strandedPosition = this.strandedRiderPosition(rider, horse);
@@ -2546,7 +2555,7 @@ export class BattleSession {
         gait: 'walk',
         riderLoadKg: pair.phase === 'mounting' ? 0 : riderLoadKilograms(rider),
         holding: pair.phase !== 'mounted',
-        ...(this.scenario.rulesetId === MOUNTED_FORD_RULESET_ID && pair.phase !== 'mounting'
+        ...(supportsMountedFordRuleset(this.scenario.rulesetId) && pair.phase !== 'mounting'
           ? {
               traversalProfile: mountedFordTraversalProfile(
                 horse.profileId,

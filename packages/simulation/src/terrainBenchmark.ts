@@ -2,7 +2,12 @@ import type { CommandOrder, Scenario, Terrain } from '../../contracts/src/index.
 import { createPerceptionScenario } from './demoScenario.js';
 import { initializeRapier } from './rapier.js';
 import { createRapierSpatialQueries } from './rapierSpatial.js';
-import { FIRE_RULESET_ID, TERRAIN_RULESET_ID, WEATHER_RULESET_ID } from './rulesets.js';
+import {
+  FIRE_RULESET_ID,
+  MOUNTED_FORD_CURRENT_RULESET_ID,
+  TERRAIN_RULESET_ID,
+  WEATHER_RULESET_ID,
+} from './rulesets.js';
 import { BattleSession } from './session.js';
 import type { StaticSpatialFactory } from './spatial.js';
 import { createStructureScenario } from './structureScenario.js';
@@ -88,6 +93,38 @@ function weatherPopulation(moving: boolean): Scenario {
     scenarioId: moving ? 'weather-march-100' : 'weather-volley-100',
     rulesetId: WEATHER_RULESET_ID,
     environment: createWeatherDefinition('front'),
+  };
+}
+
+function currentPopulation(flowing: boolean): Scenario {
+  const battle = population(100, true);
+  const terrain = battle.terrain!;
+  return {
+    ...battle,
+    scenarioId: flowing ? 'current-march-200' : 'still-water-march-200',
+    rulesetId: MOUNTED_FORD_CURRENT_RULESET_ID,
+    terrain: {
+      ...terrain,
+      cells: terrain.cells.map((cell) =>
+        flowing && cell.waterSurfaceMeters !== undefined
+          ? { ...cell, waterCurrentMetersPerSecond: { x: 0.45, z: 0 } }
+          : cell,
+      ),
+    },
+    environment: createWeatherDefinition('daylight'),
+    fire: {
+      patches: [
+        {
+          patchId: 'unlit-bank-brush',
+          positionMeters: { x: 0, z: 13 },
+          radiusMeters: 1,
+          materialId: 'brush',
+          initialFuelFraction: 0.6,
+          initialMoistureFraction: 0.2,
+        },
+      ],
+    },
+    animals: [],
   };
 }
 
@@ -278,22 +315,30 @@ const cases = [
 ];
 const requested = process.argv[2];
 const selected =
-  requested === 'structures-200'
-    ? [{ name: 'structures-200', measure: () => run(structurePopulation(), 420, false) }]
-    : requested === 'fire-200'
-      ? [
-          { name: 'fire-control-200', measure: () => run(firePopulation(false), 420, false) },
-          { name: 'fire-volley-200', measure: () => run(firePopulation(true), 420, false) },
-        ]
-      : requested === 'weather-200'
+  requested === 'current-200'
+    ? [
+        {
+          name: 'still-water-march-200',
+          measure: () => run(currentPopulation(false), 1_080, true),
+        },
+        { name: 'current-march-200', measure: () => run(currentPopulation(true), 1_080, true) },
+      ]
+    : requested === 'structures-200'
+      ? [{ name: 'structures-200', measure: () => run(structurePopulation(), 420, false) }]
+      : requested === 'fire-200'
         ? [
-            { name: 'weather-march-200', measure: () => run(weatherPopulation(true), 640, true) },
-            {
-              name: 'weather-volley-200',
-              measure: () => run(weatherPopulation(false), 720, false),
-            },
+            { name: 'fire-control-200', measure: () => run(firePopulation(false), 420, false) },
+            { name: 'fire-volley-200', measure: () => run(firePopulation(true), 420, false) },
           ]
-        : cases.filter(({ name }) => requested === undefined || requested === name);
+        : requested === 'weather-200'
+          ? [
+              { name: 'weather-march-200', measure: () => run(weatherPopulation(true), 640, true) },
+              {
+                name: 'weather-volley-200',
+                measure: () => run(weatherPopulation(false), 720, false),
+              },
+            ]
+          : cases.filter(({ name }) => requested === undefined || requested === name);
 if (!selected.length) throw new RangeError(`Unknown terrain workload ${requested}.`);
 const workloads = selected.map(({ measure }) => measure());
 process.stdout.write(`${JSON.stringify({ workloads }, null, 2)}\n`);

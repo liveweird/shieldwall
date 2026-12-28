@@ -27,7 +27,11 @@ import {
   createPerceptionSkirmishScenario,
 } from './demoScenario.js';
 import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
-import { createMountedFordScenario, MOUNTED_FORD_TARGET } from './mountedFordScenario.js';
+import {
+  createMountedFordScenario,
+  MOUNTED_FORD_CURRENT_PRESETS,
+  MOUNTED_FORD_TARGET,
+} from './mountedFordScenario.js';
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
 import {
   createFlankingScenario,
@@ -734,8 +738,17 @@ async function main(): Promise<void> {
     const approach = process.argv[3] ?? 'mounted';
     if (approach !== 'mounted' && approach !== 'foot')
       throw new Error('Choose a mounted or foot ford approach.');
+    const requestedCurrent = process.argv[4] ?? 'still';
+    const current = MOUNTED_FORD_CURRENT_PRESETS.find((preset) => preset === requestedCurrent);
+    if (!current)
+      throw new Error(
+        `Unknown mounted ford current. Choose ${MOUNTED_FORD_CURRENT_PRESETS.join(', ')}.`,
+      );
     await initializeRapier();
-    const battleId = `mounted-ford-${approach}-battle`;
+    const battleId =
+      current === 'still'
+        ? `mounted-ford-${approach}-battle`
+        : `mounted-ford-${approach}-${current}-current-battle`;
     const issue = trainingCommander(battleId);
     const commands =
       approach === 'mounted'
@@ -756,7 +769,7 @@ async function main(): Promise<void> {
     const run: HeadlessRun = {
       schemaVersion: 1,
       battleId,
-      scenario: createMountedFordScenario(),
+      scenario: createMountedFordScenario(current),
       finalTick: 1_200,
       commands,
     };

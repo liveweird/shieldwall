@@ -21,6 +21,7 @@ import { createFormationPlan } from './formation.js';
 import { bodyWithinReach, handPosition, signedFacingDelta } from './meleeGeometry.js';
 import { meleeProfile } from './meleeProfiles.js';
 import { moveDestinationRejection, planFormationRoute } from './movement.js';
+import { planObservedMountedRoute } from './observedMountedPlanning.js';
 import {
   CHARACTER_RADIUS_METERS,
   segmentsWithinDistance,
@@ -42,6 +43,7 @@ import {
 import {
   COVER_ROUTING_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
+  MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsMoveDestinationOffsets,
   supportsPerceptionRuleset,
@@ -361,28 +363,42 @@ function translatedOffsets(metrics: GroupMetrics): GroundPointMeters[] {
 
 function formationRoute(
   observation: FactionObservation,
+  group: ObservedGroup,
   metrics: GroupMetrics,
   destination: GroundPointMeters,
-  planning?: MovementPlanningQueries,
+  map: KnownMap,
 ): GroundPointMeters[] | undefined {
   if (!observation.arenaBoundsMeters || metrics.members.length === 0) return undefined;
+  if (observation.rulesetId === MOUNTED_FORD_CURRENT_RULESET_ID && map.terrain) {
+    const mounted = planObservedMountedRoute(
+      observation,
+      group,
+      metrics.members,
+      map.terrain,
+      observation.obstacles ?? [],
+      destination,
+    );
+    if (mounted.kind !== 'not-mounted')
+      return mounted.kind === 'formation' ? [...mounted.paths[0].waypoints] : undefined;
+  }
   return planFormationRoute(
     metrics.centroid,
     destination,
     translatedOffsets(metrics),
     observation.arenaBoundsMeters,
     observation.obstacles ?? [],
-    planning,
+    map.planning,
   );
 }
 
 function routeExists(
   observation: FactionObservation,
+  group: ObservedGroup,
   metrics: GroupMetrics,
   destination: GroundPointMeters,
-  planning?: MovementPlanningQueries,
+  map: KnownMap,
 ): boolean {
-  return formationRoute(observation, metrics, destination, planning) !== undefined;
+  return formationRoute(observation, group, metrics, destination, map) !== undefined;
 }
 
 function freshMoveRouteExists(
@@ -399,7 +415,7 @@ function freshMoveRouteExists(
     if (!bounds || !offsets || !map.terrain) return false;
     if (moveDestinationRejection(destination, offsets, bounds, map.terrain)) return false;
   }
-  return routeExists(observation, metrics, destination, map.planning);
+  return routeExists(observation, group, metrics, destination, map);
 }
 
 function routeEscapesFire(
@@ -455,7 +471,7 @@ function fireSafetyChoice(
   if (!threat) return undefined;
   const hold: Candidate = { action: 'hold', order: { kind: 'hold' }, feasible: true, score: 0.6 };
   const safe = (target: GroundPointMeters) => {
-    const route = formationRoute(observation, metrics, target, map.planning);
+    const route = formationRoute(observation, group, metrics, target, map);
     return route !== undefined && routeEscapesFire(start, route, map.flames!, formationRadius);
   };
   if (moving && safe(moving.destinationMeters))
@@ -627,9 +643,10 @@ function reconnaissanceOrder(
 
 function withdrawalOrder(
   observation: FactionObservation,
+  group: ObservedGroup,
   metrics: GroupMetrics,
   contacts: readonly EnemyContact[],
-  planning?: MovementPlanningQueries,
+  map: KnownMap,
 ): CommandOrder | undefined {
   const threat = nearestContact(metrics.centroid, contacts);
   if (!threat || !observation.arenaBoundsMeters) return undefined;
@@ -644,7 +661,7 @@ function withdrawalOrder(
     if (
       horizontalDistance(destination, threat.positionMeters) >
         horizontalDistance(metrics.centroid, threat.positionMeters) &&
-      routeExists(observation, metrics, destination, planning)
+      routeExists(observation, group, metrics, destination, map)
     ) {
       return { kind: 'move', destinationMeters: destination, style: 'withdraw' };
     }
@@ -1105,7 +1122,7 @@ function candidateSet(
       : undefined;
   const withdrawal =
     groupMetrics.pressureRetreat || plan === 'withdraw'
-      ? withdrawalOrder(observation, groupMetrics, visible, map.planning)
+      ? withdrawalOrder(observation, group, groupMetrics, visible, map)
       : undefined;
   const formation = target
     ? groupMetrics.members.some(({ capabilities }) =>
@@ -1336,7 +1353,7 @@ function continueCoverRoute(
         observation.arenaBoundsMeters,
         map.terrain,
       ) ||
-      !formationRoute(observation, metrics, destinationMeters, map.planning)
+      !formationRoute(observation, group, metrics, destinationMeters, map)
     ) {
       return { cancellation: 'screened route next leg has no route' };
     }

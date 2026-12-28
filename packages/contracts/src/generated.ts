@@ -590,6 +590,10 @@ export interface Terrain {
 export interface TerrainCell {
   surface: 'grass' | 'earth' | 'mud' | 'stone';
   waterSurfaceMeters?: number;
+  waterCurrentMetersPerSecond?: {
+    x: number;
+    z: number;
+  };
   vegetation?: 'scrub' | 'woodland';
 }
 export interface EnvironmentDefinition {
