@@ -217,6 +217,15 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Verify: paired overview and close inspection captures, single-file movement up the path and reformation above it, blocked cliff faces, crest and hollow sightlines, asset provenance and validation, and 200-warrior frame timings at both camera scales. Qualify tower interiors and overlapping walkable levels under L10.
   - Evidence: Cliff Hamlet adds a 12 versus 12 CPU skirmish, an 8 m climb and the revised Norse kit. The controlled ascent and CPU skirmish replay exactly. The checkpoint records the terrain and roof geometry checks, paired browser captures, and full-strength camera measurements. [Cliff Hamlet checkpoint](../docs/development/m4-cliff-hamlet-checkpoint.md).
 
+<a id="s22b-warrior-model-redesign"></a>
+
+- [ ] **S22b — Warrior model redesign**
+  - Scope: an original stylized Norse and Frankish roster with grounded anatomy, layered period clothes, distinct weapon silhouettes and visibly different leaders and factions. Use Northgard and Age of Empires IV as broad visual references.
+  - Acceptance: the owner can recognize spear, axe, bow and leader silhouettes at tactical distance, and see distinct garment, face and equipment details on inspection. Both cultures and factions have high- and low-detail models and maintain measured equipment spans, shared rig, and animation clips.
+  - Verify: before/after battle captures at both camera distances, asset validation, browser rendering and cloak selection tests, and visual review of the revised roster. See the [warrior art direction](../docs/design/warrior-redesign.md).
+  - The owner requested the full roster after inspecting the Norse spearman. Apply his wiry proportions, angular face, layered clothes, wrapped fingers and planted stance to both cultures and factions. Keep the Frankish helmet visibly metallic at both distances, with a segmented crown and open face. Use the concept sheet as the starting point for each role. Keep faces, hair and beards varied within a formation and consistent across detail changes and weapon switches. Compare the archer’s low one-handed carry, bent elbows, cheek anchor and release with the concept sheet in front and side views. Final visual review is pending.
+  - Evidence: the [in-game views](../docs/design/warrior-redesign.md#roster-inspection) show the revised models at close range and in formation. The [appearance tests](../tests/battlefield/warriorAppearance.test.ts) check twelve profiles and both detail levels. The isolated spearman view remains available for checking grip, face, side, rear and marching poses.
+
 - [x] **S23 — Qualification and release**
   - Scope: performance fixture, calibration suite and AI tactical tuning, content/contract validation, browser production build, development and play documentation.
   - Acceptance: 100 versus 100 complete skirmishes with agreed frame/tick budgets in the browser on the reference Mac, seed-based replay diagnostics, stable restart and memory, all critical checks pass. Production container serves a verified build.

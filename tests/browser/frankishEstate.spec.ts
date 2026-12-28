@@ -59,7 +59,11 @@ test('presents the observed Frankish retinues and estate through the real Worker
   await canvas.screenshot({ path: test.info().outputPath('frankish-estate-overlook.png') });
   await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
   await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
+  await page.getByLabel('Warrior angle').selectOption('three-quarter');
   await canvas.screenshot({ path: test.info().outputPath('frankish-retinue-leader.png') });
+  await page.getByLabel('Warrior angle').selectOption('face');
+  await canvas.screenshot({ path: test.info().outputPath('frankish-face.png') });
+  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
 
   await page.getByLabel('Destination X').fill('-6');
   await page.getByLabel('Destination Z').fill('3');

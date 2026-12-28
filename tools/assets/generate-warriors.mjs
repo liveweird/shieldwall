@@ -3,8 +3,8 @@
 /**
  * Original procedural Shieldwall warrior asset generator.
  *
- * No third-party packages are used. The output is four self-contained glTF 2.0
- * binary files with an embedded procedural texture, one humanoid skin, modular
+ * No third-party packages are used. The roster and optional preview use self-contained glTF 2.0
+ * binary files with embedded procedural textures, one humanoid skin, modular
  * equipment meshes, and authored animation clips.
  */
 
@@ -14,8 +14,16 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import measurements from '../../packages/simulation/src/equipmentMeasurements.json' with { type: 'json' };
 import frankishMeasurements from '../../packages/simulation/src/frankishEquipmentMeasurements.json' with { type: 'json' };
+import { sculptSpearmanClothing, spearmanClothingMaterials } from './norse-spearman-clothing.mjs';
+import { sculptDistantWarrior } from './warrior-distance.mjs';
+import { finishWarrior } from './norse-spearman-finish.mjs';
+import { sculptSpearmanHead, spearmanHeadMaterials } from './norse-spearman-head.mjs';
 
+import { bowTracks } from './bow-pose.mjs';
+
+const BOW_BRACE = 0.2;
 const GL = { FLOAT: 5126, UNSIGNED_SHORT: 5123, ARRAY_BUFFER: 34962, ELEMENT_ARRAY_BUFFER: 34963 };
+const ART_REVISION = 'S22b';
 const MESH_NAMES = ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver', 'LeaderCloak'];
 const JOINTS = [
   ['Root', null, [0, 0, 0]],
@@ -26,12 +34,13 @@ const JOINTS = [
   ['Head', 'Neck', [0, 0.04, 0]],
   ['Shoulder.L', 'Chest', [-0.27, 0.12, 0]],
   ['UpperArm.L', 'Shoulder.L', [-0.07, -0.07, 0]],
-  ['LowerArm.L', 'UpperArm.L', [-0.17, -0.16, 0]],
-  ['Hand.L', 'LowerArm.L', [-0.17, -0.18, 0]],
+  ['LowerArm.L', 'UpperArm.L', [-0.17, -0.252, 0]],
+  ['Hand.L', 'LowerArm.L', [-0.17, -0.22, 0]],
   ['Shoulder.R', 'Chest', [0.27, 0.12, 0]],
   ['UpperArm.R', 'Shoulder.R', [0.07, -0.07, 0]],
-  ['LowerArm.R', 'UpperArm.R', [0.17, -0.16, 0]],
-  ['Hand.R', 'LowerArm.R', [0.17, -0.18, 0]],
+  ['LowerArm.R', 'UpperArm.R', [0.17, -0.252, 0]],
+  ['Hand.R', 'LowerArm.R', [0.17, -0.22, 0]],
+  ['BowNock', 'Hand.L', [BOW_BRACE, 0, 0]],
   ['UpperLeg.L', 'Hips', [-0.14, -0.05, 0]],
   ['LowerLeg.L', 'UpperLeg.L', [0, -0.43, 0]],
   ['Foot.L', 'LowerLeg.L', [0, -0.4, 0.035]],
@@ -79,6 +88,10 @@ function vertex(p, position, normal, uv, joint, secondaryJoint = null, secondary
   p.positions.push(...position);
   p.normals.push(...norm3(normal));
   p.uvs.push(...uv);
+  if (secondaryWeight === 1) {
+    joint = secondaryJoint;
+    secondaryWeight = 0;
+  }
   p.joints.push(
     jointIndex.get(joint),
     secondaryJoint && secondaryWeight > 0 ? jointIndex.get(secondaryJoint) : 0,
@@ -212,7 +225,7 @@ function ellipsoid(
   for (let y = 0; y < rings; y++)
     for (let x = 0; x < segments; x++) {
       const a = start + y * stride + x;
-      p.indices.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      p.indices.push(a, a + 1, a + stride, a + 1, a + stride + 1, a + stride);
     }
 }
 
@@ -359,43 +372,81 @@ function wedge(p, center, size, joint) {
   }
 }
 
-function shieldSector(p, center, radius, fromAngle, segments) {
-  const normal = [0, 0, 1];
-  const hub = vertex(p, center, normal, [0.5, 0.5], 'Hand.L');
-  let previous;
-  for (let step = 0; step <= segments; step++) {
-    const angle = fromAngle + (step / segments) * (Math.PI / 2);
-    const x = Math.cos(angle);
-    const y = Math.sin(angle);
-    const edge = vertex(
-      p,
+function shieldPaint(primitive, center, radius, points) {
+  const first = primitive.positions.length / 3;
+  const signedArea = points.reduce((area, [x, y], i) => {
+    const [nextX, nextY] = points[(i + 1) % points.length];
+    return area + x * nextY - y * nextX;
+  }, 0);
+  for (const [x, y] of points)
+    vertex(
+      primitive,
       add3(center, [x * radius, y * radius, 0]),
-      normal,
+      [0, 0, 1],
       [0.5 + x / 2, 0.5 + y / 2],
       'Hand.L',
     );
-    if (previous !== undefined) p.indices.push(hub, previous, edge);
-    previous = edge;
+  for (let i = 1; i < points.length - 1; i++) {
+    if (signedArea > 0) primitive.indices.push(first, first + i, first + i + 1);
+    else primitive.indices.push(first, first + i + 1, first + i);
   }
 }
 
-function cloakStrip(primitive, upper, lower, chestWeight) {
+function shieldRim(primitive, center, radius, segments) {
   const start = primitive.positions.length / 3;
+  const profile = [
+    [radius - 0.001, -0.009, 1, 0],
+    [radius - 0.007, 0.014, 0.6, 0.8],
+    [radius - 0.026, 0.017, 0, 1],
+    [radius - 0.038, 0.003, -0.7, 0.7],
+  ];
+  for (const [r, z, radialNormal, frontNormal] of profile) {
+    for (let i = 0; i <= segments; i++) {
+      const angle = (i / segments) * Math.PI * 2;
+      const x = Math.cos(angle);
+      const y = Math.sin(angle);
+      vertex(
+        primitive,
+        add3(center, [x * r, y * r, z]),
+        [x * radialNormal, y * radialNormal, frontNormal],
+        [i / segments, z],
+        'Hand.L',
+      );
+    }
+  }
+  for (let ring = 0; ring < profile.length - 1; ring++) {
+    for (let i = 0; i < segments; i++) {
+      const a = start + ring * (segments + 1) + i;
+      const b = a + segments + 1;
+      primitive.indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+}
+
+function cloakStrip(primitive, upper, lower, chestWeight, twoSided = false) {
+  const start = primitive.positions.length / 3;
+  const width = upper.length;
   for (const [row, points] of [upper, lower].entries()) {
     for (const [column, position] of points.entries()) {
+      const across = sub3(points[Math.min(column + 1, width - 1)], points[Math.max(column - 1, 0)]);
+      const down = sub3(lower[column], upper[column]);
       vertex(
         primitive,
         position,
-        [0, 0, -1],
-        [column / 2, row],
+        cross3(across, down),
+        [column / (width - 1), row],
         'Chest',
         'Spine',
         1 - chestWeight[row],
       );
     }
   }
-  primitive.indices.push(start, start + 1, start + 3, start + 1, start + 4, start + 3);
-  primitive.indices.push(start + 1, start + 2, start + 4, start + 2, start + 5, start + 4);
+  for (let i = 0; i < width - 1; i++) {
+    const top = start + i;
+    const bottom = top + width;
+    primitive.indices.push(top, top + 1, bottom, top + 1, bottom + 1, bottom);
+    if (twoSided) primitive.indices.push(top, bottom, top + 1, top + 1, bottom, bottom + 1);
+  }
 }
 
 function makeMaterials(faction, high, textureIndex, culture = 'norse') {
@@ -403,24 +454,26 @@ function makeMaterials(faction, high, textureIndex, culture = 'norse') {
   const colors =
     culture === 'frankish'
       ? {
-          cloth: reed ? [0.12, 0.24, 0.48, 1] : [0.19, 0.37, 0.19, 1],
-          accent: reed ? [0.88, 0.63, 0.16, 1] : [0.76, 0.31, 0.12, 1],
+          cloth: reed ? [0.11, 0.23, 0.42, 1] : [0.24, 0.27, 0.14, 1],
+          accent: reed ? [0.84, 0.56, 0.21, 1] : [0.83, 0.69, 0.42, 1],
           skin: [0.72, 0.48, 0.33, 1],
           leather: [0.2, 0.09, 0.035, 1],
           wood: reed ? [0.38, 0.2, 0.07, 1] : [0.31, 0.15, 0.05, 1],
           metal: [0.58, 0.61, 0.62, 1],
           fur: [0.38, 0.31, 0.22, 1],
-          cloak: reed ? [0.42, 0.12, 0.16, 1] : [0.48, 0.27, 0.08, 1],
+          cloak: reed ? [0.052, 0.155, 0.29, 1] : [0.49, 0.105, 0.115, 1],
+          shield: reed ? [0.09, 0.26, 0.43, 1] : [0.49, 0.105, 0.115, 1],
         }
       : {
-          cloth: reed ? [0.075, 0.29, 0.38, 1] : [0.45, 0.085, 0.065, 1],
-          accent: reed ? [0.9, 0.57, 0.12, 1] : [0.42, 0.51, 0.61, 1],
+          cloth: reed ? [0.095, 0.32, 0.35, 1] : [0.47, 0.115, 0.085, 1],
+          accent: reed ? [0.86, 0.57, 0.18, 1] : [0.67, 0.69, 0.63, 1],
           skin: [0.72, 0.48, 0.33, 1],
           leather: [0.18, 0.08, 0.035, 1],
           wood: reed ? [0.35, 0.19, 0.065, 1] : [0.28, 0.13, 0.045, 1],
           metal: reed ? [0.48, 0.56, 0.58, 1] : [0.62, 0.65, 0.66, 1],
           fur: reed ? [0.34, 0.27, 0.18, 1] : [0.22, 0.18, 0.15, 1],
-          cloak: reed ? [0.14, 0.34, 0.35, 1] : [0.43, 0.13, 0.075, 1],
+          cloak: reed ? [0.04, 0.16, 0.19, 1] : [0.31, 0.062, 0.047, 1],
+          shield: reed ? [0.055, 0.26, 0.3, 1] : [0.38, 0.095, 0.065, 1],
         };
   const source = high
     ? [
@@ -429,7 +482,7 @@ function makeMaterials(faction, high, textureIndex, culture = 'norse') {
         ['Skin', 'skin', 0.0, 0.92, false],
         ['Leather', 'leather', 0.0, 0.88, true],
         ['Wood', 'wood', 0.0, 0.78, true],
-        ['Iron', 'metal', 0.72, 0.32, false],
+        ['Iron', 'metal', 0.38, 0.48, false],
         ['Fur', 'fur', 0.0, 1.0, true],
         ['Cloak', 'cloak', 0.0, 0.91, true],
       ]
@@ -438,9 +491,10 @@ function makeMaterials(faction, high, textureIndex, culture = 'norse') {
         ['Accent', 'accent', 0.0, 0.84, false],
         ['Skin', 'skin', 0.0, 0.94, false],
         ['LeatherWood', 'leather', 0.0, 0.9, false],
-        ['Iron', 'metal', 0.62, 0.4, false],
+        ['Iron', 'metal', 0.38, 0.54, false],
         ['Cloak', 'cloak', 0.0, 0.92, false],
       ];
+  source.push(['ShieldBoard', 'shield', 0, 0.82, high]);
   const materials = source.map(([name, key, metallic, roughness, textured]) => ({
     name,
     ...(name === 'Cloak' ? { doubleSided: true } : {}),
@@ -448,150 +502,166 @@ function makeMaterials(faction, high, textureIndex, culture = 'norse') {
       baseColorFactor: colors[key],
       metallicFactor: metallic,
       roughnessFactor: roughness,
-      ...(textured ? { baseColorTexture: { index: textureIndex } } : {}),
+      ...(textured
+        ? { baseColorTexture: { index: name === 'ShieldBoard' ? 1 : textureIndex } }
+        : {}),
     },
   }));
   return { materials, id: Object.fromEntries(materials.map((m, i) => [m.name, i])) };
 }
 
-function buildGeometry(high, mat, culture = 'norse') {
+// Ring normals follow the changing profile, and the weights blend near joints.
+function skinRings(primitive, rings, joint, adjacentJoint, weights = []) {
+  const start = primitive.positions.length / 3;
+  const sides = rings[0].length;
+  const stride = sides + 1;
+  for (const [row, ring] of rings.entries()) {
+    const before = rings[Math.max(0, row - 1)];
+    const after = rings[Math.min(rings.length - 1, row + 1)];
+    for (let column = 0; column <= sides; column++) {
+      const index = column % sides;
+      const around = sub3(ring[(index + 1) % sides], ring[(index + sides - 1) % sides]);
+      const along = sub3(after[index], before[index]);
+      vertex(
+        primitive,
+        ring[index],
+        cross3(along, around),
+        [column / sides, row / (rings.length - 1)],
+        joint,
+        adjacentJoint,
+        weights[row] ?? 0,
+      );
+    }
+    if (!row) continue;
+    for (let column = 0; column < sides; column++) {
+      const a = start + (row - 1) * stride + column;
+      const b = a + stride;
+      primitive.indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+}
+
+// Limb and boot sections are [center, half width, half depth, joint blend].
+function limbLoft(primitive, sections, sides, joint, adjacentJoint = null, axisOverride) {
+  const axis = axisOverride ?? norm3(sub3(sections.at(-1)[0], sections[0][0]));
+  const across = norm3(cross3(axis, [0, 0, 1]));
+  const front = cross3(across, axis);
+  const rings = sections.map(([center, width, depth]) =>
+    Array.from({ length: sides }, (_, column) => {
+      const angle = (column / sides) * Math.PI * 2;
+      return add3(
+        center,
+        add3(mul3(across, Math.cos(angle) * width), mul3(front, Math.sin(angle) * depth)),
+      );
+    }),
+  );
+  skinRings(
+    primitive,
+    rings,
+    joint,
+    adjacentJoint,
+    sections.map((section) => section[3]),
+  );
+}
+
+function makeLeaderCloak(group, high, frankish) {
+  // A second layer falls beyond the infantry mantle, with a bright woven border
+  // on both sides of the shoulder line and a longer wind-folded back panel.
+  const cloak = [group('Cloak'), group('Accent'), group('Iron')];
+  const count = high ? 48 : 16;
+  const collar = (rx, rz, y) =>
+    Array.from({ length: count }, (_, i) => {
+      const a = (2 * Math.PI * i) / count;
+      const c = Math.cos(a),
+        s = Math.sin(a);
+      const drape = Math.max(0, 1.45 - y);
+      const pleat = (0.008 + 0.038 * drape) * Math.sin(12 * a + 3 * drape);
+      return [
+        (rx + pleat) * c,
+        y + 0.54 * drape * Math.max(s, 0) ** 3 + 0.038 * c + 0.014 * Math.cos(a * 6),
+        (rz + pleat) * s - 0.032,
+      ];
+    });
+  const bottom = collar(0.503, 0.363, 1.134);
+  const binding = collar(0.506, 0.365, 1.224);
+  const rows = [
+    bottom,
+    binding,
+    collar(0.49, 0.348, 1.312),
+    collar(0.478, 0.333, 1.416),
+    collar(0.457, 0.316, 1.472),
+    collar(0.401, 0.289, 1.516),
+    collar(0.29, 0.25, 1.558),
+    collar(0.19, 0.174, 1.576),
+  ];
+  skinRings(cloak[0], rows.slice(1), 'Chest');
+  skinRings(cloak[1], [bottom, binding], 'Chest');
+  if (high) {
+    // A continuous chevron weave follows the angled mantle hem.
+    const stitch = (i, t) =>
+      bottom[i].map((v, k) => (v * (1 - t) + binding[i][k] * t) * (k === 1 ? 1 : 1.012));
+    for (let i = 0; i < count; i++) {
+      tube(
+        cloak[0],
+        stitch(i, i % 2 ? 0.76 : 0.22),
+        stitch((i + 1) % count, i % 2 ? 0.22 : 0.76),
+        0.0045,
+        'Chest',
+        5,
+      );
+    }
+  }
+  const panel = (width, y, z, flare) =>
+    Array.from({ length: count + 1 }, (_, i) => {
+      const u = (i / count) * 2 - 1;
+      return [
+        width * u - 0.05 * flare,
+        y + 0.14 * flare * u * u + 0.023 * Math.cos(13 * u),
+        z + u * u * 0.158 + (0.023 + 0.018 * flare) * Math.cos(14 * u + flare),
+      ];
+    });
+  const hem = frankish ? 0.206 : 0.287;
+  const back = [
+    panel(0.35, 1.514, -0.307, 0),
+    panel(0.441, 1.222, -0.389, 0.25),
+    panel(0.47, 0.76, -0.464, 0.63),
+    panel(0.51, hem + 0.06, -0.542, 1),
+    panel(0.51, hem, -0.545, 1),
+  ];
+  const weights = [1, 0.79, 0.48, 0.25, 0.25];
+  for (let i = 1; i < back.length; i++)
+    cloakStrip(cloak[i === 4 ? 1 : 0], back[i - 1], back[i], weights.slice(i - 1, i + 1), i === 4);
+  for (const [part, r, z] of [
+    [2, 0.088, 0.314],
+    [1, 0.074, 0.333],
+    [2, 0.041, 0.349],
+  ]) {
+    ellipsoid(cloak[part], [0.033, 1.388, z], [r, r, 0.022], 'Chest', high ? 20 : 8, high ? 8 : 4);
+  }
+  if (high) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      ellipsoid(
+        cloak[2],
+        [0.033 + 0.057 * Math.cos(a), 1.388 + 0.057 * Math.sin(a), 0.351],
+        [0.008, 0.008, 0.007],
+        'Chest',
+        8,
+        4,
+      );
+    }
+    tube(cloak[2], [-0.043, 1.368, 0.371], [0.112, 1.408, 0.371], 0.006, 'Chest', 8);
+  }
+  return cloak;
+}
+
+function buildGeometry(high, mat, culture, faction) {
   const frankish = culture === 'frankish';
   const kit = frankish ? { ...measurements, ...frankishMeasurements } : measurements;
   const sides = high ? 12 : 6;
-  const sphereSegments = high ? 16 : 8;
-  const sphereRings = high ? 10 : 5;
   const group = (name) => emptyPrimitive(mat[name]);
-  const body = [
-    group('Cloth'),
-    group('Accent'),
-    group('Skin'),
-    group(high ? 'Leather' : 'LeatherWood'),
-    group('Iron'),
-    ...(high ? [group('Fur')] : []),
-  ];
-  const [cloth, accent, skin, leather, iron, fur] = body;
-
-  // Feet and legs: grounded at y=0, broad enough to read at tactical zoom.
-  for (const [suffix, x] of [
-    ['L', -0.14],
-    ['R', 0.14],
-  ]) {
-    box(leather, [x, 0.026, 0.046], [0.2, 0.052, 0.31], `Foot.${suffix}`);
-    ellipsoid(
-      leather,
-      [x, 0.09, 0.038],
-      [0.101, 0.083, 0.159],
-      `Foot.${suffix}`,
-      sides,
-      high ? 5 : 3,
-    );
-  }
-  tube(cloth, [-0.14, 0.16, 0], [-0.14, 0.52, 0], [0.082, 0.102], 'LowerLeg.L', sides);
-  tube(cloth, [0.14, 0.16, 0], [0.14, 0.52, 0], [0.082, 0.102], 'LowerLeg.R', sides);
-  tube(cloth, [-0.14, 0.52, 0], [-0.14, 0.91, 0], [0.105, 0.135], 'UpperLeg.L', sides);
-  tube(cloth, [0.14, 0.52, 0], [0.14, 0.91, 0], [0.105, 0.135], 'UpperLeg.R', sides);
-  for (const [suffix, x] of [
-    ['L', -0.14],
-    ['R', 0.14],
-  ]) {
-    tube(leather, [x, 0.2, 0], [x, 0.39, 0], [0.105, 0.112], `LowerLeg.${suffix}`, sides);
-    if (high && !frankish) {
-      for (const y of [0.24, 0.31, 0.38]) {
-        tube(fur, [x, y, 0], [x, y + 0.025, 0], 0.107, `LowerLeg.${suffix}`, sides);
-      }
-    }
-  }
-  // Tunic, belt, shoulders and head.
-  ellipsoid(
-    cloth,
-    [0, 1.18, 0],
-    [0.31, 0.38, 0.19],
-    'Spine',
-    sphereSegments,
-    sphereRings,
-    [0.5, 0],
-    'Chest',
-    0.35,
-  );
-  // The Frankish knee-length tunic is softer and straighter than the split Norse overshirt.
-  extrudedPolygon(
-    cloth,
-    [
-      [-0.29, 1.08],
-      [0.29, 1.08],
-      [frankish ? 0.28 : 0.245, frankish ? 0.76 : 0.85],
-      [frankish ? -0.28 : -0.245, frankish ? 0.76 : 0.85],
-    ],
-    0.3,
-    'Hips',
-    'Spine',
-    0.35,
-  );
-  box(leather, [0, 0.97, 0], [0.53, 0.075, 0.33], 'Hips');
-  if (high) {
-    box(accent, [0.02, 0.97, 0.172], [0.095, 0.069, 0.03], 'Hips');
-    box(
-      accent,
-      [0, frankish ? 0.79 : 0.875, 0.156],
-      [frankish ? 0.52 : 0.46, 0.038, 0.024],
-      'Hips',
-    );
-    if (frankish) {
-      box(accent, [0, 1.34, 0.187], [0.055, 0.28, 0.024], 'Chest');
-      box(accent, [0, 1.475, 0.187], [0.27, 0.045, 0.024], 'Chest');
-      ellipsoid(fur, [0, 1.43, -0.01], [0.34, 0.08, 0.205], 'Chest', sphereSegments, 4);
-    } else {
-      ellipsoid(fur, [0, 1.45, -0.01], [0.35, 0.11, 0.21], 'Chest', sphereSegments, 4);
-    }
-  }
-  ellipsoid(skin, [0, 1.675, 0.015], [0.155, 0.185, 0.14], 'Head', sphereSegments, sphereRings);
-  // Nose establishes front +Z; culture-specific headwear separates the two procedural bundles.
-  wedge(skin, [0, 1.69, 0.165], [0.055, 0.075, 0.07], 'Head');
-  if (frankish) {
-    ellipsoid(cloth, [0, 1.815, -0.01], [0.172, 0.1, 0.15], 'Head', sphereSegments, 4);
-    box(high ? accent : cloth, [0, 1.775, 0.14], [0.29, 0.035, 0.03], 'Head');
-    box(iron, [0, 0.973, 0.182], [0.045, 0.065, 0.025], 'Hips');
-  } else {
-    ellipsoid(
-      iron,
-      [0, 1.82, 0],
-      [0.175, 0.115, 0.155],
-      'Head',
-      sphereSegments,
-      Math.max(4, sphereRings / 2),
-    );
-    box(iron, [0, 1.785, 0.153], [0.038, 0.165, 0.024], 'Head');
-    box(iron, [0, 1.765, 0.145], [0.29, 0.035, 0.035], 'Head');
-    box(iron, [-0.137, 1.72, 0.08], [0.04, 0.15, 0.105], 'Head');
-    box(iron, [0.137, 1.72, 0.08], [0.04, 0.15, 0.105], 'Head');
-    wedge(leather, [0, 1.565, 0.125], [0.17, high ? 0.205 : 0.15, 0.07], 'Head');
-  }
-  if (high) {
-    ellipsoid(skin, [-0.16, 1.68, 0.01], [0.025, 0.045, 0.025], 'Head', 8, 4);
-    ellipsoid(skin, [0.16, 1.68, 0.01], [0.025, 0.045, 0.025], 'Head', 8, 4);
-    if (frankish) {
-      tube(accent, [-0.15, 1.78, 0.04], [0.15, 1.78, 0.04], 0.012, 'Head', 8);
-      tube(leather, [-0.055, 1.605, 0.148], [0.055, 1.605, 0.148], 0.009, 'Head', 6);
-    } else {
-      tube(iron, [-0.175, 1.78, 0], [0.175, 1.78, 0], 0.018, 'Head', 8);
-      tube(iron, [0, 1.875, 0.13], [0, 1.875, -0.13], 0.012, 'Head', 8);
-      tube(leather, [-0.07, 1.635, 0.148], [-0.01, 1.625, 0.165], 0.012, 'Head', 6);
-      tube(leather, [0.01, 1.625, 0.165], [0.07, 1.635, 0.148], 0.012, 'Head', 6);
-    }
-  }
-  // Relaxed bind-pose arms; joint rotations supply motion.
-  const arms = [
-    ['L', [-0.34, 1.5, 0], [-0.51, 1.34, 0], [-0.68, 1.16, 0]],
-    ['R', [0.34, 1.5, 0], [0.51, 1.34, 0], [0.68, 1.16, 0]],
-  ];
-  for (const [side, shoulder, elbow, hand] of arms) {
-    tube(cloth, shoulder, elbow, [0.115, 0.095], `UpperArm.${side}`, sides);
-    tube(skin, elbow, hand, [0.082, 0.064], `LowerArm.${side}`, sides);
-    ellipsoid(skin, hand, [0.075, 0.085, 0.067], `Hand.${side}`, sphereSegments, sphereRings);
-  }
-
   const shield = [
-    group(high ? 'Wood' : 'LeatherWood'),
+    group('ShieldBoard'),
     group('Iron'),
     group(high ? 'Leather' : 'LeatherWood'),
     group('Accent'),
@@ -599,91 +669,123 @@ function buildGeometry(high, mat, culture = 'norse') {
   const shieldRadius = kit.roundShield.diameterMeters / 2;
   const shieldBack = 0.08;
   const shieldFace = shieldBack + kit.roundShield.boardThicknessMeters;
-  tube(
-    shield[0],
-    [-0.68, 1.16, shieldBack],
-    [-0.68, 1.16, shieldFace],
-    shieldRadius,
-    'Hand.L',
-    high ? 24 : 12,
-  );
-  if (frankish) {
-    box(
-      shield[3],
-      [-0.68, 1.16, shieldFace + 0.004],
-      [shieldRadius * 1.55, 0.075, 0.008],
-      'Hand.L',
-    );
-    box(
-      shield[3],
-      [-0.68, 1.16, shieldFace + 0.004],
-      [0.075, shieldRadius * 1.55, 0.008],
-      'Hand.L',
-    );
+  const shieldCenter = [-0.68, 1.16, shieldFace];
+  const emblem = add3(shieldCenter, [0, 0, 0.002]);
+  const rimSegments = high ? 32 : 12;
+  tube(shield[0], [-0.68, 1.16, shieldBack], shieldCenter, shieldRadius, 'Hand.L', rimSegments);
+  if (faction === 'reed') {
+    // Broad leaves and seedheads stay legible on a shield viewed a few dozen pixels wide.
+    for (const direction of [-1, 1]) {
+      const leaf = [
+        [0, -0.72],
+        [0.42, -0.32],
+        [0.69, -0.27],
+        [0.58, -0.47],
+        [0.19, -0.73],
+      ];
+      const stem = [
+        [0, -0.77],
+        [0.13, 0.22],
+        [0.36, 0.49],
+        [0.43, 0.48],
+        [0.23, 0.17],
+        [0.1, -0.77],
+      ];
+      const seed = [
+        [0.35, 0.36],
+        [0.3, 0.47],
+        [0.44, 0.68],
+        [0.55, 0.69],
+        [0.58, 0.58],
+        [0.47, 0.4],
+      ];
+      for (const shape of [leaf, stem, seed])
+        shieldPaint(
+          shield[3],
+          emblem,
+          shieldRadius,
+          shape.map(([x, y]) => [direction * x, y]),
+        );
+    }
+    shieldPaint(shield[3], emblem, shieldRadius, [
+      [-0.09, -0.73],
+      [0.09, -0.73],
+      [0.13, 0.61],
+      [-0.1, 0.61],
+    ]);
+    shieldPaint(shield[3], emblem, shieldRadius, [
+      [-0.15, 0.39],
+      [0.14, 0.39],
+      [0.14, 0.69],
+      [0.04, 0.8],
+      [-0.07, 0.79],
+      [-0.17, 0.64],
+    ]);
+  } else if (frankish) {
+    // Rectangular bands form a stepped cross, with the iron boss over their seam.
+    for (const [x, y, w, h] of [
+      [0, 0, 0.68, 0.15],
+      [0, 0.46, 0.17, 0.31],
+      [0, -0.46, 0.17, 0.31],
+      [-0.51, 0, 0.13, 0.24],
+      [0.51, 0, 0.13, 0.24],
+    ]) {
+      shieldPaint(shield[3], emblem, shieldRadius, [
+        [x - w, y - h],
+        [x + w, y - h],
+        [x + w, y + h],
+        [x - w, y + h],
+      ]);
+    }
   } else {
-    for (const angle of [0, Math.PI]) {
-      shieldSector(
-        shield[3],
-        [-0.68, 1.16, shieldFace + 0.002],
-        shieldRadius * 0.945,
-        angle,
-        high ? 6 : 3,
-      );
+    for (const height of [-0.34, 0.15]) {
+      for (const direction of [-1, 1]) {
+        const half = [
+          [0, height + 0.38],
+          [0.72, height - 0.13],
+          [0.72, height - 0.3],
+          [0, height + 0.18],
+        ];
+        shieldPaint(
+          shield[3],
+          emblem,
+          shieldRadius,
+          half.map(([x, y]) => [x * direction, y]),
+        );
+      }
     }
   }
   ellipsoid(
     shield[1],
-    [-0.68, 1.16, shieldFace + 0.018],
-    [0.105, 0.105, 0.06],
+    add3(shieldCenter, [0, 0, 0.014]),
+    [0.101, 0.101, 0.056],
     'Hand.L',
     sides,
-    high ? 5 : 3,
+    high ? 6 : 3,
   );
-  const rimSegments = high ? 24 : 12;
-  const rimRadius = shieldRadius - 0.017;
-  for (let i = 0; i < rimSegments; i++) {
-    const fromAngle = (i / rimSegments) * Math.PI * 2;
-    const toAngle = ((i + 1) / rimSegments) * Math.PI * 2;
-    tube(
-      shield[1],
-      [
-        -0.68 + Math.cos(fromAngle) * rimRadius,
-        1.16 + Math.sin(fromAngle) * rimRadius,
-        shieldFace + 0.006,
-      ],
-      [
-        -0.68 + Math.cos(toAngle) * rimRadius,
-        1.16 + Math.sin(toAngle) * rimRadius,
-        shieldFace + 0.006,
-      ],
-      0.014,
-      'Hand.L',
-      high ? 6 : 4,
-    );
+  shieldRim(shield[1], shieldCenter, shieldRadius, rimSegments);
+  tube(shield[2], [-0.68, 1.04, 0], [-0.68, 1.28, 0], 0.022, 'Hand.L', sides);
+  for (const y of [1.045, 1.275]) {
+    tube(shield[2], [-0.68, y, -0.015], [-0.68, y, shieldBack], 0.025, 'Hand.L', sides);
   }
-  tube(
-    shield[2],
-    [-0.8, 1.16, shieldBack - 0.022],
-    [-0.56, 1.16, shieldBack - 0.022],
-    0.022,
-    'Hand.L',
-    sides,
-  );
   if (high) {
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      tube(
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const radius = shieldRadius - 0.057;
+      ellipsoid(
         shield[1],
-        [-0.68 + Math.cos(a) * 0.39, 1.16 + Math.sin(a) * 0.39, shieldFace],
-        [-0.68 + Math.cos(a) * 0.39, 1.16 + Math.sin(a) * 0.39, shieldFace + 0.018],
-        0.012,
+        add3(shieldCenter, [radius * Math.cos(angle), radius * Math.sin(angle), 0.006]),
+        [0.012, 0.012, 0.009],
         'Hand.L',
         6,
+        3,
       );
     }
   }
 
   const gripY = bindPosition.get('Hand.R')[1];
+  for (const part of shield)
+    for (let i = 1; i < part.positions.length; i += 3) part.positions[i] -= 0.132;
   const spear = [group(high ? 'Wood' : 'LeatherWood'), group('Iron')];
   const spearTip = gripY + kit.spear.reachMeters;
   const spearHead = kit.spear.headLengthMeters;
@@ -741,49 +843,79 @@ function buildGeometry(high, mat, culture = 'norse') {
   const axe = [group(high ? 'Wood' : 'LeatherWood'), group('Iron')];
   const axeButt = gripY - 0.1;
   const axeTop = axeButt + measurements.axe.lengthMeters;
-  const axeHeadLength = measurements.axe.headLengthMeters;
+  const axeEdge = axeTop - measurements.axe.headLengthMeters;
   tube(axe[0], [0.68, axeButt, -0.015], [0.68, axeTop, -0.015], 0.025, 'Hand.R', sides);
   extrudedPolygon(
     axe[1],
     [
-      [0.66, axeTop - axeHeadLength],
-      [0.865, axeTop - axeHeadLength + 0.018],
-      [0.925, axeTop - 0.014],
-      [0.735, axeTop],
-      [0.665, axeTop],
+      [0.856, axeTop - 0.07],
+      [0.904, axeEdge],
+      [0.953, axeEdge + 0.018],
+      [0.977, axeEdge + 0.072],
+      [0.978, axeTop],
+      [0.788, axeTop - 0.017],
+      [0.654, axeTop - 0.006],
+      [0.654, axeTop - 0.061],
+      [0.777, axeTop - 0.054],
     ],
-    0.064,
+    0.046,
     'Hand.R',
   );
   tube(
     axe[1],
-    [0.68, axeTop - axeHeadLength + 0.018, -0.015],
+    [0.68, axeEdge + 0.018, -0.015],
     [0.68, axeTop - 0.018, -0.015],
     0.034,
     'Hand.R',
     sides,
   );
 
+  // A thin polished bevel and binding separate the edge from the haft.
+  if (high) {
+    const blade = group('SpearIronEdge');
+    axe.push(blade);
+    extrudedPolygon(
+      blade,
+      [
+        [0.903, axeEdge],
+        [0.946, axeEdge + 0.065],
+        [0.948, axeTop - 0.007],
+        [0.978, axeTop],
+        [0.98, axeEdge + 0.069],
+        [0.954, axeEdge + 0.018],
+      ],
+      0.048,
+      'Hand.R',
+    );
+    for (let i = 0; i < 5; i++) {
+      const y = axeEdge - i * 0.018;
+      tube(axe[0], [0.68, y, -0.015], [0.68, y + 0.012, -0.015], 0.029, 'Hand.R', sides);
+    }
+  }
   const bow = [group(high ? 'Wood' : 'LeatherWood'), group(high ? 'Leather' : 'LeatherWood')];
   const bowHalfLength = measurements.selfBow.lengthMeters / 2;
-  const bowShape = [
-    [-0.65, gripY + bowHalfLength, 0.01],
-    [-0.73, gripY + bowHalfLength * 0.62, 0.08],
-    [-0.76, gripY, 0.11],
-    [-0.73, gripY - bowHalfLength * 0.62, 0.08],
-    [-0.65, gripY - bowHalfLength, 0.01],
-  ];
-  const bowLength = bowShape
-    .slice(1)
-    .reduce((length, point, index) => length + Math.hypot(...sub3(point, bowShape[index])), 0);
-  const bowGrip = bowShape[2];
-  const bowPoints = bowShape.map((point) =>
-    add3(bowGrip, mul3(sub3(point, bowGrip), measurements.selfBow.lengthMeters / bowLength)),
-  );
+  const bowGrip = bindPosition.get('Hand.L');
+  // A single plane through the grip, both tips and the taut string.
+  const crown = 0.046;
+  const mid = Math.sqrt((bowHalfLength * 0.55) ** 2 - crown ** 2);
+  const tip = mid + Math.sqrt((bowHalfLength * 0.45) ** 2 - (BOW_BRACE - crown) ** 2);
+  const bowPoints = [
+    [BOW_BRACE, tip],
+    [crown, mid],
+    [0, 0],
+    [crown, -mid],
+    [BOW_BRACE, -tip],
+  ].map(([x, y]) => add3(bowGrip, [x, y, 0]));
   const bowRadii = [0.012, 0.019, 0.024, 0.019, 0.012];
   for (let i = 0; i < bowPoints.length - 1; i++)
     tube(bow[0], bowPoints[i], bowPoints[i + 1], bowRadii.slice(i, i + 2), 'Hand.L', sides);
-  tube(bow[1], bowPoints[0], bowPoints.at(-1), 0.006, 'Hand.L', 4);
+  for (const end of [bowPoints[0], bowPoints.at(-1)]) {
+    // Split the cord at its nocking point. Only the centre ring follows the fingers.
+    tube(bow[1], end, bindPosition.get('BowNock'), 0.005, 'Hand.L', 4, false);
+    const joints = bow[1].joints;
+    for (let i = joints.length - 5 * 4; i < joints.length; i += 4)
+      joints[i] = jointIndex.get('BowNock');
+  }
   tube(
     bow[1],
     [bowGrip[0], bowGrip[1] - 0.09, bowGrip[2]],
@@ -798,8 +930,8 @@ function buildGeometry(high, mat, culture = 'norse') {
     group(high ? 'Wood' : 'LeatherWood'),
     group(high ? 'Fur' : 'Accent'),
   ];
-  const quiverBottom = [0.18, 0.98, -0.18];
-  const quiverMouth = [0.28, 1.58, -0.18];
+  const quiverBottom = [0.18, 0.98, -0.36];
+  const quiverMouth = [0.32, 1.67, -0.315];
   const quiverAxis = norm3(sub3(quiverMouth, quiverBottom));
   const acrossQuiver = cross3(quiverAxis, [0, 0, 1]);
   tube(quiver[0], quiverBottom, quiverMouth, 0.075, 'Chest', sides);
@@ -838,66 +970,9 @@ function buildGeometry(high, mat, culture = 'norse') {
     }
   }
 
-  const cloak = [group('Cloak'), group('Accent'), group('Iron')];
-  const shoulders = frankish
-    ? [
-        [-0.34, 1.49, -0.11],
-        [-0.04, 1.56, -0.225],
-        [0.3, 1.51, -0.14],
-      ]
-    : [
-        [-0.31, 1.5, -0.125],
-        [0, 1.54, -0.215],
-        [0.31, 1.5, -0.125],
-      ];
-  const folds = frankish
-    ? [
-        [-0.38, 1.28, -0.17],
-        [-0.06, 1.31, -0.285],
-        [0.3, 1.33, -0.18],
-      ]
-    : [
-        [-0.32, 1.34, -0.17],
-        [0, 1.35, -0.262],
-        [0.32, 1.34, -0.17],
-      ];
-  const hem = frankish
-    ? [
-        [-0.4, 0.83, -0.22],
-        [-0.08, 0.86, -0.315],
-        [0.27, 0.9, -0.23],
-      ]
-    : [
-        [-0.28, 1, -0.22],
-        [-0.03, 1.02, -0.29],
-        [0.28, 0.98, -0.22],
-      ];
-  const border = hem.map(([x, y, z]) => [x, y - 0.035, z]);
-  cloakStrip(cloak[0], shoulders, folds, [1, 0.62]);
-  cloakStrip(cloak[0], folds, hem, [0.62, 0.25]);
-  cloakStrip(cloak[1], hem, border, [0.25, 0.25]);
-  if (high) {
-    tube(cloak[1], [-0.26, 1.31, -0.188], [-0.18, 1.04, -0.236], 0.012, 'Chest', 6);
-    tube(cloak[1], [0.26, 1.31, -0.188], [0.18, 1.04, -0.236], 0.012, 'Chest', 6);
-  }
-  cloakStrip(
-    cloak[0],
-    [
-      [0.08, 1.54, 0.12],
-      [0.18, 1.53, 0.11],
-      [0.288, 1.51, 0.073],
-    ],
-    [
-      [0.1, 1.38, 0.182],
-      [0.21, 1.37, 0.169],
-      [0.28, 1.36, 0.127],
-    ],
-    [1, 0.68],
-  );
-  tube(cloak[2], [0.14, 1.5, 0.176], [0.14, 1.5, 0.197], 0.039, 'Chest', high ? 10 : 6);
-
+  const cloak = makeLeaderCloak(group, high, frankish);
   return {
-    Body: body,
+    Body: [],
     Shield: shield,
     Spear: spear,
     Sword: sword,
@@ -941,7 +1016,7 @@ function encodeRgbaPng(width, height, rows) {
     pngChunk('IEND', Buffer.alloc(0)),
   ]);
 }
-function makeAtlas(faction, culture = 'norse') {
+function makeAtlas() {
   const width = 64,
     height = 64;
   const rows = [];
@@ -949,38 +1024,8 @@ function makeAtlas(faction, culture = 'norse') {
     const row = Buffer.alloc(1 + width * 4);
     row[0] = 0;
     for (let x = 0; x < width; x++) {
-      const quadrant = (x >= 32 ? 1 : 0) + (y >= 32 ? 2 : 0);
       const grain = ((x * 17 + y * 31 + (x ^ y) * 7) % 19) - 9;
-      // A mostly neutral woven/wood grain multiplies each material's faction color.
-      // Subtle warm/cool quadrants prevent the atlas from reading as a flat swatch.
-      const base =
-        culture === 'frankish' && faction === 'reed'
-          ? [
-              [218, 223, 239],
-              [238, 222, 181],
-              [205, 198, 185],
-              [232, 214, 174],
-            ][quadrant]
-          : culture === 'frankish'
-            ? [
-                [213, 230, 207],
-                [235, 203, 184],
-                [199, 205, 187],
-                [229, 198, 169],
-              ][quadrant]
-            : faction === 'reed'
-              ? [
-                  [222, 230, 232],
-                  [230, 224, 205],
-                  [214, 205, 192],
-                  [225, 216, 198],
-                ][quadrant]
-              : [
-                  [230, 216, 210],
-                  [218, 224, 230],
-                  [211, 201, 194],
-                  [224, 211, 198],
-                ][quadrant];
+      const base = [229, 225, 222];
       const stripe = (x + y * 2) % 13 === 0 ? 12 : 0;
       const o = 1 + x * 4;
       row[o] = Math.max(0, Math.min(255, base[0] + grain + stripe));
@@ -991,6 +1036,26 @@ function makeAtlas(faction, culture = 'norse') {
     rows.push(row);
   }
   return encodeRgbaPng(width, height, rows);
+}
+
+function makeShieldGrain() {
+  const width = 128;
+  const rows = [];
+  for (let y = 0; y < width; y++) {
+    const row = Buffer.alloc(1 + width * 4);
+    for (let x = 0; x < width; x++) {
+      const plank = Math.floor(x / 22);
+      const brightness = [233, 222, 243, 229, 239, 222][plank];
+      const seam = x % 22 === 0 ? 53 : x % 22 === 1 ? 18 : 0;
+      const warp = Math.sin(y / 23 + plank) * 1.2;
+      const grain = 7 * Math.sin((x + warp) * 2.45) + 4 * Math.sin(x * 1.95 + y * 0.16);
+      const edgeWear = 17 * Math.max(0, Math.hypot(x - 64, y - 64) / 55 - 0.8);
+      const value = Math.round(brightness - seam + grain + edgeWear);
+      row.set([value, value, value, 255], 1 + x * 4);
+    }
+    rows.push(row);
+  }
+  return encodeRgbaPng(width, width, rows);
 }
 
 function makeMetallicRoughnessPalette(sourceParts, materials) {
@@ -1129,6 +1194,27 @@ function encodePrimitive(store, primitive) {
   };
 }
 
+// Preserve the sculpt's semantic vertex ranges through material packing.
+// A range can be fitted or omitted independently without splitting draw calls.
+function region(primitive, name) {
+  const start = primitive.positions.length / 3;
+  return () => {
+    primitive.regions ??= [];
+    primitive.regions.push({ name, start, count: primitive.positions.length / 3 - start });
+  };
+}
+
+function copyRegions(target, source, offset, material) {
+  for (const range of source.regions ?? []) {
+    target.regions ??= [];
+    target.regions.push({
+      ...range,
+      start: offset + range.start,
+      tint: material.pbrMetallicRoughness.baseColorFactor.slice(0, 3),
+    });
+  }
+}
+
 function mergeLowBody(sourceParts, materials, material) {
   const usedParts = sourceParts.filter((part) => part.indices.length > 0);
   const merged = emptyPrimitive(material);
@@ -1149,6 +1235,7 @@ function mergeLowBody(sourceParts, materials, material) {
       throw new Error('Low Body source materials must be opaque and single-sided.');
     }
     const paletteU = (paletteTexel + 0.5) / usedParts.length;
+    copyRegions(merged, part, vertexStart, sourceMaterial);
     merged.positions.push(...part.positions);
     merged.normals.push(...part.normals);
     merged.uvs.push(...part.uvs);
@@ -1174,6 +1261,11 @@ function mergeLowBody(sourceParts, materials, material) {
 function makeAnimations(store, nodeByJoint) {
   const pitch = (keys) => keys.map(([time, angle]) => [time, [1, 0, 0], angle]);
   const roll = (keys) => keys.map(([time, angle]) => [time, [0, 0, 1], angle]);
+  const hold = (axis, angle) => [
+    [0, axis, angle],
+    [1, axis, angle],
+  ];
+  const yaw = (angle) => hold([0, 1, 0], angle);
   const clips = [
     {
       name: 'Idle',
@@ -1189,11 +1281,17 @@ function makeAnimations(store, nodeByJoint) {
           [0.5, [0, 1, 0], 0.035],
           [1, [0, 1, 0], -0.035],
         ],
-        'UpperArm.L': [
-          [0, [0, 0, 1], -0.025],
-          [0.5, [0, 0, 1], 0.025],
-          [1, [0, 0, 1], -0.025],
-        ],
+        'UpperArm.L': yaw(1.45),
+        'LowerArm.L': yaw(0.57),
+        'Hand.L': yaw(-2.01),
+        'UpperArm.R': hold([-0.055, -1, -0.12], 1.04),
+        'LowerArm.R': yaw(-0.72),
+        'Hand.R': yaw(0.95),
+        'UpperLeg.L': hold([-0.17, 0, -0.12], 0.209),
+        'UpperLeg.R': hold([0.075, 0, 0.135], 0.155),
+        'LowerLeg.L': hold([1, 0, 0], 0.21),
+        'Foot.L': hold([-0.04, 0, 0.12], 0.126),
+        'Foot.R': hold([-0.075, 0, -0.135], 0.155),
       },
     },
     {
@@ -1288,69 +1386,32 @@ function makeAnimations(store, nodeByJoint) {
     {
       name: 'Bow',
       duration: 1.8,
-      tracks: {
-        Chest: [
-          [0, [0, 1, 0], 0],
-          [0.45, [0, 1, 0], -0.2],
-          [0.72, [0, 1, 0], -0.2],
-          [1, [0, 1, 0], 0],
-        ],
-        'UpperArm.L': [
-          [0, [1, 0, 0], 0],
-          [0.45, [1, 0, 0], -1.05],
-          [0.72, [1, 0, 0], -1.05],
-          [1, [1, 0, 0], 0],
-        ],
-        'LowerArm.L': [
-          [0, [0, 1, 0], 0],
-          [0.45, [0, 1, 0], 0.48],
-          [0.72, [0, 1, 0], 0.48],
-          [1, [0, 1, 0], 0],
-        ],
-        'UpperArm.R': [
-          [0, [1, 0, 0], 0],
-          [0.45, [1, 0, 0], -1.22],
-          [0.72, [1, 0, 0], -1.22],
-          [1, [1, 0, 0], 0],
-        ],
-        'LowerArm.R': [
-          [0, [0, 1, 0], 0],
-          [0.45, [0, 1, 0], -1.18],
-          [0.72, [0, 1, 0], -1.18],
-          [1, [0, 1, 0], 0],
-        ],
-        Head: [
-          [0, [0, 1, 0], 0],
-          [0.45, [0, 1, 0], -0.18],
-          [0.72, [0, 1, 0], -0.18],
-          [1, [0, 1, 0], 0],
-        ],
-      },
+      tracks: bowTracks(bindPosition, BOW_BRACE),
     },
   ];
-  const yaw = (angle) => [
-    [0, [0, 1, 0], angle],
-    [1, [0, 1, 0], angle],
-  ];
+  // Keep the staggered stance when the archer starts drawing.
+  const bowClip = clips.find((clip) => clip.name === 'Bow');
+  for (const [joint, keys] of Object.entries(clips[0].tracks)) {
+    if (joint.includes('Leg.') || joint.startsWith('Foot.')) bowClip.tracks[joint] = keys;
+  }
+  // Brace over a bent lead knee. Let the rear foot turn out under the hip.
   const guard = {
-    Chest: yaw(0),
-    Head: yaw(0),
-    'UpperArm.L': yaw((2 * Math.PI) / 3),
-    'LowerArm.L': yaw(0),
-    'Hand.L': yaw((-2 * Math.PI) / 3),
+    Chest: hold([0.38, 1, 0.12], 0.205),
+    Head: hold([-0.44, -1, 0.09], 0.26),
+    'UpperArm.L': yaw(1.33),
+    'LowerArm.L': yaw(0.58),
+    'Hand.L': yaw(-1.96),
   };
-  const neutralLimbTracks = Object.fromEntries(
-    [
-      'UpperLeg.L',
-      'UpperLeg.R',
-      'LowerLeg.L',
-      'LowerLeg.R',
-      'Foot.L',
-      'Foot.R',
-      'UpperArm.R',
-      'LowerArm.R',
-    ].map((joint) => [joint, yaw(0)]),
-  );
+  const neutralLimbTracks = {
+    'UpperLeg.L': hold([-0.44, 0, -0.24], 0.501),
+    'UpperLeg.R': hold([0.048, 0, 0.255], 0.26),
+    'LowerLeg.L': hold([1, 0, 0], 0.435),
+    'LowerLeg.R': hold([1, 0, 0], 0.27),
+    'Foot.L': hold([-0.055, 0, 0.21], 0.217),
+    'Foot.R': hold([-0.318, 0, -0.22], 0.387),
+    'UpperArm.R': hold([0.09, -1, -0.43], 0.48),
+    'LowerArm.R': hold([0.33, -1, 0.02], 0.67),
+  };
   const march = clips.find(({ name }) => name === 'March');
   const melee = clips.find(({ name }) => name === 'Melee');
   const thrust = {
@@ -1397,14 +1458,39 @@ function makeAnimations(store, nodeByJoint) {
       march.tracks[joint].map(([time, axis, angle]) => [time, axis, angle * 0.48]),
     ]),
   );
-  for (const clip of clips) clip.tracks['Hand.L'] = yaw(0);
+  const marchingGuard = { ...guard };
+  {
+    for (const [side, sign] of [
+      ['L', -1],
+      ['R', 1],
+    ]) {
+      const thigh = 'UpperLeg.' + side;
+      shortSteps[thigh] = shortSteps[thigh].map(([time, , angle]) => {
+        const stride = angle - 0.09;
+        return [time, [stride, 0, sign * 0.128], Math.hypot(stride, 0.128)];
+      });
+      const foot = 'Foot.' + side;
+      shortSteps[foot] = shortSteps[foot].map(([time, , angle]) => [
+        time,
+        [angle, 0, -sign * 0.128],
+        Math.hypot(angle, 0.128),
+      ]);
+    }
+    marchingGuard.Chest = [
+      [0, [0.38, 1, 0.12], 0.205],
+      [0.25, [0.38, 1, 0.08], 0.27],
+      [0.75, [0.38, 1, 0.19], 0.14],
+      [1, [0.38, 1, 0.12], 0.205],
+    ];
+  }
+  for (const clip of clips) clip.tracks['Hand.L'] ??= yaw(0);
   clips.push(
     { name: 'Thrust', duration: 1.35, tracks: thrust },
     { name: 'Guard', duration: 2.4, tracks: { ...neutralLimbTracks, ...guard } },
     {
       name: 'GuardMarch',
       duration: 1.0,
-      tracks: { ...neutralLimbTracks, ...shortSteps, ...guard },
+      tracks: { ...neutralLimbTracks, ...shortSteps, ...marchingGuard },
     },
     {
       name: 'GuardMelee',
@@ -1497,17 +1583,17 @@ function makeAnimations(store, nodeByJoint) {
           [0.7, 0.13],
           [1, 0.02],
         ]),
-        Head: pitch([
-          [0, 0],
-          [0.38, 0.26],
-          [0.74, 0.14],
-          [1, 0.04],
-        ]),
+        Head: [
+          [0, [0, 1, 0], 0],
+          [0.38, [1, 0, 0], 0.27],
+          [0.74, [0, 1, 0], -0.8],
+          [1, [0, 1, 0], -0.68],
+        ],
         'UpperLeg.L': pitch([
           [0, 0],
-          [0.23, -0.32],
-          [0.56, -0.44],
-          [1, -0.15],
+          [0.23, -0.47],
+          [0.56, -0.88],
+          [1, -0.61],
         ]),
         'UpperLeg.R': pitch([
           [0, 0],
@@ -1517,9 +1603,9 @@ function makeAnimations(store, nodeByJoint) {
         ]),
         'LowerLeg.L': pitch([
           [0, 0],
-          [0.3, 0.79],
-          [0.62, 0.34],
-          [1, 0.21],
+          [0.3, 1.08],
+          [0.62, 1.42],
+          [1, 1.24],
         ]),
         'LowerLeg.R': pitch([
           [0, 0],
@@ -1529,18 +1615,18 @@ function makeAnimations(store, nodeByJoint) {
         ]),
         'UpperArm.L': roll([
           [0, 0],
-          [0.36, -0.57],
-          [1, -0.39],
+          [0.36, -0.73],
+          [1, -1.03],
         ]),
         'UpperArm.R': roll([
           [0, 0],
-          [0.48, 0.73],
-          [1, 0.56],
+          [0.48, 0.65],
+          [1, 0.21],
         ]),
         'LowerArm.R': pitch([
           [0, 0],
-          [0.41, -0.62],
-          [1, -0.19],
+          [0.41, -0.94],
+          [1, -0.47],
         ]),
       },
     },
@@ -1550,14 +1636,18 @@ function makeAnimations(store, nodeByJoint) {
       channels = [];
     for (const [joint, keys] of Object.entries(clip.tracks)) {
       const times = keys.map(([fraction]) => fraction * clip.duration);
-      const rotations = keys.flatMap(([, axis, angle]) => quat(axis, angle));
+      const position = joint === 'BowNock';
+      const values = keys.flatMap(([, axis, angle]) => (position ? axis : quat(axis, angle)));
       const sampler = samplers.length;
       samplers.push({
         input: store.accessor(new Float32Array(times), GL.FLOAT, 'SCALAR', undefined, true),
-        output: store.accessor(new Float32Array(rotations), GL.FLOAT, 'VEC4'),
+        output: store.accessor(new Float32Array(values), GL.FLOAT, position ? 'VEC3' : 'VEC4'),
         interpolation: 'LINEAR',
       });
-      channels.push({ sampler, target: { node: nodeByJoint.get(joint), path: 'rotation' } });
+      channels.push({
+        sampler,
+        target: { node: nodeByJoint.get(joint), path: position ? 'translation' : 'rotation' },
+      });
     }
     return {
       name: clip.name,
@@ -1571,12 +1661,156 @@ function makeAnimations(store, nodeByJoint) {
   });
 }
 
-function makeGlb(faction, quality, culture = 'norse') {
+function detailShield(geometry, ids, { culture, faction }) {
+  const [board, , grip, paint] = geometry.Shield;
+  const { roundShield } = culture === 'frankish' ? frankishMeasurements : measurements;
+  const radius = roundShield.diameterMeters / 2;
+  const z = 0.08 + roundShield.boardThicknessMeters;
+  const center = [-0.68, 1.028, z];
+  const rim = emptyPrimitive(ids.Iron);
+  const fitting = emptyPrimitive(ids.SpearIronDark);
+  const boss = emptyPrimitive(ids.SpearIronEdge);
+  const emblem = faction === 'reed' ? emptyPrimitive(paint.material) : paint;
+  geometry.Shield = [board, rim, grip, emblem, fitting, boss];
+  shieldRim(rim, center, radius, 80);
+  const stud = (r, a, h) => add3(center, [r * Math.cos(a), r * Math.sin(a), h]);
+  for (let i = 0; i < 20; i++) {
+    const a = (2 * Math.PI * i) / 20;
+    ellipsoid(fitting, stud(radius - 0.019, a, 0.017), [0.012, 0.012, 0.004], 'Hand.L', 6, 3);
+    ellipsoid(rim, stud(radius - 0.019, a, 0.021), [0.008, 0.008, 0.007], 'Hand.L', 7, 4);
+  }
+  tube(fitting, center, add3(center, [0, 0, 0.012]), 0.112, 'Hand.L', 48);
+  tube(rim, add3(center, [0, 0, 0.011]), add3(center, [0, 0, 0.017]), 0.103, 'Hand.L', 48);
+  ellipsoid(boss, add3(center, [0, 0, 0.016]), [0.086, 0.086, 0.078], 'Hand.L', 32, 14);
+  for (let i = 0; i < 8; i++) {
+    ellipsoid(
+      fitting,
+      stud(0.095, (i * Math.PI) / 4, 0.018),
+      [0.005, 0.005, 0.003],
+      'Hand.L',
+      8,
+      4,
+    );
+  }
+  if (faction !== 'reed') return;
+  // Follow the grain with three brush-shaped ears and long curved leaves.
+  const mark = add3(center, [0, 0, 0.002]);
+  for (const sign of [-1, 0, 1]) {
+    const stroke = (centerline, halfWidth) => {
+      const point = (t, side) => {
+        const [x, y] = centerline(t);
+        const [x1, y1] = centerline(t + 0.001);
+        const w = (side * halfWidth(t)) / Math.hypot(x1 - x, y1 - y);
+        return [x + w * (y1 - y), y - w * (x1 - x)];
+      };
+      for (let i = 0; i < 20; i++) {
+        const a = i / 20,
+          b = (i + 1) / 20;
+        shieldPaint(emblem, mark, radius, [point(a, -1), point(a, 1), point(b, 1), point(b, -1)]);
+      }
+    };
+    stroke(
+      (t) => [sign * (0.058 + 0.45 * t * t), -0.91 + (sign ? 1.52 : 1.75) * t],
+      () => 0.019,
+    );
+    stroke(
+      (t) => [sign * (0.328 + 0.237 * t), sign ? 0.31 + 0.373 * t : 0.381 + 0.407 * t],
+      (t) => 0.078 * (0.19 + 0.81 * Math.sin(t * Math.PI) ** 0.36),
+    );
+    if (sign)
+      stroke(
+        (t) => [sign * (0.098 + 0.568 * t * t), -0.88 + 1.23 * t - 0.895 * t * t + 0.266 * t ** 3],
+        (t) => 0.063 * Math.sin(t * Math.PI) ** 0.84 + 0.005,
+      );
+  }
+}
+
+// Pack surface tint and baked occlusion together. Hard metal, wool and skin
+// retain their different light responses without a draw call per facial feature.
+function packDetailedBody(parts, materials) {
+  const packed = new Map();
+  for (const part of parts) {
+    if (!part.indices.length) continue;
+    const material = materials[part.material],
+      pbr = material.pbrMetallicRoughness;
+    const family =
+      pbr.metallicFactor > 0
+        ? 'Hardware'
+        : pbr.baseColorTexture
+          ? material.doubleSided
+            ? 'Mantle'
+            : 'Fabric'
+          : 'Complexion';
+    if (!packed.has(family)) {
+      const target = emptyPrimitive(materials.length);
+      target.colors = [];
+      packed.set(family, target);
+      materials.push({
+        name: family,
+        doubleSided: !!material.doubleSided,
+        pbrMetallicRoughness: { ...pbr, baseColorFactor: [1, 1, 1, 1] },
+      });
+    }
+    const target = packed.get(family);
+    const start = target.positions.length / 3;
+    copyRegions(target, part, start, material);
+    for (const attribute of ['positions', 'normals', 'uvs', 'joints', 'weights']) {
+      for (const value of part[attribute]) target[attribute].push(value);
+    }
+    for (const index of part.indices) target.indices.push(start + index);
+    for (const [index, value] of part.colors.entries())
+      target.colors.push(value * pbr.baseColorFactor[index % 3]);
+  }
+  return [...packed.values()];
+}
+
+function makeBody(materials, materialIds, style) {
+  const sculptMaterials = style.high
+    ? { ...spearmanClothingMaterials, ...spearmanHeadMaterials }
+    : {};
+  for (const [name, material] of Object.entries(sculptMaterials)) {
+    materialIds[name] = materials.length;
+    materials.push({
+      name,
+      ...(material.doubleSided ? { doubleSided: true } : {}),
+      pbrMetallicRoughness: {
+        baseColorFactor: [...material.color, 1],
+        roughnessFactor: material.roughness ?? 0.88,
+        metallicFactor: material.metallic ?? 0,
+        ...(material.texture ? { baseColorTexture: { index: 0 } } : {}),
+      },
+    });
+  }
+  const bodyParts = new Map();
+  const part = (name) => {
+    if (!bodyParts.has(name)) bodyParts.set(name, emptyPrimitive(materialIds[name]));
+    return bodyParts.get(name);
+  };
+  const helpers = { vertex, ellipsoid, tube, skinRings, limbLoft, box, region };
+  if (!style.high) {
+    const body = ['Cloth', 'Skin', 'LeatherWood', 'Iron'].map(part);
+    sculptDistantWarrior(part, helpers, style);
+    return body;
+  }
+  sculptSpearmanClothing(part, helpers);
+  sculptSpearmanHead(part, helpers, style);
+  return [...bodyParts.values()];
+}
+
+function makeGlb(faction, quality, culture = 'norse', spearmanPreview = false) {
   const high = quality === 'high';
+  const artRevision = spearmanPreview ? `${ART_REVISION}-spearman-preview` : ART_REVISION;
   const store = new BinaryStore();
-  const imageView = high ? store.add(makeAtlas(faction, culture)) : null;
+  const imageView = high ? store.add(makeAtlas()) : null;
+  const shieldView = high ? store.add(makeShieldGrain()) : null;
   const { materials, id: materialIds } = makeMaterials(faction, high, 0, culture);
-  const geometry = buildGeometry(high, materialIds, culture);
+  const style = { high, culture, faction };
+  const body = makeBody(materials, materialIds, style);
+  const geometry = buildGeometry(high, materialIds, culture, faction);
+  geometry.Body = body;
+  if (high) detailShield(geometry, materialIds, style);
+  finishWarrior(geometry, materials, JOINTS, style);
+  if (high) geometry.Body = packDetailedBody(geometry.Body, materials);
   let lowPaletteView;
   if (!high) {
     const paletteMaterial = materials.length;
@@ -1607,6 +1841,13 @@ function makeGlb(faction, quality, culture = 'norse') {
     nodeByJoint.set(name, index);
     if (parent) (nodes[nodeByJoint.get(parent)].children ??= []).push(index);
   }
+  const appearance = {
+    culture,
+    faction,
+    surfaces: Object.fromEntries(
+      geometry.Body.filter((p) => p.regions).map((p) => [materials[p.material].name, p.regions]),
+    ),
+  };
   const meshNodeIndices = [];
   MESH_NAMES.forEach((name, mesh) => {
     meshNodeIndices.push(nodes.length);
@@ -1614,7 +1855,11 @@ function makeGlb(faction, quality, culture = 'norse') {
       name,
       mesh,
       skin: 0,
-      extras: { role: name.toLowerCase(), defaultVisible: name === 'Body' },
+      extras: {
+        role: name.toLowerCase(),
+        defaultVisible: name === 'Body',
+        ...(name === 'Body' ? { appearance } : {}),
+      },
     });
   });
 
@@ -1629,10 +1874,7 @@ function makeGlb(faction, quality, culture = 'norse') {
   const gltf = {
     asset: {
       version: '2.0',
-      generator:
-        culture === 'frankish'
-          ? 'Shieldwall original procedural Frankish warrior generator (L04a)'
-          : 'Shieldwall original procedural warrior generator (S22a)',
+      generator: `Shieldwall original procedural warrior generator (${artRevision})`,
       copyright: 'Original project-owned procedural asset',
     },
     scene: 0,
@@ -1657,9 +1899,13 @@ function makeGlb(faction, quality, culture = 'norse') {
               bufferView: imageView,
               mimeType: 'image/png',
             },
+            { name: 'shield-board-grain', bufferView: shieldView, mimeType: 'image/png' },
           ],
           samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
-          textures: [{ name: 'WarriorAtlas', sampler: 0, source: 0 }],
+          textures: [
+            { name: 'WarriorAtlas', sampler: 0, source: 0 },
+            { name: 'ShieldBoardGrain', sampler: 0, source: 1 },
+          ],
         }
       : {
           images: [
@@ -1677,7 +1923,7 @@ function makeGlb(faction, quality, culture = 'norse') {
     buffers: [{ byteLength: binary.length }],
     extras: {
       shieldwall: {
-        artRevision: culture === 'frankish' ? 'L04a' : 'S22a',
+        artRevision,
         ...(culture === 'frankish' ? { culture } : {}),
         faction,
         quality,
@@ -1716,20 +1962,26 @@ function encodeGlb(gltf, binary) {
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const outputDirectory = resolve(projectRoot, 'public/assets');
+async function writeWarrior(filename, glb) {
+  const file = resolve(outputDirectory, filename);
+  await writeFile(file, glb);
+  console.log(`wrote ${file} (${glb.length.toLocaleString()} bytes)`);
+}
+
 await mkdir(outputDirectory, { recursive: true });
-for (const faction of ['reed', 'hill']) {
-  for (const quality of ['high', 'low']) {
-    const file = resolve(outputDirectory, `warrior-${faction}-${quality}.glb`);
-    const glb = makeGlb(faction, quality);
-    await writeFile(file, glb);
-    console.log(`wrote ${file} (${glb.length.toLocaleString()} bytes)`);
+if (!process.argv.includes('--spearman-preview')) {
+  for (const culture of ['norse', 'frankish']) {
+    for (const faction of ['reed', 'hill']) {
+      for (const quality of ['high', 'low']) {
+        const prefix = culture === 'norse' ? 'warrior' : 'warrior-frankish';
+        await writeWarrior(
+          `${prefix}-${faction}-${quality}.glb`,
+          makeGlb(faction, quality, culture),
+        );
+      }
+    }
   }
 }
-for (const faction of ['reed', 'hill']) {
-  for (const quality of ['high', 'low']) {
-    const file = resolve(outputDirectory, `warrior-frankish-${faction}-${quality}.glb`);
-    const glb = makeGlb(faction, quality, 'frankish');
-    await writeFile(file, glb);
-    console.log(`wrote ${file} (${glb.length.toLocaleString()} bytes)`);
-  }
+{
+  await writeWarrior('warrior-norse-spearman-preview.glb', makeGlb('reed', 'high', 'norse', true));
 }

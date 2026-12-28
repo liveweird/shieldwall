@@ -42,22 +42,67 @@ test('presents the skinned leader, axe and bow silhouettes at tactical inspectio
   });
 
   const canvas = page.locator('canvas');
+  const angle = page.getByLabel('Warrior angle');
   await inspect(page, 'reed-spearmen', 'reed-spearmen-2', 'spear');
   await expect(renderableCloakFigures).toHaveAttribute('data-friendly-cloaks', '1');
+  await angle.selectOption('three-quarter');
   await canvas.screenshot({ path: test.info().outputPath('norse-leader.png') });
+  await angle.selectOption('face');
+  await canvas.screenshot({ path: test.info().outputPath('leader-face.png') });
   await inspect(page, 'reed-axemen', 'reed-axemen-1', 'axe');
   await expect(renderableCloakFigures).toHaveAttribute('data-friendly-cloaks', '1');
+  await angle.selectOption('three-quarter');
   await canvas.screenshot({ path: test.info().outputPath('norse-axeman.png') });
 
+  await angle.selectOption('face');
+  await canvas.screenshot({ path: test.info().outputPath('axe-face.png') });
   await inspect(page, 'reed-bowmen', 'reed-bowmen-1', 'sword');
+  await angle.selectOption('face');
+  await canvas.screenshot({ path: test.info().outputPath('archer-face.png') });
   await page.getByRole('button', { name: 'Shoot visible targets' }).click();
-  await page.getByRole('button', { name: '1×', exact: true }).click();
-  await expect(page.locator('[data-weapon-kind]')).toHaveAttribute('data-weapon-kind', 'bow');
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await expect(
-    page.getByText('Requested rate', { exact: true }).locator('..').locator('strong'),
-  ).toHaveText('0×');
-  await canvas.screenshot({ path: test.info().outputPath('norse-bowman.png') });
+  // Pause on the observed phase change so the inspection images always show
+  // the carry, held draw and follow-through on the same live order.
+  for (const phase of ['drawing', 'aiming', 'recovery']) {
+    await page.evaluate((wanted) => {
+      const field = [...document.querySelectorAll('dt')].find(
+        (item) => item.textContent === 'Ranged phase',
+      )?.nextElementSibling;
+      const pause = [...document.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Pause',
+      );
+      if (!field || !pause) throw new Error('Missing archer controls');
+      const observer = new MutationObserver(() => {
+        if (field.textContent?.trim() !== wanted) return;
+        observer.disconnect();
+        pause.click();
+      });
+      observer.observe(field, { childList: true, subtree: true, characterData: true });
+    }, phase);
+    await page.getByRole('button', { name: '1×', exact: true }).click();
+    await expect(
+      page.getByText('Ranged phase', { exact: true }).locator('..').locator('dd'),
+    ).toHaveText(phase, { timeout: 15000 });
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    if (phase === 'drawing') {
+      await expect(page.locator('[data-weapon-kind]')).toHaveAttribute('data-weapon-kind', 'bow');
+      await angle.selectOption('three-quarter');
+      await canvas.screenshot({ path: test.info().outputPath('archer-line.png') });
+      await angle.selectOption('front');
+      await canvas.screenshot({ path: test.info().outputPath('norse-bowman.png') });
+      await angle.selectOption('spear');
+      await canvas.screenshot({ path: test.info().outputPath('archer-carry-side.png') });
+      continue;
+    }
+    await angle.selectOption('three-quarter');
+    await canvas.screenshot({ path: test.info().outputPath('archer-' + phase + '.png') });
+    await angle.selectOption('spear');
+    await canvas.screenshot({ path: test.info().outputPath('archer-' + phase + '-side.png') });
+    await angle.selectOption('shield');
+    await canvas.screenshot({ path: test.info().outputPath('archer-' + phase + '-left.png') });
+  }
   expect(errors).toEqual([]);
 });
 

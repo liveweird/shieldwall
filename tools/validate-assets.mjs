@@ -17,7 +17,7 @@ const bundles = [
 const requiredMeshes = ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver', 'LeaderCloak'];
 const lowBodySourceMaterials = ['Cloth', 'Skin', 'LeatherWood', 'Iron'];
 const lowEquipmentMaterials = {
-  Shield: ['LeatherWood', 'Iron', 'LeatherWood', 'Accent'],
+  Shield: ['ShieldBoard', 'Iron', 'LeatherWood', 'Accent'],
   Spear: ['LeatherWood', 'Iron'],
   Sword: ['Iron', 'LeatherWood'],
   Axe: ['LeatherWood', 'Iron'],
@@ -86,6 +86,60 @@ function readAccessor(asset, bytes, accessorIndex) {
       bytes[component.read](start + element * stride + axis * component.bytes),
     ),
   );
+}
+
+// The renderer removes complete surfaces by the first index of each
+// triangle. A cross-region triangle would leave a hole or a stray sliver.
+function validateAppearance(asset, bytes, body, filename, culture, faction, level) {
+  const appearance = body.extras?.appearance;
+  if (appearance?.culture !== culture || appearance.faction !== faction)
+    throw new Error(filename + ': missing or mismatched appearance metadata.');
+  const required = new Set(['face', 'locks', 'beard', 'helmet', 'mantle', 'crown']);
+  if (level === 'high')
+    for (const name of [
+      'forelock',
+      'cap',
+      'band',
+      'brow',
+      'shade',
+      'moustache',
+      'mouth',
+      'tie',
+      'tail',
+      'strap',
+    ])
+      required.add(name);
+  for (const [surface, ranges] of Object.entries(appearance.surfaces)) {
+    const primitive = asset.meshes[body.mesh].primitives.find(
+      (p) => asset.materials[p.material].name === surface,
+    );
+    if (!primitive || primitive.attributes.COLOR_0 === undefined)
+      throw new Error(filename + ': missing appearance surface ' + surface);
+    const owners = new Uint16Array(asset.accessors[primitive.attributes.POSITION].count);
+    for (const [i, { name, start, count, tint }] of ranges.entries()) {
+      if (
+        !Number.isInteger(start) ||
+        !Number.isInteger(count) ||
+        count <= 0 ||
+        start < 0 ||
+        start + count > owners.length ||
+        tint.length !== 3 ||
+        !tint.every((v) => Number.isFinite(v) && v > 0) ||
+        owners.subarray(start, start + count).some(Boolean)
+      )
+        throw new Error(filename + ': invalid appearance range ' + name);
+      owners.fill(i + 1, start, start + count);
+      required.delete(name);
+    }
+    const indices = readAccessor(asset, bytes, primitive.indices);
+    for (let i = 0; i < indices.length; i += 3) {
+      const owner = owners[indices[i][0]];
+      if (owner !== owners[indices[i + 1][0]] || owner !== owners[indices[i + 2][0]])
+        throw new Error(filename + ': triangle crosses appearance ranges in ' + surface);
+    }
+  }
+  if (required.size)
+    throw new Error(filename + ': missing appearance ranges ' + [...required].join(', '));
 }
 
 function decodeRgbaPng(bytes) {
@@ -383,119 +437,139 @@ function validateEquipmentScale(asset, bytes, filename, level, kitMeasurements) 
 const results = [];
 let errors = 0;
 let canonicalRig;
-for (const side of sides) {
-  for (const { bundle, level } of bundles.flatMap((bundle) =>
-    levels.map((level) => ({ bundle, level })),
-  )) {
-    const filename = `${bundle.prefix}-${side}-${level}.glb`;
-    const bytes = await readFile(new URL(`../public/assets/${filename}`, import.meta.url));
-    const report = await validateBytes(new Uint8Array(bytes), { uri: filename, maxIssues: 100 });
-    if (report.issues.numErrors > 0) {
-      console.error(JSON.stringify({ filename, issues: report.issues }, null, 2));
-      errors += report.issues.numErrors;
-      continue;
-    }
-    const asset = readGlbJson(bytes);
-    const metadata = asset.extras?.shieldwall;
-    if (
-      metadata?.artRevision !== (bundle.culture === 'frankish' ? 'L04a' : 'S22a') ||
-      (bundle.culture === 'frankish'
-        ? metadata.culture !== 'frankish'
-        : metadata.culture !== undefined)
-    ) {
-      throw new Error(`${filename}: culture/revision metadata does not match its asset bundle.`);
-    }
-    for (const name of requiredMeshes) {
-      if (!asset.nodes?.some((node) => node.name === name && node.mesh !== undefined)) {
-        throw new Error(`${filename}: missing gear/body node ${name}`);
-      }
-    }
-    for (const name of requiredAnimations) {
-      if (
-        !asset.animations?.some(
-          (animation) => animation.name === name && animation.channels.length > 0,
-        )
-      ) {
-        throw new Error(`${filename}: missing animation ${name}`);
-      }
-    }
-    const body = asset.nodes.find((node) => node.name === 'Body');
-    if (body.skin === undefined || !asset.skins?.[body.skin]?.joints.length) {
-      throw new Error(`${filename}: Body must use a skin.`);
-    }
-    for (const name of requiredMeshes) {
-      const node = asset.nodes.find((candidate) => candidate.name === name);
-      const mesh = asset.meshes[node.mesh];
-      if (
-        node.skin !== body.skin ||
-        !mesh.primitives.every(
-          (primitive) => 'JOINTS_0' in primitive.attributes && 'WEIGHTS_0' in primitive.attributes,
-        )
-      ) {
-        throw new Error(`${filename}: ${name} must use the shared skin and weighted primitives.`);
-      }
-    }
-    if (
-      level === 'high' &&
-      !asset.materials?.some((material) => {
-        const texture = asset.textures?.[material.pbrMetallicRoughness?.baseColorTexture?.index];
-        return asset.images?.[texture?.source]?.bufferView !== undefined;
-      })
-    ) {
-      throw new Error(`${filename}: high detail needs a material using an embedded texture.`);
-    }
-    if (asset.buffers.some((buffer) => buffer.uri) || asset.images?.some((image) => image.uri)) {
-      throw new Error(`${filename}: all asset resources must be embedded.`);
-    }
-    const skin = asset.skins[body.skin];
-    const jointSet = new Set(skin.joints);
-    const rig = JSON.stringify({
-      joints: skin.joints.map((index) => {
-        const node = asset.nodes[index];
-        return {
-          name: node.name,
-          children: (node.children ?? [])
-            .filter((child) => jointSet.has(child))
-            .map((child) => asset.nodes[child].name),
-          translation: node.translation ?? [0, 0, 0],
-          rotation: node.rotation ?? [0, 0, 0, 1],
-        };
-      }),
-      clips: asset.animations.map((animation) => ({
-        name: animation.name,
-        channels: animation.channels.map((channel) => ({
-          joint: asset.nodes[channel.target.node]?.name,
-          path: channel.target.path,
-        })),
-        duration: Math.max(
-          ...animation.samplers.map((sampler) => asset.accessors[sampler.input].max?.[0] ?? 0),
-        ),
-      })),
-    });
-    if (canonicalRig === undefined) canonicalRig = rig;
-    if (rig !== canonicalRig)
-      throw new Error(`${filename}: rig or animation contract differs between factions/LODs.`);
-    const lowBodyPalette =
-      level === 'low' ? validateLowBodyPalette(asset, bytes, filename) : undefined;
-    results.push({
-      filename,
-      culture: bundle.culture,
+const variants = sides.flatMap((side) =>
+  bundles.flatMap((bundle) =>
+    levels.map((level) => ({
+      bundle,
       side,
       level,
-      bytes: bytes.length,
-      triangles: triangleCount(asset),
-      joints: skin.joints.length,
-      warnings: report.issues.numWarnings,
-      equipmentSpansMeters: validateEquipmentScale(
-        asset,
-        bytes,
-        filename,
-        level,
-        bundle.measurements,
-      ),
-      ...(lowBodyPalette ? { lowBodyPalette } : {}),
-    });
+      revision: 'S22b',
+      filename: `${bundle.prefix}-${side}-${level}.glb`,
+    })),
+  ),
+);
+variants.push({
+  bundle: bundles[0],
+  side: 'reed',
+  level: 'high',
+  revision: 'S22b-spearman-preview',
+  filename: 'warrior-norse-spearman-preview.glb',
+});
+for (const { bundle, side, level, revision, filename } of variants) {
+  const bytes = await readFile(new URL(`../public/assets/${filename}`, import.meta.url));
+  const report = await validateBytes(new Uint8Array(bytes), { uri: filename, maxIssues: 100 });
+  if (report.issues.numErrors > 0) {
+    console.error(JSON.stringify({ filename, issues: report.issues }, null, 2));
+    errors += report.issues.numErrors;
+    continue;
   }
+  const asset = readGlbJson(bytes);
+  const metadata = asset.extras?.shieldwall;
+  if (
+    metadata?.artRevision !== revision ||
+    (bundle.culture === 'frankish'
+      ? metadata.culture !== 'frankish'
+      : metadata.culture !== undefined)
+  ) {
+    throw new Error(`${filename}: culture/revision metadata does not match its asset bundle.`);
+  }
+  for (const name of requiredMeshes) {
+    if (!asset.nodes?.some((node) => node.name === name && node.mesh !== undefined)) {
+      throw new Error(`${filename}: missing gear/body node ${name}`);
+    }
+  }
+  for (const name of requiredAnimations) {
+    if (
+      !asset.animations?.some(
+        (animation) => animation.name === name && animation.channels.length > 0,
+      )
+    ) {
+      throw new Error(`${filename}: missing animation ${name}`);
+    }
+  }
+  const body = asset.nodes.find((node) => node.name === 'Body');
+  if (body.skin === undefined || !asset.skins?.[body.skin]?.joints.length) {
+    throw new Error(`${filename}: Body must use a skin.`);
+  }
+  for (const name of requiredMeshes) {
+    const node = asset.nodes.find((candidate) => candidate.name === name);
+    const mesh = asset.meshes[node.mesh];
+    if (
+      node.skin !== body.skin ||
+      !mesh.primitives.every(
+        (primitive) => 'JOINTS_0' in primitive.attributes && 'WEIGHTS_0' in primitive.attributes,
+      )
+    ) {
+      throw new Error(`${filename}: ${name} must use the shared skin and weighted primitives.`);
+    }
+  }
+  if (level === 'high') {
+    for (const [materialName, textureName] of [
+      ['Cloth', 'WarriorAtlas'],
+      ['ShieldBoard', 'ShieldBoardGrain'],
+    ]) {
+      const material = asset.materials?.find(({ name }) => name === materialName);
+      const texture = asset.textures?.[material?.pbrMetallicRoughness?.baseColorTexture?.index];
+      if (
+        texture?.name !== textureName ||
+        asset.images?.[texture.source]?.bufferView === undefined
+      ) {
+        throw new Error(`${filename}: ${materialName} must use embedded ${textureName}.`);
+      }
+    }
+  }
+  if (asset.buffers.some((buffer) => buffer.uri) || asset.images?.some((image) => image.uri)) {
+    throw new Error(`${filename}: all asset resources must be embedded.`);
+  }
+  validateAppearance(asset, bytes, body, filename, bundle.culture, side, level);
+  const skin = asset.skins[body.skin];
+  const jointSet = new Set(skin.joints);
+  const rig = JSON.stringify({
+    joints: skin.joints.map((index) => {
+      const node = asset.nodes[index];
+      return {
+        name: node.name,
+        children: (node.children ?? [])
+          .filter((child) => jointSet.has(child))
+          .map((child) => asset.nodes[child].name),
+        translation: node.translation ?? [0, 0, 0],
+        rotation: node.rotation ?? [0, 0, 0, 1],
+      };
+    }),
+    clips: asset.animations.map((animation) => ({
+      name: animation.name,
+      channels: animation.channels.map((channel) => ({
+        joint: asset.nodes[channel.target.node]?.name,
+        path: channel.target.path,
+      })),
+      duration: Math.max(
+        ...animation.samplers.map((sampler) => asset.accessors[sampler.input].max?.[0] ?? 0),
+      ),
+    })),
+  });
+  if (canonicalRig === undefined) canonicalRig = rig;
+  if (rig !== canonicalRig)
+    throw new Error(`${filename}: rig or animation contract differs between factions/LODs.`);
+  const lowBodyPalette =
+    level === 'low' ? validateLowBodyPalette(asset, bytes, filename) : undefined;
+  results.push({
+    filename,
+    culture: bundle.culture,
+    side,
+    level,
+    bytes: bytes.length,
+    triangles: triangleCount(asset),
+    joints: skin.joints.length,
+    warnings: report.issues.numWarnings,
+    equipmentSpansMeters: validateEquipmentScale(
+      asset,
+      bytes,
+      filename,
+      level,
+      bundle.measurements,
+    ),
+    ...(lowBodyPalette ? { lowBodyPalette } : {}),
+  });
 }
 for (const bundle of bundles) {
   for (const side of sides) {

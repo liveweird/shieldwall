@@ -83,6 +83,7 @@ export interface BattlefieldViewProps {
   moveDestination?: BattlefieldMoveTarget | null;
   routePreview?: RoutePreview | null;
   initialSimplerDistantShadows?: boolean;
+  spearmanArtPreview?: boolean;
   onSelectEntity(entityId: string): void;
   onMove(destination: BattlefieldMoveTarget): void;
 }
@@ -95,6 +96,7 @@ export function BattlefieldView({
   moveDestination = null,
   routePreview = null,
   initialSimplerDistantShadows = false,
+  spearmanArtPreview = false,
   onSelectEntity,
   onMove,
 }: BattlefieldViewProps) {
@@ -498,6 +500,7 @@ export function BattlefieldView({
           setProjectedOwnEntity((current) =>
             current?.entityId === next?.entityId &&
             current?.weaponKind === next?.weaponKind &&
+            current?.warriorArt === next?.warriorArt &&
             current?.xRatio === next?.xRatio &&
             current?.yRatio === next?.yRatio &&
             current?.cameraPosition.x === next?.cameraPosition.x &&
@@ -532,6 +535,7 @@ export function BattlefieldView({
           ),
       },
       warriorCulture,
+      spearmanArtPreview,
     )
       .then((created) => {
         if (!active) {
@@ -562,7 +566,12 @@ export function BattlefieldView({
       foleyRef.current?.setObservation(observationRef.current, clockRef.current, null);
       battlefield?.dispose();
     };
-  }, [warriorCulture]);
+  }, [warriorCulture, spearmanArtPreview]);
+
+  useEffect(() => {
+    if (!ready || !spearmanArtPreview || selectedEntityRef.current !== 'reed-wall-1') return;
+    sceneRef.current?.setCameraPreset('close');
+  }, [ready, spearmanArtPreview, observation?.battleId]);
 
   function setCamera(preset: BattlefieldCameraPreset): void {
     sceneRef.current?.setCameraPreset(preset);
@@ -663,6 +672,25 @@ export function BattlefieldView({
           <button type="button" disabled={!ready} onClick={() => setCamera('close')}>
             Close inspection
           </button>
+          {selectedEntityId && (
+            <select
+              aria-label="Warrior angle"
+              disabled={!ready}
+              value=""
+              onChange={(event) => sceneRef.current?.inspectWarrior(event.currentTarget.value)}
+            >
+              <option value="" disabled>
+                Warrior angle
+              </option>
+              <option value="face">Face</option>
+              <option value="front">Front</option>
+              <option value="three-quarter">Three-quarter</option>
+              <option value="spear">Right side</option>
+              <option value="shield">Left side</option>
+              <option value="back">Back</option>
+              <option value="grip">Right hand</option>
+            </select>
+          )}
           {visibleAnimals !== undefined && (
             <select
               aria-label="Inspect animal"
@@ -982,6 +1010,7 @@ export function BattlefieldView({
         data-pose-pitch={projectedOwnEntity?.pose?.pitch}
         data-pose-tick={projectedOwnEntity?.pose?.tick}
         data-warrior-detail={projectedOwnEntity?.pose?.detail}
+        data-warrior-art={projectedOwnEntity?.warriorArt}
         data-x-ratio={projectedOwnEntity?.xRatio}
         data-y-ratio={projectedOwnEntity?.yRatio}
         data-camera-x={projectedOwnEntity?.cameraPosition.x}

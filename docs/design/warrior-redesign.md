@@ -1,0 +1,72 @@
+# Warrior model redesign
+
+![Shieldwall warrior art direction, with spear infantry, axe infantry, an archer and a leader in each culture](reference/warrior-redesign.png)
+
+Start each warrior role from the concept sheet above. Northgard and Age of Empires IV are references for how strongly to shape a character's silhouette and how much detail to keep at a tactical camera distance. Shieldwall's direction is grounded caricature. Hands, boots and brows can be pronounced, while clothing, materials and equipment stay plausible for an early medieval skirmish.
+
+- **Spearmen** read as a long upright spear carried beside a round shield. The shield's boss, rim and heraldry face the tactical camera.
+- **Axemen** wear swept-back hair, full or tied beards and a sloping mantle. They carry a short, broad bearded axe. Its negative space and shorter line distinguish it from the spear above a shared shield outline.
+- **Archers** read as an open silhouette with a bowed stave and visible arrows above the shoulder. A close wool cap, short beard or bare chin and a diagonal leather strap leave the shoulders clear. The high quiver carries the cue from behind.
+- **Leaders** wear a broad draped mantle with a contrasting edge and a prominent clasp. Their role is readable with either a spear or a sword.
+- **Cultures and factions** have separate cues. Norse spear infantry wear a nasal helmet and shorter tunic. Frankish retainers wear open-faced iron helmets and longer tunics with woven borders. Raised straps divide the pointed crown into six plates. A riveted brow band and tapering cheek guards frame the face. Reed carries ochre reeds over cool blue-green or blue. Hill uses warmer paint with a ridge or stepped cross. Faction insignia use shape as well as color.
+
+The first playable pass rebuilds the faces, headwear, tunics, legs, sleeves and boots as shaped mesh surfaces. Cheeks and noses are part of the face geometry, and the arms and legs use blended weights around the elbows and knees. The higher-detail meshes add more contours for cloth folds and facial features. Equipment silhouettes follow the concept with a broader bearded axe, a more curved bow and a raised quiver.
+
+All eight warrior GLBs come from the [editable procedural source](../../tools/assets/generate-warriors.mjs). Both detail levels use the same measured equipment, shared skin and clip set. At inspection distance, the generator adds leg wraps, weave, pouches, shield grain, rivets and cloak fittings.
+
+## Roster inspection
+
+The Norse spearman’s proportions now carry through to spear, axe, sword and bow users in both cultures and factions. Within each kit, role changes swap weapons, shields, quivers and the bordered leader cloak on the same body. The [appearance system](../../src/battlefield/warriorAppearance.ts) gives each warrior a stable combination of jaw shape, nose, brow, hair shade and length, moustache and beard. Numbered units in one formation cycle through twelve profiles. Haircuts, facial hair and headgear also depend on the role. The archery kit stays with its wearer when he draws his sword. High detail uses the sculpted anatomy and baked shading. The [formation model](../../tools/assets/warrior-distance.mjs) follows the same outline with fewer surfaces.
+
+[Shieldwall drill](reference/warrior-redesign/roster-shieldwall.png) · [Hill shield line](reference/warrior-redesign/roster-hill.png) · [Norse leader](reference/warrior-redesign/roster-norse-leader.png) · [Axemen](reference/warrior-redesign/roster-norse-axeman.png) · [Archers](reference/warrior-redesign/roster-norse-bowman.png) · [Frankish leader](reference/warrior-redesign/roster-frankish-retinue-leader.png) · [Frankish portrait](reference/warrior-redesign/roster-frankish-face.png) · [Frankish Estate](reference/warrior-redesign/roster-frankish-estate-overlook.png)
+
+[Axeman portrait](reference/warrior-redesign/axe-face.png) · [Archer portrait](reference/warrior-redesign/archer-face.png) · [Archer line](reference/warrior-redesign/archer-line.png) · [Norse leader portrait](reference/warrior-redesign/leader-face.png)
+
+Select a friendly warrior and choose **Warrior angle** for a close view in the running game. Try [Frankish Estate](http://127.0.0.1:5173/?mode=command&arena=frankish-estate&renderer=webgl) for the segmented helmet, different beard cuts and longer tunic. Compare the [previous wool cap](reference/warrior-redesign/frankish-cloth-cap.png) with the [iron helmet in the same scene](reference/warrior-redesign/roster-frankish-retinue-leader.png). The current roster awaits the owner’s visual review.
+
+### Archer stance
+
+Compare the third figure in each row of the concept with the [old pose](reference/warrior-redesign/archer-old-carry.png), [current carry](reference/warrior-redesign/archer-carry.png), [bow side](reference/warrior-redesign/archer-carry-left.png), [drawing side](reference/warrior-redesign/archer-carry-side.png), [full draw](reference/warrior-redesign/archer-aiming-side.png) and [release](reference/warrior-redesign/archer-recovery.png). The game keeps the bow in the left hand. The free hand hangs by the hip and swings during a march. The lower tip angles forward to clear the boots.
+
+The [formation capture](reference/warrior-redesign/archer-line.png) uses the seeded Open Meadow roster test. For the individual views, the same setup uses one Reed bowman. Full verification passed with 941 tests and a production build. Seven browser checks covered the roster, archery and spearman preview. See `test-results/astra-spearman/verify-bow-final.log`, `browser-bow3.log` and `browser-bow-solo.log`.
+
+The [animation source](../../tools/assets/bow-pose.mjs) sets hand positions and elbow directions, then solves the arm rotations when generating the assets. The upper body turns over planted feet, the string comes to the cheek and the drawing hand follows through before the bow lowers. The detailed model shows the arrow on the string during the draw. Only the battle simulation creates a flying projectile. The [rig tests](../../tests/battlefield/warriorRig.test.ts) check both detail levels, including the transition out of a shot interrupted by a hit.
+
+## Norse spearman study
+
+Open the [12v12 inspection view](http://127.0.0.1:5173/?mode=command&arena=skirmish&warriorArt=spearman&renderer=webgl) or the [Shieldwall Drill](http://127.0.0.1:5173/?mode=command&arena=shieldwall&warriorArt=spearman&renderer=webgl) on the local dev server. The camera starts on Reed wall warrior 1. **Warrior angle** offers a face close-up, front, spear side, shield side, back and grip views. Drag to orbit. Close inspection returns to the starting angle. Zooming out beyond inspection range swaps in the usual low-detail warrior. This optional preview loads a separate file for the selected spearman. It currently reproduces the standard high-detail Reed Norse design.
+
+Valheim is the primary reference for lean proportions and an agile guard. Compare the [character creation silhouette](https://aggronaut.com/2021/02/09/valheim-early-impressions/) with the [armed stance](https://files.vgtimes.com/download/posts/2021-02/thumbs/1613811271_valheim_beginner_tips_tricks_cover.0.webp). The spearman keeps Shieldwall's own iron helmet with a nasal guard, ochre reeds, short teal mantle and linen layers. Narrow lids, a low uneven brow, pronounced cheekbones and a compressed mouth give the face a stern expression. The forearm ridges, opposing thumb, curved fingers and flared tunic are modeled surfaces. The generator bakes contact shading into the body vertices. Hip, knee and ankle rotations plant the guard and release into the shared march. The full roster shares these stance changes and the asymmetric fall. Both hands wrap around vertical grips, with separate mounts behind the shield.
+
+[Face](reference/warrior-redesign/skirmish-face.png) · [Three-quarter](reference/warrior-redesign/skirmish-close.png) · [Front](reference/warrior-redesign/skirmish-front.png) · [Spear side](reference/warrior-redesign/skirmish-spear.png) · [Shield side](reference/warrior-redesign/skirmish-shield.png) · [Back](reference/warrior-redesign/skirmish-back.png) · [Grip](reference/warrior-redesign/skirmish-grip.png) · [Formation](reference/warrior-redesign/skirmish-formation.png) · [March](reference/warrior-redesign/skirmish-march.png)
+
+The [spearman checks](../../tests/browser/spearmanArtPreview.spec.ts) exercise preview routing, selection, angles, movement and the standard drill. The [role captures](../../tests/browser/warriorArt.spec.ts) and [estate inspection](../../tests/browser/frankishEstate.spec.ts) use the regular roster. The Hill capture uses the [spectator skirmish](http://127.0.0.1:5173/?mode=command&arena=skirmish&spectate=1&renderer=webgl) with Hill selected under **View faction**. Verification logs and captures are under `test-results/astra-spearman/`.
+
+The nine exported files passed asset validation with zero errors and warnings. Including all interchangeable gear, each detailed file contains 53,926–55,854 triangles and each formation file contains 3,376–3,520. The battle selects a subset of that gear. Native GPU performance for the new meshes still needs measurement.
+
+The [appearance tests](../../tests/battlefield/warriorAppearance.test.ts) load both cultures at both detail levels and compare the fitted bodies with the original geometry. The initial appearance pass completed 940 tests and a production build. Seven browser cases passed using the real renderer and battle worker, including a local spectator check of the Hill line. See `variety-validate.log`, `verify-appearance.log` and `variety-browser.log`.
+
+## Earlier first-pass comparison
+
+The Norse captures use the same seeded custom Open Meadow match. The Frankish captures use the opening of Frankish Estate.
+
+| View | Previous kit | Redesigned kit |
+| --- | --- | --- |
+| Norse formation overview | [Before](reference/warrior-redesign/norse-formation-before.png) | [After](reference/warrior-redesign/norse-formation-after.png) |
+| Norse spear leader | [Before](reference/warrior-redesign/norse-leader-before.png) | [After](reference/warrior-redesign/norse-leader-after.png) |
+| Norse axemen | [Before](reference/warrior-redesign/norse-axeman-before.png) | [After](reference/warrior-redesign/norse-axeman-after.png) |
+| Norse archers | [Before](reference/warrior-redesign/norse-bowman-before.png) | [After](reference/warrior-redesign/norse-bowman-after.png) |
+| Frankish sword leader | [Before](reference/warrior-redesign/frankish-leader-before.png) | [After](reference/warrior-redesign/frankish-leader-after.png) |
+
+Asset validation reported zero errors and warnings across eight GLBs, including the shared rig, measured gear spans, and the low-detail Body palette. Five focused browser cases passed, covering close inspection, cloak visibility during a leadership change, arena rendering, and the Frankish asset load. Logs are saved in `test-results/warrior-redesign/`.
+
+## Concept provenance
+
+The concept sheet is an original Shieldwall visual reference made with the built-in ImageGen tool. The shipped meshes, materials and embedded texture pixels are generated by the repository's asset source.
+
+<details>
+<summary>ImageGen prompt</summary>
+
+Use case: stylized-concept. Design a premium original 3D game character art-direction sheet for Shieldwall, an early-medieval Norse and Carolingian tactical skirmish game. Landscape canvas, pale warm grey studio backdrop, two rows of four equally sized, clearly separated full-body in-engine-looking stylized 3D characters with their entire weapons visible and no large decorative scenery. Top row Reed Norse, deep cool petrol-teal and ochre over warm grey homespun, iron brow helmet, ochre woven trim, Reed split-stem shield emblem. Bottom row Hill Frankish, warm oxblood, muted green and bone, cloth cap or spangenhelm, longer straight tunic and Hill stepped-cross shield emblem. Roles in the same order within each row: spear infantry with forward round shield and long upright spear; axe fighter with one-handed bearded axe, broad forearms and asymmetrical shoulder layering; light archer with unencumbered shoulders, cap, recognizably curved self bow and a visible back quiver; leader with short angular draped cloak, visible shoulder clasp, sword and round shield. Show each from a slightly elevated three-quarter front view, with relaxed ready stance. Direction: hand-crafted sculptural forms, grounded caricature with slightly amplified head, hands, shoulders and equipment silhouettes, believable human anatomy, braced legs and planted boots. Use fitted tunics with draped folds, layered fabric panels, boot wraps, bold belts, artistically simplified faces with brows and angular noses, subtle hand-painted form shading, matte cloth, warm leather and restrained hammered iron. Strong large-scale shape and color blocks that survive a tactical camera, selected construction details a player sees on zoom, broad soft lighting. Realistic early-medieval materials, ordinary working warriors, no oversized fantasy armor, no horned helmets or glowing elements. Original silhouettes and heraldry. No text, no logos, no watermark. Prioritize a high quality game-ready stylized 3D maquette look.
+
+</details>

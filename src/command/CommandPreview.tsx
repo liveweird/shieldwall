@@ -469,6 +469,10 @@ const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerra
 const supportsRanged =
   isRangedDrill || isRangedSkirmish || (supportsPerception && !isRaisedDeckArena);
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
+const isSpearmanArtPreview =
+  query.get('warriorArt') === 'spearman' &&
+  (isShieldwallArena ||
+    (isSkirmishArena && skirmishSize === 12 && !isSpectatorMode && !hasCampaignQuery));
 const supportsMorale = isMoraleArena || isSkirmishArena || supportsRanged;
 const supportsShieldwall = isShieldwallArena || supportsMorale;
 const isCombatArena = isDuelArena || supportsShieldwall;
@@ -529,7 +533,15 @@ function scenario(
   active: boolean,
   restart = `Restart ${title}`,
 ) {
-  return { title, href: commandArenaHref(arena), restart: active ? restart : undefined };
+  const href = commandArenaHref(arena);
+  return {
+    title,
+    href:
+      active && arena === 'shieldwall' && isSpearmanArtPreview
+        ? `${href}&warriorArt=spearman`
+        : href,
+    restart: active ? restart : undefined,
+  };
 }
 
 function commandArenaHref(
@@ -1054,7 +1066,7 @@ const scenarioGroups: ScenarioGroup[] = [
     links: [
       {
         title: '12v12 skirmish',
-        href: commandArenaHref('skirmish', 12),
+        href: `${commandArenaHref('skirmish', 12)}${isSkirmishArena && isSpearmanArtPreview ? '&warriorArt=spearman' : ''}`,
         restart: isSkirmishArena && skirmishSize === 12 ? 'Restart 12v12' : undefined,
       },
       {
@@ -1361,6 +1373,7 @@ function CommandBattle({
   const resumeRateRef = useRef<Exclude<BattleRate, 0>>(1);
   const selectedGroupIdRef = useRef('');
   const selectedEntityIdRef = useRef<string | null>(null);
+  const spearmanSelectionPendingRef = useRef(isSpearmanArtPreview);
   const observationRef = useRef<FactionObservation | null>(null);
   const routePreviewRef = useRef<DisplayedRoutePreview | null>(null);
   const lifecyclesRef = useRef<LifecycleEntry[]>([]);
@@ -1495,7 +1508,15 @@ function CommandBattle({
             )?.groupId ??
             nextObservation.ownGroups[0]?.groupId ??
             ''));
-      const nextSelectedEntityId = selectedEntityGroup ? selectedEntityIdRef.current : null;
+      const selectSpearman =
+        spearmanSelectionPendingRef.current &&
+        nextObservation.ownEntities.some((entity) => entity.entityId === 'reed-wall-1');
+      if (selectSpearman) spearmanSelectionPendingRef.current = false;
+      const nextSelectedEntityId = selectedEntityGroup
+        ? selectedEntityIdRef.current
+        : selectSpearman
+          ? 'reed-wall-1'
+          : null;
       selectedGroupIdRef.current = nextSelectedGroupId;
       selectedEntityIdRef.current = nextSelectedEntityId;
       setSelectedGroupId(nextSelectedGroupId);
@@ -2917,6 +2938,7 @@ function CommandBattle({
               clock={clock}
               selectedGroupId={selectedGroupId}
               selectedEntityId={selectedEntityId}
+              spearmanArtPreview={isSpearmanArtPreview}
               moveDestination={battleEnded || isSpectatorMode ? null : moveDestination}
               routePreview={battleEnded ? null : (displayedRoutePreview?.preview ?? null)}
               initialSimplerDistantShadows={isCombinedSkirmishArena && combinedSkirmishSize === 200}
@@ -2925,9 +2947,11 @@ function CommandBattle({
             />
           </Suspense>
           <p className="command-preview__field-hints">
-            {isSpectatorMode
-              ? 'Click to inspect · Space to pause'
-              : 'Click to select · Right-click to move · Space to pause'}
+            {isSpearmanArtPreview
+              ? 'Norse spearman preview · drag to orbit · scroll to zoom'
+              : isSpectatorMode
+                ? 'Click to inspect · Space to pause'
+                : 'Click to select · Right-click to move · Space to pause'}
           </p>
         </section>
         <div

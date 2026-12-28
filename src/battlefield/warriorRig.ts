@@ -1,5 +1,6 @@
 import {
   Quaternion,
+  Vector3,
   TransformNode,
   LoadAssetContainerAsync,
   type Animation,
@@ -19,7 +20,10 @@ interface Clip {
   readonly tracks: ReadonlyMap<TransformNode, Animation>;
 }
 
-export type WarriorRotations = ReadonlyMap<string, Quaternion>;
+export interface WarriorRigSnapshot {
+  rotations: ReadonlyMap<string, Quaternion>;
+  nock?: Vector3;
+}
 
 const SEATED_OFFSETS = new Map<string, Quaternion>([
   ['Hips', Quaternion.FromEulerAngles(-0.08, 0, 0)],
@@ -42,6 +46,7 @@ export async function loadWarriorContainer(source: string | Uint8Array, scene: S
 /** Samples the common glTF rig in battle time, with its rest pose for unauthored joints. */
 export class WarriorRig {
   private readonly joints: readonly Joint[];
+  private readonly string?: { node: TransformNode; rest: Vector3; track: Animation };
   private readonly clips: ReadonlyMap<string, Clip>;
 
   constructor(groups: readonly AnimationGroup[], instancePrefix: string) {
@@ -50,8 +55,12 @@ export class WarriorRig {
     for (const group of groups) {
       const tracks = new Map<TransformNode, Animation>();
       for (const { animation, target } of group.targetedAnimations) {
-        if (!(target instanceof TransformNode) || animation.targetProperty !== 'rotationQuaternion')
+        if (!(target instanceof TransformNode)) continue;
+        if (target.name === instancePrefix + 'BowNock' && animation.targetProperty === 'position') {
+          this.string = { node: target, rest: target.position.clone(), track: animation };
           continue;
+        }
+        if (animation.targetProperty !== 'rotationQuaternion') continue;
         target.rotationQuaternion ??= Quaternion.FromEulerVector(target.rotation);
         if (!joints.has(target)) {
           joints.set(target, {
@@ -72,23 +81,55 @@ export class WarriorRig {
     this.clips = clips;
   }
 
-  capture(): WarriorRotations {
-    return new Map(
-      this.joints.map(({ name, node, rest }) => [name, (node.rotationQuaternion ?? rest).clone()]),
-    );
+  capture(): WarriorRigSnapshot {
+    return {
+      rotations: new Map(
+        this.joints.map(({ name, node, rest }) => [
+          name,
+          (node.rotationQuaternion ?? rest).clone(),
+        ]),
+      ),
+      ...(this.string ? { nock: this.string.node.position.clone() } : {}),
+    };
   }
 
   apply(
     name: string,
     progress: number,
     mix = 1,
-    previous?: WarriorRotations,
+    previous?: WarriorRigSnapshot,
     seated = false,
+    bowInHand = false,
   ): void {
     const clip = this.clips.get(name);
     const frame = clip ? clip.firstFrame + progress * clip.frames : 0;
+    // Carry is the first frame of the draw. Keep the walking stride and the
+    // small chest and head movement of the underlying locomotion clip.
+    const carry =
+      bowInHand && (name === 'Idle' || name === 'March') ? this.clips.get('Bow') : undefined;
+    if (this.string) {
+      const point: unknown = name === 'Bow' ? this.string.track.evaluate(frame) : undefined;
+      const target = point instanceof Vector3 ? point : this.string.rest;
+      if (mix < 1 && previous?.nock)
+        Vector3.LerpToRef(previous.nock, target, mix, this.string.node.position);
+      else this.string.node.position.copyFrom(target);
+    }
     for (const { name: jointName, node, rest } of this.joints) {
-      const sample: unknown = clip?.tracks.get(node)?.evaluate(frame);
+      const base: unknown = clip?.tracks.get(node)?.evaluate(frame);
+      const held: unknown =
+        carry && !jointName.includes('Leg.') && !jointName.startsWith('Foot.')
+          ? carry.tracks.get(node)?.evaluate(carry.firstFrame)
+          : undefined;
+      let sample = base;
+      if (held instanceof Quaternion) {
+        sample = held;
+        if (base instanceof Quaternion) {
+          if (jointName === 'Chest' || jointName === 'Head') sample = held.multiply(base);
+          // Let the free arm swing with the opposite leg, keeping the bow steady.
+          if (jointName === 'UpperArm.R' && name === 'March')
+            sample = Quaternion.Slerp(rest, base, 0.4).multiply(held);
+        }
+      }
       const seatedOffset = seated ? SEATED_OFFSETS.get(jointName) : undefined;
       // Lower-body joints use a stable straddling pose while the sampled clip continues
       // to drive the torso, arms, weapon and reactions.
@@ -97,7 +138,7 @@ export class WarriorRig {
         : sample instanceof Quaternion
           ? sample
           : rest;
-      const from = mix < 1 ? previous?.get(jointName) : undefined;
+      const from = mix < 1 ? previous?.rotations.get(jointName) : undefined;
       const target = node.rotationQuaternion!;
       if (from) Quaternion.SlerpToRef(from, rotation, mix, target);
       else target.copyFrom(rotation);

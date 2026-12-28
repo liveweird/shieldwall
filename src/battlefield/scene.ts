@@ -70,7 +70,8 @@ import {
   WalkableStructureVisuals,
   type WalkableStructureVisualTelemetry,
 } from './walkableStructureVisuals.js';
-import { loadWarriorContainer, WarriorRig, type WarriorRotations } from './warriorRig.js';
+import { applyWarriorAppearance } from './warriorAppearance.js';
+import { loadWarriorContainer, WarriorRig, type WarriorRigSnapshot } from './warriorRig.js';
 import {
   initialWarriorPoseState,
   poseTransitionTick,
@@ -95,6 +96,7 @@ export type { SightOverlayTelemetry } from './sightOverlay.js';
 import { HeardSoundVisuals, type HeardSoundVisualTelemetry } from './heardSoundVisuals.js';
 export type { HeardSoundVisualTelemetry } from './heardSoundVisuals.js';
 
+const GUARD_OFFSET = -0.058;
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
 
 interface BattlefieldCallbacks {
@@ -125,6 +127,7 @@ export interface BattlefieldMoveTarget extends GroundPointMeters {
 export interface ProjectedOwnEntity {
   entityId: string;
   weaponKind: 'spear' | 'sword' | 'axe' | 'bow';
+  warriorArt: 'stock' | 'spearman-preview';
   xRatio: number;
   yRatio: number;
   cameraPosition: { x: number; y: number; z: number };
@@ -175,6 +178,7 @@ type QualificationWindow = Window & {
 };
 
 interface FigureSkin {
+  art: 'stock' | 'spearman-preview';
   detail: WarriorDetail;
   rootNodes: Node[];
   animations: AnimationGroup[];
@@ -183,6 +187,7 @@ interface FigureSkin {
   meshes: Mesh[];
   leaderCloakMeshes: Mesh[];
   rig: WarriorRig;
+  nockedArrow?: Mesh;
   rigidShield?: RigidShieldHandle;
 }
 
@@ -205,7 +210,7 @@ interface Figure {
   leader: boolean;
   stowedGear?: { shield: Mesh; sidearm: Mesh; bow: Mesh };
   pose: WarriorPoseState;
-  poseTransition?: { from: WarriorRotations; tick: number };
+  poseTransition?: { from: WarriorRigSnapshot; tick: number; guardOffset?: number };
   lastPoseTick: number;
   mounted: boolean;
   leaderMarker?: Mesh;
@@ -329,6 +334,7 @@ function visibleEquipment(
   nodes: ReadonlySet<string>;
   stowMelee: boolean;
   stowBow: boolean;
+  arrowLength?: number;
 } {
   const weapon = equipment ? getWeaponProfile(equipment.weaponProfileId) : undefined;
   const shield = equipment ? getShieldProfile(equipment.shieldProfileId) : undefined;
@@ -350,6 +356,9 @@ function visibleEquipment(
     nodes,
     stowMelee,
     stowBow,
+    ...(equipment?.ranged
+      ? { arrowLength: getArrowProfile(equipment.ranged.arrowProfileId)?.lengthMeters ?? 0.78 }
+      : {}),
   };
 }
 
@@ -448,6 +457,7 @@ export class BattlefieldScene {
     private readonly canvas: HTMLCanvasElement,
     private readonly warriorContainers: WarriorContainers,
     private readonly callbacks: BattlefieldCallbacks,
+    private readonly spearmanPreviewContainer?: AssetContainer,
     qualificationHost?: RenderQualificationHost,
   ) {
     this.scene = warriorContainers.reed.low.scene;
@@ -470,7 +480,8 @@ export class BattlefieldScene {
     );
     this.camera.lowerBetaLimit = 0.18;
     this.camera.upperBetaLimit = 1.38;
-    this.camera.lowerRadiusLimit = 5;
+    this.camera.lowerRadiusLimit = spearmanPreviewContainer ? 0.48 : 5;
+    if (spearmanPreviewContainer) this.camera.minZ = 0.04;
     this.camera.upperRadiusLimit = 180;
     this.camera.wheelDeltaPercentage = 0.012;
     this.camera.panningSensibility = 75;
@@ -489,8 +500,8 @@ export class BattlefieldScene {
     this.shadows = new ShadowGenerator(1024, sun);
     this.shadows.usePercentageCloserFiltering = true;
     this.shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
-    this.shadows.bias = 0.0015;
-    this.shadows.normalBias = 0.025;
+    this.shadows.bias = spearmanPreviewContainer ? 0.00015 : 0.0015;
+    this.shadows.normalBias = spearmanPreviewContainer ? 0.009 : 0.025;
     this.shadows.setDarkness(0.32);
     const shadowMap = this.shadows.getShadowMap();
     if (shadowMap) {
@@ -596,6 +607,7 @@ export class BattlefieldScene {
     canvas: HTMLCanvasElement,
     callbacks: BattlefieldCallbacks,
     culture: WarriorCulture,
+    spearmanArtPreview = false,
   ): Promise<BattlefieldScene> {
     const qualificationHost = (window as QualificationWindow).__shieldwallRenderQualification;
     const preference =
@@ -610,6 +622,9 @@ export class BattlefieldScene {
         loadWarriorContainer(warriorAssetPath(culture, 'hill', 'high'), scene),
         loadWarriorContainer(warriorAssetPath(culture, 'hill', 'low'), scene),
       ]);
+      const spearmanPreviewContainer = spearmanArtPreview
+        ? await loadWarriorContainer('/assets/warrior-norse-spearman-preview.glb', scene)
+        : undefined;
       const battlefield = new BattlefieldScene(
         canvas,
         {
@@ -617,6 +632,7 @@ export class BattlefieldScene {
           hill: { high: enemyHigh, low: enemyLow },
         },
         callbacks,
+        spearmanPreviewContainer,
         qualificationHost,
       );
       battlefield.resize();
@@ -958,10 +974,64 @@ export class BattlefieldScene {
     this.queueProjection();
   }
 
+  inspectWarrior(view: string): void {
+    const entity = this.observation?.ownEntities.find(
+      (candidate) => candidate.entityId === this.selectedEntityId,
+    );
+    if (!entity) return;
+    const angles = new Map([
+      ['front', 0],
+      ['three-quarter', 0.42],
+      ['spear', 1.31],
+      ['shield', -0.58],
+      ['back', 2.92],
+      ['grip', 0.19],
+      ['face', 0.32],
+    ]);
+    const angle = angles.get(view);
+    if (angle === undefined) return;
+    this.setCameraPreset('close');
+    this.camera.lowerRadiusLimit = 0.48;
+    this.camera.minZ = 0.04;
+    this.camera.setTarget(
+      new Vector3(entity.positionMeters.x, entity.positionMeters.y + 1.1, entity.positionMeters.z),
+    );
+    this.camera.radius = 3.12;
+    if (view === 'front') {
+      this.camera.setTarget(
+        new Vector3(
+          entity.positionMeters.x,
+          entity.positionMeters.y + 1.32,
+          entity.positionMeters.z,
+        ),
+      );
+      this.camera.radius = 3.89;
+    }
+    if (view === 'grip' || view === 'face') {
+      const portrait = view === 'face';
+      const joint = this.figures
+        .get(entity.entityId)
+        ?.skin.skeletons[0]?.bones.find((bone) => bone.name.endsWith(portrait ? 'Head' : 'Hand.R'))
+        ?.getTransformNode();
+      if (joint) {
+        const offset = portrait ? new Vector3(0, 0.008, 0.11) : Vector3.Zero();
+        this.camera.setTarget(Vector3.TransformCoordinates(offset, joint.computeWorldMatrix(true)));
+        this.camera.radius = portrait ? 0.89 : 0.77;
+      }
+    }
+    this.camera.alpha = Math.PI / 2 - entity.facingRadians - angle;
+    this.camera.beta = view === 'face' ? 1.22 : view === 'grip' ? 1.26 : 1.36;
+    this.queueProjection();
+  }
+
   setCameraPreset(preset: BattlefieldCameraPreset): void {
     this.camera.movement.resetZoomVelocity();
     this.camera.movement.resetRotationVelocity();
     this.camera.movement.resetPanVelocity();
+    if (!this.spearmanPreviewContainer) {
+      this.camera.lowerRadiusLimit = 5;
+      this.camera.minZ = 1;
+    }
     const bounds = this.observation?.arenaBoundsMeters ?? FALLBACK_BOUNDS;
     const center = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
     let target = new Vector3(center.x, this.terrainMarkerHeight(center), center.z);
@@ -1049,6 +1119,28 @@ export class BattlefieldScene {
       } else if (preset === 'close') {
         this.camera.alpha = 0.7;
         this.camera.beta = 0.92;
+      }
+    }
+    if (
+      preset === 'close' &&
+      this.spearmanPreviewContainer &&
+      this.selectedEntityId === 'reed-wall-1'
+    ) {
+      const selected = this.observation?.ownEntities.find(
+        (entity) => entity.entityId === this.selectedEntityId,
+      );
+      if (selected) {
+        this.camera.setTarget(
+          new Vector3(
+            selected.positionMeters.x,
+            selected.positionMeters.y + 1.12,
+            selected.positionMeters.z,
+          ),
+        );
+        const drill = this.observation?.scenarioId === 'shieldwall-12v12';
+        this.camera.alpha = Math.PI / 2 - selected.facingRadians - (drill ? 0.86 : 0.48);
+        this.camera.beta = drill ? 1.26 : 1.36;
+        this.camera.radius = drill ? 3.65 : 3.1;
       }
     }
     this.queueProjection();
@@ -1147,6 +1239,7 @@ export class BattlefieldScene {
       containers.high.dispose();
       containers.low.dispose();
     }
+    this.spearmanPreviewContainer?.dispose();
     this.weather.dispose();
     this.fire.dispose();
     this.structures.dispose();
@@ -1749,7 +1842,15 @@ export class BattlefieldScene {
     detail: WarriorDetail,
     visible: Figure['visibleGear'],
   ): FigureSkin {
-    const container = this.warriorContainers[kitFaction][detail];
+    const previewContainer =
+      detail === 'high' &&
+      entityId === 'reed-wall-1' &&
+      own &&
+      (this.observation?.scenarioId === 'shieldwall-12v12' ||
+        this.observation?.scenarioId === 'skirmish-12v12')
+        ? this.spearmanPreviewContainer
+        : undefined;
+    const container = previewContainer ?? this.warriorContainers[kitFaction][detail];
     const prefix = `${own ? 'own' : 'contact'}-${entityId}-${detail}-`;
     const instance = container.instantiateModelsToScene((name) => `${prefix}${name}`, false);
     for (const node of instance.rootNodes) node.parent = root;
@@ -1759,9 +1860,24 @@ export class BattlefieldScene {
     );
     for (const node of equipmentNodes) node.setEnabled(visible.nodes.has(sourceName(node.name)));
     const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
-    for (const mesh of meshes) this.setupWarriorMesh(mesh, entityId, own);
+    // The quiver stays equipped when an archer draws his sword.
+    applyWarriorAppearance(
+      container,
+      meshes,
+      entityId,
+      visible.nodes.has('Quiver') ? 'archer' : visible.nodes.has('Axe') ? 'axe' : 'infantry',
+    );
+    for (const mesh of meshes) {
+      this.setupWarriorMesh(mesh, entityId, own);
+      if (detail === 'high') {
+        mesh.receiveShadows = true;
+        // A rotated spearhead can leave its bind-pose bounds in a close view.
+        if (belongsToSourceNode(mesh, 'Spear')) mesh.alwaysSelectAsActiveMesh = true;
+      }
+    }
     const leaderCloakMeshes = meshes.filter((mesh) => belongsToSourceNode(mesh, 'LeaderCloak'));
     const skin: FigureSkin = {
+      art: previewContainer ? 'spearman-preview' : 'stock',
       detail,
       rootNodes: instance.rootNodes,
       animations: instance.animationGroups,
@@ -1771,6 +1887,35 @@ export class BattlefieldScene {
       leaderCloakMeshes,
       rig: new WarriorRig(instance.animationGroups, prefix),
     };
+    if (detail === 'high' && visible.arrowLength) {
+      // Parent the display shaft to the skinned string. Flight belongs to
+      // observed projectiles and starts after this shaft disappears.
+      const nock = nodes.find((node) => node.name === prefix + 'BowNock');
+      if (nock) {
+        const length = visible.arrowLength;
+        const arrow = MeshBuilder.CreateLathe(
+          'nocked-arrow',
+          {
+            shape: [
+              [0, 0],
+              [0.009, 0],
+              [0.009, length - 0.085],
+              [0.022, length - 0.085],
+              [0, length],
+            ].map(([r, y]) => new Vector3(r, y, 0)),
+            tessellation: 6,
+            sideOrientation: Mesh.DOUBLESIDE,
+          },
+          this.scene,
+        );
+        arrow.parent = nock;
+        arrow.rotation.z = Math.PI / 2;
+        arrow.material = this.arrowMaterial;
+        arrow.isPickable = false;
+        arrow.setEnabled(false);
+        skin.nockedArrow = arrow;
+      }
+    }
     setLeaderCloakVisibility(skin, own, leader);
     if (detail === 'low') {
       const rigidShield = this.rigidShieldBatches.attach(kitFaction, skin);
@@ -2122,6 +2267,7 @@ export class BattlefieldScene {
     if (figure.lastPoseTick >= 0 && (previous.clip !== pose.clip || mountedChanged)) {
       figure.poseTransition = {
         from: figure.skin.rig.capture(),
+        ...(!figure.mounted && previous.clip === 'Guard' ? { guardOffset: GUARD_OFFSET } : {}),
         tick: poseTransitionTick(figure.pose, input),
       };
     }
@@ -2152,7 +2298,20 @@ export class BattlefieldScene {
       : 1;
     const mix = part * part * (3 - 2 * part);
     if (part === 1) delete figure.poseTransition;
-    figure.skin.rig.apply(clip, progress, mix, transition?.from, figure.mounted);
+    const gear = figure.visibleGear;
+    // Relax the arms as soon as the sword and shield are put away.
+    const carryBow = gear.nodes.has('Bow') || (gear.stowMelee && gear.stowBow);
+    figure.skin.rig.apply(clip, progress, mix, transition?.from, figure.mounted, carryBow);
+    figure.skin.nockedArrow?.setEnabled(
+      gear.nodes.has('Bow') && clip === 'Bow' && progress >= 0.215 && progress < 0.72,
+    );
+    // The guard flexes both knees. Lower the visual rig by the
+    // lost leg height while the feet are planted, leaving world state alone.
+    const crouch = clip === 'Guard' && !figure.mounted ? GUARD_OFFSET : 0;
+    for (const root of figure.skin.rootNodes) {
+      if (root instanceof TransformNode)
+        root.position.y = crouch * mix + (transition?.guardOffset ?? 0) * (1 - mix);
+    }
   }
 
   private updateSelectionRings(): void {
@@ -2180,6 +2339,7 @@ export class BattlefieldScene {
         entity.positionMeters.y + 0.055,
         entity.positionMeters.z,
       );
+      if (this.spearmanPreviewContainer) ring.visibility = isSelected ? 0.28 : 0.1;
       ring.material = isSelected ? this.selectedMaterial : this.groupMaterial;
     }
     for (const [entityId, ring] of this.selectionRings) {
@@ -2308,6 +2468,7 @@ export class BattlefieldScene {
       );
       this.callbacks.onProjectedOwnEntity({
         entityId: entity.entityId,
+        warriorArt: figure?.skin.art ?? 'stock',
         weaponKind:
           entity.weaponState?.mode === 'bow'
             ? 'bow'

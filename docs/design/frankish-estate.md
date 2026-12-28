@@ -2,7 +2,7 @@
 
 Two fictional Frankish retinues meet around a small farmstead in the Rhine region around 800–850. The arena draws on the building types and materials represented at the Lauresham experimental reconstruction of a Carolingian estate around 800. The estate layout and encounter are original. [Hesse heritage authority](https://www.schloesser-hessen.de/en/kloster-lorsch/lauresham)
 
-A retinue has two six-person groups. Each group has a leader carrying a sword and five warriors with spears and round shields. The allocations, two routes, and shared infantry command behavior serve the exercise. Einhard's account of Charlemagne's dress supports tunics, leg coverings and cloaks as clothing references for the art. The garments and shield designs are interpretive and help distinguish the sides. [Einhard, chapter 23](https://sourcebooks.fordham.edu/basis/einhard.asp)
+A retinue has two six-person groups. Each group has a leader carrying a sword and five warriors with spears and round shields. The allocations, two routes, and shared infantry command behavior serve the exercise. Einhard's account of Charlemagne's dress supports tunics, leg coverings and cloaks as clothing references for the art. The garments and shield designs are interpretive and help distinguish the sides. Both retinues wear open-faced iron helmets with raised bands and cheek guards. This silhouette is an art choice and adds no simulation armor. [Einhard, chapter 23](https://sourcebooks.fordham.edu/basis/einhard.asp)
 
 | Profile | Measured or proposed dimensions | Mass |
 | --- | --- | ---: |

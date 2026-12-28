@@ -6,6 +6,7 @@ import {
   Quaternion,
   Scene,
   TransformNode,
+  type Vector3,
 } from '@babylonjs/core';
 import { describe, expect, it } from 'vitest';
 import { loadWarriorContainer, WarriorRig } from '../../src/battlefield/warriorRig.js';
@@ -30,8 +31,96 @@ describe('observed warrior rig', () => {
         instance.dispose();
         container.dispose();
       }
-      expect(poses[0].get('UpperLeg.L')?.toEulerAngles().x).toBeLessThan(-0.2);
+      expect(poses[0].rotations.get('UpperLeg.L')?.toEulerAngles().x).toBeLessThan(-0.2);
       expect(poses[0]).toEqual(poses[1]);
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it('carries and draws the bow with natural hand and string positions at both detail levels', async () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    scene.useRightHandedSystem = true;
+    try {
+      for (const detail of ['low', 'high']) {
+        const bytes = await readFile(
+          new URL(`../../public/assets/warrior-reed-${detail}.glb`, import.meta.url),
+        );
+        const container = await loadWarriorContainer(bytes, scene);
+        const instance = container.instantiateModelsToScene((name) => `${detail}-${name}`, false);
+        try {
+          const rig = new WarriorRig(instance.animationGroups, `${detail}-`);
+          const position = (name: string) => {
+            const node = scene.getTransformNodeByName(`${detail}-${name}`);
+            expect(node, `${detail} rig needs ${name}`).not.toBeNull();
+            return node!.computeWorldMatrix(true).getTranslation();
+          };
+          const legJoints = [
+            'UpperLeg.L',
+            'UpperLeg.R',
+            'LowerLeg.L',
+            'LowerLeg.R',
+            'Foot.L',
+            'Foot.R',
+          ];
+          let carriedNock: Vector3 | undefined;
+          for (const [clip, progress] of [
+            ['Idle', 0.3],
+            ['March', 0.3],
+          ] as const) {
+            rig.apply(clip, progress);
+            const regularLegs = rig.capture();
+            rig.apply(clip, progress, 1, undefined, false, true);
+            const bowLegs = rig.capture();
+            for (const joint of legJoints) {
+              expect(bowLegs.rotations.get(joint), `${detail} ${clip} ${joint}`).toEqual(
+                regularLegs.rotations.get(joint),
+              );
+            }
+            expect(position('Hand.L').y, `${detail} ${clip} left hand`).toBeGreaterThan(0.9);
+            expect(position('Hand.L').y, `${detail} ${clip} left hand`).toBeLessThan(1.2);
+            expect(position('Hand.R').y, `${detail} ${clip} right hand`).toBeLessThan(1.1);
+            if (clip === 'Idle') carriedNock = position('BowNock');
+          }
+
+          rig.apply('March', 0, 1, undefined, false, true);
+          const back = position('Hand.R').z;
+          rig.apply('March', 0.5, 1, undefined, false, true);
+          expect(position('Hand.R').z - back).toBeGreaterThan(0.08);
+
+          rig.apply('Bow', 0.55, 1, undefined, false, true);
+          expect(position('Hand.L').y, `${detail} drawn left hand`).toBeGreaterThan(1.35);
+          expect(position('Hand.L').z, `${detail} drawn left hand forward`).toBeGreaterThan(0.65);
+          expect(position('Hand.R').y, `${detail} drawn right hand`).toBeGreaterThan(1.45);
+          expect(
+            position('BowNock').subtract(position('Hand.R')).length(),
+            `${detail} string nock at drawing hand`,
+          ).toBeLessThan(0.1);
+
+          const drawn = rig.capture();
+          rig.apply('Hit', 0, 0.5, drawn);
+          const halfway = rig.capture().nock!;
+          rig.apply('Hit', 0);
+          expect(halfway.x).toBeCloseTo((drawn.nock!.x + rig.capture().nock!.x) / 2);
+          rig.apply('Bow', 1, 1, undefined, false, true);
+          expect(position('Hand.L').y, `${detail} released left hand`).toBeGreaterThan(0.9);
+          expect(position('Hand.L').y, `${detail} released left hand`).toBeLessThan(1.2);
+          expect(position('Hand.R').y, `${detail} released right hand`).toBeLessThan(1.1);
+          expect(
+            position('BowNock').subtract(carriedNock!).length(),
+            `${detail} string returns to carried position`,
+          ).toBeLessThan(0.15);
+          expect(
+            position('BowNock').subtract(position('Hand.R')).length(),
+            `${detail} released string clears drawing hand`,
+          ).toBeGreaterThan(0.1);
+        } finally {
+          instance.dispose();
+          container.dispose();
+        }
+      }
     } finally {
       scene.dispose();
       engine.dispose();
@@ -66,7 +155,7 @@ describe('observed warrior rig', () => {
 
       rig.apply('Melee', 1);
       const start = rig.capture();
-      expect(start.get('LowerArm.R')?.toEulerAngles().y).toBeCloseTo(Math.PI / 2);
+      expect(start.rotations.get('LowerArm.R')?.toEulerAngles().y).toBeCloseTo(Math.PI / 2);
       rig.apply('Idle', 1, 0.5, start);
       expect(shoulder.rotationQuaternion?.toEulerAngles().y).toBeCloseTo(Math.PI / 4);
       expect(elbow.rotationQuaternion?.toEulerAngles().y).toBeCloseTo(Math.PI / 4);
