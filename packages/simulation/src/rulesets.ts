@@ -17,9 +17,14 @@ export const MOUNTED_FORD_RULESET_ID = 'l01-mounted-ford-v1';
 export const MOUNTED_FORD_CURRENT_RULESET_ID = 'l01-mounted-ford-v2';
 export const FERRY_RULESET_ID = 'l02-ferry-v1';
 export const FERRY_CARGO_RULESET_ID = 'l02-ferry-cargo-v1';
+export const FERRY_ROUTE_RULESET_ID = 'l02-ferry-route-v1';
+
+export function supportsFerryCargoRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === FERRY_CARGO_RULESET_ID || rulesetId === FERRY_ROUTE_RULESET_ID;
+}
 
 export function supportsFerryRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === FERRY_RULESET_ID || rulesetId === FERRY_CARGO_RULESET_ID;
+  return rulesetId === FERRY_RULESET_ID || supportsFerryCargoRuleset(rulesetId);
 }
 
 export function supportsMountedFordRuleset(rulesetId: string | undefined): boolean {

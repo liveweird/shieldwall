@@ -6,10 +6,12 @@ import {
   ShadowGenerator,
   StandardMaterial,
   TransformNode,
+  Vector3,
 } from '@babylonjs/core';
 import type {
   FerryCargoContact,
   FerryContact,
+  FerryCorridor,
   FerryLanding,
 } from '../../packages/contracts/src/index.js';
 import { SHUTTLE_FERRY_PROFILE } from '../../packages/simulation/src/ferryProfiles.js';
@@ -33,13 +35,16 @@ export class FerryVisuals {
   private readonly vessels = new Map<string, FerryVisual>();
   private readonly cargo = new Map<string, FerryVisual>();
   private readonly landingMeshes: Mesh[] = [];
+  private readonly channelMeshes: Mesh[] = [];
   private readonly timber: StandardMaterial;
   private readonly darkTimber: StandardMaterial;
   private readonly landing: StandardMaterial;
   private readonly remembered: StandardMaterial;
   private readonly cargoTimber: StandardMaterial;
   private readonly cargoBinding: StandardMaterial;
+  private readonly channel: StandardMaterial;
   private landingKey = '';
+  private channelKey = '';
 
   constructor(
     private readonly scene: Scene,
@@ -53,14 +58,18 @@ export class FerryVisuals {
     this.remembered.emissiveColor = new Color3(0.16, 0.09, 0.02);
     this.cargoTimber = material(scene, 'ferry-cargo-timber', new Color3(0.52, 0.31, 0.12));
     this.cargoBinding = material(scene, 'ferry-cargo-binding', new Color3(0.12, 0.09, 0.065));
+    this.channel = material(scene, 'ferry-channel', new Color3(0.66, 0.55, 0.27));
+    this.channel.emissiveColor = new Color3(0.06, 0.045, 0.012);
   }
 
   update(
     contacts: readonly FerryContact[],
     landings: readonly FerryLanding[],
     cargoContacts: readonly FerryCargoContact[] = [],
+    corridors: readonly FerryCorridor[] = [],
   ): void {
     this.updateLandings(landings);
+    this.updateChannels(landings, corridors);
     const observed = new Set<string>();
     for (const contact of contacts) {
       observed.add(contact.vesselId);
@@ -89,6 +98,7 @@ export class FerryVisuals {
     for (const id of [...this.vessels.keys()]) this.removeFerry(id);
     for (const id of [...this.cargo.keys()]) this.removeCargo(id);
     this.clearLandings();
+    this.clearChannels();
     this.root.dispose(false, false);
     this.timber.dispose();
     this.darkTimber.dispose();
@@ -96,6 +106,7 @@ export class FerryVisuals {
     this.remembered.dispose();
     this.cargoTimber.dispose();
     this.cargoBinding.dispose();
+    this.channel.dispose();
   }
 
   private createFerry(contact: FerryContact): FerryVisual {
@@ -237,6 +248,55 @@ export class FerryVisuals {
     }
   }
 
+  private updateChannels(
+    landings: readonly FerryLanding[],
+    corridors: readonly FerryCorridor[],
+  ): void {
+    const key = JSON.stringify({ landings, corridors });
+    if (key === this.channelKey) return;
+    this.clearChannels();
+    this.channelKey = key;
+    for (const corridor of corridors) {
+      if (!corridor.waypointsMeters?.length) continue;
+      const endpoints = corridor.landingIds.map((landingId) =>
+        landings.find((landing) => landing.landingId === landingId),
+      );
+      if (!endpoints[0] || !endpoints[1]) continue;
+      const authoredPath = [
+        endpoints[0].berthPositionMeters,
+        ...corridor.waypointsMeters,
+        endpoints[1].berthPositionMeters,
+      ];
+      const line = MeshBuilder.CreateTube(
+        `ferry-channel-${corridor.corridorId}`,
+        {
+          path: authoredPath.map(({ x, y, z }) => new Vector3(x, y + 0.06, z)),
+          radius: 0.035,
+          tessellation: 8,
+          cap: Mesh.CAP_ALL,
+        },
+        this.scene,
+      );
+      line.parent = this.root;
+      line.material = this.channel;
+      line.isPickable = false;
+      this.channelMeshes.push(line);
+      for (const [index, waypoint] of corridor.waypointsMeters.entries()) {
+        const marker = MeshBuilder.CreateTorus(
+          `ferry-channel-${corridor.corridorId}-waypoint-${index + 1}`,
+          { diameter: 0.5, thickness: 0.035, tessellation: 18 },
+          this.scene,
+        );
+        marker.parent = this.root;
+        marker.position.set(waypoint.x, waypoint.y + 0.065, waypoint.z);
+        marker.rotation.x = Math.PI / 2;
+        marker.material = this.channel;
+        marker.isPickable = false;
+        this.channelMeshes.push(marker);
+      }
+    }
+  }
+
   private configure(mesh: Mesh, parent: TransformNode, surface: StandardMaterial): Mesh {
     mesh.parent = parent;
     mesh.material = surface;
@@ -274,5 +334,10 @@ export class FerryVisuals {
       mesh.dispose(false, true);
     }
     this.landingKey = '';
+  }
+
+  private clearChannels(): void {
+    for (const mesh of this.channelMeshes.splice(0)) mesh.dispose(false, false);
+    this.channelKey = '';
   }
 }

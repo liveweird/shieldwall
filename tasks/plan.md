@@ -350,6 +350,8 @@ L01 is qualified. The current-aware drill extends the published depth-based ford
 
 The first drill uses one ferry, two authored landings and one infantry group. Stage, board, cross, disembark and resume ordinary movement in a round trip. In the occupied variant, passengers stay aboard until all receiving space clears. Passengers retain identity and group membership through each atomic transfer. The cargo drill delivers the same identified crate from shore to deck to the far landing. Its carried mass shares the ferry's capacity with the crew. [Passenger checkpoint](../docs/development/l02-ferry-checkpoint.md) · [Cargo checkpoint](../docs/development/l02-ferry-cargo-checkpoint.md)
 
+Reed Shoal adds an authored east channel around water too shallow for the hull. The loaded ferry turns and sails through the waypoints, then reverses the order on the return. [Reed Shoal checkpoint](../docs/development/l02-ferry-route-checkpoint.md)
+
 ## 7. Main risks and decisions
 
 | Risk | Early experiment / response |

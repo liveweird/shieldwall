@@ -37,11 +37,13 @@ interface InternalFerry {
   readonly profile: FerryProfile;
   readonly corridorId: Identifier;
   positionMeters: PositionMeters;
-  readonly facingRadians: number;
+  facingRadians: number;
   speedMetersPerSecond: number;
   phase: FerryReplayState['phase'];
   landingId?: Identifier;
   destinationLandingId?: Identifier;
+  routeLegIndex?: number;
+  routeTranslateAfterTick?: number;
   manifest?: FerryManifest;
 }
 
@@ -50,6 +52,7 @@ export interface FerryAdvanceInputs {
   readonly group: (groupId: Identifier) => FerryGroupInput | undefined;
   readonly cargoMassKilograms?: (vesselId: Identifier) => number;
   readonly cargoBlocksTransfer?: (sweep: Segment, radiusMeters: number) => boolean;
+  readonly cargoBlocksHull?: (sweep: Segment, radiusMeters: number) => boolean;
 }
 
 export interface FerryAdvanceResult {
@@ -69,6 +72,17 @@ export interface FerryGroupInput {
 function normalizedFacing(from: GroundPointMeters, to: GroundPointMeters): number {
   const raw = Math.atan2(to.x - from.x, to.z - from.z);
   return raw < 0 ? raw + Math.PI * 2 : raw;
+}
+
+function normalizedRadians(value: number): number {
+  const fullTurn = Math.PI * 2;
+  const normalized = value % fullTurn;
+  return normalized < 0 ? normalized + fullTurn : normalized;
+}
+
+function shortestSignedAngle(from: number, to: number): number {
+  const fullTurn = Math.PI * 2;
+  return ((((to - from + Math.PI) % fullTurn) + fullTurn) % fullTurn) - Math.PI;
 }
 
 function copyManifest(manifest: FerryManifest): FerryManifest {
@@ -96,6 +110,7 @@ function snapshot(vesselId: Identifier, ferry: InternalFerry): FerryReplayState 
     ...(ferry.destinationLandingId === undefined
       ? {}
       : { destinationLandingId: ferry.destinationLandingId }),
+    ...(ferry.routeLegIndex === undefined ? {} : { routeLegIndex: ferry.routeLegIndex }),
     ...(ferry.manifest === undefined ? {} : { manifest: copyManifest(ferry.manifest) }),
   });
 }
@@ -229,6 +244,10 @@ export class FerrySystem {
       ferry.phase = 'crossing';
       ferry.landingId = undefined;
       ferry.destinationLandingId = landingId!;
+      if (this.corridors.get(ferry.corridorId)!.waypointsMeters?.length) {
+        ferry.routeLegIndex = 1;
+        ferry.routeTranslateAfterTick = undefined;
+      }
     } else if (kind === 'disembark-ferry') {
       ferry.manifest = copyManifest({
         ...ferry.manifest!,
@@ -308,7 +327,7 @@ export class FerrySystem {
       }
       if (
         (ferry.phase === 'crossing' || ferry.phase === 'blocked') &&
-        this.advanceCrossing(ferry, inputs)
+        this.advanceCrossing(ferry, inputs, tick)
       )
         completedVesselIds.push(vesselId);
       const current = ferry.manifest;
@@ -416,6 +435,49 @@ export class FerrySystem {
 
   private validateCorridor(corridor: FerryCorridor, profile: FerryProfile): void {
     const [from, to] = corridor.landingIds.map((id) => this.landings.get(id)!);
+    if (corridor.waypointsMeters?.length) {
+      const waypoints = corridor.waypointsMeters;
+      for (const [index, waypoint] of waypoints.entries()) {
+        const sample = this.terrain.sample(waypoint);
+        if (
+          !sample ||
+          sample.waterSurfaceMeters === undefined ||
+          Math.abs(sample.waterSurfaceMeters - waypoint.y) > EPSILON
+        )
+          throw new RangeError(
+            `Ferry corridor ${corridor.corridorId} waypoint ${index + 1} must lie on the water surface.`,
+          );
+        if (
+          [from.berthPositionMeters, to.berthPositionMeters].some(
+            (berth) => distanceSquared(waypoint, berth) <= EPSILON,
+          )
+        )
+          throw new RangeError(
+            `Ferry corridor ${corridor.corridorId} has an interior waypoint at a berth.`,
+          );
+      }
+      const points = [from.berthPositionMeters, ...waypoints, to.berthPositionMeters];
+      if (
+        points.some(
+          (point, index) => index > 0 && distanceSquared(points[index - 1], point) <= EPSILON,
+        )
+      )
+        throw new RangeError(
+          `Ferry corridor ${corridor.corridorId} has coincident successive route points.`,
+        );
+      if (points.some((point) => !this.turnAreaIsStaticallyClear(point, profile)))
+        throw new RangeError(
+          `Ferry corridor ${corridor.corridorId} lacks safe full-turn clearance.`,
+        );
+      for (let index = 1; index < points.length; index += 1) {
+        const sweep = { from: points[index - 1], to: points[index] };
+        if (!this.hullSweepIsClear(sweep, normalizedFacing(sweep.from, sweep.to), profile))
+          throw new RangeError(
+            `Ferry corridor ${corridor.corridorId} route leg ${index} lacks safe hull clearance.`,
+          );
+      }
+      return;
+    }
     const sweep = { from: from.berthPositionMeters, to: to.berthPositionMeters };
     const heading = normalizedFacing(sweep.from, sweep.to);
     if (
@@ -496,7 +558,13 @@ export class FerrySystem {
     });
   }
 
-  private advanceCrossing(ferry: InternalFerry, inputs: FerryAdvanceInputs): boolean {
+  private advanceCrossing(ferry: InternalFerry, inputs: FerryAdvanceInputs, tick: number): boolean {
+    return this.corridors.get(ferry.corridorId)!.waypointsMeters?.length
+      ? this.advanceRoutedCrossing(ferry, inputs, tick)
+      : this.advanceDirectCrossing(ferry, inputs);
+  }
+
+  private advanceDirectCrossing(ferry: InternalFerry, inputs: FerryAdvanceInputs): boolean {
     const target = this.landings.get(ferry.destinationLandingId!)!;
     const distance = Math.hypot(
       target.berthPositionMeters.x - ferry.positionMeters.x,
@@ -541,6 +609,148 @@ export class FerrySystem {
     ferry.landingId = target.landingId;
     ferry.destinationLandingId = undefined;
     return true;
+  }
+
+  private advanceRoutedCrossing(
+    ferry: InternalFerry,
+    inputs: FerryAdvanceInputs,
+    tick: number,
+  ): boolean {
+    const targetLanding = this.landings.get(ferry.destinationLandingId!)!;
+    const targets = this.directedRouteTargets(ferry.corridorId, targetLanding.landingId);
+    const legIndex = ferry.routeLegIndex!;
+    const target = targets[legIndex - 1];
+    const atTarget = distanceSquared(ferry.positionMeters, target) <= EPSILON;
+    if (atTarget && legIndex === targets.length) {
+      if (!this.turnAreaIsClear(ferry.positionMeters, ferry, inputs)) {
+        ferry.phase = 'blocked';
+        ferry.speedMetersPerSecond = 0;
+        return false;
+      }
+      if (!this.rotateToward(ferry, targetLanding.facingRadians, tick)) return false;
+      ferry.positionMeters = Object.freeze({ ...targetLanding.berthPositionMeters });
+      ferry.speedMetersPerSecond = 0;
+      ferry.phase = 'docked';
+      ferry.landingId = targetLanding.landingId;
+      ferry.destinationLandingId = undefined;
+      ferry.routeLegIndex = undefined;
+      ferry.routeTranslateAfterTick = undefined;
+      return true;
+    }
+
+    const heading = normalizedFacing(ferry.positionMeters, target);
+    if (ferry.routeTranslateAfterTick === undefined) {
+      if (!this.turnAreaIsClear(ferry.positionMeters, ferry, inputs)) {
+        ferry.phase = 'blocked';
+        ferry.speedMetersPerSecond = 0;
+        return false;
+      }
+      this.rotateToward(ferry, heading, tick);
+      return false;
+    }
+    if (tick <= ferry.routeTranslateAfterTick) return false;
+
+    const distance = Math.hypot(
+      target.x - ferry.positionMeters.x,
+      target.z - ferry.positionMeters.z,
+    );
+    const fraction = Math.min(1, ferry.profile.speedMetersPerSecond / TICK_HZ / distance);
+    const next = {
+      x: ferry.positionMeters.x + (target.x - ferry.positionMeters.x) * fraction,
+      y: ferry.positionMeters.y + (target.y - ferry.positionMeters.y) * fraction,
+      z: ferry.positionMeters.z + (target.z - ferry.positionMeters.z) * fraction,
+    };
+    const sweep = { from: ferry.positionMeters, to: next };
+    if (
+      !this.translationIsClear(sweep, ferry, inputs) ||
+      (fraction === 1 && !this.turnAreaIsClear(target, ferry, inputs))
+    ) {
+      ferry.phase = 'blocked';
+      ferry.speedMetersPerSecond = 0;
+      return false;
+    }
+    ferry.positionMeters = Object.freeze(next);
+    ferry.phase = 'crossing';
+    ferry.speedMetersPerSecond = ferry.profile.speedMetersPerSecond;
+    if (fraction < 1) return false;
+    ferry.positionMeters = Object.freeze({ ...target });
+    ferry.speedMetersPerSecond = 0;
+    ferry.routeTranslateAfterTick = undefined;
+    if (legIndex < targets.length) ferry.routeLegIndex = legIndex + 1;
+    return false;
+  }
+
+  private rotateToward(ferry: InternalFerry, targetFacing: number, tick: number): boolean {
+    const difference = shortestSignedAngle(ferry.facingRadians, targetFacing);
+    const allowance = ferry.profile.turnRadiansPerSecond / TICK_HZ;
+    ferry.phase = 'crossing';
+    ferry.speedMetersPerSecond = 0;
+    if (Math.abs(difference) <= allowance + EPSILON) {
+      ferry.facingRadians = normalizedRadians(targetFacing);
+      ferry.routeTranslateAfterTick = tick;
+      return true;
+    }
+    ferry.facingRadians = normalizedRadians(
+      ferry.facingRadians + Math.sign(difference) * allowance,
+    );
+    return false;
+  }
+
+  private directedRouteTargets(
+    corridorId: Identifier,
+    destinationLandingId: Identifier,
+  ): PositionMeters[] {
+    const corridor = this.corridors.get(corridorId)!;
+    const forward = destinationLandingId === corridor.landingIds[1];
+    const waypoints = forward
+      ? corridor.waypointsMeters!
+      : [...corridor.waypointsMeters!].reverse();
+    return [
+      ...waypoints.map((point) => structuredClone(point)),
+      structuredClone(this.landings.get(destinationLandingId)!.berthPositionMeters),
+    ];
+  }
+
+  private translationIsClear(
+    sweep: { from: PositionMeters; to: PositionMeters },
+    ferry: InternalFerry,
+    inputs: FerryAdvanceInputs,
+  ): boolean {
+    const passengers = new Set(ferry.manifest?.memberIds ?? []);
+    const radius = Math.hypot(ferry.profile.body.lengthMeters, ferry.profile.body.widthMeters) / 2;
+    const occupied = [...inputs.entities.values()].some(
+      (entity) =>
+        !passengers.has(entity.entityId) &&
+        segmentsWithinDistance(
+          sweep,
+          { from: entity.positionMeters, to: entity.positionMeters },
+          radius + CHARACTER_RADIUS_METERS,
+        ),
+    );
+    return (
+      !occupied &&
+      !(inputs.cargoBlocksHull?.(sweep, radius) ?? false) &&
+      this.hullSweepIsClear(sweep, ferry.facingRadians, ferry.profile)
+    );
+  }
+
+  private turnAreaIsClear(
+    position: PositionMeters,
+    ferry: InternalFerry,
+    inputs: FerryAdvanceInputs,
+  ): boolean {
+    const radius = Math.hypot(ferry.profile.body.lengthMeters, ferry.profile.body.widthMeters) / 2;
+    const passengers = new Set(ferry.manifest?.memberIds ?? []);
+    return (
+      this.turnAreaIsStaticallyClear(position, ferry.profile) &&
+      [...inputs.entities.values()].every(
+        (entity) =>
+          passengers.has(entity.entityId) ||
+          Math.abs(entity.positionMeters.x - position.x) > radius + CHARACTER_RADIUS_METERS ||
+          Math.abs(entity.positionMeters.z - position.z) > radius + CHARACTER_RADIUS_METERS,
+      ) &&
+      !(inputs.cargoBlocksHull?.({ from: position, to: position }, radius) ?? false)
+    );
   }
 
   private shoreIsClear(
@@ -640,6 +850,31 @@ export class FerrySystem {
         sweep,
         profile.body,
         facing,
+        profile.minimumWaterDepthMeters,
+      )
+    );
+  }
+
+  private turnAreaIsStaticallyClear(position: PositionMeters, profile: FerryProfile): boolean {
+    const radius = Math.hypot(profile.body.lengthMeters, profile.body.widthMeters) / 2;
+    const margin = radius + STATIC_SAFETY_METERS;
+    return (
+      this.obstacles.every(
+        ({ boundsMeters }) =>
+          !pointInside(
+            {
+              minX: boundsMeters.minX - margin,
+              maxX: boundsMeters.maxX + margin,
+              minZ: boundsMeters.minZ - margin,
+              maxZ: boundsMeters.maxZ + margin,
+            },
+            position,
+          ),
+      ) &&
+      this.terrain.waterSupportsVesselSweep(
+        { from: position, to: position },
+        { lengthMeters: radius * 2, widthMeters: radius * 2 },
+        0,
         profile.minimumWaterDepthMeters,
       )
     );

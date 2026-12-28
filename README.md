@@ -136,6 +136,8 @@ Open the [Ferry drill](http://127.0.0.1:5173/?mode=command&arena=ferry). Move `r
 
 Play the [Ferry Cargo drill](http://127.0.0.1:5173/?mode=command&arena=ferry-cargo) to deliver a 96 kg crate with the two-person crew. Board at the south landing, load the crate, cross, unload and disembark. The **Occupied** variant blocks the crate's receiving slot until the guard moves. Pass `--ferry-cargo clear` or `--ferry-cargo occupied` to record the delivery. [Cargo checkpoint](docs/development/l02-ferry-cargo-checkpoint.md).
 
+Play [Reed Shoal](http://127.0.0.1:5173/?mode=command&arena=ferry-route) to follow the marked east channel around shallow water. Stage at X 0, Z 15, board and load. Cross, unload on the far bank, then reload and return. Pass `--ferry-route` to record both loaded crossings. [Reed Shoal checkpoint](docs/development/l02-ferry-route-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

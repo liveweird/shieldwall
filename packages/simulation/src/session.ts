@@ -101,10 +101,12 @@ import {
   MOUNTED_FORD_RULESET_ID,
   FERRY_RULESET_ID,
   FERRY_CARGO_RULESET_ID,
+  FERRY_ROUTE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
   supportsFerryRuleset,
+  supportsFerryCargoRuleset,
   supportsMountedFordRuleset,
   supportsPerceptionRuleset,
   supportsStructuresRuleset,
@@ -200,6 +202,7 @@ export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
 export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
 export const FERRY_SESSION_BUILD = FERRY_RULESET_ID;
 export const FERRY_CARGO_SESSION_BUILD = FERRY_CARGO_RULESET_ID;
+export const FERRY_ROUTE_SESSION_BUILD = FERRY_ROUTE_RULESET_ID;
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -286,6 +289,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FERRY_SESSION_BUILD;
     case FERRY_CARGO_RULESET_ID:
       return FERRY_CARGO_SESSION_BUILD;
+    case FERRY_ROUTE_RULESET_ID:
+      return FERRY_ROUTE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -677,7 +682,7 @@ export class BattleSession {
       invalidScenario(
         'The ferry rulesets require authored water transport and earlier rulesets reject it.',
       );
-    if ((parsed.rulesetId === FERRY_CARGO_RULESET_ID) !== (parsed.ferryCargo !== undefined))
+    if (supportsFerryCargoRuleset(parsed.rulesetId) !== (parsed.ferryCargo !== undefined))
       invalidScenario(
         'The ferry cargo ruleset requires authored cargo and earlier rulesets reject it.',
       );
@@ -1352,6 +1357,8 @@ export class BattleSession {
           cargoMassKilograms: (vesselId) => this.ferryCargo?.massForVessel(vesselId) ?? 0,
           cargoBlocksTransfer: (sweep, radiusMeters) =>
             this.ferryCargo?.blocksTransferSweep(sweep, radiusMeters) ?? false,
+          cargoBlocksHull: (sweep, radiusMeters) =>
+            this.ferryCargo?.blocksSweep(sweep, radiusMeters) ?? false,
         });
         if (ferryProgress.movementAuthorityChanged) this.reconcileMovementParticipants();
         for (const vesselId of ferryProgress.completedVesselIds)
