@@ -199,6 +199,7 @@ interface Figure {
   root: TransformNode;
   skin: FigureSkin;
   own: boolean;
+  kitFaction: keyof WarriorContainers;
   equipmentKey: string;
   visibleGear: ReturnType<typeof visibleEquipment>;
   leader: boolean;
@@ -1712,6 +1713,8 @@ export class BattlefieldScene {
     leader = false,
   ): Figure {
     const root = new TransformNode(`figure-${entityId}`, this.scene);
+    const reedKit = this.observation?.factionId === 'hill' ? !own : own;
+    const kitFaction = reedKit ? 'reed' : 'hill';
     const visible = visibleEquipment(equipment, weaponState);
     const stowedGear = equipment?.ranged ? this.createStowedGear(root, equipment) : undefined;
     if (stowedGear) {
@@ -1721,8 +1724,9 @@ export class BattlefieldScene {
     const figure: Figure = {
       entityId,
       root,
-      skin: this.createFigureSkin(root, entityId, own, leader, 'low', visible),
+      skin: this.createFigureSkin(root, entityId, own, kitFaction, leader, 'low', visible),
       own,
+      kitFaction,
       leader,
       equipmentKey: visible.key,
       visibleGear: visible,
@@ -1740,11 +1744,12 @@ export class BattlefieldScene {
     root: TransformNode,
     entityId: string,
     own: boolean,
+    kitFaction: keyof WarriorContainers,
     leader: boolean,
     detail: WarriorDetail,
     visible: Figure['visibleGear'],
   ): FigureSkin {
-    const container = this.warriorContainers[own ? 'reed' : 'hill'][detail];
+    const container = this.warriorContainers[kitFaction][detail];
     const prefix = `${own ? 'own' : 'contact'}-${entityId}-${detail}-`;
     const instance = container.instantiateModelsToScene((name) => `${prefix}${name}`, false);
     for (const node of instance.rootNodes) node.parent = root;
@@ -1768,7 +1773,7 @@ export class BattlefieldScene {
     };
     setLeaderCloakVisibility(skin, own, leader);
     if (detail === 'low') {
-      const rigidShield = this.rigidShieldBatches.attach(own ? 'reed' : 'hill', skin);
+      const rigidShield = this.rigidShieldBatches.attach(kitFaction, skin);
       if (rigidShield) skin.rigidShield = rigidShield;
     }
     return skin;
@@ -1828,6 +1833,7 @@ export class BattlefieldScene {
         figure.root,
         figure.entityId,
         figure.own,
+        figure.kitFaction,
         figure.leader,
         detail,
         figure.visibleGear,

@@ -214,6 +214,8 @@ Each worker request carries schema version, request ID and discriminated payload
 
 Observations are detached, faction-scoped snapshots containing friendly entities and group intents, plus permitted enemy contacts. Movement observations also provide static arena bounds and obstacles, friendly movement state, and facing for visible enemy contacts. Earlier training fixtures use `all-visible-sandbox` or `hidden`. S17 uses `line-of-sight` to publish visible and remembered contacts. Enemy command state is excluded from all faction observations. The renderer creates figures from these snapshots and respects contact removal.
 
+`initialize-spectator` takes a scenario with every faction assigned to the CPU, a battle ID, an initial view faction and an initial rate. Spectator sessions reject `submit-command` with `read-only`. `set-view-faction` is available only in these sessions and publishes a frame for the requested faction at the current tick. Clock controls work in either mode.
+
 If publishing ready fails, the Worker disposes the proposed battle and accepts a fresh initialization request.
 
 ## Scheduling and overload

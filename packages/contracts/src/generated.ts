@@ -507,6 +507,17 @@ export type WorkerRequestPayload =
       initialRate: BattleRate;
     }
   | {
+      kind: 'initialize-spectator';
+      battleId: Identifier;
+      scenario: Scenario;
+      viewFactionId: Identifier;
+      initialRate: BattleRate;
+    }
+  | {
+      kind: 'set-view-faction';
+      factionId: Identifier;
+    }
+  | {
       kind: 'submit-command';
       command: Command;
     }
@@ -549,6 +560,7 @@ export type WorkerErrorCode =
   | 'already-initialized'
   | 'invalid-scenario'
   | 'invalid-faction'
+  | 'read-only'
   | 'internal-error';
 export type ReplayTrace = {
   schemaVersion: 1;

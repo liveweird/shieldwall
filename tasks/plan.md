@@ -328,7 +328,7 @@ The detailed work queue is in [todo.md](todo.md). The milestones below cover the
 |---|---|---|---|
 | M0 — feasibility | Representative browser-rendered tactical scene and 200-character measurements; minimal headless simulation/physics fixture | Stylized unit recognition, supported hardware and measured simulation/rendering capacity agreed, stack decision recorded | 1–3 weeks |
 | M1 — command | Containerized project, camera, selection, grouped movement, dynamic groups, active pause, speed controls and headless runner | 12 vs 12 controllable; split/join and time-control regressions pass | 3–5 weeks |
-| M2 — first battle | Melee, formations, stamina, injuries, leaders and morale, simple AI and result | One arena, complete 12–40 per side battle, disengagement and morale-driven resolution | 5–9 weeks |
+| M2 — first battle | Melee, formations, stamina, injuries, leaders and morale, simple AI and result, and watch-only CPU skirmishes | One arena, complete 12–40 per side battle, disengagement and morale-driven resolution | 5–9 weeks |
 | M3 — battlefield | Ranged weapons, physically consistent perception, terrain, weather and fire hazards | Meaningful cover/flanking, no observation leaks, limited arrows, weather effects and a burning/destroyed structure scenario | 6–11 weeks |
 | M4 — sandbox and polish | Custom scenario setup, three arenas, period-correct asset kit, sound, tactical AI tuning and 100 vs 100 qualification | Complete repeatable skirmishes, macOS browser GPU and visual sign-off, regression suite and runnable release | 6–12+ weeks |
 | M5 — animals and transport | Horses, mounted combat, draft carts/carriages and war dogs | Combined skirmishes, valid associations, species-aware behavior and mixed-population performance | Qualified |

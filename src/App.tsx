@@ -319,6 +319,10 @@ export function App() {
               <a className="prototype-link" href="/?mode=command">
                 Command engine
               </a>
+              {' · '}
+              <a className="prototype-link" href="/?mode=command&arena=skirmish&spectate=1">
+                CPU vs CPU
+              </a>
             </span>
           </div>
         </div>

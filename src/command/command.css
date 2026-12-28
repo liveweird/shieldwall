@@ -244,6 +244,14 @@
   gap: 0.375rem;
 }
 
+.command-preview__order-actions[hidden] {
+  display: none;
+}
+
+.command-preview__view-selector {
+  min-width: 8rem;
+}
+
 .command-preview__rate-buttons button {
   min-width: 4.5rem;
 }

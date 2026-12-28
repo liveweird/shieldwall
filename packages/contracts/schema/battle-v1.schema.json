@@ -3715,6 +3715,41 @@
         },
         {
           "type": "object",
+          "required": ["kind", "battleId", "scenario", "viewFactionId", "initialRate"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "initialize-spectator"
+            },
+            "battleId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "scenario": {
+              "$ref": "#/$defs/Scenario"
+            },
+            "viewFactionId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "initialRate": {
+              "$ref": "#/$defs/BattleRate"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "factionId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "set-view-faction"
+            },
+            "factionId": {
+              "$ref": "#/$defs/Identifier"
+            }
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "command"],
           "additionalProperties": false,
           "properties": {
@@ -3791,6 +3826,7 @@
         "already-initialized",
         "invalid-scenario",
         "invalid-faction",
+        "read-only",
         "internal-error"
       ]
     },

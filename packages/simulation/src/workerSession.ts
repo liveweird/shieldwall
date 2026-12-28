@@ -24,7 +24,9 @@ const EMPTY_PULSE: ClockPulse = {
 interface ActiveBattle {
   session: BattleSession;
   clock: FixedTickScheduler;
-  playerFactionId: string;
+  factionIds: readonly string[];
+  viewFactionId: string;
+  spectator: boolean;
   lastPulse: ClockPulse;
   knownOutcomes: Map<string, CommandOutcome['status']>;
 }
@@ -64,7 +66,7 @@ export class WorkerSession {
     }
 
     const { payload, requestId } = request;
-    if (payload.kind === 'initialize') {
+    if (payload.kind === 'initialize' || payload.kind === 'initialize-spectator') {
       this.initialize(requestId, payload, nowMs);
       return;
     }
@@ -78,11 +80,34 @@ export class WorkerSession {
     try {
       switch (payload.kind) {
         case 'submit-command': {
-          const outcome = active.session.submit(active.playerFactionId, payload.command);
+          if (active.spectator) {
+            this.sendError(requestId, 'read-only', 'Spectator battles do not accept commands.');
+            return;
+          }
+          const outcome = active.session.submit(active.viewFactionId, payload.command);
           this.respond(requestId, { kind: 'command-outcome', outcome });
           this.publishTerminalOutcomes(active);
           return;
         }
+        case 'set-view-faction':
+          if (!active.spectator) {
+            this.sendError(
+              requestId,
+              'read-only',
+              'Only spectator battles can change the viewed faction.',
+            );
+            return;
+          }
+          if (!active.factionIds.includes(payload.factionId)) {
+            this.sendError(
+              requestId,
+              'invalid-faction',
+              'The viewed faction is absent from the scenario.',
+            );
+            return;
+          }
+          active.viewFactionId = payload.factionId;
+          break;
         case 'set-rate':
           active.clock.setRate(active.session.battleFinished ? 0 : payload.rate, nowMs);
           active.lastPulse = EMPTY_PULSE;
@@ -126,22 +151,37 @@ export class WorkerSession {
 
   private initialize(
     requestId: string,
-    payload: Extract<WorkerRequest['payload'], { kind: 'initialize' }>,
+    payload: Extract<WorkerRequest['payload'], { kind: 'initialize' | 'initialize-spectator' }>,
     nowMs: number,
   ): void {
     if (this.active) {
       this.sendError(requestId, 'already-initialized', 'This worker already owns a battle.');
       return;
     }
-    if (!payload.scenario.factionIds.includes(payload.playerFactionId)) {
+    const spectator = payload.kind === 'initialize-spectator';
+    const viewFactionId = spectator ? payload.viewFactionId : payload.playerFactionId;
+    if (!payload.scenario.factionIds.includes(viewFactionId)) {
       this.sendError(
         requestId,
         'invalid-faction',
-        'The player faction is absent from the scenario.',
+        'The selected faction is absent from the scenario.',
       );
       return;
     }
-    if (payload.scenario.skirmish?.aiFactionIds.includes(payload.playerFactionId)) {
+    if (
+      spectator &&
+      !payload.scenario.factionIds.every((factionId) =>
+        payload.scenario.skirmish?.aiFactionIds.includes(factionId),
+      )
+    ) {
+      this.sendError(
+        requestId,
+        'invalid-scenario',
+        'Spectator battles require every faction to be CPU controlled.',
+      );
+      return;
+    }
+    if (!spectator && payload.scenario.skirmish?.aiFactionIds.includes(viewFactionId)) {
       this.sendError(requestId, 'invalid-faction', 'The player faction is controlled by the CPU.');
       return;
     }
@@ -152,11 +192,13 @@ export class WorkerSession {
       const active: ActiveBattle = {
         session,
         clock: new FixedTickScheduler(nowMs, payload.initialRate),
-        playerFactionId: payload.playerFactionId,
+        factionIds: payload.scenario.factionIds,
+        viewFactionId,
+        spectator,
         lastPulse: EMPTY_PULSE,
         knownOutcomes: new Map(),
       };
-      const observation = session.observe(active.playerFactionId);
+      const observation = session.observe(active.viewFactionId);
       this.active = active;
       this.respond(requestId, { kind: 'ready', observation, clock: this.clockStatus(active) });
     } catch (error) {
@@ -171,9 +213,10 @@ export class WorkerSession {
   }
 
   private publishTerminalOutcomes(active: ActiveBattle): void {
+    if (active.spectator) return;
     // Only the player faction's records leave the worker. Compare lifecycle
     // status so a retry never produces another terminal notification.
-    for (const outcome of active.session.commandOutcomes(active.playerFactionId)) {
+    for (const outcome of active.session.commandOutcomes(active.viewFactionId)) {
       const previous = active.knownOutcomes.get(outcome.commandId);
       if (previous === 'accepted' && outcome.status !== 'accepted') {
         this.respond(null, { kind: 'command-outcome', outcome });
@@ -193,7 +236,7 @@ export class WorkerSession {
   private publishFrame(active: ActiveBattle, requestId: string | null): void {
     this.respond(requestId, {
       kind: 'frame',
-      observation: active.session.observe(active.playerFactionId),
+      observation: active.session.observe(active.viewFactionId),
       clock: this.clockStatus(active),
     });
   }

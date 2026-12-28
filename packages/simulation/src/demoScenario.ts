@@ -344,6 +344,16 @@ export function createSkirmishScenario(size: 12 | 40 = 12): Scenario {
   };
 }
 
+/** The same skirmish with a commander assigned to each faction. */
+export function createCpuSkirmishScenario(size: 12 | 40 = 12): Scenario {
+  const scenario = createSkirmishScenario(size);
+  return {
+    ...scenario,
+    scenarioId: `cpu-skirmish-${size}v${size}`,
+    skirmish: { ...scenario.skirmish!, aiFactionIds: [...scenario.factionIds] },
+  };
+}
+
 const NORSE_BOW_LOADOUT: EquipmentLoadout = {
   weaponProfileId: 'norse-sword',
   shieldProfileId: 'norse-round-shield',

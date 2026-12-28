@@ -124,6 +124,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Verify: headless complete battles with legal commands, utility scoring, action commitment and deterministic same-observation decisions. Normal rendered match, inspect AI decision traces.
   - Dependencies: S13, S14.
   - Evidence: observation-only commander and local utility actions, reserve release, actual melee reach and known-route checks, committed orders, safe withdrawal/rally, command provenance and deterministic AI regeneration. Authored sustained morale-break, incapacity and time-limit objectives latch a result, stop the Worker at its exact tick and permit inspection and restart. See the [S15 checkpoint](../docs/development/m2-ai-skirmish-checkpoint.md) and [AI design](../docs/design/ai.md).
+  - [x] Add watch-only 12v12 and 40v40 CPU-versus-CPU skirmishes with switching between faction observations, camera and clock controls, and seeded restarts (SW-051). [Spectator skirmishes](../docs/design/ai.md#spectator-skirmishes).
 
 - [x] **M2 gate — First battle**
   - Play a full 12 versus 12 and a larger 40 versus 40 match. Verify credibility of movement, wounds, fatigue, leadership, morale and AI. Review scenario distributions and revise the roadmap from the practical result.

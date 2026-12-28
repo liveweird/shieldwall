@@ -23,6 +23,7 @@ import {
   createMeleeScenario,
   createMoraleScenario,
   createSkirmishScenario,
+  createCpuSkirmishScenario,
   createRangedScenario,
   createRangedSkirmishScenario,
   createPerceptionScenario,
@@ -300,6 +301,7 @@ const isDuelArena = query.get('arena') === 'duel';
 const isShieldwallArena = query.get('arena') === 'shieldwall';
 const isMoraleArena = query.get('arena') === 'morale';
 const isSkirmishArena = query.get('arena') === 'skirmish';
+const isSpectatorMode = !hasCampaignQuery && isSkirmishArena && query.get('spectate') === '1';
 const isRangedDrill = query.get('arena') === 'ranged';
 const isRangedSkirmish = query.get('arena') === 'ranged-skirmish';
 const isPerceptionDrill = query.get('arena') === 'perception';
@@ -532,6 +534,7 @@ function commandArenaHref(
   const params = new URLSearchParams({ mode: 'command' });
   if (arena) params.set('arena', arena);
   if (arena === 'skirmish' && size === 40) params.set('size', '40');
+  if (arena === 'skirmish' && isSpectatorMode) params.set('spectate', '1');
   if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
   if (arena === 'winter-meadow' && winterLayout !== 'dry')
     params.set('winter-layout', winterLayout);
@@ -1258,6 +1261,7 @@ function CommandBattle({
   const [observation, setObservation] = useState<FactionObservation | null>(null);
   const [terrainModel, setTerrainModel] = useState<TerrainModel | null>(null);
   const [clock, setClock] = useState<ClockStatus | null>(null);
+  const [viewFactionId, setViewFactionId] = useState<'reed' | 'hill'>('reed');
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
@@ -1557,19 +1561,34 @@ function CommandBattle({
       setStatus('error');
     };
 
-    const scenario = campaignBattle?.scenario ?? customBattle?.scenario ?? createCommandScenario();
-    send({
-      kind: 'initialize',
-      battleId,
-      scenario: campaignBattle
-        ? scenario
-        : {
-            ...scenario,
-            contactPolicy: supportsPerception ? scenario.contactPolicy : contactPolicy,
-          },
-      playerFactionId: 'reed',
-      initialRate: 0,
-    });
+    const scenario =
+      campaignBattle?.scenario ??
+      customBattle?.scenario ??
+      (isSpectatorMode ? createCpuSkirmishScenario(skirmishSize) : createCommandScenario());
+    const preparedScenario = campaignBattle
+      ? scenario
+      : {
+          ...scenario,
+          contactPolicy:
+            isSpectatorMode || supportsPerception ? scenario.contactPolicy : contactPolicy,
+        };
+    if (isSpectatorMode) {
+      send({
+        kind: 'initialize-spectator',
+        battleId,
+        scenario: preparedScenario,
+        viewFactionId: 'reed',
+        initialRate: 0,
+      });
+    } else {
+      send({
+        kind: 'initialize',
+        battleId,
+        scenario: preparedScenario,
+        playerFactionId: 'reed',
+        initialRate: 0,
+      });
+    }
     if (document.hidden) send({ kind: 'set-suspended', suspended: true });
 
     const handleVisibilityChange = () => {
@@ -2189,7 +2208,7 @@ function CommandBattle({
   const battleEnded = battleOutcome !== undefined && battleOutcome.status !== 'ongoing';
   const battleLost =
     battleOutcome?.status === 'victory' && battleOutcome.winnerFactionId !== observation?.factionId;
-  const ordersDisabled = status !== 'ready' || battleEnded;
+  const ordersDisabled = status !== 'ready' || battleEnded || isSpectatorMode;
 
   function submitOrder(order: CommandOrder): Command | null {
     if (!selectedGroup || ordersDisabled) return null;
@@ -2361,7 +2380,7 @@ function CommandBattle({
     });
   }
 
-  const controlsDisabled = ordersDisabled || !clock;
+  const controlsDisabled = status !== 'ready' || battleEnded || !clock;
   const tick = observation?.tick;
   const gameSeconds = observation ? observation.tick / observation.tickHz : null;
   const environment = observation?.environment;
@@ -2507,6 +2526,11 @@ function CommandBattle({
           <a className="command-preview__back" href={commandArenaHref('skirmish', 40)}>
             {isSkirmishArena && skirmishSize === 40 ? 'Restart 40v40' : '40v40 skirmish →'}
           </a>
+          {!isSpectatorMode && (
+            <a className="command-preview__back" href="/?mode=command&arena=skirmish&spectate=1">
+              Watch CPU vs CPU →
+            </a>
+          )}
           <a className="command-preview__back" href={commandArenaHref('ranged')}>
             {isRangedDrill ? 'Restart archery drill' : 'Archery drill →'}
           </a>
@@ -2569,29 +2593,31 @@ function CommandBattle({
           </a>
           <h1>
             {customConfiguration?.name ??
-              (isSkirmishArena ||
-              isRangedSkirmish ||
-              isPerceptionSkirmish ||
-              isFordArena ||
-              isWeatherPresentation ||
-              isWinterMeadowArena ||
-              isRaisedDeckArena ||
-              isClearanceTrial ||
-              isFireArena ||
-              isStructuresArena ||
-              isRidgeFenceArena ||
-              isFlankingTrial ||
-              isCoverRouteTrial ||
-              isCliffHamletArena ||
-              isFerryArena ||
-              isCombinedSkirmishArena ||
-              isFrankishEstateArena ||
-              isListeningYardArena ||
-              isVoiceYardArena ||
-              isMessengerGateArena ||
-              isShallowCrossingArena
-                ? 'Shieldwall'
-                : 'Command engine')}
+              (isSpectatorMode
+                ? 'CPU vs CPU'
+                : isSkirmishArena ||
+                    isRangedSkirmish ||
+                    isPerceptionSkirmish ||
+                    isFordArena ||
+                    isWeatherPresentation ||
+                    isWinterMeadowArena ||
+                    isRaisedDeckArena ||
+                    isClearanceTrial ||
+                    isFireArena ||
+                    isStructuresArena ||
+                    isRidgeFenceArena ||
+                    isFlankingTrial ||
+                    isCoverRouteTrial ||
+                    isCliffHamletArena ||
+                    isFerryArena ||
+                    isCombinedSkirmishArena ||
+                    isFrankishEstateArena ||
+                    isListeningYardArena ||
+                    isVoiceYardArena ||
+                    isMessengerGateArena ||
+                    isShallowCrossingArena
+                  ? 'Shieldwall'
+                  : 'Command engine')}
           </h1>
           <p>
             {customConfiguration ? (
@@ -2681,7 +2707,7 @@ function CommandBattle({
             ) : isRangedSkirmish ? (
               'Reed versus Hill · 12 versus 12 · Bows and melee'
             ) : isSkirmishArena ? (
-              `Reed versus Hill · ${skirmishSize} versus ${skirmishSize} · CPU opponent`
+              `Reed versus Hill · ${skirmishSize} versus ${skirmishSize} · ${isSpectatorMode ? 'CPU vs CPU' : 'CPU opponent'}`
             ) : isMoraleArena ? (
               'Morale drill · 12 versus 12'
             ) : isShieldwallArena ? (
@@ -3531,9 +3557,11 @@ function CommandBattle({
                     ? 'Drill complete'
                     : battleOutcome.status === 'draw'
                       ? 'Draw'
-                      : battleOutcome.winnerFactionId === observation!.factionId
-                        ? 'Victory'
-                        : 'Defeat'}
+                      : isSpectatorMode
+                        ? `${battleOutcome.winnerFactionId === 'reed' ? 'Reed' : 'Hill'} victory`
+                        : battleOutcome.winnerFactionId === observation!.factionId
+                          ? 'Victory'
+                          : 'Defeat'}
                 </h2>
                 <p>
                   {outcomeReason(battleOutcome.reason)} ·{' '}
@@ -3642,9 +3670,30 @@ function CommandBattle({
           <p>
             {battleEnded
               ? 'Review the battlefield with the camera and character roster.'
-              : 'Space toggles pause. Camera and orders remain available.'}
+              : isSpectatorMode
+                ? 'Space toggles pause. Camera and inspection remain available.'
+                : 'Space toggles pause. Camera and orders remain available.'}
           </p>
         </div>
+        {isSpectatorMode && (
+          <label className="command-preview__view-selector">
+            View faction
+            <select
+              value={viewFactionId}
+              disabled={status !== 'ready'}
+              onChange={(event) => {
+                const factionId = event.target.value === 'hill' ? 'hill' : 'reed';
+                setViewFactionId(factionId);
+                selectedGroupIdRef.current = '';
+                selectedEntityIdRef.current = null;
+                send({ kind: 'set-view-faction', factionId });
+              }}
+            >
+              <option value="reed">Reed</option>
+              <option value="hill">Hill</option>
+            </select>
+          </label>
+        )}
         <div className="command-preview__rate-buttons">
           {rates.map((rate) => (
             <button
@@ -3711,7 +3760,7 @@ function CommandBattle({
               clock={clock}
               selectedGroupId={selectedGroupId}
               selectedEntityId={selectedEntityId}
-              moveDestination={battleEnded ? null : moveDestination}
+              moveDestination={battleEnded || isSpectatorMode ? null : moveDestination}
               routePreview={battleEnded ? null : (displayedRoutePreview?.preview ?? null)}
               initialSimplerDistantShadows={isCombinedSkirmishArena && combinedSkirmishSize === 200}
               onSelectEntity={chooseEntity}
@@ -4764,7 +4813,7 @@ function CommandBattle({
                   {selectedMembers.length}
                 </p>
               )}
-              <div className="command-preview__order-actions">
+              <div className="command-preview__order-actions" hidden={isSpectatorMode}>
                 <button
                   type="button"
                   disabled={!selectedGroup || ordersDisabled}
@@ -4839,7 +4888,7 @@ function CommandBattle({
               )}
               {supportsMorale && (
                 <p>
-                  Reed routing:{' '}
+                  {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} routing:{' '}
                   {observation?.ownEntities.filter(
                     (entity) =>
                       entity.moraleState?.status === 'routing' && !entity.condition?.incapacitated,
@@ -4847,12 +4896,12 @@ function CommandBattle({
                 </p>
               )}
               <p>
-                Reed incapacitated:{' '}
+                {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} incapacitated:{' '}
                 {observation?.ownEntities.filter((entity) => entity.condition?.incapacitated)
                   .length ?? 0}
               </p>
               <p>
-                Hill incapacitated (observed):{' '}
+                {observation?.factionId === 'hill' ? 'Reed' : 'Hill'} incapacitated (observed):{' '}
                 {observation?.enemyContacts.filter(
                   (contact) => contact.meleeState?.phase === 'incapacitated',
                 ).length ?? 0}
@@ -4893,7 +4942,9 @@ function CommandBattle({
           <section className="command-preview__panel" aria-labelledby="groups-title">
             <div className="command-preview__panel-heading">
               <div>
-                <span className="command-preview__eyebrow">Reed faction</span>
+                <span className="command-preview__eyebrow">
+                  {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} faction
+                </span>
                 <h2 id="groups-title">Own group roster</h2>
               </div>
               <span>{observation?.ownGroups.length ?? 0} groups</span>
@@ -5234,7 +5285,11 @@ function CommandBattle({
             )}
           </section>
 
-          <section className="command-preview__panel" aria-labelledby="orders-title">
+          <section
+            className="command-preview__panel"
+            aria-labelledby="orders-title"
+            hidden={isSpectatorMode}
+          >
             <div className="command-preview__panel-heading">
               <div>
                 <span className="command-preview__eyebrow">Group orders</span>
@@ -5691,7 +5746,11 @@ function CommandBattle({
         </div>
       </div>
 
-      <section className="command-preview__panel" aria-labelledby="lifecycle-title">
+      <section
+        className="command-preview__panel"
+        aria-labelledby="lifecycle-title"
+        hidden={isSpectatorMode}
+      >
         <div className="command-preview__panel-heading">
           <div>
             <span className="command-preview__eyebrow">Worker responses</span>
@@ -5721,7 +5780,7 @@ function CommandBattle({
       <aside className="command-preview__policy" aria-label="Observation policy">
         {supportsPerception ? (
           <strong>Battlefield policy: directional line of sight</strong>
-        ) : contactPolicy === 'hidden' ? (
+        ) : contactPolicy === 'hidden' && !isSpectatorMode ? (
           <strong>Training policy: enemy contacts withheld</strong>
         ) : (
           <strong>Training policy: all units visible</strong>

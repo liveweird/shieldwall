@@ -69,6 +69,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 |---|---|---|
 | SW-036 | Interesting single-player CPU opponent. Proposed hybrid architecture uses commander goals, utility-scored group tactics, individual state machines and shared spatial services. [AI design](../docs/design/ai.md). | S15, S17–S19b, S23, L04 |
 | SW-037 | CPU obeys the same physical rules, perception limits, commands, morale, stamina, wounds and ammunition as the player. Tactics can adapt to evolving conditions, animals and transport as features arrive. | S06, S14–S19b, S23, M5 |
+| SW-051 | Watch an autonomous CPU-versus-CPU skirmish with camera and time controls, switchable faction inspection and a repeatable seed. The spectator has read-only battle access. | [S15](todo.md#m2--first-battle), [AI design](../docs/design/ai.md#spectator-skirmishes) |
 | SW-038 | Campaign builds on complete skirmishes and additional cultures and scenarios. Reed March is the first two-battle checkpoint prototype with outcome-dependent branches. | [L07](todo.md#later-milestones), [Reed March design](../docs/architecture/campaign-save.md) |
 
 ## Technology and quality

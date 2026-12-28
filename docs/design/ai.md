@@ -35,6 +35,10 @@ A group's conscious roster contributes to mean morale, stamina and steady fracti
 
 These thresholds and the objective's fifteen-second grace interval are provisional game calibration. The initial CPU uses local group approaches and opportunistic reserves. Coordinated flank routes, richer tactical objectives, terrain and environmental reaction, difficulty and large dense navigation remain scheduled for subsequent milestones. The [S15 checkpoint](../development/m2-ai-skirmish-checkpoint.md) records complete seeded results and performance.
 
+## Spectator skirmishes
+
+The browser offers 12v12 and 40v40 versions of the seeded open-arena skirmish with both factions assigned to CPU commanders. Each commander uses its own observation and the ordinary command lifecycle. The all-visible arena shows both armies. Switching the inspected faction exposes that faction's group orders and condition at the current tick. The spectator controls the camera and clock, and can restart from the authored seed. [Worker protocol](../architecture/battle-protocol.md#worker-protocol-and-observation).
+
 ## Example decision flow
 
 The AI commander has a spear shieldwall, bowmen and a small reserve. Its objective is to hold a ford.
