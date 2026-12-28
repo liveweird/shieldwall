@@ -25,7 +25,8 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Acceptance: 200 visible independently animated combatants with weapons/shields, shadows and representative movement; record renderer, quality tier, CPU/GPU, resolution, memory and frame times. Capture a comparable smaller baseline.
   - Verify: timed whole-arena overview, close melee and continuous zoom sweep on macOS after warm-up. Inspect frame pacing, LOD transitions, unit/side recognition, movement and terrain readability.
   - Dependencies: S02.
-  - Progress: 24/80/200 procedural and imported skinned fixtures, render metrics and a repeatable six-phase benchmark at 24/200 implemented. On Mac WebGPU at 3024 × 1418, the final shared-pose configuration with individual distant shadows reached 51.7–52.7 FPS at 200, compared with direct independent rigs at 29–35 FPS. Native WebGL 2 successfully booted and rendered both views. The controlled 1080p target, shadow optimization, device-loss recovery and Mac GPU/memory evidence remain open. See recorded benchmarks.
+  - Earlier benchmark: the 24/80/200 procedural and skinned fixtures include a repeatable six-phase benchmark at 24/200. On Mac WebGPU at 3024 × 1418, the shared-pose configuration with individual distant shadows reached 51.7–52.7 FPS at 200. Direct independent rigs reached 29–35 FPS. Native WebGL 2 booted and rendered both views.
+  - At a controlled 1920 × 1080, the geometry fix reached 20.1–22.6 ms frame p95 with 200 figures across both native renderers and all three views. WebGL 2 and WebGPU restored the crowd and fresh measurements after simulated loss. Hardware GPU memory and broader shadow optimization remain open. [Native 1080p follow-up](../docs/development/m0-feasibility.md#native-1080p-and-webgl-recovery-follow-up).
 
 - [x] **S04 — Headless physics and formation risk spike**
   - Scope: temporary simulation fixture, Rapier/spatial queries and group/individual movement prototype.
