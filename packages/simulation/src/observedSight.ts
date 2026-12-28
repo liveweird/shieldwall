@@ -1,25 +1,20 @@
 import type {
   FactionObservation,
-  LivingEntity,
   PositionMeters,
   VehicleContact,
 } from '../../contracts/src/index.js';
 import { MAXIMUM_AMBIENT_SIGHT_METERS } from './environment.js';
 import { observedFireSightConditions } from './fireVision.js';
-import {
-  canSeeStandingTarget,
-  createBattleVisibilityGeometry,
-  type StandingSightObserver,
-} from './perception.js';
+import { canSeeStandingTarget, createBattleVisibilityGeometry } from './perception.js';
 import { TerrainModel } from './terrain.js';
 import { vehicleSightConditions, type VehicleSightInput } from './vehicleSight.js';
+import {
+  createObservedGroundGrid,
+  selectedObservedObservers,
+  type ObservedEntitySelection,
+} from './observedEstimate.js';
 
-const BASE_SPACING_METERS = 2;
-const MAXIMUM_SAMPLES = 1_024;
-
-export type ObservedSightSelection =
-  | { readonly kind: 'warrior'; readonly entityId: string }
-  | { readonly kind: 'group'; readonly groupId: string };
+export type ObservedSightSelection = ObservedEntitySelection;
 
 export interface ObservedSightEstimate {
   readonly battleId: string;
@@ -47,83 +42,6 @@ type ObservedSightInput = Pick<
   | 'ownEntities'
   | 'ownGroups'
 >;
-
-interface ObserverSnapshot extends StandingSightObserver {
-  readonly entityId: string;
-}
-
-function consciousHuman(entity: LivingEntity | undefined): entity is LivingEntity {
-  return (
-    entity?.speciesId === 'human' &&
-    entity.condition?.incapacitated !== true &&
-    Number.isFinite(entity.facingRadians)
-  );
-}
-
-function observerSnapshot(entity: LivingEntity): ObserverSnapshot {
-  return Object.freeze({
-    entityId: entity.entityId,
-    positionMeters: Object.freeze({ ...entity.positionMeters }),
-    facingRadians: entity.facingRadians,
-    conscious: true,
-  });
-}
-
-function selectedObservers(
-  observation: ObservedSightInput,
-  selection: ObservedSightSelection,
-): readonly ObserverSnapshot[] {
-  const entities = new Map(observation.ownEntities.map((entity) => [entity.entityId, entity]));
-  if (selection.kind === 'warrior') {
-    const entity = entities.get(selection.entityId);
-    return consciousHuman(entity) ? Object.freeze([observerSnapshot(entity)]) : Object.freeze([]);
-  }
-  const group = observation.ownGroups.find(({ groupId }) => groupId === selection.groupId);
-  if (!group) return Object.freeze([]);
-  return Object.freeze(
-    [...new Set(group.memberIds)]
-      .sort()
-      .map((entityId) => entities.get(entityId))
-      .filter(consciousHuman)
-      .map(observerSnapshot),
-  );
-}
-
-function axisCount(minimum: number, maximum: number, spacing: number): number {
-  return Math.max(1, Math.floor(maximum / spacing) - Math.ceil(minimum / spacing) + 1);
-}
-
-function sampleSpacing(bounds: NonNullable<ObservedSightInput['arenaBoundsMeters']>): number {
-  let spacing = BASE_SPACING_METERS;
-  while (
-    axisCount(bounds.minX, bounds.maxX, spacing) * axisCount(bounds.minZ, bounds.maxZ, spacing) >
-    MAXIMUM_SAMPLES
-  )
-    spacing += BASE_SPACING_METERS;
-  return spacing;
-}
-
-function groundSamples(
-  bounds: NonNullable<ObservedSightInput['arenaBoundsMeters']>,
-  terrain: TerrainModel | undefined,
-  spacing: number,
-): readonly PositionMeters[] {
-  const points: PositionMeters[] = [];
-  const axisSamples = (minimum: number, maximum: number): readonly number[] => {
-    const first = Math.ceil(minimum / spacing) * spacing;
-    if (first > maximum + 1e-9) return [(minimum + maximum) / 2];
-    const values: number[] = [];
-    for (let value = first; value <= maximum + 1e-9; value += spacing) values.push(value);
-    return values;
-  };
-  for (const z of axisSamples(bounds.minZ, bounds.maxZ)) {
-    for (const x of axisSamples(bounds.minX, bounds.maxX)) {
-      const y = terrain?.sample({ x, z })?.heightMeters ?? 0;
-      points.push(Object.freeze({ x, y, z }));
-    }
-  }
-  return Object.freeze(points);
-}
 
 function visibleVehicles(contacts: readonly VehicleContact[]): readonly VehicleSightInput[] {
   return Object.freeze(
@@ -157,7 +75,7 @@ export function createObservedSightJob(
   if (!bounds) return undefined;
   const battleId = observation.battleId;
   const tick = observation.tick;
-  const observers = selectedObservers(observation, selection);
+  const observers = selectedObservedObservers(observation, selection);
   if (!observers.length) return undefined;
 
   const obstacles = structuredClone(observation.obstacles ?? []);
@@ -183,8 +101,7 @@ export function createObservedSightJob(
     MAXIMUM_AMBIENT_SIGHT_METERS,
     environment?.ambientSightRangeMeters ?? MAXIMUM_AMBIENT_SIGHT_METERS,
   );
-  const spacingMeters = sampleSpacing(bounds);
-  const samples = groundSamples(bounds, terrain, spacingMeters);
+  const { spacingMeters, samples } = createObservedGroundGrid(bounds, terrain);
   const visibleSamples: PositionMeters[] = [];
   let sampleIndex = 0;
   let observerIndex = 0;

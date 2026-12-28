@@ -10,6 +10,11 @@ import {
   type ObservedSightEstimate,
   type ObservedSightSelection,
 } from '../../packages/simulation/src/observedSight.js';
+import {
+  createObservedHearingJob,
+  type ObservedHearingEstimate,
+} from '../../packages/simulation/src/observedHearing.js';
+import { FOOTSTEPS_RULESET_ID } from '../../packages/simulation/src/rulesets.js';
 import { BattlefieldFoley, type FoleyListener } from './foley/index.js';
 import {
   BattlefieldScene,
@@ -33,9 +38,38 @@ import './battlefield.css';
 
 type SightMode = 'off' | 'warrior' | 'group';
 type SightStatus = 'off' | 'choose' | 'waiting' | 'computing' | 'refreshing' | 'ready' | 'empty';
+type EstimateModality = 'sight' | 'hearing';
+type TaggedObservedEstimate =
+  | { readonly modality: 'sight'; readonly estimate: ObservedSightEstimate }
+  | { readonly modality: 'hearing'; readonly estimate: ObservedHearingEstimate };
 
 const SIGHT_REFRESH_TICKS = 15;
 const SIGHT_WORK_BUDGET = 192;
+
+function estimateSampleCount(result?: TaggedObservedEstimate): number {
+  if (!result) return 0;
+  return result.modality === 'hearing'
+    ? result.estimate.audibleSamples.length
+    : result.estimate.visibleSamples.length;
+}
+
+function estimateOverlayInput(result?: TaggedObservedEstimate) {
+  if (!result) return undefined;
+  return result.modality === 'hearing'
+    ? {
+        kind: 'hearing' as const,
+        spacingMeters: result.estimate.spacingMeters,
+        audibleSamples: result.estimate.audibleSamples,
+      }
+    : result.estimate;
+}
+
+function observedHearingWeatherKey(observation: FactionObservation | null): string {
+  const forcing = observation?.environment?.forcing;
+  return forcing
+    ? `${forcing.rainMillimetersPerHour}:${forcing.windMetersPerSecond.x}:${forcing.windMetersPerSecond.z}`
+    : 'no-weather';
+}
 
 function heardFreshness(observedTick: number, expiresTick: number, tick: number): string {
   const lifetime = Math.max(1, expiresTick - observedTick);
@@ -92,7 +126,7 @@ export function BattlefieldView({
   const sightGenerationRef = useRef(0);
   const sightJobActiveRef = useRef(false);
   const sightLastStartRef = useRef<{ key: string; tick: number } | undefined>(undefined);
-  const sightEstimateRef = useRef<ObservedSightEstimate | undefined>(undefined);
+  const sightEstimateRef = useRef<TaggedObservedEstimate | undefined>(undefined);
   const heardSoundsVisibleRef = useRef(true);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
@@ -147,8 +181,9 @@ export function BattlefieldView({
   const [heardSoundsVisible, setHeardSoundsVisible] = useState(true);
   const warriorCulture = warriorCultureForObservation(observation);
   const [sightMode, setSightMode] = useState<SightMode>('off');
+  const [selectedEstimateModality, setEstimateModality] = useState<EstimateModality>('sight');
   const [sightStatus, setSightStatus] = useState<SightStatus>('off');
-  const [sightEstimate, setSightEstimate] = useState<ObservedSightEstimate>();
+  const [sightEstimate, setSightEstimate] = useState<TaggedObservedEstimate>();
   const [sightVisual, setSightVisual] = useState<SightOverlayTelemetry>({
     meshes: 0,
     samples: 0,
@@ -172,6 +207,10 @@ export function BattlefieldView({
       ? `warrior:${sightSelection.entityId}`
       : `group:${sightSelection.groupId}`
     : '';
+  const supportsReferenceHearing =
+    observation?.rulesetId === FOOTSTEPS_RULESET_ID &&
+    observation.scenarioId.startsWith('listening-yard-');
+  const estimateModality = supportsReferenceHearing ? selectedEstimateModality : 'sight';
   const sightObserverKey = (() => {
     if (!observation || !sightSelection) return '';
     if (sightSelection.kind === 'warrior') {
@@ -192,7 +231,11 @@ export function BattlefieldView({
       )
       .join(',')}`;
   })();
-  const sightInvalidationKey = `${observation?.battleId ?? ''}:${sightSelectionKey}:${sightObserverKey}:${observedSightGeometryKey(observation)}`;
+  const pausedHearingWeatherKey =
+    estimateModality === 'hearing' && (clock?.requestedRate === 0 || clock?.suspended === true)
+      ? observedHearingWeatherKey(observation)
+      : 'live-weather';
+  const sightInvalidationKey = `${estimateModality}:${observation?.battleId ?? ''}:${sightSelectionKey}:${sightObserverKey}:${observedSightGeometryKey(observation)}:${pausedHearingWeatherKey}`;
   const hasSightObservation = observation !== null;
 
   useEffect(() => {
@@ -276,7 +319,10 @@ export function BattlefieldView({
       const elapsedTicks = observation.tick - lastStart.tick;
       if (elapsedTicks >= 0 && elapsedTicks < SIGHT_REFRESH_TICKS) return;
     }
-    const job = createObservedSightJob(observation, sightSelection);
+    const job =
+      estimateModality === 'hearing'
+        ? createObservedHearingJob(observation, sightSelection)
+        : createObservedSightJob(observation, sightSelection);
     sightLastStartRef.current = { key: sightInvalidationKey, tick: observation.tick };
     if (!job) {
       const generation = sightGenerationRef.current;
@@ -296,17 +342,28 @@ export function BattlefieldView({
         return;
       }
       sightJobActiveRef.current = false;
-      sightEstimateRef.current = estimate;
-      setSightEstimate(estimate);
+      const result: TaggedObservedEstimate =
+        estimateModality === 'hearing'
+          ? { modality: 'hearing', estimate: estimate as ObservedHearingEstimate }
+          : { modality: 'sight', estimate: estimate as ObservedSightEstimate };
+      sightEstimateRef.current = result;
+      setSightEstimate(result);
       setSightStatus('ready');
-      sceneRef.current?.setSightEstimate(estimate);
+      sceneRef.current?.setSightEstimate(estimateOverlayInput(result));
     };
     window.requestAnimationFrame(() => {
       if (generation !== sightGenerationRef.current) return;
       setSightStatus(sightEstimateRef.current ? 'refreshing' : 'computing');
       step();
     });
-  }, [observation, sightInvalidationKey, sightMode, sightSelection, sightEstimate?.tick]);
+  }, [
+    estimateModality,
+    observation,
+    sightInvalidationKey,
+    sightMode,
+    sightSelection,
+    sightEstimate?.estimate.tick,
+  ]);
 
   useEffect(
     () => () => {
@@ -464,7 +521,7 @@ export function BattlefieldView({
         created.setSelection(selectedGroupRef.current, selectedEntityRef.current);
         created.setMoveDestination(moveDestinationRef.current);
         created.setRoutePreview(routePreviewRef.current);
-        created.setSightEstimate(sightEstimateRef.current);
+        created.setSightEstimate(estimateOverlayInput(sightEstimateRef.current));
         setReady(true);
       })
       .catch((failure: unknown) => {
@@ -541,19 +598,27 @@ export function BattlefieldView({
   const visibleAnimals = observation?.animalContacts?.filter(
     ({ visibility }) => visibility === 'visible',
   );
-  const sightMessage = sightEstimate
-    ? sightEstimate.visibleSamples.length > 0
-      ? `Sampled tick ${sightEstimate.tick} · ${sightEstimate.observerCount} conscious ${sightEstimate.observerCount === 1 ? 'observer' : 'observers'}`
-      : `No estimated ground visible at tick ${sightEstimate.tick}. Choose another conscious observer.`
+  const activeEstimate = sightEstimate?.modality === estimateModality ? sightEstimate : undefined;
+  const estimateSamples = estimateSampleCount(activeEstimate);
+  const estimate = activeEstimate?.estimate;
+  const estimateSubject = estimateModality === 'hearing' ? 'listeners' : 'observers';
+  const sightMessage = estimate
+    ? estimateSamples > 0
+      ? `Sampled tick ${estimate.tick} · ${estimate.observerCount} conscious ${estimate.observerCount === 1 ? estimateSubject.slice(0, -1) : estimateSubject}`
+      : estimateModality === 'hearing'
+        ? `No reference footsteps audible at tick ${estimate.tick}. Choose another conscious listener.`
+        : `No estimated ground visible at tick ${estimate.tick}. Choose another conscious observer.`
     : sightStatus === 'off'
       ? 'Overlay off.'
       : sightStatus === 'choose'
         ? `Choose a ${sightMode === 'warrior' ? 'warrior' : 'group'} to estimate sight.`
         : sightStatus === 'empty'
-          ? `The selected ${sightMode} has no conscious observers. Choose another selection.`
+          ? `The selected ${sightMode} has no conscious ${estimateSubject}. Choose another selection.`
           : sightStatus === 'waiting'
             ? 'Waiting for an observed battlefield frame.'
-            : 'Estimating from the selected observers…';
+            : estimateModality === 'hearing'
+              ? 'Estimating reference footsteps for the selected listeners…'
+              : 'Estimating from the selected observers…';
   const heardSounds = observation?.heardSounds
     ?.filter(({ expiresTick }) => expiresTick > observation.tick)
     .sort((left, right) => right.observedTick - left.observedTick);
@@ -591,29 +656,71 @@ export function BattlefieldView({
         )}
       </div>
       <section className="shieldwall-battlefield__sight" aria-labelledby="estimated-sight-title">
-        <label htmlFor="estimated-sight-mode">
-          <strong id="estimated-sight-title">Estimated sight · standing person</strong>
-          <select
-            id="estimated-sight-mode"
-            aria-label="Estimated sight mode"
-            value={sightMode}
-            onChange={(event) => setSightMode(event.currentTarget.value as SightMode)}
-          >
-            <option value="off">Off</option>
-            <option value="warrior">Warrior</option>
-            <option value="group">Group</option>
-          </select>
-        </label>
-        <p>Based on known terrain and observed effects</p>
+        {supportsReferenceHearing ? (
+          <div className="shieldwall-battlefield__estimate-controls">
+            <strong id="estimated-sight-title">
+              {estimateModality === 'hearing'
+                ? 'Estimated reference footsteps · walking person'
+                : 'Estimated sight · standing person'}
+            </strong>
+            <label>
+              <span>Modality</span>
+              <select
+                aria-label="Estimate modality"
+                value={estimateModality}
+                onChange={(event) =>
+                  setEstimateModality(event.currentTarget.value as EstimateModality)
+                }
+              >
+                <option value="sight">Sight</option>
+                <option value="hearing">Reference footsteps</option>
+              </select>
+            </label>
+            <label>
+              <span>Observers</span>
+              <select
+                aria-label="Estimated overlay mode"
+                value={sightMode}
+                onChange={(event) => setSightMode(event.currentTarget.value as SightMode)}
+              >
+                <option value="off">Off</option>
+                <option value="warrior">Warrior</option>
+                <option value="group">Group</option>
+              </select>
+            </label>
+          </div>
+        ) : (
+          <label htmlFor="estimated-sight-mode">
+            <strong id="estimated-sight-title">Estimated sight · standing person</strong>
+            <select
+              id="estimated-sight-mode"
+              aria-label="Estimated sight mode"
+              value={sightMode}
+              onChange={(event) => setSightMode(event.currentTarget.value as SightMode)}
+            >
+              <option value="off">Off</option>
+              <option value="warrior">Warrior</option>
+              <option value="group">Group</option>
+            </select>
+          </label>
+        )}
+        <p>
+          {estimateModality === 'hearing' && supportsReferenceHearing
+            ? 'Reference walking footsteps over known terrain and weather'
+            : 'Based on known terrain and observed effects'}
+        </p>
         <p
           className="shieldwall-battlefield__sight-status"
-          role={sightEstimate ? undefined : 'status'}
-          aria-live={sightEstimate ? 'off' : 'polite'}
+          role={estimate ? undefined : 'status'}
+          aria-live={estimate ? 'off' : 'polite'}
           data-sight-mode={sightMode}
+          data-estimate-kind={estimateModality}
           data-sight-status={sightStatus}
-          data-sight-sampled-tick={sightEstimate?.tick}
-          data-sight-observers={sightEstimate?.observerCount ?? 0}
-          data-sight-samples={sightEstimate?.visibleSamples.length ?? 0}
+          data-sight-sampled-tick={estimate?.tick}
+          data-sight-observers={estimate?.observerCount ?? 0}
+          data-estimate-samples={estimateSamples}
+          data-sight-samples={estimateModality === 'sight' ? estimateSamples : 0}
+          data-hearing-samples={estimateModality === 'hearing' ? estimateSamples : 0}
           data-sight-meshes={sightVisual.meshes}
         >
           {sightMessage}

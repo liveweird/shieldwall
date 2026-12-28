@@ -32,6 +32,7 @@ Follow the owner's global development and delegation workflow.
 - [M3 ranged checkpoint](docs/development/m3-ranged-checkpoint.md) records the first archery drill and mixed CPU match.
 - [Perception design](docs/design/perception.md) defines individual sight, faction intelligence, event projection and the future acoustic boundary.
 - [Listening Yard checkpoint](docs/development/l05-listening-yard-checkpoint.md) records movement-derived footstep reports, masked rain and closer-listener trials.
+- [Reference-footstep checkpoint](docs/development/l05-reference-footsteps-checkpoint.md) records observation-safe hearing coverage, pause checks and the group rendering workload.
 - [M3 perception checkpoint](docs/development/m3-perception-checkpoint.md) records the sight drill, fog skirmish and scale benchmark.
 - [Terrain design](docs/design/terrain.md) identifies the shared heightfield, traversal and water-depth rules.
 - [Water transport design](docs/design/water-transport.md) scopes the first proposed ferry drill and its passenger transfer rules.

@@ -107,6 +107,28 @@
   gap: 0.65rem;
 }
 
+.shieldwall-battlefield__estimate-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  gap: 0.4rem;
+}
+
+.shieldwall-battlefield__estimate-controls > strong {
+  grid-column: 1 / -1;
+}
+
+.shieldwall-battlefield__estimate-controls label {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.15rem;
+  color: #bdc9b8;
+  font-size: 0.72rem;
+}
+
+.shieldwall-battlefield__estimate-controls select {
+  width: 100%;
+  min-width: 0;
+}
+
 .shieldwall-battlefield__sight select {
   min-height: 2.5rem;
   padding: 0.4rem 0.65rem;
