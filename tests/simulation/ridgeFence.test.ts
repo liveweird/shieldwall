@@ -30,6 +30,9 @@ import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigati
 
 const battleId = 'ridge-fence-qualification';
 const gapId = 'reed-wall-2';
+// Cover trials took up to 11 s and full replays up to 33 s on hosted Verify.
+const coverTimeoutMs = 20_000;
+const fullMatchTimeoutMs = 60_000;
 
 beforeAll(async () => {
   await initializeRapier();
@@ -225,42 +228,46 @@ describe('Ridge and Fence skirmish qualification', () => {
     expect(exposed.route(from, to, offsets)).toEqual([to]);
   });
 
-  it('lets the CPU shoot from cover only when its warriors can see a target', () => {
-    function trial(fenceHeight: number) {
-      const scenario = holdBothForces(createRidgeFenceScenario());
-      scenario.skirmish!.aiFactionIds = ['reed'];
-      scenario.obstacles!.find(
-        ({ obstacleId }) => obstacleId === RIDGE_FENCE_OBSTACLE_ID,
-      )!.heightMeters = fenceHeight;
-      const battle = makeSession(scenario);
-      try {
-        const opening = battle.observe('reed');
-        battle.advanceTicks(1);
-        const decision = battle
-          .exportTrace()
-          .aiDecisions?.find(({ groupId }) => groupId === 'reed-reserve');
-        battle.advanceTicks(109);
-        const releases = battle
-          .observe('reed')
-          .rangedEvents?.filter(
-            (event) => event.kind === 'release' && event.shooterId?.startsWith('reed-reserve-'),
-          );
-        return { opening, decision, releases };
-      } finally {
-        battle.dispose();
+  it(
+    'lets the CPU shoot from cover only when its warriors can see a target',
+    () => {
+      function trial(fenceHeight: number) {
+        const scenario = holdBothForces(createRidgeFenceScenario());
+        scenario.skirmish!.aiFactionIds = ['reed'];
+        scenario.obstacles!.find(
+          ({ obstacleId }) => obstacleId === RIDGE_FENCE_OBSTACLE_ID,
+        )!.heightMeters = fenceHeight;
+        const battle = makeSession(scenario);
+        try {
+          const opening = battle.observe('reed');
+          battle.advanceTicks(1);
+          const decision = battle
+            .exportTrace()
+            .aiDecisions?.find(({ groupId }) => groupId === 'reed-reserve');
+          battle.advanceTicks(109);
+          const releases = battle
+            .observe('reed')
+            .rangedEvents?.filter(
+              (event) => event.kind === 'release' && event.shooterId?.startsWith('reed-reserve-'),
+            );
+          return { opening, decision, releases };
+        } finally {
+          battle.dispose();
+        }
       }
-    }
 
-    const cover = trial(0.9);
-    const screen = trial(2.8);
-    expect(cover.opening.enemyContacts.length).toBeGreaterThan(0);
-    expect(cover.opening.enemyContacts.length).toBeLessThan(12);
-    expect(cover.decision?.action).toBe('shoot');
-    expect(cover.releases?.length).toBeGreaterThan(0);
-    expect(cover.releases?.every(({ positionMeters }) => positionMeters.z > 9.6)).toBe(true);
-    expect(screen.opening.enemyContacts).toEqual([]);
-    expect(screen.decision?.action).toBe('hold');
-  });
+      const cover = trial(0.9);
+      const screen = trial(2.8);
+      expect(cover.opening.enemyContacts.length).toBeGreaterThan(0);
+      expect(cover.opening.enemyContacts.length).toBeLessThan(12);
+      expect(cover.decision?.action).toBe('shoot');
+      expect(cover.releases?.length).toBeGreaterThan(0);
+      expect(cover.releases?.every(({ positionMeters }) => positionMeters.z > 9.6)).toBe(true);
+      expect(screen.opening.enemyContacts).toEqual([]);
+      expect(screen.decision?.action).toBe('hold');
+    },
+    coverTimeoutMs,
+  );
 
   it('changes the same committed spear attacks when the two slope positions are reversed', () => {
     const authored = createRidgeFenceScenario();
@@ -386,37 +393,41 @@ describe('Ridge and Fence skirmish qualification', () => {
     }
   });
 
-  it('lets Reed win the intact match by moving up the ridge before engaging', () => {
-    const run = ridgeFenceRun();
-    const [engage, shoot] = run.commands!;
-    const trace = runHeadless(
-      {
-        ...run,
-        commands: [
-          shoot,
-          {
-            ...engage,
-            command: {
-              ...engage.command,
-              commandId: 'take-the-crest',
-              order: { kind: 'move', destinationMeters: { x: -4, z: 4 } },
+  it(
+    'lets Reed win the intact match by moving up the ridge before engaging',
+    () => {
+      const run = ridgeFenceRun();
+      const [engage, shoot] = run.commands!;
+      const trace = runHeadless(
+        {
+          ...run,
+          commands: [
+            shoot,
+            {
+              ...engage,
+              command: {
+                ...engage.command,
+                commandId: 'take-the-crest',
+                order: { kind: 'move', destinationMeters: { x: -4, z: 4 } },
+              },
             },
-          },
-          { ...engage, receivedTick: 80 },
-        ],
-      },
-      createRapierSpatialQueries,
-    );
-    expect(
-      trace.commands.filter(({ origin }) => origin !== 'ai').map(({ outcome }) => outcome.status),
-    ).toEqual(['executed', 'executed', 'executed']);
-    expect(trace.finalObservations?.[0].battleOutcome).toMatchObject({
-      status: 'victory',
-      winnerFactionId: 'reed',
-      reason: 'opponent-broken',
-    });
-    replayTrace(trace, createRapierSpatialQueries).dispose();
-  }, 20_000);
+            { ...engage, receivedTick: 80 },
+          ],
+        },
+        createRapierSpatialQueries,
+      );
+      expect(
+        trace.commands.filter(({ origin }) => origin !== 'ai').map(({ outcome }) => outcome.status),
+      ).toEqual(['executed', 'executed', 'executed']);
+      expect(trace.finalObservations?.[0].battleOutcome).toMatchObject({
+        status: 'victory',
+        winnerFactionId: 'reed',
+        reason: 'opponent-broken',
+      });
+      replayTrace(trace, createRapierSpatialQueries).dispose();
+    },
+    fullMatchTimeoutMs,
+  );
 
   it.each(RIDGE_FENCE_LINE_PRESETS)(
     'finishes and exactly replays the %s match',
@@ -470,6 +481,6 @@ describe('Ridge and Fence skirmish qualification', () => {
         replay.dispose();
       }
     },
-    20_000,
+    fullMatchTimeoutMs,
   );
 });
