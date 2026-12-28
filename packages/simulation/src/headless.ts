@@ -89,6 +89,15 @@ import {
   type ListeningYardLayout,
 } from './listeningYardScenario.js';
 import {
+  createVoiceYardScenario,
+  VOICE_APPROACH_DESTINATION,
+  VOICE_COMMANDER_GROUP_ID,
+  VOICE_DRILL_DESTINATION,
+  VOICE_RECEIVER_GROUP_ID,
+  VOICE_YARD_LAYOUTS,
+  type VoiceYardLayout,
+} from './voiceYardScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -537,6 +546,56 @@ export function listeningYardRun(
     scenario,
     commands,
     finalTick: exercise === 'investigate' ? 700 : 210,
+  };
+}
+
+const VOICE_YARD_EXERCISES = ['attempt', 'approach', 'cancel', 'interrupt'] as const;
+type VoiceYardExercise = (typeof VOICE_YARD_EXERCISES)[number];
+
+export function voiceYardRun(layout: VoiceYardLayout, exercise: VoiceYardExercise): HeadlessRun {
+  const scenario = createVoiceYardScenario(layout);
+  const battleId = `${scenario.scenarioId}-${exercise}`;
+  const issue = trainingCommander(battleId);
+  const commands = [
+    issue(0, 'voice-drill-move', VOICE_RECEIVER_GROUP_ID, 1, {
+      kind: 'move',
+      destinationMeters: VOICE_DRILL_DESTINATION,
+    }),
+  ];
+  if (exercise === 'approach') {
+    commands.push(
+      issue(40, 'approach-the-line', VOICE_COMMANDER_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: VOICE_APPROACH_DESTINATION,
+      }),
+      issue(260, 'voice-drill-retry', VOICE_RECEIVER_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: VOICE_DRILL_DESTINATION,
+      }),
+    );
+  }
+  if (exercise === 'cancel') {
+    commands.push(
+      issue(10, 'cancel-the-call', VOICE_COMMANDER_GROUP_ID, 1, {
+        kind: 'cancel-delivery',
+        targetCommandId: 'voice-drill-move',
+      }),
+    );
+  }
+  if (exercise === 'interrupt') {
+    commands.push(
+      issue(10, 'turn-away-from-line', VOICE_COMMANDER_GROUP_ID, 1, {
+        kind: 'form',
+        formation: { filesPerRank: 1, facingRadians: 0 },
+      }),
+    );
+  }
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands,
+    finalTick: exercise === 'approach' ? 510 : 210,
   };
 }
 
@@ -1020,6 +1079,21 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(listeningYardRun(layout, exercise), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--voice-yard') {
+    const requested = process.argv[3] ?? 'clear';
+    const layout = VOICE_YARD_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown Voice Yard layout. Choose ${VOICE_YARD_LAYOUTS.join(', ')}.`);
+    const requestedExercise = process.argv[4] ?? 'attempt';
+    const exercise = VOICE_YARD_EXERCISES.find((value) => value === requestedExercise);
+    if (!exercise)
+      throw new Error(`Unknown Voice Yard exercise. Choose ${VOICE_YARD_EXERCISES.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(voiceYardRun(layout, exercise), createRapierSpatialQueries))}\n`,
     );
     return;
   }

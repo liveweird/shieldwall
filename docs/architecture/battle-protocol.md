@@ -251,6 +251,12 @@ The CPU estimates each archer's personal sight from its faction observation and 
 
 `l05-footsteps-v1` adds a faction-local `heardSounds` array. Every item names the footstep class, observed and expiry ticks, the listening own warrior and their frozen position, and an eight-sector world bearing starting at north. Sequence assignment, retention and expiry are deterministic. The report carries no source fields and creates no visual contact. An optional `Scenario.listeningPatrol` authors a group and destination in the same version. Its starting move uses the ordinary authoritative scheduler.
 
+## Voice order delivery
+
+`l06-voice-orders-v1` requires `Scenario.commanders`, with an owned singleton group and conscious human commander for each faction. The own `commander` and `orderDeliveries` fields are required for its faction observations. Delivery projections identify the owning commander, frozen receiver, command ID, recipient revision and lifecycle ticks. A projection includes one `speaking` attempt at most and a bounded recent history. Each faction receives projections for its own orders.
+
+The existing accepted `executeTick` is the scheduled speech start for an order to another friendly group. The order remains accepted until the simulation resolves the utterance. A successful `executed` outcome names the installation tick, after casualties and revision checks for that tick. A failed or cancelled attempt leaves the previous recipient order installed. The command ID remains idempotent through its final outcome. The `cancel-delivery` control order addresses the commander's group and names the pending command ID. It uses the same ownership and revision checks as other local control orders.
+
 ## Free animals
 
 `m5-free-animals-v1` extends `m3-fire-v1` with neutral, independent horse and dog profiles. It requires `Scenario.animals`, which may be empty, and line-of-sight contacts. Each `AnimalInitialization` has a profile, ID, ground-aligned pose and optional traversable waypoint locations and preferred gait. Human and animal IDs share one namespace. The 200-actor limit includes both collections. Animals are outside human group membership, skirmish objectives and combat targets.

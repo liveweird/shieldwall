@@ -137,6 +137,13 @@ import {
   type ListeningYardLayout,
 } from '../../packages/simulation/src/listeningYardScenario.js';
 import {
+  createVoiceYardScenario,
+  VOICE_APPROACH_DESTINATION,
+  VOICE_DRILL_DESTINATION,
+  VOICE_YARD_LAYOUTS,
+  type VoiceYardLayout,
+} from '../../packages/simulation/src/voiceYardScenario.js';
+import {
   createSandboxScenario,
   SANDBOX_ARENAS,
   SANDBOX_CONDITIONS,
@@ -176,17 +183,26 @@ interface DisplayedRoutePreview {
   commandId?: string;
 }
 
-function pendingGroupCommand(group: ObservedGroup | undefined, lifecycles: LifecycleEntry[]) {
+function pendingGroupCommand(
+  group: ObservedGroup | undefined,
+  lifecycles: LifecycleEntry[],
+  commanderGroupId?: string,
+) {
   return lifecycles.find(
     ({ command, outcome }) =>
       outcome?.status === 'accepted' &&
       command.groupId === group?.groupId &&
+      (commanderGroupId === undefined || command.groupId === commanderGroupId) &&
       command.groupRevision === group.revision,
   );
 }
 
-function groupMoveIntent(group: ObservedGroup | undefined, lifecycles: LifecycleEntry[]) {
-  const pending = pendingGroupCommand(group, lifecycles);
+function groupMoveIntent(
+  group: ObservedGroup | undefined,
+  lifecycles: LifecycleEntry[],
+  commanderGroupId?: string,
+) {
+  const pending = pendingGroupCommand(group, lifecycles, commanderGroupId);
   if (pending) {
     return pending.command.order.kind === 'move'
       ? {
@@ -250,6 +266,7 @@ const isWarDogsArena = query.get('arena') === 'war-dogs';
 const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
 const isFrankishEstateArena = query.get('arena') === 'frankish-estate';
 const isListeningYardArena = query.get('arena') === 'listening-yard';
+const isVoiceYardArena = query.get('arena') === 'voice-yard';
 const showsMountedControls = isMountedHorsesArena || isMountedFordArena || isCombinedSkirmishArena;
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
@@ -258,6 +275,8 @@ const dromedaryLayout: DromedaryLayout =
   query.get('dromedary-layout') === 'wide' ? 'wide' : 'narrow';
 const listeningYardLayout: ListeningYardLayout =
   query.get('listening-layout') === 'rain' ? 'rain' : 'quiet';
+const voiceYardLayout: VoiceYardLayout =
+  VOICE_YARD_LAYOUTS.find((layout) => layout === query.get('voice-layout')) ?? 'clear';
 const mountedLayout: MountedLayout =
   query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
 const mountedFordCurrent: MountedFordCurrentPreset =
@@ -328,6 +347,7 @@ const hasTerrain =
   isCombinedSkirmishArena ||
   isFrankishEstateArena ||
   isListeningYardArena ||
+  isVoiceYardArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged = isRangedDrill || isRangedSkirmish || supportsPerception;
@@ -373,6 +393,7 @@ const commandArenas = [
   'combined-skirmish',
   'frankish-estate',
   'listening-yard',
+  'voice-yard',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -414,6 +435,8 @@ function commandArenaHref(
   if (arena === 'combined-skirmish') params.set('size', String(combinedSkirmishSize));
   if (arena === 'listening-yard' && listeningYardLayout === 'rain')
     params.set('listening-layout', 'rain');
+  if (arena === 'voice-yard' && voiceYardLayout !== 'clear')
+    params.set('voice-layout', voiceYardLayout);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -448,6 +471,8 @@ function createCommandScenario() {
   switch (currentArena) {
     case 'listening-yard':
       return createListeningYardScenario(listeningYardLayout);
+    case 'voice-yard':
+      return createVoiceYardScenario(voiceYardLayout);
     case 'frankish-estate':
       return createFrankishEstateScenario();
     case 'combined-skirmish':
@@ -559,6 +584,17 @@ function describeOrder(order: GroupOrder): string {
   return `${action} X ${order.destinationMeters.x}, Z ${order.destinationMeters.z}`;
 }
 
+function isGroupOrder(order: CommandOrder): order is GroupOrder {
+  return (
+    order.kind === 'move' ||
+    order.kind === 'hold' ||
+    order.kind === 'engage' ||
+    order.kind === 'rally' ||
+    order.kind === 'shoot' ||
+    order.kind === 'form'
+  );
+}
+
 function describeCommand(command: Command): string {
   const target = `${command.groupId} r${command.groupRevision}`;
   if (command.order.kind === 'split') {
@@ -604,6 +640,9 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'cross-ferry') {
     return `Cross on ${command.order.vesselId} to ${command.order.landingId} · ${target}`;
+  }
+  if (command.order.kind === 'cancel-delivery') {
+    return `Cancel voice delivery ${command.order.targetCommandId} · ${target}`;
   }
   return `${describeOrder(command.order)} · ${target}`;
 }
@@ -772,26 +811,30 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [destinationX, setDestinationX] = useState(
-    isDraftTransportArena
-      ? String(DRAFT_TARGET.x)
-      : isMountedHorsesArena
-        ? String(MOUNTED_TARGET.x)
-        : isMountedFordArena
-          ? String(MOUNTED_FORD_TARGET.x)
-          : isBarricadeTrial
-            ? String(BARRICADE_DESTINATION.x)
-            : '0',
+    isVoiceYardArena
+      ? String(VOICE_DRILL_DESTINATION.x)
+      : isDraftTransportArena
+        ? String(DRAFT_TARGET.x)
+        : isMountedHorsesArena
+          ? String(MOUNTED_TARGET.x)
+          : isMountedFordArena
+            ? String(MOUNTED_FORD_TARGET.x)
+            : isBarricadeTrial
+              ? String(BARRICADE_DESTINATION.x)
+              : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
-    isDraftTransportArena
-      ? String(DRAFT_TARGET.z)
-      : isMountedHorsesArena
-        ? String(MOUNTED_TARGET.z)
-        : isMountedFordArena
-          ? String(MOUNTED_FORD_TARGET.z)
-          : isBarricadeTrial
-            ? String(BARRICADE_DESTINATION.z)
-            : '0',
+    isVoiceYardArena
+      ? String(VOICE_DRILL_DESTINATION.z)
+      : isDraftTransportArena
+        ? String(DRAFT_TARGET.z)
+        : isMountedHorsesArena
+          ? String(MOUNTED_TARGET.z)
+          : isMountedFordArena
+            ? String(MOUNTED_FORD_TARGET.z)
+            : isBarricadeTrial
+              ? String(BARRICADE_DESTINATION.z)
+              : '0',
   );
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
   const [splitSelection, setSplitSelection] = useState<{
@@ -854,7 +897,11 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         selectedEntityGroup?.groupId ??
         (nextObservation.ownGroups.some((group) => group.groupId === selectedGroupIdRef.current)
           ? selectedGroupIdRef.current
-          : (nextObservation.ownGroups[0]?.groupId ?? ''));
+          : (nextObservation.ownGroups.find(
+              (group) => group.groupId !== nextObservation.commander?.groupId,
+            )?.groupId ??
+            nextObservation.ownGroups[0]?.groupId ??
+            ''));
       const nextSelectedEntityId = selectedEntityGroup ? selectedEntityIdRef.current : null;
       selectedGroupIdRef.current = nextSelectedGroupId;
       selectedEntityIdRef.current = nextSelectedEntityId;
@@ -879,7 +926,33 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           previewedGroup?.movement?.status === 'arrived' &&
           (currentPreview.commandId === undefined ||
             previewedGroup.movement.commandId === currentPreview.commandId);
-        if (
+        const voiceOrderReplacedPreview =
+          nextObservation.commander !== undefined &&
+          currentPreview.source === 'move' &&
+          currentPreview.commandId !== undefined &&
+          currentPreview.commandId === previousGroup?.movement?.commandId &&
+          previousGroup.movement.commandId !== previewedGroup?.movement?.commandId;
+        if (voiceOrderReplacedPreview && previewedGroup) {
+          const replacementIntent =
+            previewedGroup.activeOrder.kind === 'move' &&
+            previewedGroup.movement?.status !== 'arrived'
+              ? previewedGroup.activeOrder.destinationMeters
+              : null;
+          const replacementPreview = replacementIntent
+            ? calculateRoutePreview(nextObservation, previewedGroup.groupId, replacementIntent)
+            : null;
+          const replacementDisplay = replacementPreview
+            ? {
+                preview: replacementPreview,
+                groupId: previewedGroup.groupId,
+                groupRevision: previewedGroup.revision,
+                source: 'move' as const,
+                commandId: previewedGroup.movement?.commandId,
+              }
+            : null;
+          routePreviewRef.current = replacementDisplay;
+          setDisplayedRoutePreview(replacementDisplay);
+        } else if (
           (nextObservation.battleOutcome !== undefined &&
             nextObservation.battleOutcome.status !== 'ongoing') ||
           nextSelectedGroupId !== currentPreview.groupId ||
@@ -949,7 +1022,11 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
             const currentGroup = currentObservation?.ownGroups.find(
               (group) => group.groupId === currentPreview.groupId,
             );
-            const restoredIntent = groupMoveIntent(currentGroup, updated);
+            const restoredIntent = groupMoveIntent(
+              currentGroup,
+              updated,
+              currentObservation?.commander?.groupId,
+            );
             const restored =
               currentObservation && restoredIntent
                 ? calculateRoutePreview(
@@ -1245,6 +1322,27 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
   const selectedWarDog = observation?.warDogs?.find(({ handlerEntityId }) =>
     selectedGroup?.memberIds.includes(handlerEntityId),
   );
+  const voiceCommander = observation?.commander;
+  const voiceCommanderGroup = observation?.ownGroups.find(
+    ({ groupId }) => groupId === voiceCommander?.groupId,
+  );
+  const voiceCommanderEntity = observation?.ownEntities.find(
+    ({ entityId }) => entityId === voiceCommander?.entityId,
+  );
+  const voiceRecipientGroup = observation?.ownGroups.find(
+    ({ groupId }) => groupId !== voiceCommander?.groupId,
+  );
+  const voiceDeliveries = observation?.orderDeliveries ?? [];
+  const pendingVoiceOrders = lifecycles.filter(
+    ({ command, outcome }) =>
+      outcome?.status === 'accepted' &&
+      command.groupId !== voiceCommander?.groupId &&
+      isGroupOrder(command.order) &&
+      !voiceDeliveries.some(({ commandId }) => commandId === command.commandId),
+  );
+  const activeVoiceCommandId =
+    voiceDeliveries.find(({ status }) => status === 'speaking')?.commandId ??
+    pendingVoiceOrders[0]?.command.commandId;
   const movementMembers = selectedMembers.filter((entity) =>
     (selectedGroup?.movementMemberIds ?? selectedGroup?.memberIds)?.includes(entity.entityId),
   );
@@ -1387,7 +1485,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
       (command.groupId === selectedGroupId ||
         (command.order.kind === 'merge' && command.order.sourceGroupId === selectedGroupId)),
   );
-  const moveDestination = groupMoveIntent(selectedGroup, lifecycles)?.destination ?? null;
+  const moveDestination =
+    groupMoveIntent(selectedGroup, lifecycles, observation?.commander?.groupId)?.destination ??
+    null;
 
   function setRoutePreview(next: DisplayedRoutePreview | null) {
     routePreviewRef.current = next;
@@ -1411,7 +1511,7 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
   }
 
   function selectGroupRoute(group: ObservedGroup | undefined) {
-    const intent = groupMoveIntent(group, lifecycles);
+    const intent = groupMoveIntent(group, lifecycles, observation?.commander?.groupId);
     setRoutePreview(
       group && intent
         ? previewFor(group.groupId, group.revision, intent.destination, 'move', intent.commandId)
@@ -1463,21 +1563,44 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
     const updated = [{ command }, ...lifecyclesRef.current];
     lifecyclesRef.current = updated;
     setLifecycles(updated);
-    if (order.kind === 'move') {
-      setRoutePreview(
-        previewFor(
-          selectedGroup.groupId,
-          selectedGroup.revision,
-          order.destinationMeters,
-          'move',
-          command.commandId,
-        ),
-      );
-    } else {
-      setRoutePreview(null);
+    const remoteVoiceOrder =
+      observation?.commander !== undefined &&
+      selectedGroup.groupId !== observation.commander.groupId &&
+      isGroupOrder(order);
+    if (!remoteVoiceOrder) {
+      if (order.kind === 'move') {
+        setRoutePreview(
+          previewFor(
+            selectedGroup.groupId,
+            selectedGroup.revision,
+            order.destinationMeters,
+            'move',
+            command.commandId,
+          ),
+        );
+      } else {
+        setRoutePreview(null);
+      }
     }
     send({ kind: 'submit-command', command });
     return command;
+  }
+
+  function cancelVoiceDelivery(targetCommandId: string) {
+    if (!voiceCommanderGroup || ordersDisabled) return;
+    const command: Command = {
+      schemaVersion: 1,
+      commandId: `command-${crypto.randomUUID()}`,
+      issuerFactionId: 'reed',
+      groupId: voiceCommanderGroup.groupId,
+      groupRevision: voiceCommanderGroup.revision,
+      order: { kind: 'cancel-delivery', targetCommandId },
+      battleId: battleIdRef.current,
+    };
+    const updated = [{ command }, ...lifecyclesRef.current];
+    lifecyclesRef.current = updated;
+    setLifecycles(updated);
+    send({ kind: 'submit-command', command });
   }
 
   function issueMove(event: FormEvent<HTMLFormElement>) {
@@ -1662,6 +1785,9 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           <a className="command-preview__back" href={commandArenaHref('listening-yard')}>
             {isListeningYardArena ? 'Restart Listening Yard' : 'Listening Yard →'}
           </a>
+          <a className="command-preview__back" href={commandArenaHref('voice-yard')}>
+            {isVoiceYardArena ? 'Restart Voice Yard' : 'Voice Yard →'}
+          </a>
           {isFreeAnimalsArena && (
             <a
               className="command-preview__back"
@@ -1746,7 +1872,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               isFerryArena ||
               isCombinedSkirmishArena ||
               isFrankishEstateArena ||
-              isListeningYardArena
+              isListeningYardArena ||
+              isVoiceYardArena
                 ? 'Shieldwall'
                 : 'Command engine')}
           </h1>
@@ -1783,6 +1910,8 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
               'Frankish Estate · Reed retinue versus Hill retinue'
             ) : isListeningYardArena ? (
               `Listening Yard · ${listeningYardLayout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}`
+            ) : isVoiceYardArena ? (
+              `Voice Yard · ${voiceYardLayout === 'clear' ? 'Clear call' : voiceYardLayout === 'rain' ? 'Heavy rain' : 'Screened receiver'}`
             ) : isBarricadeTrial ? (
               `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
             ) : isDromedaryArena ? (
@@ -2341,6 +2470,42 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         </section>
       )}
 
+      {isVoiceYardArena && (
+        <section
+          className="command-preview__weather-bar command-preview__structure-bar"
+          aria-label="Voice Yard conditions"
+        >
+          <label htmlFor="voice-layout-setting">
+            Voice conditions
+            <select
+              id="voice-layout-setting"
+              value={voiceYardLayout}
+              onChange={(event) => {
+                const next = new URL(commandArenaHref('voice-yard'), window.location.origin);
+                const layout = event.target.value as VoiceYardLayout;
+                if (layout === 'clear') next.searchParams.delete('voice-layout');
+                else next.searchParams.set('voice-layout', layout);
+                window.location.assign(next);
+              }}
+            >
+              {VOICE_YARD_LAYOUTS.map((layout) => (
+                <option key={layout} value={layout}>
+                  {layout === 'clear'
+                    ? 'Clear yard'
+                    : layout === 'rain'
+                      ? 'Heavy rain · 36 mm/h'
+                      : 'Screened receiver'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>
+            Orders to another group begin on their scheduled tick, then require a complete audible
+            call. The recipient keeps its current order until delivery.
+          </span>
+        </section>
+      )}
+
       {battleOutcome && (
         <section
           className={`command-preview__outcome is-${battleLost ? 'defeat' : battleOutcome.status}`}
@@ -2355,17 +2520,19 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                     ? 'Observe the animals as they move and react'
                     : isListeningYardArena
                       ? 'Listen for the hidden patrol without revealing its position'
-                      : isFrankishEstateArena
-                        ? 'Command the Reed retinue around the estate and break the Hill retinue'
-                        : isCombinedSkirmishArena
-                          ? 'Coordinate the mixed force and break the opposing line'
-                          : isDraftTransportArena
-                            ? 'Harness the horse and drive the vehicle to the marker'
-                            : isMountedHorsesArena
-                              ? 'Mount, charge and resolve contact'
-                              : isMountedFordArena
-                                ? 'Reach the north bank on foot and on horseback'
-                                : 'Break the opposing force'}
+                      : isVoiceYardArena
+                        ? 'Deliver the movement order from commander to receiver'
+                        : isFrankishEstateArena
+                          ? 'Command the Reed retinue around the estate and break the Hill retinue'
+                          : isCombinedSkirmishArena
+                            ? 'Coordinate the mixed force and break the opposing line'
+                            : isDraftTransportArena
+                              ? 'Harness the horse and drive the vehicle to the marker'
+                              : isMountedHorsesArena
+                                ? 'Mount, charge and resolve contact'
+                                : isMountedFordArena
+                                  ? 'Reach the north bank on foot and on horseback'
+                                  : 'Break the opposing force'}
               </strong>
               <span>
                 Time remaining{' '}
@@ -2492,31 +2659,33 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
           aria-label={
             isCustomArena
               ? 'Custom tactical arena'
-              : isListeningYardArena
-                ? 'Listening Yard tactical arena'
-                : isFrankishEstateArena
-                  ? 'Frankish Estate tactical arena'
-                  : isStructuresArena
-                    ? 'Timber Gate tactical arena'
-                    : isFireArena
-                      ? 'Fire tactical arena'
-                      : supportsRanged
-                        ? 'Ranged tactical arena'
-                        : isCombinedSkirmishArena
-                          ? 'Combined skirmish tactical arena'
-                          : isSkirmishArena
-                            ? 'Skirmish tactical arena'
-                            : isMoraleArena
-                              ? 'Morale tactical arena'
-                              : isShieldwallArena
-                                ? 'Shieldwall tactical arena'
-                                : isDuelArena
-                                  ? 'Melee duel tactical arena'
-                                  : isTrafficArena
-                                    ? 'Traffic tactical arena'
-                                    : isChokepointArena
-                                      ? 'Chokepoint tactical arena'
-                                      : 'Condition drill tactical arena'
+              : isVoiceYardArena
+                ? 'Voice Yard tactical arena'
+                : isListeningYardArena
+                  ? 'Listening Yard tactical arena'
+                  : isFrankishEstateArena
+                    ? 'Frankish Estate tactical arena'
+                    : isStructuresArena
+                      ? 'Timber Gate tactical arena'
+                      : isFireArena
+                        ? 'Fire tactical arena'
+                        : supportsRanged
+                          ? 'Ranged tactical arena'
+                          : isCombinedSkirmishArena
+                            ? 'Combined skirmish tactical arena'
+                            : isSkirmishArena
+                              ? 'Skirmish tactical arena'
+                              : isMoraleArena
+                                ? 'Morale tactical arena'
+                                : isShieldwallArena
+                                  ? 'Shieldwall tactical arena'
+                                  : isDuelArena
+                                    ? 'Melee duel tactical arena'
+                                    : isTrafficArena
+                                      ? 'Traffic tactical arena'
+                                      : isChokepointArena
+                                        ? 'Chokepoint tactical arena'
+                                        : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -2536,6 +2705,135 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
         <div
           className={`command-preview__workspace${showsMountedControls || isDraftTransportArena || isFerryArena ? ' has-mount-controls' : ''}`}
         >
+          {isVoiceYardArena && (
+            <section
+              className="command-preview__panel command-preview__voice-channel"
+              role="region"
+              aria-label="Voice order channel"
+              data-active-delivery={activeVoiceCommandId ?? 'none'}
+            >
+              <div className="command-preview__panel-heading">
+                <div>
+                  <span className="command-preview__eyebrow">Own command channel</span>
+                  <h2 id="voice-channel-title">Voice orders</h2>
+                </div>
+                <span>Tick {observation?.tick ?? '—'}</span>
+              </div>
+              {voiceCommander && voiceCommanderEntity && voiceCommanderGroup ? (
+                <>
+                  <dl className="command-preview__conditions">
+                    <div>
+                      <dt>Commander</dt>
+                      <dd>
+                        {voiceCommander.entityId} · X{' '}
+                        {voiceCommanderEntity.positionMeters.x.toFixed(1)}, Z{' '}
+                        {voiceCommanderEntity.positionMeters.z.toFixed(1)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Recipient order</dt>
+                      <dd>
+                        {voiceRecipientGroup
+                          ? describeOrder(voiceRecipientGroup.activeOrder)
+                          : 'No available recipient'}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="command-preview__order-actions" aria-label="Voice Yard focus">
+                    <button
+                      type="button"
+                      disabled={!voiceRecipientGroup}
+                      onClick={() => {
+                        if (!voiceRecipientGroup) return;
+                        chooseGroup(voiceRecipientGroup.groupId);
+                        setDestinationX(String(VOICE_DRILL_DESTINATION.x));
+                        setDestinationZ(String(VOICE_DRILL_DESTINATION.z));
+                      }}
+                    >
+                      Select recipient
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        chooseEntity(voiceCommander.entityId);
+                        setDestinationX(String(VOICE_APPROACH_DESTINATION.x));
+                        setDestinationZ(String(VOICE_APPROACH_DESTINATION.z));
+                      }}
+                    >
+                      Select commander
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!activeVoiceCommandId || ordersDisabled}
+                      onClick={() => {
+                        if (activeVoiceCommandId) cancelVoiceDelivery(activeVoiceCommandId);
+                      }}
+                    >
+                      Cancel delivery
+                    </button>
+                  </div>
+                  {pendingVoiceOrders.length || voiceDeliveries.length ? (
+                    <ol
+                      className="command-preview__voice-deliveries"
+                      aria-label="Own voice deliveries"
+                      aria-live="polite"
+                    >
+                      {pendingVoiceOrders.map(({ command, outcome }) => (
+                        <li
+                          key={command.commandId}
+                          data-command-id={command.commandId}
+                          data-delivery-status="pending"
+                        >
+                          <strong>Pending</strong>
+                          <span>
+                            Accepted remotely · call starts at scheduled tick{' '}
+                            {outcome?.status === 'accepted' ? outcome.executeTick : '—'}
+                          </span>
+                          <small>
+                            {isGroupOrder(command.order)
+                              ? describeOrder(command.order)
+                              : command.commandId}
+                          </small>
+                        </li>
+                      ))}
+                      {[...voiceDeliveries].reverse().map((delivery) => {
+                        const lifecycle = lifecycles.find(
+                          ({ command }) => command.commandId === delivery.commandId,
+                        );
+                        return (
+                          <li
+                            key={delivery.commandId}
+                            data-command-id={delivery.commandId}
+                            data-delivery-status={delivery.status}
+                          >
+                            <strong>
+                              {delivery.status[0].toUpperCase() + delivery.status.slice(1)}
+                            </strong>
+                            <span>
+                              {delivery.status === 'speaking'
+                                ? `Speaking from tick ${delivery.startTick} through ${delivery.deadlineTick}`
+                                : `${delivery.status === 'delivered' ? 'Delivered' : delivery.status === 'failed' ? 'Failed' : 'Cancelled'} at tick ${delivery.finishedTick ?? '—'}`}
+                            </span>
+                            <small>
+                              {lifecycle && isGroupOrder(lifecycle.command.order)
+                                ? describeOrder(lifecycle.command.order)
+                                : `${delivery.recipientGroupId} r${delivery.recipientGroupRevision}`}
+                            </small>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : (
+                    <p className="command-preview__field-help">
+                      Select the recipient and issue an order to begin a voice delivery.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p>Waiting for the own-faction commander observation.</p>
+              )}
+            </section>
+          )}
           {(isWeatherPresentation || isFireArena || isStructuresArena || isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
               <div className="command-preview__panel-heading">
@@ -4028,15 +4326,17 @@ function CommandBattle({ customBattle }: { customBattle: CustomBattle | null }) 
                                                           ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
                                                           : isMountedFordArena
                                                             ? 'Preview the north-bank destination on foot, then mount and preview it again.'
-                                                            : isFerryFireArena
-                                                              ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
-                                                              : isFerryRouteArena
-                                                                ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
-                                                                : isFerryCargoArena
-                                                                  ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
-                                                                  : isPassengerFerryArena
-                                                                    ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
-                                                                    : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                                            : isVoiceYardArena
+                                                              ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
+                                                              : isFerryFireArena
+                                                                ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
+                                                                : isFerryRouteArena
+                                                                  ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
+                                                                  : isFerryCargoArena
+                                                                    ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
+                                                                    : isPassengerFerryArena
+                                                                      ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
+                                                                      : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </section>
         </div>
