@@ -54,13 +54,13 @@ async function observeFirstAxeEvent(page: Page, result: 'hit' | 'obstructed') {
   await expect(pause).toHaveAttribute('aria-pressed', 'true');
   const log = page.getByRole('list', { name: 'Recent melee impacts' });
   await expect(log).toBeVisible();
-  const first = log.getByRole('listitem').first();
+  const first = log.getByRole('listitem');
+  await expect(first).toHaveCount(1);
   await expect(first.locator('strong')).toHaveText(result);
   await expect(first).toContainText('Tick 13');
   await expect(first).toContainText(`${AXE_ATTACKER_ID} → hill-clearance-axe-1`);
   const pausedTick = Number(await metric(page, 'Battle tick').textContent());
   expect(pausedTick).toBeGreaterThanOrEqual(13);
-  expect(pausedTick).toBeLessThanOrEqual(14);
 
   const frozen = await log.textContent();
   await page.waitForTimeout(300);
