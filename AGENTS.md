@@ -38,6 +38,7 @@ Follow the owner's global development and delegation workflow.
 - [Messenger Gate checkpoint](docs/development/l06-messenger-gate-checkpoint.md) records physical delivery, melee interception and the paired voice/courier exercise.
 - [Reed March checkpoint](docs/development/l07-reed-march-checkpoint.md) records campaign branches, exact terminal outcomes and durable journal checks.
 - [Shallow Crossing checkpoint](docs/development/l08-shallow-crossing-checkpoint.md) records terrain-derived gate discovery, friendly reservations and matched river crossings.
+- [Single lane checkpoint](docs/development/l08-single-lane-checkpoint.md) records infantry clearance on a one-person ford and the matched profile and traffic results.
 - [Terrain design](docs/design/terrain.md) identifies the shared heightfield, traversal and water-depth rules.
 - [Water transport design](docs/design/water-transport.md) scopes the first proposed ferry drill and its passenger transfer rules.
 - [M3 terrain checkpoint](docs/development/m3-terrain-checkpoint.md) records the ford and sight drills, exact replays and terrain benchmark.
@@ -110,7 +111,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Pass `--cover-route visible`, `--cover-route hidden` or `--cover-route absent` and an optional seed to export the CPU route trial. Run `docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/coverRoutes.ts` with an optional seed for the matched comparison.
 - Pass `--voice-yard clear attempt`, `--voice-yard rain approach`, `--voice-yard screen attempt`, `--voice-yard clear cancel` or `--voice-yard clear interrupt` to record matched Voice Yard exercises.
 - Pass `--messenger-gate clear courier`, `--messenger-gate clear compare` or `--messenger-gate guarded courier` to record physical order delivery or interception.
-- Pass `--shallow-crossing narrow` or `--shallow-crossing wide` to record terrain-derived friendly traffic through the ford.
+- Pass `--shallow-crossing narrow`, `--shallow-crossing wide`, or `--shallow-crossing single` to record terrain-derived friendly traffic through the ford.
 - Pass `--winter-meadow dry`, `--winter-meadow snow`, or `--winter-meadow falling` to record the matched winter drills.
 - Pass `--raised-deck` to record the matched ground and platform destinations.
 - Pass `--clearance-trial open`, `--clearance-trial posts`, or `--clearance-trial gap` to compare weapon clearance in the matched layouts.

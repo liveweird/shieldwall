@@ -28,8 +28,13 @@ interface Grid {
 
 const cache = new WeakMap<TerrainModel, Map<string, readonly NarrowGate[]>>();
 
-function profileKey(profile: TerrainTraversalProfile): string {
-  return JSON.stringify([profile.radiusMeters, profile.maxGradient, profile.maxWadingDepthMeters]);
+function profileKey(profile: TerrainTraversalProfile, allowSingleCenter: boolean): string {
+  return JSON.stringify([
+    profile.radiusMeters,
+    profile.maxGradient,
+    profile.maxWadingDepthMeters,
+    allowSingleCenter,
+  ]);
 }
 
 function center(model: TerrainModel, axis: Axis, index: number): number {
@@ -129,11 +134,19 @@ function connected(
   return false;
 }
 
-function narrowSpan(span: Span, grid: Grid, profile: TerrainTraversalProfile): boolean {
+function narrowSpan(
+  span: Span,
+  grid: Grid,
+  profile: TerrainTraversalProfile,
+  allowSingleCenter: boolean,
+): boolean {
   if (span.start === 0 || span.end === grid.lateralCount - 1) return false;
   const margin = profile.radiusMeters + STATIC_SAFETY_METERS;
   const aperture = (span.end - span.start) * grid.lateralSpacing + 2 * margin;
-  return aperture > 2 * margin + EPSILON && aperture <= MAXIMUM_APERTURE_METERS + EPSILON;
+  return (
+    (allowSingleCenter || aperture > 2 * margin + EPSILON) &&
+    aperture <= MAXIMUM_APERTURE_METERS + EPSILON
+  );
 }
 
 function connectedSpans(
@@ -157,6 +170,7 @@ function mouthIsUniqueAndBroader(
   mouthRow: number,
   outwardRow: number,
   profile: TerrainTraversalProfile,
+  allowSingleCenter: boolean,
 ): boolean {
   if (outwardRow < 0 || outwardRow >= grid.lengthwiseCount) return false;
   const mouths = connectedSpans(grid, neck, neckRow, mouthRow, rows[mouthRow]);
@@ -166,7 +180,9 @@ function mouthIsUniqueAndBroader(
   const strictlyWider = mouth.start < neck.start || mouth.end > neck.end;
   if (!containsNeck || !strictlyWider) return false;
   const connectedNecks = rows[neckRow].filter(
-    (span) => narrowSpan(span, grid, profile) && connected(grid, span, neckRow, mouth, mouthRow),
+    (span) =>
+      narrowSpan(span, grid, profile, allowSingleCenter) &&
+      connected(grid, span, neckRow, mouth, mouthRow),
   );
   if (connectedNecks.length !== 1) return false;
   return connectedSpans(grid, mouth, mouthRow, outwardRow, rows[outwardRow]).length === 1;
@@ -176,6 +192,7 @@ function orientationGates(
   model: TerrainModel,
   profile: TerrainTraversalProfile,
   lateral: Axis,
+  allowSingleCenter: boolean,
 ): NarrowGate[] {
   const grid = makeGrid(model, profile, lateral);
   const rows = Array.from({ length: grid.lengthwiseCount }, (_, index) => spansAt(grid, index));
@@ -184,7 +201,7 @@ function orientationGates(
 
   for (let row = 0; row < grid.lengthwiseCount; row += 1) {
     for (const initial of rows[row]) {
-      if (!narrowSpan(initial, grid, profile)) continue;
+      if (!narrowSpan(initial, grid, profile, allowSingleCenter)) continue;
       const initialKey = `${row}:${initial.start}:${initial.end}`;
       if (visited.has(initialKey)) continue;
       let firstRow = row;
@@ -196,7 +213,8 @@ function orientationGates(
       while (lastRow + 1 < grid.lengthwiseCount) {
         const candidates = rows[lastRow + 1].filter(
           (span) =>
-            narrowSpan(span, grid, profile) && connected(grid, current, lastRow, span, lastRow + 1),
+            narrowSpan(span, grid, profile, allowSingleCenter) &&
+            connected(grid, current, lastRow, span, lastRow + 1),
         );
         if (candidates.length !== 1) break;
         const next = candidates[0];
@@ -219,7 +237,7 @@ function orientationGates(
       while (firstRow > 0) {
         const candidates = rows[firstRow - 1].filter(
           (span) =>
-            narrowSpan(span, grid, profile) &&
+            narrowSpan(span, grid, profile, allowSingleCenter) &&
             connected(grid, span, firstRow - 1, initial, firstRow),
         );
         if (candidates.length !== 1) break;
@@ -239,6 +257,22 @@ function orientationGates(
         visited.add(`${firstRow}:${previous.start}:${previous.end}`);
       }
 
+      if (allowSingleCenter && common.start === common.end) {
+        const neckRows = Array.from(
+          { length: lastRow - firstRow + 1 },
+          (_, offset) => firstRow + offset,
+        );
+        const hasLiteralSingleton = neckRows.some((neckRow) =>
+          rows[neckRow].some((span) => span.start === common.start && span.end === common.end),
+        );
+        const continuouslyTraversable = neckRows.every(
+          (neckRow, offset) =>
+            rows[neckRow].some((span) => span.start <= common.start && span.end >= common.end) &&
+            (offset === 0 || grid.transit(common.start, neckRow - 1, neckRow)),
+        );
+        if (!hasLiteralSingleton || !continuouslyTraversable) continue;
+      }
+
       if (
         !mouthIsUniqueAndBroader(
           grid,
@@ -248,8 +282,18 @@ function orientationGates(
           firstRow - 1,
           firstRow - 2,
           profile,
+          allowSingleCenter,
         ) ||
-        !mouthIsUniqueAndBroader(grid, rows, common, lastRow, lastRow + 1, lastRow + 2, profile)
+        !mouthIsUniqueAndBroader(
+          grid,
+          rows,
+          common,
+          lastRow,
+          lastRow + 1,
+          lastRow + 2,
+          profile,
+          allowSingleCenter,
+        )
       )
         continue;
 
@@ -304,19 +348,20 @@ function freezeGate(gate: NarrowGate): NarrowGate {
 export function discoverTerrainGates(
   terrain: TerrainModel,
   profile: TerrainTraversalProfile,
+  allowSingleCenter = false,
 ): readonly NarrowGate[] {
   let byProfile = cache.get(terrain);
   if (!byProfile) {
     byProfile = new Map();
     cache.set(terrain, byProfile);
   }
-  const key = profileKey(profile);
+  const key = profileKey(profile, allowSingleCenter);
   const cached = byProfile.get(key);
   if (cached) return cached;
 
   const candidates = [
-    ...orientationGates(terrain, profile, 'x'),
-    ...orientationGates(terrain, profile, 'z'),
+    ...orientationGates(terrain, profile, 'x', allowSingleCenter),
+    ...orientationGates(terrain, profile, 'z', allowSingleCenter),
   ];
   const unambiguous = candidates.filter(
     (candidate) =>

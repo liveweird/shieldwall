@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Terrain } from '../../packages/contracts/src/index.js';
 import { discoverTerrainGates } from '../../packages/simulation/src/terrainBottlenecks.js';
+import { STATIC_SAFETY_METERS } from '../../packages/simulation/src/spatial.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import {
   INFANTRY_TRAVERSAL_PROFILE,
@@ -95,6 +96,62 @@ function permissiveProfile(): TerrainTraversalProfile {
   });
 }
 
+function singleCenterTerrain(
+  options: {
+    blocked?: boolean;
+    deadEnd?: boolean;
+    noTransition?: boolean;
+    shifting?: boolean;
+  } = {},
+): TerrainModel {
+  const cells = 9;
+  const standing = (xIndex: number, zIndex: number, radiusMeters: number): boolean => {
+    if (zIndex === 3 || zIndex === 4 || zIndex === 5) {
+      const lane = options.shifting
+        ? zIndex === 3
+          ? xIndex === 3 || xIndex === 4
+          : xIndex === 4 || xIndex === 5
+        : xIndex === 4;
+      return lane && radiusMeters <= 0.4 && !(options.blocked && zIndex === 4);
+    }
+    if (zIndex === 1 || zIndex === 2) return xIndex >= 2 && xIndex <= 6;
+    if (!options.deadEnd && (zIndex === 6 || zIndex === 7)) return xIndex >= 2 && xIndex <= 6;
+    return false;
+  };
+  const index = (value: number): number => Math.round(value - 0.5);
+  return {
+    bounds: { minX: 0, maxX: cells, minZ: 0, maxZ: cells },
+    cellsX: cells,
+    cellsZ: cells,
+    spacingX: 1,
+    spacingZ: 1,
+    inspectSweep(segment, profile) {
+      const fromX = index(segment.from.x);
+      const fromZ = index(segment.from.z);
+      const toX = index(segment.to.x);
+      const toZ = index(segment.to.z);
+      let traversable =
+        standing(fromX, fromZ, profile.radiusMeters) && standing(toX, toZ, profile.radiusMeters);
+      if (
+        traversable &&
+        options.noTransition &&
+        fromX === 4 &&
+        toX === 4 &&
+        Math.min(fromZ, toZ) === 4 &&
+        Math.max(fromZ, toZ) === 5
+      )
+        traversable = false;
+      return {
+        traversable,
+        speedFactor: traversable ? 1 : 0,
+        groundDistanceMeters: 0,
+        effortDistanceMeters: 0,
+        travelCostMeters: 0,
+      };
+    },
+  } as TerrainModel;
+}
+
 describe('L08 terrain bottleneck discovery', () => {
   it('finds one footprint-aware narrow crossing and rejects the matched wide aperture', () => {
     const narrow = discoverTerrainGates(model(crossing(1.45)), INFANTRY_TRAVERSAL_PROFILE);
@@ -159,5 +216,44 @@ describe('L08 terrain bottleneck discovery', () => {
     );
     expect(gates).toHaveLength(1);
     expect(gates[0]).toMatchObject({ lateral: 'x', lengthwise: 'z' });
+  });
+
+  it('opts into a genuine single-center through lane without changing default discovery', () => {
+    const terrain = singleCenterTerrain();
+    const defaultResult = discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE);
+    const explicitDefault = discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE, false);
+    const enabled = discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE, true);
+
+    expect(defaultResult).toBe(explicitDefault);
+    expect(defaultResult).toEqual([]);
+    expect(enabled).toHaveLength(1);
+    expect(enabled[0]).toMatchObject({ lateral: 'x', lengthwise: 'z' });
+    expect(enabled[0].lateralMax - enabled[0].lateralMin).toBeCloseTo(
+      2 * (INFANTRY_TRAVERSAL_PROFILE.radiusMeters + STATIC_SAFETY_METERS),
+    );
+    expect(discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE, true)).toBe(enabled);
+  });
+
+  it('rejects blocked, dead-end, and transition-discontinuous single-center lanes', () => {
+    for (const terrain of [
+      singleCenterTerrain({ blocked: true }),
+      singleCenterTerrain({ deadEnd: true }),
+      singleCenterTerrain({ noTransition: true }),
+    ])
+      expect(discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE, true)).toEqual([]);
+  });
+
+  it('does not turn shifting multi-center spans into a synthetic singleton throat', () => {
+    const terrain = singleCenterTerrain({ shifting: true });
+
+    expect(discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE, true)).toEqual([]);
+  });
+
+  it('does not classify a one-center lane for a body wider than its actual clearance', () => {
+    const widerProfile = Object.freeze({ ...INFANTRY_TRAVERSAL_PROFILE, radiusMeters: 0.55 });
+    const terrain = singleCenterTerrain();
+
+    expect(discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE, true)).toHaveLength(1);
+    expect(discoverTerrainGates(terrain, widerProfile, true)).toEqual([]);
   });
 });

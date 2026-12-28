@@ -72,3 +72,35 @@ test('exchanges both lines through the narrow ford and wide shallows', async ({ 
   await expectBothArrived(page);
   expect(errors).toEqual([]);
 });
+
+test('exchanges both lines through the single shared lane and switches layout', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await page.goto('/?mode=command&arena=shallow-crossing&crossing-layout=single&renderer=webgl');
+  await expect(page.getByText('Shallow Crossing · Single lane')).toBeVisible();
+  const conditions = page.getByRole('region', { name: 'Shallow Crossing conditions' });
+  const layout = page.getByRole('combobox', { name: 'Shallow crossing' });
+  const tick = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
+  await expect(conditions).toHaveAttribute('data-authored-bed-width-meters', '0.8');
+  await expect(conditions).toContainText('one shared lane');
+  await expect(layout).toHaveValue('single');
+  await expect(page.getByLabel('Selected group')).toHaveValue('reed-north-line', {
+    timeout: 45_000,
+  });
+
+  await issueBothCrossingOrders(page);
+  await expect(tick).toHaveText('0');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expectBothArrived(page);
+
+  await layout.selectOption('wide');
+  await expect(page).toHaveURL((url) => url.searchParams.get('crossing-layout') === 'wide');
+  await expect(page.getByText('Shallow Crossing · Wide shallows')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Shallow crossing' })).toHaveValue('wide');
+  await expect(tick).toHaveText('0');
+  expect(errors).toEqual([]);
+});

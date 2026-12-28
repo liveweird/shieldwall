@@ -156,7 +156,7 @@ Open [Messenger Gate](http://127.0.0.1:5173/?mode=command&arena=messenger-gate).
 
 Open [Reed March](http://127.0.0.1:5173/?mode=campaign) for a two-battle campaign. The Meadow result sends you to Cliff Hamlet or Reedwater Ford. Return to the journal between battles to see the saved outcome and continue. [Reed March checkpoint](docs/development/l07-reed-march-checkpoint.md).
 
-Open [Shallow Crossing](http://127.0.0.1:5173/?mode=command&arena=shallow-crossing) and send both friendly lines to the opposite banks. Compare **Narrow ford** with **Wide shallows**. Pass `--shallow-crossing narrow` or `--shallow-crossing wide` to record the exchange. [Shallow Crossing checkpoint](docs/development/l08-shallow-crossing-checkpoint.md).
+Open [Shallow Crossing](http://127.0.0.1:5173/?mode=command&arena=shallow-crossing) and send both friendly lines to the opposite banks. Compare **Narrow ford**, **Wide shallows**, and **Single lane**. Pass `--shallow-crossing narrow`, `--shallow-crossing wide`, or `--shallow-crossing single` to record the exchange. [Shallow Crossing checkpoint](docs/development/l08-shallow-crossing-checkpoint.md). [Single lane checkpoint](docs/development/l08-single-lane-checkpoint.md).
 
 Open [Winter Meadow](http://127.0.0.1:5173/?mode=command&arena=winter-meadow) and march the Reed line to X −4, Z −7. Compare **Dry meadow**, **Settled snow**, and **Falling snow**. The archer has a nearby target and a distant contact to check in snowfall. Pass `--winter-meadow dry`, `--winter-meadow snow`, or `--winter-meadow falling` for the matched exercises. [Winter Meadow checkpoint](docs/development/l09-winter-meadow-checkpoint.md).
 

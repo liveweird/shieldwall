@@ -22,8 +22,9 @@ import {
 } from '../../packages/simulation/src/terrainProfiles.js';
 import {
   supportsMountedFordRuleset,
+  supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
-  TERRAIN_GATES_RULESET_ID,
+  TERRAIN_GATES_V2_RULESET_ID,
 } from '../../packages/simulation/src/rulesets.js';
 import { findNarrowGates, type NarrowGate } from '../../packages/simulation/src/traffic.js';
 import {
@@ -53,7 +54,7 @@ function previewTerrainModel(
   arena: ArenaBoundsMeters,
 ): TerrainModel | undefined {
   if (!observation.terrain) return undefined;
-  if (observation.rulesetId !== TERRAIN_GATES_RULESET_ID)
+  if (!supportsTerrainGateRuleset(observation.rulesetId))
     return new TerrainModel(arena, observation.terrain);
   const key = JSON.stringify([arena, observation.terrain]);
   if (lastTerrainKey !== key) {
@@ -274,8 +275,12 @@ export function calculateRoutePreview(
   const gates = supportsTerrainTrafficRuleset(observation.rulesetId)
     ? uniqueGates(
         findNarrowGates(authoredObstacles),
-        observation.rulesetId === TERRAIN_GATES_RULESET_ID && terrain
-          ? discoverTerrainGates(terrain, INFANTRY_TRAVERSAL_PROFILE)
+        supportsTerrainGateRuleset(observation.rulesetId) && terrain
+          ? discoverTerrainGates(
+              terrain,
+              INFANTRY_TRAVERSAL_PROFILE,
+              observation.rulesetId === TERRAIN_GATES_V2_RULESET_ID,
+            )
           : [],
       )
     : [];
