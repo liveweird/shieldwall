@@ -103,7 +103,7 @@ export type RangedState =
       phaseStartedTick: Tick;
       phaseEndsTick: Tick;
     };
-export type AnimalProfileId = 'horse-v1' | 'dog-v1';
+export type AnimalProfileId = 'horse-v1' | 'dog-v1' | 'dromedary-v1';
 export type VehicleProfileId = 'cart-v1' | 'carriage-v1';
 export type FireMaterialId = 'grass' | 'brush' | 'timber';
 export type CommandOrder =
@@ -340,10 +340,10 @@ export type GroupMovementState = {
   reason?: 'no-route' | 'occupied' | 'morale';
   phase?: 'compressing' | 'traversing' | 'reforming';
 };
-export type AnimalSpecies = 'horse' | 'dog';
+export type AnimalSpecies = 'horse' | 'dog' | 'dromedary';
 export type AnimalActivity =
   'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden' | 'pulling' | 'attacking';
-export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter';
+export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter' | 'pace';
 export type FerryHullStatus = 'intact' | 'destroyed';
 export type FerryCargoLocation =
   | {
@@ -590,7 +590,7 @@ export interface AnimalInitialization {
   profileId: AnimalProfileId;
   positionMeters: PositionMeters;
   facingRadians: FacingRadians;
-  roamGait?: 'walk' | 'trot';
+  roamGait?: 'walk' | 'trot' | 'pace';
   /**
    * @minItems 1
    * @maxItems 8

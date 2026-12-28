@@ -4,6 +4,21 @@ async function numericAttribute(locator: Locator, name: string): Promise<number>
   return Number(await locator.getAttribute(name));
 }
 
+async function animalMeshCounts(status: Locator) {
+  return status.evaluate((element) => ({
+    remembered: Number(element.getAttribute('data-animal-last-seen')),
+    markerMeshes: Number(element.getAttribute('data-animal-marker-meshes')),
+    liveMeshes: Number(element.getAttribute('data-animal-live-meshes')),
+    shadowCasters: Number(element.getAttribute('data-animal-shadow-casters')),
+    allMeshes: Number(element.getAttribute('data-animal-meshes')),
+    horseOption: Boolean(
+      element.ownerDocument.querySelector(
+        'select[aria-label="Inspect animal"] option[value="yard-horse"]',
+      ),
+    ),
+  }));
+}
+
 test('renders only observed free animals and replaces lost geometry with memory markers', async ({
   page,
 }) => {
@@ -36,39 +51,31 @@ test('renders only observed free animals and replaces lost geometry with memory 
   await expect(status).toHaveAttribute('data-animal-pickable-meshes', '0');
   await expect
     .poll(async () => {
-      const liveMeshes = await numericAttribute(status, 'data-animal-live-meshes');
-      const shadowCasters = await numericAttribute(status, 'data-animal-shadow-casters');
+      const { liveMeshes, shadowCasters } = await animalMeshCounts(status);
       return liveMeshes === shadowCasters && liveMeshes > 0;
     })
     .toBe(true);
 
   const firstTick = await numericAttribute(status, 'data-animal-observed-tick');
   const firstPhase = await numericAttribute(status, 'data-animal-gait-phase');
-  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await page.getByRole('button', { name: '1×', exact: true }).click();
   await expect
     .poll(() => numericAttribute(status, 'data-animal-observed-tick'))
     .toBeGreaterThan(firstTick);
   await expect.poll(() => numericAttribute(status, 'data-animal-gait-phase')).not.toBe(firstPhase);
 
-  await expect
-    .poll(
-      async () => ({
-        horseOptions: await inspector.locator('option[value="yard-horse"]').count(),
-        remembered: (await numericAttribute(status, 'data-animal-last-seen')) > 0,
-      }),
-      { timeout: 60_000 },
-    )
-    .toEqual({ horseOptions: 0, remembered: true });
+  await expect(async () => {
+    const { remembered, markerMeshes, liveMeshes, shadowCasters, allMeshes, horseOption } =
+      await animalMeshCounts(status);
+    expect(horseOption).toBe(false);
+    expect(remembered).toBeGreaterThan(0);
+    expect(markerMeshes).toBe(remembered * 2);
+    expect(liveMeshes).toBe(shadowCasters);
+    expect(allMeshes).toBe(liveMeshes + markerMeshes);
+  }).toPass({ timeout: 60_000 });
+  await page.screenshot({ path: test.info().outputPath('free-animals-last-seen.png') });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(status).toHaveAttribute('data-animal-pickable-meshes', '0');
-  const remembered = await numericAttribute(status, 'data-animal-last-seen');
-  const markerMeshes = await numericAttribute(status, 'data-animal-marker-meshes');
-  const liveMeshes = await numericAttribute(status, 'data-animal-live-meshes');
-  const shadowCasters = await numericAttribute(status, 'data-animal-shadow-casters');
-  expect(markerMeshes).toBe(remembered * 2);
-  expect(liveMeshes).toBe(shadowCasters);
-  expect(await numericAttribute(status, 'data-animal-meshes')).toBe(liveMeshes + markerMeshes);
-  await page.screenshot({ path: test.info().outputPath('free-animals-last-seen.png') });
 
   await page.getByRole('link', { name: 'Restart free animals drill' }).click();
   await expect

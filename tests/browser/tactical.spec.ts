@@ -25,6 +25,20 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
   const selectedGroup = page.getByLabel('Selected group');
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
   const projection = page.locator('.shieldwall-battlefield__projection');
+  const cameraHeight = async () => Number(await projection.getAttribute('data-camera-y'));
+  const zoomIn = async (targetHeight: number) => {
+    await canvas.hover();
+    await expect
+      .poll(
+        async () => {
+          const height = await cameraHeight();
+          if (height >= targetHeight) await page.mouse.wheel(0, -600);
+          return height;
+        },
+        { intervals: [250, 500, 1000] },
+      )
+      .toBeLessThan(targetHeight);
+  };
 
   await expect(canvas).toBeVisible();
   await expect(page.getByText('Visible warriors: 24', { exact: true })).toBeVisible({
@@ -39,21 +53,14 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
   await page.getByRole('button', { name: 'Overlook' }).click();
   await expect(projection).toHaveAttribute('data-warrior-detail', 'low');
   await expect(projection).toHaveAttribute('data-entity-id', 'reed-9');
-  const arenaRect = await canvas.boundingBox();
-  if (!arenaRect) throw new Error('The tactical camera did not produce a canvas.');
-  await page.mouse.move(arenaRect.x + arenaRect.width / 2, arenaRect.y + arenaRect.height / 2);
-  const cameraHeight = async () => Number(await projection.getAttribute('data-camera-y'));
   await expect.poll(cameraHeight).toBeGreaterThan(30);
-  const overviewHeight = await cameraHeight();
-  await page.mouse.wheel(0, -1800);
-  await expect.poll(cameraHeight).toBeLessThan(overviewHeight * 0.9);
+  await zoomIn((await cameraHeight()) * 0.9);
   await page.getByRole('button', { name: 'Close inspection' }).click();
   await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
   await expect.poll(cameraHeight).toBeLessThan(8);
-  await page.mouse.move(arenaRect.x + arenaRect.width / 2, arenaRect.y + arenaRect.height / 2);
-  const closeHeight = await cameraHeight();
-  await page.mouse.wheel(0, -600);
-  await expect.poll(cameraHeight).toBeLessThan(closeHeight * 0.97);
+  await zoomIn((await cameraHeight()) * 0.97);
+  const arenaRect = await canvas.boundingBox();
+  if (!arenaRect) throw new Error('The tactical camera did not produce a canvas.');
   await page.mouse.down();
   await page.mouse.move(
     arenaRect.x + arenaRect.width / 2 + 95,

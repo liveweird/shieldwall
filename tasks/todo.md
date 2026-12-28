@@ -352,6 +352,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Acceptance: validated profiles and historically supported roles with species-specific size, locomotion, load, fear, condition and command behavior.
   - Verify: profile, collision, movement, role and mixed-entity combat scenarios.
   - Dependencies: M5.
+  - [x] Qualify the neutral Dromedary Yard with matched clearance, walk and pace, condition and observation. [Dromedary Yard checkpoint](../docs/development/l03-dromedary-checkpoint.md).
+  - [ ] Define regional working roles, loads and handling before adding dromedary command or combat behavior.
 - [ ] **L04 — Additional cultures, arenas and tactical doctrines**
   - Scope: Slavs, Byzantines, Moors, Arabs, Franks and Normans, sequenced by region and period. Expand historical units, weapons, armor, titles, maps, tactics and plausible commander behavior.
   - Acceptance: content and tactics have period-specific evidence and appropriate capabilities, are distinguishable in the interface and follow common engine rules.

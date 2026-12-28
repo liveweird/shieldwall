@@ -103,6 +103,7 @@ import {
   FERRY_CARGO_RULESET_ID,
   FERRY_ROUTE_RULESET_ID,
   FERRY_FIRE_RULESET_ID,
+  DROMEDARY_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -205,6 +206,7 @@ export const FERRY_SESSION_BUILD = FERRY_RULESET_ID;
 export const FERRY_CARGO_SESSION_BUILD = FERRY_CARGO_RULESET_ID;
 export const FERRY_ROUTE_SESSION_BUILD = FERRY_ROUTE_RULESET_ID;
 export const FERRY_FIRE_SESSION_BUILD = FERRY_FIRE_RULESET_ID;
+export const DROMEDARY_SESSION_BUILD = DROMEDARY_RULESET_ID;
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
 export const ADAPTIVE_MOVEMENT_RULESET_ID = 'm1-adaptive-movement-v1';
@@ -295,6 +297,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FERRY_ROUTE_SESSION_BUILD;
     case FERRY_FIRE_RULESET_ID:
       return FERRY_FIRE_SESSION_BUILD;
+    case DROMEDARY_RULESET_ID:
+      return DROMEDARY_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -645,6 +649,11 @@ export class BattleSession {
   ) {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
+    if (
+      parsed.rulesetId !== DROMEDARY_RULESET_ID &&
+      parsed.animals?.some(({ profileId }) => profileId === 'dromedary-v1')
+    )
+      invalidScenario('The dromedary profile requires the dromedary ruleset.');
     const combined = parsed.rulesetId === COMBINED_SKIRMISH_RULESET_ID;
     if (
       parsed.rulesetId === MOUNTED_COMBAT_RULESET_ID ||

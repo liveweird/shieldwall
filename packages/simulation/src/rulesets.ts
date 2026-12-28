@@ -19,6 +19,7 @@ export const FERRY_RULESET_ID = 'l02-ferry-v1';
 export const FERRY_CARGO_RULESET_ID = 'l02-ferry-cargo-v1';
 export const FERRY_ROUTE_RULESET_ID = 'l02-ferry-route-v1';
 export const FERRY_FIRE_RULESET_ID = 'l02-ferry-fire-v1';
+export const DROMEDARY_RULESET_ID = 'l03-dromedary-v1';
 
 export function supportsFerryCargoRuleset(rulesetId: string | undefined): boolean {
   return (
@@ -44,6 +45,7 @@ export function supportsFireRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === FIRE_RULESET_ID ||
     rulesetId === FREE_ANIMALS_RULESET_ID ||
+    rulesetId === DROMEDARY_RULESET_ID ||
     rulesetId === MOUNTED_COMBAT_RULESET_ID ||
     rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
     rulesetId === WAR_DOG_RULESET_ID ||

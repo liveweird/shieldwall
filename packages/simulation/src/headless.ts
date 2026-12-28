@@ -74,6 +74,7 @@ import {
 import { createWeatherFordScenario, createWeatherScenario } from './weatherScenario.js';
 import { createFireScenario } from './fireScenario.js';
 import { createFreeAnimalScenario } from './animalScenario.js';
+import { createDromedaryScenario, DROMEDARY_LAYOUTS } from './dromedaryScenario.js';
 import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
@@ -878,6 +879,27 @@ async function main(): Promise<void> {
             battleId: `free-animals-${drill}-battle`,
             scenario,
             finalTick: 900,
+          },
+          createRapierSpatialQueries,
+        ),
+      )}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--dromedary') {
+    const requested = process.argv[3] ?? 'narrow';
+    const layout = DROMEDARY_LAYOUTS.find((value) => value === requested);
+    if (!layout) throw new Error(`Unknown yard layout. Choose ${DROMEDARY_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    const scenario = createDromedaryScenario(layout);
+    process.stdout.write(
+      `${JSON.stringify(
+        runHeadless(
+          {
+            schemaVersion: 1,
+            battleId: `${scenario.scenarioId}-battle`,
+            scenario,
+            finalTick: 1_300,
           },
           createRapierSpatialQueries,
         ),
