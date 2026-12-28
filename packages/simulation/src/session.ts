@@ -33,6 +33,7 @@ import {
   type Scenario,
   type Tick,
   type TraceCommand,
+  type VoiceOrderDelivery,
 } from '../../contracts/src/index.js';
 import { AcousticSystem } from './acoustics.js';
 import { AnimalSystem, type AnimalRidingInput } from './animals.js';
@@ -94,6 +95,7 @@ import {
   COVER_ROUTING_RULESET_ID,
   FRANKISH_RULESET_ID,
   FOOTSTEPS_RULESET_ID,
+  VOICE_ORDERS_RULESET_ID,
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -120,6 +122,13 @@ import {
   supportsWeatherRuleset,
   supportsMoveDestinationOffsets,
 } from './rulesets.js';
+import {
+  VOICE_ORDER_FACING_HALF_ANGLE_RADIANS,
+  VOICE_ORDER_MAXIMUM_RANGE_METERS,
+  VOICE_ORDER_SAMPLE_HEIGHT_METERS,
+  VoiceOrderDeliverySystem,
+  type VoiceDeliveryCancellationReason,
+} from './orderDelivery.js';
 import { FerryContactMemory, FerrySystem, type FerryGroupInput } from './ferries.js';
 import { FerryCargoContactMemory, FerryCargoSystem } from './ferryCargo.js';
 import { VehicleContactMemory } from './vehiclePerception.js';
@@ -204,6 +213,7 @@ export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const COVER_ROUTING_SESSION_BUILD = COVER_ROUTING_RULESET_ID;
 export const FRANKISH_SESSION_BUILD = FRANKISH_RULESET_ID;
 export const FOOTSTEPS_SESSION_BUILD = FOOTSTEPS_RULESET_ID;
+export const VOICE_ORDERS_SESSION_BUILD = VOICE_ORDERS_RULESET_ID;
 export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
 export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
@@ -233,6 +243,7 @@ export {
   WEATHER_V2_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
   FOOTSTEPS_RULESET_ID,
+  VOICE_ORDERS_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -283,6 +294,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FRANKISH_SESSION_BUILD;
     case FOOTSTEPS_RULESET_ID:
       return FOOTSTEPS_SESSION_BUILD;
+    case VOICE_ORDERS_RULESET_ID:
+      return VOICE_ORDERS_SESSION_BUILD;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
     case FREE_ANIMALS_RULESET_ID:
@@ -394,6 +407,7 @@ type HarnessOrder = Extract<CommandOrder, { kind: 'harness' | 'unharness' }>;
 type DogOrder = Extract<CommandOrder, { kind: 'war-dog' }>;
 type SessionFerryOrder = Extract<CommandOrder, FerryOrder>;
 type SessionFerryCargoOrder = Extract<CommandOrder, FerryCargoOrder>;
+type CancelDeliveryOrder = Extract<CommandOrder, { kind: 'cancel-delivery' }>;
 
 function isMountOrder(order: CommandOrder): order is MountOrder {
   return order.kind === 'mount' || order.kind === 'dismount';
@@ -418,6 +432,21 @@ function isFerryOrder(order: CommandOrder): order is SessionFerryOrder {
 
 function isFerryCargoOrder(order: CommandOrder): order is SessionFerryCargoOrder {
   return order.kind === 'load-ferry-cargo' || order.kind === 'unload-ferry-cargo';
+}
+
+function isCancelDeliveryOrder(order: CommandOrder): order is CancelDeliveryOrder {
+  return order.kind === 'cancel-delivery';
+}
+
+function isGroupOrder(order: CommandOrder): order is GroupOrder {
+  return (
+    order.kind === 'move' ||
+    order.kind === 'hold' ||
+    order.kind === 'engage' ||
+    order.kind === 'rally' ||
+    order.kind === 'shoot' ||
+    order.kind === 'form'
+  );
 }
 
 function harnessControlsHorse(harness: HarnessAssociation): boolean {
@@ -626,6 +655,8 @@ export class BattleSession {
   private readonly perceptionMemory?: PerceptionMemory;
   private readonly observationProjection?: ObservationProjection;
   private readonly acoustics?: AcousticSystem;
+  private readonly voiceOrders?: VoiceOrderDeliverySystem;
+  private readonly voiceOrderEntries = new Map<Identifier, CachedSubmission>();
   private perceptionFrame?: VisualFrame;
   private readonly currentMeleeEvents: MeleeEvent[] = [];
   private readonly currentRangedEvents: RangedEvent[] = [];
@@ -919,6 +950,34 @@ export class BattleSession {
       this.groups.set(group.groupId, state);
       this.usedGroupIds.add(group.groupId);
     }
+    if (this.scenario.rulesetId === VOICE_ORDERS_RULESET_ID) {
+      const commanders = this.scenario.commanders ?? [];
+      if (
+        commanders.length !== this.factionIds.size ||
+        new Set(commanders.map(({ factionId }) => factionId)).size !== this.factionIds.size ||
+        new Set(commanders.map(({ groupId }) => groupId)).size !== commanders.length ||
+        new Set(commanders.map(({ entityId }) => entityId)).size !== commanders.length
+      )
+        invalidScenario('Voice orders require one unique commander per faction.');
+      for (const commander of commanders) {
+        const group = this.groups.get(commander.groupId);
+        const entity = this.entityById.get(commander.entityId);
+        if (
+          !this.factionIds.has(commander.factionId) ||
+          group?.factionId !== commander.factionId ||
+          group.memberIds.length !== 1 ||
+          group.memberIds[0] !== commander.entityId ||
+          entity?.factionId !== commander.factionId ||
+          entity.speciesId !== 'human' ||
+          !canFollowOrders(entity)
+        )
+          invalidScenario(
+            `Voice commander ${commander.entityId} must be a conscious owned singleton.`,
+          );
+      }
+      this.voiceOrders = new VoiceOrderDeliverySystem(commanders);
+    } else if (this.scenario.commanders !== undefined)
+      invalidScenario('Commanders require the voice-orders ruleset.');
     this.refreshShieldBraces();
     this.refreshMoraleProjection();
     this.publishPerception();
@@ -1349,7 +1408,8 @@ export class BattleSession {
     entry.traceIndexes.push(this.recordTrace(authority, command, outcome, origin));
 
     if (outcome.status === 'accepted') {
-      this.cancelSuperseded(command);
+      if (this.isRemoteVoiceCommand(command)) this.reserveVoiceOrder(entry);
+      else if (!isCancelDeliveryOrder(command.order)) this.cancelSuperseded(command);
       this.pending.push({
         cacheKey: key,
         executeTick: outcome.executeTick,
@@ -1357,6 +1417,51 @@ export class BattleSession {
       });
     }
     return clone(outcome);
+  }
+
+  private isRemoteVoiceCommand(command: Command): command is Command & { order: GroupOrder } {
+    if (this.scenario.rulesetId !== VOICE_ORDERS_RULESET_ID || !isGroupOrder(command.order))
+      return false;
+    return this.voiceOrders!.commander(command.issuerFactionId)?.groupId !== command.groupId;
+  }
+
+  private reserveVoiceOrder(entry: CachedSubmission): void {
+    const command = entry.command as Command & { order: GroupOrder };
+    const replaced = this.voiceOrders!.reserve(command);
+    if (replaced) {
+      this.voiceOrders!.cancel(
+        entry.boundFactionId,
+        replaced,
+        this.currentTick,
+        'delivery-cancelled',
+      );
+      this.cancelVoiceOrderEntry(entry.boundFactionId, replaced, 'superseded');
+    }
+    this.voiceOrderEntries.set(cacheKey(entry.boundFactionId, command.commandId), entry);
+  }
+
+  private cancelVoiceOrderEntry(
+    factionId: Identifier,
+    commandId: Identifier,
+    reason: Extract<CommandOutcome, { status: 'cancelled' }>['reason'],
+  ): void {
+    const key = cacheKey(factionId, commandId);
+    const entry = this.voiceOrderEntries.get(key);
+    if (!entry) return;
+    this.voiceOrderEntries.delete(key);
+    if (entry.outcome.status !== 'accepted') return;
+    for (let index = this.pending.length - 1; index >= 0; index--)
+      if (this.submissions.get(this.pending[index].cacheKey) === entry)
+        this.pending.splice(index, 1);
+    this.updateOutcome(entry, {
+      schemaVersion: SCHEMA_VERSION,
+      commandId,
+      status: 'cancelled',
+      acceptedTick: entry.outcome.acceptedTick,
+      cancelledTick: this.currentTick,
+      sequence: entry.outcome.sequence,
+      reason,
+    });
   }
 
   advanceTicks(count: number, stopAtBattleEnd = false): readonly CommandOutcome[] {
@@ -1465,8 +1570,108 @@ export class BattleSession {
       if (startPositions) this.advanceRangedBattle(startPositions, horseStarts, terminalOutcomes);
       else if (this.meleeCombat) this.advanceMelee();
       if (this.skirmishOutcome) this.advanceSkirmish(terminalOutcomes);
+      if (this.voiceOrders) this.advanceVoiceOrders(terminalOutcomes);
     }
     return clone(terminalOutcomes);
+  }
+
+  private advanceVoiceOrders(terminalOutcomes: CommandOutcome[]): void {
+    if (this.battleFinished) {
+      for (const factionId of this.factionIds) {
+        const commandId = this.voiceOrders!.activeForFaction(factionId);
+        if (!commandId) continue;
+        this.voiceOrders!.cancel(factionId, commandId, this.currentTick, 'delivery-cancelled');
+        this.completeVoiceOrder(factionId, commandId, terminalOutcomes, 'battle-ended');
+      }
+      return;
+    }
+    const events = this.voiceOrders!.advance(
+      this.currentTick,
+      (reservation) => this.voiceDeliveryRejection(reservation),
+      (delivery) => this.voiceDeliveryIsIntelligible(delivery),
+    );
+    for (const event of events) {
+      if (event.status === 'delivered') {
+        const entry = this.voiceOrderEntries.get(cacheKey(event.factionId, event.commandId))!;
+        const group = this.groups.get(entry.command.groupId)!;
+        group.activeOrder = clone(entry.command.order as GroupOrder);
+        if (this.movementEnabled)
+          this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
+        if (this.structures) this.markTrafficPlanningDirty(entry.boundFactionId);
+        this.completeVoiceOrder(event.factionId, event.commandId, terminalOutcomes);
+      } else {
+        this.completeVoiceOrder(event.factionId, event.commandId, terminalOutcomes, event.reason!);
+      }
+    }
+  }
+
+  private voiceDeliveryRejection(
+    reservation: NonNullable<ReturnType<VoiceOrderDeliverySystem['reservation']>>,
+  ): VoiceDeliveryCancellationReason | undefined {
+    const commanderGroup = this.groups.get(reservation.commander.groupId);
+    const commander = this.entityById.get(reservation.commander.entityId);
+    if (
+      reservation.commanderGroupRevision === undefined ||
+      commanderGroup?.revision !== reservation.commanderGroupRevision ||
+      commanderGroup.memberIds.length !== 1 ||
+      commanderGroup.memberIds[0] !== reservation.commander.entityId ||
+      !commander ||
+      !canFollowOrders(commander)
+    )
+      return 'commander-unavailable';
+    const delivery = reservation.delivery;
+    if (!delivery) return undefined;
+    const recipient = this.groups.get(delivery.recipientGroupId);
+    const receiver = this.entityById.get(delivery.receiverEntityId);
+    if (
+      recipient?.revision !== delivery.recipientGroupRevision ||
+      !recipient.memberIds.includes(delivery.receiverEntityId) ||
+      !receiver ||
+      !canFollowOrders(receiver)
+    )
+      return 'receiver-unavailable';
+    const rejection = this.commandRejection(
+      reservation.command.issuerFactionId,
+      reservation.command,
+    );
+    return rejection === undefined
+      ? undefined
+      : rejection === 'commander-unavailable'
+        ? 'commander-unavailable'
+        : rejection === 'receiver-unavailable'
+          ? 'receiver-unavailable'
+          : 'delivery-unavailable';
+  }
+
+  private voiceDeliveryIsIntelligible(delivery: VoiceOrderDelivery): boolean {
+    const commander = this.entityById.get(delivery.commanderEntityId)!;
+    const receiver = this.entityById.get(delivery.receiverEntityId)!;
+    const mouth = {
+      ...commander.positionMeters,
+      y: commander.positionMeters.y + VOICE_ORDER_SAMPLE_HEIGHT_METERS,
+    };
+    const ear = {
+      ...receiver.positionMeters,
+      y: receiver.positionMeters.y + VOICE_ORDER_SAMPLE_HEIGHT_METERS,
+    };
+    const dx = ear.x - mouth.x;
+    const dz = ear.z - mouth.z;
+    const distance = Math.hypot(dx, dz);
+    const rain = this.environment!.current.forcing.rainMillimetersPerHour;
+    const rainFactor = 1 - 0.25 * Math.min(1, rain / 35);
+    const range = VOICE_ORDER_MAXIMUM_RANGE_METERS * rainFactor;
+    const bearing = normalizedTravelFacing(mouth, ear);
+    const facingDifference = Math.abs(
+      Math.atan2(
+        Math.sin(bearing - commander.facingRadians),
+        Math.cos(bearing - commander.facingRadians),
+      ),
+    );
+    return (
+      distance <= range + 1e-9 &&
+      facingDifference <= VOICE_ORDER_FACING_HALF_ANGLE_RADIANS + 1e-9 &&
+      !this.visibilityGeometry!.blocksVision(mouth, ear)
+    );
   }
 
   private advanceSkirmish(terminalOutcomes: CommandOutcome[]): void {
@@ -1620,6 +1825,12 @@ export class BattleSession {
       tickHz: TICK_HZ,
       ownEntities,
       ownGroups,
+      ...(this.voiceOrders
+        ? {
+            commander: this.voiceOrders.commander(factionId)!,
+            orderDeliveries: this.voiceOrders.deliveries(factionId),
+          }
+        : {}),
       ...(this.dynamicGroupsEnabled
         ? {
             groupCreationPrefix: this.groupCreationPrefix(factionId),
@@ -1781,6 +1992,24 @@ export class BattleSession {
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
     const order = command.order;
+    if (isCancelDeliveryOrder(order)) {
+      if (!this.voiceOrders) return 'unsupported-order';
+      const commander = this.voiceOrders.commander(boundFactionId);
+      if (commander?.groupId !== group.groupId) return 'commander-unavailable';
+      const reservation = this.voiceOrders.reservation(boundFactionId, order.targetCommandId);
+      if (!reservation || reservation.command.issuerFactionId !== boundFactionId)
+        return 'delivery-unavailable';
+      return this.voiceCommanderRejection(boundFactionId);
+    }
+    if (this.scenario.rulesetId === VOICE_ORDERS_RULESET_ID && isRegroupOrder(order))
+      return 'unsupported-order';
+    if (this.isRemoteVoiceCommand(command)) {
+      const commanderReason = this.voiceCommanderRejection(boundFactionId);
+      if (commanderReason) return commanderReason;
+      if (!this.voiceReceiver(group)) return 'receiver-unavailable';
+      if (this.voiceOrders!.availability(boundFactionId, group.groupId) === 'busy')
+        return 'commander-busy';
+    }
     if (isFerryCargoOrder(order)) {
       if (!this.ferryCargo) return 'unsupported-order';
       if (this.ferryOrders.has(order.vesselId)) return 'ferry-unavailable';
@@ -1901,6 +2130,30 @@ export class BattleSession {
     if (isRegroupOrder(command.order)) return this.regroupRejection(group, command.order);
   }
 
+  private voiceCommanderRejection(factionId: Identifier): RejectionCode | undefined {
+    const commander = this.voiceOrders!.commander(factionId)!;
+    const group = this.groups.get(commander.groupId);
+    const entity = this.entityById.get(commander.entityId);
+    return group?.factionId === factionId &&
+      group.memberIds.length === 1 &&
+      group.memberIds[0] === commander.entityId &&
+      entity?.factionId === factionId &&
+      canFollowOrders(entity)
+      ? undefined
+      : 'commander-unavailable';
+  }
+
+  private voiceReceiver(group: GroupState): LivingEntity | undefined {
+    const leaderId = this.moraleProjection?.leaderByGroup.get(group.groupId);
+    const candidates = [
+      ...(leaderId ? [leaderId] : []),
+      ...[...group.memberIds].sort().filter((id) => id !== leaderId),
+    ];
+    return candidates
+      .map((id) => this.entityById.get(id)!)
+      .find((entity) => canFollowOrders(entity));
+  }
+
   private regroupRejection(group: GroupState, order: RegroupOrder): RejectionCode | undefined {
     if (!this.dynamicGroupsEnabled) return 'unsupported-order';
     if (group.revision >= Number.MAX_SAFE_INTEGER) return 'stale-group';
@@ -1992,17 +2245,75 @@ export class BattleSession {
             rejection === 'mount-unavailable' ||
             rejection === 'harness-unavailable' ||
             rejection === 'war-dog-unavailable' ||
-            rejection === 'ferry-unavailable'
+            rejection === 'ferry-unavailable' ||
+            rejection === 'commander-unavailable' ||
+            rejection === 'receiver-unavailable' ||
+            rejection === 'delivery-unavailable'
               ? rejection
               : 'stale-group',
         };
+        const voiceKey = cacheKey(entry.boundFactionId, entry.command.commandId);
+        if (this.voiceOrderEntries.has(voiceKey)) {
+          this.voiceOrders!.cancel(
+            entry.boundFactionId,
+            entry.command.commandId,
+            this.currentTick,
+            rejection === 'commander-unavailable'
+              ? 'commander-unavailable'
+              : rejection === 'receiver-unavailable'
+                ? 'receiver-unavailable'
+                : 'delivery-unavailable',
+          );
+          this.voiceOrderEntries.delete(voiceKey);
+        }
         this.updateOutcome(entry, outcome);
         terminalOutcomes.push(outcome);
         continue;
       }
       const group = this.groups.get(entry.command.groupId)!;
       const order = entry.command.order;
-      if (isFerryCargoOrder(order)) {
+      if (isCancelDeliveryOrder(order)) {
+        this.voiceOrders!.cancel(
+          entry.boundFactionId,
+          order.targetCommandId,
+          this.currentTick,
+          'delivery-cancelled',
+        );
+        this.completeVoiceOrder(
+          entry.boundFactionId,
+          order.targetCommandId,
+          terminalOutcomes,
+          'delivery-cancelled',
+        );
+      } else if (this.isRemoteVoiceCommand(entry.command)) {
+        const receiver = this.voiceReceiver(group);
+        const commander = this.voiceOrders!.commander(entry.boundFactionId)!;
+        const commanderGroup = this.groups.get(commander.groupId)!;
+        if (
+          !receiver ||
+          !this.voiceOrders!.start(
+            entry.boundFactionId,
+            entry.command.commandId,
+            commanderGroup.revision,
+            receiver.entityId,
+            this.currentTick,
+          )
+        ) {
+          this.voiceOrders!.cancel(
+            entry.boundFactionId,
+            entry.command.commandId,
+            this.currentTick,
+            receiver ? 'delivery-unavailable' : 'receiver-unavailable',
+          );
+          this.completeVoiceOrder(
+            entry.boundFactionId,
+            entry.command.commandId,
+            terminalOutcomes,
+            receiver ? 'delivery-unavailable' : 'receiver-unavailable',
+          );
+        }
+        continue;
+      } else if (isFerryCargoOrder(order)) {
         this.ferryCargo!.execute(
           order.kind === 'load-ferry-cargo' ? 'load' : 'unload',
           order.vesselId,
@@ -2541,6 +2852,36 @@ export class BattleSession {
     const outcome: CommandOutcome = {
       schemaVersion: SCHEMA_VERSION,
       commandId: entry.command.commandId,
+      acceptedTick: entry.outcome.acceptedTick,
+      sequence: entry.outcome.sequence,
+      ...(reason
+        ? { status: 'cancelled', cancelledTick: this.currentTick, reason }
+        : { status: 'executed', executeTick: this.currentTick }),
+    };
+    this.updateOutcome(entry, outcome);
+    outcomes.push(outcome);
+  }
+
+  private completeVoiceOrder(
+    factionId: Identifier,
+    commandId: Identifier,
+    outcomes: CommandOutcome[],
+    reason?:
+      | 'commander-unavailable'
+      | 'receiver-unavailable'
+      | 'delivery-unavailable'
+      | 'delivery-failed'
+      | 'delivery-cancelled'
+      | 'battle-ended',
+  ): void {
+    const key = cacheKey(factionId, commandId);
+    const entry = this.voiceOrderEntries.get(key);
+    if (!entry) return;
+    this.voiceOrderEntries.delete(key);
+    if (entry.outcome.status !== 'accepted') return;
+    const outcome: CommandOutcome = {
+      schemaVersion: SCHEMA_VERSION,
+      commandId,
       acceptedTick: entry.outcome.acceptedTick,
       sequence: entry.outcome.sequence,
       ...(reason

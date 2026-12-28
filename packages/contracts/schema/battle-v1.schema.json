@@ -1742,6 +1742,16 @@
         }
       ]
     },
+    "VoiceCommander": {
+      "type": "object",
+      "required": ["factionId", "groupId", "entityId"],
+      "additionalProperties": false,
+      "properties": {
+        "factionId": { "$ref": "#/$defs/Identifier" },
+        "groupId": { "$ref": "#/$defs/Identifier" },
+        "entityId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
     "Scenario": {
       "type": "object",
       "if": {
@@ -1779,6 +1789,21 @@
             }
           },
           "else": { "properties": { "listeningPatrol": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l06-voice-orders-v1" } } },
+          "then": {
+            "required": ["terrain", "environment", "skirmish", "commanders"],
+            "properties": {
+              "terrain": true,
+              "environment": true,
+              "skirmish": true,
+              "commanders": true,
+              "contactPolicy": { "const": "line-of-sight" },
+              "fire": false
+            }
+          },
+          "else": { "properties": { "commanders": false } }
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l03-dromedary-v1" } } },
@@ -2001,6 +2026,12 @@
         "waterTransport": { "$ref": "#/$defs/WaterTransportDefinition" },
         "ferryCargo": { "$ref": "#/$defs/FerryCargoDefinition" },
         "listeningPatrol": { "$ref": "#/$defs/ListeningPatrol" },
+        "commanders": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/VoiceCommander" }
+        },
         "groups": {
           "type": "array",
           "maxItems": 200,
@@ -2119,6 +2150,15 @@
         { "$ref": "#/$defs/FerryOrder" },
         { "$ref": "#/$defs/FerryCargoOrder" },
         { "$ref": "#/$defs/WarDogOrder" },
+        {
+          "type": "object",
+          "required": ["kind", "targetCommandId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "cancel-delivery" },
+            "targetCommandId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
         {
           "type": "object",
           "required": ["kind", "driverEntityId", "horseEntityId", "vehicleId"],
@@ -2247,7 +2287,11 @@
         "mount-unavailable",
         "harness-unavailable",
         "war-dog-unavailable",
-        "ferry-unavailable"
+        "ferry-unavailable",
+        "commander-busy",
+        "commander-unavailable",
+        "receiver-unavailable",
+        "delivery-unavailable"
       ]
     },
     "CommandOutcome": {
@@ -2352,7 +2396,12 @@
                 "mount-unavailable",
                 "harness-unavailable",
                 "war-dog-unavailable",
-                "ferry-unavailable"
+                "ferry-unavailable",
+                "commander-unavailable",
+                "receiver-unavailable",
+                "delivery-unavailable",
+                "delivery-failed",
+                "delivery-cancelled"
               ]
             },
             "schemaVersion": {
@@ -2492,6 +2541,38 @@
         "bearingSector": { "type": "integer", "minimum": 0, "maximum": 7 }
       }
     },
+    "VoiceOrderDelivery": {
+      "type": "object",
+      "required": [
+        "commandId",
+        "recipientGroupId",
+        "recipientGroupRevision",
+        "commanderEntityId",
+        "receiverEntityId",
+        "startTick",
+        "deadlineTick",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "commandId": { "$ref": "#/$defs/Identifier" },
+        "recipientGroupId": { "$ref": "#/$defs/Identifier" },
+        "recipientGroupRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "commanderEntityId": { "$ref": "#/$defs/Identifier" },
+        "receiverEntityId": { "$ref": "#/$defs/Identifier" },
+        "startTick": { "$ref": "#/$defs/Tick" },
+        "deadlineTick": { "$ref": "#/$defs/Tick" },
+        "status": { "enum": ["speaking", "delivered", "failed", "cancelled"] },
+        "finishedTick": { "$ref": "#/$defs/Tick" }
+      },
+      "if": { "properties": { "status": { "const": "speaking" } } },
+      "then": { "properties": { "finishedTick": false } },
+      "else": { "required": ["finishedTick"], "properties": { "finishedTick": true } }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
@@ -2502,6 +2583,17 @@
           },
           "then": { "required": ["heardSounds"], "properties": { "heardSounds": true } },
           "else": { "properties": { "heardSounds": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l06-voice-orders-v1" } }
+          },
+          "then": {
+            "required": ["commander", "orderDeliveries"],
+            "properties": { "commander": true, "orderDeliveries": true }
+          },
+          "else": { "properties": { "commander": false, "orderDeliveries": false } }
         },
         {
           "if": {
@@ -2789,6 +2881,12 @@
           "type": "array",
           "maxItems": 16,
           "items": { "$ref": "#/$defs/HeardSound" }
+        },
+        "commander": { "$ref": "#/$defs/VoiceCommander" },
+        "orderDeliveries": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/VoiceOrderDelivery" }
         },
         "ferryLandings": {
           "type": "array",

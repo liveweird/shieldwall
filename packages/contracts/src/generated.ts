@@ -46,6 +46,11 @@ export type Scenario = {
   ferryCargo?: FerryCargoDefinition;
   listeningPatrol?: ListeningPatrol;
   /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  commanders?: VoiceCommander[];
+  /**
    * @maxItems 200
    */
   groups: GroupDefinition[];
@@ -112,6 +117,10 @@ export type CommandOrder =
   | FerryOrder
   | FerryCargoOrder
   | WarDogOrder
+  | {
+      kind: 'cancel-delivery';
+      targetCommandId: Identifier;
+    }
   | {
       kind: 'harness';
       driverEntityId: Identifier;
@@ -226,7 +235,12 @@ export type CommandOutcome =
         | 'mount-unavailable'
         | 'harness-unavailable'
         | 'war-dog-unavailable'
-        | 'ferry-unavailable';
+        | 'ferry-unavailable'
+        | 'commander-unavailable'
+        | 'receiver-unavailable'
+        | 'delivery-unavailable'
+        | 'delivery-failed'
+        | 'delivery-cancelled';
       schemaVersion: 1;
     }
   | {
@@ -254,7 +268,11 @@ export type RejectionCode =
   | 'mount-unavailable'
   | 'harness-unavailable'
   | 'war-dog-unavailable'
-  | 'ferry-unavailable';
+  | 'ferry-unavailable'
+  | 'commander-busy'
+  | 'commander-unavailable'
+  | 'receiver-unavailable'
+  | 'delivery-unavailable';
 export type FactionObservation = {
   schemaVersion: 1;
   rulesetId?: Identifier;
@@ -274,6 +292,11 @@ export type FactionObservation = {
    * @maxItems 16
    */
   heardSounds?: HeardSound[];
+  commander?: VoiceCommander;
+  /**
+   * @maxItems 8
+   */
+  orderDeliveries?: VoiceOrderDelivery[];
   /**
    * @minItems 2
    * @maxItems 2
@@ -685,6 +708,11 @@ export interface ListeningPatrol {
   groupId: Identifier;
   destinationMeters: GroundPointMeters;
 }
+export interface VoiceCommander {
+  factionId: Identifier;
+  groupId: Identifier;
+  entityId: Identifier;
+}
 export interface GroupDefinition {
   groupId: Identifier;
   factionId: Identifier;
@@ -870,6 +898,17 @@ export interface HeardSound {
   listenerEntityId: Identifier;
   listenerPositionMeters: PositionMeters;
   bearingSector: number;
+}
+export interface VoiceOrderDelivery {
+  commandId: Identifier;
+  recipientGroupId: Identifier;
+  recipientGroupRevision: number;
+  commanderEntityId: Identifier;
+  receiverEntityId: Identifier;
+  startTick: Tick;
+  deadlineTick: Tick;
+  status: 'speaking' | 'delivered' | 'failed' | 'cancelled';
+  finishedTick?: Tick;
 }
 export interface FerryContact {
   vesselId: Identifier;

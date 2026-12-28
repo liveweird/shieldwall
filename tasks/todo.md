@@ -374,6 +374,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Acceptance: commander can give direct orders within effective voice conditions or send a messenger to a distant group. Messengers require actual travel and may be intercepted or killed, causing a failed delivery. Explicit pending/delivered/failed states and group-regroup policy. CPU opponent uses the same constraints if enabled.
   - Verify: audible/intelligible range, terrain/weather effects, delayed delivery and cancellation, messenger interception/death, leader loss, stale recipients, pause and speed invariance.
   - Dependencies: S06–S10, S14, S17–S19 and L05 acoustic rules.
+  - [x] Qualify direct voiced orders with fixed-tick speech, clear/rain/screen comparisons, cancellation and ownership. [Voice Yard checkpoint](../docs/development/l06-voice-yard-checkpoint.md).
+  - [ ] Add messenger travel, interception, return and reassignment. Extend command delivery to regrouping and CPU planning.
 - [ ] **L07 — Campaign**
   - Scope: persistent strategic progression and linked skirmishes, with design and historical setting to be specified after the sandbox.
   - Acceptance: agreed campaign scenario sequence uses the qualified battle simulation and preserves the relevant outcomes between battles.
