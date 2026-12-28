@@ -21,6 +21,7 @@ test('estimates selected sight without changing the observed contact frame', asy
   });
   await page.getByLabel('Inspect warrior').selectOption('reed-archer-1');
 
+  await page.getByText('Perception', { exact: true }).click();
   const control = page.getByRole('combobox', { name: 'Estimated sight mode' });
   const status = page.locator('.shieldwall-battlefield__sight-status');
   const visibleEnemies = metric(page, 'Visible enemies');
@@ -75,6 +76,7 @@ test('estimates selected sight without changing the observed contact frame', asy
   await control.selectOption('group');
   await expect(status).toHaveAttribute('data-sight-status', 'ready', { timeout: 45_000 });
   await page.getByRole('link', { name: 'Restart sight drill' }).click();
+  await page.getByText('Perception', { exact: true }).click();
   await expect(control).toHaveValue('off', { timeout: 45_000 });
   await expect(status).toHaveAttribute('data-sight-meshes', '0');
   await expect(battleTick).toHaveText('0');

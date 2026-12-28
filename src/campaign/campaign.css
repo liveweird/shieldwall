@@ -154,3 +154,151 @@
   text-decoration: underline;
   text-underline-offset: 0.19em;
 }
+
+/* The chapter and its record share a compact campaign board. */
+.campaign-hub {
+  --campaign-brass: #d7b575;
+  grid-template-columns: minmax(0, 46rem) minmax(16rem, 22rem);
+  justify-content: center;
+  align-content: start;
+  gap: 0.85rem;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background:
+    radial-gradient(ellipse at 82% -8%, #a88a4930, transparent 38rem),
+    repeating-linear-gradient(90deg, transparent 0 79px, #d7b57508 79px 80px), #1c2322;
+}
+
+.campaign-hub__header,
+.campaign-card,
+.campaign-journal {
+  width: 100%;
+  margin: 0;
+  border-color: #726e5d;
+  background: linear-gradient(145deg, #2d3530, #252d2a 74%);
+  box-shadow: 0 12px 30px #090e0d29;
+}
+
+.campaign-hub__header {
+  grid-column: 1 / -1;
+  align-items: end;
+  padding: 1.25rem clamp(1rem, 2vw, 1.5rem);
+  border-top: 2px solid var(--campaign-brass);
+}
+
+.campaign-hub h1 {
+  font-size: clamp(2rem, 1.4rem + 2.4vw, 3rem);
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+}
+
+.campaign-hub h2 {
+  font-size: clamp(1.35rem, 1rem + 1vw, 1.8rem);
+  line-height: 1.15;
+}
+
+.campaign-hub__header p {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.campaign-hub__header nav {
+  gap: 0.4rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.campaign-hub a,
+.campaign-hub__eyebrow {
+  color: var(--campaign-brass);
+}
+
+.campaign-card,
+.campaign-journal {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+
+.campaign-card {
+  align-content: start;
+  gap: 0.7rem;
+  min-height: 16rem;
+  border-top: 2px solid var(--allied);
+  background:
+    radial-gradient(circle at 100% 0, #468da51d, transparent 18rem),
+    linear-gradient(145deg, #2d3530, #252d2a 74%);
+}
+
+.campaign-card--epilogue {
+  border-top-color: var(--campaign-brass);
+  background:
+    radial-gradient(circle at 100% 0, #d7b5751f, transparent 18rem),
+    linear-gradient(145deg, #2d3530, #252d2a 74%);
+}
+
+.campaign-card--alert {
+  border-top-color: var(--opposing);
+}
+
+.campaign-card > p {
+  max-width: 57ch;
+  margin-top: 0;
+  font-size: 0.9rem;
+}
+
+.campaign-card > button,
+.campaign-card__replay button {
+  min-height: 2.6rem;
+  padding-inline: 1.2rem;
+  border: 1px solid #e8d4a0;
+  border-radius: 0.125rem;
+  color: #241e15;
+  background: var(--campaign-brass);
+  font-weight: 750;
+}
+
+.campaign-card > button:hover:not(:disabled),
+.campaign-card__replay button:hover:not(:disabled) {
+  background: #e8d4a0;
+}
+
+.campaign-journal {
+  align-content: start;
+  gap: 0.7rem;
+  border-top: 2px solid #827a61;
+}
+
+.campaign-journal h2 {
+  margin-top: 0.15rem;
+  font-size: 1.35rem;
+}
+
+.campaign-journal > p,
+.campaign-journal small {
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.campaign-journal li {
+  gap: 0.45rem;
+  padding: 0.75rem 0;
+  border-color: #74807455;
+}
+
+.campaign-journal li div {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+@media (max-width: 52rem) {
+  .campaign-hub {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .campaign-hub__header {
+    grid-column: 1;
+  }
+
+  .campaign-card {
+    min-height: 0;
+  }
+}

@@ -8,16 +8,19 @@ test('watches both CPU factions through the real worker without issuing player o
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto('/?mode=command&arena=skirmish&renderer=webgl');
+  await page.getByRole('button', { name: 'Scenarios' }).click();
   const watch = page.getByRole('link', { name: 'Watch CPU vs CPU' });
   await expect(watch).toHaveAttribute('href', '/?mode=command&arena=skirmish&spectate=1');
   await watch.click();
 
   await expect(page.getByRole('heading', { name: 'CPU vs CPU' })).toBeVisible();
   await expect(page.getByText('Reed versus Hill · 12 versus 12 · CPU vs CPU')).toBeVisible();
+  await page.getByRole('button', { name: 'Scenarios' }).click();
   await expect(page.getByRole('link', { name: '40v40 skirmish' })).toHaveAttribute(
     'href',
     '/?mode=command&arena=skirmish&size=40&spectate=1',
   );
+  await page.keyboard.press('Escape');
   const tick = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
   const faction = page.getByLabel('View faction');
   const group = page.getByLabel('Selected group');
@@ -26,7 +29,7 @@ test('watches both CPU factions through the real worker without issuing player o
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
   await expect(pause).toHaveAttribute('aria-pressed', 'true');
   await expect(tick).toHaveText('0');
-  await expect(page.getByRole('heading', { name: 'Issue an order' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Orders' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Engage nearby' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Issue move' })).toHaveCount(0);
 

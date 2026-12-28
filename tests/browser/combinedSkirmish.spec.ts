@@ -55,10 +55,12 @@ test('coordinates mounted, draft, and dog-supported units in one skirmish', asyn
     .locator('canvas')
     .screenshot({ path: test.info().outputPath('combined-overview.png') });
 
+  await page.getByText('Display & sound', { exact: true }).click();
   const shadowToggle = page.getByRole('button', { name: 'Simpler distant shadows' });
   await expect(shadowToggle).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('combobox', { name: 'Mixed population' }).selectOption('200');
   await expect(page.getByText('M5 combined skirmish · 200 actors · CPU opponent')).toBeVisible();
+  await page.getByText('Display & sound', { exact: true }).click();
   await expect(shadowToggle).toHaveAttribute('aria-pressed', 'true');
   await shadowToggle.click();
   await expect(shadowToggle).toHaveAttribute('aria-pressed', 'false');

@@ -52,6 +52,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | SW-030 | Optional player-facing hearing-range overlay for individuals/groups, accounting for orientation, sound type and volume, terrain/obstacles and context. Sound detection can provide uncertain information. Listening Yard publishes coarse footstep reports and optional coverage for a reference step. | [L05](todo.md#later-milestones), [Listening Yard design](../docs/design/listening-yard.md) |
 | SW-049 | Recognizable combat foley across camera distances and time rates. Shield blocks, weapon hits and bow releases should have distinct sounds, and the distant mix should remain audible in a fast-forwarded battle. The revised mix is accepted for the first sandbox, with further refinement deferred. | S22, L12 |
 | SW-050 | Preserve the proposed follow-on infantry combat mechanics and calibration questions from the early medieval combat specification in the project. Track explicit exclusions and use the register when scoping future combat work. | L13 |
+| SW-052 | Keep the battlefield prominent with a compact tactical HUD and a clear game menu. Put frequently used orders and time controls within easy reach. Offer scenario browsing, display settings and detailed readouts on demand or away from the battlefield view. | S22 |
 
 ## Animals and vehicles
 

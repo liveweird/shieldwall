@@ -20,10 +20,7 @@ test('splits and merges authoritative groups while paused without moving warrior
   const tick = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
   const selectedGroup = page.getByLabel('Selected group');
   const sourceGroup = page.getByLabel('Source group');
-  const rosterPanel = page
-    .getByRole('heading', { name: 'Own group roster' })
-    .locator('..')
-    .locator('..');
+  const rosterPanel = page.getByRole('heading', { name: 'Warband' }).locator('..').locator('..');
   const groupCount = rosterPanel.locator(':scope > span');
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
   const latestLifecycle = lifecycle.locator('li').first();

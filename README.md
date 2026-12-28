@@ -10,6 +10,8 @@ Prerequisite: an already-installed Docker-compatible container runtime with Comp
 docker compose up --build dev
 ```
 
+Open the [main menu](http://localhost:5173) to play, set up, or spectate a battle. In battle, **Scenarios** opens the full list of skirmishes and drills.
+
 Open the [scenario builder](http://localhost:5173/?mode=setup) to set up a custom skirmish against the Hill CPU. Select the arena, weather, both rosters, seed and battle duration, then play, restart or exchange setups as local JSON files. See the [scenario builder checkpoint](docs/development/m4-sandbox-checkpoint.md) for a sample Moonlit Ford setup.
 
 Open the [archery drill](http://localhost:5173/?mode=command&arena=ranged) to switch from sidearm and shield to a two-handed bow, draw and shoot finite arrows. The [mixed bow/melee battle](http://localhost:5173/?mode=command&arena=ranged-skirmish) lets both factions use the same ranged rules. Select Reed reserve and issue **Shoot visible targets**, then inspect an archer to see its actual ammunition and weapon phase. Arrows already released travel through physical space even if their shooter changes orders.
@@ -66,7 +68,7 @@ All training arenas support splitting and merging friendly groups. Open **Manage
 
 Open **Formation** to choose a line or column preset, set the number of files per rank and facing in degrees, then issue the formation order. Warriors physically reform around their current centroid. Facing 0° points along +Z and 90° along +X. The group shows its preferred formation and progress; subsequent movement retains the assigned formation where space permits.
 
-Open the [3D rendering prototype](http://localhost:5173) to inspect 24, 80 and 200 animated figures, distance-dependent detail, camera presets, manual zoom/orbit/pan, animation playback and frame measurements. **Run benchmark** captures six comparable conditions at 24 and 200 combatants. The rendering demonstration and headless physics fixture are separate experiments.
+Open the [3D rendering prototype](http://localhost:5173/?mode=prototype) to inspect 24, 80 and 200 animated figures, distance-dependent detail, camera presets, manual zoom/orbit/pan, animation playback and frame measurements. **Run benchmark** captures six comparable conditions at 24 and 200 combatants. The rendering demonstration and headless physics fixture are separate experiments.
 
 Build and run the static production preview using the non-root Nginx container:
 
@@ -85,7 +87,7 @@ docker compose run --build --rm assets pnpm assets:generate
 docker compose run --build --rm tools pnpm assets:validate
 ```
 
-[Asset provenance and loader contract](public/assets/README.md). See the [Norse kit and arena checkpoint](docs/development/m4-assets-checkpoint.md) for field and close-inspection captures.
+[Graphics and model handoff](docs/development/graphics-asset-guide.md) · [Asset provenance and loader contract](public/assets/README.md). See the [Norse kit and arena checkpoint](docs/development/m4-assets-checkpoint.md) for field and close-inspection captures.
 
 ## Verification
 

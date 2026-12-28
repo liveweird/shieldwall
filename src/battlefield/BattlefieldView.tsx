@@ -652,106 +652,116 @@ export function BattlefieldView({
   return (
     <section className="shieldwall-battlefield" aria-label="Battlefield view">
       <canvas ref={canvasRef} aria-label="Tactical battlefield" tabIndex={0} />
-      <div className="shieldwall-battlefield__camera-controls" aria-label="Camera views">
-        <button type="button" disabled={!ready} onClick={() => setCamera('overview')}>
-          Overlook
-        </button>
-        <button type="button" disabled={!ready} onClick={() => setCamera('focus')}>
-          Focus group
-        </button>
-        <button type="button" disabled={!ready} onClick={() => setCamera('close')}>
-          Close inspection
-        </button>
-        {visibleAnimals !== undefined && (
-          <select
-            aria-label="Inspect animal"
-            value=""
-            disabled={!ready || visibleAnimals.length === 0}
-            onChange={(event) => sceneRef.current?.inspectVisibleAnimal(event.currentTarget.value)}
-          >
-            <option value="" disabled>
-              Inspect animal
-            </option>
-            {visibleAnimals.map(({ entityId, species }) => (
-              <option key={entityId} value={entityId}>
-                {species === 'horse' ? 'Horse' : species === 'dromedary' ? 'Dromedary' : 'Dog'} ·{' '}
-                {entityId}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      <section className="shieldwall-battlefield__sight" aria-labelledby="estimated-sight-title">
-        {supportsReferenceHearing ? (
-          <div className="shieldwall-battlefield__estimate-controls">
-            <strong id="estimated-sight-title">
-              {estimateModality === 'hearing'
-                ? 'Estimated reference footsteps · walking person'
-                : 'Estimated sight · standing person'}
-            </strong>
-            <label>
-              <span>Modality</span>
-              <select
-                aria-label="Estimate modality"
-                value={estimateModality}
-                onChange={(event) =>
-                  setEstimateModality(event.currentTarget.value as EstimateModality)
-                }
-              >
-                <option value="sight">Sight</option>
-                <option value="hearing">Reference footsteps</option>
-              </select>
-            </label>
-            <label>
-              <span>Observers</span>
-              <select
-                aria-label="Estimated overlay mode"
-                value={sightMode}
-                onChange={(event) => setSightMode(event.currentTarget.value as SightMode)}
-              >
-                <option value="off">Off</option>
-                <option value="warrior">Warrior</option>
-                <option value="group">Group</option>
-              </select>
-            </label>
-          </div>
-        ) : (
-          <label htmlFor="estimated-sight-mode">
-            <strong id="estimated-sight-title">Estimated sight · standing person</strong>
+      <div className="shieldwall-battlefield__view-tools">
+        <div className="shieldwall-battlefield__camera-controls" aria-label="Camera views">
+          <button type="button" disabled={!ready} onClick={() => setCamera('overview')}>
+            Overlook
+          </button>
+          <button type="button" disabled={!ready} onClick={() => setCamera('focus')}>
+            Focus group
+          </button>
+          <button type="button" disabled={!ready} onClick={() => setCamera('close')}>
+            Close inspection
+          </button>
+          {visibleAnimals !== undefined && (
             <select
-              id="estimated-sight-mode"
-              aria-label="Estimated sight mode"
-              value={sightMode}
-              onChange={(event) => setSightMode(event.currentTarget.value as SightMode)}
+              aria-label="Inspect animal"
+              value=""
+              disabled={!ready || visibleAnimals.length === 0}
+              onChange={(event) =>
+                sceneRef.current?.inspectVisibleAnimal(event.currentTarget.value)
+              }
             >
-              <option value="off">Off</option>
-              <option value="warrior">Warrior</option>
-              <option value="group">Group</option>
+              <option value="" disabled>
+                Inspect animal
+              </option>
+              {visibleAnimals.map(({ entityId, species }) => (
+                <option key={entityId} value={entityId}>
+                  {species === 'horse' ? 'Horse' : species === 'dromedary' ? 'Dromedary' : 'Dog'} ·{' '}
+                  {entityId}
+                </option>
+              ))}
             </select>
-          </label>
-        )}
-        <p>
-          {estimateModality === 'hearing' && supportsReferenceHearing
-            ? 'Reference walking footsteps over known terrain and weather'
-            : 'Based on known terrain and observed effects'}
-        </p>
-        <p
-          className="shieldwall-battlefield__sight-status"
-          role={estimate ? undefined : 'status'}
-          aria-live={estimate ? 'off' : 'polite'}
-          data-sight-mode={sightMode}
-          data-estimate-kind={estimateModality}
-          data-sight-status={sightStatus}
-          data-sight-sampled-tick={estimate?.tick}
-          data-sight-observers={estimate?.observerCount ?? 0}
-          data-estimate-samples={estimateSamples}
-          data-sight-samples={estimateModality === 'sight' ? estimateSamples : 0}
-          data-hearing-samples={estimateModality === 'hearing' ? estimateSamples : 0}
-          data-sight-meshes={sightVisual.meshes}
-        >
-          {sightMessage}
-        </p>
-      </section>
+          )}
+        </div>
+        <details className="shieldwall-battlefield__sight">
+          <summary>Perception</summary>
+          <section
+            className="shieldwall-battlefield__sight-panel"
+            aria-labelledby="estimated-sight-title"
+          >
+            {supportsReferenceHearing ? (
+              <div className="shieldwall-battlefield__estimate-controls">
+                <strong id="estimated-sight-title">
+                  {estimateModality === 'hearing'
+                    ? 'Estimated reference footsteps · walking person'
+                    : 'Estimated sight · standing person'}
+                </strong>
+                <label>
+                  <span>Modality</span>
+                  <select
+                    aria-label="Estimate modality"
+                    value={estimateModality}
+                    onChange={(event) =>
+                      setEstimateModality(event.currentTarget.value as EstimateModality)
+                    }
+                  >
+                    <option value="sight">Sight</option>
+                    <option value="hearing">Reference footsteps</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Observers</span>
+                  <select
+                    aria-label="Estimated overlay mode"
+                    value={sightMode}
+                    onChange={(event) => setSightMode(event.currentTarget.value as SightMode)}
+                  >
+                    <option value="off">Off</option>
+                    <option value="warrior">Warrior</option>
+                    <option value="group">Group</option>
+                  </select>
+                </label>
+              </div>
+            ) : (
+              <label htmlFor="estimated-sight-mode">
+                <strong id="estimated-sight-title">Estimated sight · standing person</strong>
+                <select
+                  id="estimated-sight-mode"
+                  aria-label="Estimated sight mode"
+                  value={sightMode}
+                  onChange={(event) => setSightMode(event.currentTarget.value as SightMode)}
+                >
+                  <option value="off">Off</option>
+                  <option value="warrior">Warrior</option>
+                  <option value="group">Group</option>
+                </select>
+              </label>
+            )}
+            <p>
+              {estimateModality === 'hearing' && supportsReferenceHearing
+                ? 'Reference walking footsteps over known terrain and weather'
+                : 'Based on known terrain and observed effects'}
+            </p>
+            <p
+              className="shieldwall-battlefield__sight-status"
+              role={estimate ? undefined : 'status'}
+              aria-live={estimate ? 'off' : 'polite'}
+              data-sight-mode={sightMode}
+              data-estimate-kind={estimateModality}
+              data-sight-status={sightStatus}
+              data-sight-sampled-tick={estimate?.tick}
+              data-sight-observers={estimate?.observerCount ?? 0}
+              data-estimate-samples={estimateSamples}
+              data-sight-samples={estimateModality === 'sight' ? estimateSamples : 0}
+              data-hearing-samples={estimateModality === 'hearing' ? estimateSamples : 0}
+              data-sight-meshes={sightVisual.meshes}
+            >
+              {sightMessage}
+            </p>
+          </section>
+        </details>
+      </div>
       {heardSounds !== undefined && (
         <section
           className="shieldwall-battlefield__heard-sounds"
@@ -812,63 +822,66 @@ export function BattlefieldView({
           )}
         </section>
       )}
-      <div className="shieldwall-battlefield__settings" aria-label="Battlefield settings">
-        <button
-          className="shieldwall-battlefield__effects-toggle"
-          type="button"
-          aria-pressed={simplerDistantShadows}
-          onClick={() => setSimplerDistantShadows((value) => !value)}
-        >
-          Simpler distant shadows
-        </button>
-        <button
-          className="shieldwall-battlefield__effects-toggle"
-          type="button"
-          aria-pressed={reducedEffects}
-          onClick={() => setReducedEffects((value) => !value)}
-        >
-          Reduced effects
-        </button>
-        <div className="shieldwall-battlefield__sound-controls">
+      <details className="shieldwall-battlefield__settings">
+        <summary>Display & sound</summary>
+        <div className="shieldwall-battlefield__settings-panel">
           <button
-            className="shieldwall-battlefield__sound-toggle"
+            className="shieldwall-battlefield__effects-toggle"
             type="button"
-            aria-pressed={soundStatus === 'on'}
-            aria-describedby={soundStatus === 'retry' ? 'battlefield-sound-status' : undefined}
-            onClick={toggleSound}
+            aria-pressed={simplerDistantShadows}
+            onClick={() => setSimplerDistantShadows((value) => !value)}
           >
-            Sound
+            Simpler distant shadows
           </button>
-          <label className="shieldwall-battlefield__volume">
-            <span>Volume</span>
-            <input
-              type="range"
-              aria-label="Volume"
-              aria-valuetext={`${soundVolume}%`}
-              min="0"
-              max="100"
-              step="5"
-              value={soundVolume}
-              onChange={(event) => changeSoundVolume(Number(event.currentTarget.value))}
-            />
-            <output aria-hidden="true">{soundVolume}%</output>
-          </label>
-          {soundStatus === 'enabling' && (
-            <p className="shieldwall-battlefield__sound-status" role="status">
-              Starting sound…
-            </p>
-          )}
-          {soundStatus === 'retry' && (
-            <p
-              id="battlefield-sound-status"
-              className="shieldwall-battlefield__sound-status"
-              role="status"
+          <button
+            className="shieldwall-battlefield__effects-toggle"
+            type="button"
+            aria-pressed={reducedEffects}
+            onClick={() => setReducedEffects((value) => !value)}
+          >
+            Reduced effects
+          </button>
+          <div className="shieldwall-battlefield__sound-controls">
+            <button
+              className="shieldwall-battlefield__sound-toggle"
+              type="button"
+              aria-pressed={soundStatus === 'on'}
+              aria-describedby={soundStatus === 'retry' ? 'battlefield-sound-status' : undefined}
+              onClick={toggleSound}
             >
-              Sound unavailable. Select Sound to retry.
-            </p>
-          )}
+              Sound
+            </button>
+            <label className="shieldwall-battlefield__volume">
+              <span>Volume</span>
+              <input
+                type="range"
+                aria-label="Volume"
+                aria-valuetext={`${soundVolume}%`}
+                min="0"
+                max="100"
+                step="5"
+                value={soundVolume}
+                onChange={(event) => changeSoundVolume(Number(event.currentTarget.value))}
+              />
+              <output aria-hidden="true">{soundVolume}%</output>
+            </label>
+            {soundStatus === 'enabling' && (
+              <p className="shieldwall-battlefield__sound-status" role="status">
+                Starting sound…
+              </p>
+            )}
+            {soundStatus === 'retry' && (
+              <p
+                id="battlefield-sound-status"
+                className="shieldwall-battlefield__sound-status"
+                role="status"
+              >
+                Sound unavailable. Select Sound to retry.
+              </p>
+            )}
+          </div>
         </div>
-      </div>
+      </details>
       <p
         className="shieldwall-battlefield__status"
         role="status"

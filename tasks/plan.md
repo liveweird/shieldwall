@@ -253,6 +253,10 @@ Establish near and far limits using the actual first arena and character scale. 
 
 Fog of war is determined exclusively by the simulation's faction observations, including last-seen data. Moving the camera over a ridge, lowering it behind opposing lines, rotating it or zooming into forest cover cannot reveal unobserved enemies, their current movements, equipment, shadows, combat effects or targeting information. Camera-specific terrain/vegetation fading may improve sightlines to known entities while preserving the authoritative visibility mask. Use the same observation restrictions for map markers, tooltips, audio and effects at every viewing distance. Test zoom and camera movement during pause with obscured enemies.
 
+### Tactical HUD
+
+Give most of the playable viewport to the battlefield. Keep time controls and the objective visible, and group selection, movement, and combat actions in one command rail. Put the scenario library behind a single action. Use disclosures for display settings, perception controls, formation editing, regrouping, and the field briefing. On narrow windows, stack the command rail beneath the battlefield and keep controls reachable without horizontal scrolling. The title menu leads to skirmishes, scenario setup, the campaign, and spectator mode.
+
 ### Optional perception overlays (later milestone)
 
 Provide separately togglable sight and hearing overlays for selected friendly individuals and groups, usable at any camera distance including active pause. Where useful, display combined coverage for a selected formation while retaining the ability to inspect one warrior.

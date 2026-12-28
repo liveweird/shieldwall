@@ -246,8 +246,10 @@ export function SandboxBuilder() {
         Skip to scenario fields
       </a>
       <header className="sandbox-builder__header">
-        <p>Shieldwall</p>
-        <h1>Scenario setup</h1>
+        <div>
+          <p>Shieldwall / Custom battle</p>
+          <h1>Scenario setup</h1>
+        </div>
         <a href={sandboxHref('command')}>
           Training battles <span aria-hidden="true">→</span>
         </a>
@@ -331,7 +333,7 @@ export function SandboxBuilder() {
             {arena?.description}
           </p>
         </section>
-        <section aria-labelledby="setup-forces">
+        <section className="sandbox-builder__roster" aria-labelledby="setup-forces">
           <h2 id="setup-forces">Forces</h2>
           <div className="sandbox-builder__forces">
             {(['reed', 'hill'] as const).map((side) => (

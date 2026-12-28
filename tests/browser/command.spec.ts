@@ -7,7 +7,7 @@ test('uses the real simulation worker for paused orders, accelerated ticks and v
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?mode=command&renderer=webgl');
 
-  await expect(page.getByRole('heading', { name: 'Command engine' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Training grounds' })).toBeVisible();
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
   const tick = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
   const activeIntent = page.getByText('Active intent', { exact: true }).locator('..').locator('dd');

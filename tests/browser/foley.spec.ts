@@ -36,6 +36,8 @@ test('plays observed impacts after opting in and stays silent through pause, mut
   await expect(page.getByText('Visible warriors: 2', { exact: true })).toBeVisible({
     timeout: 45_000,
   });
+  const display = page.getByText('Display & sound', { exact: true });
+  await display.click();
   const sound = page.getByRole('button', { name: 'Sound', exact: true });
   const volume = page.getByRole('slider', { name: /Volume/ });
   await expect(sound).toHaveAttribute('aria-pressed', 'false');
@@ -67,6 +69,7 @@ test('plays observed impacts after opting in and stays silent through pause, mut
     page.getByText('Battle tick', { exact: true }).locator('..').locator('strong'),
   ).toHaveText('0');
   await expect(page.getByText('No observed impacts yet.')).toBeVisible();
+  await display.click();
   await expect(sound).toHaveAttribute('aria-pressed', 'false');
   expect(await audio()).toEqual({ contexts: 0, starts: 0 });
 

@@ -269,3 +269,167 @@
     grid-column: auto;
   }
 }
+
+/* A compact campaign table for setting up a custom battle. */
+.sandbox-builder {
+  --sandbox-brass: #d7b575;
+  width: 100%;
+  min-height: 100dvh;
+  padding: clamp(1rem, 3vw, 2.5rem) max(1rem, calc((100% - 75rem) / 2));
+  background:
+    radial-gradient(ellipse at 82% -8%, #a88a4930, transparent 38rem),
+    repeating-linear-gradient(90deg, transparent 0 79px, #d7b57508 79px 80px), #1c2322;
+}
+
+.sandbox-builder h1 {
+  font-size: clamp(2rem, 1.4rem + 2.4vw, 3rem);
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+}
+
+.sandbox-builder h2 {
+  margin-bottom: 0.8rem;
+  font-size: 1.25rem;
+}
+
+.sandbox-builder__header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.7rem 2rem;
+  padding-bottom: 1.1rem;
+  border-color: #a48d615c;
+}
+
+.sandbox-builder__header p,
+.sandbox-builder__header a {
+  grid-column: auto;
+  grid-row: auto;
+  color: var(--sandbox-brass);
+}
+
+.sandbox-builder__header p {
+  margin-bottom: 0.35rem;
+}
+
+.sandbox-builder__header a {
+  padding-block: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.sandbox-builder__form {
+  gap: 1.15rem;
+  margin-top: 1.15rem;
+}
+
+.sandbox-builder__panel,
+.sandbox-builder__force {
+  padding: clamp(0.9rem, 2vw, 1.35rem);
+  border-color: #726e5d;
+  background: linear-gradient(145deg, #2d3530, #252d2a 74%);
+  box-shadow: 0 12px 30px #090e0d29;
+}
+
+.sandbox-builder__panel {
+  border-top: 2px solid var(--sandbox-brass);
+}
+
+.sandbox-builder__settings {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.75rem;
+}
+
+.sandbox-builder__description {
+  margin-top: 0.8rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #74807455;
+}
+
+.sandbox-builder__forces {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.75rem;
+}
+
+.sandbox-builder__force {
+  align-content: start;
+  gap: 0.75rem;
+  border-top-color: var(--allied);
+}
+
+.sandbox-builder__force.is-hill {
+  border-top-color: var(--opposing);
+}
+
+.sandbox-builder__force legend span {
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sandbox-builder label {
+  gap: 0.3rem;
+  font-size: 0.8125rem;
+}
+
+.sandbox-builder input,
+.sandbox-builder select {
+  min-height: 2.5rem;
+  border-color: #727d70;
+  border-radius: 0.125rem;
+  background: #1d2724;
+}
+
+.sandbox-builder input:hover:not(:disabled),
+.sandbox-builder select:hover:not(:disabled) {
+  border-color: var(--sandbox-brass);
+}
+
+.sandbox-builder__total {
+  border-top-color: #74807455;
+}
+
+.sandbox-builder__total strong {
+  color: var(--sandbox-brass);
+  font-size: 1.25rem;
+}
+
+.sandbox-builder__actions {
+  border-top-color: #a48d615c;
+}
+
+.sandbox-builder input[type='file'] {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.sandbox-builder__buttons button {
+  min-height: 2.5rem;
+  border-radius: 0.125rem;
+}
+
+.sandbox-builder button.sandbox-builder__play {
+  background: var(--sandbox-brass);
+}
+
+@media (max-width: 36rem) {
+  .sandbox-builder__counts {
+    gap: 0.4rem;
+  }
+
+  .sandbox-builder__total span {
+    display: none;
+  }
+
+  .sandbox-builder__actions,
+  .sandbox-builder__buttons {
+    width: 100%;
+  }
+
+  .sandbox-builder__buttons button {
+    flex: 1 1 8rem;
+  }
+}

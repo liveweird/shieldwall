@@ -60,6 +60,7 @@ test('keeps the selected warrior in high detail during dense close inspection', 
     timeout: 45_000,
   });
 
+  await page.getByText('Display & sound', { exact: true }).click();
   const visual = page.locator('[data-high-detail-warriors]');
   const simplerShadows = page.getByRole('button', { name: 'Simpler distant shadows' });
   const overlook = page.getByRole('button', { name: 'Overlook', exact: true });
@@ -203,6 +204,8 @@ test('reduces cosmetic rain and fire motion without changing observed conditions
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?mode=command&arena=fire&fire=wet&renderer=webgl');
   const visual = page.locator('[data-fire-effects]');
+  const display = page.getByText('Display & sound', { exact: true });
+  await display.click();
   const effects = page.getByRole('button', { name: 'Reduced effects' });
   await expect(effects).toHaveAttribute('aria-pressed', 'true');
   await expect(visual).toHaveAttribute('data-rain-streaks', '0', { timeout: 45_000 });
@@ -215,6 +218,7 @@ test('reduces cosmetic rain and fire motion without changing observed conditions
   await expect(metric(page, 'Battle tick')).toHaveText('0');
 
   await page.goto('/?mode=command&arena=fire&fire=night&renderer=webgl');
+  await display.click();
   await expect(effects).toHaveAttribute('aria-pressed', 'true');
   await expect(visual).toHaveAttribute('data-fire-flames', /^[1-9]\d*$/, { timeout: 45_000 });
   await expect(visual).toHaveAttribute('data-fire-warm-lights', '0');

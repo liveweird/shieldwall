@@ -208,6 +208,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S19, S21.
   - Evidence: the [combat presentation checkpoint](../docs/development/m4-presentation-checkpoint.md) records observed-tick poses, tactical detail levels, reduced effects and opt-in spatial combat foley backed by observed events. Mac playback capture and automated checks passed.
   - The owner accepted the revised event sounds and overview mix for the first sandbox release. Further refinement is scheduled under L12. [Audio revision](../docs/development/m4-presentation-checkpoint.md#combat-audio-review-revision).
+  - The compact tactical HUD groups movement and combat orders by warband, gives the battlefield most of the viewport, and makes scenarios and display settings available on demand. Verify the title menu, scenario switching, essential battle controls and narrow layout through the browser suite.
 
 - [x] **S22a — Irregular terrain and character art pass**
   - Start immediately after the S23 CPU route-choice trial, before the infantry barricade trial.

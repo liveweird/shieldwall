@@ -148,7 +148,7 @@ export function CampaignHub() {
           <p>Two battles decide which road Reed takes after the meadow.</p>
         </div>
         <nav aria-label="Application">
-          <a href="/">Prototype preview</a>
+          <a href="/">Main menu</a>
           <a href="/?mode=command">Tactical sandbox</a>
         </nav>
       </header>

@@ -5,7 +5,8 @@ test('exchanges two friendly formations through a gate with the real worker', as
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?mode=command&renderer=webgl');
-  await page.getByRole('link', { name: 'Traffic training →' }).click();
+  await page.getByRole('button', { name: 'Scenarios' }).click();
+  await page.getByRole('link', { name: 'Traffic training' }).click();
   await expect(page.getByText('Traffic training arena', { exact: true })).toBeVisible();
 
   const group = page.getByLabel('Selected group');

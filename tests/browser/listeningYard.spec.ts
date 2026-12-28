@@ -122,6 +122,7 @@ test('reports hidden footsteps by direction without disclosing the patrol', asyn
     .screenshot({ path: test.info().outputPath('rain-close-listener-bearing.png') });
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText('Perception', { exact: true }).click();
   const sight = page.getByRole('region', { name: 'Estimated sight · standing person' });
   const [sightBox, reportBox] = await Promise.all([sight.boundingBox(), reports.boundingBox()]);
   expect(sightBox).not.toBeNull();

@@ -1,3 +1,4 @@
+import { ScenarioLibrary, type ScenarioGroup } from './ScenarioLibrary';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   parseWorkerResponse,
@@ -522,6 +523,15 @@ const commandArenas = [
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
 
+function scenario(
+  title: string,
+  arena: CommandArena,
+  active: boolean,
+  restart = `Restart ${title}`,
+) {
+  return { title, href: commandArenaHref(arena), restart: active ? restart : undefined };
+}
+
 function commandArenaHref(
   arena?: CommandArena,
   size: 12 | 40 = 12,
@@ -1037,6 +1047,105 @@ function leadershipTitle(role: string | undefined): string {
     return 'Retinue leader';
   return 'Leader';
 }
+
+const scenarioGroups: ScenarioGroup[] = [
+  {
+    title: 'Skirmishes',
+    links: [
+      {
+        title: '12v12 skirmish',
+        href: commandArenaHref('skirmish', 12),
+        restart: isSkirmishArena && skirmishSize === 12 ? 'Restart 12v12' : undefined,
+      },
+      {
+        title: '40v40 skirmish',
+        href: commandArenaHref('skirmish', 40),
+        restart: isSkirmishArena && skirmishSize === 40 ? 'Restart 40v40' : undefined,
+      },
+      ...(!isSpectatorMode
+        ? [{ title: 'Watch CPU vs CPU', href: '/?mode=command&arena=skirmish&spectate=1' }]
+        : []),
+      {
+        title: 'Combined skirmish',
+        href: combinedSkirmishHref(combinedSkirmishSize),
+        restart: isCombinedSkirmishArena ? 'Restart combined skirmish' : undefined,
+      },
+      scenario('Mixed skirmish', 'ranged-skirmish', isRangedSkirmish, 'Restart mixed skirmish'),
+      scenario('Fog skirmish', 'perception-skirmish', isPerceptionSkirmish, 'Restart fog skirmish'),
+      scenario('Frankish Estate', 'frankish-estate', isFrankishEstateArena),
+      scenario('Cliff Hamlet', 'cliff-hamlet', isCliffHamletArena),
+      scenario('Reedwater ford', 'ford', isFordArena),
+      scenario('Timber Gate', 'structures', isStructuresArena),
+    ],
+  },
+  {
+    title: 'Training grounds',
+    links: [
+      { title: 'Tactical sandbox', href: commandArenaHref() },
+      scenario('Chokepoint training', 'chokepoint', isChokepointArena),
+      scenario('Traffic training', 'traffic', isTrafficArena),
+      scenario('Melee duel', 'duel', isDuelArena, 'Restart duel'),
+      scenario('Shieldwall drill', 'shieldwall', isShieldwallArena, 'Restart shieldwall drill'),
+      scenario('Morale drill', 'morale', isMoraleArena, 'Restart morale drill'),
+      scenario('Archery drill', 'ranged', isRangedDrill, 'Restart archery drill'),
+      scenario('Sight drill', 'perception', isPerceptionDrill, 'Restart sight drill'),
+      scenario('Listening Yard', 'listening-yard', isListeningYardArena),
+      scenario('Voice Yard', 'voice-yard', isVoiceYardArena),
+      scenario('Messenger Gate', 'messenger-gate', isMessengerGateArena),
+      scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
+    ],
+  },
+  {
+    title: 'Terrain and weather',
+    links: [
+      scenario('Ridge and Grove', 'terrain-sight', isTerrainSightArena),
+      scenario('Ridge and Fence', 'ridge-fence', isRidgeFenceArena),
+      scenario('Flanking Trial', 'flanking-trial', isFlankingTrial),
+      scenario('Cover Route Trial', 'cover-route', isCoverRouteTrial),
+      scenario('Barricade Trial', 'barricade-trial', isBarricadeTrial),
+      scenario('Stone Gates', 'terrain-traffic', isTerrainTrafficArena),
+      scenario('Shallow Crossing', 'shallow-crossing', isShallowCrossingArena),
+      scenario('Weather field', 'weather', isWeatherArena, 'Restart weather field'),
+      scenario('Weather ford', 'weather-ford', isWeatherFordArena, 'Restart weather ford'),
+      scenario('Winter Meadow', 'winter-meadow', isWinterMeadowArena),
+      scenario('Raised Deck', 'raised-deck', isRaisedDeckArena),
+      scenario('Ember Meadow', 'fire', isFireArena),
+    ],
+  },
+  {
+    title: 'Animals and transport',
+    links: [
+      {
+        title: 'Free animals drill',
+        href: freeAnimalHref(animalDrill),
+        restart: isFreeAnimalsArena ? 'Restart free animals drill' : undefined,
+      },
+      scenario('Dromedary Yard', 'dromedary', isDromedaryArena),
+      scenario('Nile water delivery', 'water-delivery', isPackDeliveryArena),
+      scenario('Mounted trial', 'mounted-horses', isMountedHorsesArena, 'Restart mounted trial'),
+      scenario('Mounted ford', 'mounted-ford', isMountedFordArena, 'Restart mounted ford'),
+      scenario('Draft transport', 'draft-transport', isDraftTransportArena, 'Restart draft trial'),
+      scenario('Ferry drill', 'ferry', isPassengerFerryArena, 'Restart ferry drill'),
+      scenario('Cargo shuttle', 'ferry-cargo', isFerryCargoArena, 'Restart cargo shuttle'),
+      scenario('Reed Shoal passage', 'ferry-route', isFerryRouteArena, 'Restart Reed Shoal'),
+      scenario('Quay Fire evacuation', 'ferry-fire', isFerryFireArena, 'Restart Quay Fire'),
+      scenario('Midchannel Rescue', 'ferry-rescue', isFerryRescueArena),
+      scenario(
+        'Contested crossing',
+        'ferry-contested',
+        isFerryContestedArena,
+        'Restart contested crossing',
+      ),
+      scenario('War dog trial', 'war-dogs', isWarDogsArena, 'Restart war dog trial'),
+    ],
+  },
+];
+const activeScenario = isCustomArena
+  ? { href: commandArenaHref('custom'), restart: 'Restart scenario' }
+  : (scenarioGroups.flatMap(({ links }) => links).find(({ restart }) => restart) ?? {
+      href: commandArenaHref(),
+      restart: 'Restart drill',
+    });
 
 function groupTitle(groupId: string): string {
   if (!isFrankishEstateArena) return groupId;
@@ -1600,6 +1709,7 @@ function CommandBattle({
       if (
         event.target instanceof HTMLElement &&
         (event.target.isContentEditable ||
+          event.target.closest('dialog[open], summary') ||
           ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A'].includes(event.target.tagName))
       )
         return;
@@ -2418,94 +2528,219 @@ function CommandBattle({
 
   return (
     <main className="command-preview">
-      <header className="command-preview__header">
-        <div>
-          <a className="command-preview__back" href="/">
-            ← Prototype preview
+      <header className="command-preview__header command-preview__hud">
+        <div className="command-preview__identity">
+          <a className="command-preview__crest" href="/" aria-label="Shieldwall main menu">
+            <i aria-hidden="true" />
           </a>
-          <a className="command-preview__back" href="/?mode=campaign">
-            {campaignBattle ? '← Reed March' : 'Reed March campaign →'}
-          </a>
-          <a className="command-preview__back" href={sandboxHref('setup')}>
-            {isCustomArena ? 'Edit scenario' : 'Scenario setup →'}
-          </a>
-          {isCustomArena && (
-            <a className="command-preview__back" href={commandArenaHref('custom')}>
-              Restart scenario
-            </a>
+          <div className="command-preview__battle-name">
+            <h1>
+              {customConfiguration?.name ??
+                (isSpectatorMode
+                  ? 'CPU vs CPU'
+                  : isSkirmishArena ||
+                      isRangedSkirmish ||
+                      isPerceptionSkirmish ||
+                      isFordArena ||
+                      isWeatherPresentation ||
+                      isWinterMeadowArena ||
+                      isRaisedDeckArena ||
+                      isClearanceTrial ||
+                      isFireArena ||
+                      isStructuresArena ||
+                      isRidgeFenceArena ||
+                      isFlankingTrial ||
+                      isCoverRouteTrial ||
+                      isCliffHamletArena ||
+                      isFerryArena ||
+                      isCombinedSkirmishArena ||
+                      isFrankishEstateArena ||
+                      isListeningYardArena ||
+                      isVoiceYardArena ||
+                      isMessengerGateArena ||
+                      isShallowCrossingArena
+                    ? 'Shieldwall'
+                    : 'Training grounds')}
+            </h1>
+            <p>
+              {customConfiguration ? (
+                <>
+                  {SANDBOX_ARENAS.find(({ id }) => id === customConfiguration.arenaId)?.label} ·{' '}
+                  {
+                    SANDBOX_CONDITIONS.find(({ id }) => id === customConfiguration.conditions)
+                      ?.label
+                  }{' '}
+                  · Seed {customConfiguration.seed}
+                </>
+              ) : isStructuresArena ? (
+                `Timber Gate · ${structurePreset === 'dry' ? 'Dry timber' : 'Saturated timber'}`
+              ) : isFireArena ? (
+                `Ember Meadow · ${firePreset === 'dry' ? 'Dry wind' : firePreset === 'wet' ? 'Steady rain' : 'Moonlit fire'}`
+              ) : isWeatherFordArena ? (
+                'Reedwater Ford · Weather observation'
+              ) : isWeatherArena ? (
+                'Weather field · Stationary sight line'
+              ) : isWinterMeadowArena ? (
+                `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
+              ) : isRaisedDeckArena ? (
+                'Raised Deck · Overlapping destinations'
+              ) : isClearanceTrial ? (
+                `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
+              ) : isTerrainTrafficArena ? (
+                'Stone Gates · Coordinated passage drill'
+              ) : isShallowCrossingArena ? (
+                `Shallow Crossing · ${terrainGateLayoutLabels[terrainGateLayout]}`
+              ) : isFordArena ? (
+                'Reedwater Ford · CPU skirmish'
+              ) : isTerrainSightArena ? (
+                'Ridge and Grove · Terrain sight drill'
+              ) : isRidgeFenceArena ? (
+                `Ridge and Fence · ${ridgeFenceLinePreset === 'intact' ? 'Intact line' : ridgeFenceLinePreset === 'wounded' ? 'Wounded line' : 'Gap in the line'} · ${ridgeFenceLinePreset === 'gap' ? '11' : '12'} versus 12`
+              ) : isFlankingTrial ? (
+                `Flanking Trial · ${flankingApproach === 'open' ? 'Open approach' : 'Sheltered approach'}`
+              ) : isCoverRouteTrial ? (
+                `Cover Route Trial · Reed archers ${coverRouteArchers === 'visible' ? 'visible to Hill at opening' : coverRouteArchers === 'hidden' ? 'hidden from Hill at opening' : 'absent at Hill opening'}`
+              ) : isCliffHamletArena ? (
+                'Cliff Hamlet'
+              ) : isFrankishEstateArena ? (
+                'Frankish Estate · Reed retinue versus Hill retinue'
+              ) : isListeningYardArena ? (
+                `Listening Yard · ${listeningYardLayout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}`
+              ) : isVoiceYardArena ? (
+                `Voice Yard · ${voiceYardLayout === 'clear' ? 'Clear call' : voiceYardLayout === 'rain' ? 'Heavy rain' : 'Screened receiver'}`
+              ) : isMessengerGateArena ? (
+                `Messenger Gate · ${courierYardLayout === 'clear' ? 'Clear passage' : 'Guarded passage'}`
+              ) : isBarricadeTrial ? (
+                `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
+              ) : isDromedaryArena ? (
+                `Dromedary Yard · ${dromedaryLayout === 'narrow' ? 'Narrow passage' : 'Wide yard'}`
+              ) : isPackDeliveryArena ? (
+                `Nile water delivery · ${packDeliveryLayout === 'narrow' ? 'Loaded detour' : packDeliveryLayout === 'wide' ? 'Wide gate' : 'Occupied receiving yard'}`
+              ) : isFreeAnimalsArena ? (
+                animalDrill === 'yard' ? (
+                  'Free animals · Observation lifecycle drill'
+                ) : (
+                  'Free animals · Fire reaction and injury drill'
+                )
+              ) : isMountedHorsesArena ? (
+                `Mounted approach · ${mountedLayout === 'open' ? 'Open lane' : 'Solid barricade'}`
+              ) : isMountedFordArena ? (
+                `Mounted ford · ${mountedFordCurrent === 'still' ? 'Crossing drill' : mountedFordCurrent === 'moderate' ? 'Moderate cross-current' : 'Strong cross-current'}`
+              ) : isDraftTransportArena ? (
+                `Draft transport · ${draftProfile === 'cart-v1' ? 'Cart' : 'Carriage'} · ${draftLoaded ? 'Loaded' : 'Empty'} · ${draftLayout === 'lane' ? 'Level lane' : draftLayout === 'grade' ? 'Muddy grade' : draftLayout === 'gate' ? 'Width gate' : 'Fire yard'}`
+              ) : isFerryFireArena ? (
+                `Quay Fire · ${ferryLayout === 'clear' ? 'Clear evacuation landing' : 'Occupied evacuation landing'}`
+              ) : isFerryRescueArena ? (
+                `Midchannel Rescue · ${ferryRescueLayout === 'intact' ? 'Intact control' : ferryRescueLayout === 'occupied' ? 'Occupied receiving shore' : 'Disabled shuttle'}`
+              ) : isFerryContestedArena ? (
+                `Contested Crossing · ${ferryContestedLayout === 'intact' ? 'Intact crossing' : 'Disabled shuttle'}`
+              ) : isFerryRouteArena ? (
+                'Reed Shoal · Cargo passage'
+              ) : isFerryCargoArena ? (
+                `Ferry cargo · ${ferryLayout === 'clear' ? 'Clear cargo slot' : 'Occupied cargo slot'}`
+              ) : isPassengerFerryArena ? (
+                `Ferry drill · ${ferryLayout === 'clear' ? 'Clear landings' : 'Occupied receiving landing'}`
+              ) : isWarDogsArena ? (
+                `War dog handling · ${warDogLayout === 'open' ? 'Open approach' : 'Sight screen'}`
+              ) : isCombinedSkirmishArena ? (
+                `M5 combined skirmish · ${combinedSkirmishSize} actors · CPU opponent`
+              ) : isPerceptionDrill ? (
+                'Sight drill · Scout around cover'
+              ) : isPerceptionSkirmish ? (
+                'Reed versus Hill · Directional visibility'
+              ) : isRangedDrill ? (
+                'Archery drill · 4 versus 6'
+              ) : isRangedSkirmish ? (
+                'Reed versus Hill · 12 versus 12 · Bows and melee'
+              ) : isSkirmishArena ? (
+                `Reed versus Hill · ${skirmishSize} versus ${skirmishSize} · ${isSpectatorMode ? 'CPU vs CPU' : 'CPU opponent'}`
+              ) : isMoraleArena ? (
+                'Morale drill · 12 versus 12'
+              ) : isShieldwallArena ? (
+                'Shieldwall drill · 12 versus 12'
+              ) : isDuelArena ? (
+                'Melee duel · 1 versus 1'
+              ) : isTrafficArena ? (
+                <>
+                  <strong>Traffic training arena</strong> · 12 versus 12
+                </>
+              ) : isChokepointArena ? (
+                <>
+                  <strong>Chokepoint training arena</strong> · 12 versus 12
+                </>
+              ) : (
+                'Condition drill · 12 versus 12'
+              )}
+            </p>
+          </div>
+        </div>
+        <section className="command-preview__rates" aria-labelledby="battle-rate-label">
+          <div className="command-preview__time">
+            <h2 id="battle-rate-label" className="command-preview__sr-only">
+              Battle rate
+            </h2>
+            <strong>{gameSeconds == null ? '—' : `${gameSeconds.toFixed(1)} s`}</strong>
+            <span>
+              {battleEnded
+                ? 'Finished'
+                : clock?.suspended
+                  ? 'Suspended'
+                  : clock?.requestedRate === 0
+                    ? 'Paused'
+                    : 'Battle time'}
+            </span>
+          </div>
+          {isSpectatorMode && (
+            <label className="command-preview__view-selector">
+              View faction
+              <select
+                value={viewFactionId}
+                disabled={status !== 'ready'}
+                onChange={(event) => {
+                  const factionId = event.target.value === 'hill' ? 'hill' : 'reed';
+                  setViewFactionId(factionId);
+                  selectedGroupIdRef.current = '';
+                  selectedEntityIdRef.current = null;
+                  send({ kind: 'set-view-faction', factionId });
+                }}
+              >
+                <option value="reed">Reed</option>
+                <option value="hill">Hill</option>
+              </select>
+            </label>
           )}
-          <a
-            className="command-preview__back"
-            href={commandArenaHref(
-              isChokepointArena || isTrafficArena || isCombatArena ? undefined : 'chokepoint',
-            )}
-          >
-            {isChokepointArena || isTrafficArena || isCombatArena
-              ? '← Tactical sandbox'
-              : 'Chokepoint training →'}
-          </a>
-          {!isTrafficArena && (
-            <a className="command-preview__back" href={commandArenaHref('traffic')}>
-              Traffic training →
+          <div className="command-preview__rate-buttons">
+            {rates.map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                aria-pressed={clock?.requestedRate === rate}
+                disabled={controlsDisabled}
+                title={rate === 0 ? 'Pause or resume with Space' : undefined}
+                onClick={() => send({ kind: 'set-rate', rate })}
+              >
+                {rate === 0 ? 'Pause' : `${rate}×`}
+              </button>
+            ))}
+          </div>
+        </section>
+        <div className="command-preview__menu">
+          {campaignBattle ? (
+            <a className="command-preview__back" href="/?mode=campaign">
+              Reed March
             </a>
+          ) : (
+            <>
+              {isCustomArena && (
+                <a className="command-preview__back" href={sandboxHref('setup')}>
+                  Edit scenario
+                </a>
+              )}
+              <a className="command-preview__back" href={activeScenario.href}>
+                {activeScenario.restart}
+              </a>
+            </>
           )}
-          <a className="command-preview__back" href={commandArenaHref('duel')}>
-            {isDuelArena ? 'Restart duel' : 'Melee duel →'}
-          </a>
-          <a className="command-preview__back" href={freeAnimalHref(animalDrill)}>
-            {isFreeAnimalsArena ? 'Restart free animals drill' : 'Free animals drill →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('dromedary')}>
-            {isDromedaryArena ? 'Restart Dromedary Yard' : 'Dromedary Yard →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('water-delivery')}>
-            {isPackDeliveryArena ? 'Restart Nile water delivery' : 'Nile water delivery →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('mounted-horses')}>
-            {isMountedHorsesArena ? 'Restart mounted trial' : 'Mounted trial →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('mounted-ford')}>
-            {isMountedFordArena ? 'Restart mounted ford' : 'Mounted ford →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('draft-transport')}>
-            {isDraftTransportArena ? 'Restart draft trial' : 'Draft transport →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('ferry')}>
-            {isPassengerFerryArena ? 'Restart ferry drill' : 'Ferry drill →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('ferry-cargo')}>
-            {isFerryCargoArena ? 'Restart cargo shuttle' : 'Cargo shuttle →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('ferry-route')}>
-            {isFerryRouteArena ? 'Restart Reed Shoal' : 'Reed Shoal passage →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('ferry-fire')}>
-            {isFerryFireArena ? 'Restart Quay Fire' : 'Quay Fire evacuation →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('ferry-rescue')}>
-            {isFerryRescueArena ? 'Restart Midchannel Rescue' : 'Midchannel Rescue →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('ferry-contested')}>
-            {isFerryContestedArena ? 'Restart contested crossing' : 'Contested crossing →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('war-dogs')}>
-            {isWarDogsArena ? 'Restart war dog trial' : 'War dog trial →'}
-          </a>
-          <a className="command-preview__back" href={combinedSkirmishHref(combinedSkirmishSize)}>
-            {isCombinedSkirmishArena ? 'Restart combined skirmish' : 'M5 combined skirmish →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('frankish-estate')}>
-            {isFrankishEstateArena ? 'Restart Frankish Estate' : 'Frankish Estate →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('listening-yard')}>
-            {isListeningYardArena ? 'Restart Listening Yard' : 'Listening Yard →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('voice-yard')}>
-            {isVoiceYardArena ? 'Restart Voice Yard' : 'Voice Yard →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('messenger-gate')}>
-            {isMessengerGateArena ? 'Restart Messenger Gate' : 'Messenger Gate →'}
-          </a>
           {isFreeAnimalsArena && (
             <a
               className="command-preview__back"
@@ -2514,222 +2749,7 @@ function CommandBattle({
               {animalDrill === 'yard' ? 'Hazard reaction drill →' : '← Yard observation drill'}
             </a>
           )}
-          <a className="command-preview__back" href={commandArenaHref('shieldwall')}>
-            {isShieldwallArena ? 'Restart shieldwall drill' : 'Shieldwall drill →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('morale')}>
-            {isMoraleArena ? 'Restart morale drill' : 'Morale drill →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('skirmish', 12)}>
-            {isSkirmishArena && skirmishSize === 12 ? 'Restart 12v12' : '12v12 skirmish →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('skirmish', 40)}>
-            {isSkirmishArena && skirmishSize === 40 ? 'Restart 40v40' : '40v40 skirmish →'}
-          </a>
-          {!isSpectatorMode && (
-            <a className="command-preview__back" href="/?mode=command&arena=skirmish&spectate=1">
-              Watch CPU vs CPU →
-            </a>
-          )}
-          <a className="command-preview__back" href={commandArenaHref('ranged')}>
-            {isRangedDrill ? 'Restart archery drill' : 'Archery drill →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('ranged-skirmish')}>
-            {isRangedSkirmish ? 'Restart mixed skirmish' : 'Mixed skirmish →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('perception')}>
-            {isPerceptionDrill ? 'Restart sight drill' : 'Sight drill →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('perception-skirmish')}>
-            {isPerceptionSkirmish ? 'Restart fog skirmish' : 'Fog skirmish →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('ford')}>
-            {isFordArena ? 'Restart Reedwater ford' : 'Reedwater ford →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('terrain-sight')}>
-            {isTerrainSightArena ? 'Restart Ridge and Grove' : 'Ridge and Grove →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('ridge-fence')}>
-            {isRidgeFenceArena ? 'Restart Ridge and Fence' : 'Ridge and Fence →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('flanking-trial')}>
-            {isFlankingTrial ? 'Restart Flanking Trial' : 'Flanking Trial →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('cover-route')}>
-            {isCoverRouteTrial ? 'Restart Cover Route Trial' : 'Cover Route Trial →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('cliff-hamlet')}>
-            {isCliffHamletArena ? 'Restart Cliff Hamlet' : 'Cliff Hamlet →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('barricade-trial')}>
-            {isBarricadeTrial ? 'Restart Barricade Trial' : 'Barricade Trial →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('terrain-traffic')}>
-            {isTerrainTrafficArena ? 'Restart Stone Gates' : 'Stone Gates →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('shallow-crossing')}>
-            {isShallowCrossingArena ? 'Restart Shallow Crossing' : 'Shallow Crossing →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('weather')}>
-            {isWeatherArena ? 'Restart weather field' : 'Weather field →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('weather-ford')}>
-            {isWeatherFordArena ? 'Restart weather ford' : 'Weather ford →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('winter-meadow')}>
-            {isWinterMeadowArena ? 'Restart Winter Meadow' : 'Winter Meadow →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('raised-deck')}>
-            {isRaisedDeckArena ? 'Restart Raised Deck' : 'Raised Deck →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('clearance-trial')}>
-            {isClearanceTrial ? 'Restart Clearance Trial' : 'Clearance Trial →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('fire')}>
-            {isFireArena ? 'Restart Ember Meadow' : 'Ember Meadow →'}
-          </a>
-          <a className="command-preview__back" href={commandArenaHref('structures')}>
-            {isStructuresArena ? 'Restart Timber Gate' : 'Timber Gate →'}
-          </a>
-          <h1>
-            {customConfiguration?.name ??
-              (isSpectatorMode
-                ? 'CPU vs CPU'
-                : isSkirmishArena ||
-                    isRangedSkirmish ||
-                    isPerceptionSkirmish ||
-                    isFordArena ||
-                    isWeatherPresentation ||
-                    isWinterMeadowArena ||
-                    isRaisedDeckArena ||
-                    isClearanceTrial ||
-                    isFireArena ||
-                    isStructuresArena ||
-                    isRidgeFenceArena ||
-                    isFlankingTrial ||
-                    isCoverRouteTrial ||
-                    isCliffHamletArena ||
-                    isFerryArena ||
-                    isCombinedSkirmishArena ||
-                    isFrankishEstateArena ||
-                    isListeningYardArena ||
-                    isVoiceYardArena ||
-                    isMessengerGateArena ||
-                    isShallowCrossingArena
-                  ? 'Shieldwall'
-                  : 'Command engine')}
-          </h1>
-          <p>
-            {customConfiguration ? (
-              <>
-                {SANDBOX_ARENAS.find(({ id }) => id === customConfiguration.arenaId)?.label} ·{' '}
-                {SANDBOX_CONDITIONS.find(({ id }) => id === customConfiguration.conditions)?.label}{' '}
-                · Seed {customConfiguration.seed}
-              </>
-            ) : isStructuresArena ? (
-              `Timber Gate · ${structurePreset === 'dry' ? 'Dry timber' : 'Saturated timber'}`
-            ) : isFireArena ? (
-              `Ember Meadow · ${firePreset === 'dry' ? 'Dry wind' : firePreset === 'wet' ? 'Steady rain' : 'Moonlit fire'}`
-            ) : isWeatherFordArena ? (
-              'Reedwater Ford · Weather observation'
-            ) : isWeatherArena ? (
-              'Weather field · Stationary sight line'
-            ) : isWinterMeadowArena ? (
-              `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
-            ) : isRaisedDeckArena ? (
-              'Raised Deck · Overlapping destinations'
-            ) : isClearanceTrial ? (
-              `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
-            ) : isTerrainTrafficArena ? (
-              'Stone Gates · Coordinated passage drill'
-            ) : isShallowCrossingArena ? (
-              `Shallow Crossing · ${terrainGateLayoutLabels[terrainGateLayout]}`
-            ) : isFordArena ? (
-              'Reedwater Ford · CPU skirmish'
-            ) : isTerrainSightArena ? (
-              'Ridge and Grove · Terrain sight drill'
-            ) : isRidgeFenceArena ? (
-              `Ridge and Fence · ${ridgeFenceLinePreset === 'intact' ? 'Intact line' : ridgeFenceLinePreset === 'wounded' ? 'Wounded line' : 'Gap in the line'} · ${ridgeFenceLinePreset === 'gap' ? '11' : '12'} versus 12`
-            ) : isFlankingTrial ? (
-              `Flanking Trial · ${flankingApproach === 'open' ? 'Open approach' : 'Sheltered approach'}`
-            ) : isCoverRouteTrial ? (
-              `Cover Route Trial · Reed archers ${coverRouteArchers === 'visible' ? 'visible to Hill at opening' : coverRouteArchers === 'hidden' ? 'hidden from Hill at opening' : 'absent at Hill opening'}`
-            ) : isCliffHamletArena ? (
-              'Cliff Hamlet'
-            ) : isFrankishEstateArena ? (
-              'Frankish Estate · Reed retinue versus Hill retinue'
-            ) : isListeningYardArena ? (
-              `Listening Yard · ${listeningYardLayout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}`
-            ) : isVoiceYardArena ? (
-              `Voice Yard · ${voiceYardLayout === 'clear' ? 'Clear call' : voiceYardLayout === 'rain' ? 'Heavy rain' : 'Screened receiver'}`
-            ) : isMessengerGateArena ? (
-              `Messenger Gate · ${courierYardLayout === 'clear' ? 'Clear passage' : 'Guarded passage'}`
-            ) : isBarricadeTrial ? (
-              `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
-            ) : isDromedaryArena ? (
-              `Dromedary Yard · ${dromedaryLayout === 'narrow' ? 'Narrow passage' : 'Wide yard'}`
-            ) : isPackDeliveryArena ? (
-              `Nile water delivery · ${packDeliveryLayout === 'narrow' ? 'Loaded detour' : packDeliveryLayout === 'wide' ? 'Wide gate' : 'Occupied receiving yard'}`
-            ) : isFreeAnimalsArena ? (
-              animalDrill === 'yard' ? (
-                'Free animals · Observation lifecycle drill'
-              ) : (
-                'Free animals · Fire reaction and injury drill'
-              )
-            ) : isMountedHorsesArena ? (
-              `Mounted approach · ${mountedLayout === 'open' ? 'Open lane' : 'Solid barricade'}`
-            ) : isMountedFordArena ? (
-              `Mounted ford · ${mountedFordCurrent === 'still' ? 'Crossing drill' : mountedFordCurrent === 'moderate' ? 'Moderate cross-current' : 'Strong cross-current'}`
-            ) : isDraftTransportArena ? (
-              `Draft transport · ${draftProfile === 'cart-v1' ? 'Cart' : 'Carriage'} · ${draftLoaded ? 'Loaded' : 'Empty'} · ${draftLayout === 'lane' ? 'Level lane' : draftLayout === 'grade' ? 'Muddy grade' : draftLayout === 'gate' ? 'Width gate' : 'Fire yard'}`
-            ) : isFerryFireArena ? (
-              `Quay Fire · ${ferryLayout === 'clear' ? 'Clear evacuation landing' : 'Occupied evacuation landing'}`
-            ) : isFerryRescueArena ? (
-              `Midchannel Rescue · ${ferryRescueLayout === 'intact' ? 'Intact control' : ferryRescueLayout === 'occupied' ? 'Occupied receiving shore' : 'Disabled shuttle'}`
-            ) : isFerryContestedArena ? (
-              `Contested Crossing · ${ferryContestedLayout === 'intact' ? 'Intact crossing' : 'Disabled shuttle'}`
-            ) : isFerryRouteArena ? (
-              'Reed Shoal · Cargo passage'
-            ) : isFerryCargoArena ? (
-              `Ferry cargo · ${ferryLayout === 'clear' ? 'Clear cargo slot' : 'Occupied cargo slot'}`
-            ) : isPassengerFerryArena ? (
-              `Ferry drill · ${ferryLayout === 'clear' ? 'Clear landings' : 'Occupied receiving landing'}`
-            ) : isWarDogsArena ? (
-              `War dog handling · ${warDogLayout === 'open' ? 'Open approach' : 'Sight screen'}`
-            ) : isCombinedSkirmishArena ? (
-              `M5 combined skirmish · ${combinedSkirmishSize} actors · CPU opponent`
-            ) : isPerceptionDrill ? (
-              'Sight drill · Scout around cover'
-            ) : isPerceptionSkirmish ? (
-              'Reed versus Hill · Directional visibility'
-            ) : isRangedDrill ? (
-              'Archery drill · 4 versus 6'
-            ) : isRangedSkirmish ? (
-              'Reed versus Hill · 12 versus 12 · Bows and melee'
-            ) : isSkirmishArena ? (
-              `Reed versus Hill · ${skirmishSize} versus ${skirmishSize} · ${isSpectatorMode ? 'CPU vs CPU' : 'CPU opponent'}`
-            ) : isMoraleArena ? (
-              'Morale drill · 12 versus 12'
-            ) : isShieldwallArena ? (
-              'Shieldwall drill · 12 versus 12'
-            ) : isDuelArena ? (
-              'Melee duel · 1 versus 1'
-            ) : isTrafficArena ? (
-              <>
-                <strong>Traffic training arena</strong> · 12 versus 12
-              </>
-            ) : isChokepointArena ? (
-              <>
-                <strong>Chokepoint training arena</strong> · 12 versus 12
-              </>
-            ) : (
-              'Condition drill · 12 versus 12'
-            )}
-          </p>
-        </div>
-        <div className={`command-preview__connection is-${status}`} role="status">
-          <span aria-hidden="true" />
-          {status === 'initializing' ? 'Initializing worker' : status}
+          <ScenarioLibrary groups={scenarioGroups} setupHref={sandboxHref('setup')} />
         </div>
       </header>
 
@@ -2737,768 +2757,6 @@ function CommandBattle({
         <div className="command-preview__error" role="alert">
           <strong>Simulation unavailable.</strong> {error}
         </div>
-      )}
-
-      {isWeatherPresentation && (
-        <section className="command-preview__weather-bar" aria-label="Weather controls">
-          <label htmlFor="weather-setting">
-            Weather setting
-            <select
-              id="weather-setting"
-              value={weatherPreset}
-              onChange={(event) =>
-                window.location.assign(
-                  commandArenaHref(currentArena, skirmishSize, event.target.value as WeatherPreset),
-                )
-              }
-            >
-              <option value="daylight">Clear daylight</option>
-              <option value="front">Moving front</option>
-              <option value="night">Moonlit night</option>
-            </select>
-          </label>
-          <span>Changing the setting restarts this fixed battlefield.</span>
-        </section>
-      )}
-
-      {isWinterMeadowArena && (
-        <section className="command-preview__weather-bar" aria-label="Winter Meadow controls">
-          <label htmlFor="winter-layout-setting">
-            Winter conditions
-            <select
-              id="winter-layout-setting"
-              value={winterLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('winter-meadow'), window.location.origin);
-                const layout = event.target.value as WinterLayout;
-                if (layout === 'dry') next.searchParams.delete('winter-layout');
-                else next.searchParams.set('winter-layout', layout);
-                window.location.assign(next);
-              }}
-            >
-              <option value="dry">Dry meadow</option>
-              <option value="snow">Settled snow</option>
-              <option value="falling">Falling snow</option>
-            </select>
-          </label>
-          <span>Changing conditions restarts the same march, archers and sight line.</span>
-        </section>
-      )}
-
-      {isRaisedDeckArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Raised Deck guidance"
-        >
-          <strong>Two levels, one horizontal destination</strong>
-          <span>
-            Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform
-            explicitly; right-clicking the deck selects its level.
-          </span>
-        </section>
-      )}
-
-      {isClearanceTrial && (
-        <section className="command-preview__weather-bar" aria-label="Clearance Trial controls">
-          <label>
-            Clearance layout
-            <select
-              value={clearanceLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('clearance-trial'), window.location.origin);
-                const layout = event.target.value as ClearanceTrialLayout;
-                if (layout === 'posts') next.searchParams.delete('clearance-layout');
-                else next.searchParams.set('clearance-layout', layout);
-                window.location.assign(next);
-              }}
-            >
-              {CLEARANCE_TRIAL_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {CLEARANCE_LABELS[layout]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>Select a spear, sword or axe group and choose Engage nearby.</span>
-        </section>
-      )}
-
-      {isFireArena && (
-        <section
-          className="command-preview__weather-bar command-preview__fire-bar"
-          aria-label="Fire controls"
-        >
-          <label htmlFor="fire-setting">
-            Fire conditions
-            <select
-              id="fire-setting"
-              value={firePreset}
-              onChange={(event) =>
-                window.location.assign(
-                  commandArenaHref(
-                    'fire',
-                    skirmishSize,
-                    weatherPreset,
-                    event.target.value as FirePreset,
-                  ),
-                )
-              }
-            >
-              <option value="dry">Dry meadow</option>
-              <option value="wet">Steady rain</option>
-              <option value="night">Moonlit meadow</option>
-            </select>
-          </label>
-          <span>Changing conditions restarts Ember Meadow with the selected preset.</span>
-        </section>
-      )}
-
-      {isStructuresArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Timber Gate controls"
-        >
-          <label htmlFor="structure-setting">
-            Gate conditions
-            <select
-              id="structure-setting"
-              value={structurePreset}
-              onChange={(event) =>
-                window.location.assign(
-                  commandArenaHref(
-                    'structures',
-                    skirmishSize,
-                    weatherPreset,
-                    firePreset,
-                    event.target.value as StructurePreset,
-                  ),
-                )
-              }
-            >
-              <option value="dry">Dry timber</option>
-              <option value="wet">Saturated timber</option>
-            </select>
-          </label>
-          <span>Changing conditions restarts Timber Gate with the selected preset.</span>
-        </section>
-      )}
-
-      {isRidgeFenceArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Ridge and Fence controls"
-        >
-          <label htmlFor="ridge-fence-line-setting">
-            Reed line
-            <select
-              id="ridge-fence-line-setting"
-              value={ridgeFenceLinePreset}
-              onChange={(event) =>
-                window.location.assign(
-                  commandArenaHref(
-                    'ridge-fence',
-                    skirmishSize,
-                    weatherPreset,
-                    firePreset,
-                    structurePreset,
-                    event.target.value as RidgeFenceLinePreset,
-                  ),
-                )
-              }
-            >
-              <option value="intact">Intact shieldwall</option>
-              <option value="wounded">Wounded shieldwall</option>
-              <option value="gap">Gap · 7 wall warriors</option>
-            </select>
-          </label>
-          <span>Changing the line restarts the fixed Ridge and Fence drill.</span>
-        </section>
-      )}
-
-      {isFlankingTrial && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Flanking Trial controls"
-        >
-          <label htmlFor="flanking-approach-setting">
-            Opening approach
-            <select
-              id="flanking-approach-setting"
-              value={flankingApproach}
-              onChange={(event) =>
-                window.location.assign(
-                  commandArenaHref(
-                    'flanking-trial',
-                    skirmishSize,
-                    weatherPreset,
-                    firePreset,
-                    structurePreset,
-                    ridgeFenceLinePreset,
-                    event.target.value as FlankingApproach,
-                  ),
-                )
-              }
-            >
-              <option value="open">Open ground</option>
-              <option value="sheltered">Sheltered route</option>
-            </select>
-          </label>
-          <span>
-            Changing approach restarts the same forces and conditions with its suggested first
-            waypoint.
-          </span>
-        </section>
-      )}
-
-      {isCoverRouteTrial && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Cover Route Trial controls"
-        >
-          <label htmlFor="cover-route-archers-setting">
-            Reed archers at Hill opening
-            <select
-              id="cover-route-archers-setting"
-              value={coverRouteArchers}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('cover-route'), window.location.origin);
-                next.searchParams.set('archers', event.target.value);
-                window.location.assign(next);
-              }}
-            >
-              <option value="visible">Visible to Hill</option>
-              <option value="hidden">Hidden from Hill</option>
-              <option value="absent">Absent</option>
-            </select>
-          </label>
-          <span>Changing the archer state restarts the fixed battle for Hill's approach.</span>
-        </section>
-      )}
-
-      {isBarricadeTrial && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Barricade Trial controls"
-        >
-          <label htmlFor="barricade-layout-setting">
-            Approach layout
-            <select
-              id="barricade-layout-setting"
-              value={barricadeLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('barricade-trial'), window.location.origin);
-                next.searchParams.set('layout', event.target.value);
-                window.location.assign(next);
-              }}
-            >
-              {BARRICADE_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {barricadeLayoutLabels[layout]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>
-            Changing the layout restarts the skirmish with the same forces and deployment.
-          </span>
-        </section>
-      )}
-
-      {isMountedHorsesArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Mounted approach controls"
-        >
-          <label htmlFor="mounted-layout-setting">
-            Approach layout
-            <select
-              id="mounted-layout-setting"
-              value={mountedLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('mounted-horses'), window.location.origin);
-                next.searchParams.set('mounted-layout', event.target.value);
-                window.location.assign(next);
-              }}
-            >
-              {MOUNTED_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {layout === 'open' ? 'Open lane' : 'Solid barricade'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>The same rider, horse and target restart in each matched layout.</span>
-        </section>
-      )}
-
-      {isMountedFordArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Mounted ford controls"
-        >
-          <label htmlFor="mounted-ford-current-setting">
-            River current
-            <select
-              id="mounted-ford-current-setting"
-              value={mountedFordCurrent}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('mounted-ford'), window.location.origin);
-                const selected = event.target.value as MountedFordCurrentPreset;
-                if (selected === 'still') next.searchParams.delete('current');
-                else next.searchParams.set('current', selected);
-                window.location.assign(next);
-              }}
-            >
-              {MOUNTED_FORD_CURRENT_PRESETS.map((preset) => (
-                <option key={preset} value={preset}>
-                  {preset === 'still'
-                    ? 'Still water'
-                    : preset === 'moderate'
-                      ? 'Moderate · 0.25 m/s'
-                      : 'Strong · 0.85 m/s'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>
-            The same rider, horse, riverbed and destination restart in each matched condition.
-          </span>
-        </section>
-      )}
-
-      {isDraftTransportArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Draft transport controls"
-        >
-          <label htmlFor="draft-profile-setting">
-            Vehicle
-            <select
-              id="draft-profile-setting"
-              value={draftProfile}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('draft-transport'), window.location.origin);
-                next.searchParams.set('draft-profile', event.target.value);
-                window.location.assign(next);
-              }}
-            >
-              <option value="cart-v1">Two-wheel cart</option>
-              <option value="carriage-v1">Four-wheel carriage</option>
-            </select>
-          </label>
-          <label htmlFor="draft-load-setting">
-            Load
-            <select
-              id="draft-load-setting"
-              value={draftLoaded ? 'loaded' : 'empty'}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('draft-transport'), window.location.origin);
-                next.searchParams.set('draft-load', event.target.value);
-                window.location.assign(next);
-              }}
-            >
-              <option value="loaded">Loaded</option>
-              <option value="empty">Empty</option>
-            </select>
-          </label>
-          <label htmlFor="draft-layout-setting">
-            Route
-            <select
-              id="draft-layout-setting"
-              value={draftLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('draft-transport'), window.location.origin);
-                next.searchParams.set('draft-layout', event.target.value);
-                window.location.assign(next);
-              }}
-            >
-              <option value="lane">Level lane</option>
-              <option value="grade">Muddy grade</option>
-              <option value="gate">Width gate</option>
-              <option value="fire">Fire yard</option>
-            </select>
-          </label>
-          <span>The same driver, horse and destination restart in each matched trial.</span>
-        </section>
-      )}
-
-      {(isPassengerFerryArena || isFerryCargoArena || isFerryFireArena) && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Ferry drill controls"
-        >
-          <label htmlFor="ferry-layout-setting">
-            {isFerryFireArena
-              ? 'Evacuation landing'
-              : isFerryCargoArena
-                ? 'Receiving cargo slot'
-                : 'Receiving landing'}
-            <select
-              id="ferry-layout-setting"
-              value={ferryLayout}
-              onChange={(event) => {
-                const next = new URL(
-                  commandArenaHref(
-                    isFerryFireArena ? 'ferry-fire' : isFerryCargoArena ? 'ferry-cargo' : 'ferry',
-                  ),
-                  window.location.origin,
-                );
-                const selected = event.target.value as FerryLayout;
-                if (selected === 'clear') next.searchParams.delete('ferry-layout');
-                else next.searchParams.set('ferry-layout', selected);
-                window.location.assign(next);
-              }}
-            >
-              {FERRY_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {layout === 'clear' ? 'Clear' : 'Occupied'}
-                </option>
-              ))}
-            </select>
-          </label>
-        </section>
-      )}
-
-      {isFerryRescueArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Ferry rescue drill controls"
-        >
-          <label htmlFor="ferry-rescue-layout-setting">
-            Rescue trial
-            <select
-              id="ferry-rescue-layout-setting"
-              value={ferryRescueLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('ferry-rescue'), window.location.origin);
-                const selected = event.target.value as FerryRescueLayout;
-                if (selected === 'disabled') next.searchParams.delete('ferry-rescue-layout');
-                else next.searchParams.set('ferry-rescue-layout', selected);
-                window.location.assign(next);
-              }}
-            >
-              <option value="disabled">Disabled shuttle</option>
-              <option value="intact">Intact control</option>
-              <option value="occupied">Occupied receiving shore</option>
-            </select>
-          </label>
-          <span>The matched control uses the same hulls, crews, route and current.</span>
-        </section>
-      )}
-
-      {isFerryContestedArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Contested crossing controls"
-        >
-          <label htmlFor="ferry-contested-layout-setting">
-            Crossing trial
-            <select
-              id="ferry-contested-layout-setting"
-              value={ferryContestedLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('ferry-contested'), window.location.origin);
-                const selected = event.target.value as FerryContestedLayout;
-                if (selected === 'disabled') next.searchParams.delete('ferry-contested-layout');
-                else next.searchParams.set('ferry-contested-layout', selected);
-                window.location.assign(next);
-              }}
-            >
-              <option value="disabled">Disabled shuttle</option>
-              <option value="intact">Intact crossing</option>
-            </select>
-          </label>
-          <span>The shore fight continues while the crossing or rescue is underway.</span>
-        </section>
-      )}
-
-      {isWarDogsArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="War dog trial controls"
-        >
-          <label htmlFor="war-dog-layout-setting">
-            Trial layout
-            <select
-              id="war-dog-layout-setting"
-              value={warDogLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('war-dogs'), window.location.origin);
-                next.searchParams.set('war-dog-layout', event.target.value);
-                window.location.assign(next);
-              }}
-            >
-              {WAR_DOG_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {layout === 'open' ? 'Open approach' : 'Sight screen'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>The same handler, dog and opponent restart in each matched layout.</span>
-        </section>
-      )}
-
-      {isCombinedSkirmishArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Combined skirmish controls"
-        >
-          <label htmlFor="combined-size-setting">
-            Mixed population
-            <select
-              id="combined-size-setting"
-              value={String(combinedSkirmishSize)}
-              onChange={(event) =>
-                window.location.assign(
-                  combinedSkirmishHref(Number(event.target.value) as 24 | 80 | 200),
-                )
-              }
-            >
-              <option value="24">24 actors</option>
-              <option value="80">80 actors</option>
-              <option value="200">200 actors</option>
-            </select>
-          </label>
-          <span>Mounted, draft, dog-supported and foot units share one observed battle.</span>
-        </section>
-      )}
-
-      {isDromedaryArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Dromedary Yard controls"
-        >
-          <label htmlFor="dromedary-layout-setting">
-            Yard layout
-            <select
-              id="dromedary-layout-setting"
-              value={dromedaryLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('dromedary'), window.location.origin);
-                const selected = event.target.value as DromedaryLayout;
-                if (selected === 'narrow') next.searchParams.delete('dromedary-layout');
-                else next.searchParams.set('dromedary-layout', selected);
-                window.location.assign(next);
-              }}
-            >
-              <option value="narrow">Narrow passage</option>
-              <option value="wide">Wide yard</option>
-            </select>
-          </label>
-          <span
-            role="status"
-            aria-label="Dromedary observation"
-            data-dromedary-visibility={dromedaryObservation?.visibility ?? 'unobserved'}
-            data-dromedary-gait={dromedaryObservation?.gait ?? 'unknown'}
-          >
-            {dromedaryObservation
-              ? `Neutral dromedary · ${dromedaryObservation.visibility === 'visible' ? 'Visible' : 'Last seen'} · ${dromedaryObservation.gait}`
-              : 'Neutral dromedary · Not observed'}
-          </span>
-        </section>
-      )}
-
-      {isPackDeliveryArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Nile water delivery controls"
-        >
-          <label htmlFor="water-delivery-layout-setting">
-            Delivery layout
-            <select
-              id="water-delivery-layout-setting"
-              value={packDeliveryLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('water-delivery'), window.location.origin);
-                const selected = event.target.value as PackDeliveryLayout;
-                if (selected === 'narrow') next.searchParams.delete('water-delivery-layout');
-                else next.searchParams.set('water-delivery-layout', selected);
-                window.location.assign(next);
-              }}
-            >
-              <option value="narrow">Loaded detour · 3.8 m gate</option>
-              <option value="wide">Wide gate · 4.4 m</option>
-              <option value="occupied">Occupied receiving yard</option>
-            </select>
-          </label>
-          <span
-            role="status"
-            aria-label="Water delivery status"
-            data-camel-visibility={deliveryCamel?.visibility ?? 'unobserved'}
-            data-camel-posture={deliveryCamel?.packGear?.posture ?? 'unknown'}
-            data-camel-loaded={String(deliveryCamel?.packGear?.loaded ?? false)}
-            data-ground-pack-location={
-              deliveryPackAtDestination ? 'destination' : deliveryPack ? 'source' : 'none'
-            }
-            data-ground-pack-x={deliveryPack?.positionMeters.x ?? ''}
-            data-ground-pack-z={deliveryPack?.positionMeters.z ?? ''}
-          >
-            {deliveryCamel
-              ? `Water camel · ${deliveryCamel.visibility === 'visible' ? 'Visible' : 'Last seen'} · ${deliveryCamel.packGear?.posture ?? 'standing'} · ${groundPackStatus ?? deliveryLoadStatus}`
-              : (groundPackStatus ?? 'Water delivery · Outside current sight')}
-          </span>
-          {packDeliveryLayout === 'occupied' && (
-            <span>
-              Move {PACK_DELIVERY_GUARD_GROUP_ID} to X {PACK_DELIVERY_GUARD_CLEAR.x}, Z{' '}
-              {PACK_DELIVERY_GUARD_CLEAR.z} to clear the receiving bay.
-            </span>
-          )}
-        </section>
-      )}
-
-      {isFrankishEstateArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Frankish Estate forces"
-        >
-          <span>Reed retinue · {observation?.ownEntities.length ?? 0} warriors</span>
-          <span>Hill retinue · {observation?.enemyContacts.length ?? 0} observed warriors</span>
-          <span>Open west approach · sheltered barn route</span>
-        </section>
-      )}
-
-      {isListeningYardArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Listening Yard conditions"
-        >
-          <label htmlFor="listening-layout-setting">
-            Listening conditions
-            <select
-              id="listening-layout-setting"
-              value={listeningYardLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('listening-yard'), window.location.origin);
-                const layout = event.target.value as ListeningYardLayout;
-                if (layout === 'quiet') next.searchParams.delete('listening-layout');
-                else next.searchParams.set('listening-layout', layout);
-                window.location.assign(next);
-              }}
-            >
-              {LISTENING_YARD_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {layout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>
-            Reports give direction only: nearby footsteps may come from either side, with allegiance
-            and range unknown. Move the listener from X 0, Z 5 toward X 0, Z 2 while remaining
-            behind the storehouse.
-          </span>
-        </section>
-      )}
-
-      {isVoiceYardArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Voice Yard conditions"
-        >
-          <label htmlFor="voice-layout-setting">
-            Voice conditions
-            <select
-              id="voice-layout-setting"
-              value={voiceYardLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('voice-yard'), window.location.origin);
-                const layout = event.target.value as VoiceYardLayout;
-                if (layout === 'clear') next.searchParams.delete('voice-layout');
-                else next.searchParams.set('voice-layout', layout);
-                window.location.assign(next);
-              }}
-            >
-              {VOICE_YARD_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {layout === 'clear'
-                    ? 'Clear yard'
-                    : layout === 'rain'
-                      ? 'Heavy rain · 36 mm/h'
-                      : 'Screened receiver'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>
-            Orders to another group begin on their scheduled tick, then require a complete audible
-            call. The recipient keeps its current order until delivery.
-          </span>
-        </section>
-      )}
-
-      {isMessengerGateArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Messenger Gate conditions"
-        >
-          <label htmlFor="courier-layout-setting">
-            Gate conditions
-            <select
-              id="courier-layout-setting"
-              value={courierYardLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('messenger-gate'), window.location.origin);
-                const layout = event.target.value as CourierYardLayout;
-                if (layout === 'clear') next.searchParams.delete('courier-layout');
-                else next.searchParams.set('courier-layout', layout);
-                window.location.assign(next);
-              }}
-            >
-              {COURIER_YARD_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {layout === 'clear' ? 'Clear gate' : 'Guarded gate'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>
-            Compare a blocked voice call with a physical runner. The recipient keeps its current
-            order until the messenger reaches the receiver.
-          </span>
-        </section>
-      )}
-
-      {isShallowCrossingArena && (
-        <section
-          className="command-preview__weather-bar command-preview__structure-bar"
-          aria-label="Shallow Crossing conditions"
-          data-authored-bed-width-meters={
-            terrainGateLayout === 'narrow' ? '1.4' : terrainGateLayout === 'wide' ? '9' : '0.8'
-          }
-        >
-          <label htmlFor="crossing-layout-setting">
-            Shallow crossing
-            <select
-              id="crossing-layout-setting"
-              value={terrainGateLayout}
-              onChange={(event) => {
-                const next = new URL(commandArenaHref('shallow-crossing'), window.location.origin);
-                const layout = event.target.value as TerrainGateLayout;
-                if (layout === 'narrow') next.searchParams.delete('crossing-layout');
-                else next.searchParams.set('crossing-layout', layout);
-                window.location.assign(next);
-              }}
-            >
-              {TERRAIN_GATE_LAYOUTS.map((layout) => (
-                <option key={layout} value={layout}>
-                  {terrainGateLayoutLabels[layout]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span>
-            Send {terrainGateOpeningOrders[0].groupId} to X{' '}
-            {terrainGateOpeningOrders[0].destinationMeters.x}, Z{' '}
-            {terrainGateOpeningOrders[0].destinationMeters.z}; send{' '}
-            {terrainGateOpeningOrders[1].groupId} to X{' '}
-            {terrainGateOpeningOrders[1].destinationMeters.x}, Z{' '}
-            {terrainGateOpeningOrders[1].destinationMeters.z}.{' '}
-            {terrainGateLayout === 'single'
-              ? 'The shifted shallow bed leaves one shared lane, so the lines must cross in turn.'
-              : 'The shallow terrain itself defines the available lanes.'}
-          </span>
-        </section>
       )}
 
       {battleOutcome && (
@@ -3608,107 +2866,6 @@ function CommandBattle({
           )}
         </section>
       )}
-      <section
-        className={`command-preview__telemetry${supportsPerception ? ' has-perception' : ''}`}
-        aria-label="Battle clock"
-      >
-        <div>
-          <span>Battle tick</span>
-          <strong>{tick ?? '—'}</strong>
-        </div>
-        <div>
-          <span>Game time</span>
-          <strong>{gameSeconds == null ? '—' : `${gameSeconds.toFixed(1)} s`}</strong>
-        </div>
-        <div>
-          <span>Requested rate</span>
-          <strong>{clock ? `${clock.requestedRate}×` : '—'}</strong>
-        </div>
-        <div>
-          <span>Measured rate</span>
-          <strong>{measuredRate === null ? '—' : `${measuredRate.toFixed(1)}×`}</strong>
-        </div>
-        <div>
-          <span>Enemy contacts</span>
-          <strong>{observation?.enemyContacts.length ?? '—'}</strong>
-        </div>
-        {supportsPerception && (
-          <>
-            <div>
-              <span>Visible enemies</span>
-              <strong>
-                {observation?.enemyContacts.filter(({ visibility }) => visibility === 'visible')
-                  .length ?? '—'}
-              </strong>
-            </div>
-            <div>
-              <span>Last-seen enemies</span>
-              <strong>
-                {observation?.enemyContacts.filter(({ visibility }) => visibility === 'last-seen')
-                  .length ?? '—'}
-              </strong>
-            </div>
-          </>
-        )}
-        <div>
-          <span>Clock status</span>
-          <strong>{battleEnded ? 'Finished' : clock?.suspended ? 'Suspended' : 'Active'}</strong>
-        </div>
-        <div>
-          <span>Worker load</span>
-          <strong>{clock?.overloaded ? 'Overloaded' : 'Normal'}</strong>
-        </div>
-        <div>
-          <span>Continuity</span>
-          <strong>{clock?.discontinuity ? 'Interrupted' : 'Continuous'}</strong>
-        </div>
-      </section>
-
-      <section className="command-preview__rates" aria-labelledby="battle-rate-label">
-        <div>
-          <h2 id="battle-rate-label">Battle rate</h2>
-          <p>
-            {battleEnded
-              ? 'Review the battlefield with the camera and character roster.'
-              : isSpectatorMode
-                ? 'Space toggles pause. Camera and inspection remain available.'
-                : 'Space toggles pause. Camera and orders remain available.'}
-          </p>
-        </div>
-        {isSpectatorMode && (
-          <label className="command-preview__view-selector">
-            View faction
-            <select
-              value={viewFactionId}
-              disabled={status !== 'ready'}
-              onChange={(event) => {
-                const factionId = event.target.value === 'hill' ? 'hill' : 'reed';
-                setViewFactionId(factionId);
-                selectedGroupIdRef.current = '';
-                selectedEntityIdRef.current = null;
-                send({ kind: 'set-view-faction', factionId });
-              }}
-            >
-              <option value="reed">Reed</option>
-              <option value="hill">Hill</option>
-            </select>
-          </label>
-        )}
-        <div className="command-preview__rate-buttons">
-          {rates.map((rate) => (
-            <button
-              key={rate}
-              type="button"
-              aria-pressed={clock?.requestedRate === rate}
-              disabled={controlsDisabled}
-              onClick={() => send({ kind: 'set-rate', rate })}
-            >
-              {rate === 0 ? 'Pause' : `${rate}×`}
-            </button>
-          ))}
-        </div>
-      </section>
-
       <div className="command-preview__tactical">
         <section
           className="command-preview__arena"
@@ -3767,10 +2924,1343 @@ function CommandBattle({
               onMove={moveOnBattlefield}
             />
           </Suspense>
+          <p className="command-preview__field-hints">
+            {isSpectatorMode
+              ? 'Click to inspect · Space to pause'
+              : 'Click to select · Right-click to move · Space to pause'}
+          </p>
         </section>
         <div
           className={`command-preview__workspace${showsMountedControls || isDraftTransportArena || isFerryArena ? ' has-mount-controls' : ''}`}
         >
+          <section className="command-preview__panel" aria-labelledby="groups-title">
+            <div className="command-preview__panel-heading">
+              <div>
+                <span className="command-preview__eyebrow">
+                  {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} faction
+                </span>
+                <h2 id="groups-title">Warband</h2>
+              </div>
+              <span>{observation?.ownGroups.length ?? 0} groups</span>
+            </div>
+
+            <label htmlFor="command-group">Selected group</label>
+            <select
+              id="command-group"
+              value={selectedGroupId}
+              disabled={status !== 'ready' || !observation?.ownGroups.length}
+              onChange={(event) => chooseGroup(event.target.value)}
+            >
+              {!observation?.ownGroups.length && (
+                <option value="">
+                  {status === 'ready' ? 'No active groups' : 'Waiting for frame…'}
+                </option>
+              )}
+              {observation?.ownGroups.map((group) => (
+                <option key={group.groupId} value={group.groupId}>
+                  {groupTitle(group.groupId)} · {group.memberIds.length} members
+                </option>
+              ))}
+            </select>
+          </section>
+          <section
+            className="command-preview__panel"
+            aria-labelledby="orders-title"
+            hidden={isSpectatorMode}
+          >
+            <div className="command-preview__panel-heading">
+              <div>
+                <h2 id="orders-title">Orders</h2>
+              </div>
+            </div>
+
+            {isCombatArena && (
+              <div className="command-preview__order-actions">
+                <button
+                  type="button"
+                  disabled={!selectedGroup || ordersDisabled}
+                  onClick={() => submitOrder({ kind: 'engage' })}
+                >
+                  Engage nearby
+                </button>
+                <button
+                  type="button"
+                  disabled={!selectedGroup || ordersDisabled}
+                  onClick={() => submitOrder({ kind: 'hold' })}
+                >
+                  Hold position
+                </button>
+                {supportsMorale && (
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                    onClick={() => submitOrder({ kind: 'rally' })}
+                  >
+                    Rally group
+                  </button>
+                )}
+                {supportsRanged && (
+                  <button
+                    type="button"
+                    disabled={!groupHasBows || groupArrows === 0 || ordersDisabled}
+                    onClick={() => submitOrder({ kind: 'shoot' })}
+                  >
+                    Shoot visible targets
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isFlankingTrial && (
+              <div className="command-preview__notice">
+                <p id="flanking-opening-help">
+                  Send Reed wall by the {flankingApproach} approach to X{' '}
+                  {FLANKING_WAYPOINTS[flankingApproach].x}, Z{' '}
+                  {FLANKING_WAYPOINTS[flankingApproach].z}. From there, use the normal movement form
+                  to reach the shared contact point at X {FLANKING_CONTACT_POINT.x}, Z{' '}
+                  {FLANKING_CONTACT_POINT.z}.
+                </p>
+                <button
+                  type="button"
+                  aria-describedby="flanking-opening-help"
+                  disabled={
+                    !selectedGroup || selectedGroup.groupId !== 'reed-wall' || ordersDisabled
+                  }
+                  onClick={() => {
+                    const destination = FLANKING_WAYPOINTS[flankingApproach];
+                    setDestinationX(String(destination.x));
+                    setDestinationZ(String(destination.z));
+                    submitOrder({ kind: 'move', destinationMeters: destination });
+                  }}
+                >
+                  Issue {flankingApproach} opening order
+                </button>
+                {selectedGroup && selectedGroup.groupId !== 'reed-wall' && (
+                  <p className="command-preview__field-help">
+                    Select reed-wall to issue this order.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {isCliffHamletArena && selectedGroup?.groupId === 'reed-wall' && (
+              <div className="command-preview__notice">
+                <p id="cliff-path-help">
+                  Reed wall starts at the foot of the path to the tower. Advance to the courtyard
+                  and reform on the high ground.
+                </p>
+                <button
+                  type="button"
+                  aria-describedby="cliff-path-help"
+                  disabled={ordersDisabled}
+                  onClick={() => {
+                    const destination = CLIFF_HAMLET_ASCENT_DESTINATION;
+                    setDestinationX(String(destination.x));
+                    setDestinationZ(String(destination.z));
+                    submitOrder({ kind: 'move', destinationMeters: destination });
+                  }}
+                >
+                  Advance up the path
+                </button>
+              </div>
+            )}
+
+            <form className="command-preview__order-form" onSubmit={issueMove}>
+              {isRaisedDeckArena && (
+                <label>
+                  Destination level
+                  <select
+                    value={destinationSurfaceId}
+                    disabled={ordersDisabled || selectedGroupOnFerry}
+                    onChange={(event) => {
+                      setDestinationSurfaceId(event.target.value);
+                      clearDraftRoutePreview();
+                    }}
+                  >
+                    <option value="ground">Ground · Y 0 m</option>
+                    <option value={RAISED_DECK_PLATFORM_ID}>
+                      Raised platform · Y {raisedDeckPlatform?.elevationMeters ?? 3} m
+                    </option>
+                  </select>
+                </label>
+              )}
+              <div className="command-preview__coordinates">
+                <label>
+                  Destination X
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    disabled={ordersDisabled || selectedGroupOnFerry}
+                    value={destinationX}
+                    onChange={(event) => {
+                      setDestinationX(event.target.value);
+                      clearDraftRoutePreview();
+                    }}
+                  />
+                </label>
+                <label>
+                  Destination Z
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    disabled={ordersDisabled || selectedGroupOnFerry}
+                    value={destinationZ}
+                    onChange={(event) => {
+                      setDestinationZ(event.target.value);
+                      clearDraftRoutePreview();
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="command-preview__order-actions">
+                <button
+                  type="button"
+                  disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                  onClick={previewDraftRoute}
+                >
+                  Preview route
+                </button>
+                <button
+                  type="submit"
+                  disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                >
+                  Issue move
+                </button>
+                {supportsShieldwall && (
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                    onClick={() => {
+                      const x = Number(destinationX);
+                      const z = Number(destinationZ);
+                      if (Number.isFinite(x) && Number.isFinite(z))
+                        submitOrder({
+                          kind: 'move',
+                          destinationMeters: { x, z },
+                          ...(isRaisedDeckArena ? { destinationSurfaceId } : {}),
+                          style: 'withdraw',
+                        });
+                    }}
+                  >
+                    Withdraw facing held
+                  </button>
+                )}
+                {!isCombatArena && (
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                    onClick={() => submitOrder({ kind: 'hold' })}
+                  >
+                    Hold position
+                  </button>
+                )}
+              </div>
+              {displayedRoutePreview && !battleEnded && (
+                <div
+                  className={`command-preview__route-status is-${displayedRoutePreview.preview.kind}`}
+                  role="status"
+                  aria-live="polite"
+                  data-destination-surface={displayedRoutePreview.preview.destinationSurfaceId}
+                  data-destination-y={displayedRoutePreview.preview.destination.y}
+                >
+                  <div>
+                    <strong>
+                      {displayedRoutePreview.preview.destinationSurfaceId
+                        ? 'Three-dimensional route estimate'
+                        : 'Terrain route estimate'}
+                    </strong>
+                    <span>
+                      {displayedRoutePreview.preview.kind === 'formation'
+                        ? 'Formation-width route'
+                        : displayedRoutePreview.preview.kind === 'single-file'
+                          ? 'Single-file corridor'
+                          : displayedRoutePreview.preview.reason === 'mixed-mounts'
+                            ? 'Split mounted riders from infantry to issue a move'
+                            : 'Unreachable in known terrain'}
+                    </span>
+                  </div>
+                  {displayedRoutePreview.preview.destinationSurfaceId ? (
+                    <p>
+                      Route to{' '}
+                      {destinationLevelLabel(displayedRoutePreview.preview.destinationSurfaceId)} at
+                      Y {(displayedRoutePreview.preview.destination.y ?? 0).toFixed(1)} m. The
+                      actual route may still change with occupied space.
+                    </p>
+                  ) : (
+                    <p>
+                      Terrain only, from the time of the preview. The actual adaptive route may
+                      change with occupied space, compression and reformation.
+                    </p>
+                  )}
+                  {displayedRoutePreview.preview.terrainCostMeters !== undefined && (
+                    <p>
+                      Travel cost {displayedRoutePreview.preview.terrainCostMeters.toFixed(1)}{' '}
+                      dry-ground equivalent metres.
+                    </p>
+                  )}
+                  {displayedRoutePreview.source === 'draft' && (
+                    <button type="button" onClick={() => setRoutePreview(null)}>
+                      Clear preview
+                    </button>
+                  )}
+                </div>
+              )}
+            </form>
+
+            <details className="command-preview__formation" hidden={isRaisedDeckArena}>
+              <summary>Formation</summary>
+              <form className="command-preview__formation-form" onSubmit={issueFormation}>
+                <p className="command-preview__field-help">
+                  Facing uses degrees: 0° points toward +Z and 90° toward +X. Positions remain
+                  authoritative until the order executes.
+                </p>
+                <div className="command-preview__formation-presets" aria-label="Formation presets">
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || ordersDisabled}
+                    onClick={() => updateFormationDraft({ filesPerRank: '1', stance: 'standard' })}
+                  >
+                    Column
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || ordersDisabled}
+                    onClick={() =>
+                      updateFormationDraft({
+                        filesPerRank: String(selectedGroup?.memberIds.length ?? 1),
+                        stance: 'standard',
+                      })
+                    }
+                  >
+                    Line
+                  </button>
+                  {supportsShieldwall && (
+                    <button
+                      type="button"
+                      aria-pressed={formationStance === 'shieldwall'}
+                      disabled={!selectedGroup || ordersDisabled}
+                      onClick={() =>
+                        updateFormationDraft({
+                          filesPerRank: String(selectedGroup?.memberIds.length ?? 1),
+                          stance: 'shieldwall',
+                        })
+                      }
+                    >
+                      Shieldwall
+                    </button>
+                  )}
+                </div>
+                <div className="command-preview__coordinates">
+                  <label htmlFor="formation-files">
+                    Files per rank
+                    <input
+                      id="formation-files"
+                      type="number"
+                      min="1"
+                      max={selectedGroup?.memberIds.length ?? 1}
+                      step="1"
+                      required
+                      value={formationFilesInput}
+                      disabled={!selectedGroup || ordersDisabled}
+                      onChange={(event) =>
+                        updateFormationDraft({ filesPerRank: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label htmlFor="formation-facing">
+                    Facing (degrees)
+                    <input
+                      id="formation-facing"
+                      type="number"
+                      min="0"
+                      max="360"
+                      step="any"
+                      required
+                      value={formationFacingInput}
+                      disabled={!selectedGroup || ordersDisabled}
+                      onChange={(event) =>
+                        updateFormationDraft({ facingDegrees: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+                <button type="submit" disabled={!formationInputValid || ordersDisabled}>
+                  Form formation
+                </button>
+              </form>
+            </details>
+
+            <details className="command-preview__group-management" hidden={isRaisedDeckArena}>
+              <summary>Manage groups</summary>
+              <div className="command-preview__group-orders">
+                <form className="command-preview__group-order" onSubmit={issueSplit}>
+                  <fieldset disabled={!selectedGroup || ordersDisabled}>
+                    <legend>Split selected group</legend>
+                    <p className="command-preview__field-help">
+                      Choose a proper subset. Warriors keep their exact positions.
+                    </p>
+                    <div className="command-preview__member-list">
+                      {selectedMembers.map((entity) => (
+                        <label key={entity.entityId}>
+                          <input
+                            type="checkbox"
+                            checked={splitMemberIds.includes(entity.entityId)}
+                            onChange={() => toggleSplitMember(entity.entityId)}
+                          />
+                          <span>{entity.entityId}</span>
+                          <small>{displayPoint(entity.positionMeters)}</small>
+                        </label>
+                      ))}
+                    </div>
+                    <label htmlFor="new-group-name">
+                      New group name
+                      <input
+                        id="new-group-name"
+                        type="text"
+                        maxLength={groupCreationPrefix ? 64 - groupCreationPrefix.length : 64}
+                        pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}"
+                        value={newGroupSuffix}
+                        aria-describedby="new-group-id-help"
+                        aria-invalid={newGroupIdError !== ''}
+                        disabled={!groupCreationPrefix}
+                        onChange={(event) => setNewGroupSuffixInput(event.target.value)}
+                      />
+                    </label>
+                    <p id="new-group-id-help" className="command-preview__field-help">
+                      {newGroupIdError ||
+                        `${splitMemberIds.length} of ${selectedGroup?.memberIds.length ?? 0} members selected · Full ID: ${newGroupId}`}
+                    </p>
+                    <button type="submit" disabled={!canSplit}>
+                      Split selected members
+                    </button>
+                  </fieldset>
+                </form>
+
+                <div className="command-preview__group-order">
+                  <fieldset disabled={!selectedGroup || ordersDisabled}>
+                    <legend>Merge friendly group</legend>
+                    <p className="command-preview__field-help">
+                      The selected group is primary and absorbs the source group.
+                    </p>
+                    <label htmlFor="merge-source-group">
+                      Source group
+                      <select
+                        id="merge-source-group"
+                        value={mergeSourceGroupId}
+                        disabled={!mergeSourceGroup}
+                        onChange={(event) => setMergeSourceGroupIdInput(event.target.value)}
+                      >
+                        {!mergeSourceGroup && <option value="">No other friendly group</option>}
+                        {observation?.ownGroups
+                          .filter((group) => group.groupId !== selectedGroupId)
+                          .map((group) => (
+                            <option key={group.groupId} value={group.groupId}>
+                              {group.groupId} · revision {group.revision} · {group.memberIds.length}{' '}
+                              members
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <button type="button" disabled={!mergeSourceGroup} onClick={issueMerge}>
+                      Merge into selected group
+                    </button>
+                  </fieldset>
+                </div>
+              </div>
+
+              {pendingStructuralCommand?.outcome?.status === 'accepted' && (
+                <p className="command-preview__pending" role="status">
+                  Pending group change for tick {pendingStructuralCommand.outcome.executeTick}. The
+                  roster remains authoritative until execution.
+                </p>
+              )}
+            </details>
+          </section>
+          <details className="command-preview__briefing">
+            <summary>Field briefing</summary>
+            <p className="command-preview__notice">
+              {isDromedaryArena
+                ? 'Use either Reed observer and Inspect animal to follow the neutral dromedary. Compare its paced movement through the narrow passage with the wide yard.'
+                : isFreeAnimalsArena
+                  ? 'Move the Reed observer to reveal animals around cover. Use Inspect animal to view a visible animal up close.'
+                  : isDraftTransportArena
+                    ? 'Harness while paused, resume until the association completes, then drive to the marker. Change vehicle, load and route above for matched trials.'
+                    : isMountedHorsesArena
+                      ? mountedLayout === 'open'
+                        ? 'Mount while paused, resume until the association completes, then charge the foot opponent across the open lane.'
+                        : 'Mount while paused, then compare the planned detour around the solid barricade. A direct high-speed approach is stopped by authoritative collision.'
+                      : isBarricadeTrial
+                        ? 'Select Reed wall and preview the plotted destination. Issue the move, then resume to see how each line handles the approach.'
+                        : isCliffHamletArena
+                          ? 'The cliff blocks direct movement and sight. Use the cottages for cover on the lower approach and scout the crest before committing the reserve.'
+                          : isCustomArena
+                            ? 'Select a Reed group to issue orders. Hill is controlled by the CPU.'
+                            : isFlankingTrial
+                              ? "The simulation's authored cover cells determine sight. Rendered shade is cosmetic."
+                              : isRidgeFenceArena
+                                ? ridgeFenceLinePreset === 'gap'
+                                  ? 'Seven braced Reed wall warriors hold the ridge in their authored shieldwall with the original slot left open. Use Form formation to close the gap, while Reed reserve shoots from behind the low timber fence.'
+                                  : ridgeFenceLinePreset === 'wounded'
+                                    ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
+                                    : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
+                                : isRaisedDeckArena
+                                  ? 'Issue the ground walker and stair walker separate moves to X 0, Z 0. Choose the destination level explicitly, preview the three-dimensional route, and inspect both warriors after they overlap vertically.'
+                                  : isWinterMeadowArena
+                                    ? 'Issue the matched march while paused, preview the route cost, then compare dry ground, settled cover and active snowfall. Use wide and close views without treating hidden contacts as visible.'
+                                    : isShallowCrossingArena
+                                      ? 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
+                                      : isTerrainTrafficArena
+                                        ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
+                                        : isFordArena
+                                          ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
+                                          : isTerrainSightArena
+                                            ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
+                                            : isPerceptionDrill
+                                              ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
+                                              : isPerceptionSkirmish
+                                                ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
+                                                : isRangedDrill
+                                                  ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
+                                                  : isRangedSkirmish
+                                                    ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                                                    : isSkirmishArena
+                                                      ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
+                                                      : isMoraleArena
+                                                        ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
+                                                        : isShieldwallArena
+                                                          ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
+                                                          : isDuelArena
+                                                            ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
+                                                            : isTrafficArena
+                                                              ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
+                                                              : isChokepointArena
+                                                                ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
+                                                                : isMountedFordArena
+                                                                  ? 'Preview the north-bank destination on foot, then mount and preview it again.'
+                                                                  : isMessengerGateArena
+                                                                    ? 'Try the voice call across the gate, then choose Courier and send the same order. Pause while the runner is outbound to inspect the authoritative pose; the guarded passage can intercept the message before receipt.'
+                                                                    : isVoiceYardArena
+                                                                      ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
+                                                                      : isFerryFireArena
+                                                                        ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
+                                                                        : isFerryRouteArena
+                                                                          ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
+                                                                          : isFerryCargoArena
+                                                                            ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
+                                                                            : isPassengerFerryArena
+                                                                              ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
+                                                                              : isPackDeliveryArena
+                                                                                ? packDeliveryLayout ===
+                                                                                  'occupied'
+                                                                                  ? 'Start the clock, then clear the receiving yard with reed-water-yard-guard. The scripted handler retains the load until the bay is clear.'
+                                                                                  : 'Start the clock and follow the scripted handler. Compare the loaded detour around the 3.8 m opening with the direct route through the 4.4 m gate.'
+                                                                                : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+            </p>
+          </details>
+          {isWeatherPresentation && (
+            <section className="command-preview__weather-bar" aria-label="Weather controls">
+              <label htmlFor="weather-setting">
+                Weather setting
+                <select
+                  id="weather-setting"
+                  value={weatherPreset}
+                  onChange={(event) =>
+                    window.location.assign(
+                      commandArenaHref(
+                        currentArena,
+                        skirmishSize,
+                        event.target.value as WeatherPreset,
+                      ),
+                    )
+                  }
+                >
+                  <option value="daylight">Clear daylight</option>
+                  <option value="front">Moving front</option>
+                  <option value="night">Moonlit night</option>
+                </select>
+              </label>
+              <span>Changing the setting restarts this fixed battlefield.</span>
+            </section>
+          )}
+
+          {isWinterMeadowArena && (
+            <section className="command-preview__weather-bar" aria-label="Winter Meadow controls">
+              <label htmlFor="winter-layout-setting">
+                Winter conditions
+                <select
+                  id="winter-layout-setting"
+                  value={winterLayout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('winter-meadow'), window.location.origin);
+                    const layout = event.target.value as WinterLayout;
+                    if (layout === 'dry') next.searchParams.delete('winter-layout');
+                    else next.searchParams.set('winter-layout', layout);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="dry">Dry meadow</option>
+                  <option value="snow">Settled snow</option>
+                  <option value="falling">Falling snow</option>
+                </select>
+              </label>
+              <span>Changing conditions restarts the same march, archers and sight line.</span>
+            </section>
+          )}
+
+          {isRaisedDeckArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Raised Deck guidance"
+            >
+              <strong>Two levels, one horizontal destination</strong>
+              <span>
+                Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised
+                platform explicitly; right-clicking the deck selects its level.
+              </span>
+            </section>
+          )}
+
+          {isClearanceTrial && (
+            <section className="command-preview__weather-bar" aria-label="Clearance Trial controls">
+              <label>
+                Clearance layout
+                <select
+                  value={clearanceLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('clearance-trial'),
+                      window.location.origin,
+                    );
+                    const layout = event.target.value as ClearanceTrialLayout;
+                    if (layout === 'posts') next.searchParams.delete('clearance-layout');
+                    else next.searchParams.set('clearance-layout', layout);
+                    window.location.assign(next);
+                  }}
+                >
+                  {CLEARANCE_TRIAL_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {CLEARANCE_LABELS[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>Select a spear, sword or axe group and choose Engage nearby.</span>
+            </section>
+          )}
+
+          {isFireArena && (
+            <section
+              className="command-preview__weather-bar command-preview__fire-bar"
+              aria-label="Fire controls"
+            >
+              <label htmlFor="fire-setting">
+                Fire conditions
+                <select
+                  id="fire-setting"
+                  value={firePreset}
+                  onChange={(event) =>
+                    window.location.assign(
+                      commandArenaHref(
+                        'fire',
+                        skirmishSize,
+                        weatherPreset,
+                        event.target.value as FirePreset,
+                      ),
+                    )
+                  }
+                >
+                  <option value="dry">Dry meadow</option>
+                  <option value="wet">Steady rain</option>
+                  <option value="night">Moonlit meadow</option>
+                </select>
+              </label>
+              <span>Changing conditions restarts Ember Meadow with the selected preset.</span>
+            </section>
+          )}
+
+          {isStructuresArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Timber Gate controls"
+            >
+              <label htmlFor="structure-setting">
+                Gate conditions
+                <select
+                  id="structure-setting"
+                  value={structurePreset}
+                  onChange={(event) =>
+                    window.location.assign(
+                      commandArenaHref(
+                        'structures',
+                        skirmishSize,
+                        weatherPreset,
+                        firePreset,
+                        event.target.value as StructurePreset,
+                      ),
+                    )
+                  }
+                >
+                  <option value="dry">Dry timber</option>
+                  <option value="wet">Saturated timber</option>
+                </select>
+              </label>
+              <span>Changing conditions restarts Timber Gate with the selected preset.</span>
+            </section>
+          )}
+
+          {isRidgeFenceArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Ridge and Fence controls"
+            >
+              <label htmlFor="ridge-fence-line-setting">
+                Reed line
+                <select
+                  id="ridge-fence-line-setting"
+                  value={ridgeFenceLinePreset}
+                  onChange={(event) =>
+                    window.location.assign(
+                      commandArenaHref(
+                        'ridge-fence',
+                        skirmishSize,
+                        weatherPreset,
+                        firePreset,
+                        structurePreset,
+                        event.target.value as RidgeFenceLinePreset,
+                      ),
+                    )
+                  }
+                >
+                  <option value="intact">Intact shieldwall</option>
+                  <option value="wounded">Wounded shieldwall</option>
+                  <option value="gap">Gap · 7 wall warriors</option>
+                </select>
+              </label>
+              <span>Changing the line restarts the fixed Ridge and Fence drill.</span>
+            </section>
+          )}
+
+          {isFlankingTrial && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Flanking Trial controls"
+            >
+              <label htmlFor="flanking-approach-setting">
+                Opening approach
+                <select
+                  id="flanking-approach-setting"
+                  value={flankingApproach}
+                  onChange={(event) =>
+                    window.location.assign(
+                      commandArenaHref(
+                        'flanking-trial',
+                        skirmishSize,
+                        weatherPreset,
+                        firePreset,
+                        structurePreset,
+                        ridgeFenceLinePreset,
+                        event.target.value as FlankingApproach,
+                      ),
+                    )
+                  }
+                >
+                  <option value="open">Open ground</option>
+                  <option value="sheltered">Sheltered route</option>
+                </select>
+              </label>
+              <span>
+                Changing approach restarts the same forces and conditions with its suggested first
+                waypoint.
+              </span>
+            </section>
+          )}
+
+          {isCoverRouteTrial && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Cover Route Trial controls"
+            >
+              <label htmlFor="cover-route-archers-setting">
+                Reed archers at Hill opening
+                <select
+                  id="cover-route-archers-setting"
+                  value={coverRouteArchers}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('cover-route'), window.location.origin);
+                    next.searchParams.set('archers', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="visible">Visible to Hill</option>
+                  <option value="hidden">Hidden from Hill</option>
+                  <option value="absent">Absent</option>
+                </select>
+              </label>
+              <span>Changing the archer state restarts the fixed battle for Hill's approach.</span>
+            </section>
+          )}
+
+          {isBarricadeTrial && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Barricade Trial controls"
+            >
+              <label htmlFor="barricade-layout-setting">
+                Approach layout
+                <select
+                  id="barricade-layout-setting"
+                  value={barricadeLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('barricade-trial'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {BARRICADE_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {barricadeLayoutLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                Changing the layout restarts the skirmish with the same forces and deployment.
+              </span>
+            </section>
+          )}
+
+          {isMountedHorsesArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Mounted approach controls"
+            >
+              <label htmlFor="mounted-layout-setting">
+                Approach layout
+                <select
+                  id="mounted-layout-setting"
+                  value={mountedLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('mounted-horses'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('mounted-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {MOUNTED_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {layout === 'open' ? 'Open lane' : 'Solid barricade'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>The same rider, horse and target restart in each matched layout.</span>
+            </section>
+          )}
+
+          {isMountedFordArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Mounted ford controls"
+            >
+              <label htmlFor="mounted-ford-current-setting">
+                River current
+                <select
+                  id="mounted-ford-current-setting"
+                  value={mountedFordCurrent}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('mounted-ford'), window.location.origin);
+                    const selected = event.target.value as MountedFordCurrentPreset;
+                    if (selected === 'still') next.searchParams.delete('current');
+                    else next.searchParams.set('current', selected);
+                    window.location.assign(next);
+                  }}
+                >
+                  {MOUNTED_FORD_CURRENT_PRESETS.map((preset) => (
+                    <option key={preset} value={preset}>
+                      {preset === 'still'
+                        ? 'Still water'
+                        : preset === 'moderate'
+                          ? 'Moderate · 0.25 m/s'
+                          : 'Strong · 0.85 m/s'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                The same rider, horse, riverbed and destination restart in each matched condition.
+              </span>
+            </section>
+          )}
+
+          {isDraftTransportArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Draft transport controls"
+            >
+              <label htmlFor="draft-profile-setting">
+                Vehicle
+                <select
+                  id="draft-profile-setting"
+                  value={draftProfile}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('draft-transport'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('draft-profile', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="cart-v1">Two-wheel cart</option>
+                  <option value="carriage-v1">Four-wheel carriage</option>
+                </select>
+              </label>
+              <label htmlFor="draft-load-setting">
+                Load
+                <select
+                  id="draft-load-setting"
+                  value={draftLoaded ? 'loaded' : 'empty'}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('draft-transport'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('draft-load', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="loaded">Loaded</option>
+                  <option value="empty">Empty</option>
+                </select>
+              </label>
+              <label htmlFor="draft-layout-setting">
+                Route
+                <select
+                  id="draft-layout-setting"
+                  value={draftLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('draft-transport'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('draft-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="lane">Level lane</option>
+                  <option value="grade">Muddy grade</option>
+                  <option value="gate">Width gate</option>
+                  <option value="fire">Fire yard</option>
+                </select>
+              </label>
+              <span>The same driver, horse and destination restart in each matched trial.</span>
+            </section>
+          )}
+
+          {(isPassengerFerryArena || isFerryCargoArena || isFerryFireArena) && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Ferry drill controls"
+            >
+              <label htmlFor="ferry-layout-setting">
+                {isFerryFireArena
+                  ? 'Evacuation landing'
+                  : isFerryCargoArena
+                    ? 'Receiving cargo slot'
+                    : 'Receiving landing'}
+                <select
+                  id="ferry-layout-setting"
+                  value={ferryLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref(
+                        isFerryFireArena
+                          ? 'ferry-fire'
+                          : isFerryCargoArena
+                            ? 'ferry-cargo'
+                            : 'ferry',
+                      ),
+                      window.location.origin,
+                    );
+                    const selected = event.target.value as FerryLayout;
+                    if (selected === 'clear') next.searchParams.delete('ferry-layout');
+                    else next.searchParams.set('ferry-layout', selected);
+                    window.location.assign(next);
+                  }}
+                >
+                  {FERRY_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {layout === 'clear' ? 'Clear' : 'Occupied'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
+          )}
+
+          {isFerryRescueArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Ferry rescue drill controls"
+            >
+              <label htmlFor="ferry-rescue-layout-setting">
+                Rescue trial
+                <select
+                  id="ferry-rescue-layout-setting"
+                  value={ferryRescueLayout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('ferry-rescue'), window.location.origin);
+                    const selected = event.target.value as FerryRescueLayout;
+                    if (selected === 'disabled') next.searchParams.delete('ferry-rescue-layout');
+                    else next.searchParams.set('ferry-rescue-layout', selected);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="disabled">Disabled shuttle</option>
+                  <option value="intact">Intact control</option>
+                  <option value="occupied">Occupied receiving shore</option>
+                </select>
+              </label>
+              <span>The matched control uses the same hulls, crews, route and current.</span>
+            </section>
+          )}
+
+          {isFerryContestedArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Contested crossing controls"
+            >
+              <label htmlFor="ferry-contested-layout-setting">
+                Crossing trial
+                <select
+                  id="ferry-contested-layout-setting"
+                  value={ferryContestedLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('ferry-contested'),
+                      window.location.origin,
+                    );
+                    const selected = event.target.value as FerryContestedLayout;
+                    if (selected === 'disabled') next.searchParams.delete('ferry-contested-layout');
+                    else next.searchParams.set('ferry-contested-layout', selected);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="disabled">Disabled shuttle</option>
+                  <option value="intact">Intact crossing</option>
+                </select>
+              </label>
+              <span>The shore fight continues while the crossing or rescue is underway.</span>
+            </section>
+          )}
+
+          {isWarDogsArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="War dog trial controls"
+            >
+              <label htmlFor="war-dog-layout-setting">
+                Trial layout
+                <select
+                  id="war-dog-layout-setting"
+                  value={warDogLayout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('war-dogs'), window.location.origin);
+                    next.searchParams.set('war-dog-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {WAR_DOG_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {layout === 'open' ? 'Open approach' : 'Sight screen'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>The same handler, dog and opponent restart in each matched layout.</span>
+            </section>
+          )}
+
+          {isCombinedSkirmishArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Combined skirmish controls"
+            >
+              <label htmlFor="combined-size-setting">
+                Mixed population
+                <select
+                  id="combined-size-setting"
+                  value={String(combinedSkirmishSize)}
+                  onChange={(event) =>
+                    window.location.assign(
+                      combinedSkirmishHref(Number(event.target.value) as 24 | 80 | 200),
+                    )
+                  }
+                >
+                  <option value="24">24 actors</option>
+                  <option value="80">80 actors</option>
+                  <option value="200">200 actors</option>
+                </select>
+              </label>
+              <span>Mounted, draft, dog-supported and foot units share one observed battle.</span>
+            </section>
+          )}
+
+          {isDromedaryArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Dromedary Yard controls"
+            >
+              <label htmlFor="dromedary-layout-setting">
+                Yard layout
+                <select
+                  id="dromedary-layout-setting"
+                  value={dromedaryLayout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('dromedary'), window.location.origin);
+                    const selected = event.target.value as DromedaryLayout;
+                    if (selected === 'narrow') next.searchParams.delete('dromedary-layout');
+                    else next.searchParams.set('dromedary-layout', selected);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="narrow">Narrow passage</option>
+                  <option value="wide">Wide yard</option>
+                </select>
+              </label>
+              <span
+                role="status"
+                aria-label="Dromedary observation"
+                data-dromedary-visibility={dromedaryObservation?.visibility ?? 'unobserved'}
+                data-dromedary-gait={dromedaryObservation?.gait ?? 'unknown'}
+              >
+                {dromedaryObservation
+                  ? `Neutral dromedary · ${dromedaryObservation.visibility === 'visible' ? 'Visible' : 'Last seen'} · ${dromedaryObservation.gait}`
+                  : 'Neutral dromedary · Not observed'}
+              </span>
+            </section>
+          )}
+
+          {isPackDeliveryArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Nile water delivery controls"
+            >
+              <label htmlFor="water-delivery-layout-setting">
+                Delivery layout
+                <select
+                  id="water-delivery-layout-setting"
+                  value={packDeliveryLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('water-delivery'),
+                      window.location.origin,
+                    );
+                    const selected = event.target.value as PackDeliveryLayout;
+                    if (selected === 'narrow') next.searchParams.delete('water-delivery-layout');
+                    else next.searchParams.set('water-delivery-layout', selected);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="narrow">Loaded detour · 3.8 m gate</option>
+                  <option value="wide">Wide gate · 4.4 m</option>
+                  <option value="occupied">Occupied receiving yard</option>
+                </select>
+              </label>
+              <span
+                role="status"
+                aria-label="Water delivery status"
+                data-camel-visibility={deliveryCamel?.visibility ?? 'unobserved'}
+                data-camel-posture={deliveryCamel?.packGear?.posture ?? 'unknown'}
+                data-camel-loaded={String(deliveryCamel?.packGear?.loaded ?? false)}
+                data-ground-pack-location={
+                  deliveryPackAtDestination ? 'destination' : deliveryPack ? 'source' : 'none'
+                }
+                data-ground-pack-x={deliveryPack?.positionMeters.x ?? ''}
+                data-ground-pack-z={deliveryPack?.positionMeters.z ?? ''}
+              >
+                {deliveryCamel
+                  ? `Water camel · ${deliveryCamel.visibility === 'visible' ? 'Visible' : 'Last seen'} · ${deliveryCamel.packGear?.posture ?? 'standing'} · ${groundPackStatus ?? deliveryLoadStatus}`
+                  : (groundPackStatus ?? 'Water delivery · Outside current sight')}
+              </span>
+              {packDeliveryLayout === 'occupied' && (
+                <span>
+                  Move {PACK_DELIVERY_GUARD_GROUP_ID} to X {PACK_DELIVERY_GUARD_CLEAR.x}, Z{' '}
+                  {PACK_DELIVERY_GUARD_CLEAR.z} to clear the receiving bay.
+                </span>
+              )}
+            </section>
+          )}
+
+          {isFrankishEstateArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Frankish Estate forces"
+            >
+              <span>Reed retinue · {observation?.ownEntities.length ?? 0} warriors</span>
+              <span>Hill retinue · {observation?.enemyContacts.length ?? 0} observed warriors</span>
+              <span>Open west approach · sheltered barn route</span>
+            </section>
+          )}
+
+          {isListeningYardArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Listening Yard conditions"
+            >
+              <label htmlFor="listening-layout-setting">
+                Listening conditions
+                <select
+                  id="listening-layout-setting"
+                  value={listeningYardLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('listening-yard'),
+                      window.location.origin,
+                    );
+                    const layout = event.target.value as ListeningYardLayout;
+                    if (layout === 'quiet') next.searchParams.delete('listening-layout');
+                    else next.searchParams.set('listening-layout', layout);
+                    window.location.assign(next);
+                  }}
+                >
+                  {LISTENING_YARD_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {layout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                Reports give direction only: nearby footsteps may come from either side, with
+                allegiance and range unknown. Move the listener from X 0, Z 5 toward X 0, Z 2 while
+                remaining behind the storehouse.
+              </span>
+            </section>
+          )}
+
+          {isVoiceYardArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Voice Yard conditions"
+            >
+              <label htmlFor="voice-layout-setting">
+                Voice conditions
+                <select
+                  id="voice-layout-setting"
+                  value={voiceYardLayout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('voice-yard'), window.location.origin);
+                    const layout = event.target.value as VoiceYardLayout;
+                    if (layout === 'clear') next.searchParams.delete('voice-layout');
+                    else next.searchParams.set('voice-layout', layout);
+                    window.location.assign(next);
+                  }}
+                >
+                  {VOICE_YARD_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {layout === 'clear'
+                        ? 'Clear yard'
+                        : layout === 'rain'
+                          ? 'Heavy rain · 36 mm/h'
+                          : 'Screened receiver'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                Orders to another group begin on their scheduled tick, then require a complete
+                audible call. The recipient keeps its current order until delivery.
+              </span>
+            </section>
+          )}
+
+          {isMessengerGateArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Messenger Gate conditions"
+            >
+              <label htmlFor="courier-layout-setting">
+                Gate conditions
+                <select
+                  id="courier-layout-setting"
+                  value={courierYardLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('messenger-gate'),
+                      window.location.origin,
+                    );
+                    const layout = event.target.value as CourierYardLayout;
+                    if (layout === 'clear') next.searchParams.delete('courier-layout');
+                    else next.searchParams.set('courier-layout', layout);
+                    window.location.assign(next);
+                  }}
+                >
+                  {COURIER_YARD_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {layout === 'clear' ? 'Clear gate' : 'Guarded gate'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                Compare a blocked voice call with a physical runner. The recipient keeps its current
+                order until the messenger reaches the receiver.
+              </span>
+            </section>
+          )}
+
+          {isShallowCrossingArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Shallow Crossing conditions"
+              data-authored-bed-width-meters={
+                terrainGateLayout === 'narrow' ? '1.4' : terrainGateLayout === 'wide' ? '9' : '0.8'
+              }
+            >
+              <label htmlFor="crossing-layout-setting">
+                Shallow crossing
+                <select
+                  id="crossing-layout-setting"
+                  value={terrainGateLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('shallow-crossing'),
+                      window.location.origin,
+                    );
+                    const layout = event.target.value as TerrainGateLayout;
+                    if (layout === 'narrow') next.searchParams.delete('crossing-layout');
+                    else next.searchParams.set('crossing-layout', layout);
+                    window.location.assign(next);
+                  }}
+                >
+                  {TERRAIN_GATE_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {terrainGateLayoutLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                Send {terrainGateOpeningOrders[0].groupId} to X{' '}
+                {terrainGateOpeningOrders[0].destinationMeters.x}, Z{' '}
+                {terrainGateOpeningOrders[0].destinationMeters.z}; send{' '}
+                {terrainGateOpeningOrders[1].groupId} to X{' '}
+                {terrainGateOpeningOrders[1].destinationMeters.x}, Z{' '}
+                {terrainGateOpeningOrders[1].destinationMeters.z}.{' '}
+                {terrainGateLayout === 'single'
+                  ? 'The shifted shallow bed leaves one shared lane, so the lines must cross in turn.'
+                  : 'The shallow terrain itself defines the available lanes.'}
+              </span>
+            </section>
+          )}
           {isMessengerGateArena && (
             <section
               className="command-preview__panel command-preview__voice-channel"
@@ -4813,40 +5303,6 @@ function CommandBattle({
                   {selectedMembers.length}
                 </p>
               )}
-              <div className="command-preview__order-actions" hidden={isSpectatorMode}>
-                <button
-                  type="button"
-                  disabled={!selectedGroup || ordersDisabled}
-                  onClick={() => submitOrder({ kind: 'engage' })}
-                >
-                  Engage nearby
-                </button>
-                <button
-                  type="button"
-                  disabled={!selectedGroup || ordersDisabled}
-                  onClick={() => submitOrder({ kind: 'hold' })}
-                >
-                  Hold position
-                </button>
-                {supportsMorale && (
-                  <button
-                    type="button"
-                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                    onClick={() => submitOrder({ kind: 'rally' })}
-                  >
-                    Rally group
-                  </button>
-                )}
-                {supportsRanged && (
-                  <button
-                    type="button"
-                    disabled={!groupHasBows || groupArrows === 0 || ordersDisabled}
-                    onClick={() => submitOrder({ kind: 'shoot' })}
-                  >
-                    Shoot visible targets
-                  </button>
-                )}
-              </div>
               {supportsRanged && (
                 <div className="command-preview__ranged-summary">
                   <p>
@@ -4939,36 +5395,7 @@ function CommandBattle({
               )}
             </section>
           )}
-          <section className="command-preview__panel" aria-labelledby="groups-title">
-            <div className="command-preview__panel-heading">
-              <div>
-                <span className="command-preview__eyebrow">
-                  {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} faction
-                </span>
-                <h2 id="groups-title">Own group roster</h2>
-              </div>
-              <span>{observation?.ownGroups.length ?? 0} groups</span>
-            </div>
-
-            <label htmlFor="command-group">Selected group</label>
-            <select
-              id="command-group"
-              value={selectedGroupId}
-              disabled={status !== 'ready' || !observation?.ownGroups.length}
-              onChange={(event) => chooseGroup(event.target.value)}
-            >
-              {!observation?.ownGroups.length && (
-                <option value="">
-                  {status === 'ready' ? 'No active groups' : 'Waiting for frame…'}
-                </option>
-              )}
-              {observation?.ownGroups.map((group) => (
-                <option key={group.groupId} value={group.groupId}>
-                  {groupTitle(group.groupId)} · {group.memberIds.length} members
-                </option>
-              ))}
-            </select>
-
+          <section className="command-preview__panel" aria-label="Group and warrior details">
             {selectedGroup ? (
               <dl className="command-preview__group-detail">
                 <div>
@@ -5284,513 +5711,116 @@ function CommandBattle({
               </section>
             )}
           </section>
-
-          <section
-            className="command-preview__panel"
-            aria-labelledby="orders-title"
-            hidden={isSpectatorMode}
-          >
-            <div className="command-preview__panel-heading">
-              <div>
-                <span className="command-preview__eyebrow">Group orders</span>
-                <h2 id="orders-title">Issue an order</h2>
-              </div>
-            </div>
-
-            {isFlankingTrial && (
-              <div className="command-preview__notice">
-                <p id="flanking-opening-help">
-                  Send Reed wall by the {flankingApproach} approach to X{' '}
-                  {FLANKING_WAYPOINTS[flankingApproach].x}, Z{' '}
-                  {FLANKING_WAYPOINTS[flankingApproach].z}. From there, use the normal movement form
-                  to reach the shared contact point at X {FLANKING_CONTACT_POINT.x}, Z{' '}
-                  {FLANKING_CONTACT_POINT.z}.
-                </p>
-                <button
-                  type="button"
-                  aria-describedby="flanking-opening-help"
-                  disabled={
-                    !selectedGroup || selectedGroup.groupId !== 'reed-wall' || ordersDisabled
-                  }
-                  onClick={() => {
-                    const destination = FLANKING_WAYPOINTS[flankingApproach];
-                    setDestinationX(String(destination.x));
-                    setDestinationZ(String(destination.z));
-                    submitOrder({ kind: 'move', destinationMeters: destination });
-                  }}
-                >
-                  Issue {flankingApproach} opening order
-                </button>
-                {selectedGroup && selectedGroup.groupId !== 'reed-wall' && (
-                  <p className="command-preview__field-help">
-                    Select reed-wall to issue this order.
-                  </p>
-                )}
-              </div>
-            )}
-
-            {isCliffHamletArena && selectedGroup?.groupId === 'reed-wall' && (
-              <div className="command-preview__notice">
-                <p id="cliff-path-help">
-                  Reed wall starts at the foot of the path to the tower. Advance to the courtyard
-                  and reform on the high ground.
-                </p>
-                <button
-                  type="button"
-                  aria-describedby="cliff-path-help"
-                  disabled={ordersDisabled}
-                  onClick={() => {
-                    const destination = CLIFF_HAMLET_ASCENT_DESTINATION;
-                    setDestinationX(String(destination.x));
-                    setDestinationZ(String(destination.z));
-                    submitOrder({ kind: 'move', destinationMeters: destination });
-                  }}
-                >
-                  Advance up the path
-                </button>
-              </div>
-            )}
-
-            <form className="command-preview__order-form" onSubmit={issueMove}>
-              {isRaisedDeckArena && (
-                <label>
-                  Destination level
-                  <select
-                    value={destinationSurfaceId}
-                    disabled={ordersDisabled || selectedGroupOnFerry}
-                    onChange={(event) => {
-                      setDestinationSurfaceId(event.target.value);
-                      clearDraftRoutePreview();
-                    }}
-                  >
-                    <option value="ground">Ground · Y 0 m</option>
-                    <option value={RAISED_DECK_PLATFORM_ID}>
-                      Raised platform · Y {raisedDeckPlatform?.elevationMeters ?? 3} m
-                    </option>
-                  </select>
-                </label>
-              )}
-              <div className="command-preview__coordinates">
-                <label>
-                  Destination X
-                  <input
-                    type="number"
-                    step="any"
-                    required
-                    disabled={ordersDisabled || selectedGroupOnFerry}
-                    value={destinationX}
-                    onChange={(event) => {
-                      setDestinationX(event.target.value);
-                      clearDraftRoutePreview();
-                    }}
-                  />
-                </label>
-                <label>
-                  Destination Z
-                  <input
-                    type="number"
-                    step="any"
-                    required
-                    disabled={ordersDisabled || selectedGroupOnFerry}
-                    value={destinationZ}
-                    onChange={(event) => {
-                      setDestinationZ(event.target.value);
-                      clearDraftRoutePreview();
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="command-preview__order-actions">
-                <button
-                  type="button"
-                  disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                  onClick={previewDraftRoute}
-                >
-                  Preview route
-                </button>
-                <button
-                  type="submit"
-                  disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                >
-                  Issue move
-                </button>
-                {supportsShieldwall && (
-                  <button
-                    type="button"
-                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                    onClick={() => {
-                      const x = Number(destinationX);
-                      const z = Number(destinationZ);
-                      if (Number.isFinite(x) && Number.isFinite(z))
-                        submitOrder({
-                          kind: 'move',
-                          destinationMeters: { x, z },
-                          ...(isRaisedDeckArena ? { destinationSurfaceId } : {}),
-                          style: 'withdraw',
-                        });
-                    }}
-                  >
-                    Withdraw facing held
-                  </button>
-                )}
-                {!isCombatArena && (
-                  <button
-                    type="button"
-                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                    onClick={() => submitOrder({ kind: 'hold' })}
-                  >
-                    Hold position
-                  </button>
-                )}
-              </div>
-              {displayedRoutePreview && !battleEnded && (
-                <div
-                  className={`command-preview__route-status is-${displayedRoutePreview.preview.kind}`}
-                  role="status"
-                  aria-live="polite"
-                  data-destination-surface={displayedRoutePreview.preview.destinationSurfaceId}
-                  data-destination-y={displayedRoutePreview.preview.destination.y}
-                >
-                  <div>
-                    <strong>
-                      {displayedRoutePreview.preview.destinationSurfaceId
-                        ? 'Three-dimensional route estimate'
-                        : 'Terrain route estimate'}
-                    </strong>
-                    <span>
-                      {displayedRoutePreview.preview.kind === 'formation'
-                        ? 'Formation-width route'
-                        : displayedRoutePreview.preview.kind === 'single-file'
-                          ? 'Single-file corridor'
-                          : displayedRoutePreview.preview.reason === 'mixed-mounts'
-                            ? 'Split mounted riders from infantry to issue a move'
-                            : 'Unreachable in known terrain'}
-                    </span>
-                  </div>
-                  {displayedRoutePreview.preview.destinationSurfaceId ? (
-                    <p>
-                      Route to{' '}
-                      {destinationLevelLabel(displayedRoutePreview.preview.destinationSurfaceId)} at
-                      Y {(displayedRoutePreview.preview.destination.y ?? 0).toFixed(1)} m. The
-                      actual route may still change with occupied space.
-                    </p>
-                  ) : (
-                    <p>
-                      Terrain only, from the time of the preview. The actual adaptive route may
-                      change with occupied space, compression and reformation.
-                    </p>
-                  )}
-                  {displayedRoutePreview.preview.terrainCostMeters !== undefined && (
-                    <p>
-                      Travel cost {displayedRoutePreview.preview.terrainCostMeters.toFixed(1)}{' '}
-                      dry-ground equivalent metres.
-                    </p>
-                  )}
-                  {displayedRoutePreview.source === 'draft' && (
-                    <button type="button" onClick={() => setRoutePreview(null)}>
-                      Clear preview
-                    </button>
-                  )}
-                </div>
-              )}
-            </form>
-
-            <details className="command-preview__formation" hidden={isRaisedDeckArena}>
-              <summary>Formation</summary>
-              <form className="command-preview__formation-form" onSubmit={issueFormation}>
-                <p className="command-preview__field-help">
-                  Facing uses degrees: 0° points toward +Z and 90° toward +X. Positions remain
-                  authoritative until the order executes.
-                </p>
-                <div className="command-preview__formation-presets" aria-label="Formation presets">
-                  <button
-                    type="button"
-                    disabled={!selectedGroup || ordersDisabled}
-                    onClick={() => updateFormationDraft({ filesPerRank: '1', stance: 'standard' })}
-                  >
-                    Column
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!selectedGroup || ordersDisabled}
-                    onClick={() =>
-                      updateFormationDraft({
-                        filesPerRank: String(selectedGroup?.memberIds.length ?? 1),
-                        stance: 'standard',
-                      })
-                    }
-                  >
-                    Line
-                  </button>
-                  {supportsShieldwall && (
-                    <button
-                      type="button"
-                      aria-pressed={formationStance === 'shieldwall'}
-                      disabled={!selectedGroup || ordersDisabled}
-                      onClick={() =>
-                        updateFormationDraft({
-                          filesPerRank: String(selectedGroup?.memberIds.length ?? 1),
-                          stance: 'shieldwall',
-                        })
-                      }
-                    >
-                      Shieldwall
-                    </button>
-                  )}
-                </div>
-                <div className="command-preview__coordinates">
-                  <label htmlFor="formation-files">
-                    Files per rank
-                    <input
-                      id="formation-files"
-                      type="number"
-                      min="1"
-                      max={selectedGroup?.memberIds.length ?? 1}
-                      step="1"
-                      required
-                      value={formationFilesInput}
-                      disabled={!selectedGroup || ordersDisabled}
-                      onChange={(event) =>
-                        updateFormationDraft({ filesPerRank: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label htmlFor="formation-facing">
-                    Facing (degrees)
-                    <input
-                      id="formation-facing"
-                      type="number"
-                      min="0"
-                      max="360"
-                      step="any"
-                      required
-                      value={formationFacingInput}
-                      disabled={!selectedGroup || ordersDisabled}
-                      onChange={(event) =>
-                        updateFormationDraft({ facingDegrees: event.target.value })
-                      }
-                    />
-                  </label>
-                </div>
-                <button type="submit" disabled={!formationInputValid || ordersDisabled}>
-                  Form formation
-                </button>
-              </form>
-            </details>
-
-            <details className="command-preview__group-management" hidden={isRaisedDeckArena}>
-              <summary>Manage groups</summary>
-              <div className="command-preview__group-orders">
-                <form className="command-preview__group-order" onSubmit={issueSplit}>
-                  <fieldset disabled={!selectedGroup || ordersDisabled}>
-                    <legend>Split selected group</legend>
-                    <p className="command-preview__field-help">
-                      Choose a proper subset. Warriors keep their exact positions.
-                    </p>
-                    <div className="command-preview__member-list">
-                      {selectedMembers.map((entity) => (
-                        <label key={entity.entityId}>
-                          <input
-                            type="checkbox"
-                            checked={splitMemberIds.includes(entity.entityId)}
-                            onChange={() => toggleSplitMember(entity.entityId)}
-                          />
-                          <span>{entity.entityId}</span>
-                          <small>{displayPoint(entity.positionMeters)}</small>
-                        </label>
-                      ))}
-                    </div>
-                    <label htmlFor="new-group-name">
-                      New group name
-                      <input
-                        id="new-group-name"
-                        type="text"
-                        maxLength={groupCreationPrefix ? 64 - groupCreationPrefix.length : 64}
-                        pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}"
-                        value={newGroupSuffix}
-                        aria-describedby="new-group-id-help"
-                        aria-invalid={newGroupIdError !== ''}
-                        disabled={!groupCreationPrefix}
-                        onChange={(event) => setNewGroupSuffixInput(event.target.value)}
-                      />
-                    </label>
-                    <p id="new-group-id-help" className="command-preview__field-help">
-                      {newGroupIdError ||
-                        `${splitMemberIds.length} of ${selectedGroup?.memberIds.length ?? 0} members selected · Full ID: ${newGroupId}`}
-                    </p>
-                    <button type="submit" disabled={!canSplit}>
-                      Split selected members
-                    </button>
-                  </fieldset>
-                </form>
-
-                <div className="command-preview__group-order">
-                  <fieldset disabled={!selectedGroup || ordersDisabled}>
-                    <legend>Merge friendly group</legend>
-                    <p className="command-preview__field-help">
-                      The selected group is primary and absorbs the source group.
-                    </p>
-                    <label htmlFor="merge-source-group">
-                      Source group
-                      <select
-                        id="merge-source-group"
-                        value={mergeSourceGroupId}
-                        disabled={!mergeSourceGroup}
-                        onChange={(event) => setMergeSourceGroupIdInput(event.target.value)}
-                      >
-                        {!mergeSourceGroup && <option value="">No other friendly group</option>}
-                        {observation?.ownGroups
-                          .filter((group) => group.groupId !== selectedGroupId)
-                          .map((group) => (
-                            <option key={group.groupId} value={group.groupId}>
-                              {group.groupId} · revision {group.revision} · {group.memberIds.length}{' '}
-                              members
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <button type="button" disabled={!mergeSourceGroup} onClick={issueMerge}>
-                      Merge into selected group
-                    </button>
-                  </fieldset>
-                </div>
-              </div>
-
-              {pendingStructuralCommand?.outcome?.status === 'accepted' && (
-                <p className="command-preview__pending" role="status">
-                  Pending group change for tick {pendingStructuralCommand.outcome.executeTick}. The
-                  roster remains authoritative until execution.
-                </p>
-              )}
-            </details>
-
-            <p className="command-preview__notice">
-              {isDromedaryArena
-                ? 'Use either Reed observer and Inspect animal to follow the neutral dromedary. Compare its paced movement through the narrow passage with the wide yard.'
-                : isFreeAnimalsArena
-                  ? 'Move the Reed observer to reveal animals around cover. Use Inspect animal to view a visible animal up close.'
-                  : isDraftTransportArena
-                    ? 'Harness while paused, resume until the association completes, then drive to the marker. Change vehicle, load and route above for matched trials.'
-                    : isMountedHorsesArena
-                      ? mountedLayout === 'open'
-                        ? 'Mount while paused, resume until the association completes, then charge the foot opponent across the open lane.'
-                        : 'Mount while paused, then compare the planned detour around the solid barricade. A direct high-speed approach is stopped by authoritative collision.'
-                      : isBarricadeTrial
-                        ? 'Select Reed wall and preview the plotted destination. Issue the move, then resume to see how each line handles the approach.'
-                        : isCliffHamletArena
-                          ? 'The cliff blocks direct movement and sight. Use the cottages for cover on the lower approach and scout the crest before committing the reserve.'
-                          : isCustomArena
-                            ? 'Select a Reed group to issue orders. Hill is controlled by the CPU.'
-                            : isFlankingTrial
-                              ? "The simulation's authored cover cells determine sight. Rendered shade is cosmetic."
-                              : isRidgeFenceArena
-                                ? ridgeFenceLinePreset === 'gap'
-                                  ? 'Seven braced Reed wall warriors hold the ridge in their authored shieldwall with the original slot left open. Use Form formation to close the gap, while Reed reserve shoots from behind the low timber fence.'
-                                  : ridgeFenceLinePreset === 'wounded'
-                                    ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
-                                    : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
-                                : isRaisedDeckArena
-                                  ? 'Issue the ground walker and stair walker separate moves to X 0, Z 0. Choose the destination level explicitly, preview the three-dimensional route, and inspect both warriors after they overlap vertically.'
-                                  : isWinterMeadowArena
-                                    ? 'Issue the matched march while paused, preview the route cost, then compare dry ground, settled cover and active snowfall. Use wide and close views without treating hidden contacts as visible.'
-                                    : isShallowCrossingArena
-                                      ? 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
-                                      : isTerrainTrafficArena
-                                        ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
-                                        : isFordArena
-                                          ? 'The water is shallow at the central gravel ford. Preview a move across to see the route around deeper water. Mud, slopes and wading slow travel and increase fatigue.'
-                                          : isTerrainSightArena
-                                            ? 'The ridge and grove conceal the two enemy groups. Scout around the western ridge to X -15, Z -7, then face 180°. Near camera inspection fades the foliage.'
-                                            : isPerceptionDrill
-                                              ? 'Move the archers around the tall screen to X 13, Z 6 and face south (180°). Newly sighted enemies become visible to Reed. Turn away or return behind cover to retain only their last known positions.'
-                                              : isPerceptionSkirmish
-                                                ? 'Scout the approaches around the central wall, then engage or shoot using visible contacts. The CPU has its own directional observations.'
-                                                : isRangedDrill
-                                                  ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
-                                                  : isRangedSkirmish
-                                                    ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
-                                                    : isSkirmishArena
-                                                      ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
-                                                      : isMoraleArena
-                                                        ? 'One Reed warrior starts routing. Inspect their morale and the group leader. Withdraw the wall toward X 0, Z 6.5 to seek safety, then rally the group. Routing and recovering warriors remain in the roster.'
-                                                        : isShieldwallArena
-                                                          ? 'Engage Reed wall for close combat. To withdraw while facing Hill, enter X 0, Z 3.5 in the order form and choose Withdraw facing held. Form the reserve into its own shieldwall or maneuver around the flank.'
-                                                          : isDuelArena
-                                                            ? 'Order Engage nearby while paused, then resume. Move or hold to stop attacking. Use the close camera and watch the combat log.'
-                                                            : isTrafficArena
-                                                              ? 'While paused, move Reed line to X -7, Z -9 and Reed reserve to X -7, Z 8. Resume to see the formations exchange positions with controlled yielding.'
-                                                              : isChokepointArena
-                                                                ? 'Move Reed line to X -7, Z -6 through the 1.9 m gate centered at X -7. Orders may be prepared while paused.'
-                                                                : isMountedFordArena
-                                                                  ? 'Preview the north-bank destination on foot, then mount and preview it again.'
-                                                                  : isMessengerGateArena
-                                                                    ? 'Try the voice call across the gate, then choose Courier and send the same order. Pause while the runner is outbound to inspect the authoritative pose; the guarded passage can intercept the message before receipt.'
-                                                                    : isVoiceYardArena
-                                                                      ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
-                                                                      : isFerryFireArena
-                                                                        ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
-                                                                        : isFerryRouteArena
-                                                                          ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
-                                                                          : isFerryCargoArena
-                                                                            ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
-                                                                            : isPassengerFerryArena
-                                                                              ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
-                                                                              : isPackDeliveryArena
-                                                                                ? packDeliveryLayout ===
-                                                                                  'occupied'
-                                                                                  ? 'Start the clock, then clear the receiving yard with reed-water-yard-guard. The scripted handler retains the load until the bay is clear.'
-                                                                                  : 'Start the clock and follow the scripted handler. Compare the loaded detour around the 3.8 m opening with the direct route through the 4.4 m gate.'
-                                                                                : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
-            </p>
-          </section>
         </div>
       </div>
 
-      <section
-        className="command-preview__panel"
-        aria-labelledby="lifecycle-title"
-        hidden={isSpectatorMode}
-      >
-        <div className="command-preview__panel-heading">
-          <div>
-            <span className="command-preview__eyebrow">Worker responses</span>
-            <h2 id="lifecycle-title">Command lifecycle</h2>
+      <div className="command-preview__after-action">
+        <section
+          className="command-preview__panel"
+          aria-labelledby="lifecycle-title"
+          hidden={isSpectatorMode}
+        >
+          <div className="command-preview__panel-heading">
+            <div>
+              <span className="command-preview__eyebrow">Worker responses</span>
+              <h2 id="lifecycle-title">Command lifecycle</h2>
+            </div>
           </div>
-        </div>
-        {lifecycles.length ? (
-          <ol className="command-preview__lifecycles" aria-live="polite">
-            {lifecycles.slice(0, 8).map(({ command, outcome }) => (
-              <li key={command.commandId}>
-                <div>
-                  <strong>{outcome?.status ?? 'submitted'}</strong>
-                  <code>{command.commandId}</code>
-                </div>
-                <p>
-                  {describeCommand(command)} ·{' '}
-                  {outcome ? outcomeDetail(outcome) : 'Awaiting worker response.'}
-                </p>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="command-preview__empty">No commands submitted in this battle.</p>
-        )}
-      </section>
+          {lifecycles.length ? (
+            <ol className="command-preview__lifecycles" aria-live="polite">
+              {lifecycles.slice(0, 8).map(({ command, outcome }) => (
+                <li key={command.commandId}>
+                  <div>
+                    <strong>{outcome?.status ?? 'submitted'}</strong>
+                    <code>{command.commandId}</code>
+                  </div>
+                  <p>
+                    {describeCommand(command)} ·{' '}
+                    {outcome ? outcomeDetail(outcome) : 'Awaiting worker response.'}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="command-preview__empty">No commands submitted in this battle.</p>
+          )}
+        </section>
 
-      <aside className="command-preview__policy" aria-label="Observation policy">
-        {supportsPerception ? (
-          <strong>Battlefield policy: directional line of sight</strong>
-        ) : contactPolicy === 'hidden' && !isSpectatorMode ? (
-          <strong>Training policy: enemy contacts withheld</strong>
-        ) : (
-          <strong>Training policy: all units visible</strong>
-        )}
-        <span>
-          {supportsPerception
-            ? 'Friendly eyes reveal contacts. Last-seen markers retain the position and tick of the last sighting.'
-            : 'Directional battlefield perception is available in the sight and fog skirmish arenas.'}
-        </span>
-      </aside>
+        <section
+          className={`command-preview__telemetry${supportsPerception ? ' has-perception' : ''}`}
+          aria-label="Battle clock"
+        >
+          <div>
+            <span>Battle tick</span>
+            <strong>{tick ?? '—'}</strong>
+          </div>
+          <div>
+            <span>Game time</span>
+            <strong>{gameSeconds == null ? '—' : `${gameSeconds.toFixed(1)} s`}</strong>
+          </div>
+          <div>
+            <span>Requested rate</span>
+            <strong>{clock ? `${clock.requestedRate}×` : '—'}</strong>
+          </div>
+          <div>
+            <span>Measured rate</span>
+            <strong>{measuredRate === null ? '—' : `${measuredRate.toFixed(1)}×`}</strong>
+          </div>
+          <div>
+            <span>Enemy contacts</span>
+            <strong>{observation?.enemyContacts.length ?? '—'}</strong>
+          </div>
+          {supportsPerception && (
+            <>
+              <div>
+                <span>Visible enemies</span>
+                <strong>
+                  {observation?.enemyContacts.filter(({ visibility }) => visibility === 'visible')
+                    .length ?? '—'}
+                </strong>
+              </div>
+              <div>
+                <span>Last-seen enemies</span>
+                <strong>
+                  {observation?.enemyContacts.filter(({ visibility }) => visibility === 'last-seen')
+                    .length ?? '—'}
+                </strong>
+              </div>
+            </>
+          )}
+          <div>
+            <span>Clock status</span>
+            <strong>{battleEnded ? 'Finished' : clock?.suspended ? 'Suspended' : 'Active'}</strong>
+          </div>
+          <div>
+            <span>Worker load</span>
+            <strong>{clock?.overloaded ? 'Overloaded' : 'Normal'}</strong>
+          </div>
+          <div>
+            <span>Continuity</span>
+            <strong>{clock?.discontinuity ? 'Interrupted' : 'Continuous'}</strong>
+          </div>
+        </section>
+
+        <p className={`command-preview__connection is-${status}`} role="status">
+          <span aria-hidden="true" />
+          {status === 'initializing' ? 'Initializing worker' : status}
+        </p>
+        <aside className="command-preview__policy" aria-label="Observation policy">
+          {supportsPerception ? (
+            <strong>Battlefield policy: directional line of sight</strong>
+          ) : contactPolicy === 'hidden' && !isSpectatorMode ? (
+            <strong>Training policy: enemy contacts withheld</strong>
+          ) : (
+            <strong>Training policy: all units visible</strong>
+          )}
+          <span>
+            {supportsPerception
+              ? 'Friendly eyes reveal contacts. Last-seen markers retain the position and tick of the last sighting.'
+              : 'Directional battlefield perception is available in the sight and fog skirmish arenas.'}
+          </span>
+        </aside>
+      </div>
     </main>
   );
 }

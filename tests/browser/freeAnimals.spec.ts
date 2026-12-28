@@ -30,6 +30,7 @@ test('renders only observed free animals and replaces lost geometry with memory 
   await expect(page).toHaveURL(/arena=free-animals.*renderer=webgl/);
   await expect(page.getByText('Free animals · Observation lifecycle drill')).toBeVisible();
   await expect(page.getByLabel('Observation policy')).toContainText('directional line of sight');
+  await page.getByText('Field briefing', { exact: true }).click();
   await expect(
     page.getByText('Move the Reed observer to reveal animals around cover.', { exact: false }),
   ).toBeVisible();

@@ -8,7 +8,8 @@ test('moves a broad line through the chokepoint with the real simulation worker'
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto('/?mode=command&renderer=webgl');
-  const chokepointLink = page.getByRole('link', { name: 'Chokepoint training →' });
+  await page.getByRole('button', { name: 'Scenarios' }).click();
+  const chokepointLink = page.getByRole('link', { name: 'Chokepoint training' });
   await expect(chokepointLink).toHaveAttribute(
     'href',
     '/?mode=command&arena=chokepoint&renderer=webgl',
@@ -27,10 +28,13 @@ test('moves a broad line through the chokepoint with the real simulation worker'
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
 
   await expect(page.getByText('Chokepoint training arena', { exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: '← Tactical sandbox' })).toHaveAttribute(
+  await page.getByRole('button', { name: 'Scenarios' }).click();
+  await expect(page.getByRole('link', { name: 'Tactical sandbox' })).toHaveAttribute(
     'href',
     '/?mode=command&renderer=webgl',
   );
+  await page.keyboard.press('Escape');
+  await page.getByText('Field briefing', { exact: true }).click();
   await expect(page.getByText(/1\.9 m gate centered at X -7/)).toBeVisible();
   await expect(page.getByLabel('Selected group')).toHaveValue('reed-line', { timeout: 45_000 });
   await expect(pause).toHaveAttribute('aria-pressed', 'true');

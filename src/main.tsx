@@ -5,7 +5,10 @@ import './style.css';
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing application root');
 
-const mode = new URLSearchParams(location.search).get('mode');
+const query = new URLSearchParams(location.search);
+const mode = query.get('mode');
+// Old benchmark links passed renderer and quality without an explicit mode.
+const legacyPrototype = !mode && (query.has('renderer') || query.has('quality'));
 const Preview =
   mode === 'campaign'
     ? lazy(() =>
@@ -23,7 +26,13 @@ const Preview =
               default: SandboxBuilder,
             })),
           )
-        : lazy(() => import('./App').then(({ App }) => ({ default: App })));
+        : mode === 'prototype' || legacyPrototype || (mode !== null && mode !== 'home')
+          ? lazy(() => import('./App').then(({ App }) => ({ default: App })))
+          : lazy(() =>
+              import('./landing/LandingMenu').then(({ LandingMenu }) => ({
+                default: LandingMenu,
+              })),
+            );
 
 createRoot(root).render(
   <Suspense fallback={<p role="status">Preparing Shieldwall…</p>}>

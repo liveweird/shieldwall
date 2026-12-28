@@ -31,6 +31,7 @@ test('switches one paused reference estimate between sight and footsteps without
   });
   await page.getByLabel('Inspect warrior').selectOption('reed-listener-1');
 
+  await page.getByText('Perception', { exact: true }).click();
   const modality = page.getByRole('combobox', { name: 'Estimate modality' });
   const mode = page.getByRole('combobox', { name: 'Estimated overlay mode' });
   const status = page.locator('.shieldwall-battlefield__sight-status');
@@ -85,6 +86,7 @@ test('switches one paused reference estimate between sight and footsteps without
   const layout = page.getByRole('combobox', { name: 'Listening conditions' });
   await layout.selectOption('rain');
   await expect(page.getByText('Listening Yard · Heavy rain')).toBeVisible();
+  await page.getByText('Perception', { exact: true }).click();
   await expect(modality).toHaveValue('sight', { timeout: 45_000 });
   await modality.selectOption('hearing');
   await mode.selectOption('group');
@@ -100,6 +102,7 @@ test('switches one paused reference estimate between sight and footsteps without
   await expect(mode).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Show footstep reports' })).toBeVisible();
   await page.getByRole('link', { name: 'Restart Listening Yard' }).click();
+  await page.getByText('Perception', { exact: true }).click();
   await expect(mode).toHaveValue('off', { timeout: 45_000 });
   await expect(modality).toHaveValue('sight');
   await expect(status).toHaveAttribute('data-sight-meshes', '0');
