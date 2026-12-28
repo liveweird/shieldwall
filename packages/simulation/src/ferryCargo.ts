@@ -177,6 +177,7 @@ export class FerryCargoSystem {
     const manifest = ferry?.manifest;
     if (
       !ferry ||
+      ferry.status === 'destroyed' ||
       ferry.factionId !== group.factionId ||
       ferry.factionId !== this.state.factionId ||
       ferry.phase !== 'docked' ||
@@ -281,6 +282,7 @@ export class FerryCargoSystem {
     const ferry = this.ferry(vesselId);
     return (
       ferry?.phase === 'docked' &&
+      ferry.status !== 'destroyed' &&
       ferry.manifest?.phase === 'aboard' &&
       ferry.manifest.groupId === group.groupId &&
       ferry.manifest.groupRevision === revision &&

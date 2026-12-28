@@ -1328,8 +1328,19 @@
         "factionId": { "$ref": "#/$defs/Identifier" },
         "profileId": { "const": "shuttle-ferry-v1" },
         "corridorId": { "$ref": "#/$defs/Identifier" },
-        "landingId": { "$ref": "#/$defs/Identifier" }
+        "landingId": { "$ref": "#/$defs/Identifier" },
+        "moored": { "const": true },
+        "initialIntegrityFraction": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
       }
+    },
+    "FerryFireInitializationFields": {
+      "type": "object",
+      "required": ["moored", "initialIntegrityFraction"],
+      "properties": { "moored": true, "initialIntegrityFraction": true }
+    },
+    "FerryUnmooredInitializationFields": {
+      "type": "object",
+      "properties": { "moored": false, "initialIntegrityFraction": false }
     },
     "WaterTransportDefinition": {
       "type": "object",
@@ -1419,6 +1430,7 @@
       "then": { "required": ["completeTick"], "properties": { "completeTick": true } },
       "else": { "properties": { "completeTick": false } }
     },
+    "FerryHullStatus": { "enum": ["intact", "destroyed"] },
     "FerryReplayState": {
       "type": "object",
       "required": [
@@ -1444,6 +1456,9 @@
         "landingId": { "$ref": "#/$defs/Identifier" },
         "destinationLandingId": { "$ref": "#/$defs/Identifier" },
         "routeLegIndex": { "type": "integer", "minimum": 1, "maximum": 9 },
+        "moored": { "const": true },
+        "integrityFraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "status": { "$ref": "#/$defs/FerryHullStatus" },
         "manifest": { "$ref": "#/$defs/FerryManifest" }
       },
       "if": { "properties": { "phase": { "const": "docked" } } },
@@ -1474,6 +1489,23 @@
       "type": "object",
       "properties": { "routeLegIndex": false }
     },
+    "FerryFireStateFields": {
+      "type": "object",
+      "required": ["moored", "integrityFraction", "status"],
+      "properties": {
+        "moored": true,
+        "integrityFraction": true,
+        "status": true,
+        "phase": { "const": "docked" }
+      },
+      "if": { "properties": { "status": { "const": "destroyed" } } },
+      "then": { "properties": { "integrityFraction": { "const": 0 } } },
+      "else": { "properties": { "integrityFraction": { "type": "number", "exclusiveMinimum": 0 } } }
+    },
+    "FerryUndamagedStateFields": {
+      "type": "object",
+      "properties": { "moored": false, "integrityFraction": false, "status": false }
+    },
     "FerryContact": {
       "type": "object",
       "required": [
@@ -1496,10 +1528,20 @@
         "speedMetersPerSecond": { "type": "number", "minimum": 0 },
         "observedTick": { "$ref": "#/$defs/Tick" },
         "visibility": { "enum": ["visible", "last-known"] },
+        "status": { "$ref": "#/$defs/FerryHullStatus" },
         "ownState": { "$ref": "#/$defs/FerryReplayState" }
       },
       "if": { "properties": { "visibility": { "const": "last-known" } } },
       "then": { "properties": { "ownState": false } }
+    },
+    "FerryFireContactFields": {
+      "type": "object",
+      "required": ["status"],
+      "properties": { "status": true, "ownState": { "$ref": "#/$defs/FerryFireStateFields" } }
+    },
+    "FerryUndamagedContactFields": {
+      "type": "object",
+      "properties": { "status": false, "ownState": { "$ref": "#/$defs/FerryUndamagedStateFields" } }
     },
     "FerryCargoDefinition": {
       "type": "object",
@@ -1662,7 +1704,14 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l02-ferry-v1", "l02-ferry-cargo-v1", "l02-ferry-route-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l02-ferry-v1",
+                  "l02-ferry-cargo-v1",
+                  "l02-ferry-route-v1",
+                  "l02-ferry-fire-v1"
+                ]
+              }
             }
           },
           "then": {
@@ -1679,13 +1728,49 @@
         },
         {
           "if": {
-            "properties": { "rulesetId": { "enum": ["l02-ferry-cargo-v1", "l02-ferry-route-v1"] } }
+            "properties": {
+              "rulesetId": {
+                "enum": ["l02-ferry-cargo-v1", "l02-ferry-route-v1", "l02-ferry-fire-v1"]
+              }
+            }
           },
           "then": {
             "required": ["ferryCargo"],
             "properties": { "ferryCargo": true, "entities": { "type": "array", "maxItems": 198 } }
           },
           "else": { "properties": { "ferryCargo": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l02-ferry-fire-v1" } } },
+          "then": {
+            "required": ["environment", "fire"],
+            "properties": {
+              "environment": true,
+              "fire": true,
+              "waterTransport": {
+                "type": "object",
+                "properties": {
+                  "vessels": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/FerryFireInitializationFields" }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "waterTransport": {
+                "type": "object",
+                "properties": {
+                  "vessels": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/FerryUnmooredInitializationFields" }
+                  }
+                }
+              }
+            }
+          }
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l02-ferry-route-v1" } } },
@@ -2277,7 +2362,14 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l02-ferry-v1", "l02-ferry-cargo-v1", "l02-ferry-route-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l02-ferry-v1",
+                  "l02-ferry-cargo-v1",
+                  "l02-ferry-route-v1",
+                  "l02-ferry-fire-v1"
+                ]
+              }
             }
           },
           "then": {
@@ -2295,13 +2387,39 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "enum": ["l02-ferry-cargo-v1", "l02-ferry-route-v1"] } }
+            "properties": {
+              "rulesetId": {
+                "enum": ["l02-ferry-cargo-v1", "l02-ferry-route-v1", "l02-ferry-fire-v1"]
+              }
+            }
           },
           "then": {
             "required": ["ferryCargoContacts"],
             "properties": { "ferryCargoContacts": true }
           },
           "else": { "properties": { "ferryCargoContacts": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l02-ferry-fire-v1" } }
+          },
+          "then": {
+            "properties": {
+              "ferryContacts": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/FerryFireContactFields" }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "ferryContacts": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/FerryUndamagedContactFields" }
+              }
+            }
+          }
         },
         {
           "if": {
@@ -2840,7 +2958,14 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l02-ferry-v1", "l02-ferry-cargo-v1", "l02-ferry-route-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l02-ferry-v1",
+                  "l02-ferry-cargo-v1",
+                  "l02-ferry-route-v1",
+                  "l02-ferry-fire-v1"
+                ]
+              }
             }
           },
           "then": { "required": ["finalFerries"], "properties": { "finalFerries": true } },
@@ -2848,10 +2973,33 @@
         },
         {
           "if": {
-            "properties": { "rulesetId": { "enum": ["l02-ferry-cargo-v1", "l02-ferry-route-v1"] } }
+            "properties": {
+              "rulesetId": {
+                "enum": ["l02-ferry-cargo-v1", "l02-ferry-route-v1", "l02-ferry-fire-v1"]
+              }
+            }
           },
           "then": { "required": ["finalFerryCargo"], "properties": { "finalFerryCargo": true } },
           "else": { "properties": { "finalFerryCargo": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l02-ferry-fire-v1" } } },
+          "then": {
+            "properties": {
+              "finalFerries": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/FerryFireStateFields" }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "finalFerries": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/FerryUndamagedStateFields" }
+              }
+            }
+          }
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l02-ferry-route-v1" } } },

@@ -15,8 +15,10 @@ import {
   type FerryLayout,
 } from '../../packages/simulation/src/ferryScenario.js';
 import { FERRY_CARGO_ID } from '../../packages/simulation/src/ferryCargoScenario.js';
+import { FERRY_FIRE_IGNITION_TICK } from '../../packages/simulation/src/ferryFireScenario.js';
 import {
   ferryCargoRun,
+  ferryFireRun,
   ferryRouteRun,
   ferryRun,
   runHeadless,
@@ -187,6 +189,86 @@ describe('ferry drill', () => {
     expect(runThroughWorker(input, 2)).toEqual(normal);
     expect(runThroughWorker(input, 4)).toEqual(normal);
   }, 20_000);
+});
+
+describe('quay fire ferry evacuation', () => {
+  it.each(['clear', 'occupied'] satisfies FerryLayout[])(
+    'retains the wreck and crate and evacuates the whole original crew with %s shore',
+    (layout) => {
+      const input = ferryFireRun(layout);
+      const [beforeFire, heating, wreck, final] = [
+        FERRY_FIRE_IGNITION_TICK - 10,
+        FERRY_FIRE_IGNITION_TICK + 30,
+        1_100,
+        input.finalTick,
+      ].map((tick) => throughTick(input, tick));
+      const intact = beforeFire.finalFerries![0];
+      expect(intact).toMatchObject({ moored: true, status: 'intact', phase: 'docked' });
+      expect(intact.integrityFraction).toBe(
+        input.scenario.waterTransport!.vessels[0].initialIntegrityFraction,
+      );
+      expect(heating.finalFerries![0].integrityFraction).toBeLessThan(intact.integrityFraction!);
+      expect(heating.finalFerries![0].status).toBe('intact');
+      expect(
+        beforeFire.commands.find(({ command }) => command.commandId === 'try-moored-departure')
+          ?.outcome,
+      ).toMatchObject({ status: 'rejected', reason: 'ferry-unavailable' });
+      const wrecked = wreck.finalFerries![0];
+      expect(wrecked).toMatchObject({
+        status: 'destroyed',
+        integrityFraction: 0,
+        landingId: FERRY_SOUTH_LANDING_ID,
+        positionMeters: intact.positionMeters,
+        speedMetersPerSecond: 0,
+      });
+      const originalCrew = input.scenario.groups[0].memberIds;
+      if (layout === 'occupied') {
+        expect(wrecked.manifest).toMatchObject({
+          phase: 'awaiting-landing',
+          memberIds: originalCrew,
+        });
+      } else {
+        expect(wrecked.manifest).toBeUndefined();
+      }
+      expect(final.finalFerries![0].manifest).toBeUndefined();
+      const crew = final.finalObservations![0].ownEntities.filter(({ entityId }) =>
+        originalCrew.includes(entityId),
+      );
+      expect(crew.map(({ entityId }) => entityId)).toEqual(originalCrew);
+      expect(crew.every(({ positionMeters }) => positionMeters.z > 11)).toBe(true);
+      expect(
+        final.commands.find(({ command }) => command.commandId === 'evacuated-crew-inland')?.outcome
+          .status,
+      ).toBe('executed');
+      for (const trace of [beforeFire, heating, wreck, final]) {
+        expect(trace.finalFerryCargo).toMatchObject({
+          cargoId: FERRY_CARGO_ID,
+          location: { kind: 'aboard', vesselId: FERRY_ID },
+        });
+        expect(trace.finalFerryCargo?.transfer).toBeUndefined();
+        const replay = replayTrace(trace, createRapierSpatialQueries);
+        try {
+          expect(JSON.stringify(replay.exportTrace())).toBe(JSON.stringify(trace));
+        } finally {
+          replay.dispose();
+        }
+      }
+    },
+  );
+
+  it('matches wreck, evacuation and cargo state at equal Worker ticks', () => {
+    const input = ferryFireRun('occupied');
+    const checkpoints = [590, 630, 1_100, 1_430, input.finalTick];
+    const reference = runThroughWorker(input, 1, checkpoints);
+    expect(reference.snapshots.get(1_100)?.ferryContacts?.[0].ownState).toMatchObject({
+      status: 'destroyed',
+      manifest: { phase: 'awaiting-landing' },
+    });
+    expect(reference.snapshots.get(1_430)?.ferryContacts?.[0].ownState?.manifest).toBeUndefined();
+    expect(reference.outcomes.get('evacuated-crew-inland')).toMatchObject({ status: 'executed' });
+    expect(runThroughWorker(input, 2, checkpoints)).toEqual(reference);
+    expect(runThroughWorker(input, 4, checkpoints)).toEqual(reference);
+  }, 35_000);
 });
 
 describe('ferry cargo drill', () => {

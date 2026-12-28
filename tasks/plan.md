@@ -352,6 +352,8 @@ The first drill uses one ferry, two authored landings and one infantry group. St
 
 Reed Shoal adds an authored east channel around water too shallow for the hull. The loaded ferry turns and sails through the waypoints, then reverses the order on the return. [Reed Shoal checkpoint](../docs/development/l02-ferry-route-checkpoint.md)
 
+Quay Fire tests a moored ferry's destruction against clear and occupied receiving ground. The wreck retains its collision footprint and cargo. The crew moves ashore as one group once all landing slots are clear. [Quay Fire checkpoint](../docs/development/l02-ferry-fire-checkpoint.md)
+
 ## 7. Main risks and decisions
 
 | Risk | Early experiment / response |

@@ -56,6 +56,7 @@ Follow the owner's global development and delegation workflow.
 - [L02 Passenger Ferry checkpoint](docs/development/l02-ferry-checkpoint.md) records the round trip, occupied landing and replay checks.
 - [L02 Ferry Cargo checkpoint](docs/development/l02-ferry-cargo-checkpoint.md) records the crate delivery trials, combined capacity and cargo replay checks.
 - [L02 Reed Shoal checkpoint](docs/development/l02-ferry-route-checkpoint.md) records the loaded channel round trip and turn-clearance checks.
+- [L02 Quay Fire checkpoint](docs/development/l02-ferry-fire-checkpoint.md) records hull destruction, atomic evacuation, and retained cargo on the wreck.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 
@@ -97,6 +98,7 @@ Whenever the owner adds or changes a game idea or constraint, update the registe
 - Pass `--ferry clear` or `--ferry occupied` to record the passenger ferry round trip, including the guard's move in the occupied-landing case.
 - Pass `--ferry-cargo clear` or `--ferry-cargo occupied` to record the cargo delivery and its state through shore and deck transfers.
 - Pass `--ferry-route` to record the loaded Reed Shoal round trip around both channel waypoints.
+- Pass `--ferry-fire clear` or `--ferry-fire occupied` to record the moored ferry's destruction and evacuation.
 - `docker compose run --build --rm tools pnpm exec tsx packages/simulation/src/terrainTrafficBenchmark.ts` measures two interacting gate exchanges and concurrent wing traffic with 200 warriors.
 - `docker compose run --build --rm tools pnpm benchmark:physics` runs the wide headless feasibility fixture. Add `--layout column` for the preordered column fixture.
 - `docker compose run --build --rm assets pnpm assets:generate` regenerates the owned GLBs in `public/assets`.

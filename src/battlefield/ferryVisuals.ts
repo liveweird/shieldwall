@@ -40,6 +40,8 @@ export class FerryVisuals {
   private readonly darkTimber: StandardMaterial;
   private readonly landing: StandardMaterial;
   private readonly remembered: StandardMaterial;
+  private readonly damagedTimber: StandardMaterial;
+  private readonly wreckTimber: StandardMaterial;
   private readonly cargoTimber: StandardMaterial;
   private readonly cargoBinding: StandardMaterial;
   private readonly channel: StandardMaterial;
@@ -56,6 +58,8 @@ export class FerryVisuals {
     this.landing = material(scene, 'ferry-landing', new Color3(0.58, 0.43, 0.2));
     this.remembered = material(scene, 'ferry-last-seen', new Color3(0.77, 0.56, 0.24));
     this.remembered.emissiveColor = new Color3(0.16, 0.09, 0.02);
+    this.damagedTimber = material(scene, 'ferry-scorched', new Color3(0.18, 0.12, 0.075));
+    this.wreckTimber = material(scene, 'ferry-wreck', new Color3(0.075, 0.06, 0.05));
     this.cargoTimber = material(scene, 'ferry-cargo-timber', new Color3(0.52, 0.31, 0.12));
     this.cargoBinding = material(scene, 'ferry-cargo-binding', new Color3(0.12, 0.09, 0.065));
     this.channel = material(scene, 'ferry-channel', new Color3(0.66, 0.55, 0.27));
@@ -84,7 +88,21 @@ export class FerryVisuals {
         contact.positionMeters.z,
       );
       visual.root.rotation.y = contact.facingRadians;
-      for (const mesh of visual.meshes) {
+      const ferryStatus = contact.status ?? contact.ownState?.status ?? 'intact';
+      const damaged = (contact.ownState?.integrityFraction ?? 1) < 0.65;
+      visual.root.rotation.z = ferryStatus === 'destroyed' ? 0.065 : 0;
+      visual.root.scaling.y = ferryStatus === 'destroyed' ? 0.72 : 1;
+      for (const [index, mesh] of visual.meshes.entries()) {
+        mesh.material =
+          ferryStatus === 'destroyed'
+            ? this.wreckTimber
+            : damaged
+              ? this.damagedTimber
+              : contact.visibility !== 'visible'
+                ? this.remembered
+                : index === 0 || index % 2 === 0
+                  ? this.timber
+                  : this.darkTimber;
         mesh.visibility = contact.visibility === 'visible' ? 1 : 0.42;
       }
     }
@@ -104,6 +122,8 @@ export class FerryVisuals {
     this.darkTimber.dispose();
     this.landing.dispose();
     this.remembered.dispose();
+    this.damagedTimber.dispose();
+    this.wreckTimber.dispose();
     this.cargoTimber.dispose();
     this.cargoBinding.dispose();
     this.channel.dispose();

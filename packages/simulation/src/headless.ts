@@ -47,6 +47,12 @@ import {
 } from './ferryScenario.js';
 import { createFerryCargoScenario, FERRY_CARGO_ID } from './ferryCargoScenario.js';
 import { createFerryRouteScenario, FERRY_ROUTE_STAGE } from './ferryRouteScenario.js';
+import {
+  createFerryFireScenario,
+  FERRY_FIRE_CREW_INLAND,
+  FERRY_FIRE_GUARD_BLOCK,
+  FERRY_FIRE_GUARD_CLEAR,
+} from './ferryFireScenario.js';
 import { createTerrainTrafficScenario, terrainTrafficOrders } from './terrainTrafficScenario.js';
 import {
   createFlankingScenario,
@@ -378,6 +384,45 @@ export function ferryRouteRun(): HeadlessRun {
     crewOrder(1_830, 'move-inland', { kind: 'move', destinationMeters: { x: 0, z: 19 } }),
   ];
   return { schemaVersion: 1, scenario, battleId, commands, finalTick: 1_950 };
+}
+
+export function ferryFireRun(layout: FerryLayout): HeadlessRun {
+  const scenario = createFerryFireScenario(layout);
+  const battleId = `${scenario.scenarioId}-battle`;
+  const issue = trainingCommander(battleId);
+  const crewOrder = (tick: number, id: string, order: CommandOrder) =>
+    issue(tick, id, FERRY_CREW_ID, 1, order);
+  const commands = [
+    crewOrder(0, 'stage-crew', { kind: 'move', destinationMeters: FERRY_STAGE }),
+    crewOrder(140, 'board-crew', { kind: 'board-ferry', vesselId: FERRY_ID }),
+    crewOrder(200, 'load-crate', {
+      kind: 'load-ferry-cargo',
+      vesselId: FERRY_ID,
+      cargoId: FERRY_CARGO_ID,
+    }),
+    crewOrder(260, 'try-moored-departure', {
+      kind: 'cross-ferry',
+      vesselId: FERRY_ID,
+      landingId: FERRY_NORTH_LANDING_ID,
+    }),
+    ...(layout === 'occupied'
+      ? [
+          issue(280, 'occupy-shore', FERRY_LANDING_GUARD_ID, 1, {
+            kind: 'move',
+            destinationMeters: FERRY_FIRE_GUARD_BLOCK,
+          }),
+          issue(1_250, 'clear-shore', FERRY_LANDING_GUARD_ID, 1, {
+            kind: 'move',
+            destinationMeters: FERRY_FIRE_GUARD_CLEAR,
+          }),
+        ]
+      : []),
+    crewOrder(1_450, 'evacuated-crew-inland', {
+      kind: 'move',
+      destinationMeters: FERRY_FIRE_CREW_INLAND,
+    }),
+  ];
+  return { schemaVersion: 1, scenario, battleId, commands, finalTick: 1_600 };
 }
 
 export function cliffHamletRun(mode: 'ascent' | 'skirmish'): HeadlessRun {
@@ -910,12 +955,21 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
-  if (process.argv[2] === '--ferry' || process.argv[2] === '--ferry-cargo') {
+  if (
+    process.argv[2] === '--ferry' ||
+    process.argv[2] === '--ferry-cargo' ||
+    process.argv[2] === '--ferry-fire'
+  ) {
     const requested = process.argv[3] ?? 'clear';
     const layout = FERRY_LAYOUTS.find((value) => value === requested);
     if (!layout) throw new Error(`Unknown ferry layout. Choose ${FERRY_LAYOUTS.join(', ')}.`);
     await initializeRapier();
-    const run = process.argv[2] === '--ferry' ? ferryRun(layout) : ferryCargoRun(layout);
+    const run =
+      process.argv[2] === '--ferry'
+        ? ferryRun(layout)
+        : process.argv[2] === '--ferry-cargo'
+          ? ferryCargoRun(layout)
+          : ferryFireRun(layout);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
