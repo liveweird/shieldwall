@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { completeFerryTransfer } from './ferryActions.js';
 
 const FERRY_ID = 'reed-ferry';
 const CARGO_ID = 'reed-supply-crate';
@@ -10,24 +11,6 @@ async function moveSelectedGroup(page: Page, x: string, z: string) {
   await page.getByRole('button', { name: '4×', exact: true }).click();
   const movement = page.getByText('Movement', { exact: true }).locator('..').locator('dd');
   await expect(movement).toHaveText('arrived', { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
-}
-
-async function completeTransfer(page: Page, buttonName: 'Board ferry' | 'Load cargo') {
-  await expect(page.getByRole('button', { name: buttonName, exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: buttonName, exact: true }).click();
-  await page.getByRole('button', { name: '4×', exact: true }).click();
-  if (buttonName === 'Board ferry') {
-    await expect(page.getByRole('status', { name: 'Ferry transfer status' })).toHaveAttribute(
-      'data-transfer-phase',
-      'aboard',
-    );
-  } else {
-    await expect(page.getByRole('status', { name: 'Ferry cargo status' })).toHaveAttribute(
-      'data-cargo-location',
-      `aboard:${FERRY_ID}`,
-    );
-  }
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 }
 
@@ -64,8 +47,8 @@ test('carries cargo around Reed Shoal and returns through the authored channel',
 
   await page.getByLabel('Selected group').selectOption('reed-ferry-crew');
   await moveSelectedGroup(page, '0', '15');
-  await completeTransfer(page, 'Board ferry');
-  await completeTransfer(page, 'Load cargo');
+  await completeFerryTransfer(page, 'Board ferry', FERRY_ID);
+  await completeFerryTransfer(page, 'Load cargo', FERRY_ID);
 
   const channelStates = await routeStatus.evaluateHandle((status) => {
     const observed = new Map<string, string>();
@@ -104,7 +87,7 @@ test('carries cargo around Reed Shoal and returns through the authored channel',
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 
   await unloadCargo(page, 'north-landing');
-  await completeTransfer(page, 'Load cargo');
+  await completeFerryTransfer(page, 'Load cargo', FERRY_ID);
   await page.getByRole('button', { name: 'Cross to other landing' }).click();
   await page.getByRole('button', { name: '4×', exact: true }).click();
   await expect(ferryStatus).toHaveAttribute('data-ferry-phase', 'crossing');

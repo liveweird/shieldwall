@@ -33,3 +33,5 @@ Ten CLI replay comparisons matched byte for byte. They include both fire layouts
 The reference Mac ran the occupied drill in Chrome `159.0.8154.113` at 1920 × 1080 with the WebGL and automatic renderer settings. Both observed the blocked shore, evacuated after the guard moved, reached the inland destination, and reported no browser errors. See `test-results/l02-fire/native-report.json` and the `native-*-{blocked,evacuated}.png` captures.
 
 Containerized verification passed 731 tests across 104 files. All 62 Playwright cases passed, including the occupied Quay Fire playthrough. See `test-results/l02-fire/verify.log` and `test-results/l02-fire/browser-full.log`.
+
+The shared ferry browser check waits for cargo to reach the deck before pausing. Both Quay Fire and Reed Shoal passed twice against the extracted Fire archive with that check. See `test-results/l02-fire-final/browser-transfer.log`.

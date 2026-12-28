@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { completeFerryTransfer } from './ferryActions.js';
 
 const FERRY_ID = 'reed-ferry';
 const CARGO_ID = 'reed-supply-crate';
@@ -16,21 +17,6 @@ async function moveSelectedGroup(
   await beforePause?.();
   const movement = page.getByText('Movement', { exact: true }).locator('..').locator('dd');
   await expect(movement).toHaveText('arrived', { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
-}
-
-async function completeTransfer(page: Page, buttonName: 'Board ferry' | 'Load cargo') {
-  await expect(page.getByRole('button', { name: buttonName, exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: buttonName, exact: true }).click();
-  await page.getByRole('button', { name: '4×', exact: true }).click();
-  const status =
-    buttonName === 'Board ferry'
-      ? page.getByRole('status', { name: 'Ferry transfer status' })
-      : page.getByRole('status', { name: 'Ferry cargo status' });
-  await expect(status).toHaveAttribute(
-    'data-transfer-phase',
-    buttonName === 'Board ferry' ? 'aboard' : 'idle',
-  );
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 }
 
@@ -56,10 +42,9 @@ test('evacuates the crew from a blocked quay-fire wreck while cargo remains aboa
 
   await page.getByLabel('Selected group').selectOption('reed-ferry-crew');
   await moveSelectedGroup(page, '0', '8');
-  await completeTransfer(page, 'Board ferry');
-  await completeTransfer(page, 'Load cargo');
+  await completeFerryTransfer(page, 'Board ferry', FERRY_ID);
+  await completeFerryTransfer(page, 'Load cargo', FERRY_ID);
   await expect(cargoStatus).toHaveAttribute('data-cargo-id', CARGO_ID);
-  await expect(cargoStatus).toHaveAttribute('data-cargo-location', `aboard:${FERRY_ID}`);
 
   await page.getByLabel('Selected group').selectOption('reed-landing-guard');
   await moveSelectedGroup(page, '-1.5', '8');
