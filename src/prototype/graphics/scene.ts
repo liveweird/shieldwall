@@ -384,11 +384,13 @@ export class GraphicsPrototypeScene implements PrototypeScene {
 
     this.instrumentation = new EngineInstrumentation(engine);
     this.instrumentation.captureGPUFrameTime = true;
-    engine.onContextLostObservable.add(() => {
-      // Babylon retains its pending GPU timer query after context loss. Stop
-      // polling it because that handle cannot be used by the restored context.
-      this.instrumentation.captureGPUFrameTime = false;
-    });
+    if (backend === 'WebGL 2') {
+      engine.onContextLostObservable.add(() => {
+        // Babylon retains its pending WebGL timer query after context loss.
+        // The restored context cannot use that handle.
+        this.instrumentation.captureGPUFrameTime = false;
+      });
+    }
     engine.onContextRestoredObservable.add(() => {
       this.lastFrameAt = performance.now();
       this.resetMetricsWindow();
