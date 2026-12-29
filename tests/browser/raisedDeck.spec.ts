@@ -251,3 +251,33 @@ test('plays the Watchtower company with a two-warrior Worker order', async ({ pa
   await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 100_000 });
   await expect(detail(page, 'Current level')).toHaveText('Raised platform');
 });
+
+test('presents a continuous ramp and picks the destination platform in the Worker', async ({
+  page,
+}) => {
+  test.setTimeout(155_000);
+  await page.goto('/?mode=command&arena=raised-deck-ramp&renderer=webgl');
+  await expect(page.getByText('Raised Deck · Ramp approach', { exact: true })).toBeVisible();
+  await expectSelectedGroup(page, GROUND_WALKER);
+  await page.getByLabel('Selected group').selectOption(STAIR_WALKER);
+  const visual = page.locator('[data-walkable-ramps]');
+  await expect(visual).toHaveAttribute('data-walkable-ramps', '1');
+  await expect(visual).toHaveAttribute('data-walkable-stairs', '0');
+  await expect(visual).toHaveAttribute('data-walkable-meshes', '2');
+  const battlefield = page.getByRole('region', { name: 'Battlefield view' });
+  await battlefield.scrollIntoViewIfNeeded();
+  const bounds = await battlefield.boundingBox();
+  if (!bounds) throw new Error('Raised Deck canvas has no bounds');
+  await expect(visual).toHaveAttribute('data-raised-x-ratio', /[0-9]/);
+  const x = Number(await visual.getAttribute('data-raised-x-ratio'));
+  const y = Number(await visual.getAttribute('data-raised-y-ratio'));
+  await page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y, {
+    button: 'right',
+  });
+  await expect(page.getByLabel('Destination level')).toHaveValue('raised-platform');
+  await expect(page.locator('[data-surface-id]')).toHaveAttribute('data-y', '3');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Current level')).toHaveText('Ramp');
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform');
+});

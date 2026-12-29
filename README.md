@@ -186,6 +186,8 @@ Open [Raised Deck](http://127.0.0.1:5173/?mode=command&arena=raised-deck) and se
 
 Open [Watchtower](http://127.0.0.1:5173/?mode=command&arena=watchtower) to enter the north doorway and reach the fighting deck by the south stair. Use [Watchtower Companies](http://127.0.0.1:5173/?mode=command&arena=watchtower-companies) to try the same climb with a formation and defenders. Pass `--watchtower` or `--watchtower-companies` to record them. [Company checkpoint](docs/development/l10-watchtower-companies-checkpoint.md).
 
+Open [Raised Deck Ramp](http://127.0.0.1:5173/?mode=command&arena=raised-deck-ramp) to pick the upper walkway and climb on continuous sloped support. [Ramp checkpoint](docs/development/l10-raised-deck-ramp-checkpoint.md).
+
 Open [Clearance Trial](http://127.0.0.1:5173/?mode=command&arena=clearance-trial) and compare the spear, sword and axe groups with **Side posts** and **Axe lane open**. Pass `--clearance-trial open`, `--clearance-trial posts`, or `--clearance-trial gap` for the matched exercises. [Clearance Trial checkpoint](docs/development/l13-clearance-trial-checkpoint.md).
 
 Open [Formation Contact](http://127.0.0.1:5173/?mode=command&arena=formation-contact) to compare individual steps with fixed places, or choose **Wounded flank** to inspect a front warrior and reserve exchanging places. [Formation Contact checkpoint](docs/development/l13a-formation-contact-checkpoint.md).

@@ -6,13 +6,17 @@ import {
   ShadowGenerator,
   StandardMaterial,
   TransformNode,
+  VertexBuffer,
+  VertexData,
 } from '@babylonjs/core';
 import type { ArenaBoundsMeters, WalkableStructure } from '../../packages/contracts/src/index.js';
+import { isRampSolid, rampTopElevation } from '../../packages/simulation/src/rampGeometry.js';
 import { WalkableStructureGeometry } from '../../packages/simulation/src/walkableStructure.js';
 
 export interface WalkableStructureVisualTelemetry {
   platforms: number;
   stairs: number;
+  ramps?: number;
   meshes: number;
   pickableMeshes: number;
   shadowCasters: number;
@@ -100,6 +104,22 @@ export class WalkableStructureVisuals {
         baseElevation + height / 2,
         (solid.boundsMeters.minZ + solid.boundsMeters.maxZ) / 2,
       );
+      if (isRampSolid(solid)) {
+        const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+        const indices = mesh.getIndices()!;
+        const normals: number[] = [];
+        for (let index = 0; index < positions.length; index += 3) {
+          if (positions[index + 1] <= 0) continue;
+          positions[index + 1] =
+            rampTopElevation(solid, {
+              x: positions[index] + mesh.position.x,
+              z: positions[index + 2] + mesh.position.z,
+            }) - mesh.position.y;
+        }
+        VertexData.ComputeNormals(positions, indices, normals);
+        mesh.setVerticesData(VertexBuffer.PositionKind, positions);
+        mesh.setVerticesData(VertexBuffer.NormalKind, normals);
+      }
       const platform = geometry.platforms[solidIndex];
       mesh.material = platform ? this.platformMaterial : this.stairMaterial;
       mesh.isPickable = platform !== undefined;
@@ -119,7 +139,8 @@ export class WalkableStructureVisuals {
     const shadowList = this.shadows.getShadowMap()?.renderList ?? [];
     this.telemetryValue = {
       platforms: definition.platforms.length,
-      stairs: definition.stairs.length,
+      stairs: definition.stairs.filter(({ surfaceKind }) => surfaceKind !== 'ramp').length,
+      ...(definition.stairs.some(({ surfaceKind }) => surfaceKind === 'ramp') ? { ramps: 1 } : {}),
       meshes: this.meshes.length,
       pickableMeshes: this.meshes.filter(({ isPickable }) => isPickable).length,
       shadowCasters: this.meshes.filter((mesh) => shadowList.includes(mesh)).length,

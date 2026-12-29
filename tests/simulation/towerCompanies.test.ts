@@ -28,11 +28,11 @@ const climb = {
   destinationMeters: TOWER_PLATFORM_DESTINATION,
 } as const;
 
-function issue(battle: BattleSession, order: CommandOrder) {
+function issue(battle: BattleSession, order: CommandOrder, commandId: string = order.kind) {
   return battle.submit('reed', {
     schemaVersion: 1,
     battleId: BATTLE_ID,
-    commandId: order.kind,
+    commandId,
     issuerFactionId: 'reed',
     groupId: TOWER_VISITOR_ID,
     groupRevision: 1,
@@ -64,6 +64,123 @@ function support(battle: BattleSession, entityId: string) {
 }
 
 describe('Watchtower company combat', () => {
+  it.each(['engage', 'shoot', 'rally'] as const)(
+    'clears a ground staging plan when %s executes',
+    (kind) => {
+      const battle = new BattleSession(BATTLE_ID, createTowerCompaniesScenario());
+      try {
+        expect(issue(battle, climb).status).toBe('accepted');
+        battle.advanceTicks(1);
+        expect(issue(battle, { kind }).status).toBe('accepted');
+        battle.advanceTicks(1);
+        expect(battle.observe('reed').ownGroups[0].activeOrder.kind).toBe(kind);
+        expect(
+          issue(
+            battle,
+            {
+              kind: 'move',
+              destinationSurfaceId: RAISED_DECK_GROUND_ID,
+              destinationMeters: TOWER_INTERIOR_DESTINATION,
+            },
+            'ground-move',
+          ).status,
+        ).toBe('accepted');
+        battle.advanceTicks(240);
+        expect(battle.observe('reed').ownGroups[0].movement?.status).toBe('arrived');
+      } finally {
+        battle.dispose();
+      }
+    },
+  );
+
+  it('allows reassignment from the destination level after the file clears the landing', () => {
+    const battle = new BattleSession(BATTLE_ID, startsAtStair());
+    try {
+      expect(issue(battle, climb).status).toBe('accepted');
+      for (let tick = 0; tick < 600; tick += 1) {
+        battle.advanceTicks(1);
+        const current = battle.observe('reed');
+        if (
+          current.ownSurfaceAssignments!.every(
+            ({ supportId }) => supportId === RAISED_DECK_PLATFORM_ID,
+          ) &&
+          current.ownEntities.every(({ positionMeters }) => positionMeters.x < -0.75)
+        )
+          break;
+      }
+      const current = battle.observe('reed');
+      expect(current.ownGroups[0].movement?.status).toBe('moving');
+      expect(
+        current.ownSurfaceAssignments!.every(
+          ({ supportId }) => supportId === RAISED_DECK_PLATFORM_ID,
+        ),
+      ).toBe(true);
+      expect(issue(battle, { kind: 'rally' }).status).toBe('accepted');
+      battle.advanceTicks(1);
+      expect(
+        issue(
+          battle,
+          {
+            kind: 'move',
+            destinationSurfaceId: RAISED_DECK_GROUND_ID,
+            destinationMeters: { x: 0, z: -11 },
+          },
+          'downstairs',
+        ).status,
+      ).toBe('accepted');
+    } finally {
+      battle.dispose();
+    }
+  });
+
+  it('retains the transfer while the last member still owns the exit lip', () => {
+    const battle = new BattleSession(BATTLE_ID, startsAtStair());
+    try {
+      expect(issue(battle, climb).status).toBe('accepted');
+      let atExit = false;
+      for (let tick = 0; tick < 600 && !atExit; tick += 1) {
+        battle.advanceTicks(1);
+        const current = battle.observe('reed');
+        atExit =
+          current.ownSurfaceAssignments!.every(
+            ({ supportId }) => supportId === RAISED_DECK_PLATFORM_ID,
+          ) &&
+          current.ownEntities.some(
+            ({ positionMeters }) => positionMeters.x === 0 && positionMeters.z === -3,
+          );
+      }
+      expect(atExit).toBe(true);
+      expect(issue(battle, { kind: 'engage' }).status).toBe('accepted');
+      battle.advanceTicks(1);
+      expect(
+        issue(
+          battle,
+          {
+            kind: 'move',
+            destinationSurfaceId: RAISED_DECK_GROUND_ID,
+            destinationMeters: { x: 0, z: -11 },
+          },
+          'reverse-while-owning-lip',
+        ),
+      ).toMatchObject({ status: 'rejected', reason: 'unsupported-order' });
+      expect(issue(battle, climb, 'resume-exit')).toMatchObject({ status: 'accepted' });
+      battle.advanceTicks(180);
+      expect(battle.observe('reed').ownGroups[0].movement?.status).toBe('arrived');
+    } finally {
+      battle.dispose();
+    }
+  });
+
+  it('rejects authored shieldwall stances for companies', () => {
+    const scenario = createTowerCompaniesScenario();
+    scenario.groups[0].initialFormation = {
+      filesPerRank: 2,
+      facingRadians: Math.PI,
+      stance: 'shieldwall',
+    };
+    expect(() => new BattleSession(BATTLE_ID, scenario)).toThrow(/requires the shieldwall ruleset/);
+  });
+
   it('releases arrows from both archers in one company order on the fighting deck', () => {
     const scenario = createTowerCompaniesScenario();
     for (const [id, x] of [

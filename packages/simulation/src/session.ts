@@ -143,6 +143,7 @@ import {
   DROMEDARY_RULESET_ID,
   PACK_DELIVERY_RULESET_ID,
   OVERLAP_COMBAT_RULESET_ID,
+  OVERLAP_RAMP_RULESET_ID,
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
@@ -480,6 +481,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return OVERLAP_V2_SESSION_BUILD;
     case OVERLAP_COMBAT_RULESET_ID:
       return OVERLAP_COMBAT_RULESET_ID;
+    case OVERLAP_RAMP_RULESET_ID:
+      return OVERLAP_RAMP_RULESET_ID;
     case TOWER_RULESET_ID:
     case TOWER_COMPANIES_RULESET_ID:
       return rulesetId;
@@ -3832,6 +3835,20 @@ export class BattleSession {
         };
   }
 
+  private surfaceTransferCanStop(group: GroupState): boolean {
+    const supportIds = new Set(
+      group.memberIds.map((id) => this.surfaceAssignments!.get(id)!.supportId),
+    );
+    const [supportId] = supportIds;
+    return (
+      supportIds.size === 1 &&
+      !this.walkableStructure!.connection(supportId) &&
+      !this.surfaceStairReservations(group.factionId).snapshot.some(({ entityId }) =>
+        group.memberIds.includes(entityId),
+      )
+    );
+  }
+
   private installSurfaceMovementOrder(
     group: GroupState,
     order: GroupOrder,
@@ -3854,6 +3871,13 @@ export class BattleSession {
           if (route) this.surfaceGroupRoutes.set(group, [...route]);
           else this.stairGroupTransfers.set(group, this.planSurfaceGroupTransfer(group, order)!);
         }
+      } else if (transfer && order.kind !== 'hold' && this.surfaceTransferCanStop(group)) {
+        this.stairGroupTransfers.delete(group);
+        const { centroid, offsets } = formationGeometry(
+          group.memberIds.map((id) => this.entityById.get(id)!),
+        );
+        group.centroid = centroid;
+        group.offsets = offsets;
       }
       // A held file keeps any lease it acquired until its moving member clears the landing.
       group.movement = {
@@ -8036,7 +8060,9 @@ function validateScenarioReferences(
     scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID ||
     scenario.rulesetId === TOWER_COMPANIES_RULESET_ID ||
     skirmishEnabled;
-  const shieldwallEnabled = scenario.rulesetId === SHIELDWALL_RULESET_ID || moraleEnabled;
+  const shieldwallEnabled =
+    scenario.rulesetId === SHIELDWALL_RULESET_ID ||
+    (moraleEnabled && scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID);
   const meleeEnabled =
     scenario.rulesetId === MELEE_RULESET_ID ||
     supportsOverlapCombatRuleset(scenario.rulesetId) ||
@@ -8249,7 +8275,19 @@ function validateScenarioReferences(
 
   const groupIds = new Set<Identifier>();
   const membership = new Map<Identifier, number>();
+  const initialSupportIds = new Map(
+    scenario.surfaceAssignments?.map(({ entityId, supportId }) => [entityId, supportId]),
+  );
   for (const group of scenario.groups) {
+    if (
+      walkableStructure &&
+      group.initialOrder &&
+      group.memberIds.some((id) => {
+        const supportId = initialSupportIds.get(id);
+        return supportId !== undefined && walkableStructure.connection(supportId) !== undefined;
+      })
+    )
+      invalidScenario(`Group ${group.groupId} initial combat order requires a resting support.`);
     if (group.initialOrder !== undefined && !meleeEnabled)
       invalidScenario(`Group ${group.groupId} initial order requires the melee ruleset.`);
     if (
@@ -8274,6 +8312,7 @@ function validateScenarioReferences(
     if (
       (scenario.rulesetId === OVERLAP_RULESET_ID ||
         scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID ||
+        scenario.rulesetId === OVERLAP_RAMP_RULESET_ID ||
         scenario.rulesetId === TOWER_RULESET_ID) &&
       group.memberIds.length !== 1
     )

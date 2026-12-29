@@ -2211,7 +2211,8 @@
                   "l10-overlap-v2",
                   "l10-overlap-combat-v1",
                   "l10-tower-v1",
-                  "l10-tower-companies-v1"
+                  "l10-tower-companies-v1",
+                  "l10-overlap-ramp-v1"
                 ]
               }
             }
@@ -2240,10 +2241,36 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l10-overlap-v1", "l10-overlap-v2", "l10-overlap-combat-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l10-overlap-v1",
+                  "l10-overlap-v2",
+                  "l10-overlap-combat-v1",
+                  "l10-overlap-ramp-v1"
+                ]
+              }
             }
           },
           "then": { "properties": { "obstacles": { "type": "array", "maxItems": 0 } } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l10-overlap-ramp-v1" } }
+          },
+          "else": {
+            "properties": {
+              "walkableStructure": {
+                "type": "object",
+                "properties": {
+                  "stairs": {
+                    "type": "array",
+                    "items": { "type": "object", "properties": { "surfaceKind": false } }
+                  }
+                }
+              }
+            }
+          }
         },
         {
           "if": {
@@ -3473,7 +3500,8 @@
                   "l10-overlap-v2",
                   "l10-overlap-combat-v1",
                   "l10-tower-v1",
-                  "l10-tower-companies-v1"
+                  "l10-tower-companies-v1",
+                  "l10-overlap-ramp-v1"
                 ]
               }
             }
@@ -3495,6 +3523,25 @@
                       "type": "object",
                       "properties": { "destinationSurfaceId": false }
                     }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l10-overlap-ramp-v1" } }
+          },
+          "else": {
+            "properties": {
+              "walkableStructure": {
+                "type": "object",
+                "properties": {
+                  "stairs": {
+                    "type": "array",
+                    "items": { "type": "object", "properties": { "surfaceKind": false } }
                   }
                 }
               }
@@ -4928,10 +4975,12 @@
         "toSurfaceId",
         "lowerLandingMeters",
         "upperLandingMeters",
-        "widthMeters",
-        "stepCount"
+        "widthMeters"
       ],
       "additionalProperties": false,
+      "if": { "required": ["surfaceKind"], "properties": { "surfaceKind": true } },
+      "then": { "properties": { "stepCount": false } },
+      "else": { "required": ["stepCount"], "properties": { "stepCount": true } },
       "properties": {
         "connectionId": { "$ref": "#/$defs/Identifier" },
         "fromSurfaceId": { "$ref": "#/$defs/Identifier" },
@@ -4939,7 +4988,8 @@
         "lowerLandingMeters": { "$ref": "#/$defs/GroundPointMeters" },
         "upperLandingMeters": { "$ref": "#/$defs/GroundPointMeters" },
         "widthMeters": { "type": "number", "minimum": 1, "maximum": 3 },
-        "stepCount": { "type": "integer", "minimum": 2, "maximum": 16 }
+        "stepCount": { "type": "integer", "minimum": 2, "maximum": 16 },
+        "surfaceKind": { "const": "ramp" }
       }
     },
     "WalkableStructure": {

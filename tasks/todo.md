@@ -431,8 +431,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Dependencies: S19, S20 and terrain traversal profiles.
   - Evidence: matched marches, distant contact memory, first-arrow dispersion, and fixed-tick winter presentation. [Winter Meadow checkpoint](../docs/development/l09-winter-meadow-checkpoint.md).
 
-- [ ] **L10 — Walkable 3D structures and overlapping surfaces**
-  - Status: in progress. Overlapping group movement, stair traffic, the enterable watchtower and supported company combat are qualified. A sloped ramp connection remains open.
+- [x] **L10 — Walkable 3D structures and overlapping surfaces**
   - Scope: enterable towers and strongholds, stair and ramp connections, elevated walkways and platforms sharing a horizontal position with walkable ground below them.
   - Acceptance: movement and orders identify the intended surface. Warriors use supported connections, retain the correct elevation, and wait or adapt formations in narrow passages. Floors, walls and openings affect sight and projectile trajectories. Targeting, picking and camera inspection resolve the same surfaces.
   - Verify: a tower with a ground entrance, a climb and a fighting platform, plus an overlapping walkway and ground route. Check route selection, contact across elevations, projectile and sight obstruction, browser selection and deterministic replay.
@@ -441,7 +440,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify formations moving and holding on ground, deck and shared stairs. [Raised Deck formations](../docs/development/l10-raised-deck-groups-checkpoint.md).
   - [x] Verify melee and arrow contacts around the slab and stairs, and qualify a watchtower with a ground entrance and a fighting deck. [Raised Deck combat](../docs/development/l10-raised-deck-combat-checkpoint.md) · [Watchtower](../docs/development/l10-watchtower-checkpoint.md).
   - [x] Exercise company combat and casualty recovery on connected levels with support-aware morale. [Watchtower companies](../docs/development/l10-watchtower-companies-checkpoint.md).
-  - [ ] Qualify ramp connections with continuous sloped support, clearance and shared occlusion.
+  - [x] Qualify ramp connections with continuous sloped support, clearance and shared occlusion. [Raised Deck ramp checkpoint](../docs/development/l10-raised-deck-ramp-checkpoint.md).
 
 - [ ] **L11 — Windows browser qualification (deferred)**
   - Scope: Windows-specific playtesting, compatibility work and native GPU qualification. Resume when the owner reopens Windows work.

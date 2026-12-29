@@ -954,6 +954,7 @@ export function BattlefieldView({
         data-gate-observed-tick={structureVisual.observedTick}
         data-walkable-platforms={walkableStructureVisual.platforms}
         data-walkable-stairs={walkableStructureVisual.stairs}
+        data-walkable-ramps={walkableStructureVisual.ramps}
         data-walkable-meshes={walkableStructureVisual.meshes}
         data-walkable-pickable-meshes={walkableStructureVisual.pickableMeshes}
         data-walkable-shadow-casters={walkableStructureVisual.shadowCasters}

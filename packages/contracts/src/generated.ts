@@ -925,7 +925,8 @@ export interface WalkableStair {
   lowerLandingMeters: GroundPointMeters;
   upperLandingMeters: GroundPointMeters;
   widthMeters: number;
-  stepCount: number;
+  stepCount?: number;
+  surfaceKind?: 'ramp';
 }
 export interface SurfaceAssignment {
   entityId: Identifier;

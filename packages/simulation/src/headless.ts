@@ -192,6 +192,7 @@ import {
   RAISED_DECK_COMBAT_LAYOUTS,
   RAISED_DECK_COMBAT_REED_ID,
 } from './raisedDeckCombatScenario.js';
+import { createRaisedDeckRampScenario } from './raisedDeckRampScenario.js';
 import { createTowerCompaniesScenario } from './towerCompaniesScenario.js';
 import {
   createTowerScenario,
@@ -1035,8 +1036,7 @@ export function winterMeadowRun(layout: WinterLayout): HeadlessRun {
   };
 }
 
-export function raisedDeckRun(): HeadlessRun {
-  const scenario = createRaisedDeckScenario();
+export function raisedDeckRun(scenario = createRaisedDeckScenario()): HeadlessRun {
   const battleId = `${scenario.scenarioId}-drill`;
   const issue = trainingCommander(battleId);
   return {
@@ -1854,6 +1854,14 @@ async function main(): Promise<void> {
   }
   if (process.argv[2] === '--raised-deck-groups') {
     process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckGroupsRun()))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--raised-deck-ramp') {
+    const layout = process.argv[3] ?? 'ramp';
+    if (layout !== 'ramp' && layout !== 'stair') throw new Error('Expected ramp or stair.');
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(raisedDeckRun(createRaisedDeckRampScenario(layout === 'ramp'))))}\n`,
+    );
     return;
   }
   if (process.argv[2] === '--raised-deck') {
