@@ -158,9 +158,12 @@ import {
   type WinterLayout,
 } from '../../packages/simulation/src/winterScenario.js';
 import {
+  createRaisedDeckGroupsScenario,
   createRaisedDeckScenario,
+  createRaisedDeckStairGroupsScenario,
   RAISED_DECK_DESTINATION,
   RAISED_DECK_PLATFORM_ID,
+  RAISED_DECK_STAIRS_ID,
 } from '../../packages/simulation/src/raisedDeckScenario.js';
 import {
   CLEARANCE_TRIAL_LAYOUTS,
@@ -322,7 +325,10 @@ const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
 const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
-const isRaisedDeckArena = query.get('arena') === 'raised-deck';
+const isRaisedDeckGroupsArena = query.get('arena') === 'raised-deck-groups';
+const isRaisedDeckStairArena = query.get('arena') === 'raised-deck-stair-exchange';
+const isRaisedDeckArena =
+  query.get('arena') === 'raised-deck' || isRaisedDeckGroupsArena || isRaisedDeckStairArena;
 const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
@@ -509,6 +515,8 @@ const commandArenas = [
   'weather-ford',
   'winter-meadow',
   'raised-deck',
+  'raised-deck-groups',
+  'raised-deck-stair-exchange',
   'clearance-trial',
   'fire',
   'structures',
@@ -641,6 +649,10 @@ function createCommandScenario() {
   switch (currentArena) {
     case 'raised-deck':
       return createRaisedDeckScenario();
+    case 'raised-deck-groups':
+      return createRaisedDeckGroupsScenario();
+    case 'raised-deck-stair-exchange':
+      return createRaisedDeckStairGroupsScenario(true);
     case 'winter-meadow':
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
@@ -777,7 +789,9 @@ function destinationLevelLabel(surfaceId: string): string {
     ? 'Raised platform'
     : surfaceId === 'ground'
       ? 'Ground'
-      : surfaceId;
+      : surfaceId === RAISED_DECK_STAIRS_ID
+        ? 'Stair'
+        : surfaceId;
 }
 
 function isGroupOrder(order: CommandOrder): order is GroupOrder {
@@ -1141,7 +1155,13 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Weather field', 'weather', isWeatherArena, 'Restart weather field'),
       scenario('Weather ford', 'weather-ford', isWeatherFordArena, 'Restart weather ford'),
       scenario('Winter Meadow', 'winter-meadow', isWinterMeadowArena),
-      scenario('Raised Deck', 'raised-deck', isRaisedDeckArena),
+      scenario(
+        'Raised Deck',
+        'raised-deck',
+        isRaisedDeckArena && !isRaisedDeckGroupsArena && !isRaisedDeckStairArena,
+      ),
+      scenario('Raised Deck formations', 'raised-deck-groups', isRaisedDeckGroupsArena),
+      scenario('Raised Deck stair exchange', 'raised-deck-stair-exchange', isRaisedDeckStairArena),
       scenario('Ember Meadow', 'fire', isFireArena),
     ],
   },
@@ -2165,9 +2185,12 @@ function CommandBattle({
   const raisedDeckPlatform = observation?.walkableStructure?.platforms.find(
     ({ surfaceId }) => surfaceId === RAISED_DECK_PLATFORM_ID,
   );
-  const selectedSupportId = observation?.ownSurfaceAssignments?.find(({ entityId }) =>
-    selectedGroup?.memberIds.includes(entityId),
-  )?.supportId;
+  const selectedSupportCounts = new Map<string, number>();
+  for (const { entityId, supportId } of observation?.ownSurfaceAssignments ?? [])
+    if (selectedGroup?.memberIds.includes(entityId))
+      selectedSupportCounts.set(supportId, (selectedSupportCounts.get(supportId) ?? 0) + 1);
+  const selectedSupportId =
+    selectedSupportCounts.size === 1 ? selectedSupportCounts.keys().next().value : undefined;
   const selectedWeapon = selectedEntity?.equipment
     ? getWeaponProfile(selectedEntity.equipment.weaponProfileId)
     : undefined;
@@ -2634,7 +2657,13 @@ function CommandBattle({
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
               ) : isRaisedDeckArena ? (
-                'Raised Deck · Overlapping destinations'
+                isRaisedDeckStairArena ? (
+                  'Raised Deck · Stair exchange'
+                ) : isRaisedDeckGroupsArena ? (
+                  'Raised Deck · Overlapping formations'
+                ) : (
+                  'Raised Deck · Overlapping destinations'
+                )
               ) : isClearanceTrial ? (
                 `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
               ) : isTerrainTrafficArena ? (
@@ -3234,13 +3263,15 @@ function CommandBattle({
                         : 'Terrain route estimate'}
                     </strong>
                     <span>
-                      {displayedRoutePreview.preview.kind === 'formation'
-                        ? 'Formation-width route'
-                        : displayedRoutePreview.preview.kind === 'single-file'
-                          ? 'Single-file corridor'
-                          : displayedRoutePreview.preview.reason === 'mixed-mounts'
-                            ? 'Split mounted riders from infantry to issue a move'
-                            : 'Unreachable in known terrain'}
+                      {displayedRoutePreview.preview.reason === 'in-transit'
+                        ? 'Formation spread across supports'
+                        : displayedRoutePreview.preview.kind === 'formation'
+                          ? 'Formation-width route'
+                          : displayedRoutePreview.preview.kind === 'single-file'
+                            ? 'Single-file corridor'
+                            : displayedRoutePreview.preview.reason === 'mixed-mounts'
+                              ? 'Split mounted riders from infantry to issue a move'
+                              : 'Unreachable in known terrain'}
                     </span>
                   </div>
                   {displayedRoutePreview.preview.destinationSurfaceId ? (
@@ -3580,8 +3611,11 @@ function CommandBattle({
             >
               <strong>Two levels, one horizontal destination</strong>
               <span>
-                Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised
-                platform explicitly; right-clicking the deck selects its level.
+                {isRaisedDeckStairArena
+                  ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                  : isRaisedDeckGroupsArena
+                    ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                    : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}
@@ -5553,11 +5587,15 @@ function CommandBattle({
                       : '—'}
                   </dd>
                 </div>
-                {isRaisedDeckArena && selectedSupportId && (
+                {isRaisedDeckArena && selectedSupportCounts.size > 0 && (
                   <div>
                     <dt>Current level</dt>
                     <dd data-support-id={selectedSupportId}>
-                      {destinationLevelLabel(selectedSupportId)}
+                      {selectedSupportId
+                        ? destinationLevelLabel(selectedSupportId)
+                        : [...selectedSupportCounts]
+                            .map(([id, count]) => `${destinationLevelLabel(id)} · ${count}`)
+                            .join(', ')}
                     </dd>
                   </div>
                 )}

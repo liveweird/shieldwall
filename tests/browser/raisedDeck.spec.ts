@@ -139,3 +139,48 @@ test('right-clicking the deck resolves its surface and Restart clears the drill'
   );
   expect(errors).toEqual([]);
 });
+
+const GROUND_GROUP = 'reed-ground-group';
+const DECK_GROUP = 'reed-platform-group';
+
+test('matches two four-warrior Worker groups at one point on separate levels', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/?mode=command&arena=raised-deck-groups&renderer=webgl');
+  await expect(page.getByText('Raised Deck · Overlapping formations')).toBeVisible();
+  await expectSelectedGroup(page, GROUND_GROUP);
+  await issueMove(page, GROUND_GROUP, 'ground');
+  await issueMove(page, DECK_GROUP, 'raised-platform');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.00 m · Y 3.00 m');
+  await page.getByLabel('Selected group').selectOption(GROUND_GROUP);
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.00 m · Y 0.00 m');
+});
+
+test('previews stair traffic and observes both groups’ partial and final supports from the Worker', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.goto('/?mode=command&arena=raised-deck-stair-exchange&renderer=webgl');
+  await expectSelectedGroup(page, GROUND_GROUP);
+  await issueMove(page, GROUND_GROUP, 'raised-platform');
+  await expect(page.locator('.command-preview__route-status')).toContainText(
+    'Single-file corridor',
+  );
+
+  await page.getByLabel('Selected group').selectOption(DECK_GROUP);
+  await page.getByLabel('Destination level').selectOption('ground');
+  await page.getByLabel('Destination X').fill('-2.35');
+  await page.getByLabel('Destination Z').fill('-11.25');
+  await page.getByRole('button', { name: 'Issue move' }).click();
+  await page.getByLabel('Selected group').selectOption(GROUND_GROUP);
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Current level')).toContainText('Stair', { timeout: 120_000 });
+  await expect(detail(page, 'Current level')).toContainText('Ground');
+  await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 140_000 });
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform');
+  await page.getByLabel('Selected group').selectOption(DECK_GROUP);
+  await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 140_000 });
+  await expect(detail(page, 'Current level')).toHaveText('Ground');
+});
