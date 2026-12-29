@@ -257,6 +257,7 @@ export class MeleeCombat {
     contactPolicy: Scenario['contactPolicy'],
     sight?: VisualFrame,
     mounted?: MountedCombatContext,
+    allowedTargets?: ReadonlyMap<string, ReadonlySet<string>>,
   ): void {
     this.validateTick(tick);
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -277,7 +278,14 @@ export class MeleeCombat {
         engagingIds.has(entity.entityId) &&
         !isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] })
       ) {
-        this.beginAttack(tick, entity, sorted, sight, mounted);
+        this.beginAttack(
+          tick,
+          entity,
+          sorted,
+          sight,
+          mounted,
+          allowedTargets?.get(entity.entityId),
+        );
       }
     }
   }
@@ -308,6 +316,7 @@ export class MeleeCombat {
     entities: readonly LivingEntity[],
     sight?: VisualFrame,
     mounted?: MountedCombatContext,
+    allowedTargets?: ReadonlySet<string>,
   ): void {
     if (!attacker.equipment || !attacker.condition) return;
     const equipment = resolveEquipment(attacker.equipment);
@@ -334,6 +343,7 @@ export class MeleeCombat {
         (candidate) =>
           candidate.entityId !== attacker.entityId &&
           candidate.factionId !== attacker.factionId &&
+          (allowedTargets === undefined || allowedTargets.has(candidate.entityId)) &&
           !isIncapacitated(candidate.condition ?? { stamina: 1, wounds: [] }) &&
           bodyWithinReach(acquisitionHand, candidate, equipment.weapon.reachMeters) &&
           Math.abs(signedFacingDelta(attacker, candidate.positionMeters)) <= acquisitionHalfArc &&

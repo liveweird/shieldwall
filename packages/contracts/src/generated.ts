@@ -125,6 +125,7 @@ export type RangedState =
     };
 export type AnimalProfileId = 'horse-v1' | 'dog-v1' | 'dromedary-v1';
 export type VehicleProfileId = 'cart-v1' | 'carriage-v1';
+export type EngagementStance = 'attack-on-sight' | 'attack-when-engaged' | 'remain-passive';
 /**
  * @minItems 1
  * @maxItems 12
@@ -137,6 +138,10 @@ export type CommandOrder =
   | FerryOrder
   | FerryCargoOrder
   | WarDogOrder
+  | {
+      kind: 'set-engagement-stance';
+      stance: EngagementStance;
+    }
   | {
       kind: 'cancel-delivery';
       targetCommandId: Identifier;
@@ -850,6 +855,7 @@ export interface GroupDefinition {
   initialOrder?: InitialGroupOrder;
   initialFormation?: FormationSpec;
   initialFormationSpacing?: 'authored';
+  initialEngagementStance?: EngagementStance;
 }
 export interface InitialGroupOrder {
   kind: 'hold' | 'engage' | 'shoot';
@@ -999,6 +1005,7 @@ export interface ObservedGroup {
   activeOrder: GroupOrder;
   movement?: GroupMovementState;
   formation?: FormationSpec;
+  engagementStance?: EngagementStance;
   leaderEntityId?: Identifier;
   /**
    * @maxItems 200

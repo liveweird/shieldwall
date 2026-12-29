@@ -176,6 +176,12 @@ import {
   type ClearanceTrialLayout,
 } from './clearanceTrialScenario.js';
 import {
+  createEngagementStanceScenario,
+  ENGAGEMENT_STANCE_LAYOUTS,
+  ENGAGEMENT_STANCES,
+  type EngagementStanceLayout,
+} from './engagementStanceScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -997,6 +1003,19 @@ export function clearanceTrialRun(layout: ClearanceTrialLayout): HeadlessRun {
   };
 }
 
+export function engagementStanceRun(
+  stance: (typeof ENGAGEMENT_STANCES)[number],
+  layout: EngagementStanceLayout,
+): HeadlessRun {
+  const scenario = createEngagementStanceScenario(stance, layout);
+  return {
+    schemaVersion: 1,
+    battleId: `${scenario.scenarioId}-drill`,
+    scenario,
+    finalTick: 210,
+  };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1613,6 +1632,17 @@ async function main(): Promise<void> {
     process.stdout.write(
       `${JSON.stringify(runHeadless(clearanceTrialRun(layout), createRapierSpatialQueries))}\n`,
     );
+    return;
+  }
+  if (process.argv[2] === '--engagement-stance') {
+    const requestedStance = process.argv[3] ?? 'attack-when-engaged';
+    const requestedLayout = process.argv[4] ?? 'front';
+    const stance = ENGAGEMENT_STANCES.find((candidate) => candidate === requestedStance);
+    const layout = ENGAGEMENT_STANCE_LAYOUTS.find((candidate) => candidate === requestedLayout);
+    if (!stance || !layout) throw new Error('Choose a supported engagement stance and layout.');
+    await initializeRapier();
+    const run = engagementStanceRun(stance, layout);
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
   if (process.argv[2] === '--mounted') {

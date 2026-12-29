@@ -501,6 +501,9 @@
         }
       }
     },
+    "EngagementStance": {
+      "enum": ["attack-on-sight", "attack-when-engaged", "remain-passive"]
+    },
     "MeleeState": {
       "oneOf": [
         {
@@ -862,7 +865,8 @@
         },
         "initialOrder": { "$ref": "#/$defs/InitialGroupOrder" },
         "initialFormation": { "$ref": "#/$defs/FormationSpec" },
-        "initialFormationSpacing": { "const": "authored" }
+        "initialFormationSpacing": { "const": "authored" },
+        "initialEngagementStance": { "$ref": "#/$defs/EngagementStance" }
       }
     },
     "SkirmishSpec": {
@@ -2195,7 +2199,11 @@
           "else": { "properties": { "walkableStructure": false, "surfaceAssignments": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l13-melee-clearance-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l13-melee-clearance-v1", "l13-engagement-stance-v1"] }
+            }
+          },
           "then": {
             "required": ["terrain", "skirmish"],
             "properties": {
@@ -2204,6 +2212,19 @@
               "contactPolicy": { "const": "line-of-sight" },
               "environment": false,
               "fire": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "rulesetId": { "const": "l13-engagement-stance-v1" } }
+          },
+          "else": {
+            "properties": {
+              "groups": {
+                "type": "array",
+                "items": { "type": "object", "properties": { "initialEngagementStance": false } }
+              }
             }
           }
         },
@@ -2653,6 +2674,15 @@
         { "$ref": "#/$defs/WarDogOrder" },
         {
           "type": "object",
+          "required": ["kind", "stance"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "set-engagement-stance" },
+            "stance": { "$ref": "#/$defs/EngagementStance" }
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "targetCommandId"],
           "additionalProperties": false,
           "properties": {
@@ -2979,6 +3009,7 @@
         "formation": {
           "$ref": "#/$defs/FormationSpec"
         },
+        "engagementStance": { "$ref": "#/$defs/EngagementStance" },
         "leaderEntityId": { "$ref": "#/$defs/Identifier" },
         "movementMemberIds": {
           "type": "array",
@@ -3193,6 +3224,29 @@
     "FactionObservation": {
       "type": "object",
       "allOf": [
+        {
+          "if": { "properties": { "rulesetId": { "const": "l13-engagement-stance-v1" } } },
+          "then": {
+            "properties": {
+              "ownGroups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["engagementStance"],
+                  "properties": { "engagementStance": true }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "ownGroups": {
+                "type": "array",
+                "items": { "type": "object", "properties": { "engagementStance": false } }
+              }
+            }
+          }
+        },
         {
           "if": {
             "required": ["rulesetId"],

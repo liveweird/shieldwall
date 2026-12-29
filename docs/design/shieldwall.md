@@ -48,15 +48,15 @@ The current Engage nearby order resolves individual attacks from standing positi
 
 ### Automatic self-defense
 
-Hold currently allows a shield to intercept a strike through its physical coverage. An incoming attack does not start a counterattack or turn a holding warrior toward the attacker. L13b proposes a group engagement stance independent of shieldwall formation and movement orders.
+The Engagement Stances trial adds a group setting independent of shieldwall formation and movement orders. A held shield intercepts strikes through its physical coverage in every setting.
 
-| Proposed stance | Behavior |
+| Stance | Behavior |
 | --- | --- |
 | Attack on sight | Initiate against a personally detected threat when the current order and suitable equipment permit it. Keep Hold positions fixed. |
-| Attack when engaged | Defend against a perceived immediate attack or direct threat. React during a visible commitment when there is time. This is the proposed default. |
+| Attack when engaged | Defend against a perceived immediate attack or direct threat. React during a visible commitment when there is time. This is the provisional default. |
 | Remain passive | Follow orders without initiating attacks or retaliating autonomously. Physical shield interception still applies. An explicit attack order allows attacks for that order. |
 
-Use individual awareness, equipment, reach, available space and morale to resolve reactions. Hold and withdrawal retain movement authority. Compare turning, guarding and retaliating within reach. L13c trials rear and flank reactions with the same limits and checks whether allies can cover complementary directions. A turning warrior can expose someone previously covered by their shield.
+The trial uses personal sight, equipment, reach and morale. A warrior may counter a visible wind-up in range or finish a response already committed. Hold fixes the group's positions, and withdrawal keeps control of movement and facing. When regrouping, a split inherits the original stance. A merge keeps the retained group's stance. L13c will qualify rear and flank reactions, including nearby allies covering different directions. [Engagement Stances checkpoint](../development/l13b-engagement-stance-checkpoint.md)
 
 ## Verification strategy
 
