@@ -402,6 +402,10 @@ export type FactionObservation = {
    */
   harnesses?: HarnessAssociation[];
   /**
+   * @maxItems 200
+   */
+  infantryCharges?: InfantryChargeObservation[];
+  /**
    * @maxItems 64
    */
   meleeEvents?: MeleeEvent[];
@@ -1266,6 +1270,19 @@ export interface HarnessAssociation {
   vehicleId: Identifier;
   phase: 'harnessing' | 'harnessed' | 'unharnessing' | 'awaiting-landing';
   completeTick?: Tick;
+}
+export interface InfantryChargeObservation {
+  entityId: Identifier;
+  phase: 'approach' | 'recovery';
+  distanceMeters: number;
+  speedMetersPerSecond: number;
+  readiness: number;
+  effectiveMassKilograms: number;
+  recoveryUntilTick?: Tick;
+  bodyContact?: {
+    speedMetersPerSecond: number;
+    severityBonus: number;
+  };
 }
 export interface MeleeEvent {
   tick: Tick;

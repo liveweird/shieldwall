@@ -222,6 +222,14 @@ import {
   type EvasionLoadout,
 } from '../../packages/simulation/src/evasiveFootworkScenario.js';
 import {
+  createInfantryChargeScenario,
+  INFANTRY_CHARGE_DESTINATION,
+  INFANTRY_CHARGE_GROUP_ID,
+  INFANTRY_CHARGE_LAYOUTS,
+  INFANTRY_CHARGER_ID,
+  type InfantryChargeLayout,
+} from '../../packages/simulation/src/infantryChargeScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -432,6 +440,7 @@ const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
 const isLocalGuardArena = query.get('arena') === 'guard-trial';
 const isActiveDefenseArena = query.get('arena') === 'active-defense';
 const isEvasionArena = query.get('arena') === 'evasion-trial';
+const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -575,6 +584,18 @@ const engagementLayoutLabels: Record<EngagementStanceLayout, string> = {
   depleted: 'Out of arrows',
   bow: 'Bow range',
 };
+const infantryChargeLayout =
+  INFANTRY_CHARGE_LAYOUTS.find((layout) => layout === query.get('charge-layout')) ?? 'rested';
+const infantryChargeLabels: Record<InfantryChargeLayout, string> = {
+  'walk-in': 'Walk-in',
+  rested: 'Rested charge',
+  fatigued: 'Fatigued charge',
+  blocked: 'Occupied lane',
+  interrupted: 'Interrupted approach',
+  prepared: 'Prepared shield',
+  mud: 'Muddy lane',
+  screen: 'Low screen',
+};
 const guardLayout =
   LOCAL_GUARD_LAYOUTS.find((layout) => layout === query.get('guard-layout')) ?? 'side-lone';
 const guardLayoutLabels: Record<LocalGuardLayout, string> = {
@@ -670,6 +691,7 @@ const hasTerrain =
   isLocalGuardArena ||
   isActiveDefenseArena ||
   isEvasionArena ||
+  isInfantryChargeArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -748,6 +770,7 @@ const commandArenas = [
   'guard-trial',
   'active-defense',
   'evasion-trial',
+  'infantry-charge',
   'fire',
   'structures',
   'custom',
@@ -822,6 +845,8 @@ function commandArenaHref(
     params.set('evasion-load', evasionLoadout);
     if (evasionHold) params.set('evasion-hold', '1');
   }
+  if (arena === 'infantry-charge' && infantryChargeLayout !== 'rested')
+    params.set('charge-layout', infantryChargeLayout);
   if (arena === 'guard-trial' && guardLayout !== 'side-lone')
     params.set('guard-layout', guardLayout);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
@@ -924,6 +949,8 @@ function createCommandScenario() {
       return createFormationContactScenario(formationContactLayout, formationContactFootwork);
     case 'engagement-stance':
       return createEngagementStanceScenario(undefined, engagementStanceLayout);
+    case 'infantry-charge':
+      return createInfantryChargeScenario(infantryChargeLayout);
     case 'guard-trial':
       return createLocalGuardScenario(guardLayout);
     case 'active-defense':
@@ -1459,6 +1486,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Guard Trial', 'guard-trial', isLocalGuardArena),
       scenario('Active Defense', 'active-defense', isActiveDefenseArena),
       scenario('Evasion Trial', 'evasion-trial', isEvasionArena),
+      scenario('Charge Trial', 'infantry-charge', isInfantryChargeArena),
     ],
   },
   {
@@ -2750,6 +2778,9 @@ function CommandBattle({
     setSelectedEntityId(entityId);
   }
 
+  const infantryCharge = observation?.infantryCharges?.find(
+    ({ entityId }) => entityId === INFANTRY_CHARGER_ID,
+  );
   const battleOutcome = observation?.battleOutcome;
   const battleEnded = battleOutcome !== undefined && battleOutcome.status !== 'ongoing';
   const battleLost =
@@ -2995,6 +3026,7 @@ function CommandBattle({
                       isLocalGuardArena ||
                       isActiveDefenseArena ||
                       isEvasionArena ||
+                      isInfantryChargeArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -3053,6 +3085,8 @@ function CommandBattle({
                 `Formation Contact · ${formationContactLabels[formationContactLayout]}`
               ) : isEngagementStanceArena ? (
                 `Engagement Stances · ${engagementLayoutLabels[engagementStanceLayout]}`
+              ) : isInfantryChargeArena ? (
+                `Charge Trial · ${infantryChargeLabels[infantryChargeLayout]}`
               ) : isLocalGuardArena ? (
                 `Guard Trial · ${guardLayoutLabels[guardLayout]}`
               ) : isActiveDefenseArena ? (
@@ -3377,7 +3411,9 @@ function CommandBattle({
                                 ? 'Active Defense tactical arena'
                                 : isEvasionArena
                                   ? 'Evasion Trial tactical arena'
-                                  : isCrossingArena
+                                  : isInfantryChargeArena
+                                    ? 'Charge Trial tactical arena'
+                                    : isCrossingArena
                                 ? `${crossingTitle} tactical arena`
                                 : isListeningYardArena
                                   ? 'Listening Yard tactical arena'
@@ -4208,6 +4244,64 @@ function CommandBattle({
                 <span data-evasion-result={evasionImpact.result}>
                   Strike {evasionImpact.result} · Tick {evasionImpact.tick}
                 </span>
+                </span>
+              )}
+            </section>
+          )}
+
+          {isInfantryChargeArena && (
+            <section className="command-preview__weather-bar" aria-label="Charge Trial controls">
+              <label>
+                Approach
+                <select
+                  value={infantryChargeLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('infantry-charge'),
+                      window.location.origin,
+                    );
+                    if (event.target.value === 'rested') next.searchParams.delete('charge-layout');
+                    else next.searchParams.set('charge-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {INFANTRY_CHARGE_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {infantryChargeLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={ordersDisabled || selectedGroup?.groupId !== INFANTRY_CHARGE_GROUP_ID}
+                onClick={() =>
+                  submitOrder({
+                    kind: 'move',
+                    destinationMeters: INFANTRY_CHARGE_DESTINATION,
+                    ...(infantryChargeLayout === 'walk-in' ? {} : { style: 'charge' }),
+                  })
+                }
+              >
+                {infantryChargeLayout === 'walk-in' ? 'Walk in' : 'Charge lane'}
+              </button>
+              <output data-charge-phase={infantryCharge?.phase ?? 'ready'}>
+                {infantryCharge?.phase === 'approach'
+                  ? `Approach · ${infantryCharge.speedMetersPerSecond.toFixed(2)} m/s`
+                  : infantryCharge?.phase === 'recovery'
+                    ? 'Recovering'
+                    : 'Ready'}
+              </output>
+              {infantryCharge?.bodyContact && (
+                <span>
+                  Body hit at {infantryCharge.bodyContact.speedMetersPerSecond.toFixed(2)} m/s
+                </span>
+              )}
+              {infantryChargeLayout === 'walk-in' && (
+                <span>Choose Engage nearby when the warrior reaches the marker.</span>
+              )}
+              {infantryChargeLayout === 'interrupted' && (
+                <span>Choose Hold position while the warrior is approaching.</span>
               )}
             </section>
           )}

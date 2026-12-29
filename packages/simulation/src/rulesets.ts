@@ -62,6 +62,7 @@ export const EVASIVE_FOOTWORK_RULESET_ID = 'l13-evasive-footwork-v1';
 export function supportsActiveDefense(rulesetId: string | undefined): boolean {
   return rulesetId === ACTIVE_DEFENSE_RULESET_ID;
 }
+export const INFANTRY_CHARGE_RULESET_ID = 'l13-infantry-charge-v1';
 
 export function supportsEngagementStance(rulesetId: string | undefined): boolean {
   return (
@@ -79,6 +80,7 @@ export function supportsMeleeClearance(rulesetId: string | undefined): boolean {
   return (
     rulesetId === MELEE_CLEARANCE_RULESET_ID ||
     supportsFormationContact(rulesetId) ||
+    rulesetId === INFANTRY_CHARGE_RULESET_ID ||
     supportsEngagementStance(rulesetId)
   );
 }

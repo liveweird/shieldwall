@@ -483,9 +483,10 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify matched light and loaded trials on level, poor and obstructed footing. Check collision, exertion and whether the body actually clears the attack path.
   - Evidence: playable light, armored, mud, obstructed and stationary comparisons. The same committed strike can miss after a legal step or hit when footing or clearance limits it. [Evasion Trial checkpoint](../docs/development/l13e-evasive-footwork-checkpoint.md).
 
-- [ ] **L13f — Infantry charges**
+- [x] **L13f — Infantry charges**
   - Add a scoped on-foot charge trial with acceleration, commitment, stamina cost and recovery. Evaluate speed at contact, effective mass and warrior strength or readiness separately. Preserve the effects of terrain, formation spacing, shields and a prepared defender.
   - Verify matched walk-in, rested charge, fatigued charge, and interrupted or blocked approach. A wound still requires valid weapon contact. Calibrate any stagger separately.
+  - Evidence: playable walk, charge, fatigue, mud, shield, obstruction and interrupted comparisons with contact-derived severity. [Infantry Charge checkpoint](../docs/development/l13f-infantry-charge-checkpoint.md).
 
 - [ ] **L13g — Mounted charge impact calibration**
   - Extend S25's existing speed-and-alignment bonus trial to assess effective mass and rider handling or strength at contact. Preserve the load-related trade-offs in acceleration, stopping room and horse stamina. Keep a qualified S25 run as the comparison.
