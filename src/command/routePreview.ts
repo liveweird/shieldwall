@@ -13,6 +13,7 @@ import {
   CHARACTER_RADIUS_METERS,
   staticSweepIsClear,
 } from '../../packages/simulation/src/spatial.js';
+import { planStairGroupTransfer } from '../../packages/simulation/src/surfaceGroups.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { terrainGatesForRuleset } from '../../packages/simulation/src/terrainBottlenecks.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
@@ -22,10 +23,12 @@ import {
   type TerrainTraversalProfile,
 } from '../../packages/simulation/src/terrainProfiles.js';
 import {
+  OVERLAP_V2_RULESET_ID,
   supportsMountedFordRuleset,
   supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
   supportsShiftingTerrainGateRuleset,
+  supportsTowerRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { findNarrowGates, type NarrowGate } from '../../packages/simulation/src/traffic.js';
 import {
@@ -39,7 +42,7 @@ export interface RoutePreview {
   readonly destination: RoutePreviewPoint;
   readonly destinationSurfaceId?: string;
   readonly terrainCostMeters?: number;
-  readonly reason?: 'mixed-mounts' | 'unaligned-formation';
+  readonly reason?: 'mixed-mounts' | 'unaligned-formation' | 'in-transit';
 }
 
 export interface RoutePreviewPoint extends GroundPointMeters {
@@ -226,13 +229,83 @@ export function calculateRoutePreview(
     );
     const [fromSupportId] = supportIds;
     const radius = CHARACTER_RADIUS_METERS;
-    const geometry = new WalkableStructureGeometry(observation.walkableStructure, arena);
+    const tower = supportsTowerRuleset(observation.rulesetId);
+    const groupsOnSurfaces = tower || observation.rulesetId === OVERLAP_V2_RULESET_ID;
+    const geometry = new WalkableStructureGeometry(
+      observation.walkableStructure,
+      arena,
+      groupsOnSurfaces,
+      tower ? observation.obstacles : undefined,
+    );
     const destinationPose = geometry.supportPose(destinationSurfaceId, destination, radius);
     const fromY = members.reduce(
       (total, { positionMeters }) => total + positionMeters.y / members.length,
       0,
     );
     const fromPosition = { ...centroid, y: fromY };
+    if (groupsOnSurfaces && members.length > 1) {
+      const slots = offsets.map(({ x, z }) =>
+        geometry.supportPose(
+          destinationSurfaceId,
+          { x: destination.x + x, z: destination.z + z },
+          radius,
+        ),
+      );
+      const endpoint = destinationPose
+        ? { ...destinationPose, supportId: destinationSurfaceId }
+        : { ...destination };
+      const unreachable: RoutePreview = {
+        kind: 'unreachable',
+        points: [],
+        destination: endpoint,
+        destinationSurfaceId,
+      };
+      if (geometry.connection(destinationSurfaceId)) return unreachable;
+      if (supportIds.size > 1) return { ...unreachable, kind: 'single-file', reason: 'in-transit' };
+      if (slots.some((slot) => !slot)) return unreachable;
+      if (supportIds.size === 1 && fromSupportId === destinationSurfaceId) {
+        const route = geometry.restingTranslationRoute(
+          fromSupportId,
+          centroid,
+          destination,
+          offsets,
+          radius,
+        );
+        return route
+          ? {
+              kind: 'formation',
+              points: [
+                { ...fromPosition, supportId: fromSupportId },
+                ...route.map(({ positionMeters, supportId }) => ({ ...positionMeters, supportId })),
+              ],
+              destination: endpoint,
+              destinationSurfaceId,
+            }
+          : unreachable;
+      }
+      if (!fromSupportId || supportIds.size !== 1) return unreachable;
+      const transfer = planStairGroupTransfer(
+        geometry,
+        fromSupportId,
+        destinationSurfaceId,
+        members,
+        slots.filter((slot) => slot !== undefined),
+      );
+      if (!transfer) return unreachable;
+      return {
+        kind: 'single-file',
+        points: [
+          { ...fromPosition, supportId: fromSupportId },
+          { ...transfer.entryGate, supportId: fromSupportId },
+          { ...transfer.entry, supportId: transfer.connectionId },
+          { ...transfer.exit, supportId: transfer.connectionId },
+          { ...transfer.exitGate, supportId: destinationSurfaceId },
+          endpoint,
+        ],
+        destination: endpoint,
+        destinationSurfaceId,
+      };
+    }
     const route =
       supportIds.size === 1 && fromSupportId && destinationPose
         ? geometry.route(

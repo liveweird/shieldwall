@@ -25,11 +25,17 @@ async function expectSelectedGroup(page: Page, groupId: string) {
     .toBe(groupId);
 }
 
-async function issueMove(page: Page, groupId: string, surfaceId: 'ground' | 'raised-platform') {
+async function issueMove(
+  page: Page,
+  groupId: string,
+  surfaceId: 'ground' | 'raised-platform',
+  x = '0',
+  z = '0',
+) {
   await page.getByLabel('Selected group').selectOption(groupId);
   await page.getByLabel('Destination level').selectOption(surfaceId);
-  await page.getByLabel('Destination X').fill('0');
-  await page.getByLabel('Destination Z').fill('0');
+  await page.getByLabel('Destination X').fill(x);
+  await page.getByLabel('Destination Z').fill(z);
   await page.getByRole('button', { name: 'Preview route' }).click();
   const route = page.locator('.command-preview__route-status');
   await expect(route).toHaveAttribute('data-destination-surface', surfaceId);
@@ -138,4 +144,110 @@ test('right-clicking the deck resolves its surface and Restart clears the drill'
     'No commands submitted',
   );
   expect(errors).toEqual([]);
+});
+
+const GROUND_GROUP = 'reed-ground-group';
+const DECK_GROUP = 'reed-platform-group';
+
+test('matches two four-warrior Worker groups at one point on separate levels', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/?mode=command&arena=raised-deck-groups&renderer=webgl');
+  await expect(page.getByText('Raised Deck · Overlapping formations')).toBeVisible();
+  await expectSelectedGroup(page, GROUND_GROUP);
+  await issueMove(page, GROUND_GROUP, 'ground');
+  await issueMove(page, DECK_GROUP, 'raised-platform');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.00 m · Y 3.00 m');
+  await page.getByLabel('Selected group').selectOption(GROUND_GROUP);
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.00 m · Y 0.00 m');
+});
+
+test('previews stair traffic and observes both groups’ partial and final supports from the Worker', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.goto('/?mode=command&arena=raised-deck-stair-exchange&renderer=webgl');
+  await expectSelectedGroup(page, GROUND_GROUP);
+  await issueMove(page, GROUND_GROUP, 'raised-platform');
+  await expect(page.locator('.command-preview__route-status')).toContainText(
+    'Single-file corridor',
+  );
+
+  await page.getByLabel('Selected group').selectOption(DECK_GROUP);
+  await page.getByLabel('Destination level').selectOption('ground');
+  await page.getByLabel('Destination X').fill('-2.35');
+  await page.getByLabel('Destination Z').fill('-11.25');
+  await page.getByRole('button', { name: 'Issue move' }).click();
+  await page.getByLabel('Selected group').selectOption(GROUND_GROUP);
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Current level')).toContainText('Stair', { timeout: 120_000 });
+  await expect(detail(page, 'Current level')).toContainText('Ground');
+  await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 140_000 });
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform');
+  await page.getByLabel('Selected group').selectOption(DECK_GROUP);
+  await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 140_000 });
+  await expect(detail(page, 'Current level')).toHaveText('Ground');
+});
+
+test('plays the opt-in deck combat through the Worker', async ({ page }) => {
+  test.setTimeout(110_000);
+  await page.goto('/?mode=command&arena=raised-deck-combat&renderer=webgl');
+  await expect(page.getByText('Raised Deck · Combat', { exact: true })).toBeVisible();
+  await expectSelectedGroup(page, 'reed-deck-archer');
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform');
+  await page.getByRole('button', { name: 'Shoot visible targets' }).click();
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  const ranged = page.getByRole('list', { name: 'Recent ranged events' });
+  await expect(ranged).toContainText('Arrow released', { timeout: 55_000 });
+  await expect(ranged).toContainText('hill-deck-guard');
+});
+
+test('enters the watchtower from ground and picks its fighting deck through the Worker', async ({
+  page,
+}) => {
+  test.setTimeout(155_000);
+  await page.goto('/?mode=command&arena=watchtower&renderer=webgl');
+  await expect(
+    page.getByText('Watchtower · Entrance and fighting deck', { exact: true }),
+  ).toBeVisible();
+  await expectSelectedGroup(page, 'reed-deck-archer');
+  await issueMove(page, 'reed-deck-archer', 'ground');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.00 m · Y 0.00 m');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  const battlefield = page.getByRole('region', { name: 'Battlefield view' });
+  await battlefield.scrollIntoViewIfNeeded();
+  const bounds = await battlefield.boundingBox();
+  if (!bounds) throw new Error('Watchtower canvas has no bounds');
+  const visual = page.locator('[data-raised-x-ratio]');
+  await expect(visual).toHaveAttribute('data-raised-x-ratio', /[0-9]/);
+  const x = Number(await visual.getAttribute('data-raised-x-ratio'));
+  const y = Number(await visual.getAttribute('data-raised-y-ratio'));
+  await page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y, {
+    button: 'right',
+  });
+  await expect(page.getByLabel('Destination level')).toHaveValue('raised-platform');
+  await expect(page.locator('[data-surface-id]')).toHaveAttribute('data-y', '3');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform', { timeout: 100_000 });
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+});
+
+test('plays the Watchtower company with a two-warrior Worker order', async ({ page }) => {
+  test.setTimeout(155_000);
+  await page.goto('/?mode=command&arena=watchtower-companies&renderer=webgl');
+  await expect(page.getByText('Watchtower · Company combat', { exact: true })).toBeVisible();
+  await expectSelectedGroup(page, 'reed-deck-archer');
+  await expect(page.getByRole('button', { name: 'Rally group' })).toBeVisible();
+  await issueMove(page, 'reed-deck-archer', 'raised-platform', '-0.75');
+  await expect(page.locator('.command-preview__route-status')).toContainText(
+    'Single-file corridor',
+  );
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Current level')).toContainText('Stair', { timeout: 100_000 });
+  await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 100_000 });
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform');
 });

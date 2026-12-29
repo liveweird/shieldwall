@@ -390,7 +390,10 @@ export type FactionObservation = {
   arenaBoundsMeters?: ArenaBoundsMeters;
   terrain?: Terrain;
   walkableStructure?: WalkableStructure;
-  ownSurfaceAssignments?: SurfaceAssignments;
+  /**
+   * @maxItems 12
+   */
+  ownSurfaceAssignments?: SurfaceAssignment[];
   environment?: ObservedEnvironment;
   /**
    * @maxItems 128

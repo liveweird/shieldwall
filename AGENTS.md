@@ -49,6 +49,7 @@ Follow the owner's global development and delegation workflow.
 - [Weather design](docs/design/weather.md) describes the fixed-tick ambient timeline and its simulation inputs.
 - [Winter Meadow checkpoint](docs/development/l09-winter-meadow-checkpoint.md) records dry and snowy marches, sight and arrow dispersion, and tick-driven presentation.
 - [Raised Deck checkpoint](docs/development/l10-raised-deck-checkpoint.md) records overlapping infantry destinations, stair reservations, and physical floor occlusion.
+- [Watchtower companies checkpoint](docs/development/l10-watchtower-companies-checkpoint.md) records the ground entrance, stair clearance, occupied deck slots and formation combat across supports.
 - [Clearance Trial checkpoint](docs/development/l13-clearance-trial-checkpoint.md) records matched weapon contacts, side posts and the population-cap workload.
 - [M3 weather checkpoint](docs/development/m3-weather-checkpoint.md) records the meadow, weather ford, replay and 200-warrior stress evidence.
 - [Fire design](docs/design/fire.md) covers tick-driven fuel, smoke, exposure and faction observation.

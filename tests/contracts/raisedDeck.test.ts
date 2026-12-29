@@ -6,6 +6,7 @@ import {
   parseScenario,
 } from '../../packages/contracts/src/index.js';
 import {
+  createRaisedDeckGroupsScenario,
   createRaisedDeckScenario,
   RAISED_DECK_GROUND_WALKER_ID,
   RAISED_DECK_PLATFORM_ID,
@@ -68,6 +69,19 @@ describe('Raised Deck surface contracts', () => {
     );
     expect(() =>
       parseScenario({ ...earlier, surfaceAssignments: scenario.surfaceAssignments }),
+    ).toThrow(ContractError);
+  });
+
+  it('requires the same support fields for the group ruleset', () => {
+    const groups = createRaisedDeckGroupsScenario();
+    expect(parseScenario(groups)).toEqual(groups);
+    expect(() => parseScenario({ ...groups, surfaceAssignments: undefined })).toThrow(
+      ContractError,
+    );
+    const groupObservation = { ...observation, rulesetId: groups.rulesetId };
+    expect(parseFactionObservation(groupObservation)).toEqual(groupObservation);
+    expect(() =>
+      parseFactionObservation({ ...groupObservation, ownSurfaceAssignments: undefined }),
     ).toThrow(ContractError);
   });
 

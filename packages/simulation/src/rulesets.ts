@@ -41,6 +41,10 @@ export const FERRY_CONTESTED_RULESET_ID = 'l02-ferry-contested-v1';
 export const DROMEDARY_RULESET_ID = 'l03-dromedary-v1';
 export const PACK_DELIVERY_RULESET_ID = 'l03-pack-delivery-v1';
 export const OVERLAP_RULESET_ID = 'l10-overlap-v1';
+export const OVERLAP_V2_RULESET_ID = 'l10-overlap-v2';
+export const OVERLAP_COMBAT_RULESET_ID = 'l10-overlap-combat-v1';
+export const TOWER_RULESET_ID = 'l10-tower-v1';
+export const TOWER_COMPANIES_RULESET_ID = 'l10-tower-companies-v1';
 export const MELEE_CLEARANCE_RULESET_ID = 'l13-melee-clearance-v1';
 
 export function supportsFerryCargoRuleset(rulesetId: string | undefined): boolean {
@@ -160,10 +164,26 @@ export function supportsTerrainGateRuleset(rulesetId: string | undefined): boole
   );
 }
 
+export function supportsOverlapRuleset(rulesetId: string | undefined): boolean {
+  return (
+    rulesetId === OVERLAP_RULESET_ID ||
+    rulesetId === OVERLAP_V2_RULESET_ID ||
+    supportsOverlapCombatRuleset(rulesetId)
+  );
+}
+
+export function supportsOverlapCombatRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === OVERLAP_COMBAT_RULESET_ID || supportsTowerRuleset(rulesetId);
+}
+
+export function supportsTowerRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === TOWER_RULESET_ID || rulesetId === TOWER_COMPANIES_RULESET_ID;
+}
+
 export function supportsTerrainRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === TERRAIN_RULESET_ID ||
-    rulesetId === OVERLAP_RULESET_ID ||
+    supportsOverlapRuleset(rulesetId) ||
     rulesetId === MELEE_CLEARANCE_RULESET_ID ||
     supportsFerryRuleset(rulesetId) ||
     supportsTerrainTrafficRuleset(rulesetId)

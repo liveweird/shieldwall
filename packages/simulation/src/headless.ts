@@ -174,13 +174,31 @@ import {
   type WinterLayout,
 } from './winterScenario.js';
 import {
+  createRaisedDeckGroupsScenario,
   createRaisedDeckScenario,
+  createRaisedDeckStairGroupsScenario,
   RAISED_DECK_DESTINATION,
+  RAISED_DECK_GROUND_GROUP_ID,
+  RAISED_DECK_PLATFORM_GROUP_ID,
   RAISED_DECK_GROUND_ID,
   RAISED_DECK_GROUND_WALKER_ID,
   RAISED_DECK_PLATFORM_ID,
   RAISED_DECK_STAIR_WALKER_ID,
+  STAIR_GROUP_DECK_DESTINATION,
+  STAIR_GROUP_GROUND_DESTINATION,
 } from './raisedDeckScenario.js';
+import {
+  createRaisedDeckCombatScenario,
+  RAISED_DECK_COMBAT_LAYOUTS,
+  RAISED_DECK_COMBAT_REED_ID,
+} from './raisedDeckCombatScenario.js';
+import { createTowerCompaniesScenario } from './towerCompaniesScenario.js';
+import {
+  createTowerScenario,
+  TOWER_INTERIOR_DESTINATION,
+  TOWER_PLATFORM_DESTINATION,
+  TOWER_VISITOR_ID,
+} from './towerScenario.js';
 import {
   CLEARANCE_STATIONS,
   CLEARANCE_TRIAL_LAYOUTS,
@@ -1024,6 +1042,58 @@ export function raisedDeckRun(): HeadlessRun {
   };
 }
 
+export function raisedDeckGroupsRun(): HeadlessRun {
+  const scenario = createRaisedDeckGroupsScenario();
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'stand-below-deck', RAISED_DECK_GROUND_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: RAISED_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      }),
+      issue(0, 'stand-on-deck', RAISED_DECK_PLATFORM_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: RAISED_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+      }),
+    ],
+    finalTick: 120,
+  };
+}
+
+export function raisedDeckStairGroupsRun(exchange = false): HeadlessRun {
+  const scenario = createRaisedDeckStairGroupsScenario(exchange);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'file-upstairs', RAISED_DECK_GROUND_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: STAIR_GROUP_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+      }),
+      ...(exchange
+        ? [
+            issue(0, 'file-downstairs', RAISED_DECK_PLATFORM_GROUP_ID, 1, {
+              kind: 'move',
+              destinationMeters: STAIR_GROUP_GROUND_DESTINATION,
+              destinationSurfaceId: RAISED_DECK_GROUND_ID,
+            }),
+          ]
+        : []),
+    ],
+    finalTick: exchange ? 3400 : 2100,
+  };
+}
+
 export function clearanceTrialRun(layout: ClearanceTrialLayout): HeadlessRun {
   const scenario = createClearanceTrialScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -1664,6 +1734,70 @@ async function main(): Promise<void> {
     process.stdout.write(
       `${JSON.stringify(runHeadless(winterMeadowRun(layout), createRapierSpatialQueries))}\n`,
     );
+    return;
+  }
+  if (process.argv[2] === '--watchtower' || process.argv[2] === '--watchtower-companies') {
+    const companies = process.argv[2] === '--watchtower-companies';
+    const scenario = companies ? createTowerCompaniesScenario() : createTowerScenario();
+    const battleId = `${scenario.scenarioId}-drill`;
+    const issue = trainingCommander(battleId);
+    process.stdout.write(
+      `${JSON.stringify(
+        runHeadless({
+          schemaVersion: 1,
+          battleId,
+          scenario,
+          commands: [
+            issue(0, 'enter-watchtower', TOWER_VISITOR_ID, 1, {
+              kind: 'move',
+              destinationSurfaceId: RAISED_DECK_GROUND_ID,
+              destinationMeters: TOWER_INTERIOR_DESTINATION,
+            }),
+            issue(220, 'climb-watchtower', TOWER_VISITOR_ID, 1, {
+              kind: 'move',
+              destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+              destinationMeters: TOWER_PLATFORM_DESTINATION,
+            }),
+          ],
+          finalTick: companies ? 2600 : 1500,
+        }),
+      )}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--raised-deck-combat') {
+    const requested = process.argv[3] ?? 'deck';
+    const layout = RAISED_DECK_COMBAT_LAYOUTS.find((candidate) => candidate === requested);
+    if (!layout) throw new Error('Expected ground, deck, or screened for Raised Deck Combat.');
+    const scenario = createRaisedDeckCombatScenario(layout);
+    const battleId = `${scenario.scenarioId}-drill`;
+    const issue = trainingCommander(battleId);
+    process.stdout.write(
+      `${JSON.stringify(
+        runHeadless({
+          schemaVersion: 1,
+          battleId,
+          scenario,
+          commands: [
+            issue(0, 'shoot-across-support', RAISED_DECK_COMBAT_REED_ID, 1, { kind: 'shoot' }),
+          ],
+          finalTick: 300,
+        }),
+      )}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--raised-deck-stair-groups') {
+    const mode = process.argv[3] ?? 'climb';
+    if (mode !== 'climb' && mode !== 'exchange')
+      throw new Error('Expected the raised deck stair group mode to be climb or exchange.');
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(raisedDeckStairGroupsRun(mode === 'exchange')))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--raised-deck-groups') {
+    process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckGroupsRun()))}\n`);
     return;
   }
   if (process.argv[2] === '--raised-deck') {

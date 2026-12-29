@@ -2199,7 +2199,19 @@
           }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l10-overlap-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": {
+                "enum": [
+                  "l10-overlap-v1",
+                  "l10-overlap-v2",
+                  "l10-overlap-combat-v1",
+                  "l10-tower-v1",
+                  "l10-tower-companies-v1"
+                ]
+              }
+            }
+          },
           "then": {
             "required": ["terrain", "walkableStructure", "surfaceAssignments"],
             "properties": {
@@ -2207,11 +2219,27 @@
               "walkableStructure": true,
               "surfaceAssignments": true,
               "contactPolicy": { "const": "line-of-sight" },
-              "skirmish": false,
-              "obstacles": { "type": "array", "maxItems": 0 }
+              "skirmish": false
             }
           },
           "else": { "properties": { "walkableStructure": false, "surfaceAssignments": false } }
+        },
+        {
+          "if": {
+            "properties": { "rulesetId": { "enum": ["l10-tower-v1", "l10-tower-companies-v1"] } }
+          },
+          "then": {
+            "required": ["obstacles"],
+            "properties": { "obstacles": { "type": "array", "minItems": 4 } }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l10-overlap-v1", "l10-overlap-v2", "l10-overlap-combat-v1"] }
+            }
+          },
+          "then": { "properties": { "obstacles": { "type": "array", "maxItems": 0 } } }
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l13-melee-clearance-v1" } } },
@@ -3370,7 +3398,17 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l10-overlap-v1" } }
+            "properties": {
+              "rulesetId": {
+                "enum": [
+                  "l10-overlap-v1",
+                  "l10-overlap-v2",
+                  "l10-overlap-combat-v1",
+                  "l10-tower-v1",
+                  "l10-tower-companies-v1"
+                ]
+              }
+            }
           },
           "then": {
             "required": ["walkableStructure", "ownSurfaceAssignments"],
@@ -3858,7 +3896,11 @@
         },
         "terrain": { "$ref": "#/$defs/Terrain" },
         "walkableStructure": { "$ref": "#/$defs/WalkableStructure" },
-        "ownSurfaceAssignments": { "$ref": "#/$defs/SurfaceAssignments" },
+        "ownSurfaceAssignments": {
+          "type": "array",
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/SurfaceAssignment" }
+        },
         "environment": { "$ref": "#/$defs/ObservedEnvironment" },
         "fireEffects": {
           "type": "array",

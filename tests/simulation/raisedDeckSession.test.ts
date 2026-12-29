@@ -208,6 +208,14 @@ describe('L10 raised deck session', () => {
       expect(ground.positionMeters).toEqual({ x: 0, y: 0, z: 0 });
       expect(deck.positionMeters).toEqual({ x: 0, y: 3, z: 0 });
       expect(reed.ownGroups.every(({ movement }) => movement?.status === 'arrived')).toBe(true);
+      expect(
+        reed.ownGroups.find(({ groupId }) => groupId === RAISED_DECK_GROUND_WALKER_ID)?.movement
+          ?.changedTick,
+      ).toBe(168);
+      expect(
+        reed.ownGroups.find(({ groupId }) => groupId === RAISED_DECK_STAIR_WALKER_ID)?.movement
+          ?.changedTick,
+      ).toBe(230);
       expect(reed.ownSurfaceAssignments).toEqual(
         expect.arrayContaining([
           { entityId: RAISED_DECK_GROUND_WALKER_ID, supportId: RAISED_DECK_GROUND_ID },

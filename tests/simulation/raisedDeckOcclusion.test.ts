@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LivingEntity, PositionMeters } from '../../packages/contracts/src/index.js';
 import { lowArcVelocity } from '../../packages/simulation/src/ballistics.js';
-import { bodyAimPoint } from '../../packages/simulation/src/meleeGeometry.js';
+import { bodyAimPoint, obstacleContact } from '../../packages/simulation/src/meleeGeometry.js';
 import { createBattleVisibilityGeometry } from '../../packages/simulation/src/perception.js';
 import { ProjectileSystem } from '../../packages/simulation/src/projectiles.js';
 import { createRaisedDeckScenario } from '../../packages/simulation/src/raisedDeckScenario.js';
@@ -68,5 +68,32 @@ describe('Raised Deck floor geometry', () => {
     expect(intercepted).toMatchObject({ result: 'terrain-hit' });
     expect(intercepted?.positionMeters.y).toBeCloseTo(2.75, 4);
     expect(impact(above, true)).toMatchObject({ result: 'body-hit', targetId: target.entityId });
+  });
+
+  it('uses the raised treads for weapon segment clearance and arrow impacts', () => {
+    const from = { x: -1.5, y: 1.3, z: -5 };
+    const to = { x: 1.5, y: 1.3, z: -5 };
+    const strike = { from, to };
+    const above = { from: { ...from, y: 2.4 }, to: { ...to, y: 2.4 } };
+    expect(structure.solids.some((solid) => obstacleContact(strike, solid))).toBe(true);
+    expect(structure.solids.some((solid) => obstacleContact(above, solid))).toBe(false);
+
+    const projectiles = new ProjectileSystem();
+    projectiles.launch([
+      {
+        projectileId: 'stair-clearance-arrow',
+        shooterId: 'stair-clearance-shooter',
+        factionId: 'reed',
+        arrowProfileId: 'norse-iron-arrow',
+        sequence: 1,
+        releasedTick: 0,
+        positionMeters: from,
+        velocityMetersPerSecond: { x: 45, y: 0, z: 0 },
+      },
+    ]);
+    projectiles.advance(1, [], new Map(), structure.solids, terrain.bounds, terrain);
+    expect(projectiles.recentEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'impact', result: 'terrain-hit' }),
+    );
   });
 });

@@ -85,6 +85,7 @@ export class RangedCombat {
   constructor(
     private readonly seed: number,
     private readonly laneWorld?: KnownArrowLaneWorld,
+    private readonly requiresSteadyMorale = true,
   ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Ranged seed must be a safe integer.');
   }
@@ -335,7 +336,7 @@ export class RangedCombat {
   }
 
   private isSteady(entity: LivingEntity): boolean {
-    return entity.moraleState?.status === 'steady';
+    return !this.requiresSteadyMorale || entity.moraleState?.status === 'steady';
   }
 
   private canBeginSwitch(entity: LivingEntity): boolean {
