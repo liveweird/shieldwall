@@ -2201,7 +2201,9 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l13-melee-clearance-v1", "l13-engagement-stance-v1"] }
+              "rulesetId": {
+                "enum": ["l13-melee-clearance-v1", "l13-engagement-stance-v1", "l13-local-guard-v1"]
+              }
             }
           },
           "then": {
@@ -2217,7 +2219,9 @@
         },
         {
           "if": {
-            "properties": { "rulesetId": { "const": "l13-engagement-stance-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l13-engagement-stance-v1", "l13-local-guard-v1"] }
+            }
           },
           "else": {
             "properties": {
@@ -3225,7 +3229,11 @@
       "type": "object",
       "allOf": [
         {
-          "if": { "properties": { "rulesetId": { "const": "l13-engagement-stance-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l13-engagement-stance-v1", "l13-local-guard-v1"] }
+            }
+          },
           "then": {
             "properties": {
               "ownGroups": {
