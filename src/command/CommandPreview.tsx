@@ -38,6 +38,10 @@ import {
 } from '../../packages/simulation/src/terrainScenario.js';
 import { createTerrainTrafficScenario } from '../../packages/simulation/src/terrainTrafficScenario.js';
 import {
+  createShiftingTrafficScenario,
+  SHIFTING_TRAFFIC_ORDERS,
+} from '../../packages/simulation/src/shiftingTrafficScenario.js';
+import {
   createShiftingCrossingScenario,
   shiftingCrossingOrders,
 } from '../../packages/simulation/src/shiftingCrossingScenario.js';
@@ -321,8 +325,19 @@ const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
 const isShiftingCrossingArena = query.get('arena') === 'shifting-crossing';
-const isCrossingArena = isShallowCrossingArena || isShiftingCrossingArena;
-const crossingTitle = isShiftingCrossingArena ? 'Shifting Crossing' : 'Shallow Crossing';
+const isShiftingTrafficArena = query.get('arena') === 'shifting-traffic';
+const isBendingFordArena = isShiftingCrossingArena || isShiftingTrafficArena;
+const isCrossingArena = isShallowCrossingArena || isBendingFordArena;
+const crossingTitle = isShiftingTrafficArena
+  ? 'Shifting Traffic'
+  : isShiftingCrossingArena
+    ? 'Shifting Crossing'
+    : 'Shallow Crossing';
+const shiftingOrderLabels: Record<string, string> = {
+  'reed-north-line': 'Prepare north line',
+  'reed-south-line': 'Prepare south line',
+  'reed-south-followers': 'Prepare south followers',
+};
 const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
@@ -375,9 +390,11 @@ const terrainGateLayoutLabels: Record<TerrainGateLayout, string> = {
   wide: 'Wide shallows',
   single: 'Single lane',
 };
-const terrainGateOpeningOrders = isShiftingCrossingArena
-  ? shiftingCrossingOrders()
-  : terrainGateOrders();
+const terrainGateOpeningOrders = isShiftingTrafficArena
+  ? SHIFTING_TRAFFIC_ORDERS
+  : isShiftingCrossingArena
+    ? shiftingCrossingOrders()
+    : terrainGateOrders();
 const voiceYardLayout: VoiceYardLayout =
   VOICE_YARD_LAYOUTS.find((layout) => layout === query.get('voice-layout')) ?? 'clear';
 const courierYardLayout: CourierYardLayout =
@@ -507,6 +524,7 @@ const commandArenas = [
   'terrain-traffic',
   'shallow-crossing',
   'shifting-crossing',
+  'shifting-traffic',
   'weather',
   'weather-ford',
   'winter-meadow',
@@ -650,6 +668,8 @@ function createCommandScenario() {
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':
       return createShiftingCrossingScenario();
+    case 'shifting-traffic':
+      return createShiftingTrafficScenario();
     case 'listening-yard':
       return createListeningYardScenario(listeningYardLayout);
     case 'voice-yard':
@@ -1130,6 +1150,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Stone Gates', 'terrain-traffic', isTerrainTrafficArena),
       scenario('Shallow Crossing', 'shallow-crossing', isShallowCrossingArena),
       scenario('Shifting Crossing', 'shifting-crossing', isShiftingCrossingArena),
+      scenario('Shifting Traffic', 'shifting-traffic', isShiftingTrafficArena),
       scenario('Weather field', 'weather', isWeatherArena, 'Restart weather field'),
       scenario('Weather ford', 'weather-ford', isWeatherFordArena, 'Restart weather ford'),
       scenario('Winter Meadow', 'winter-meadow', isWinterMeadowArena),
@@ -2623,7 +2644,7 @@ function CommandBattle({
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
-                `${crossingTitle} · ${isShiftingCrossingArena ? 'Bending ford' : terrainGateLayoutLabels[terrainGateLayout]}`
+                `${crossingTitle} · ${isBendingFordArena ? 'Bending ford' : terrainGateLayoutLabels[terrainGateLayout]}`
               ) : isFordArena ? (
                 'Reedwater Ford · CPU skirmish'
               ) : isTerrainSightArena ? (
@@ -2812,8 +2833,8 @@ function CommandBattle({
                         : isWinterMeadowArena
                           ? 'March the Reed line across the meadow and observe the winter footing'
                           : isCrossingArena
-                            ? isShiftingCrossingArena
-                              ? 'Exchange both Reed lines through the bending ford'
+                            ? isBendingFordArena
+                              ? 'Exchange Reed lines through the bending ford'
                               : 'Exchange both Reed lines across the shallow river shelf'
                             : isMessengerGateArena
                               ? 'Carry the movement order through the gate to the receiver'
@@ -3451,9 +3472,11 @@ function CommandBattle({
                                   : isWinterMeadowArena
                                     ? 'Issue the matched march while paused, preview the route cost, then compare dry ground, settled cover and active snowfall. Use wide and close views without treating hidden contacts as visible.'
                                     : isCrossingArena
-                                      ? isShiftingCrossingArena
-                                        ? 'Prepare and issue both moves while paused. Preview the route through the bend, then start the clock so the lines can cross in turn.'
-                                        : 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
+                                      ? isShiftingTrafficArena
+                                        ? 'Prepare and issue the three moves while paused. Once the south line clears the ford, the north line can cross while the south line continues inland.'
+                                        : isShiftingCrossingArena
+                                          ? 'Prepare and issue both moves while paused. Preview the route through the bend, then start the clock so the lines can cross in turn.'
+                                          : 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
                                       : isTerrainTrafficArena
                                         ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
                                         : isFordArena
@@ -4304,14 +4327,18 @@ function CommandBattle({
               </span>
             </section>
           )}
-          {isShiftingCrossingArena && (
+          {isBendingFordArena && (
             <section
               className="command-preview__weather-bar command-preview__structure-bar"
-              aria-label="Shifting Crossing orders"
+              aria-label={`${crossingTitle} orders`}
             >
-              <span>Prepare both bank-to-bank moves while paused, then start the clock.</span>
+              <span>
+                {isShiftingTrafficArena
+                  ? 'Prepare and issue the three moves while paused, then start the clock.'
+                  : 'Prepare both bank-to-bank moves while paused, then start the clock.'}
+              </span>
               <div className="command-preview__order-actions">
-                {terrainGateOpeningOrders.map(({ groupId, destinationMeters }, index) => (
+                {terrainGateOpeningOrders.map(({ groupId, destinationMeters }) => (
                   <button
                     key={groupId}
                     type="button"
@@ -4322,7 +4349,7 @@ function CommandBattle({
                       setDestinationZ(String(destinationMeters.z));
                     }}
                   >
-                    {index === 0 ? 'Prepare north line' : 'Prepare south line'}
+                    {shiftingOrderLabels[groupId]}
                   </button>
                 ))}
               </div>

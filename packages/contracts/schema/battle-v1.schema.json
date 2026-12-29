@@ -2127,7 +2127,11 @@
           "else": { "properties": { "couriers": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l08-terrain-gates-v3" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l08-terrain-gates-v3", "l08-terrain-gates-v4"] }
+            }
+          },
           "then": { "required": ["terrain"] }
         },
         {
@@ -3474,7 +3478,8 @@
               "m4-cover-routing-v1",
               "l04-frankish-v1",
               "l05-footsteps-v1",
-              "l08-terrain-gates-v3"
+              "l08-terrain-gates-v3",
+              "l08-terrain-gates-v4"
             ]
           }
         }

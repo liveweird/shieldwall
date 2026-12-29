@@ -25,7 +25,7 @@ import {
   supportsMountedFordRuleset,
   supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
-  TERRAIN_GATES_V3_RULESET_ID,
+  supportsShiftingTerrainGateRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { findNarrowGates, type NarrowGate } from '../../packages/simulation/src/traffic.js';
 import {
@@ -186,7 +186,7 @@ export function calculateRoutePreview(
     }),
     { x: 0, z: 0 },
   );
-  const shifting = observation.rulesetId === TERRAIN_GATES_V3_RULESET_ID;
+  const shifting = supportsShiftingTerrainGateRuleset(observation.rulesetId);
   const observedOffsets = shifting ? group.moveDestinationOffsetsMeters : undefined;
   const offsets =
     observedOffsets ??

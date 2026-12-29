@@ -97,6 +97,7 @@ import {
   TERRAIN_GATES_RULESET_ID,
   TERRAIN_GATES_V2_RULESET_ID,
   TERRAIN_GATES_V3_RULESET_ID,
+  TERRAIN_GATES_V4_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -244,6 +245,7 @@ export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
 export const TERRAIN_GATES_SESSION_BUILD = TERRAIN_GATES_RULESET_ID;
 export const TERRAIN_GATES_V2_SESSION_BUILD = TERRAIN_GATES_V2_RULESET_ID;
 export const TERRAIN_GATES_V3_SESSION_BUILD = TERRAIN_GATES_V3_RULESET_ID;
+export const TERRAIN_GATES_V4_SESSION_BUILD = TERRAIN_GATES_V4_RULESET_ID;
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const WINTER_SESSION_BUILD = WINTER_RULESET_ID;
@@ -285,6 +287,7 @@ export {
   TERRAIN_GATES_RULESET_ID,
   TERRAIN_GATES_V2_RULESET_ID,
   TERRAIN_GATES_V3_RULESET_ID,
+  TERRAIN_GATES_V4_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -340,6 +343,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_GATES_V2_SESSION_BUILD;
     case TERRAIN_GATES_V3_RULESET_ID:
       return TERRAIN_GATES_V3_SESSION_BUILD;
+    case TERRAIN_GATES_V4_RULESET_ID:
+      return TERRAIN_GATES_V4_SESSION_BUILD;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
     case WEATHER_V2_RULESET_ID:
@@ -414,6 +419,7 @@ interface GroupState {
   passage?: Extract<AdaptivePlan, { kind: 'passage' }>;
   reformation?: FormationPlan;
   nextRecoveryTick?: Tick;
+  trafficReadyTick?: Tick;
 }
 
 interface AiController {
@@ -430,6 +436,8 @@ interface TrafficReservation {
   readonly winnerCommandId: Identifier;
   readonly loserCommandId: Identifier;
   readonly stageOffsets?: readonly GroundPointMeters[];
+  readonly winnerDirection?: -1 | 1;
+  readonly loserDirection?: -1 | 1;
   crossingStartedTick?: Tick;
   resumeStartedTick?: Tick;
   readonly waiters: Map<GroupState, Identifier | undefined>;
@@ -3160,6 +3168,8 @@ export class BattleSession {
   }
 
   private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
+    if (this.scenario.rulesetId === TERRAIN_GATES_V4_RULESET_ID)
+      group.trafficReadyTick = order.kind === 'move' ? this.currentTick : undefined;
     if (this.walkableStructure) {
       this.installSurfaceMovementOrder(group, order, commandId);
       return;
@@ -4884,27 +4894,51 @@ export class BattleSession {
         (resuming || (winnerCurrent && winner.movement?.reason !== 'no-route')) &&
         loser.movement?.reason !== 'no-route' &&
         !stalled;
+      const tailRelease = reservation.winnerDirection !== undefined;
+      const occupiedIds = (group: GroupState) =>
+        tailRelease ? group.memberIds : group.movementMemberIds;
       const tailInside = (group: GroupState) =>
         reservation.gate.passage &&
-        group.movementMemberIds.some((id) =>
+        occupiedIds(group).some((id) =>
           gateContainsPoint(reservation.gate, this.entityById.get(id)!.positionMeters),
         );
+      const clearedExit = (group: GroupState, direction: -1 | 1 | undefined) => {
+        if (direction === undefined || group.passage || group.reformation) return false;
+        const { lengthwise, lengthwiseMin, lengthwiseMax } = reservation.gate;
+        const exit = direction === 1 ? lengthwiseMax : lengthwiseMin;
+        const outside = (position: number) =>
+          (position - exit) * direction >= CHARACTER_RADIUS_METERS;
+        return (
+          occupiedIds(group).every((id) =>
+            outside(this.entityById.get(id)!.positionMeters[lengthwise]),
+          ) &&
+          group.route.every((point) =>
+            group.offsets.every((offset) => outside(point[lengthwise] + offset[lengthwise])),
+          )
+        );
+      };
       const winnerInside = tailInside(winner);
       const loserInside = tailInside(loser);
       if (
         !resuming &&
         !winnerInside &&
         !loserInside &&
-        ((valid && winner.movement?.status === 'arrived') ||
+        ((valid &&
+          (winner.movement?.status === 'arrived' ||
+            clearedExit(winner, reservation.winnerDirection))) ||
           (reservation.gate.passage && !valid && loserCurrent))
       ) {
-        // Keep the gate reserved until the yielding group also clears its original transit.
         this.resumeYieldingMove(reservation);
         reservation.resumeStartedTick = this.currentTick;
         continue;
       }
       if (winnerInside || loserInside) continue;
-      if (valid && (!resuming || loser.movement?.status !== 'arrived')) continue;
+      if (
+        valid &&
+        (!resuming ||
+          (loser.movement?.status !== 'arrived' && !clearedExit(loser, reservation.loserDirection)))
+      )
+        continue;
       this.trafficReservations.splice(index, 1);
       if (loserCurrent && !resuming) this.resumeYieldingMove(reservation);
       if (this.terrainTrafficEnabled) this.markTrafficPlanningDirty(winner.factionId);
@@ -5009,6 +5043,12 @@ export class BattleSession {
             gates.has(gate.key) &&
             ![...gates.keys()].some((key) => claimed.has(key)),
         );
+        if (gate.passage && this.scenario.rulesetId === TERRAIN_GATES_V4_RULESET_ID)
+          available.sort(
+            (left, right) =>
+              (left.group.trafficReadyTick ?? this.currentTick) -
+              (right.group.trafficReadyTick ?? this.currentTick),
+          );
         if (
           !available.some(({ gates }) => gates.get(gate.key) === 1) ||
           !available.some(({ gates }) => gates.get(gate.key) === -1)
@@ -5063,6 +5103,7 @@ export class BattleSession {
     assigned: Set<GroupState>,
     layout: ObstacleLayout,
   ): boolean {
+    const tailRelease = gate.passage && this.scenario.rulesetId === TERRAIN_GATES_V4_RULESET_ID;
     const plan = planTrafficYield(
       first.intent,
       second.intent,
@@ -5073,6 +5114,9 @@ export class BattleSession {
       layout.navigation,
       true,
       layout.gates,
+      tailRelease &&
+        (first.group.trafficReadyTick ?? this.currentTick) <
+          (second.group.trafficReadyTick ?? this.currentTick),
     );
     if (!plan) return false;
     const winner = first.group.groupId === plan.winnerId ? first.group : second.group;
@@ -5104,6 +5148,12 @@ export class BattleSession {
       winnerCommandId,
       loserCommandId,
       stageOffsets: plan.stageOffsets,
+      ...(tailRelease
+        ? {
+            winnerDirection: (winner === first.group ? first : second).gates.get(gate.key)!,
+            loserDirection: (loser === first.group ? first : second).gates.get(gate.key)!,
+          }
+        : {}),
       waiters: new Map(),
     });
     assigned.add(winner);

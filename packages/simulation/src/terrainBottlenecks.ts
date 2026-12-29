@@ -2,7 +2,7 @@ import type { GroundPointMeters } from '../../contracts/src/index.js';
 import {
   supportsTerrainGateRuleset,
   TERRAIN_GATES_RULESET_ID,
-  TERRAIN_GATES_V3_RULESET_ID,
+  supportsShiftingTerrainGateRuleset,
 } from './rulesets.js';
 import { STATIC_SAFETY_METERS } from './spatial.js';
 import type { TerrainModel } from './terrain.js';
@@ -639,7 +639,7 @@ export function terrainGatesForRuleset(
     profile,
     rulesetId !== TERRAIN_GATES_RULESET_ID,
   );
-  if (rulesetId !== TERRAIN_GATES_V3_RULESET_ID) return rectangular;
+  if (!supportsShiftingTerrainGateRuleset(rulesetId)) return rectangular;
   const shifting = discoverShiftingTerrainPassages(terrain, profile);
   return [
     ...rectangular,

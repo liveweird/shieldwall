@@ -128,6 +128,12 @@ import {
   type CourierYardLayout,
 } from './courierYardScenario.js';
 import {
+  createShiftingTrafficScenario,
+  SHIFTING_TRAFFIC_ORDERS,
+  SHIFTING_TRAFFIC_POLICIES,
+  type ShiftingTrafficPolicy,
+} from './shiftingTrafficScenario.js';
+import {
   createShiftingCrossingScenario,
   SHIFTING_CROSSING_LAYOUTS,
   shiftingCrossingOrders,
@@ -812,6 +818,21 @@ export function shiftingCrossingRun(layout: ShiftingCrossingLayout = 'shifting')
   };
 }
 
+export function shiftingTrafficRun(policy: ShiftingTrafficPolicy = 'tail'): HeadlessRun {
+  const scenario = createShiftingTrafficScenario(policy);
+  const battleId = `${scenario.scenarioId}-exchange`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: SHIFTING_TRAFFIC_ORDERS.map(({ tick, groupId, destinationMeters }) =>
+      issue(tick, `cross-${groupId}`, groupId, 1, { kind: 'move', destinationMeters }),
+    ),
+    finalTick: 2_400,
+  };
+}
+
 export function winterMeadowRun(layout: WinterLayout): HeadlessRun {
   const scenario = createWinterScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -1421,6 +1442,19 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(shiftingCrossingRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--shifting-traffic') {
+    const requested = process.argv[3] ?? 'tail';
+    const policy = SHIFTING_TRAFFIC_POLICIES.find((value) => value === requested);
+    if (!policy)
+      throw new Error(
+        `Unknown Shifting Traffic policy. Choose ${SHIFTING_TRAFFIC_POLICIES.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(shiftingTrafficRun(policy), createRapierSpatialQueries))}\n`,
     );
     return;
   }

@@ -349,6 +349,7 @@ export function planTrafficYield(
   planning?: MovementPlanningQueries,
   enhanced = false,
   stagingGates = gates,
+  preferFirst = false,
 ): TrafficYieldPlan | undefined {
   if (
     first.offsets.some((a) =>
@@ -379,7 +380,8 @@ export function planTrafficYield(
     const firstWins =
       firstInside !== secondInside
         ? firstInside
-        : firstDistance < secondDistance ||
+        : preferFirst ||
+          firstDistance < secondDistance ||
           (firstDistance === secondDistance && first.groupId < second.groupId);
     const priorities = [firstWins] as boolean[];
     if (enhanced && !firstInside && !secondInside) priorities.push(!firstWins);
