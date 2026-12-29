@@ -13,7 +13,17 @@ test('charges through the actual Worker and reports a body hit and recovery', as
   const group = page.getByLabel('Selected group');
   await expect(group).toHaveValue('reed-charge-line', { timeout: 45_000 });
   const trial = page.getByRole('region', { name: 'Charge Trial controls' });
-  await expect(trial.locator('[data-charge-phase]')).toHaveText('Ready');
+  const phase = trial.locator('[data-charge-phase]');
+  await expect(phase).toHaveText('Ready');
+  await phase.evaluate((output) => {
+    const phases = [output.getAttribute('data-charge-phase')];
+    const record = () => output.setAttribute('data-observed-phases', phases.join(' '));
+    record();
+    new MutationObserver(() => {
+      phases.push(output.getAttribute('data-charge-phase'));
+      record();
+    }).observe(output, { attributeFilter: ['data-charge-phase'] });
+  });
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
   const tick = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
   await trial.getByRole('button', { name: 'Charge lane' }).click();
@@ -21,13 +31,12 @@ test('charges through the actual Worker and reports a body hit and recovery', as
   await expect(tick).toHaveText('0');
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await expect(lifecycle.getByText('executed', { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(trial.locator('[data-charge-phase]')).toHaveAttribute(
-    'data-charge-phase',
-    'approach',
-  );
   await expect(trial.getByText(/Body hit at [23]\.[\d]+ m\/s/)).toBeVisible();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await expect(trial.locator('[data-charge-phase]')).toHaveText('Recovering');
+  await expect(phase).toHaveAttribute(
+    'data-observed-phases',
+    /^ready approach recovery(?: ready)?$/,
+  );
 
   await trial.getByRole('combobox', { name: 'Approach' }).selectOption('fatigued');
   await expect(page).toHaveURL(
