@@ -413,8 +413,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify the two-battle Reed March with outcome-dependent chapter selection and durable checkpoint saves. [Reed March checkpoint](../docs/development/l07-reed-march-checkpoint.md).
   - [ ] Design broader campaign progression, roster continuity and additional authored campaigns.
 
-- [ ] **L08 — General terrain bottlenecks and dense interleaving**
-  - Status: in progress. Shifting natural routes, tail-clearance handoff, bounded convoys, aligned two-gate coordination and occupied landing recovery are qualified.
+- [x] **L08 — General terrain bottlenecks and dense interleaving**
+  - Status: terrain-only and changing passages, dense infantry traffic and the paired mounted crossing are qualified. The mounted slice uses two singleton groups with clear waiting space.
   - Scope: discover natural bottlenecks from capability-specific traversability, coordinate higher-throughput lane sharing, and recover physically interwoven formations that need sequential member reshuffling.
   - Verify: opposing multi-group ford and ridge passages, tight corners, independent formation preferences, changing hazards, release fairness and 200-warrior stress.
   - Dependencies: S18a, S19b and supported locomotion profiles.
@@ -425,7 +425,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Recover a stalled formation into the occupied landing's original slots, qualify a reservation during changing rain footing, and compare healthy and injured mounted traversal. [Landing recovery checkpoint](../docs/development/l08-landing-recovery-checkpoint.md).
   - [x] Qualify routes returning to the same bank through a second neck, in both orders of arrival. [Return Crossing checkpoint](../docs/development/l08-return-crossing-checkpoint.md).
   - [x] Qualify a physical change that opens a passage as another neck remains occupied. [Timber Ford checkpoint](../docs/development/l08-timber-ford-checkpoint.md).
-  - [ ] Qualify reservations for mounted groups.
+  - [x] Qualify mounted reservations, both arrival orders, an occupied Hold and replacement, and matched clearance limits. [Mounted Passage checkpoint](../docs/development/l08-mounted-passage-checkpoint.md).
 
 - [x] **L09 — Snow and winter footing**
   - Scope: snow accumulation, winter surface cover, reduced traction, snowfall visibility and the weather presentation for cold conditions.

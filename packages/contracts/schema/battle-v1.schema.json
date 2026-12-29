@@ -2132,6 +2132,7 @@
               "l13-mounted-charge-v1",
               "l01-mounted-ford-v1",
               "l01-mounted-ford-v2",
+              "l08-terrain-gates-v10",
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
@@ -2252,6 +2253,18 @@
           "then": {
             "required": ["terrain", "environment", "fire", "structures"],
             "properties": { "terrain": true, "environment": true, "fire": true, "structures": true }
+          }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l08-terrain-gates-v10" } } },
+          "then": {
+            "required": ["terrain", "environment", "fire"],
+            "properties": {
+              "terrain": true,
+              "environment": true,
+              "fire": true,
+              "structures": false
+            }
           }
         },
         {
@@ -4077,6 +4090,7 @@
                   "l13-mounted-charge-v1",
                   "l01-mounted-ford-v1",
                   "l01-mounted-ford-v2",
+                  "l08-terrain-gates-v10",
                   "m5-draft-transport-v1",
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1",
@@ -4145,6 +4159,7 @@
                   "l13-mounted-charge-v1",
                   "l01-mounted-ford-v1",
                   "l01-mounted-ford-v2",
+                  "l08-terrain-gates-v10",
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1"
                 ]
@@ -4191,7 +4206,8 @@
               "l08-terrain-gates-v6",
               "l08-terrain-gates-v7",
               "l08-terrain-gates-v8",
-              "l08-terrain-gates-v9"
+              "l08-terrain-gates-v9",
+              "l08-terrain-gates-v10"
             ]
           }
         }
@@ -4706,6 +4722,7 @@
               "l13-mounted-charge-v1",
               "l01-mounted-ford-v1",
               "l01-mounted-ford-v2",
+              "l08-terrain-gates-v10",
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
@@ -4851,6 +4868,7 @@
                   "l13-mounted-charge-v1",
                   "l01-mounted-ford-v1",
                   "l01-mounted-ford-v2",
+                  "l08-terrain-gates-v10",
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1"
                 ]

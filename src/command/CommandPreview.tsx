@@ -106,6 +106,10 @@ import {
   type MountedFordCurrentPreset,
 } from '../../packages/simulation/src/mountedFordScenario.js';
 import {
+  createMountedPassageScenario,
+  MOUNTED_PASSAGE_RIDERS,
+} from '../../packages/simulation/src/mountedPassageScenario.js';
+import {
   createDraftScenario,
   DRAFT_LAYOUTS,
   DRAFT_TARGET,
@@ -517,6 +521,7 @@ const isPackDeliveryArena = query.get('arena') === 'water-delivery';
 const isMountedHorsesArena = query.get('arena') === 'mounted-horses';
 const isMountedChargeArena = query.get('arena') === 'mounted-charge';
 const isMountedFordArena = query.get('arena') === 'mounted-ford';
+const isMountedPassageArena = query.get('arena') === 'mounted-passage';
 const isDraftTransportArena = query.get('arena') === 'draft-transport';
 const isPassengerFerryArena = query.get('arena') === 'ferry';
 const isFerryCargoArena = query.get('arena') === 'ferry-cargo';
@@ -820,6 +825,7 @@ const hasTerrain =
   isMountedHorsesArena ||
   isMountedChargeArena ||
   isMountedFordArena ||
+  isMountedPassageArena ||
   isDraftTransportArena ||
   isFerryArena ||
   isWarDogsArena ||
@@ -907,6 +913,7 @@ const commandArenas = [
   'mounted-horses',
   'mounted-charge',
   'mounted-ford',
+  'mounted-passage',
   'draft-transport',
   'ferry',
   'ferry-cargo',
@@ -1162,6 +1169,8 @@ function createCommandScenario() {
       return createMountedScenario(mountedLayout);
     case 'mounted-charge':
       return createMountedChargeScenario(mountedChargeLayout, mountedChargeLoad);
+    case 'mounted-passage':
+      return createMountedPassageScenario();
     case 'mounted-ford':
       return createMountedFordScenario(mountedFordCurrent);
     case 'free-animals':
@@ -1728,6 +1737,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Mounted trial', 'mounted-horses', isMountedHorsesArena, 'Restart mounted trial'),
       scenario('Mounted Charge', 'mounted-charge', isMountedChargeArena),
       scenario('Mounted ford', 'mounted-ford', isMountedFordArena, 'Restart mounted ford'),
+      scenario('Mounted Passage', 'mounted-passage', isMountedPassageArena),
       scenario('Draft transport', 'draft-transport', isDraftTransportArena, 'Restart draft trial'),
       scenario('Ferry drill', 'ferry', isPassengerFerryArena, 'Restart ferry drill'),
       scenario('Cargo shuttle', 'ferry-cargo', isFerryCargoArena, 'Restart cargo shuttle'),
@@ -2658,6 +2668,9 @@ function CommandBattle({
   const mountedChargeImpact =
     mountedChargeImpacts?.filter(({ mountedCharge }) => mountedCharge).at(-1) ??
     mountedChargeImpacts?.at(-1);
+  const selectedPassageRider = MOUNTED_PASSAGE_RIDERS.find(
+    ({ groupId }) => groupId === selectedGroup?.groupId,
+  );
   const draftTarget = isCombinedSkirmishArena
     ? draftVehicle?.profileId === 'carriage-v1'
       ? COMBINED_CARRIAGE_TARGET
@@ -3383,6 +3396,8 @@ function CommandBattle({
                 `Mounted Charge · ${mountedChargeLayoutLabels[mountedChargeLayout]}`
               ) : isMountedHorsesArena ? (
                 `Mounted approach · ${mountedLayout === 'open' ? 'Open lane' : 'Solid barricade'}`
+              ) : isMountedPassageArena ? (
+                'Mounted Passage · Two riders'
               ) : isMountedFordArena ? (
                 `Mounted ford · ${mountedFordCurrent === 'still' ? 'Crossing drill' : mountedFordCurrent === 'moderate' ? 'Moderate cross-current' : 'Strong cross-current'}`
               ) : isDraftTransportArena ? (
@@ -5181,6 +5196,57 @@ function CommandBattle({
             </section>
           )}
 
+          {isMountedPassageArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Mounted Passage orders"
+            >
+              <span>
+                Mount both riders. Issue the first move and advance briefly before issuing the
+                second. The riders take turns through the ford.
+              </span>
+              <output>
+                {observation?.mounts?.filter(({ phase }) => phase === 'mounted').length ?? 0} riders
+                mounted
+              </output>
+              <div className="command-preview__order-actions">
+                {MOUNTED_PASSAGE_RIDERS.map(({ bank, groupId, destinationMeters }) => (
+                  <button
+                    key={groupId}
+                    type="button"
+                    disabled={!observation?.ownGroups.some((group) => group.groupId === groupId)}
+                    onClick={() => {
+                      chooseGroup(groupId);
+                      setDestinationX(String(destinationMeters.x));
+                      setDestinationZ(String(destinationMeters.z));
+                    }}
+                  >
+                    Prepare {bank} rider
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !selectedPassageRider ||
+                    observation?.mounts?.some(
+                      ({ riderEntityId }) => riderEntityId === selectedPassageRider.riderId,
+                    )
+                  }
+                  onClick={() => {
+                    if (selectedPassageRider)
+                      submitOrder({
+                        kind: 'mount',
+                        riderEntityId: selectedPassageRider.riderId,
+                        horseEntityId: selectedPassageRider.horseId,
+                      });
+                  }}
+                >
+                  Mount selected rider
+                </button>
+              </div>
+            </section>
+          )}
           {isMountedFordArena && (
             <section
               className="command-preview__weather-bar command-preview__structure-bar"

@@ -329,6 +329,12 @@ import {
   OPENING_PASSAGE_ORDERS,
   type OpeningPassageCase,
 } from './openingPassageScenario.js';
+import {
+  createMountedPassageScenario,
+  MOUNTED_PASSAGE_CASES,
+  MOUNTED_PASSAGE_RIDERS,
+  type MountedPassageCase,
+} from './mountedPassageScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -1104,6 +1110,47 @@ export function woodedGorgeRun(stage: 'defense' | GorgeApproach, seed?: number):
             }),
           ],
     finalTick: stage === 'defense' ? scenario.skirmish!.timeLimitTicks : 1_800,
+  };
+}
+
+export function mountedPassageRun(control: MountedPassageCase = 'south-first'): HeadlessRun {
+  const scenario = createMountedPassageScenario(control);
+  const battleId = `${scenario.scenarioId}-exchange`;
+  const issue = trainingCommander(battleId);
+  const riders =
+    control === 'north-first' ? [...MOUNTED_PASSAGE_RIDERS].reverse() : MOUNTED_PASSAGE_RIDERS;
+  const mounted = control !== 'on-foot';
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      ...(mounted
+        ? riders.map(({ groupId, riderId, horseId }) =>
+            issue(0, `mount-${groupId}`, groupId, 1, {
+              kind: 'mount',
+              riderEntityId: riderId,
+              horseEntityId: horseId,
+            }),
+          )
+        : []),
+      ...riders.map(({ groupId, destinationMeters }, index) =>
+        issue(50 + index * 6, `cross-${groupId}`, groupId, 1, {
+          kind: 'move',
+          destinationMeters,
+        }),
+      ),
+      ...(control === 'held'
+        ? [
+            issue(224, 'hold-mounted-lead', riders[0].groupId, 1, { kind: 'hold' }),
+            issue(289, 'resume-mounted-lead', riders[0].groupId, 1, {
+              kind: 'move',
+              destinationMeters: riders[0].destinationMeters,
+            }),
+          ]
+        : []),
+    ],
+    finalTick: 1_100,
   };
 }
 
@@ -2116,6 +2163,19 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(woodedGorgeRun(stage, seed), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--mounted-passage') {
+    const request = process.argv[3] ?? 'south-first';
+    const control = MOUNTED_PASSAGE_CASES.find((entry) => entry === request);
+    if (!control)
+      throw new Error(
+        'Unknown Mounted Passage case. Choose south-first, north-first, deep, on-foot, or held.',
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(mountedPassageRun(control), createRapierSpatialQueries))}\n`,
     );
     return;
   }

@@ -45,10 +45,12 @@ function gateRegions(gate: NarrowGate, margin = 0): readonly ArenaBoundsMeters[]
   }));
 }
 
-export function gateContainsPoint(gate: NarrowGate, point: GroundPointMeters): boolean {
-  return gateRegions(gate, gate.passage ? CHARACTER_RADIUS_METERS : 0).some((bounds) =>
-    pointInside(bounds, point),
-  );
+export function gateContainsPoint(
+  gate: NarrowGate,
+  point: GroundPointMeters,
+  radius = gate.passage ? CHARACTER_RADIUS_METERS : 0,
+): boolean {
+  return gateRegions(gate, radius).some((bounds) => pointInside(bounds, point));
 }
 
 export interface TrafficGroup {
@@ -157,11 +159,12 @@ interface RouteContact {
 export function gateEntriesOnRoutes(
   routes: readonly (readonly GroundPointMeters[])[],
   gates: readonly NarrowGate[],
+  radius = CHARACTER_RADIUS_METERS,
 ): GateRouteEntry[] {
   return gates
     .flatMap((gate) => {
       const first = routes
-        .flatMap((route) => entriesOnRoute(route, gate))
+        .flatMap((route) => entriesOnRoute(route, gate, radius))
         .sort((left, right) => left.entryDistance - right.entryDistance)[0];
       return first ? [first] : [];
     })
@@ -171,7 +174,11 @@ export function gateEntriesOnRoutes(
     );
 }
 
-function entriesOnRoute(route: readonly GroundPointMeters[], gate: NarrowGate): GateRouteEntry[] {
+function entriesOnRoute(
+  route: readonly GroundPointMeters[],
+  gate: NarrowGate,
+  radius: number,
+): GateRouteEntry[] {
   const { lengthwise, lengthwiseMin, lengthwiseMax } = gate;
   // Neighboring lattice rows can shift sideways. Widen only the cross-section for the
   // warrior's body, keeping both entry faces at their physical longitudinal coordinates.
@@ -179,13 +186,13 @@ function entriesOnRoute(route: readonly GroundPointMeters[], gate: NarrowGate): 
     gate.lateral === 'x'
       ? {
           ...bounds,
-          minX: bounds.minX - CHARACTER_RADIUS_METERS,
-          maxX: bounds.maxX + CHARACTER_RADIUS_METERS,
+          minX: bounds.minX - radius,
+          maxX: bounds.maxX + radius,
         }
       : {
           ...bounds,
-          minZ: bounds.minZ - CHARACTER_RADIUS_METERS,
-          maxZ: bounds.maxZ + CHARACTER_RADIUS_METERS,
+          minZ: bounds.minZ - radius,
+          maxZ: bounds.maxZ + radius,
         };
   const slices = gateRegions(gate).map(widen);
   const broad = widen(gate.bounds);
@@ -249,9 +256,10 @@ function entriesOnRoute(route: readonly GroundPointMeters[], gate: NarrowGate): 
 export function routesTouchGates(
   routes: readonly (readonly GroundPointMeters[])[],
   gates: readonly NarrowGate[],
+  radius?: number,
 ): boolean {
   return gates.some((gate) => {
-    const regions = gateRegions(gate, gate.passage ? CHARACTER_RADIUS_METERS : 0);
+    const regions = gateRegions(gate, radius ?? (gate.passage ? CHARACTER_RADIUS_METERS : 0));
     return routes.some((route) =>
       route
         .slice(1)
