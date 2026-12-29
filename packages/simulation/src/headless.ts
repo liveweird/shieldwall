@@ -200,6 +200,11 @@ import {
   RAISED_DECK_COMBAT_REED_ID,
 } from './raisedDeckCombatScenario.js';
 import { createRaisedDeckRampScenario } from './raisedDeckRampScenario.js';
+import {
+  createRockShelterScenario,
+  ROCK_SHELTER_COVER_DESTINATION,
+  ROCK_SHELTER_OPEN_DESTINATION,
+} from './rockShelterScenario.js';
 import { createTowerCompaniesScenario } from './towerCompaniesScenario.js';
 import {
   createTowerScenario,
@@ -1844,6 +1849,26 @@ async function main(): Promise<void> {
   }
   if (process.argv[2] === '--raised-deck-groups') {
     process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckGroupsRun()))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--split-rock-shelter') {
+    const mode = process.argv[3] ?? 'covered';
+    if (mode !== 'covered' && mode !== 'open') throw new Error('Expected covered or open.');
+    const scenario = createRockShelterScenario();
+    const run = raisedDeckRun(scenario);
+    const issue = trainingCommander(run.battleId);
+    run.commands![0] = issue(0, 'compare-lower-approach', RAISED_DECK_GROUND_WALKER_ID, 1, {
+      kind: 'move',
+      destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      destinationMeters:
+        mode === 'covered' ? ROCK_SHELTER_COVER_DESTINATION : ROCK_SHELTER_OPEN_DESTINATION,
+    });
+    run.commands![1] = issue(0, 'climb-rock-shelf', RAISED_DECK_STAIR_WALKER_ID, 1, {
+      kind: 'move',
+      destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+      destinationMeters: ROCK_SHELTER_COVER_DESTINATION,
+    });
+    process.stdout.write(`${JSON.stringify(runHeadless(run))}\n`);
     return;
   }
   if (process.argv[2] === '--raised-deck-ramp') {

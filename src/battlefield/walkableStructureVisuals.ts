@@ -1,5 +1,6 @@
 import {
   Color3,
+  DynamicTexture,
   Mesh,
   MeshBuilder,
   Scene,
@@ -17,6 +18,7 @@ export interface WalkableStructureVisualTelemetry {
   platforms: number;
   stairs: number;
   ramps?: number;
+  rock?: boolean;
   meshes: number;
   pickableMeshes: number;
   shadowCasters: number;
@@ -39,6 +41,7 @@ export class WalkableStructureVisuals {
   private readonly root: TransformNode;
   private readonly platformMaterial: StandardMaterial;
   private readonly stairMaterial: StandardMaterial;
+  private rockMaterial?: StandardMaterial;
   private meshes: Mesh[] = [];
   private signature = '';
   private telemetryValue: WalkableStructureVisualTelemetry = {
@@ -69,8 +72,9 @@ export class WalkableStructureVisuals {
   update(
     definition: WalkableStructure | undefined,
     arena: ArenaBoundsMeters,
+    rock = false,
   ): WalkableStructureVisualTelemetry {
-    const signature = JSON.stringify([definition, arena]);
+    const signature = JSON.stringify([definition, arena, rock]);
     if (signature === this.signature) return this.telemetryValue;
     this.signature = signature;
     this.clear();
@@ -121,7 +125,11 @@ export class WalkableStructureVisuals {
         mesh.setVerticesData(VertexBuffer.NormalKind, normals);
       }
       const platform = geometry.platforms[solidIndex];
-      mesh.material = platform ? this.platformMaterial : this.stairMaterial;
+      mesh.material = rock
+        ? (this.rockMaterial ??= this.createRockMaterial())
+        : platform
+          ? this.platformMaterial
+          : this.stairMaterial;
       mesh.isPickable = platform !== undefined;
       mesh.checkCollisions = true;
       mesh.receiveShadows = true;
@@ -139,6 +147,7 @@ export class WalkableStructureVisuals {
     const shadowList = this.shadows.getShadowMap()?.renderList ?? [];
     this.telemetryValue = {
       platforms: definition.platforms.length,
+      ...(rock ? { rock: true } : {}),
       stairs: definition.stairs.filter(({ surfaceKind }) => surfaceKind !== 'ramp').length,
       ...(definition.stairs.some(({ surfaceKind }) => surfaceKind === 'ramp') ? { ramps: 1 } : {}),
       meshes: this.meshes.length,
@@ -163,6 +172,34 @@ export class WalkableStructureVisuals {
     this.root.dispose(false, false);
     this.platformMaterial.dispose();
     this.stairMaterial.dispose();
+    this.rockMaterial?.dispose(false, true);
+  }
+
+  private createRockMaterial(): StandardMaterial {
+    const result = new StandardMaterial('shelter-layered-rock', this.scene);
+    result.specularColor = new Color3(0.018, 0.02, 0.021);
+    result.roughness = 0.98;
+    const texture = new DynamicTexture('shelter-rock-grain', 128, this.scene, true);
+    const context = texture.getContext();
+    context.fillStyle = '#77766e';
+    context.fillRect(0, 0, 128, 128);
+    for (let layer = 0; layer < 9; layer += 1) {
+      const row = layer * 15;
+      context.fillStyle = layer % 3 === 0 ? '#625e53' : '#85827a';
+      context.beginPath();
+      context.moveTo(0, row + 3);
+      context.lineTo(32, row);
+      context.lineTo(73, row + 5);
+      context.lineTo(128, row + 2);
+      context.lineTo(128, row + 6);
+      context.lineTo(73, row + 9);
+      context.lineTo(32, row + 4);
+      context.lineTo(0, row + 7);
+      context.fill();
+    }
+    texture.update();
+    result.diffuseTexture = texture;
+    return result;
   }
 
   private clear(): void {

@@ -188,6 +188,7 @@ import {
   RAISED_DECK_RAMP_ID,
 } from '../../packages/simulation/src/raisedDeckRampScenario.js';
 import { createTowerCompaniesScenario } from '../../packages/simulation/src/towerCompaniesScenario.js';
+import { createRockShelterScenario } from '../../packages/simulation/src/rockShelterScenario.js';
 import { createTowerScenario } from '../../packages/simulation/src/towerScenario.js';
 import {
   CLEARANCE_TRIAL_LAYOUTS,
@@ -391,7 +392,9 @@ const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isTowerArena = query.get('arena') === 'watchtower' || isTowerCompaniesArena;
-const isRaisedDeckCombatArena = isTowerArena || query.get('arena') === 'raised-deck-combat';
+const isRockShelterArena = query.get('arena') === 'split-rock-shelter';
+const isRaisedDeckCombatArena =
+  isTowerArena || isRockShelterArena || query.get('arena') === 'raised-deck-combat';
 const raisedDeckCombatLayout =
   RAISED_DECK_COMBAT_LAYOUTS.find((layout) => layout === query.get('overlap-layout')) ?? 'deck';
 const isRaisedDeckArena =
@@ -639,6 +642,7 @@ const commandArenas = [
   'raised-deck-ramp',
   'raised-deck-combat',
   'watchtower',
+  'split-rock-shelter',
   'watchtower-companies',
   'clearance-trial',
   'fire',
@@ -790,6 +794,8 @@ function createCommandScenario() {
       return createRaisedDeckCombatScenario(raisedDeckCombatLayout);
     case 'watchtower':
       return createTowerScenario();
+    case 'split-rock-shelter':
+      return createRockShelterScenario();
     case 'watchtower-companies':
       return createTowerCompaniesScenario();
     case 'winter-meadow':
@@ -939,7 +945,9 @@ function describeOrder(order: GroupOrder): string {
 
 function destinationLevelLabel(surfaceId: string): string {
   return surfaceId === RAISED_DECK_PLATFORM_ID
-    ? 'Raised platform'
+    ? isRockShelterArena
+      ? 'Upper rock shelf'
+      : 'Raised platform'
     : surfaceId === 'ground'
       ? 'Ground'
       : surfaceId === RAISED_DECK_STAIRS_ID
@@ -1327,6 +1335,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Ridge and Grove', 'terrain-sight', isTerrainSightArena),
       scenario('Ridge and Fence', 'ridge-fence', isRidgeFenceArena),
       scenario('Wooded Gorge', 'wooded-gorge', isWoodedGorgeArena),
+      scenario('Split Rock Shelter', 'split-rock-shelter', isRockShelterArena),
       scenario('Flanking Trial', 'flanking-trial', isFlankingTrial),
       scenario('Cover Route Trial', 'cover-route', isCoverRouteTrial),
       scenario('Barricade Trial', 'barricade-trial', isBarricadeTrial),
@@ -1352,7 +1361,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario(
         'Raised Deck combat',
         'raised-deck-combat',
-        isRaisedDeckCombatArena && !isTowerArena,
+        isRaisedDeckCombatArena && !isTowerArena && !isRockShelterArena,
       ),
       scenario('Watchtower', 'watchtower', isTowerArena && !isTowerCompaniesArena),
       scenario('Watchtower companies', 'watchtower-companies', isTowerCompaniesArena),
@@ -2872,7 +2881,9 @@ function CommandBattle({
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
               ) : isRaisedDeckArena ? (
-                isTowerCompaniesArena ? (
+                isRockShelterArena ? (
+                  'Split Rock Shelter'
+                ) : isTowerCompaniesArena ? (
                   'Watchtower · Company combat'
                 ) : isTowerArena ? (
                   'Watchtower · Entrance and fighting deck'
@@ -3409,7 +3420,8 @@ function CommandBattle({
                   >
                     <option value="ground">Ground · Y 0 m</option>
                     <option value={RAISED_DECK_PLATFORM_ID}>
-                      Raised platform · Y {raisedDeckPlatform?.elevationMeters ?? 3} m
+                      {destinationLevelLabel(RAISED_DECK_PLATFORM_ID)} · Y{' '}
+                      {raisedDeckPlatform?.elevationMeters ?? 3} m
                     </option>
                   </select>
                 </label>
@@ -3862,15 +3874,17 @@ function CommandBattle({
             >
               <strong>Two levels, one horizontal destination</strong>
               <span>
-                {isTowerArena
-                  ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
-                  : isRaisedDeckCombatArena
-                    ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
-                    : isRaisedDeckStairArena
-                      ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
-                      : isRaisedDeckGroupsArena
-                        ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
-                        : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
+                {isRockShelterArena
+                  ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
+                  : isTowerArena
+                    ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
+                    : isRaisedDeckCombatArena
+                      ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
+                      : isRaisedDeckStairArena
+                        ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                        : isRaisedDeckGroupsArena
+                          ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                          : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}

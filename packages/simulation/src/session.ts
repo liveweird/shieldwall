@@ -152,7 +152,8 @@ import {
   supportsOverlapCombatRuleset,
   TOWER_RULESET_ID,
   TOWER_COMPANIES_RULESET_ID,
-  supportsTowerRuleset,
+  supportsWalkablePerimeterRuleset,
+  ROCK_SHELTER_RULESET_ID,
   supportsPerceptionRuleset,
   supportsStructuresRuleset,
   supportsTerrainRuleset,
@@ -462,6 +463,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return OVERLAP_COMBAT_RULESET_ID;
     case OVERLAP_RAMP_RULESET_ID:
       return OVERLAP_RAMP_RULESET_ID;
+    case ROCK_SHELTER_RULESET_ID:
+      return ROCK_SHELTER_RULESET_ID;
     case TOWER_RULESET_ID:
     case TOWER_COMPANIES_RULESET_ID:
       return rulesetId;
@@ -976,7 +979,7 @@ export class BattleSession {
           parsed.walkableStructure!,
           parsed.arenaBoundsMeters,
           parsed.rulesetId !== OVERLAP_RULESET_ID,
-          supportsTowerRuleset(parsed.rulesetId) ? obstacles : undefined,
+          supportsWalkablePerimeterRuleset(parsed.rulesetId) ? obstacles : undefined,
         );
         this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
         if (
@@ -8004,6 +8007,7 @@ function validateScenarioReferences(
       (scenario.rulesetId === OVERLAP_RULESET_ID ||
         scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID ||
         scenario.rulesetId === OVERLAP_RAMP_RULESET_ID ||
+        scenario.rulesetId === ROCK_SHELTER_RULESET_ID ||
         scenario.rulesetId === TOWER_RULESET_ID) &&
       group.memberIds.length !== 1
     )

@@ -281,3 +281,56 @@ test('presents a continuous ramp and picks the destination platform in the Worke
   await expect(detail(page, 'Movement')).toHaveText('arrived');
   await expect(detail(page, 'Current level')).toHaveText('Raised platform');
 });
+
+test('reads the rock shelter below, picks its upper shelf, and climbs in the Worker', async ({
+  page,
+}) => {
+  test.setTimeout(155_000);
+  await page.goto('/?mode=command&arena=split-rock-shelter&renderer=webgl');
+  await expect(page.getByText('Split Rock Shelter', { exact: true }).last()).toBeVisible();
+  await expectSelectedGroup(page, GROUND_WALKER);
+  const visual = page.locator('[data-walkable-rock]');
+  await expect(visual).toHaveAttribute('data-walkable-rock', 'true');
+  await expect(visual).toHaveAttribute('data-walkable-ramps', '1');
+  await issueMove(page, GROUND_WALKER, 'ground', '0', '0.6');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.60 m · Y 0.00 m');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+
+  const projection = page.locator('[data-camera-y]');
+  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
+  await expect(projection).toHaveAttribute('data-entity-id', GROUND_WALKER);
+  await expect
+    .poll(async () => Number(await projection.getAttribute('data-camera-y')))
+    .toBeLessThan(2.5);
+  await expect
+    .poll(async () => Number(await projection.getAttribute('data-camera-z')))
+    .toBeGreaterThan(3);
+  await expect
+    .poll(async () => Math.abs(Number(await projection.getAttribute('data-camera-x'))))
+    .toBeLessThan(0.5);
+  await page.getByRole('button', { name: 'Overlook', exact: true }).click();
+  await page.getByLabel('Selected group').selectOption(STAIR_WALKER);
+  const battlefield = page.getByRole('region', { name: 'Battlefield view' });
+  await battlefield.scrollIntoViewIfNeeded();
+  await expect(visual).toHaveAttribute('data-raised-x-ratio', /[0-9]/);
+  const bounds = await battlefield.boundingBox();
+  if (!bounds) throw new Error('Split Rock Shelter canvas has no bounds');
+  const x = Number(await visual.getAttribute('data-raised-x-ratio'));
+  const y = Number(await visual.getAttribute('data-raised-y-ratio'));
+  await page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y, {
+    button: 'right',
+  });
+  await expect(page.getByLabel('Destination level')).toHaveValue('raised-platform');
+  await expect(page.locator('[data-surface-id]')).toHaveAttribute('data-y', '3');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Current level')).toHaveText('Upper rock shelf', { timeout: 100_000 });
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
+  await expect(projection).toHaveAttribute('data-entity-id', STAIR_WALKER);
+  await expect
+    .poll(async () => Number(await projection.getAttribute('data-camera-y')))
+    .toBeGreaterThan(3);
+});

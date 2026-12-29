@@ -688,6 +688,7 @@ export class BattlefieldScene {
     this.walkableStructureVisual = this.walkableStructures.update(
       observation?.walkableStructure,
       bounds,
+      observation?.scenarioId === 'split-rock-shelter',
     );
     this.updateHeardSounds();
     const mountedHorseIds = new Set([
@@ -1102,6 +1103,14 @@ export class BattlefieldScene {
         stair.lowerLandingMeters.x === stair.upperLandingMeters.x ? 0 : Math.PI / 2;
       this.camera.beta = 1.37;
       this.camera.radius = 5.5;
+    }
+    if (preset === 'close' && this.observation?.scenarioId === 'split-rock-shelter') {
+      const rock = this.observation.walkableStructure?.platforms[0];
+      if (rock && target.y < rock.elevationMeters) {
+        this.camera.alpha = Math.PI / 2;
+        this.camera.radius = Math.max(4, rock.boundsMeters.maxZ - target.z + 1.2);
+        this.camera.beta = Math.acos(0.7 / this.camera.radius);
+      }
     }
     if (preset === 'close' && this.observation?.scenarioId === 'melee-duel') {
       this.camera.alpha = 0.26;
@@ -1539,21 +1548,22 @@ export class BattlefieldScene {
     if (terrainKey !== this.currentTerrainKey) {
       const enteringCliffHamlet = scenarioId === 'cliff-hamlet' && this.arenaArt !== 'cliff-hamlet';
       this.currentTerrainKey = terrainKey;
-      this.arenaArt = scenarioId?.startsWith('wooded-gorge-')
-        ? 'wooded-gorge'
-        : scenarioId === 'frankish-estate'
-          ? 'frankish-estate'
-          : scenarioId === 'cliff-hamlet'
-            ? 'cliff-hamlet'
-            : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
-              ? 'barricade-trial'
-              : structureIds.length > 0
-                ? 'timber'
-                : specification?.cells.some(
-                      ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
-                    )
-                  ? 'ford'
-                  : 'meadow';
+      this.arenaArt =
+        scenarioId?.startsWith('wooded-gorge-') || scenarioId === 'split-rock-shelter'
+          ? 'wooded-gorge'
+          : scenarioId === 'frankish-estate'
+            ? 'frankish-estate'
+            : scenarioId === 'cliff-hamlet'
+              ? 'cliff-hamlet'
+              : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
+                ? 'barricade-trial'
+                : structureIds.length > 0
+                  ? 'timber'
+                  : specification?.cells.some(
+                        ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                      )
+                    ? 'ford'
+                    : 'meadow';
       if (enteringCliffHamlet) this.camera.alpha = -1.08;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
