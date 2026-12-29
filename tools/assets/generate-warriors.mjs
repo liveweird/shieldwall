@@ -2096,6 +2096,7 @@ export {
   encodePrimitive,
   makeAnimations,
   makeReedShield,
+  tube,
 };
 
 if (import.meta.main) {

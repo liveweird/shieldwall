@@ -34,6 +34,20 @@ The [formation capture](reference/warrior-redesign/archer-line.png) uses the see
 
 The [animation source](../../tools/assets/bow-pose.mjs) sets hand positions and elbow directions, then solves the arm rotations when generating the assets. The upper body turns over planted feet, the string comes to the cheek and the drawing hand follows through before the bow lowers. The detailed model shows the arrow on the string during the draw. Only the battle simulation creates a flying projectile. The [rig tests](../../tests/battlefield/warriorRig.test.ts) check both detail levels, including the transition out of a shot interrupted by a hit.
 
+## Green Bow
+
+In the [Archery drill](http://127.0.0.1:5173/?mode=command&arena=ranged&renderer=webgl), select `reed-archers` and inspect `reed-archer-1`. The archer starts with his sword. Order **Shoot visible targets**, run at **1×** until he draws his bow, then choose **Pause** and **Close inspection**. Use **Right side** to see how the drawing hand comes to the cheek.
+
+The [supplied archer](../../public/assets/README.md#green-bow) keeps his embroidered cap, crossed leather straps, wrapped bow grip and high quiver. The cap takes Reed green while the original ochre band stays visible. The twelve appearance profiles vary the hair and lower face within the same sculpt. A gilt clasp marks the leader. The quiver and shield move with the chest, while the sheathed sword hangs from the belt.
+
+The adapter converts the 699,718-triangle static sculpt into a 5.78 MB model with 48,130 triangles including the stowed equipment and clasp. The bow stays in the forward hand. A new string runs from the stave tips to the moving nock. The game places the arrow on that nock during the draw and the simulation controls its flight. Close Reed Norse archers use the sculpt while holding a bow. Zooming out or switching to melee restores the standard kit.
+
+[Three-quarter view](reference/warrior-redesign/green-bow-three-quarter.png) · [Front](reference/warrior-redesign/green-bow-front.png) · [Face](reference/warrior-redesign/green-bow-face.png) · [Back](reference/warrior-redesign/green-bow-back.png) · [Grip](reference/warrior-redesign/green-bow-grip.png) · [Full draw](reference/warrior-redesign/green-bow-aiming.png) · [Side view](reference/warrior-redesign/green-bow-aiming-side.png)
+
+The [rig study](reference/warrior-redesign/green-bow-poses.png) shows three views of the carry and a rear view of the march above the nocking, aiming and release poses. It samples the rig under neutral light without the separate in-game arrow.
+
+The [asset and rig checks](../../tests/battlefield/greenPike.test.ts) cover both string attachments, the grip seam, quiver, stowed equipment and draw. The [browser test](../../tests/browser/warriorArt.spec.ts) follows one archer through loading, aiming, release, zoom changes and the return to his sword. All 23 focused headless tests, the Green Bow browser test and the production build passed. Local logs are `test-results/green-bow/verified.log` and `test-results/green-bow/browser8.log`.
+
 ## Green Axe
 
 Open [Cliff Hamlet](http://127.0.0.1:5173/?mode=command&arena=cliff-hamlet&renderer=webgl), select a Reed reserve axeman and choose **Close inspection**. The [supplied sculpt](../../public/assets/README.md#green-axe) gives the axeman a fur mantle, swept hair, a bound beard and a wide stance. The twelve profiles vary the hair tint, jaw and beard within that silhouette. The leader wears a gilt clasp.

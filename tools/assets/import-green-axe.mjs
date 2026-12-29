@@ -326,6 +326,7 @@ await importSculpt({
   sha256: '76c4601ae566b99e15d042dda73b866dba9cbc83642e8ad5ffc8eaf35b88a1ce',
   name: 'Green Axe',
   role: 'axe',
+  equipment: { Axe: 'Hand.R' },
   output: 'green-axe.glb',
   world,
   leveled,

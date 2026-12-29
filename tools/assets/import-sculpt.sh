@@ -1,9 +1,9 @@
 #!/bin/sh
-# Shared container entry point for the two measured Shieldwall sculpts.
+# Shared container entry point for the measured Shieldwall sculpts.
 set -eu
 case "$1" in
-  pike|axe) role=$1 ;;
-  *) echo "Expected pike or axe" >&2; exit 1 ;;
+  pike|axe|bow) role=$1 ;;
+  *) echo "Expected pike, axe or bow" >&2; exit 1 ;;
 esac
 source_file=${2:?Supply the original sculpt}
 test -f "$source_file" || { echo "Missing file: $source_file" >&2; exit 1; }

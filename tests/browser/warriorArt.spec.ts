@@ -12,6 +12,36 @@ async function inspect(page: Page, group: string, warrior: string, weapon: strin
     .toBeLessThan(8);
 }
 
+async function playUntilArcherState(page: Page, label: string, expected: string) {
+  // Pause on the observed phase boundary before the simulation advances again.
+  await page.evaluate(
+    ({ label, expected }) => {
+      const field = [...document.querySelectorAll('dt')].find(
+        (item) => item.textContent === label,
+      )?.nextElementSibling;
+      const pause = [...document.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Pause',
+      );
+      if (!field || !pause) throw new Error('Missing archer controls');
+      const observer = new MutationObserver(() => {
+        if (field.textContent?.trim() !== expected) return;
+        observer.disconnect();
+        pause.click();
+      });
+      observer.observe(field, { childList: true, subtree: true, characterData: true });
+    },
+    { label, expected },
+  );
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect(page.getByText(label, { exact: true }).locator('..').locator('dd')).toHaveText(
+    expected,
+  );
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+}
+
 test('loads Green Axe for close inspection and restores stock art at distance', async ({
   page,
 }) => {
@@ -81,6 +111,101 @@ test('loads Green Axe for close inspection and restores stock art at distance', 
   expect(requests).toBe(1);
 });
 
+test('loads Green Bow for a close archer and restores stock when he draws his sword', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'shieldwall.sandbox.active',
+      JSON.stringify({
+        schemaVersion: 1,
+        name: 'Green Bow inspection',
+        arenaId: 'open-meadow',
+        conditions: 'daylight',
+        seed: 130193,
+        timeLimitSeconds: 120,
+        forces: {
+          reed: { spearmen: 0, axemen: 0, bowmen: 1, leader: 'hersir' },
+          hill: { spearmen: 2, axemen: 0, bowmen: 0, leader: 'none' },
+        },
+      }),
+    );
+  });
+  let releaseAsset!: () => void;
+  const assetGate = new Promise<void>((resolve) => {
+    releaseAsset = resolve;
+  });
+  let requests = 0;
+  await page.route('**/assets/green-bow.glb', async (route) => {
+    requests++;
+    await assetGate;
+    await route.continue();
+  });
+  const close = page.getByRole('button', { name: 'Close inspection' });
+  const overlook = page.getByRole('button', { name: 'Overlook' });
+  const archer = page.locator('output[data-entity-id="reed-bowmen-1"]');
+  try {
+    await page.goto('/?mode=command&arena=custom&renderer=webgl');
+    await page.getByLabel('Selected group').selectOption('reed-bowmen', { timeout: 45_000 });
+    await page.getByLabel('Inspect warrior').selectOption('reed-bowmen-1');
+    await close.click();
+    await expect(archer).toHaveAttribute('data-warrior-detail', 'high');
+    await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(archer).toHaveAttribute('data-weapon-kind', 'sword');
+    expect(requests).toBe(0);
+
+    await overlook.click();
+    await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
+    await page.getByRole('button', { name: 'Shoot visible targets' }).click();
+    await playUntilArcherState(page, 'Ranged phase', 'drawing');
+    await expect(archer).toHaveAttribute('data-weapon-kind', 'bow');
+    await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+    expect(requests).toBe(0);
+
+    await close.click();
+    await expect(archer).toHaveAttribute('data-warrior-detail', 'high');
+    await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+    await expect.poll(() => requests).toBe(1);
+  } finally {
+    releaseAsset();
+  }
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow', { timeout: 45_000 });
+  await expect(page.locator('[data-friendly-cloaks]')).toHaveAttribute('data-friendly-cloaks', '1');
+  const angle = page.getByLabel('Warrior angle');
+  const clip = await page.getByLabel('Tactical battlefield', { exact: true }).boundingBox();
+  if (!clip) throw new Error('Missing tactical canvas');
+  const capture = async (view: string, label = view) => {
+    await angle.selectOption(view);
+    await page.evaluate(() => new Promise<void>((ready) => requestAnimationFrame(() => ready())));
+    await page.screenshot({ clip, path: test.info().outputPath(`green-bow-${label}.png`) });
+  };
+  await capture('three-quarter');
+  await capture('grip');
+
+  await playUntilArcherState(page, 'Ranged phase', 'aiming');
+  await expect(archer).toHaveAttribute('data-pose-clip', 'Bow');
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
+  await capture('three-quarter', 'aiming');
+  await capture('spear', 'aiming-side');
+  await playUntilArcherState(page, 'Ranged phase', 'recovery');
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
+
+  await overlook.click();
+  await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
+  await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+  await close.click();
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
+
+  await page.getByRole('button', { name: 'Engage nearby' }).click();
+  await playUntilArcherState(page, 'Weapon mode', 'melee');
+  await expect(archer).toHaveAttribute('data-weapon-kind', 'sword');
+  await expect(archer).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+  expect(requests).toBe(1);
+});
+
 test('presents the skinned leader, axe and bow silhouettes at tactical inspection scale', async ({
   page,
 }) => {
@@ -132,29 +257,7 @@ test('presents the skinned leader, axe and bow silhouettes at tactical inspectio
   // Pause on the observed phase change so the inspection images always show
   // the carry, held draw and follow-through on the same live order.
   for (const phase of ['drawing', 'aiming', 'recovery']) {
-    await page.evaluate((wanted) => {
-      const field = [...document.querySelectorAll('dt')].find(
-        (item) => item.textContent === 'Ranged phase',
-      )?.nextElementSibling;
-      const pause = [...document.querySelectorAll('button')].find(
-        (button) => button.textContent?.trim() === 'Pause',
-      );
-      if (!field || !pause) throw new Error('Missing archer controls');
-      const observer = new MutationObserver(() => {
-        if (field.textContent?.trim() !== wanted) return;
-        observer.disconnect();
-        pause.click();
-      });
-      observer.observe(field, { childList: true, subtree: true, characterData: true });
-    }, phase);
-    await page.getByRole('button', { name: '1×', exact: true }).click();
-    await expect(
-      page.getByText('Ranged phase', { exact: true }).locator('..').locator('dd'),
-    ).toHaveText(phase, { timeout: 15000 });
-    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await playUntilArcherState(page, 'Ranged phase', phase);
     if (phase === 'drawing') {
       await expect(page.locator('[data-weapon-kind]')).toHaveAttribute('data-weapon-kind', 'bow');
       await angle.selectOption('three-quarter');

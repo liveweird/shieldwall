@@ -8,6 +8,7 @@ import { loadWarriorContainer, WarriorRig } from '../../src/battlefield/warriorR
 const importedWarriors = [
   { asset: 'green-pike', weapon: 'Spear', binaryBudgetMiB: 6 },
   { asset: 'green-axe', weapon: 'Axe', binaryBudgetMiB: 7 },
+  { asset: 'green-bow', weapon: 'Bow', binaryBudgetMiB: 7 },
 ] as const;
 
 function belongsTo(mesh: Mesh, name: string, prefix: string): boolean {
@@ -34,19 +35,26 @@ interface RigidVertex {
   local: Vector3;
 }
 
-function rigidVertices(meshes: readonly Mesh[], prefix: string, joint: string): RigidVertex[] {
+function rigidVertices(
+  meshes: readonly Mesh[],
+  prefix: string,
+  joint: string,
+  otherJoint?: string,
+): RigidVertex[] {
   const vertices: RigidVertex[] = [];
   for (const mesh of meshes) {
-    const hand = mesh.skeleton?.bones.find(
-      (bone) => bone.getTransformNode()?.name === prefix + joint,
-    );
+    const boneFor = (name: string) =>
+      mesh.skeleton?.bones.find((bone) => bone.getTransformNode()?.name === prefix + name);
+    const hand = boneFor(joint);
+    const alternate = otherJoint === undefined ? undefined : boneFor(otherJoint);
     const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
     const indices = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind);
     const weights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
-    if (!hand || !positions || !indices || !weights) {
+    if (!hand || (otherJoint && !alternate) || !positions || !indices || !weights) {
       throw new Error(`${mesh.name} needs positions and skin weights for ${joint}`);
     }
     const handIndex = hand.getIndex();
+    const alternateIndex = alternate?.getIndex();
     const inverseBind = hand.getAbsoluteInverseBindMatrix();
     const extraWeights = mesh.getVerticesData(VertexBuffer.MatricesWeightsExtraKind);
     expect(indices).toHaveLength(mesh.getTotalVertices() * 4);
@@ -55,15 +63,19 @@ function rigidVertices(meshes: readonly Mesh[], prefix: string, joint: string): 
     let rigid = true;
     for (let offset = 0, influence = 0; offset < positions.length; offset += 3, influence += 4) {
       let handWeight = 0;
+      let alternateWeight = 0;
       for (let lane = influence; lane < influence + 4; lane += 1) {
         if (indices[lane] === handIndex) handWeight += weights[lane];
+        else if (indices[lane] === alternateIndex) alternateWeight += weights[lane];
         else if (weights[lane] !== 0) rigid = false;
       }
+      if (Math.abs(alternateWeight - 1) < 1e-6 && handWeight === 0) continue;
       if (Math.abs(handWeight - 1) > 1e-6) rigid = false;
       const local = Vector3.TransformCoordinates(Vector3.FromArray(positions, offset), inverseBind);
       vertices.push({ mesh, offset, local });
     }
-    expect(rigid, `${mesh.name} is weighted entirely to ${joint}`).toBe(true);
+    const allowed = otherJoint ? joint + ' or ' + otherJoint : joint;
+    expect(rigid, `${mesh.name} uses rigid weights for ${allowed}`).toBe(true);
   }
   return vertices;
 }
@@ -108,6 +120,76 @@ function skinnedPoint({ mesh, offset }: RigidVertex): Vector3 {
     Vector3.FromArray(positions, offset),
     mesh.computeWorldMatrix(true),
   );
+}
+
+function checkBowPose(
+  rig: WarriorRig,
+  jointPosition: (name: string) => Vector3,
+  bowParts: readonly Mesh[],
+  prefix: string,
+): void {
+  const limbs = rigidVertices(bowParts, prefix, 'Hand.L', 'BowNock');
+  const stringCenter = rigidVertices(bowParts, prefix, 'BowNock', 'Hand.L');
+  expect(limbs.length, 'the limbs and string tips follow the bow hand').toBeGreaterThan(0);
+  expect(stringCenter.length, 'the center of the string follows the nock').toBeGreaterThan(0);
+  const firstTip = farthestVertex(limbs, Vector3.Zero());
+  const secondTip = farthestVertex(limbs, firstTip.local);
+  expect(Math.abs(Vector3.Distance(firstTip.local, secondTip.local) - 1.915)).toBeLessThan(0.04);
+
+  // Rings on the cord share faces with the nock. Both outside rings must
+  // meet the carved wood, even if the nock itself animates correctly.
+  const cord = new Set(stringCenter.map(({ offset }) => offset / 3));
+  const indices = bowParts[0].getIndices()!;
+  const ends = new Set<number>();
+  for (let i = 0; i < indices.length; i += 3) {
+    const triangle = [indices[i], indices[i + 1], indices[i + 2]];
+    if (triangle.some((index) => cord.has(index)))
+      for (const index of triangle) if (!cord.has(index)) ends.add(index);
+  }
+  const wood = limbs.filter(({ offset }) => !ends.has(offset / 3));
+  const anchors = limbs.filter(({ offset }) => ends.has(offset / 3));
+  for (const direction of [-1, 1]) {
+    const points = anchors.filter(({ local }) => local.y * direction > 0.8);
+    expect(points.length).toBeGreaterThan(0);
+    for (const { local } of points)
+      expect(Math.min(...wood.map((vertex) => Vector3.Distance(local, vertex.local)))).toBeLessThan(
+        0.028,
+      );
+  }
+
+  const handAndNock = () => Vector3.Distance(jointPosition('Hand.L'), jointPosition('BowNock'));
+  rig.apply('Idle', 0.3, 1, undefined, false, true);
+  const carriedLength = handAndNock();
+  expect(jointPosition('Hand.L').y, 'the relaxed bow hand stays below the shoulder').toBeLessThan(
+    jointPosition('UpperArm.L').y,
+  );
+  expect(
+    Math.min(skinnedPoint(firstTip).y, skinnedPoint(secondTip).y),
+    'the carried bow clears the ground',
+  ).toBeGreaterThan(0.02);
+  const carriedNockVertex = skinnedPoint(stringCenter[0]);
+
+  rig.apply('Bow', 0.55, 1, undefined, false, true);
+  const drawHand = jointPosition('Hand.R');
+  const nock = jointPosition('BowNock');
+  expect(Vector3.Distance(nock, drawHand), 'nock at the drawing hand').toBeLessThan(0.1);
+  expect(
+    Vector3.Distance(jointPosition('Head'), drawHand),
+    'drawing hand near the cheek',
+  ).toBeLessThan(0.27);
+  expect(jointPosition('Hand.L').z - drawHand.z, 'bow arm reaches forward').toBeGreaterThan(0.35);
+  expect(handAndNock() - carriedLength, 'string extension under draw').toBeGreaterThan(0.2);
+  const drawnNockVertex = skinnedPoint(stringCenter[0]);
+  expect(Vector3.Distance(drawnNockVertex, nock), 'skinned string at the nock').toBeLessThan(0.025);
+  expect(Vector3.Distance(drawnNockVertex, carriedNockVertex)).toBeGreaterThan(0.2);
+  expect(Vector3.Distance(skinnedPoint(firstTip), skinnedPoint(secondTip))).toBeCloseTo(
+    Vector3.Distance(firstTip.local, secondTip.local),
+    4,
+  );
+
+  rig.apply('Bow', 0.78, 1, undefined, false, true);
+  expect(handAndNock(), 'string snaps back before the bow lowers').toBeCloseTo(carriedLength, 2);
+  expect(Vector3.Distance(jointPosition('BowNock'), jointPosition('Hand.R'))).toBeGreaterThan(0.16);
 }
 
 function checkGuardStance(body: Mesh, prefix: string): void {
@@ -193,7 +275,7 @@ describe.each(importedWarriors)(
       expect(issues.numErrors, JSON.stringify(errors)).toBe(0);
     });
 
-    it('keeps the common warrior rig and moves its equipment through the strike', async () => {
+    it('keeps the common warrior rig and moves its equipment through an attack', async () => {
       const engine = new NullEngine();
       const scene = new Scene(engine);
       scene.useRightHandedSystem = true;
@@ -237,22 +319,30 @@ describe.each(importedWarriors)(
           };
           const bodyParts = skinnedMeshes('Body');
           const weaponParts = skinnedMeshes(weapon);
-          const shieldParts = skinnedMeshes('Shield');
+          const supportParts = skinnedMeshes(weapon === 'Bow' ? 'Quiver' : 'Shield');
           expect(Math.abs(bindHeight(bodyParts) - 1.94)).toBeLessThanOrEqual(0.06);
-          expect(Math.abs(bindHeight(shieldParts) - 0.9)).toBeLessThanOrEqual(0.025);
           skinnedMeshes('LeaderCloak');
-          const bladeVertices = rigidVertices(weaponParts, prefix, 'Hand.R');
-          const tip = weapon === 'Spear' ? measureSpear(bladeVertices) : measureAxe(bladeVertices);
-          rigidVertices(shieldParts, prefix, 'Hand.L');
+          if (weapon === 'Bow') {
+            const quiver = rigidVertices(supportParts, prefix, 'Chest');
+            expect(
+              Math.max(...quiver.map(({ local }) => local.y)),
+              'fletching below the cap',
+            ).toBeLessThan(0.39);
+            rigidVertices(skinnedMeshes('StowedShield'), prefix, 'Chest');
+            rigidVertices(skinnedMeshes('StowedSword'), prefix, 'Hips');
+          } else {
+            expect(Math.abs(bindHeight(supportParts) - 0.9)).toBeLessThanOrEqual(0.025);
+            rigidVertices(supportParts, prefix, 'Hand.L');
+          }
           const [body] = bodyParts;
           const original = body.geometry;
-          const equipment = [...weaponParts, ...shieldParts];
+          const equipment = [...weaponParts, ...supportParts];
           const gearGeometries = equipment.map((mesh) => mesh.geometry);
           applyWarriorAppearance(
             container,
             meshes,
             'reed-wall-2',
-            weapon === 'Spear' ? 'infantry' : 'axe',
+            weapon === 'Bow' ? 'archer' : weapon === 'Spear' ? 'infantry' : 'axe',
           );
           expect(body.geometry).not.toBe(original);
           for (const [index, mesh] of equipment.entries())
@@ -261,7 +351,7 @@ describe.each(importedWarriors)(
           expect(colors.some((value) => value < 0.5)).toBe(true);
           expect(original?.isVerticesDataPresent(VertexBuffer.ColorKind)).toBe(false);
           checkGrip(body, weaponParts[0]);
-          if (weapon === 'Spear') checkGrip(body, shieldParts[0]);
+          if (weapon === 'Spear') checkGrip(body, supportParts[0]);
 
           const rig = new WarriorRig(instance.animationGroups, prefix);
           const jointPosition = (name: string) => {
@@ -269,12 +359,14 @@ describe.each(importedWarriors)(
             if (!joint) throw new Error(`Missing ${name}`);
             return joint.computeWorldMatrix(true).getTranslation();
           };
+          const sample = (clip: string, progress: number) =>
+            rig.apply(clip, progress, 1, undefined, false, weapon === 'Bow');
           const departure = (joints: readonly string[]) => {
-            rig.apply('Idle', 0);
+            sample('Idle', 0);
             const idle = joints.map(jointPosition);
             return Math.max(
               ...[0, 0.25, 0.5, 0.75].map((progress) => {
-                rig.apply('March', progress);
+                sample('March', progress);
                 return Math.max(
                   ...joints.map((name, i) => Vector3.Distance(jointPosition(name), idle[i])),
                 );
@@ -284,6 +376,12 @@ describe.each(importedWarriors)(
           expect(departure(['Hand.L', 'Hand.R'])).toBeGreaterThan(0.025);
           expect(departure(['Foot.L', 'Foot.R'])).toBeGreaterThan(0.08);
 
+          if (weapon === 'Bow') {
+            checkBowPose(rig, jointPosition, weaponParts, prefix);
+            return;
+          }
+          const bladeVertices = rigidVertices(weaponParts, prefix, 'Hand.R');
+          const tip = weapon === 'Spear' ? measureSpear(bladeVertices) : measureAxe(bladeVertices);
           rig.apply('Guard', 0);
           checkGuardStance(body, prefix);
           if (weapon === 'Spear') {

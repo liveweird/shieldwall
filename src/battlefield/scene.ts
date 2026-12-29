@@ -233,7 +233,7 @@ export interface RoutePreviewTelemetry {
 }
 
 type WarriorDetail = 'high' | 'low';
-type ImportedWarriorArt = 'green-pike' | 'green-axe';
+type ImportedWarriorArt = 'green-pike' | 'green-axe' | 'green-bow';
 type WarriorArt = 'stock' | ImportedWarriorArt;
 export type WarriorCulture = 'norse' | 'frankish';
 type WarriorContainers = Readonly<Record<'reed' | 'hill', Record<WarriorDetail, AssetContainer>>>;
@@ -421,10 +421,14 @@ function visibleEquipment(
   const switching = ranged && weaponState?.mode === 'switching';
   const stowMelee = bowInHand || switching;
   const stowBow = ranged && !bowInHand;
+  const stowWeapon = stowMelee && equipment?.weaponMissing !== true;
   const nodes = new Set(['Body']);
   if (ranged) nodes.add('Quiver');
   if (bowInHand) nodes.add('Bow');
-  if (!stowMelee) {
+  if (stowMelee) {
+    if (shield) nodes.add('StowedShield');
+    if (stowWeapon && weapon?.kind === 'sword') nodes.add('StowedSword');
+  } else {
     if (!equipment?.weaponMissing) nodes.add(weaponNode);
     if (shield || !equipment) nodes.add('Shield');
   }
@@ -433,7 +437,7 @@ function visibleEquipment(
     nodes,
     stowMelee,
     stowBow,
-    stowWeapon: stowMelee && equipment?.weaponMissing !== true,
+    stowWeapon,
     dagger: weapon?.kind === 'dagger',
     ...(equipment?.ranged
       ? { arrowLength: getArrowProfile(equipment.ranged.arrowProfileId)?.lengthMeters ?? 0.78 }
@@ -1158,25 +1162,28 @@ export class BattlefieldScene {
     this.setCameraPreset('close');
     this.camera.lowerRadiusLimit = 0.48;
     this.camera.minZ = 0.04;
+    // Leave room above the archer for the upper limb throughout the draw.
+    const figure = this.figures.get(entity.entityId);
+    const frameBow =
+      (view === 'three-quarter' || view === 'spear') && figure?.visibleGear.nodes.has('Bow');
+    const height = view === 'front' ? 1.32 : frameBow ? 1.2 : 1.1;
     this.camera.setTarget(
-      new Vector3(entity.positionMeters.x, entity.positionMeters.y + 1.1, entity.positionMeters.z),
+      new Vector3(
+        entity.positionMeters.x,
+        entity.positionMeters.y + height,
+        entity.positionMeters.z,
+      ),
     );
-    this.camera.radius = 3.12;
-    if (view === 'front') {
-      this.camera.setTarget(
-        new Vector3(
-          entity.positionMeters.x,
-          entity.positionMeters.y + 1.32,
-          entity.positionMeters.z,
-        ),
-      );
-      this.camera.radius = 3.89;
-    }
+    this.camera.radius = view === 'front' ? 3.89 : frameBow ? 3.68 : 3.12;
     if (view === 'grip' || view === 'face') {
       const portrait = view === 'face';
-      const joint = this.figures
-        .get(entity.entityId)
-        ?.skin.skeletons[0]?.bones.find((bone) => bone.name.endsWith(portrait ? 'Head' : 'Hand.R'))
+      const jointName = portrait
+        ? 'Head'
+        : figure?.visibleGear.nodes.has('Bow')
+          ? 'Hand.L'
+          : 'Hand.R';
+      const joint = figure?.skin.skeletons[0]?.bones
+        .find((bone) => bone.name.endsWith(jointName))
         ?.getTransformNode();
       if (joint) {
         const offset = portrait ? new Vector3(0, 0.008, 0.11) : Vector3.Zero();
@@ -2480,10 +2487,8 @@ export class BattlefieldScene {
     const kitFaction = reedKit ? 'reed' : 'hill';
     const visible = visibleEquipment(equipment, weaponState);
     const stowedGear = equipment?.ranged ? this.createStowedGear(root, equipment) : undefined;
-    if (stowedGear) {
-      this.setStowedGear(stowedGear, visible);
+    if (stowedGear)
       for (const mesh of Object.values(stowedGear)) this.setupWarriorMesh(mesh, entityId, own);
-    }
     const figure: Figure = {
       entityId,
       root,
@@ -2498,6 +2503,7 @@ export class BattlefieldScene {
       lastPoseTick: -1,
       mounted: false,
     };
+    this.setStowedGear(figure);
     this.syncFigureShadowCasters(figure);
     this.figures.set(entityId, figure);
     return figure;
@@ -2531,20 +2537,15 @@ export class BattlefieldScene {
     detail: WarriorDetail,
     visible: Figure['visibleGear'],
   ): ImportedWarriorArt | undefined {
-    if (
-      detail !== 'high' ||
-      this.warriorCulture !== 'norse' ||
-      kitFaction !== 'reed' ||
-      !visible.nodes.has('Shield') ||
-      visible.nodes.has('Quiver')
-    )
+    if (detail !== 'high' || this.warriorCulture !== 'norse' || kitFaction !== 'reed')
       return undefined;
+    const gear = visible.nodes;
+    if (!this.spearmanArtPreview && gear.has('Quiver') && gear.has('Bow')) return 'green-bow';
+    if (!gear.has('Shield') || gear.has('Quiver')) return undefined;
     if (this.spearmanArtPreview)
-      return own && entityId === 'reed-wall-1' && visible.nodes.has('Spear')
-        ? 'green-pike'
-        : undefined;
-    if (visible.nodes.has('Spear')) return 'green-pike';
-    if (visible.nodes.has('Axe')) return 'green-axe';
+      return own && entityId === 'reed-wall-1' && gear.has('Spear') ? 'green-pike' : undefined;
+    if (gear.has('Spear')) return 'green-pike';
+    if (gear.has('Axe')) return 'green-axe';
     return undefined;
   }
 
@@ -2575,9 +2576,18 @@ export class BattlefieldScene {
     for (const node of instance.rootNodes) node.parent = root;
     const nodes = descendants(instance.rootNodes);
     const equipmentNodes = nodes.filter((node) =>
-      ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver', 'Dagger'].includes(
-        sourceName(node.name),
-      ),
+      [
+        'Body',
+        'Shield',
+        'Spear',
+        'Sword',
+        'Axe',
+        'Bow',
+        'Quiver',
+        'Dagger',
+        'StowedShield',
+        'StowedSword',
+      ].includes(sourceName(node.name)),
     );
     for (const node of equipmentNodes) node.setEnabled(visible.nodes.has(sourceName(node.name)));
     const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
@@ -2592,8 +2602,11 @@ export class BattlefieldScene {
       this.setupWarriorMesh(mesh, entityId, own);
       if (detail === 'high') {
         mesh.receiveShadows = true;
-        // A swinging weapon can leave its bind-pose bounds in a close view.
-        if (belongsToSourceNode(mesh, 'Spear') || (imported && belongsToSourceNode(mesh, 'Axe')))
+        // A held weapon can leave its bind-pose bounds in a close view.
+        if (
+          belongsToSourceNode(mesh, 'Spear') ||
+          (imported && (belongsToSourceNode(mesh, 'Axe') || belongsToSourceNode(mesh, 'Bow')))
+        )
           mesh.alwaysSelectAsActiveMesh = true;
       }
     }
@@ -2728,6 +2741,9 @@ export class BattlefieldScene {
       detail,
       figure.visibleGear,
     );
+    // A fitted sculpt has different bind landmarks from the stock models.
+    if (figure.skin.art !== previous.art) delete figure.poseTransition;
+    this.setStowedGear(figure);
     this.applyFigurePose(figure, figure.lastPoseTick);
     this.disposeFigureSkin(previous);
     this.syncFigureShadowCasters(figure);
@@ -2789,12 +2805,16 @@ export class BattlefieldScene {
     return { shield, sidearm, bow };
   }
 
-  private setStowedGear(
-    gear: NonNullable<Figure['stowedGear']>,
-    visible: ReturnType<typeof visibleEquipment>,
-  ): void {
-    gear.shield.setEnabled(visible.stowMelee);
-    gear.sidearm.setEnabled(visible.stowWeapon);
+  private setStowedGear(figure: Figure): void {
+    const gear = figure.stowedGear;
+    if (!gear) return;
+    const { visibleGear: visible, skin } = figure;
+    const hasFittedGear = (name: string) =>
+      visible.nodes.has(name) && skin.equipmentNodes.some((node) => sourceName(node.name) === name);
+    const stowShield =
+      skin.art === 'green-bow' ? visible.nodes.has('StowedShield') : visible.stowMelee;
+    gear.shield.setEnabled(stowShield && !hasFittedGear('StowedShield'));
+    gear.sidearm.setEnabled(visible.stowWeapon && !hasFittedGear('StowedSword'));
     gear.bow.setEnabled(visible.stowBow);
   }
 
@@ -2818,7 +2838,6 @@ export class BattlefieldScene {
       (visible.dagger && !figure.visibleGear.dagger);
     figure.equipmentKey = visible.key;
     figure.visibleGear = visible;
-    if (figure.stowedGear) this.setStowedGear(figure.stowedGear, visible);
     if (rebuild) {
       this.replaceFigureSkin(figure, figure.skin.detail);
       return;
@@ -2826,6 +2845,7 @@ export class BattlefieldScene {
     if (art && figure.skin.art === 'stock') this.figureDetailDirty = true;
     for (const node of figure.skin.equipmentNodes)
       node.setEnabled(visible.nodes.has(sourceName(node.name)));
+    this.setStowedGear(figure);
     this.syncFigureShadowCasters(figure);
   }
 

@@ -1,6 +1,6 @@
 // Author the bow clip in metres. Hands are targets in the warrior's facing
 // frame and elbow poles select the bend plane of the two-link arm.
-export function bowTracks(bind, brace) {
+export function bowTracks(bind, brace, fitted = {}) {
   const sub = (a, b) => a.map((v, i) => v - b[i]);
   const add = (a, b) => a.map((v, i) => v + b[i]);
   const scale = (a, k) => a.map((v) => v * k);
@@ -51,7 +51,13 @@ export function bowTracks(bind, brace) {
     const lowerQ = swing(forearm, rotate(inverse(worldUpper), sub(reach, elbow)));
     key(time, upper, upperQ);
     key(time, lower, lowerQ);
-    key(time, hand, compose(inverse(compose(worldUpper, lowerQ)), wrist));
+    key(
+      time,
+      hand,
+      fitted.relaxWrist && side === 'R'
+        ? pitch(-0.06)
+        : compose(inverse(compose(worldUpper, lowerQ)), wrist),
+    );
   }
 
   const carry = {
@@ -60,6 +66,7 @@ export function bowTracks(bind, brace) {
     fingers: [0.386, 0.945, 0.095],
     bow: compose(pitch(-0.62), compose(yaw(0.48), roll(0.49))),
     free: compose(yaw(-1.04), roll(-0.21)),
+    ...fitted.carry,
   };
   const nock = {
     twist: 0.36,
@@ -78,6 +85,7 @@ export function bowTracks(bind, brace) {
     grip: [0.073, 1.524, 0.779],
     fingers: [0.116, 1.59, 0.178],
     free: compose(yaw(-1.72), roll(0.22)),
+    ...fitted.aim,
   };
   const release = {
     ...aim,

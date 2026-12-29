@@ -54,6 +54,12 @@ The owner supplied `green_axe.glb` for adaptation in Shieldwall. The source iden
 
 Run `sh tools/assets/import-green-axe.sh ~/Downloads/green_axe.glb` from the repository root. The [shared importer](../../tools/assets/import-sculpt.mjs) verifies and simplifies the source, fits the rig and packages the embedded maps. The [axeman adapter](../../tools/assets/import-green-axe.mjs) corrects the eyes, knee fabric and cloak tint on the supplied surface, separates the axe at the grip and fits the animation tracks. The shield and leader clasp come from Shieldwall. The resulting `green-axe.glb` supplies `Body`, `Axe`, `Shield` and `LeaderCloak`. Its close-view and equipment fallback rules match Green Pike’s for the corresponding loadout.
 
+## Green Bow
+
+The owner supplied `green_bow.glb` for adaptation in Shieldwall. The source identifies ComfyUI as the generator. Its SHA-256 is `cf4fbe3cdec2ede18ee7f85318fb9625be1679b51547604bb60839d612f11caa`. Keep the original file outside the bundle. As with the other supplied sculpts, no separate redistribution license was supplied. Confirm rights before external distribution.
+
+Run `sh tools/assets/import-green-bow.sh ~/Downloads/green_bow.glb` from the repository root. The [archer adapter](../../tools/assets/import-green-bow.mjs) fits the supplied tunic, cap, bow and quiver to the common skeleton. It uses Shieldwall’s [bow pose solver](../../tools/assets/bow-pose.mjs) and replaces the baked cord with a string that follows `BowNock`. The fitted shield, scabbard and leader clasp are Shieldwall geometry. The resulting `green-bow.glb` contains `Body`, `Bow`, `Quiver`, `StowedShield`, `StowedSword` and `LeaderCloak`. Only close Reed Norse bow users load this file. The stock kit covers other weapons and distances.
+
 ## Procedural inspection baseline
 
 `warrior-norse-spearman-preview.glb` preserves the earlier one-warrior inspection baseline. The [head sculpt](../../tools/assets/norse-spearman-head.mjs), [clothing and grip](../../tools/assets/norse-spearman-clothing.mjs) and [baked shading](../../tools/assets/norse-spearman-finish.mjs) are editable JavaScript meshes and original Shieldwall work. The preview shares the detailed Reed Norse sculpt and clips with the standard roster. The opt-in camera now compares Green Pike against the regular lineup without loading the baseline file. To regenerate the review model, run `docker compose run --build --rm assets pnpm assets:generate --spearman-preview`.

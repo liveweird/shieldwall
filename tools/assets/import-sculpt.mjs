@@ -32,10 +32,13 @@ export async function importSculpt({
   fitClip,
   claspPoint,
   makeShield,
+  stowedGear,
   paint,
   hairMask,
   measure = ([, y]) => y,
   segment,
+  equipment = { Spear: 'Hand.R', Shield: 'Hand.L' },
+  finish,
 }) {
   const source = await readFile(process.argv[2]);
   const sha = createHash('sha256').update(source).digest('hex');
@@ -93,9 +96,9 @@ export async function importSculpt({
     inverseBind.push(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -xyz[0], -xyz[1], -xyz[2], 1);
   }
 
-  const weapon = role === 'axe' ? 'Axe' : 'Spear';
+  const gear = Object.keys(equipment);
   const parts = new Map();
-  for (const name of makeShield ? ['Body', weapon] : ['Body', 'Shield', weapon]) {
+  for (const name of ['Body', ...gear.slice().reverse()]) {
     parts.set(name, { ...emptyPrimitive(0), remap: new Map(), tangents: [], points: [] });
   }
   function append(name, i) {
@@ -109,10 +112,7 @@ export async function importSculpt({
     const vector = (v, k) => leveled(-v[k], v[k + 1], v[k + 2]);
     part.normals.push(...vector(normal, i * 3));
     part.tangents.push(...vector(tangent, i * 4), -tangent[i * 4 + 3]);
-    const weights =
-      name === 'Body'
-        ? skinWeights(xyz, regions?.get(i))
-        : { [name === 'Shield' ? 'Hand.L' : 'Hand.R']: 1 };
+    const weights = name === 'Body' ? skinWeights(xyz, regions?.get(i)) : { [equipment[name]]: 1 };
     const pairs = Object.entries(weights)
       .filter(([, w]) => w > 0)
       .sort((a, b) => b[1] - a[1])
@@ -131,13 +131,17 @@ export async function importSculpt({
     const A = point(a),
       B = point(b),
       D = point(d);
-    const name = partAt(A.map((v, k) => (v + B[k] + D[k]) / 3));
+    const name = partAt(
+      A.map((v, k) => (v + B[k] + D[k]) / 3),
+      regions?.get(a),
+    );
+    if (!name) continue;
     parts.get(name).indices.push(append(name, a), append(name, d), append(name, b));
   }
   // UV islands can split one physical point into several indices. Give both sides of
   // each equipment cut the exact same fitted position and rigid hand influence.
   const seams = new Map();
-  for (const name of makeShield ? [weapon, 'Body'] : [weapon, 'Shield', 'Body']) {
+  for (const name of [...gear, 'Body']) {
     const part = parts.get(name);
     const heights = part.points.map(measure),
       lo = Math.min(...heights),
@@ -154,12 +158,13 @@ export async function importSculpt({
         continue;
       }
       const p = world([x, y, z]);
-      if (name !== 'Body') fitEquipment(name, p, xyz, lo, hi);
+      if (name !== 'Body') fitEquipment?.(name, p, xyz, lo, hi);
       if (name !== 'Body') seams.set(key, { position: p, bone: part.joints[4 * i] });
       part.positions.push(...p);
     }
   }
 
+  finish?.({ parts, origins, nodeByJoint });
   const cloth = {
     name: name.replaceAll(' ', ''),
     doubleSided: true,
@@ -205,13 +210,15 @@ export async function importSculpt({
       },
     },
   ];
-  if (makeShield) {
+  if (makeShield || stowedGear) {
     materials.push({
-      name: 'ReedShield',
+      name: makeShield ? 'ReedShield' : 'StowedGear',
       doubleSided: true,
       pbrMetallicRoughness: { metallicFactor: 0.13, roughnessFactor: 0.64 },
     });
-    parts.set('Shield', makeShield(origins.get('Hand.L')));
+    if (makeShield) parts.set('Shield', makeShield(origins.get('Hand.L')));
+    if (stowedGear)
+      for (const [name, part] of Object.entries(stowedGear(nodeByJoint))) parts.set(name, part);
   }
   // Overlay a gilt boss on the cloak clasp for the observed leader only.
   const clasp = emptyPrimitive(1);
@@ -260,7 +267,7 @@ export async function importSculpt({
     skeleton: 0,
     joints: [...nodeByJoint.values()],
   };
-  const animations = makeAnimations(store, nodeByJoint, fitClip);
+  const animations = makeAnimations(store, nodeByJoint, (clip) => fitClip(clip, origins));
   const binary = store.finish();
   const model = encodeGlb(
     {
