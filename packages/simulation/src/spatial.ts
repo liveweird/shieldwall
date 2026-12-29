@@ -12,6 +12,8 @@ const EPSILON = 1e-9;
 export interface Segment {
   readonly from: GroundPointMeters;
   readonly to: GroundPointMeters;
+  /** Maximum deviation from the synchronized chord when following a turn arc. */
+  readonly deviationMeters?: number;
 }
 
 /** Shared route and clearance model for authoritative movement and known-map planning. */
@@ -59,7 +61,7 @@ export function staticSweepIsClear(
   planning?: MovementPlanningQueries,
 ): boolean {
   if (planning) return planning.sweepIsClear(sweep);
-  const radius = CHARACTER_RADIUS_METERS;
+  const radius = CHARACTER_RADIUS_METERS + (sweep.deviationMeters ?? 0);
   const margin = radius + STATIC_SAFETY_METERS;
   return (
     pointInside(

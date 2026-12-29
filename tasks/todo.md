@@ -511,10 +511,11 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Scope a later arena trial with a rock overhang or cave entrance where it improves play. Give overhead rock actual sight and projectile geometry. A traversable upper path or interior needs explicit 3D surfaces and connections wherever it overlaps lower ground.
   - Verify route selection, picking, camera clearance, sight and projectile interception beneath the rock and from above. Build on L14 terrain and use L10 support where paths overlap.
 
-- [ ] **L15 — Reorient a formation in place**
+- [x] **L15 — Reorient a formation in place**
   - Add a facing-only order to turn the selected group about its current center. Preserve the group's formation stance, files, spacing, existing gaps and each warrior's relative place in the formation.
   - Use synchronized, physically checked movement. Report a blocked turn when terrain, other warriors or obstacles leave insufficient room. Preserve the existing Form formation order for changing the layout.
   - Verify quarter and half turns in an open shieldwall and a partly filled formation, a blocked turn near an obstacle or steep edge, and the browser command through the Worker. [Shieldwall design](../docs/design/shieldwall.md#reorientation).
+  - Evidence: Turning Yard, a retained formation gap, post and terrain blockage, recovery when occupancy clears, and exact authoritative replay. [Turning Yard checkpoint](../docs/development/l15-turning-yard-checkpoint.md).
 
 - [ ] **L16 — Distribute archer targets**
   - For Shoot visible targets, reduce redundant shots at the same opponent when several targets offer similarly good shots. Consider other archers already drawing or aiming at that target. Keep each archer's available sight, range and shot geometry as eligibility checks.

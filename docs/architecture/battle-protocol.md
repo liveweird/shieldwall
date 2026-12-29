@@ -70,6 +70,8 @@ The planner first checks synchronized straight-line interpolation between curren
 
 If the bounded planner cannot find a collision-safe formation change in the available space, the order executes with `blocked/no-route`, retains the previous preferred formation and leaves the current positions in place. The player can issue a different width, facing or move order. Complex obstacle-aware formation rearrangement remains part of S09.
 
+Under `l15-reorientation-v1`, `reorient` accepts a single `facingRadians` bearing. The authoritative session rotates the actual positions around their centroid and keeps member assignment, current spacing, formation stance and the standing engagement setting. Movement reports `moving`, `blocked` with `no-route` or `occupied`, or `arrived`. The group remains at its last safe bearing until the next clear step or replacement order. `ObservedGroup.formation` carries the committed bearing when a formation is defined, and `activeOrder` carries the target while the order remains active. Earlier rulesets reject `reorient` as `unsupported-order`. The first trial supports infantry on the ground heightfield.
+
 ## Formation movement
 
 The `m1-flat-movement-v1` ruleset adds flat ground (Y = 0), arena boundaries and rectangular obstacles with stable IDs and visual heights. Initial arena coordinates are limited to ±10,000 m, with unique obstacle IDs, valid formation footprints, separated warriors and static clearance. The legacy `m1-command-v1` ruleset retains its original intent-only behavior.

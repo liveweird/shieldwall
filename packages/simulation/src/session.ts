@@ -152,6 +152,7 @@ import {
   supportsMeleeClearance,
   ENGAGEMENT_STANCE_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
+  REORIENTATION_RULESET_ID,
   supportsEngagementStance,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -492,6 +493,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FORMATION_CONTACT_RULESET_ID;
     case ENGAGEMENT_STANCE_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
+    case REORIENTATION_RULESET_ID:
       return rulesetId;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
@@ -515,8 +517,36 @@ interface GroupState {
   route: GroundPointMeters[];
   passage?: Extract<AdaptivePlan, { kind: 'passage' }>;
   reformation?: FormationPlan;
+  reorientation?: ReorientationPlan;
   nextRecoveryTick?: Tick;
   trafficReadyTick?: Tick;
+}
+
+interface ReorientationPlan {
+  readonly center: GroundPointMeters;
+  readonly facing: number;
+  readonly target: number;
+  readonly turn: number;
+  readonly members: readonly {
+    id: Identifier;
+    offset: GroundPointMeters;
+    facing: number;
+    radius: number;
+  }[];
+  angle: number;
+}
+
+const FULL_TURN = 2 * Math.PI;
+const MAX_TURN_STEP = Math.PI / 36;
+
+function normalizedFacing(facing: number): number {
+  const remainder = facing % FULL_TURN;
+  const normalized = remainder < 0 ? remainder + FULL_TURN : remainder;
+  return normalized === FULL_TURN ? 0 : normalized;
+}
+
+function rotateOffset(offset: GroundPointMeters, sine: number, cosine: number): GroundPointMeters {
+  return { x: offset.x * cosine + offset.z * sine, z: offset.z * cosine - offset.x * sine };
 }
 
 interface FormationContactAnchors {
@@ -642,7 +672,8 @@ function isGroupOrder(order: CommandOrder): order is GroupOrder {
     order.kind === 'engage' ||
     order.kind === 'rally' ||
     order.kind === 'shoot' ||
-    order.kind === 'form'
+    order.kind === 'form' ||
+    order.kind === 'reorient'
   );
 }
 
@@ -767,12 +798,15 @@ function sweepClearOfWarriors(
   animals?: AnimalSystem,
   vehicles?: VehicleSystem,
 ): boolean {
+  const bodySeparation = CHARACTER_RADIUS_METERS * 2 + (sweep.deviationMeters ?? 0);
   for (const [entityId, start] of starts) {
     if (excludedIds.has(entityId)) continue;
-    if (segmentsWithinDistance(sweep, { from: start, to: start }, CHARACTER_RADIUS_METERS * 2))
-      return false;
+    if (segmentsWithinDistance(sweep, { from: start, to: start }, bodySeparation)) return false;
     const otherSweep = accepted.get(entityId);
-    if (otherSweep && segmentsWithinDistance(sweep, otherSweep, CHARACTER_RADIUS_METERS * 2))
+    if (
+      otherSweep &&
+      segmentsWithinDistance(sweep, otherSweep, bodySeparation + (otherSweep.deviationMeters ?? 0))
+    )
       return false;
   }
   return (
@@ -3162,6 +3196,8 @@ export class BattleSession {
       );
     }
     if (command.order.kind === 'engage' && !this.meleeCombat) return 'unsupported-order';
+    if (command.order.kind === 'reorient' && this.scenario.rulesetId !== REORIENTATION_RULESET_ID)
+      return 'unsupported-order';
     if (command.order.kind === 'form') {
       if (!this.formationOrdersEnabled) return 'unsupported-order';
       if (command.order.formation.filesPerRank > group.memberIds.length) return 'invalid-formation';
@@ -3776,6 +3812,11 @@ export class BattleSession {
     group.passage = undefined;
     group.reformation = undefined;
     group.nextRecoveryTick = undefined;
+    group.reorientation = undefined;
+    if (order.kind === 'reorient') {
+      this.installReorientation(group, order.facingRadians, commandId);
+      return;
+    }
     if (group.movementMemberIds.length === 0) {
       group.route = [];
       if (order.kind === 'form') group.formation = clone(order.formation);
@@ -3833,6 +3874,48 @@ export class BattleSession {
           commandId,
           reason: 'no-route',
         };
+  }
+
+  private installReorientation(group: GroupState, target: number, commandId: Identifier): void {
+    group.route = [];
+    if (group.movementMemberIds.length !== group.memberIds.length) {
+      group.movement = {
+        status: 'blocked',
+        reason: 'morale',
+        changedTick: this.currentTick,
+        commandId,
+      };
+      return;
+    }
+    const members = group.memberIds.map((id) => this.entityById.get(id)!);
+    const { centroid, offsets } = formationGeometry(members);
+    const facing = group.formation?.facingRadians ?? members[0].facingRadians;
+    const clockwise = normalizedFacing(target - facing);
+    const turn = clockwise > Math.PI ? clockwise - FULL_TURN : clockwise;
+    group.centroid = centroid;
+    group.offsets = offsets;
+    group.movement = {
+      status: turn === 0 ? 'arrived' : 'moving',
+      changedTick: this.currentTick,
+      commandId,
+    };
+    if (turn === 0) return;
+    group.reorientation = {
+      center: centroid,
+      facing,
+      target,
+      turn,
+      angle: 0,
+      members: members.map((member, index) => {
+        const offset = offsets[index];
+        return {
+          id: member.entityId,
+          offset,
+          radius: Math.hypot(offset.x, offset.z),
+          facing: member.facingRadians,
+        };
+      }),
+    };
   }
 
   private surfaceTransferCanStop(group: GroupState): boolean {
@@ -5248,11 +5331,16 @@ export class BattleSession {
     const { obstacles, navigation } = this.physicalLayout;
     if (this.terrain) {
       if (!navigation!.sweepClearsObstacles(sweep)) return false;
+      const deviation = sweep.deviationMeters ?? 0;
+      if (deviation > 0 && !staticSweepIsClear(sweep, this.scenario.arenaBoundsMeters, obstacles))
+        return false;
       if (this.ferries?.blocksSweep(sweep, CHARACTER_RADIUS_METERS)) return false;
       if (this.ferryCargo?.blocksSweep(sweep, CHARACTER_RADIUS_METERS)) return false;
       const evaluated = this.terrain.inspectSweep(
         sweep,
-        INFANTRY_TRAVERSAL_PROFILE,
+        deviation > 0
+          ? { ...INFANTRY_TRAVERSAL_PROFILE, radiusMeters: CHARACTER_RADIUS_METERS + deviation }
+          : INFANTRY_TRAVERSAL_PROFILE,
         this.groundWetness,
         this.snowCover,
       );
@@ -6551,6 +6639,78 @@ export class BattleSession {
     }
   }
 
+  private advanceReorientation(
+    group: GroupState,
+    plan: ReorientationPlan,
+    starts: ReadonlyMap<Identifier, GroundPointMeters>,
+    accepted: Map<Identifier, Segment>,
+    maximumStep: (id: Identifier) => number,
+  ): void {
+    if (plan.members.some(({ id }) => !group.movementMemberIds.includes(id) || accepted.has(id))) {
+      group.reorientation = undefined;
+      this.updateMovement(group, { status: 'blocked', reason: 'morale' });
+      return;
+    }
+
+    const remaining = Math.abs(plan.turn - plan.angle);
+    const direction = Math.sign(plan.turn);
+    const ownIds = new Set(group.memberIds);
+    let step = Math.min(
+      remaining,
+      MAX_TURN_STEP,
+      ...plan.members.map(({ id, radius }) => (radius > 0 ? maximumStep(id) / radius : Infinity)),
+    );
+    for (let attempt = 0; attempt < 8 && step > 0; attempt++) {
+      const angle = step === remaining ? plan.turn : plan.angle + direction * step;
+      const sine = Math.sin(angle);
+      const cosine = Math.cos(angle);
+      const sweeps = plan.members.map(({ id, offset, radius }) => {
+        const nextOffset = rotateOffset(offset, sine, cosine);
+        return {
+          id,
+          offset: nextOffset,
+          from: starts.get(id)!,
+          to: { x: plan.center.x + nextOffset.x, z: plan.center.z + nextOffset.z },
+          // The second derivative bounds the departure from linear motion over the tick.
+          deviationMeters: (radius * step ** 2) / 8,
+        };
+      });
+      if (!sweeps.every((sweep) => this.staticMovementSweepIsClear(sweep))) break;
+      const costRatio = Math.max(
+        ...sweeps.map(
+          (sweep) => this.terrainSweeps.get(sweep)!.travelCostMeters / maximumStep(sweep.id),
+        ),
+      );
+      if (costRatio > 1 + 1e-8) {
+        step /= costRatio * 1.001;
+        continue;
+      }
+      // Members travel on one rigid rotation. Their distances from each other are constant.
+      if (sweeps.some((sweep) => !sweepClearOfWarriors(sweep, ownIds, starts, accepted))) {
+        this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        return;
+      }
+      for (const [index, sweep] of sweeps.entries()) {
+        const member = this.entityById.get(sweep.id)!;
+        member.positionMeters = this.groundPosition(sweep.to);
+        member.facingRadians = normalizedFacing(plan.members[index].facing + angle);
+        accepted.set(sweep.id, sweep);
+      }
+      group.offsets = sweeps.map(({ offset }) => offset);
+      plan.angle = angle;
+      const arrived = angle === plan.turn;
+      if (group.formation) {
+        group.formation.facingRadians = arrived
+          ? plan.target
+          : normalizedFacing(plan.facing + angle);
+      }
+      if (arrived) group.reorientation = undefined;
+      this.updateMovement(group, { status: arrived ? 'arrived' : 'moving' });
+      return;
+    }
+    this.updateMovement(group, { status: 'blocked', reason: 'no-route' });
+  }
+
   private advanceMovement(ordersExecuted: boolean): void {
     const startPositions = new Map(
       this.entities
@@ -6626,6 +6786,16 @@ export class BattleSession {
       ? [...orderedGroups.filter((group) => !traffic.followers.has(group)), ...traffic.followers]
       : orderedGroups;
     for (const group of movementOrder) {
+      if (group.reorientation) {
+        this.advanceReorientation(
+          group,
+          group.reorientation,
+          startPositions,
+          accepted,
+          maximumStep,
+        );
+        continue;
+      }
       if (group.movementMemberIds.length === 0 || this.awaitingTopologyReplan(group)) continue;
       if (traffic.waiting.has(group)) {
         this.updateMovement(group, {
@@ -7236,6 +7406,7 @@ export class BattleSession {
         activeOrder.kind === 'shoot' ||
         (movement?.status === 'arrived' &&
           (activeOrder.kind === 'form' ||
+            activeOrder.kind === 'reorient' ||
             (activeOrder.kind === 'move' && !isWithdrawal(activeOrder) && !isCharge(activeOrder))));
       if (!mayDefend) continue;
       for (const id of group.movementMemberIds) {
@@ -7806,7 +7977,11 @@ export class BattleSession {
         !isWithdrawal(group.activeOrder)
       )
         continue;
-      if (group.activeOrder.kind === 'form' && group.movement?.status !== 'arrived') continue;
+      if (
+        (group.activeOrder.kind === 'form' || group.activeOrder.kind === 'reorient') &&
+        group.movement?.status !== 'arrived'
+      )
+        continue;
       const members = group.movementMemberIds.map((id) => this.entityById.get(id)!);
       for (const id of bracedShieldIds(members, group.formation)) {
         if (!this.formationContactStepping.has(id)) this.entityById.get(id)!.shieldBraced = true;

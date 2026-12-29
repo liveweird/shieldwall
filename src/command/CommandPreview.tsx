@@ -193,6 +193,7 @@ import {
   FORMATION_CONTACT_LAYOUTS,
   type FormationContactLayout,
 } from '../../packages/simulation/src/formationContactScenario.js';
+import { createReorientationScenario } from '../../packages/simulation/src/reorientationScenario.js';
 import {
   createEngagementStanceScenario,
   ENGAGEMENT_STANCE_LAYOUTS,
@@ -414,6 +415,7 @@ const isRaisedDeckArena =
   isRaisedDeckCombatArena;
 const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isFormationContactArena = query.get('arena') === 'formation-contact';
+const isTurningYard = query.get('arena') === 'turning-yard';
 const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
 const isLocalGuardArena = query.get('arena') === 'guard-trial';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
@@ -623,6 +625,7 @@ const hasTerrain =
   isRaisedDeckArena ||
   isClearanceTrial ||
   isFormationContactArena ||
+  isTurningYard ||
   isEngagementStanceArena ||
   isLocalGuardArena ||
   isFireArena ||
@@ -699,6 +702,7 @@ const commandArenas = [
   'watchtower-companies',
   'clearance-trial',
   'formation-contact',
+  'turning-yard',
   'engagement-stance',
   'guard-trial',
   'fire',
@@ -864,6 +868,8 @@ function createCommandScenario() {
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
       return createClearanceTrialScenario(clearanceLayout);
+    case 'turning-yard':
+      return createReorientationScenario();
     case 'formation-contact':
       return createFormationContactScenario(formationContactLayout, formationContactFootwork);
     case 'engagement-stance':
@@ -999,6 +1005,8 @@ function describeOrder(order: GroupOrder): string {
   if (order.kind === 'engage') return 'Engaging nearby';
   if (order.kind === 'rally') return 'Rallying';
   if (order.kind === 'shoot') return 'Shooting visible targets';
+  if (order.kind === 'reorient')
+    return `Reorient facing ${displayDegrees(radiansToDegrees(order.facingRadians))}`;
   if (order.kind === 'form') {
     return `Form ${order.formation.stance === 'shieldwall' ? 'shieldwall · ' : ''}${describeFiles(order.formation.filesPerRank)} facing ${displayDegrees(
       radiansToDegrees(order.formation.facingRadians),
@@ -1028,7 +1036,8 @@ function isGroupOrder(order: CommandOrder): order is GroupOrder {
     order.kind === 'engage' ||
     order.kind === 'rally' ||
     order.kind === 'shoot' ||
-    order.kind === 'form'
+    order.kind === 'form' ||
+    order.kind === 'reorient'
   );
 }
 
@@ -1395,6 +1404,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('CPU Messenger', 'messenger-cpu', isMessengerCpuArena),
       scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
       scenario('Formation Contact', 'formation-contact', isFormationContactArena),
+      scenario('Turning Yard', 'turning-yard', isTurningYard),
       scenario('Engagement Stances', 'engagement-stance', isEngagementStanceArena),
       scenario('Guard Trial', 'guard-trial', isLocalGuardArena),
     ],
@@ -2530,15 +2540,17 @@ function CommandBattle({
     currentFormationDraft?.stance ?? selectedGroup?.formation?.stance ?? 'standard';
   const formationFiles = Number(formationFilesInput);
   const formationFacingDegrees = Number(formationFacingInput);
-  const formationInputValid =
-    selectedGroup !== undefined &&
-    Number.isInteger(formationFiles) &&
-    formationFiles >= 1 &&
-    formationFiles <= selectedGroup.memberIds.length &&
+  const formationFacingValid =
     formationFacingInput.trim() !== '' &&
     Number.isFinite(formationFacingDegrees) &&
     formationFacingDegrees >= 0 &&
     formationFacingDegrees <= 360;
+  const formationInputValid =
+    selectedGroup !== undefined &&
+    formationFacingValid &&
+    Number.isInteger(formationFiles) &&
+    formationFiles >= 1 &&
+    formationFiles <= selectedGroup.memberIds.length;
   const splitMemberIds =
     selectedGroup &&
     splitSelection?.groupId === selectedGroup.groupId &&
@@ -2976,6 +2988,8 @@ function CommandBattle({
                 )
               ) : isClearanceTrial ? (
                 `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
+              ) : isTurningYard ? (
+                'Turning Yard · Formation reorientation'
               ) : isFormationContactArena ? (
                 `Formation Contact · ${formationContactLabels[formationContactLayout]}`
               ) : isEngagementStanceArena ? (
@@ -3290,8 +3304,8 @@ function CommandBattle({
                       ? 'Raised Deck tactical arena'
                       : isClearanceTrial
                         ? 'Clearance Trial tactical arena'
-                        : isFormationContactArena
-                          ? 'Formation Contact tactical arena'
+                        : isFormationContactArena || isTurningYard
+                          ? `${isTurningYard ? 'Turning Yard' : 'Formation Contact'} tactical arena`
                           : isEngagementStanceArena
                             ? 'Engagement Stances tactical arena'
                             : isLocalGuardArena
@@ -3742,6 +3756,20 @@ function CommandBattle({
                 <button type="submit" disabled={!formationInputValid || ordersDisabled}>
                   Form formation
                 </button>
+                {isTurningYard && (
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || !formationFacingValid || ordersDisabled}
+                    onClick={() =>
+                      submitOrder({
+                        kind: 'reorient',
+                        facingRadians: ((formationFacingDegrees * Math.PI) / 180) % (2 * Math.PI),
+                      })
+                    }
+                  >
+                    Reorient formation
+                  </button>
+                )}
               </form>
             </details>
 
@@ -3921,7 +3949,9 @@ function CommandBattle({
                                                                                   'occupied'
                                                                                   ? 'Start the clock, then clear the receiving yard with reed-water-yard-guard. The scripted handler retains the load until the bay is clear.'
                                                                                   : 'Start the clock and follow the scripted handler. Compare the loaded detour around the 3.8 m opening with the direct route through the 4.4 m gate.'
-                                                                                : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                                                                : isTurningYard
+                                                                                  ? 'Use Reorient formation to turn the open wall to 90° and the gapped wall to 180°. Try 90° beside the post and watch where the group runs out of room.'
+                                                                                  : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </details>
           {isWeatherPresentation && (

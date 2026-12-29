@@ -30,6 +30,7 @@ import {
   createPerceptionSkirmishScenario,
 } from './demoScenario.js';
 import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
+import { createReorientationScenario, REORIENTATION_STATIONS } from './reorientationScenario.js';
 import {
   createMountedFordScenario,
   MOUNTED_FORD_CURRENT_PRESETS,
@@ -1126,6 +1127,21 @@ export function clearanceTrialRun(layout: ClearanceTrialLayout): HeadlessRun {
   };
 }
 
+export function reorientationRun(): HeadlessRun {
+  const scenario = createReorientationScenario();
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: REORIENTATION_STATIONS.map(({ groupId, facingRadians }) =>
+      issue(0, `turn-${groupId}`, groupId, 1, { kind: 'reorient', facingRadians }),
+    ),
+    finalTick: 150,
+  };
+}
+
 export function formationContactRun(
   layout: FormationContactLayout,
   footwork = true,
@@ -1778,6 +1794,13 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(shiftingTrafficRun(policy), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--turning-yard') {
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(reorientationRun(), createRapierSpatialQueries))}\n`,
     );
     return;
   }

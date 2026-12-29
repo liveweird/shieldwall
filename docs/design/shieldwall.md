@@ -18,7 +18,7 @@ Withdrawal accepts a destination in the arena. The player supplies the retreat d
 
 ### Reorientation
 
-The current Form formation order can change facing. It builds slots at the requested bearing and assigns warriors to them, so a change of heading can shuffle the ranks. L15 proposes a separate Reorient formation order that changes only the bearing. Warriors rotate around their current center while retaining their relative places, spacing, gaps and formation stance. Check the whole turn against terrain and occupancy. If space is insufficient, report the blockage and preserve a coherent formation. [Existing formation orders](../development/m1-formation-orders-checkpoint.md).
+Form formation builds slots at the requested bearing and assigns warriors to them. Reorient formation changes the bearing by turning the warriors around their actual center. Each warrior retains their relative place, including the spacing around gaps and partly filled ranks. Each tick checks the turn against terrain, obstacles and the other warriors. If there is insufficient room, the whole formation holds its last safe pose and reports blockage. The formation stance and standing engagement setting carry through the turn. [Turning Yard checkpoint](../development/l15-turning-yard-checkpoint.md).
 
 ## Physical coverage
 
