@@ -1,4 +1,5 @@
 import type {
+  EquipmentLoadout,
   GroundWeapon,
   Identifier,
   LivingEntity,
@@ -8,6 +9,8 @@ import type {
 import { characterReadiness } from './characterCondition.js';
 
 type HeldWeapon = Pick<GroundWeapon, 'weaponId' | 'weaponProfileId' | 'condition'>;
+
+const MINIMUM_WEAPON_GRIP = 0.41;
 
 function rightArmBurden(entity: LivingEntity): number {
   return (entity.condition?.wounds ?? []).reduce(
@@ -55,16 +58,37 @@ export class WeaponPossession {
     return this.ground.get(weaponId);
   }
 
+  canCollect(entity: LivingEntity, weapon: GroundWeapon): boolean {
+    return this.pickupLoadout(entity, weapon) !== undefined;
+  }
+
   collect(entity: LivingEntity, weaponId: Identifier): boolean {
     const weapon = this.ground.get(weaponId);
-    if (!weapon || !entity.equipment?.weaponMissing || this.held.has(entity.entityId)) return false;
+    if (!weapon) return false;
+    const loadout = this.pickupLoadout(entity, weapon);
+    if (!loadout) return false;
     this.ground.delete(weaponId);
     const { weaponProfileId, condition } = weapon;
     this.held.set(entity.entityId, { weaponId, weaponProfileId, condition });
     this.rightArmBurden.set(entity.entityId, rightArmBurden(entity));
-    entity.equipment = { ...entity.equipment, weaponProfileId };
-    delete entity.equipment.weaponMissing;
+    entity.equipment = loadout;
     return true;
+  }
+
+  private pickupLoadout(entity: LivingEntity, weapon: GroundWeapon): EquipmentLoadout | undefined {
+    if (
+      !entity.equipment?.weaponMissing ||
+      !entity.condition ||
+      this.held.has(entity.entityId) ||
+      (entity.weaponState !== undefined && entity.weaponState.mode !== 'melee')
+    )
+      return undefined;
+    const loadout = { ...entity.equipment, weaponProfileId: weapon.weaponProfileId };
+    delete loadout.weaponMissing;
+    return characterReadiness(loadout, entity.condition, entity.ammunition).weaponControl >=
+      MINIMUM_WEAPON_GRIP
+      ? loadout
+      : undefined;
   }
 
   lostGrip(entity: LivingEntity): boolean {
@@ -75,7 +99,8 @@ export class WeaponPossession {
     return (
       burden > previous &&
       (entity.weaponState === undefined || entity.weaponState.mode === 'melee') &&
-      characterReadiness(entity.equipment, entity.condition, entity.ammunition).weaponControl < 0.41
+      characterReadiness(entity.equipment, entity.condition, entity.ammunition).weaponControl <
+        MINIMUM_WEAPON_GRIP
     );
   }
 

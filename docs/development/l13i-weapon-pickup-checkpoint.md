@@ -2,7 +2,7 @@
 
 Weapon Recovery uses `l13-weapon-pickup-v1`. At `/?mode=command&arena=weapon-pickup`, inspect the Reed defender and choose **Drop weapon**. Advance the battle, select the Reed reserve group, and inspect its warrior. **Pick up** starts the action for the visible spear. The equipment panel displays the spear after the action completes, and the same object leaves the ground list.
 
-An eligible warrior needs an empty weapon hand, an observed item within 1.15 m, and an unobstructed reach from the hand to the item. The action takes 17 ticks at 30 Hz. The simulation checks reach, movement, injury, and group membership throughout. The item stays on the ground until a successful completion. It retains its identifier, condition, and weapon profile through the transfer and a subsequent release. The receiving warrior regains the weapon's carried mass. Timed attempts appear only in the acting faction's observation.
+An eligible warrior needs a free hand in melee mode, sufficient grip for the recovered weapon, an observed item within 1.15 m, and an unobstructed reach from the hand to the item. The action takes 17 ticks at 30 Hz. The simulation checks solid obstacles and intervening bodies, movement, injury, and group membership throughout. The item stays on the ground until a successful completion. It retains its identifier, condition, and weapon profile through the transfer and a subsequent release. The receiving warrior regains the weapon's carried mass. Timed attempts appear only in the acting faction's observation.
 
 | Fixed drill | Result |
 | --- | --- |

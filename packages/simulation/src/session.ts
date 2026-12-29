@@ -91,6 +91,7 @@ import {
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { NORSE_BELT_KNIFE_PROFILE_ID, resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
+import { fallenBodyContact, firstBodyContact } from './meleeGeometry.js';
 import { type HorseCombatHit, type MountedCombatContext } from './mountedCombat.js';
 import { ProjectileSystem } from './projectiles.js';
 import { RangedCombat } from './ranged.js';
@@ -3878,8 +3879,8 @@ export class BattleSession {
     const weapon = this.weaponPossession!.onGround(weaponId);
     if (
       !weapon ||
-      !entity.equipment?.weaponMissing ||
       !canFollowOrders(entity) ||
+      !this.weaponPossession!.canCollect(entity, weapon) ||
       Math.abs(entity.positionMeters.y - weapon.positionMeters.y) > 0.4 ||
       distanceSquared(entity.positionMeters, weapon.positionMeters) >
         WEAPON_PICKUP_REACH_METERS ** 2
@@ -3887,9 +3888,17 @@ export class BattleSession {
       return false;
     const item = { ...weapon.positionMeters, y: weapon.positionMeters.y + 0.18 };
     const reachFrom = { ...entity.positionMeters, y: entity.positionMeters.y + 0.96 };
+    const reach = { from: reachFrom, to: item };
     return (
       this.perceptionFrame?.factionSeesPoint(entity.factionId, item) === true &&
-      !this.visibilityGeometry!.blocksVision(reachFrom, item)
+      !this.visibilityGeometry!.blocksVision(reachFrom, item) &&
+      !this.entities.some(
+        (other) =>
+          other !== entity &&
+          (other.condition?.incapacitated
+            ? fallenBodyContact(reach, other)
+            : firstBodyContact(reach, other)),
+      )
     );
   }
 

@@ -4604,6 +4604,8 @@ function CommandBattle({
                           type="button"
                           disabled={
                             selectedEntity?.equipment?.weaponMissing !== true ||
+                            (selectedEntity.weaponState !== undefined &&
+                              selectedEntity.weaponState.mode !== 'melee') ||
                             ordersDisabled ||
                             observation.weaponPickups?.some(
                               ({ entityId }) => entityId === selectedEntity.entityId,
