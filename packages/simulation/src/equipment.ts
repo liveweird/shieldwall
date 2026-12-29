@@ -222,7 +222,14 @@ export function resolveEquipment(
   const weapon = getWeaponProfile(loadout.weaponProfileId);
   const shield = getShieldProfile(loadout.shieldProfileId);
   if (weapon === undefined || shield === undefined) return undefined;
-  const meleeMass = weapon.massKilograms + shield.massKilograms;
+  const spare = loadout.spareMeleeWeaponProfileId
+    ? getWeaponProfile(loadout.spareMeleeWeaponProfileId)
+    : undefined;
+  if (loadout.spareMeleeWeaponProfileId && (!spare || loadout.weaponMissing)) return undefined;
+  const meleeMass =
+    (loadout.weaponMissing ? 0 : weapon.massKilograms) +
+    shield.massKilograms +
+    (spare?.massKilograms ?? 0);
   if (!loadout.ranged) return { weapon, shield, totalMassKilograms: meleeMass };
   const bow = getBowProfile(loadout.ranged.bowProfileId);
   const arrow = getArrowProfile(loadout.ranged.arrowProfileId);

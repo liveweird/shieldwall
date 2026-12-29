@@ -152,7 +152,9 @@ import {
   supportsMeleeClearance,
   ENGAGEMENT_STANCE_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
+  WEAPON_LOSS_RULESET_ID,
   supportsEngagementStance,
+  supportsWeaponLoss,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -178,6 +180,7 @@ import {
   supportsWeatherRuleset,
   supportsMoveDestinationOffsets,
 } from './rulesets.js';
+import { WeaponPossession } from './weaponPossession.js';
 import {
   automaticCombatIntent,
   DEFAULT_ENGAGEMENT_STANCE,
@@ -492,6 +495,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FORMATION_CONTACT_RULESET_ID;
     case ENGAGEMENT_STANCE_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
+    case WEAPON_LOSS_RULESET_ID:
       return rulesetId;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
@@ -903,6 +907,7 @@ export class BattleSession {
   private staticQueries?: StaticSpatialQueries;
   private disposed = false;
   private readonly groups = new Map<Identifier, GroupState>();
+  private readonly weaponPossession?: WeaponPossession;
   private readonly usedGroupIds = new Set<Identifier>();
   private readonly submissions = new Map<string, CachedSubmission>();
   private readonly pending: PendingCommand[] = [];
@@ -1167,6 +1172,8 @@ export class BattleSession {
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
+    if (supportsWeaponLoss(this.scenario.rulesetId))
+      this.weaponPossession = new WeaponPossession(this.entities);
     if (supportsPerceptionRuleset(this.scenario.rulesetId)) {
       this.visibilityGeometry = createBattleVisibilityGeometry(
         [...obstacles, ...(this.walkableStructure?.solids ?? [])],
@@ -2812,6 +2819,19 @@ export class BattleSession {
           }
         : {}),
       ...(this.environment ? { environment: this.environment.current } : {}),
+      ...(this.weaponPossession
+        ? {
+            groundWeapons: this.weaponPossession
+              .dropped()
+              .filter(({ positionMeters }) =>
+                this.perceptionFrame?.factionSeesPoint(factionId, {
+                  ...positionMeters,
+                  y: positionMeters.y + 0.18,
+                }),
+              )
+              .map((weapon) => clone(weapon)),
+          }
+        : {}),
       ...(this.fireProjection ? { fireEffects: [...this.fireProjection.observe(factionId)] } : {}),
       ...(this.structureProjection
         ? { structures: clone([...this.structureProjection.observe(factionId)]) }
@@ -2906,6 +2926,16 @@ export class BattleSession {
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
     const order = command.order;
+    if (order.kind === 'drop-weapon') {
+      if (!this.weaponPossession || command.delivery !== undefined) return 'unsupported-order';
+      const warrior = this.entityById.get(order.entityId);
+      return warrior &&
+        group.memberIds.includes(order.entityId) &&
+        canFollowOrders(warrior) &&
+        this.weaponPossession.carries(order.entityId)
+        ? undefined
+        : 'weapon-unavailable';
+    }
     if (order.kind === 'set-engagement-stance') {
       return supportsEngagementStance(this.scenario.rulesetId) && command.delivery === undefined
         ? undefined
@@ -3416,6 +3446,14 @@ export class BattleSession {
         continue;
       const incomingDog = isDogOrder(command.order) ? command.order : undefined;
       const pendingDog = isDogOrder(entry.command.order) ? entry.command.order : undefined;
+      const incomingDrop = command.order.kind === 'drop-weapon' ? command.order : undefined;
+      const pendingDrop =
+        entry.command.order.kind === 'drop-weapon' ? entry.command.order : undefined;
+      if (
+        (incomingDrop === undefined) !== (pendingDrop === undefined) ||
+        (incomingDrop && pendingDrop && incomingDrop.entityId !== pendingDrop.entityId)
+      )
+        continue;
       if ((incomingDog === undefined) !== (pendingDog === undefined)) continue;
       if (incomingDog && pendingDog && pendingDog.dogEntityId !== incomingDog.dogEntityId) continue;
       this.updateOutcome(entry, {
@@ -3454,6 +3492,7 @@ export class BattleSession {
           reason:
             rejection === 'mount-unavailable' ||
             rejection === 'harness-unavailable' ||
+            rejection === 'weapon-unavailable' ||
             rejection === 'war-dog-unavailable' ||
             rejection === 'ferry-unavailable' ||
             rejection === 'commander-unavailable' ||
@@ -3688,6 +3727,8 @@ export class BattleSession {
         this.warDogs!.command(order.action, order.handlerEntityId, order.dogEntityId);
       } else if (order.kind === 'set-engagement-stance') {
         group.engagementStance = order.stance;
+      } else if (order.kind === 'drop-weapon') {
+        this.releaseWarriorWeapon(this.entityById.get(order.entityId)!);
       } else {
         group.activeOrder = clone(order);
         if (this.movementEnabled) this.installMovementOrder(group, order, entry.command.commandId);
@@ -3705,6 +3746,18 @@ export class BattleSession {
       terminalOutcomes.push(outcome);
     }
     return terminalOutcomes;
+  }
+
+  private releaseWarriorWeapon(entity: LivingEntity): void {
+    const from = entity.positionMeters;
+    const { facingRadians } = entity;
+    const to = {
+      x: from.x + 0.27 * Math.sin(facingRadians) + 0.16 * Math.cos(facingRadians),
+      z: from.z + 0.27 * Math.cos(facingRadians) - 0.16 * Math.sin(facingRadians),
+    };
+    const position = this.staticMovementSweepIsClear({ from, to }) ? this.groundPosition(to) : from;
+    if (this.weaponPossession!.release(entity, position, this.currentTick))
+      this.meleeCombat!.abandonWeapon(entity, this.currentTick);
   }
 
   private executeRegroup(group: GroupState, order: RegroupOrder, commandId: Identifier): void {
@@ -7642,6 +7695,15 @@ export class BattleSession {
       this.animals!.injure(hit.horseEntityId, hit.severity, threat);
     }
     const incapacitatedIds = [...casualties].sort();
+    if (this.weaponPossession) {
+      for (const entity of this.entities) {
+        if (casualties.has(entity.entityId)) {
+          while (this.weaponPossession.carries(entity.entityId)) this.releaseWarriorWeapon(entity);
+        } else if (this.weaponPossession.lostGrip(entity)) {
+          this.releaseWarriorWeapon(entity);
+        }
+      }
+    }
     if (incapacitatedIds.length) this.removeIncapacitatedMembers(incapacitatedIds);
     this.refreshShieldBraces();
     if (morale && previousLeaders) {

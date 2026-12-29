@@ -139,6 +139,10 @@ export type CommandOrder =
   | FerryCargoOrder
   | WarDogOrder
   | {
+      kind: 'drop-weapon';
+      entityId: Identifier;
+    }
+  | {
       kind: 'set-engagement-stance';
       stance: EngagementStance;
     }
@@ -273,6 +277,7 @@ export type CommandOutcome =
         | 'battle-ended'
         | 'mount-unavailable'
         | 'harness-unavailable'
+        | 'weapon-unavailable'
         | 'war-dog-unavailable'
         | 'ferry-unavailable'
         | 'commander-unavailable'
@@ -307,6 +312,7 @@ export type RejectionCode =
   | 'ai-controlled-faction'
   | 'mount-unavailable'
   | 'harness-unavailable'
+  | 'weapon-unavailable'
   | 'war-dog-unavailable'
   | 'ferry-unavailable'
   | 'commander-busy'
@@ -323,6 +329,10 @@ export type FactionObservation = {
   tick: Tick;
   tickHz: 30;
   ownEntities: LivingEntity[];
+  /**
+   * @maxItems 400
+   */
+  groundWeapons?: GroundWeapon[];
   ownGroups: ObservedGroup[];
   groupCreationPrefix?: 'detachment-0-' | 'detachment-1-';
   enemyContacts: EnemyContact[];
@@ -673,6 +683,8 @@ export interface PositionMeters {
 export interface EquipmentLoadout {
   weaponProfileId: Identifier;
   shieldProfileId: Identifier;
+  spareMeleeWeaponProfileId?: Identifier;
+  weaponMissing?: true;
   ranged?: RangedLoadout;
 }
 export interface RangedLoadout {
@@ -998,6 +1010,13 @@ export interface WarDogOrder {
   handlerEntityId: Identifier;
   dogEntityId: Identifier;
   action: 'follow' | 'hold' | 'release' | 'recall';
+}
+export interface GroundWeapon {
+  weaponId: Identifier;
+  weaponProfileId: Identifier;
+  positionMeters: PositionMeters;
+  droppedTick: Tick;
+  condition: number;
 }
 export interface ObservedGroup {
   groupId: Identifier;

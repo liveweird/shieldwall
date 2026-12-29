@@ -131,6 +131,8 @@
         "shieldProfileId": {
           "$ref": "#/$defs/Identifier"
         },
+        "spareMeleeWeaponProfileId": { "$ref": "#/$defs/Identifier" },
+        "weaponMissing": { "const": true },
         "ranged": {
           "$ref": "#/$defs/RangedLoadout"
         }
@@ -2280,7 +2282,8 @@
                   "l13-melee-clearance-v1",
                   "l13-formation-contact-v1",
                   "l13-engagement-stance-v1",
-                  "l13-local-guard-v1"
+                  "l13-local-guard-v1",
+                  "l13-weapon-loss-v1"
                 ]
               }
             }
@@ -2299,7 +2302,9 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l13-engagement-stance-v1", "l13-local-guard-v1"] }
+              "rulesetId": {
+                "enum": ["l13-engagement-stance-v1", "l13-local-guard-v1", "l13-weapon-loss-v1"]
+              }
             }
           },
           "else": {
@@ -2307,6 +2312,25 @@
               "groups": {
                 "type": "array",
                 "items": { "type": "object", "properties": { "initialEngagementStance": false } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l13-weapon-loss-v1" } } },
+          "else": {
+            "properties": {
+              "entities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "equipment": {
+                      "type": "object",
+                      "properties": { "spareMeleeWeaponProfileId": false, "weaponMissing": false }
+                    }
+                  }
+                }
               }
             }
           }
@@ -2757,6 +2781,15 @@
         { "$ref": "#/$defs/WarDogOrder" },
         {
           "type": "object",
+          "required": ["kind", "entityId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "drop-weapon" },
+            "entityId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "stance"],
           "additionalProperties": false,
           "properties": {
@@ -2912,6 +2945,7 @@
         "ai-controlled-faction",
         "mount-unavailable",
         "harness-unavailable",
+        "weapon-unavailable",
         "war-dog-unavailable",
         "ferry-unavailable",
         "commander-busy",
@@ -3023,6 +3057,7 @@
                 "battle-ended",
                 "mount-unavailable",
                 "harness-unavailable",
+                "weapon-unavailable",
                 "war-dog-unavailable",
                 "ferry-unavailable",
                 "commander-unavailable",
@@ -3304,6 +3339,18 @@
         "changedTick": { "$ref": "#/$defs/Tick" }
       }
     },
+    "GroundWeapon": {
+      "type": "object",
+      "required": ["weaponId", "weaponProfileId", "positionMeters", "droppedTick", "condition"],
+      "additionalProperties": false,
+      "properties": {
+        "weaponId": { "$ref": "#/$defs/Identifier" },
+        "weaponProfileId": { "$ref": "#/$defs/Identifier" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "droppedTick": { "$ref": "#/$defs/Tick" },
+        "condition": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
@@ -3311,7 +3358,9 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l13-engagement-stance-v1", "l13-local-guard-v1"] }
+              "rulesetId": {
+                "enum": ["l13-engagement-stance-v1", "l13-local-guard-v1", "l13-weapon-loss-v1"]
+              }
             }
           },
           "then": {
@@ -3334,6 +3383,14 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l13-weapon-loss-v1" } }
+          },
+          "then": { "required": ["groundWeapons"], "properties": { "groundWeapons": true } },
+          "else": { "properties": { "groundWeapons": false } }
         },
         {
           "if": {
@@ -3903,6 +3960,11 @@
           "items": {
             "$ref": "#/$defs/LivingEntity"
           }
+        },
+        "groundWeapons": {
+          "type": "array",
+          "maxItems": 400,
+          "items": { "$ref": "#/$defs/GroundWeapon" }
         },
         "ownGroups": {
           "type": "array",

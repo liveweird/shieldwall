@@ -214,10 +214,17 @@ import {
 } from './formationContactScenario.js';
 import {
   createEngagementStanceScenario,
+  ENGAGEMENT_DEFENDER_GROUP_ID,
+  ENGAGEMENT_DEFENDER_ID,
   ENGAGEMENT_STANCE_LAYOUTS,
   ENGAGEMENT_STANCES,
   type EngagementStanceLayout,
 } from './engagementStanceScenario.js';
+import {
+  createWeaponLossScenario,
+  WEAPON_LOSS_LAYOUTS,
+  type WeaponLossLayout,
+} from './weaponLossScenario.js';
 import {
   createLocalGuardScenario,
   LOCAL_GUARD_LAYOUTS,
@@ -1160,6 +1167,27 @@ export function engagementStanceRun(
   };
 }
 
+export function weaponLossRun(layout: WeaponLossLayout): HeadlessRun {
+  const scenario = createWeaponLossScenario(layout);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands:
+      layout === 'grip'
+        ? []
+        : [
+            issue(0, 'release-weapon', ENGAGEMENT_DEFENDER_GROUP_ID, 1, {
+              kind: 'drop-weapon',
+              entityId: ENGAGEMENT_DEFENDER_ID,
+            }),
+          ],
+    finalTick: 150,
+  };
+}
+
 export function localGuardRun(layout: LocalGuardLayout): HeadlessRun {
   const scenario = createLocalGuardScenario(layout);
   return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 90 };
@@ -1913,6 +1941,15 @@ async function main(): Promise<void> {
     if (!stance || !layout) throw new Error('Choose a supported engagement stance and layout.');
     await initializeRapier();
     const run = engagementStanceRun(stance, layout);
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--weapon-loss') {
+    const requested = process.argv[3] ?? 'spare';
+    const layout = WEAPON_LOSS_LAYOUTS.find((candidate) => candidate === requested);
+    if (!layout) throw new Error(`Choose ${WEAPON_LOSS_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    const run = weaponLossRun(layout);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
