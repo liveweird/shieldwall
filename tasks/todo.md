@@ -453,9 +453,9 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify: compare close duel, archery and mixed-fight excerpts at normal speed and 4×. Confirm the cues remain distinguishable and the overview remains audible. Preserve faction observation limits and repeat pause, mute and restart checks.
   - [x] Record the approved mix across both camera scales and battle rates, with stereo captures and counts for each cue. [Combat audio baseline](../docs/development/l12-foley-baseline.md).
 
-- [ ] **L13 — Follow-on infantry combat proposals**
+- [x] **L13 — Follow-on infantry combat proposals**
   - Scope: retain and prioritize the candidate equipment, combat, terrain, formation and command refinements in the [combat specification review](../docs/design/combat-spec-review.md#candidate-register). That register is self-contained and records calibration questions, deferrals and explicit exclusions.
-  - The first slice qualified weapon-specific reach and clearance. Track the next trials as L13a–L13j. Armor layer coverage and other candidates remain in the design register.
+  - The first slice qualified weapon-specific reach and clearance. L13a–L13j record the matched playable trials and their verification. Armor layer coverage and other candidates remain in the design register.
   - Verify matched trials at equal ticks and across time rates, preserve replay and faction-observation rules, and check the new behavior at 100 versus 100 before broad rollout.
   - [x] Qualify the initial staged sword and axe clearance model in the matched 12-versus-12 layouts and measure 100 paired encounters. [Clearance Trial checkpoint](../docs/development/l13-clearance-trial-checkpoint.md).
 
