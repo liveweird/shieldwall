@@ -64,6 +64,7 @@ import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
 import { AnimalVisuals, type AnimalVisualTelemetry } from './animalVisuals.js';
 import { GroundPackVisuals } from './groundPackVisuals.js';
+import { GroundWeaponVisuals } from './groundWeaponVisuals.js';
 import { VehicleVisuals } from './vehicleVisuals.js';
 import { FerryVisuals } from './ferryVisuals.js';
 import {
@@ -335,6 +336,7 @@ function visibleEquipment(
   nodes: ReadonlySet<string>;
   stowMelee: boolean;
   stowBow: boolean;
+  stowWeapon: boolean;
   arrowLength?: number;
 } {
   const weapon = equipment ? getWeaponProfile(equipment.weaponProfileId) : undefined;
@@ -349,14 +351,15 @@ function visibleEquipment(
   if (ranged) nodes.add('Quiver');
   if (bowInHand) nodes.add('Bow');
   if (!stowMelee) {
-    nodes.add(weaponNode);
+    if (!equipment?.weaponMissing) nodes.add(weaponNode);
     if (shield || !equipment) nodes.add('Shield');
   }
   return {
-    key: [...nodes].join('|'),
+    key: [...nodes, ...(equipment?.weaponMissing ? ['EmptyWeaponHand'] : [])].join('|'),
     nodes,
     stowMelee,
     stowBow,
+    stowWeapon: stowMelee && equipment?.weaponMissing !== true,
     ...(equipment?.ranged
       ? { arrowLength: getArrowProfile(equipment.ranged.arrowProfileId)?.lengthMeters ?? 0.78 }
       : {}),
@@ -397,6 +400,7 @@ export class BattlefieldScene {
   private tracksHeardSounds = false;
   private animals?: AnimalVisuals;
   private groundPacks?: GroundPackVisuals;
+  private groundWeapons?: GroundWeaponVisuals;
   private vehicles?: VehicleVisuals;
   private ferries?: FerryVisuals;
   private readonly resizeObserver: ResizeObserver;
@@ -658,6 +662,8 @@ export class BattlefieldScene {
       this.animals = undefined;
       this.groundPacks?.dispose();
       this.groundPacks = undefined;
+      this.groundWeapons?.dispose();
+      this.groundWeapons = undefined;
       this.vehicles?.dispose();
       this.vehicles = undefined;
       this.ferries?.dispose();
@@ -705,6 +711,10 @@ export class BattlefieldScene {
     if (observation?.groundPackContacts !== undefined) {
       this.groundPacks ??= new GroundPackVisuals(this.scene, this.shadows);
       this.groundPacks.update(observation.groundPackContacts);
+    }
+    if (observation?.groundWeapons !== undefined) {
+      this.groundWeapons ??= new GroundWeaponVisuals(this.scene);
+      this.groundWeapons.update(observation.groundWeapons);
     }
     if (observation?.vehicleContacts !== undefined) {
       this.vehicles ??= new VehicleVisuals(this.scene, this.shadows);
@@ -1249,6 +1259,7 @@ export class BattlefieldScene {
     this.heardSounds.dispose();
     this.animals?.dispose();
     this.groundPacks?.dispose();
+    this.groundWeapons?.dispose();
     this.vehicles?.dispose();
     this.ferries?.dispose();
     this.shadows.dispose();
@@ -1812,7 +1823,7 @@ export class BattlefieldScene {
     const visible = visibleEquipment(equipment, weaponState);
     const stowedGear = equipment?.ranged ? this.createStowedGear(root, equipment) : undefined;
     if (stowedGear) {
-      this.setStowedGear(stowedGear, visible.stowMelee, visible.stowBow);
+      this.setStowedGear(stowedGear, visible);
       for (const mesh of Object.values(stowedGear)) this.setupWarriorMesh(mesh, entityId, own);
     }
     const figure: Figure = {
@@ -2046,12 +2057,11 @@ export class BattlefieldScene {
 
   private setStowedGear(
     gear: NonNullable<Figure['stowedGear']>,
-    stowMelee: boolean,
-    stowBow: boolean,
+    visible: ReturnType<typeof visibleEquipment>,
   ): void {
-    gear.shield.setEnabled(stowMelee);
-    gear.sidearm.setEnabled(stowMelee);
-    gear.bow.setEnabled(stowBow);
+    gear.shield.setEnabled(visible.stowMelee);
+    gear.sidearm.setEnabled(visible.stowWeapon);
+    gear.bow.setEnabled(visible.stowBow);
   }
 
   private updateFigureEquipment(
@@ -2063,8 +2073,7 @@ export class BattlefieldScene {
     if (figure.equipmentKey === visible.key) return;
     for (const node of figure.skin.equipmentNodes)
       node.setEnabled(visible.nodes.has(sourceName(node.name)));
-    if (figure.stowedGear)
-      this.setStowedGear(figure.stowedGear, visible.stowMelee, visible.stowBow);
+    if (figure.stowedGear) this.setStowedGear(figure.stowedGear, visible);
     this.syncFigureShadowCasters(figure);
     figure.equipmentKey = visible.key;
     figure.visibleGear = visible;

@@ -493,13 +493,15 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify matched speed and load variants on clear and blocked approaches, with shield interception and separate rider and horse condition.
   - Evidence: playable mounted load and control comparisons, matched-speed braking, early contact, barrier and shield interception, and exact S25 comparisons. [Mounted Charge checkpoint](../docs/development/l13g-mounted-charge-checkpoint.md).
 
-- [ ] **L13h — Weapon loss and disarming**
+- [x] **L13h — Weapon loss and disarming**
   - Scope weapon loss from a failed grip, injury or disarm, plus the same drop transition for a deliberate release. Track the weapon as a single persistent object at its drop location and update the warrior's available equipment.
   - Verify possession before and after the drop, timing, repeat commands and constrained placement. Check fallback to a carried weapon where one exists. Keep field pickup in L13i.
+  - Evidence: playable grip failure and deliberate release, spare draw, ground placement and equipment mass. [Weapon Loss checkpoint](../docs/development/l13h-weapon-loss-checkpoint.md).
 
-- [ ] **L13i — Recover dropped weapons**
+- [x] **L13i — Recover dropped weapons**
   - Let an eligible warrior reach and equip an accessible, compatible weapon left by a friendly or opposing warrior. Preserve its identity, condition and load. Include the time to pick it up and resolve competing claims.
   - Verify a successful pickup, an interruption, an inaccessible weapon and two warriors trying to claim the same object. Depends on L13h.
+  - Evidence: playable recovery, friendly and opposing weapons, contested claims, blocked hand reach, movement interruption and exact replay. [Weapon Recovery checkpoint](../docs/development/l13i-weapon-pickup-checkpoint.md).
 
 - [ ] **L13j — Dagger or knife sidearms**
   - Scope a period- and roster-appropriate dagger or knife as an alternative carried sidearm. Give it its own close-range reach, timing and appearance. Preserve the existing sword-and-shield fallback for standard bowmen.

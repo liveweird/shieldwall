@@ -370,6 +370,10 @@ export class MeleeCombat {
     return this.events;
   }
 
+  abandonWeapon(entity: LivingEntity, tick: number): void {
+    this.cancelWindUp(entity, tick);
+  }
+
   private beginAttack(
     tick: number,
     attacker: LivingEntity,
@@ -378,7 +382,7 @@ export class MeleeCombat {
     mounted?: MountedCombatContext,
     allowedTargets?: ReadonlySet<string>,
   ): void {
-    if (!attacker.equipment || !attacker.condition) return;
+    if (!attacker.equipment || attacker.equipment.weaponMissing || !attacker.condition) return;
     const equipment = resolveEquipment(attacker.equipment);
     if (!equipment) return;
     const profile = meleeProfile(equipment.weapon);
@@ -511,7 +515,13 @@ export class MeleeCombat {
     infantryCharges?: InfantryChargeImpact,
   ): PlannedImpact | undefined {
     const pending = this.pending.get(attacker.entityId);
-    if (!pending || pending.impactTick > tick || !attacker.equipment || !attacker.condition) {
+    if (
+      !pending ||
+      pending.impactTick > tick ||
+      !attacker.equipment ||
+      attacker.equipment.weaponMissing ||
+      !attacker.condition
+    ) {
       return undefined;
     }
     const equipment = resolveEquipment(attacker.equipment);

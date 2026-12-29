@@ -19,6 +19,7 @@ export function isObservedMeleeThreat(defender: LivingEntity, contact: EnemyCont
     contact.meleeState?.phase !== 'wind-up' ||
     contact.facingRadians === undefined ||
     !contact.equipment ||
+    contact.equipment.weaponMissing ||
     Math.abs(defender.positionMeters.y - contact.positionMeters.y) > 1
   )
     return false;

@@ -209,6 +209,12 @@ import {
   type EngagementStanceLayout,
 } from '../../packages/simulation/src/engagementStanceScenario.js';
 import {
+  createWeaponLossScenario,
+  WEAPON_LOSS_LAYOUTS,
+  type WeaponLossLayout,
+} from '../../packages/simulation/src/weaponLossScenario.js';
+import { createWeaponPickupScenario } from '../../packages/simulation/src/weaponPickupScenario.js';
+import {
   createLocalGuardScenario,
   LOCAL_GUARD_DEFENDER_ID,
   LOCAL_GUARD_LAYOUTS,
@@ -450,6 +456,8 @@ const isLocalGuardArena = query.get('arena') === 'guard-trial';
 const isActiveDefenseArena = query.get('arena') === 'active-defense';
 const isEvasionArena = query.get('arena') === 'evasion-trial';
 const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
+const isWeaponLossArena = query.get('arena') === 'weapon-loss';
+const isWeaponPickupArena = query.get('arena') === 'weapon-pickup';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -671,6 +679,14 @@ const activeDefenseLabels: Record<ActiveDefenseLayout, string> = {
   'hurt-weapon': 'Impaired weapon arm',
   crowded: 'Side post',
 };
+const weaponLossLayout =
+  WEAPON_LOSS_LAYOUTS.find((layout) => layout === query.get('weapon-layout')) ?? 'spare';
+const weaponLossLabels: Record<WeaponLossLayout, string> = {
+  spare: 'Release with a spare',
+  empty: 'Release the only weapon',
+  grip: 'Impaired grip',
+  post: 'Restricted clearance',
+};
 const requestedFire = query.get('fire');
 const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
   ? (requestedFire as FirePreset)
@@ -722,6 +738,8 @@ const hasTerrain =
   isActiveDefenseArena ||
   isEvasionArena ||
   isInfantryChargeArena ||
+  isWeaponLossArena ||
+  isWeaponPickupArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -802,6 +820,8 @@ const commandArenas = [
   'active-defense',
   'evasion-trial',
   'infantry-charge',
+  'weapon-loss',
+  'weapon-pickup',
   'fire',
   'structures',
   'custom',
@@ -881,6 +901,8 @@ function commandArenaHref(
     params.set('charge-layout', infantryChargeLayout);
   if (arena === 'guard-trial' && guardLayout !== 'side-lone')
     params.set('guard-layout', guardLayout);
+  if (arena === 'weapon-loss' && weaponLossLayout !== 'spare')
+    params.set('weapon-layout', weaponLossLayout);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
     params.set('defense-layout', engagementStanceLayout);
   if (arena === 'active-defense') {
@@ -996,6 +1018,10 @@ function createCommandScenario() {
       return createActiveDefenseScenario(activeDefenseLayout, activeDefenseEnabled);
     case 'evasion-trial':
       return createEvasiveFootworkScenario(evasionLayout, evasionLoadout, evasionHold);
+    case 'weapon-loss':
+      return createWeaponLossScenario(weaponLossLayout);
+    case 'weapon-pickup':
+      return createWeaponPickupScenario();
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':
@@ -1227,6 +1253,12 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'set-engagement-stance') {
     return `${engagementStanceLabels[command.order.stance]} · ${target}`;
+  }
+  if (command.order.kind === 'drop-weapon') {
+    return `Drop weapon · ${command.order.entityId}`;
+  }
+  if (command.order.kind === 'pick-up-weapon') {
+    return `Pick up ${command.order.weaponId} · ${command.order.entityId}`;
   }
   return `${describeOrder(command.order)} · ${target}`;
 }
@@ -1533,6 +1565,8 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Active Defense', 'active-defense', isActiveDefenseArena),
       scenario('Evasion Trial', 'evasion-trial', isEvasionArena),
       scenario('Charge Trial', 'infantry-charge', isInfantryChargeArena),
+      scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
+      scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
     ],
   },
   {
@@ -2899,7 +2933,11 @@ function CommandBattle({
             order.destinationSurfaceId,
           ),
         );
-      } else if (order.kind !== 'set-engagement-stance') {
+      } else if (
+        order.kind !== 'set-engagement-stance' &&
+        order.kind !== 'drop-weapon' &&
+        order.kind !== 'pick-up-weapon'
+      ) {
         setRoutePreview(null);
       }
     }
@@ -3097,6 +3135,8 @@ function CommandBattle({
                       isActiveDefenseArena ||
                       isEvasionArena ||
                       isInfantryChargeArena ||
+                      isWeaponLossArena ||
+                      isWeaponPickupArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -3163,6 +3203,10 @@ function CommandBattle({
                 `Active Defense · ${activeDefenseLabels[activeDefenseLayout]}`
               ) : isEvasionArena ? (
                 `Evasion Trial · ${evasionLayoutLabels[evasionLayout]}`
+              ) : isWeaponLossArena ? (
+                `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
+              ) : isWeaponPickupArena ? (
+                'Weapon Recovery · Shared equipment'
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
@@ -4469,6 +4513,82 @@ function CommandBattle({
                   <option value="fixed">Held shield only</option>
                 </select>
               </label>
+            </section>
+          )}
+
+          {(isWeaponLossArena || isWeaponPickupArena) && (
+            <section className="command-preview__weather-bar" aria-label="Field equipment">
+              {isWeaponLossArena && (
+                <label>
+                  Weapon trial
+                  <select
+                    value={weaponLossLayout}
+                    onChange={(event) => {
+                      const next = new URL(commandArenaHref('weapon-loss'), window.location.origin);
+                      next.searchParams.set('weapon-layout', event.target.value);
+                      window.location.assign(next);
+                    }}
+                  >
+                    {WEAPON_LOSS_LAYOUTS.map((layout) => (
+                      <option key={layout} value={layout}>
+                        {weaponLossLabels[layout]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <button
+                type="button"
+                disabled={
+                  !selectedEntity?.equipment ||
+                  selectedEntity.equipment.weaponMissing ||
+                  ordersDisabled
+                }
+                onClick={() => {
+                  if (selectedEntity)
+                    submitOrder({ kind: 'drop-weapon', entityId: selectedEntity.entityId });
+                }}
+              >
+                Drop weapon
+              </button>
+              {!!observation?.groundWeapons?.length && (
+                <ul aria-label="Visible weapons on the ground">
+                  {observation.groundWeapons.map((weapon) => (
+                    <li key={weapon.weaponId} data-ground-weapon-id={weapon.weaponId}>
+                      {getWeaponProfile(weapon.weaponProfileId)?.label ?? weapon.weaponProfileId}
+                      {' · '}
+                      {displayPoint(weapon.positionMeters)}
+                      {isWeaponPickupArena && (
+                        <button
+                          type="button"
+                          disabled={
+                            selectedEntity?.equipment?.weaponMissing !== true ||
+                            ordersDisabled ||
+                            observation.weaponPickups?.some(
+                              ({ entityId }) => entityId === selectedEntity.entityId,
+                            )
+                          }
+                          onClick={() => {
+                            if (selectedEntity)
+                              submitOrder({
+                                kind: 'pick-up-weapon',
+                                entityId: selectedEntity.entityId,
+                                weaponId: weapon.weaponId,
+                              });
+                          }}
+                        >
+                          Pick up
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {observation?.weaponPickups?.map(({ entityId, finishTick }) => (
+                <p key={entityId} role="status">
+                  {entityId} picking up a weapon · Finishes at tick {finishTick}
+                </p>
+              ))}
             </section>
           )}
 
@@ -6814,7 +6934,9 @@ function CommandBattle({
                   <div>
                     <dt>{selectedRanged ? 'Sidearm' : 'Weapon'}</dt>
                     <dd>
-                      {selectedWeapon?.label ?? selectedEntity.equipment?.weaponProfileId ?? '—'}
+                      {selectedEntity.equipment.weaponMissing
+                        ? 'No melee weapon'
+                        : (selectedWeapon?.label ?? selectedEntity.equipment.weaponProfileId)}
                     </dd>
                   </div>
                   <div>
