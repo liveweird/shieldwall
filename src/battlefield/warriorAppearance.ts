@@ -283,18 +283,21 @@ function fittedGeometry(
 
 // The imported head is a continuous surface. Blend the jaw and beard into
 // the neck without removing triangles, and tint only the mapped strands.
-function fittedPikeman(source: Geometry, strands: readonly number[], index: number) {
+function fittedSculpt(source: Geometry, strands: readonly number[], index: number, axe: boolean) {
   const profile = profiles[index];
   const positions = new Float32Array(source.getVerticesData(VertexBuffer.PositionKind)!);
   const colors = new Float32Array((positions.length / 3) * 4).fill(1);
-  for (const i of strands) {
-    for (let c = 0; c < 3; c++)
-      colors[i * 4 + c] = Math.min(1.75, profile.hair[c] / profiles[0].hair[c]);
-  }
+  // Match each profile to the sculpt's own base shade, once per cached variant.
+  const baseHair: Tint = axe ? [0.21, 0.095, 0.046] : profiles[0].hair;
+  const tint = profile.hair.map((value, c) => {
+    const ratio = value / baseHair[c];
+    return axe ? Math.min(3.2, Math.pow(ratio, 0.72)) : Math.min(1.75, ratio);
+  });
+  for (const i of strands) colors.set(tint, i * 4);
   for (let i = 0; i < positions.length; i += 3) {
-    const x = positions[i] - 0.012,
-      y = positions[i + 1],
-      z = positions[i + 2];
+    const x = positions[i] - (axe ? 0.041 : 0.012),
+      y = positions[i + 1] - (axe ? 0.049 : 0),
+      z = positions[i + 2] - (axe ? 0.09 : 0);
     if (y < 1.46 || y > 1.72 || Math.abs(x) > 0.235) continue;
     // The head is turned in the bind pose. Work along its own forward axis.
     const forward = 0.84 * z - 0.54 * x;
@@ -310,7 +313,7 @@ function fittedPikeman(source: Geometry, strands: readonly number[], index: numb
       jaw * chin * (1 - profile.beard) * 0.05 +
       hair * (1 - profile.length) * 0.033 * clamp((y - 1.46) / 0.045);
   }
-  const copy = source.copy(source.id + '-green-pike-' + index);
+  const copy = source.copy(source.id + (axe ? '-green-axe-' : '-green-pike-') + index);
   copy.setVerticesData(VertexBuffer.PositionKind, positions, false, 3);
   copy.setVerticesData(VertexBuffer.ColorKind, colors, false, 4);
   return copy;
@@ -357,7 +360,7 @@ export function applyWarriorAppearance(
     let geometry = cache.get(key);
     if (!geometry || geometry.isDisposed()) {
       geometry = strands
-        ? fittedPikeman(source, strands, index)
+        ? fittedSculpt(source, strands, index, role === 'axe')
         : fittedGeometry(source, appearance!, regions, role, index, material === 'LowBodyPalette');
       cache.set(key, geometry);
     }

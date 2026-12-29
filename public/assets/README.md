@@ -48,6 +48,12 @@ Run `sh tools/assets/import-green-pike.sh ~/Downloads/green_pike.glb` from the r
 
 Only close Reed Norse spear-and-shield infantry use this file. The battlefield loads it on demand, retaining the regular kit while pending or on failure. The `Body` extras include strand indices for the twelve appearance profiles. The other nodes are `Shield`, `Spear` and `LeaderCloak`. Dropping the spear or changing to another kit switches back to the full roster asset. The [Green Pike checks](../../tests/battlefield/greenPike.test.ts) cover validation, budget, grip seams, appearance and animation.
 
+## Green Axe
+
+The owner supplied `green_axe.glb` for adaptation in Shieldwall. The source identifies ComfyUI as its generator. Its SHA-256 is `76c4601ae566b99e15d042dda73b866dba9cbc83642e8ad5ffc8eaf35b88a1ce`. Keep the 53 MB input outside the bundle. As with Green Pike, no separate redistribution license was supplied. Confirm rights before external distribution.
+
+Run `sh tools/assets/import-green-axe.sh ~/Downloads/green_axe.glb` from the repository root. The [shared importer](../../tools/assets/import-sculpt.mjs) verifies and simplifies the source, fits the rig and packages the embedded maps. The [axeman adapter](../../tools/assets/import-green-axe.mjs) corrects the eyes, knee fabric and cloak tint on the supplied surface, separates the axe at the grip and fits the animation tracks. The shield and leader clasp come from Shieldwall. The resulting `green-axe.glb` supplies `Body`, `Axe`, `Shield` and `LeaderCloak`. Its close-view and equipment fallback rules match Green Pike’s for the corresponding loadout.
+
 ## Procedural inspection baseline
 
 `warrior-norse-spearman-preview.glb` preserves the earlier one-warrior inspection baseline. The [head sculpt](../../tools/assets/norse-spearman-head.mjs), [clothing and grip](../../tools/assets/norse-spearman-clothing.mjs) and [baked shading](../../tools/assets/norse-spearman-finish.mjs) are editable JavaScript meshes and original Shieldwall work. The preview shares the detailed Reed Norse sculpt and clips with the standard roster. The opt-in camera now compares Green Pike against the regular lineup without loading the baseline file. To regenerate the review model, run `docker compose run --build --rm assets pnpm assets:generate --spearman-preview`.

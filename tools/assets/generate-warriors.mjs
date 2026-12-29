@@ -1687,12 +1687,12 @@ function makeAnimations(store, nodeByJoint, fitClip = undefined) {
   });
 }
 
-function detailShield(geometry, ids, { culture, faction }) {
+function detailShield(geometry, ids, { culture, faction, center: fittedCenter }) {
   const [board, , grip, paint] = geometry.Shield;
   const { roundShield } = culture === 'frankish' ? frankishMeasurements : measurements;
   const radius = roundShield.diameterMeters / 2;
   const z = 0.08 + roundShield.boardThicknessMeters;
-  const center = [-0.68, 1.028, z];
+  const center = fittedCenter ?? [-0.68, 1.028, z];
   const rim = emptyPrimitive(ids.Iron);
   const fitting = emptyPrimitive(ids.SpearIronDark);
   const boss = emptyPrimitive(ids.SpearIronEdge);
@@ -1749,6 +1749,97 @@ function detailShield(geometry, ids, { culture, faction }) {
         (t) => 0.063 * Math.sin(t * Math.PI) ** 0.84 + 0.005,
       );
   }
+}
+
+// Grip-relative Reed shield for the imported axeman. Share the rim, boss,
+// rivets and emblem with the detailed roster asset, and bake the board and
+// hardware finishes into vertex colors so the shield draws as one primitive.
+function makeReedShield() {
+  const { boardThicknessMeters, diameterMeters } = measurements.roundShield;
+  const front = 0.105;
+  const back = front - boardThicknessMeters;
+  const radius = diameterMeters / 2;
+  const board = emptyPrimitive(0);
+  const grip = emptyPrimitive(2);
+  const paint = emptyPrimitive(3);
+  const geometry = { Shield: [board, null, grip, paint] };
+
+  const boardColor = [0.036, 0.119, 0.128];
+  const segments = 80;
+  tube(board, [0, 0, back], [0, 0, front], radius, 'Hand.L', segments, false);
+  board.colors = [];
+  for (let i = 0; i < board.positions.length / 3; i++) board.colors.push(...mul3(boardColor, 0.69));
+  for (const [depth, facing] of [
+    [back, -1],
+    [front, 1],
+  ]) {
+    // Sample thin strips along the grain and duplicate the seven plank edges.
+    // The face outlines use the same angular samples as the cylindrical edge.
+    const plankSizes = [4, 5, 7, 8, 7, 5, 4];
+    let slice = 0;
+    for (const [plank, slices] of plankSizes.entries()) {
+      const start = board.positions.length / 3;
+      const plankTint = 0.97 + 0.065 * Math.sin(4 * plank);
+      for (let i = 0; i <= slices; i++) {
+        const angle = (Math.PI * (slice + i)) / (segments / 2);
+        const x = -radius * Math.cos(angle);
+        const y = radius * Math.sin(angle);
+        const seam = i === 0 || i === slices ? 0.74 : 1;
+        const grain = 1 + 0.055 * Math.sin((slice + i) * 9.91);
+        for (const sign of [-1, 1]) {
+          vertex(board, [x, sign * y, depth], [0, 0, facing], [0, 0], 'Hand.L');
+          const color = facing === 1 ? boardColor : [0.082, 0.047, 0.025];
+          board.colors.push(...mul3(color, plankTint * seam * grain));
+        }
+      }
+      for (let i = 0; i < slices; i++) {
+        const a = start + i * 2;
+        if (slice + i > 0) {
+          if (facing === 1) board.indices.push(a, a + 2, a + 1);
+          else board.indices.push(a, a + 1, a + 2);
+        }
+        if (slice + i + 1 < segments / 2) {
+          if (facing === 1) board.indices.push(a + 1, a + 2, a + 3);
+          else board.indices.push(a + 1, a + 3, a + 2);
+        }
+      }
+      slice += slices;
+    }
+  }
+  tube(grip, [0, -0.115, 0], [0, 0.115, 0], 0.017, 'Hand.L', 12);
+  for (const y of [-0.105, 0.105]) tube(grip, [0, y, -0.009], [0, y, back], 0.018, 'Hand.L', 12);
+
+  detailShield(
+    geometry,
+    { Iron: 1, SpearIronDark: 4, SpearIronEdge: 5 },
+    { culture: 'norse', faction: 'reed', center: [0, 0, front] },
+  );
+  const palette = [
+    boardColor,
+    [0.21, 0.21, 0.2],
+    [0.12, 0.06, 0.03],
+    [0.72, 0.43, 0.115],
+    [0.12, 0.122, 0.117],
+    [0.24, 0.239, 0.224],
+  ];
+  const merged = emptyPrimitive(2);
+  merged.colors = [];
+  for (const part of geometry.Shield) {
+    const offset = merged.positions.length / 3;
+    for (const attribute of ['positions', 'normals', 'uvs', 'joints', 'weights'])
+      merged[attribute].push(...part[attribute]);
+    merged.indices.push(...part.indices.map((index) => index + offset));
+    if (part.colors) merged.colors.push(...part.colors);
+    else {
+      const color = palette[part.material];
+      for (let i = 0; i < part.positions.length; i += 3) {
+        const [x, y, z] = part.positions.slice(i, i + 3);
+        const wear = 0.94 + 0.05 * Math.sin(x * 97 + y * 127 + z * 47);
+        merged.colors.push(...mul3(color, wear));
+      }
+    }
+  }
+  return merged;
 }
 
 // Pack surface tint and baked occlusion together. Hard metal, wool and skin
@@ -2004,6 +2095,7 @@ export {
   encodeGlb,
   encodePrimitive,
   makeAnimations,
+  makeReedShield,
 };
 
 if (import.meta.main) {

@@ -12,6 +12,75 @@ async function inspect(page: Page, group: string, warrior: string, weapon: strin
     .toBeLessThan(8);
 }
 
+test('loads Green Axe for close inspection and restores stock art at distance', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'shieldwall.sandbox.active',
+      JSON.stringify({
+        schemaVersion: 1,
+        name: 'Green Axe inspection',
+        arenaId: 'open-meadow',
+        conditions: 'daylight',
+        seed: 130193,
+        timeLimitSeconds: 120,
+        forces: {
+          reed: { spearmen: 0, axemen: 1, bowmen: 1, leader: 'hersir' },
+          hill: { spearmen: 0, axemen: 2, bowmen: 0, leader: 'none' },
+        },
+      }),
+    );
+  });
+  let releaseAsset!: () => void;
+  const assetGate = new Promise<void>((resolve) => {
+    releaseAsset = resolve;
+  });
+  let requests = 0;
+  await page.route('**/assets/green-axe.glb', async (route) => {
+    requests++;
+    await assetGate;
+    await route.continue();
+  });
+  const inspectWarrior = page.getByLabel('Inspect warrior');
+  const close = page.getByRole('button', { name: 'Close inspection' });
+  const overlook = page.getByRole('button', { name: 'Overlook' });
+  const leader = page.locator('output[data-entity-id="reed-axemen-1"]');
+  try {
+    await page.goto('/?mode=command&arena=custom&renderer=webgl');
+    await inspectWarrior.selectOption('reed-axemen-1', { timeout: 45_000 });
+    await overlook.click();
+    await expect(leader).toHaveAttribute('data-warrior-detail', 'low');
+    await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+    expect(requests).toBe(0);
+
+    await close.click();
+    await expect(leader).toHaveAttribute('data-warrior-detail', 'high');
+    await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+    await expect.poll(() => requests).toBe(1);
+  } finally {
+    releaseAsset();
+  }
+  await expect(leader).toHaveAttribute('data-warrior-art', 'green-axe', { timeout: 45_000 });
+  await expect(leader).toHaveAttribute('data-weapon-kind', 'axe');
+  await expect(page.locator('[data-friendly-cloaks]')).toHaveAttribute('data-friendly-cloaks', '1');
+
+  const angle = page.getByLabel('Warrior angle');
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  for (const view of ['three-quarter', 'front', 'face', 'back', 'grip']) {
+    await angle.selectOption(view);
+    await canvas.screenshot({ path: test.info().outputPath(`green-axe-${view}.png`) });
+  }
+  await overlook.click();
+  await expect(leader).toHaveAttribute('data-warrior-detail', 'low');
+  await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+  await close.click();
+  await expect(leader).toHaveAttribute('data-warrior-art', 'green-axe');
+  expect(requests).toBe(1);
+});
+
 test('presents the skinned leader, axe and bow silhouettes at tactical inspection scale', async ({
   page,
 }) => {

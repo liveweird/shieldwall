@@ -34,6 +34,16 @@ The [formation capture](reference/warrior-redesign/archer-line.png) uses the see
 
 The [animation source](../../tools/assets/bow-pose.mjs) sets hand positions and elbow directions, then solves the arm rotations when generating the assets. The upper body turns over planted feet, the string comes to the cheek and the drawing hand follows through before the bow lowers. The detailed model shows the arrow on the string during the draw. Only the battle simulation creates a flying projectile. The [rig tests](../../tests/battlefield/warriorRig.test.ts) check both detail levels, including the transition out of a shot interrupted by a hit.
 
+## Green Axe
+
+Open [Cliff Hamlet](http://127.0.0.1:5173/?mode=command&arena=cliff-hamlet&renderer=webgl), select a Reed reserve axeman and choose **Close inspection**. The [supplied sculpt](../../public/assets/README.md#green-axe) gives the axeman a fur mantle, swept hair, a bound beard and a wide stance. The twelve profiles vary the hair tint, jaw and beard within that silhouette. The leader wears a gilt clasp.
+
+The 699,722-triangle source has one static mesh. The adapter levels the boots, paints the eyes, restores the fabric below the axe blade and shifts the navy cloak toward Reed teal. It keeps 42,000 textured triangles and adds the roster’s 0.9 m round shield and the clasp for 48,492 triangles in the 5.78 MB file. The 0.75 m axe stays rigid through the palm. The elbow bends to bring the shield up and the weapon arm winds up before the cut. The game loads this asset on demand for nearby Reed Norse axe-and-shield troops. It retains the standard model at formation distance and returns to the modular kit when the loadout changes. Combat timing, reach and damage are unchanged.
+
+[Three-quarter view](reference/warrior-redesign/green-axe-three-quarter.png) · [Front](reference/warrior-redesign/green-axe-front.png) · [Face](reference/warrior-redesign/green-axe-face.png) · [Back](reference/warrior-redesign/green-axe-back.png) · [Grip](reference/warrior-redesign/green-axe-grip.png)
+
+The [rig study](reference/warrior-redesign/green-axe-poses.png) shows the imported mesh sampled with the game’s animation player under neutral lighting. The top row shows idle, guard, block and march. The lower row pairs windup and contact for the regular and guarded axe swings.
+
 ## Green Pike
 
 The green-cloaked Reed Norse spearman uses the [owner-supplied sculpt](../../public/assets/README.md#green-pike) in close views. In a [normal skirmish](http://127.0.0.1:5173/?mode=command&arena=skirmish&renderer=webgl), select a Reed wall spearman and choose **Close inspection**. The folded mantle, iron helmet, wrapped calves, worn reed shield and belted tunic come from the supplied model. The same twelve appearance profiles vary jaw width, beard length and hair color. The continuous beard can be shortened but cannot disappear completely. The leader wears a gilt clasp.
