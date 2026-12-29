@@ -9,9 +9,10 @@ The `l16-archer-distribution-v1` ruleset preserves personal sight and range, tar
 contact recency, and the known static and friendly-body lanes. A shooter first finds the best
 viable shot in the existing recency and distance ranking. Among shots of the same recency within
 12% of its range, capped at 4 m farther, the archer prefers the target with fewer friendly archers
-already drawing or aiming at it. Ties use the original distance and target ID order. Same-tick
-assignments are counted immediately in stable archer ID order. A target outside the comparison
-band can still be selected when closer lanes are unavailable.
+already drawing or aiming at it. Ties use the original distance and target ID order. A same-tick
+archer with one viable shot in the comparison band goes first. Other archers choose afterward,
+with stable archer ID order within each pass. A target outside the comparison band can still be
+selected when closer lanes are unavailable.
 
 A commitment survives other archers' decisions and moving targets as long as it remains usable.
 Losing personal sight ends that archer's commitment, even if a friendly observer still sees the
@@ -44,9 +45,10 @@ match the pre-change baseline byte for byte.
 
 The population-cap trial uses 100 archers per side. Each side assigns its opening shots to 100
 distinct opponents, at one shooter per target. The legacy and current versions each release 200
-arrows and replay exactly. In one container run, p95 authority time was 6.6 ms for the legacy
-fixture and 3.9 ms for the current fixture. These timings include the full battle tick and
-exclude observation serialization and replay. They characterize this open-lane workload.
+arrows and replay exactly. With constrained-lane admission and commitment filtering, one
+container run measured p95 authority times of 7.0 ms for the legacy fixture and 9.0 ms for the
+current fixture. These timings include the full battle tick and exclude observation
+serialization and replay. They characterize this open-lane workload.
 
 ## Reproduction
 
