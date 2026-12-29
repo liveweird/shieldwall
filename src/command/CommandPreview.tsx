@@ -39,7 +39,7 @@ import {
 import { createTerrainTrafficScenario } from '../../packages/simulation/src/terrainTrafficScenario.js';
 import {
   createShiftingTrafficScenario,
-  SHIFTING_TRAFFIC_ORDERS,
+  shiftingTrafficOrders,
 } from '../../packages/simulation/src/shiftingTrafficScenario.js';
 import {
   createShiftingCrossingScenario,
@@ -326,6 +326,15 @@ const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
 const isShiftingCrossingArena = query.get('arena') === 'shifting-crossing';
 const isShiftingTrafficArena = query.get('arena') === 'shifting-traffic';
+const shiftingTrafficModes = ['tail', 'convoy', 'opposing-first'] as const;
+const shiftingTrafficMode =
+  shiftingTrafficModes.find((mode) => mode === query.get('traffic-policy')) ?? 'tail';
+const shiftingTrafficLabels = {
+  tail: 'Tail clearance',
+  convoy: 'Same-direction follower first',
+  'opposing-first': 'Opposing line first',
+} as const;
+const isShiftingConvoyDrill = isShiftingTrafficArena && shiftingTrafficMode !== 'tail';
 const isBendingFordArena = isShiftingCrossingArena || isShiftingTrafficArena;
 const isCrossingArena = isShallowCrossingArena || isBendingFordArena;
 const crossingTitle = isShiftingTrafficArena
@@ -391,7 +400,7 @@ const terrainGateLayoutLabels: Record<TerrainGateLayout, string> = {
   single: 'Single lane',
 };
 const terrainGateOpeningOrders = isShiftingTrafficArena
-  ? SHIFTING_TRAFFIC_ORDERS
+  ? shiftingTrafficOrders(shiftingTrafficMode)
   : isShiftingCrossingArena
     ? shiftingCrossingOrders()
     : terrainGateOrders();
@@ -596,6 +605,8 @@ function commandArenaHref(
   if (arena === 'flanking-trial') params.set('approach', selectedFlankingApproach);
   if (arena === 'cover-route') params.set('archers', coverRouteArchers);
   if (arena === 'barricade-trial') params.set('layout', barricadeLayout);
+  if (arena === 'shifting-traffic' && shiftingTrafficMode !== 'tail')
+    params.set('traffic-policy', shiftingTrafficMode);
   if (arena === 'shallow-crossing' && terrainGateLayout !== 'narrow')
     params.set('crossing-layout', terrainGateLayout);
   if (arena === 'dromedary' && dromedaryLayout === 'wide') params.set('dromedary-layout', 'wide');
@@ -669,7 +680,7 @@ function createCommandScenario() {
     case 'shifting-crossing':
       return createShiftingCrossingScenario();
     case 'shifting-traffic':
-      return createShiftingTrafficScenario();
+      return createShiftingTrafficScenario(shiftingTrafficMode);
     case 'listening-yard':
       return createListeningYardScenario(listeningYardLayout);
     case 'voice-yard':
@@ -2644,7 +2655,7 @@ function CommandBattle({
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
-                `${crossingTitle} · ${isBendingFordArena ? 'Bending ford' : terrainGateLayoutLabels[terrainGateLayout]}`
+                `${crossingTitle} · ${isShiftingConvoyDrill ? shiftingTrafficLabels[shiftingTrafficMode] : isBendingFordArena ? 'Bending ford' : terrainGateLayoutLabels[terrainGateLayout]}`
               ) : isFordArena ? (
                 'Reedwater Ford · CPU skirmish'
               ) : isTerrainSightArena ? (
@@ -3473,7 +3484,9 @@ function CommandBattle({
                                     ? 'Issue the matched march while paused, preview the route cost, then compare dry ground, settled cover and active snowfall. Use wide and close views without treating hidden contacts as visible.'
                                     : isCrossingArena
                                       ? isShiftingTrafficArena
-                                        ? 'Prepare and issue the three moves while paused. Once the south line clears the ford, the north line can cross while the south line continues inland.'
+                                        ? isShiftingConvoyDrill
+                                          ? 'Compare which line gets the next turn. Order age and room between warriors determine whether a following line can share the ford.'
+                                          : 'Prepare and issue the three moves while paused. Once the south line clears the ford, the north line can cross while the south line continues inland.'
                                         : isShiftingCrossingArena
                                           ? 'Prepare and issue both moves while paused. Preview the route through the bend, then start the clock so the lines can cross in turn.'
                                           : 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
@@ -4332,10 +4345,36 @@ function CommandBattle({
               className="command-preview__weather-bar command-preview__structure-bar"
               aria-label={`${crossingTitle} orders`}
             >
+              {isShiftingTrafficArena && (
+                <label htmlFor="shifting-traffic-mode">
+                  Passage drill
+                  <select
+                    id="shifting-traffic-mode"
+                    value={shiftingTrafficMode}
+                    onChange={(event) => {
+                      const next = new URL(
+                        commandArenaHref('shifting-traffic'),
+                        window.location.origin,
+                      );
+                      if (event.target.value === 'tail') next.searchParams.delete('traffic-policy');
+                      else next.searchParams.set('traffic-policy', event.target.value);
+                      window.location.assign(next);
+                    }}
+                  >
+                    {shiftingTrafficModes.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {shiftingTrafficLabels[mode]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <span>
-                {isShiftingTrafficArena
-                  ? 'Prepare and issue the three moves while paused, then start the clock.'
-                  : 'Prepare both bank-to-bank moves while paused, then start the clock.'}
+                {isShiftingConvoyDrill
+                  ? `While paused, issue the south line's move. Play briefly at 1× and pause before issuing the ${shiftingTrafficMode === 'convoy' ? 'south followers' : 'north line'} move. Repeat for the last line, then resume.`
+                  : isShiftingTrafficArena
+                    ? 'Prepare and issue the three moves while paused, then start the clock.'
+                    : 'Prepare both bank-to-bank moves while paused, then start the clock.'}
               </span>
               <div className="command-preview__order-actions">
                 {terrainGateOpeningOrders.map(({ groupId, destinationMeters }) => (

@@ -1,5 +1,7 @@
 # L08 Shifting Passage Convoy
 
+Open [Shifting Traffic](http://127.0.0.1:5173/?mode=command&arena=shifting-traffic) and choose **Same-direction follower first** or **Opposing line first** from Passage drill. Issue the south line's move while paused. Play briefly at 1× and pause between each remaining order to give the orders distinct ages. The live Chromium Worker tests measured two concurrent groups in the first case and one in the second, with all groups reaching their destinations. The default Tail clearance drill still uses V4. See `test-results/l08-v5-playable-browser-final.log`.
+
 The opt-in `l08-terrain-gates-v5` ruleset can add one compatible same-direction follower to the lead of an opposed shifting-passage reservation. The opposing group must already have staged clear. The follower's installed order must be older than every waiting opposite order, and its route must be aligned through the same gate with at least 1.2 m longitudinal headway. The lead moves first each tick. The passage remains claimed while either group occupies it, and the opposing group resumes only after both tails clear. A newer follower waits for the older opposing line.
 
 Pass `--shifting-traffic serial` or `--shifting-traffic convoy` to compare the same fixture and order times. Pass `--shifting-traffic opposing-first` to issue the opposing order before the follower.
