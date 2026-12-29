@@ -11,6 +11,7 @@ export const TERRAIN_GATES_V6_RULESET_ID = 'l08-terrain-gates-v6';
 export const TERRAIN_GATES_V7_RULESET_ID = 'l08-terrain-gates-v7';
 export const TERRAIN_GATES_V8_RULESET_ID = 'l08-terrain-gates-v8';
 export const TERRAIN_GATES_V9_RULESET_ID = 'l08-terrain-gates-v9';
+export const TERRAIN_GATES_V10_RULESET_ID = 'l08-terrain-gates-v10';
 export const WEATHER_RULESET_ID = 'm3-weather-v1';
 export const WEATHER_V2_RULESET_ID = 'm3-weather-v2';
 export const WINTER_RULESET_ID = 'l09-winter-v1';
@@ -85,7 +86,11 @@ export function supportsFerryRuleset(rulesetId: string | undefined): boolean {
 }
 
 export function supportsMountedFordRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === MOUNTED_FORD_RULESET_ID || rulesetId === MOUNTED_FORD_CURRENT_RULESET_ID;
+  return (
+    rulesetId === MOUNTED_FORD_RULESET_ID ||
+    rulesetId === MOUNTED_FORD_CURRENT_RULESET_ID ||
+    rulesetId === TERRAIN_GATES_V10_RULESET_ID
+  );
 }
 
 export function supportsStructuresRuleset(rulesetId: string | undefined): boolean {
@@ -189,7 +194,11 @@ export function supportsInteractingTerrainGateRuleset(rulesetId: string | undefi
 }
 
 export function supportsRouteAwareTerrainReservations(rulesetId: string | undefined): boolean {
-  return rulesetId === TERRAIN_GATES_V8_RULESET_ID || rulesetId === TERRAIN_GATES_V9_RULESET_ID;
+  return (
+    rulesetId === TERRAIN_GATES_V8_RULESET_ID ||
+    rulesetId === TERRAIN_GATES_V9_RULESET_ID ||
+    rulesetId === TERRAIN_GATES_V10_RULESET_ID
+  );
 }
 
 export function supportsTerrainGateRuleset(rulesetId: string | undefined): boolean {

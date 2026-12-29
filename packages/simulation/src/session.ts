@@ -116,6 +116,7 @@ import {
   TERRAIN_GATES_V7_RULESET_ID,
   TERRAIN_GATES_V8_RULESET_ID,
   TERRAIN_GATES_V9_RULESET_ID,
+  TERRAIN_GATES_V10_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -242,6 +243,7 @@ import {
 } from './walkableStructure.js';
 import { planStairGroupTransfer, type StairGroupTransfer } from './surfaceGroups.js';
 import { mountedFordTraversalProfile } from './mountedFordTraversal.js';
+import { MountedPassageTraffic, type MountedPassageIntent } from './mountedPassageTraffic.js';
 import { ObservationProjection } from './observationProjection.js';
 import { StructureObservationProjection, StructureSystem } from './structures.js';
 import { SkirmishOutcome } from './battleOutcome.js';
@@ -358,6 +360,7 @@ export {
   TERRAIN_GATES_V7_RULESET_ID,
   TERRAIN_GATES_V8_RULESET_ID,
   TERRAIN_GATES_V9_RULESET_ID,
+  TERRAIN_GATES_V10_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -429,6 +432,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_GATES_V7_SESSION_BUILD;
     case TERRAIN_GATES_V8_RULESET_ID:
     case TERRAIN_GATES_V9_RULESET_ID:
+    case TERRAIN_GATES_V10_RULESET_ID:
       return rulesetId;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
@@ -862,6 +866,7 @@ export class BattleSession {
     ReadonlyMap<Identifier, GroundPointMeters>
   >();
   private readonly mountedProgress = new WeakMap<GroupState, GroupMovementState>();
+  private readonly mountedPassageTraffic?: MountedPassageTraffic;
   private readonly changedMountRiders = new Set<Identifier>();
   private readonly vehicles?: VehicleSystem;
   private readonly vehicleContacts?: VehicleContactMemory;
@@ -1001,6 +1006,8 @@ export class BattleSession {
       } catch (error) {
         invalidScenario(error instanceof Error ? error.message : 'Terrain data is invalid.');
       }
+      if (parsed.rulesetId === TERRAIN_GATES_V10_RULESET_ID)
+        this.mountedPassageTraffic = new MountedPassageTraffic(this.terrain, obstacles);
       this.naturalTerrainGates = terrainGatesForRuleset(
         this.terrain,
         INFANTRY_TRAVERSAL_PROFILE,
@@ -4841,7 +4848,43 @@ export class BattleSession {
         });
       }
     }
+    if (this.mountedPassageTraffic) this.applyMountedPassageHolds(inputs);
     return inputs;
+  }
+
+  private applyMountedPassageHolds(inputs: Map<Identifier, AnimalRidingInput>): void {
+    const horses = this.animals!.states;
+    const horseById = new Map(horses.map((horse) => [horse.entityId, horse]));
+    const activeFootFactions = new Set<Identifier>();
+    const intents: MountedPassageIntent[] = [];
+    for (const group of this.groups.values()) {
+      if (group.activeOrder.kind !== 'move') continue;
+      if (group.movementMemberIds.length && group.movement?.status !== 'arrived')
+        activeFootFactions.add(group.factionId);
+      const commandId = group.movement?.commandId;
+      if (!commandId || group.memberIds.length !== 1) continue;
+      const pair = this.mounts!.get(group.memberIds[0]);
+      if (pair?.phase !== 'mounted') continue;
+      const horse = horseById.get(pair.horseEntityId);
+      const riding = inputs.get(pair.horseEntityId);
+      if (!horse || riding?.holding || !riding?.traversalProfile || !riding.destinationMeters)
+        continue;
+      intents.push({
+        factionId: group.factionId,
+        horse,
+        commandId,
+        readyTick: group.trafficReadyTick ?? this.currentTick,
+        destinationMeters: riding.destinationMeters,
+        profile: riding.traversalProfile,
+      });
+    }
+    const waiting = this.mountedPassageTraffic!.update(
+      intents,
+      horses,
+      activeFootFactions,
+      this.groundWetness,
+    );
+    for (const horseId of waiting) inputs.set(horseId, { ...inputs.get(horseId)!, holding: true });
   }
 
   private leadingInputs(
@@ -5073,6 +5116,8 @@ export class BattleSession {
           horse.speedMetersPerSecond <= MAX_BOARDING_SPEED_METERS_PER_SECOND,
       );
       if (arrived) this.updateMountedProgress(group, 'arrived');
+      else if (states.some(({ horse }) => this.mountedPassageTraffic?.isWaiting(horse.entityId)))
+        this.updateMountedProgress(group, 'blocked', 'occupied');
       else if (states.some(({ horse }) => horse.speedMetersPerSecond > 0))
         this.updateMountedProgress(group, 'moving');
       else
