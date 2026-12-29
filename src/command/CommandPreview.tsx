@@ -72,9 +72,18 @@ import {
 import {
   createMountedScenario,
   MOUNTED_LAYOUTS,
+  MOUNTED_RIDER_ID,
   MOUNTED_TARGET,
   type MountedLayout,
 } from '../../packages/simulation/src/mountedScenario.js';
+import {
+  createMountedChargeScenario,
+  mountedChargeDestination,
+  MOUNTED_CHARGE_LAYOUTS,
+  MOUNTED_CHARGE_LOADS,
+  type MountedChargeLayout,
+  type MountedChargeLoad,
+} from '../../packages/simulation/src/mountedChargeScenario.js';
 import {
   createMountedFordScenario,
   MOUNTED_FORD_CURRENT_PRESETS,
@@ -449,6 +458,7 @@ const isFreeAnimalsArena = query.get('arena') === 'free-animals';
 const isDromedaryArena = query.get('arena') === 'dromedary';
 const isPackDeliveryArena = query.get('arena') === 'water-delivery';
 const isMountedHorsesArena = query.get('arena') === 'mounted-horses';
+const isMountedChargeArena = query.get('arena') === 'mounted-charge';
 const isMountedFordArena = query.get('arena') === 'mounted-ford';
 const isDraftTransportArena = query.get('arena') === 'draft-transport';
 const isPassengerFerryArena = query.get('arena') === 'ferry';
@@ -490,7 +500,8 @@ const messengerArenaTitle = isMessengerPursuitArena
 const messengerOpeningDestination = isMessengerPursuitArena
   ? COURIER_PURSUIT_MARCH_DESTINATION
   : COURIER_DRILL_DESTINATION;
-const showsMountedControls = isMountedHorsesArena || isMountedFordArena || isCombinedSkirmishArena;
+const showsMountedControls =
+  isMountedHorsesArena || isMountedChargeArena || isMountedFordArena || isCombinedSkirmishArena;
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
@@ -534,6 +545,22 @@ const messengerArenaSubtitle = isMessengerPursuitArena
         : courierYardLayout === 'guarded'
           ? 'Guarded passage'
           : 'Clear passage';
+const mountedChargeLayout =
+  MOUNTED_CHARGE_LAYOUTS.find((layout) => layout === query.get('charge-layout')) ?? 'open';
+const mountedChargeLoad =
+  MOUNTED_CHARGE_LOADS.find((load) => load === query.get('charge-load')) ?? 'standard';
+const mountedChargeTarget = mountedChargeDestination(mountedChargeLayout);
+const mountedChargeLayoutLabels: Record<MountedChargeLayout, string> = {
+  open: 'Long run-up',
+  short: 'Short run-up',
+  shield: 'Frontal shield',
+  blocked: 'Blocked lane',
+};
+const mountedChargeLoadLabels: Record<MountedChargeLoad, string> = {
+  standard: 'Standard rider',
+  ballast: 'Extra load',
+  strained: 'Arm injury and fatigue',
+};
 const mountedLayout: MountedLayout =
   query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
 const mountedFordCurrent: MountedFordCurrentPreset =
@@ -702,6 +729,7 @@ const hasTerrain =
   isDromedaryArena ||
   isPackDeliveryArena ||
   isMountedHorsesArena ||
+  isMountedChargeArena ||
   isMountedFordArena ||
   isDraftTransportArena ||
   isFerryArena ||
@@ -778,6 +806,7 @@ const commandArenas = [
   'dromedary',
   'water-delivery',
   'mounted-horses',
+  'mounted-charge',
   'mounted-ford',
   'draft-transport',
   'ferry',
@@ -869,6 +898,10 @@ function commandArenaHref(
   if (arena === 'water-delivery' && packDeliveryLayout !== 'narrow')
     params.set('water-delivery-layout', packDeliveryLayout);
   if (arena === 'mounted-horses') params.set('mounted-layout', mountedLayout);
+  if (arena === 'mounted-charge') {
+    params.set('charge-layout', mountedChargeLayout);
+    params.set('charge-load', mountedChargeLoad);
+  }
   if (arena === 'mounted-ford' && mountedFordCurrent !== 'still')
     params.set('current', mountedFordCurrent);
   if (arena === 'draft-transport') {
@@ -1001,6 +1034,8 @@ function createCommandScenario() {
       return createFerryContestedScenario(ferryContestedLayout);
     case 'mounted-horses':
       return createMountedScenario(mountedLayout);
+    case 'mounted-charge':
+      return createMountedChargeScenario(mountedChargeLayout, mountedChargeLoad);
     case 'mounted-ford':
       return createMountedFordScenario(mountedFordCurrent);
     case 'free-animals':
@@ -1537,6 +1572,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Dromedary Yard', 'dromedary', isDromedaryArena),
       scenario('Nile water delivery', 'water-delivery', isPackDeliveryArena),
       scenario('Mounted trial', 'mounted-horses', isMountedHorsesArena, 'Restart mounted trial'),
+      scenario('Mounted Charge', 'mounted-charge', isMountedChargeArena),
       scenario('Mounted ford', 'mounted-ford', isMountedFordArena, 'Restart mounted ford'),
       scenario('Draft transport', 'draft-transport', isDraftTransportArena, 'Restart draft trial'),
       scenario('Ferry drill', 'ferry', isPassengerFerryArena, 'Restart ferry drill'),
@@ -1803,13 +1839,15 @@ function CommandBattle({
               ? String(VOICE_DRILL_DESTINATION.x)
               : isDraftTransportArena
                 ? String(DRAFT_TARGET.x)
-                : isMountedHorsesArena
-                  ? String(MOUNTED_TARGET.x)
-                  : isMountedFordArena
-                    ? String(MOUNTED_FORD_TARGET.x)
-                    : isBarricadeTrial
-                      ? String(BARRICADE_DESTINATION.x)
-                      : '0',
+                : isMountedChargeArena
+                  ? String(mountedChargeTarget.x)
+                  : isMountedHorsesArena
+                    ? String(MOUNTED_TARGET.x)
+                    : isMountedFordArena
+                      ? String(MOUNTED_FORD_TARGET.x)
+                      : isBarricadeTrial
+                        ? String(BARRICADE_DESTINATION.x)
+                        : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
     isRaisedDeckArena
@@ -1824,13 +1862,15 @@ function CommandBattle({
               ? String(VOICE_DRILL_DESTINATION.z)
               : isDraftTransportArena
                 ? String(DRAFT_TARGET.z)
-                : isMountedHorsesArena
-                  ? String(MOUNTED_TARGET.z)
-                  : isMountedFordArena
-                    ? String(MOUNTED_FORD_TARGET.z)
-                    : isBarricadeTrial
-                      ? String(BARRICADE_DESTINATION.z)
-                      : '0',
+                : isMountedChargeArena
+                  ? String(mountedChargeTarget.z)
+                  : isMountedHorsesArena
+                    ? String(MOUNTED_TARGET.z)
+                    : isMountedFordArena
+                      ? String(MOUNTED_FORD_TARGET.z)
+                      : isBarricadeTrial
+                        ? String(BARRICADE_DESTINATION.z)
+                        : '0',
   );
   const [destinationSurfaceId, setDestinationSurfaceId] = useState('ground');
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
@@ -2438,7 +2478,17 @@ function CommandBattle({
     ferryCargoAboard &&
     !ferryTransferActive &&
     !ferryCargoTransferActive;
-  const mountedTarget = isCombinedSkirmishArena ? COMBINED_MOUNT_TARGET : MOUNTED_TARGET;
+  const mountedTarget = isCombinedSkirmishArena
+    ? COMBINED_MOUNT_TARGET
+    : isMountedChargeArena
+      ? mountedChargeTarget
+      : MOUNTED_TARGET;
+  const mountedChargeImpacts = isMountedChargeArena
+    ? observation?.meleeEvents?.filter(({ attackerId }) => attackerId === MOUNTED_RIDER_ID)
+    : undefined;
+  const mountedChargeImpact =
+    mountedChargeImpacts?.filter(({ mountedCharge }) => mountedCharge).at(-1) ??
+    mountedChargeImpacts?.at(-1);
   const draftTarget = isCombinedSkirmishArena
     ? draftVehicle?.profileId === 'carriage-v1'
       ? COMBINED_CARRIAGE_TARGET
@@ -3131,6 +3181,8 @@ function CommandBattle({
                 ) : (
                   'Free animals · Fire reaction and injury drill'
                 )
+              ) : isMountedChargeArena ? (
+                `Mounted Charge · ${mountedChargeLayoutLabels[mountedChargeLayout]}`
               ) : isMountedHorsesArena ? (
                 `Mounted approach · ${mountedLayout === 'open' ? 'Open lane' : 'Solid barricade'}`
               ) : isMountedFordArena ? (
@@ -4592,6 +4644,71 @@ function CommandBattle({
               <span>
                 Changing the layout restarts the skirmish with the same forces and deployment.
               </span>
+            </section>
+          )}
+
+          {isMountedChargeArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Mounted charge calibration"
+            >
+              <label>
+                Approach
+                <select
+                  value={mountedChargeLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('mounted-charge'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('charge-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {MOUNTED_CHARGE_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {mountedChargeLayoutLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Rider load and condition
+                <select
+                  value={mountedChargeLoad}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('mounted-charge'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('charge-load', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {MOUNTED_CHARGE_LOADS.map((load) => (
+                    <option key={load} value={load}>
+                      {mountedChargeLoadLabels[load]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {mountedChargeImpact && (
+                <span data-mounted-charge-result={mountedChargeImpact.result}>
+                  {mountedChargeImpact.result} · Tick {mountedChargeImpact.tick}
+                  {mountedChargeImpact.mountedCharge && (
+                    <>
+                      {' · '}
+                      {mountedChargeImpact.mountedCharge.speedMetersPerSecond.toFixed(2)} m/s
+                      {' · '}
+                      {mountedChargeImpact.mountedCharge.effectiveMassKilograms.toFixed(1)} kg
+                      {' · Control '}
+                      {mountedChargeImpact.mountedCharge.riderWeaponControl.toFixed(2)}
+                      {' · Bonus +'}
+                      {mountedChargeImpact.mountedCharge.severityBonus.toFixed(3)}
+                    </>
+                  )}
+                </span>
+              )}
             </section>
           )}
 

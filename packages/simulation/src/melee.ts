@@ -33,6 +33,7 @@ import {
 import { meleeProfile } from './meleeProfiles.js';
 import {
   horseForRider,
+  calibratedMountedCharge,
   type HorseCombatHit,
   type MountedCombatContext,
   type MountedHorseCombatant,
@@ -666,15 +667,22 @@ export class MeleeCombat {
     }
     const control = characterReadiness(attacker.equipment, attacker.condition).weaponControl;
     const mount = horseForRider(mounted, attacker.entityId);
-    const mountedBonus =
-      mount &&
-      mount.state.gait === 'canter' &&
-      mount.state.speedMetersPerSecond >= 3 &&
-      Math.abs(signedFacingDelta(attacker, first.position)) <= Math.PI / 10
+    const alignment = mount ? Math.abs(signedFacingDelta(attacker, first.position)) : 0;
+    const mountedCharge = mounted?.calibratedCharge
+      ? calibratedMountedCharge(mount, alignment, control)
+      : undefined;
+    const mountedBonus = mounted?.calibratedCharge
+      ? (mountedCharge?.severityBonus ?? 0)
+      : mount &&
+          mount.state.gait === 'canter' &&
+          mount.state.speedMetersPerSecond >= 3 &&
+          alignment <= Math.PI / 10
         ? Math.min(0.22, mount.state.speedMetersPerSecond * 0.035)
         : 0;
     const infantryContact =
-      first.kind === 'body' ? infantryCharges?.bodyContact(attacker, first.position) : undefined;
+      first.kind === 'body' && !mount
+        ? infantryCharges?.bodyContact(attacker, first.position)
+        : undefined;
     const chargeBonus = mountedBonus + (infantryContact?.severityBonus ?? 0);
     const severity = clamp(
       profile.severityMinimum +
@@ -697,6 +705,7 @@ export class MeleeCombat {
           result: 'hit',
           region: first.region,
           contactPositionMeters: first.position,
+          ...(mountedCharge ? { mountedCharge } : {}),
         },
         horseHit: {
           sourceKind: 'melee',
@@ -719,6 +728,7 @@ export class MeleeCombat {
         result: 'hit',
         region: first.region,
         contactPositionMeters: first.position,
+        ...(mountedCharge ? { mountedCharge } : {}),
       },
       proposal: {
         sourceKind: 'melee',

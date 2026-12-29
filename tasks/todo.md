@@ -488,9 +488,10 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify matched walk-in, rested charge, fatigued charge, and interrupted or blocked approach. A wound still requires valid weapon contact. Calibrate any stagger separately.
   - Evidence: playable walk, charge, fatigue, mud, shield, obstruction and interrupted comparisons with contact-derived severity. [Infantry Charge checkpoint](../docs/development/l13f-infantry-charge-checkpoint.md).
 
-- [ ] **L13g — Mounted charge impact calibration**
+- [x] **L13g — Mounted charge impact calibration**
   - Extend S25's existing speed-and-alignment bonus trial to assess effective mass and rider handling or strength at contact. Preserve the load-related trade-offs in acceleration, stopping room and horse stamina. Keep a qualified S25 run as the comparison.
   - Verify matched speed and load variants on clear and blocked approaches, with shield interception and separate rider and horse condition.
+  - Evidence: playable mounted load and control comparisons, matched-speed braking, early contact, barrier and shield interception, and exact S25 comparisons. [Mounted Charge checkpoint](../docs/development/l13g-mounted-charge-checkpoint.md).
 
 - [ ] **L13h — Weapon loss and disarming**
   - Scope weapon loss from a failed grip, injury or disarm, plus the same drop transition for a deliberate release. Track the weapon as a single persistent object at its drop location and update the warrior's available equipment.

@@ -129,6 +129,7 @@ import {
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
+  MOUNTED_CHARGE_RULESET_ID,
   DRAFT_TRANSPORT_RULESET_ID,
   WAR_DOG_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
@@ -463,7 +464,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case FREE_ANIMALS_RULESET_ID:
       return FREE_ANIMALS_RULESET_ID;
     case MOUNTED_COMBAT_RULESET_ID:
-      return MOUNTED_COMBAT_RULESET_ID;
+    case MOUNTED_CHARGE_RULESET_ID:
+      return rulesetId;
     case DRAFT_TRANSPORT_RULESET_ID:
       return DRAFT_TRANSPORT_RULESET_ID;
     case WAR_DOG_RULESET_ID:
@@ -874,6 +876,7 @@ export class BattleSession {
   private readonly groundPackContacts?: GroundPackContactMemory;
   private readonly warDogs?: WarDogSystem;
   private readonly mounts?: Map<Identifier, MountAssociation>;
+  private readonly mountedChargeLoads = new Map<Identifier, number>();
   private readonly mountOrders = new Map<Identifier, CachedSubmission>();
   private readonly mountedDestinations = new WeakMap<
     GroupState,
@@ -947,6 +950,17 @@ export class BattleSession {
   ) {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
+    for (const { riderEntityId, extraLoadKilograms } of parsed.mountedChargeLoads ?? []) {
+      const rider = parsed.entities.find(({ entityId }) => entityId === riderEntityId);
+      if (
+        !rider?.capabilities.includes('mount-horse') ||
+        this.mountedChargeLoads.has(riderEntityId)
+      )
+        invalidScenario(
+          'Mounted charge calibration requires one authored load per eligible rider.',
+        );
+      this.mountedChargeLoads.set(riderEntityId, extraLoadKilograms);
+    }
     if (
       parsed.rulesetId !== DROMEDARY_RULESET_ID &&
       parsed.rulesetId !== PACK_DELIVERY_RULESET_ID &&
@@ -956,6 +970,7 @@ export class BattleSession {
     const combined = parsed.rulesetId === COMBINED_SKIRMISH_RULESET_ID;
     if (
       parsed.rulesetId === MOUNTED_COMBAT_RULESET_ID ||
+      parsed.rulesetId === MOUNTED_CHARGE_RULESET_ID ||
       parsed.rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
       supportsMountedFordRuleset(parsed.rulesetId) ||
       combined
@@ -4708,6 +4723,10 @@ export class BattleSession {
     }
   }
 
+  private mountedChargeRiderLoad(rider: LivingEntity): number {
+    return riderLoadKilograms(rider) + (this.mountedChargeLoads.get(rider.entityId) ?? 0);
+  }
+
   private ridingInputs(): ReadonlyMap<Identifier, AnimalRidingInput> | undefined {
     if (!this.mounts?.size && !this.harnesses?.size && !this.warDogs) return undefined;
     const inputs = new Map<Identifier, AnimalRidingInput>();
@@ -4736,8 +4755,11 @@ export class BattleSession {
       const horse = this.animals!.states.find(({ entityId }) => entityId === pair.horseEntityId)!;
       inputs.set(pair.horseEntityId, {
         gait: 'walk',
-        riderLoadKg: pair.phase === 'mounting' ? 0 : riderLoadKilograms(rider),
+        riderLoadKg: pair.phase === 'mounting' ? 0 : this.mountedChargeRiderLoad(rider),
         holding: pair.phase !== 'mounted',
+        ...(this.scenario.rulesetId === MOUNTED_CHARGE_RULESET_ID
+          ? { loadSensitiveBraking: true }
+          : {}),
         ...(supportsMountedFordRuleset(this.scenario.rulesetId) && pair.phase !== 'mounting'
           ? {
               traversalProfile: mountedFordTraversalProfile(
@@ -7176,7 +7198,11 @@ export class BattleSession {
             .sort(
               (a, b) =>
                 a.impactTick - b.impactTick ||
-                (a.contact.entityId < b.contact.entityId ? -1 : a.contact.entityId > b.contact.entityId ? 1 : 0),
+                (a.contact.entityId < b.contact.entityId
+                  ? -1
+                  : a.contact.entityId > b.contact.entityId
+                    ? 1
+                    : 0),
             );
           for (const { contact, impactTick } of threats) {
             const destination = evasionDestination(entity, contact, (to) => clear({ from, to }));
@@ -7629,7 +7655,16 @@ export class BattleSession {
         this.entityById.get(handlerEntityId)!.factionId,
       ]),
     );
+    const calibratedCharge = this.scenario.rulesetId === MOUNTED_CHARGE_RULESET_ID;
+    const chargingRiders = calibratedCharge
+      ? new Set(
+          [...this.groups.values()].flatMap((group) =>
+            isCharge(group.activeOrder) ? this.mountedGroupMembers(group) : [],
+          ),
+        )
+      : undefined;
     return {
+      ...(calibratedCharge ? { calibratedCharge } : {}),
       horses: this.animals!.states.flatMap((state) => {
         const rider = riders.get(state.entityId);
         const trainedDogFaction = dogOwners.get(state.entityId);
@@ -7638,6 +7673,11 @@ export class BattleSession {
               {
                 state,
                 riderEntityId: rider?.entityId,
+                ...(rider &&
+                chargingRiders?.has(rider.entityId) &&
+                this.mounts?.get(rider.entityId)?.phase === 'mounted'
+                  ? { chargeLoadKilograms: this.mountedChargeRiderLoad(rider) }
+                  : {}),
                 factionId: rider?.factionId ?? draftOwners.get(state.entityId) ?? trainedDogFaction,
                 startPositionMeters: startPositions?.get(state.entityId),
               },

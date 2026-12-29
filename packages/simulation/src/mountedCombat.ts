@@ -1,10 +1,15 @@
-import type { AnimalReplayState, PositionMeters } from '../../contracts/src/index.js';
+import type {
+  AnimalReplayState,
+  MountedChargeContact,
+  PositionMeters,
+} from '../../contracts/src/index.js';
 
 export interface MountedHorseCombatant {
   /** S27 also carries authored trained dogs through this compatibility adapter. */
   readonly state: AnimalReplayState;
   readonly factionId?: string;
   readonly riderEntityId?: string;
+  readonly chargeLoadKilograms?: number;
   /** Tick-start pose used for relative projectile sweeps. */
   readonly startPositionMeters?: PositionMeters;
 }
@@ -24,6 +29,7 @@ export interface HorseCombatHit {
  */
 export interface MountedCombatContext {
   readonly horses: readonly MountedHorseCombatant[];
+  readonly calibratedCharge?: true;
   readonly canSeeHorse?: (attackerId: string, horseEntityId: string) => boolean;
   readonly onHorseHit: (hit: HorseCombatHit) => void;
 }
@@ -33,4 +39,34 @@ export function horseForRider(
   riderEntityId: string,
 ): MountedHorseCombatant | undefined {
   return context?.horses.find((horse) => horse.riderEntityId === riderEntityId);
+}
+
+const PROVISIONAL_HORSE_MASS_KILOGRAMS = 360;
+const REFERENCE_MOVING_MASS_KILOGRAMS = 440;
+
+export function calibratedMountedCharge(
+  horse: MountedHorseCombatant | undefined,
+  alignmentRadians: number,
+  riderWeaponControl: number,
+): MountedChargeContact | undefined {
+  if (
+    !horse ||
+    horse.chargeLoadKilograms === undefined ||
+    horse.state.gait !== 'canter' ||
+    horse.state.speedMetersPerSecond < 3 ||
+    alignmentRadians > Math.PI / 10
+  )
+    return undefined;
+  const { speedMetersPerSecond } = horse.state;
+  const effectiveMassKilograms = PROVISIONAL_HORSE_MASS_KILOGRAMS + horse.chargeLoadKilograms;
+  const alignedSpeed = speedMetersPerSecond * Math.cos(alignmentRadians);
+  const massFactor = effectiveMassKilograms / REFERENCE_MOVING_MASS_KILOGRAMS;
+  const handlingFactor = 0.45 + 0.55 * riderWeaponControl;
+  return {
+    speedMetersPerSecond,
+    effectiveMassKilograms,
+    riderWeaponControl,
+    alignmentRadians,
+    severityBonus: Math.min(0.22, alignedSpeed * 0.035 * massFactor * handlingFactor),
+  };
 }

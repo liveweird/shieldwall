@@ -24,6 +24,13 @@ export type Scenario = {
     entityId: Identifier;
     massKilograms: number;
   }[];
+  /**
+   * @maxItems 200
+   */
+  mountedChargeLoads?: {
+    riderEntityId: Identifier;
+    extraLoadKilograms: number;
+  }[];
   rulesetId: Identifier;
   seed: number;
   tickHz: 30;
@@ -1289,8 +1296,16 @@ export interface MeleeEvent {
   attackerId: Identifier;
   targetId: Identifier;
   result: 'hit' | 'shield-block' | 'shield-deflect' | 'weapon-parry' | 'miss' | 'obstructed';
+  mountedCharge?: MountedChargeContact;
   region?: WoundRegion;
   contactPositionMeters?: PositionMeters;
+}
+export interface MountedChargeContact {
+  speedMetersPerSecond: number;
+  effectiveMassKilograms: number;
+  riderWeaponControl: number;
+  alignmentRadians: number;
+  severityBonus: number;
 }
 export interface ObservedEnvironment {
   forcing: EnvironmentForcing;

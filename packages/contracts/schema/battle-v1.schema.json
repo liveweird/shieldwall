@@ -629,10 +629,30 @@
         }
       ]
     },
+    "MountedChargeContact": {
+      "type": "object",
+      "required": [
+        "speedMetersPerSecond",
+        "effectiveMassKilograms",
+        "riderWeaponControl",
+        "alignmentRadians",
+        "severityBonus"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "speedMetersPerSecond": { "type": "number", "minimum": 3, "maximum": 12 },
+        "effectiveMassKilograms": { "type": "number", "exclusiveMinimum": 0 },
+        "riderWeaponControl": { "type": "number", "minimum": 0, "maximum": 1 },
+        "alignmentRadians": { "type": "number", "minimum": 0, "maximum": 3.141592653589793 },
+        "severityBonus": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.22 }
+      }
+    },
     "MeleeEvent": {
       "type": "object",
       "required": ["tick", "attackerId", "targetId", "result"],
       "additionalProperties": false,
+      "if": { "properties": { "result": { "not": { "const": "hit" } } } },
+      "then": { "properties": { "mountedCharge": false } },
       "properties": {
         "tick": {
           "$ref": "#/$defs/Tick"
@@ -646,6 +666,7 @@
         "result": {
           "enum": ["hit", "shield-block", "shield-deflect", "weapon-parry", "miss", "obstructed"]
         },
+        "mountedCharge": { "$ref": "#/$defs/MountedChargeContact" },
         "region": {
           "$ref": "#/$defs/WoundRegion"
         },
@@ -2095,6 +2116,7 @@
             "enum": [
               "m5-free-animals-v1",
               "m5-mounted-combat-v1",
+              "l13-mounted-charge-v1",
               "l01-mounted-ford-v1",
               "l01-mounted-ford-v2",
               "m5-draft-transport-v1",
@@ -2112,6 +2134,10 @@
       },
       "else": { "properties": { "animals": false } },
       "allOf": [
+        {
+          "if": { "properties": { "rulesetId": { "const": "l13-mounted-charge-v1" } } },
+          "else": { "properties": { "mountedChargeLoads": false } }
+        },
         {
           "if": { "properties": { "rulesetId": { "const": "l05-footsteps-v1" } } },
           "then": {
@@ -2608,8 +2634,33 @@
             "required": ["entityId", "massKilograms"],
             "additionalProperties": false,
             "properties": {
-              "entityId": { "$ref": "#/$defs/Identifier" },
-              "massKilograms": { "type": "number", "minimum": 0, "maximum": 30 }
+              "entityId": {
+                "$ref": "#/$defs/Identifier"
+              },
+              "massKilograms": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30
+              }
+            }
+          }
+        },
+        "mountedChargeLoads": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["riderEntityId", "extraLoadKilograms"],
+            "additionalProperties": false,
+            "properties": {
+              "riderEntityId": {
+                "$ref": "#/$defs/Identifier"
+              },
+              "extraLoadKilograms": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 65
+              }
             }
           }
         },
@@ -3401,6 +3452,20 @@
         {
           "if": {
             "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l13-mounted-charge-v1" } }
+          },
+          "else": {
+            "properties": {
+              "meleeEvents": {
+                "type": "array",
+                "items": { "type": "object", "properties": { "mountedCharge": false } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
                 "enum": [
@@ -3838,6 +3903,7 @@
                 "enum": [
                   "m5-free-animals-v1",
                   "m5-mounted-combat-v1",
+                  "l13-mounted-charge-v1",
                   "l01-mounted-ford-v1",
                   "l01-mounted-ford-v2",
                   "m5-draft-transport-v1",
@@ -3905,6 +3971,7 @@
               "rulesetId": {
                 "enum": [
                   "m5-mounted-combat-v1",
+                  "l13-mounted-charge-v1",
                   "l01-mounted-ford-v1",
                   "l01-mounted-ford-v2",
                   "m5-draft-transport-v1",
@@ -4448,6 +4515,7 @@
             "enum": [
               "m5-free-animals-v1",
               "m5-mounted-combat-v1",
+              "l13-mounted-charge-v1",
               "l01-mounted-ford-v1",
               "l01-mounted-ford-v2",
               "m5-draft-transport-v1",
@@ -4592,6 +4660,7 @@
               "rulesetId": {
                 "enum": [
                   "m5-mounted-combat-v1",
+                  "l13-mounted-charge-v1",
                   "l01-mounted-ford-v1",
                   "l01-mounted-ford-v2",
                   "m5-draft-transport-v1",
