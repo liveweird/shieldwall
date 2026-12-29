@@ -2130,7 +2130,12 @@
           "if": {
             "properties": {
               "rulesetId": {
-                "enum": ["l08-terrain-gates-v3", "l08-terrain-gates-v4", "l08-terrain-gates-v5"]
+                "enum": [
+                  "l08-terrain-gates-v3",
+                  "l08-terrain-gates-v4",
+                  "l08-terrain-gates-v5",
+                  "l08-terrain-gates-v6"
+                ]
               }
             }
           },
@@ -3482,7 +3487,8 @@
               "l05-footsteps-v1",
               "l08-terrain-gates-v3",
               "l08-terrain-gates-v4",
-              "l08-terrain-gates-v5"
+              "l08-terrain-gates-v5",
+              "l08-terrain-gates-v6"
             ]
           }
         }

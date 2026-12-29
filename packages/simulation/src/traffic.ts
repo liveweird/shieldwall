@@ -350,6 +350,7 @@ export function planTrafficYield(
   enhanced = false,
   stagingGates = gates,
   preferFirst = false,
+  stageAtEntry?: ReadonlyMap<string, NarrowGate>,
 ): TrafficYieldPlan | undefined {
   if (
     first.offsets.some((a) =>
@@ -388,11 +389,18 @@ export function planTrafficYield(
     for (const priority of priorities) {
       const winner = priority ? first : second;
       const loser = priority ? second : first;
-      const direction = priority ? secondDirection : firstDirection;
+      const stageGate = stageAtEntry?.get(loser.groupId) ?? gate;
+      const direction =
+        stageGate === gate
+          ? priority
+            ? secondDirection
+            : firstDirection
+          : gateDirection(loser, stageGate);
+      if (!direction) continue;
       const stage = stageRoute(
         loser,
         winner,
-        gate,
+        stageGate,
         direction,
         arena,
         obstacles,
