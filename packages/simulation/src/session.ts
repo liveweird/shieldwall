@@ -576,13 +576,15 @@ interface ReorientationPlan {
   readonly facing: number;
   readonly target: number;
   readonly turn: number;
+  readonly turnSpan: number;
   readonly members: readonly {
     id: Identifier;
     offset: GroundPointMeters;
     facing: number;
+    turn: number;
     radius: number;
   }[];
-  angle: number;
+  progress: number;
 }
 
 const FULL_TURN = 2 * Math.PI;
@@ -592,6 +594,11 @@ function normalizedFacing(facing: number): number {
   const remainder = facing % FULL_TURN;
   const normalized = remainder < 0 ? remainder + FULL_TURN : remainder;
   return normalized === FULL_TURN ? 0 : normalized;
+}
+
+function shortestFacingTurn(from: number, to: number): number {
+  const clockwise = normalizedFacing(to - from);
+  return clockwise > Math.PI ? clockwise - FULL_TURN : clockwise;
 }
 
 function rotateOffset(offset: GroundPointMeters, sine: number, cosine: number): GroundPointMeters {
@@ -4163,32 +4170,36 @@ export class BattleSession {
     const members = group.memberIds.map((id) => this.entityById.get(id)!);
     const { centroid, offsets } = formationGeometry(members);
     const facing = group.formation?.facingRadians ?? members[0].facingRadians;
-    const clockwise = normalizedFacing(target - facing);
-    const turn = clockwise > Math.PI ? clockwise - FULL_TURN : clockwise;
+    const turn = shortestFacingTurn(facing, target);
+    const memberTurns = members.map((member, index) => {
+      const offset = offsets[index];
+      return {
+        id: member.entityId,
+        offset,
+        radius: Math.hypot(offset.x, offset.z),
+        facing: member.facingRadians,
+        turn: shortestFacingTurn(member.facingRadians, target),
+      };
+    });
+    const turnSpan = Math.max(Math.abs(turn), ...memberTurns.map(({ turn }) => Math.abs(turn)));
     group.centroid = centroid;
     group.offsets = offsets;
     group.movement = {
-      status: turn === 0 ? 'arrived' : 'moving',
+      status: turnSpan === 0 ? 'arrived' : 'moving',
       changedTick: this.currentTick,
       commandId,
     };
-    if (turn === 0) return;
-    group.reorientation = {
-      center: centroid,
-      facing,
-      target,
-      turn,
-      angle: 0,
-      members: members.map((member, index) => {
-        const offset = offsets[index];
-        return {
-          id: member.entityId,
-          offset,
-          radius: Math.hypot(offset.x, offset.z),
-          facing: member.facingRadians,
-        };
-      }),
-    };
+    if (turnSpan > 0) {
+      group.reorientation = {
+        center: centroid,
+        facing,
+        target,
+        turn,
+        turnSpan,
+        progress: 0,
+        members: memberTurns,
+      };
+    }
   }
 
   private surfaceTransferCanStop(group: GroupState): boolean {
@@ -6946,16 +6957,33 @@ export class BattleSession {
       return;
     }
 
-    const remaining = Math.abs(plan.turn - plan.angle);
-    const direction = Math.sign(plan.turn);
+    if (plan.turn === 0) {
+      // Changing only the body headings keeps the circular collision footprints stationary.
+      this.applyReorientationStep(
+        group,
+        plan,
+        Math.min(plan.turnSpan, plan.progress + MAX_TURN_STEP),
+        0,
+      );
+      return;
+    }
+
+    // One progress value keeps the rigid frame and all headings synchronized, even
+    // when an intervening march left some bodies facing away from the frame.
+    const remaining = plan.turnSpan - plan.progress;
+    const frameRate = plan.turn / plan.turnSpan;
     const ownIds = new Set(group.memberIds);
     let step = Math.min(
       remaining,
       MAX_TURN_STEP,
-      ...plan.members.map(({ id, radius }) => (radius > 0 ? maximumStep(id) / radius : Infinity)),
+      ...plan.members.map(({ id, radius }) =>
+        radius > 0 ? maximumStep(id) / (radius * Math.abs(frameRate)) : Infinity,
+      ),
     );
     for (let attempt = 0; attempt < 8 && step > 0; attempt++) {
-      const angle = step === remaining ? plan.turn : plan.angle + direction * step;
+      const progress = step === remaining ? plan.turnSpan : plan.progress + step;
+      const angle = progress === plan.turnSpan ? plan.turn : progress * frameRate;
+      const frameStep = step * frameRate;
       const sine = Math.sin(angle);
       const cosine = Math.cos(angle);
       const sweeps = plan.members.map(({ id, offset, radius }) => {
@@ -6966,7 +6994,7 @@ export class BattleSession {
           from: starts.get(id)!,
           to: { x: plan.center.x + nextOffset.x, z: plan.center.z + nextOffset.z },
           // The second derivative bounds the departure from linear motion over the tick.
-          deviationMeters: (radius * step ** 2) / 8,
+          deviationMeters: (radius * frameStep ** 2) / 8,
         };
       });
       if (!sweeps.every((sweep) => this.staticMovementSweepIsClear(sweep))) break;
@@ -6984,25 +7012,35 @@ export class BattleSession {
         this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
         return;
       }
-      for (const [index, sweep] of sweeps.entries()) {
-        const member = this.entityById.get(sweep.id)!;
-        member.positionMeters = this.groundPosition(sweep.to);
-        member.facingRadians = normalizedFacing(plan.members[index].facing + angle);
+      for (const sweep of sweeps) {
+        this.entityById.get(sweep.id)!.positionMeters = this.groundPosition(sweep.to);
         accepted.set(sweep.id, sweep);
       }
       group.offsets = sweeps.map(({ offset }) => offset);
-      plan.angle = angle;
-      const arrived = angle === plan.turn;
-      if (group.formation) {
-        group.formation.facingRadians = arrived
-          ? plan.target
-          : normalizedFacing(plan.facing + angle);
-      }
-      if (arrived) group.reorientation = undefined;
-      this.updateMovement(group, { status: arrived ? 'arrived' : 'moving' });
+      this.applyReorientationStep(group, plan, progress, angle);
       return;
     }
     this.updateMovement(group, { status: 'blocked', reason: 'no-route' });
+  }
+
+  private applyReorientationStep(
+    group: GroupState,
+    plan: ReorientationPlan,
+    progress: number,
+    angle: number,
+  ): void {
+    const arrived = progress === plan.turnSpan;
+    for (const { id, facing, turn } of plan.members) {
+      this.entityById.get(id)!.facingRadians = arrived
+        ? plan.target
+        : normalizedFacing(facing + (turn / plan.turnSpan) * progress);
+    }
+    plan.progress = progress;
+    if (group.formation) {
+      group.formation.facingRadians = arrived ? plan.target : normalizedFacing(plan.facing + angle);
+    }
+    if (arrived) group.reorientation = undefined;
+    this.updateMovement(group, { status: arrived ? 'arrived' : 'moving' });
   }
 
   private advanceMovement(ordersExecuted: boolean): void {
