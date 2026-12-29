@@ -1,5 +1,6 @@
 import type {
   ArenaObstacle,
+  ArcherFocus,
   EnemyContact,
   LivingEntity,
   PositionMeters,
@@ -15,6 +16,7 @@ import {
   friendlyBlocksArrowLane,
   nominalArrowLane,
   preferredClearArrowTarget,
+  rankArrowTargets,
   staticBlocksArrowLane,
 } from './rangedLane.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
@@ -22,6 +24,8 @@ import type { TerrainModel } from './terrain.js';
 
 const TURN_PER_TICK_RADIANS = Math.PI / 12;
 const FULL_TURN = Math.PI * 2;
+const COMPARABLE_RANGE_FRACTION = 0.12;
+const MAX_COMPARABLE_RANGE_DIFFERENCE_METERS = 4;
 
 interface ShooterState {
   readonly ordinal: number;
@@ -30,6 +34,7 @@ interface ShooterState {
 
 interface KnownArrowLaneWorld {
   readonly terrain?: TerrainModel;
+  readonly distributeComparableTargets?: boolean;
   obstaclesForFaction(factionId: string): readonly ArenaObstacle[];
 }
 
@@ -244,6 +249,9 @@ export class RangedCombat {
       )
         ? snapshotLanePoses(entities)
         : undefined;
+    const commitments = this.laneWorld?.distributeComparableTargets
+      ? this.countCommitments(shooters, shootIds)
+      : undefined;
     for (const entity of shooters) {
       this.ensureState(entity, tick);
       if (this.cancelForAgencyLoss(tick, entity)) continue;
@@ -256,9 +264,20 @@ export class RangedCombat {
       if (!this.canAcquire(entity, shootIds)) {
         continue;
       }
-      const target = this.selectTarget(entity, contacts, sight, consciousIds);
+      const friendlyCommitments = commitments?.get(entity.factionId);
+      const target =
+        friendlyCommitments && drawPoses
+          ? this.selectDistributedTarget(
+              entity,
+              contacts,
+              sight,
+              consciousIds,
+              drawPoses,
+              friendlyCommitments,
+            )
+          : this.selectTarget(entity, contacts, sight, consciousIds);
       if (!target) continue;
-      if (drawPoses) {
+      if (drawPoses && !friendlyCommitments) {
         // A screen delays the draw against the existing preferred target.
         const lane = nominalArrowLane(entity.positionMeters, target.positionMeters);
         if (friendlyBlocksArrowLane(lane, entity, drawPoses)) continue;
@@ -276,8 +295,93 @@ export class RangedCombat {
         phaseEndsTick: tick + drawTicks,
       };
       this.targets.set(entity.entityId, target.entityId);
+      if (friendlyCommitments)
+        friendlyCommitments.set(
+          target.entityId,
+          (friendlyCommitments.get(target.entityId) ?? 0) + 1,
+        );
       this.turnToward(entity, target.positionMeters);
     }
+  }
+
+  observeFocus(
+    ownEntities: readonly LivingEntity[],
+    visibleTargets: ReadonlySet<string>,
+  ): ArcherFocus[] {
+    const focus: ArcherFocus[] = [];
+    for (const entity of ownEntities) {
+      const targetId = this.activeTargetId(entity);
+      if (targetId && visibleTargets.has(targetId))
+        focus.push({ archerId: entity.entityId, targetId });
+    }
+    return focus;
+  }
+
+  private activeTargetId(entity: LivingEntity): string | undefined {
+    const phase = entity.rangedState?.phase;
+    return phase === 'drawing' || phase === 'aiming'
+      ? this.targets.get(entity.entityId)
+      : undefined;
+  }
+
+  private countCommitments(
+    shooters: readonly LivingEntity[],
+    shootIds: ReadonlySet<string>,
+  ): ReadonlyMap<string, Map<string, number>> {
+    const counts = new Map<string, Map<string, number>>();
+    for (const archer of shooters) {
+      let friendly = counts.get(archer.factionId);
+      if (!friendly) {
+        friendly = new Map();
+        counts.set(archer.factionId, friendly);
+      }
+      const targetId = this.activeTargetId(archer);
+      if (targetId && this.canContinueAttack(archer, shootIds))
+        friendly.set(targetId, (friendly.get(targetId) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  private selectDistributedTarget(
+    archer: LivingEntity,
+    contacts: ReadonlyMap<string, readonly EnemyContact[]>,
+    sight: VisualFrame | undefined,
+    consciousIds: ReadonlySet<string> | undefined,
+    drawPoses: readonly LivingEntity[],
+    friendlyCommitments: ReadonlyMap<string, number>,
+  ): EnemyContact | undefined {
+    const available =
+      sight?.contactsForFaction(archer.factionId) ?? contacts.get(archer.factionId) ?? [];
+    let best: EnemyContact | undefined;
+    let bestCount = Infinity;
+    let bestObservedTick = -1;
+    let comparableRange = 0;
+    for (const { target, distance } of rankArrowTargets(archer.positionMeters, available)) {
+      if (best && (target.observedTick !== bestObservedTick || distance > comparableRange)) break;
+      const count = friendlyCommitments.get(target.entityId) ?? 0;
+      if (
+        count >= bestCount ||
+        (consciousIds && !consciousIds.has(target.entityId)) ||
+        (sight && !sight.canSeeEntity(archer.entityId, target.entityId)) ||
+        this.laneBlocked(
+          nominalArrowLane(archer.positionMeters, target.positionMeters),
+          archer,
+          drawPoses,
+        )
+      )
+        continue;
+
+      if (count === 0) return target;
+      if (!best) {
+        bestObservedTick = target.observedTick;
+        comparableRange =
+          distance +
+          Math.min(MAX_COMPARABLE_RANGE_DIFFERENCE_METERS, distance * COMPARABLE_RANGE_FRACTION);
+      }
+      best = target;
+      bestCount = count;
+    }
+    return best;
   }
 
   private sortedShooters(entities: readonly LivingEntity[]): LivingEntity[] {

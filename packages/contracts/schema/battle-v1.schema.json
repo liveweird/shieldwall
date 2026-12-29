@@ -2356,6 +2356,22 @@
         },
         {
           "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l16-archer-distribution-v1" } }
+          },
+          "then": {
+            "required": ["terrain", "skirmish"],
+            "properties": {
+              "terrain": true,
+              "skirmish": true,
+              "contactPolicy": { "const": "line-of-sight" },
+              "environment": false,
+              "fire": false
+            }
+          }
+        },
+        {
+          "if": {
             "properties": {
               "rulesetId": {
                 "enum": [
@@ -3527,6 +3543,15 @@
         "finishTick": { "$ref": "#/$defs/Tick" }
       }
     },
+    "ArcherFocus": {
+      "type": "object",
+      "required": ["archerId", "targetId"],
+      "additionalProperties": false,
+      "properties": {
+        "archerId": { "$ref": "#/$defs/Identifier" },
+        "targetId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
@@ -3537,6 +3562,14 @@
           },
           "then": { "required": ["infantryCharges"], "properties": { "infantryCharges": true } },
           "else": { "properties": { "infantryCharges": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l16-archer-distribution-v1" } }
+          },
+          "then": { "required": ["archerFocus"], "properties": { "archerFocus": true } },
+          "else": { "properties": { "archerFocus": false } }
         },
         {
           "if": {
@@ -4334,6 +4367,11 @@
           "items": {
             "$ref": "#/$defs/ObservedProjectile"
           }
+        },
+        "archerFocus": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/ArcherFocus" }
         },
         "rangedEvents": {
           "type": "array",

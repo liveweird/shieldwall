@@ -47,6 +47,7 @@ import {
   COMBINED_SKIRMISH_RULESET_ID,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
+  ARCHER_DISTRIBUTION_RULESET_ID,
   supportsMoveDestinationOffsets,
   supportsPerceptionRuleset,
   supportsTerrainTrafficRuleset,
@@ -782,29 +783,34 @@ function rangedOpportunity(
       (member.moraleState?.status === undefined || member.moraleState.status === 'steady'),
   );
   const geometry = map.sight;
-  const individualLanes = observation.rulesetId === STRUCTURES_V3_RULESET_ID;
+  const distribute = observation.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID;
+  const individualLanes = distribute || observation.rulesetId === STRUCTURES_V3_RULESET_ID;
   let opportunity: EnemyContact | undefined;
   for (const archer of archers) {
     if (individualLanes) {
+      const friendlyLaneIsClear = (contact: EnemyContact) =>
+        !friendlyBlocksArrowLane(
+          nominalArrowLane(archer.positionMeters, contact.positionMeters),
+          archer,
+          observation.ownEntities,
+        );
       const preferred = preferredClearArrowTarget(
         archer.positionMeters,
         visible,
         (contact) =>
-          !geometry ||
-          canSeeContact(archer, contact, geometry, map.ambientSightRangeMeters, map.dynamicSight),
+          (!geometry ||
+            canSeeContact(
+              archer,
+              contact,
+              geometry,
+              map.ambientSightRangeMeters,
+              map.dynamicSight,
+            )) &&
+          (!distribute || friendlyLaneIsClear(contact)),
         observation.obstacles ?? [],
         map.terrain,
       );
-      if (
-        preferred &&
-        !friendlyBlocksArrowLane(
-          nominalArrowLane(archer.positionMeters, preferred.positionMeters),
-          archer,
-          observation.ownEntities,
-        )
-      ) {
-        return preferred;
-      }
+      if (preferred && (distribute || friendlyLaneIsClear(preferred))) return preferred;
       continue;
     }
     const target = nearestContact(

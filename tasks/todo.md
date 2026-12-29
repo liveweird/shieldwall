@@ -526,10 +526,11 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify quarter and half turns in an open shieldwall and a partly filled formation, a blocked turn near an obstacle or steep edge, and the browser command through the Worker. [Shieldwall design](../docs/design/shieldwall.md#reorientation).
   - Evidence: Turning Yard, a retained formation gap, post and terrain blockage, recovery when occupancy clears, and exact authoritative replay. [Turning Yard checkpoint](../docs/development/l15-turning-yard-checkpoint.md).
 
-- [ ] **L16 — Distribute archer targets**
+- [x] **L16 — Distribute archer targets**
   - For Shoot visible targets, reduce redundant shots at the same opponent when several targets offer similarly good shots. Consider other archers already drawing or aiming at that target. Keep each archer's available sight, range and shot geometry as eligibility checks.
   - Allow a volley to converge when one enemy is the only viable target. Keep viable shots stable through draw and aim, and let already released arrows continue on their physical paths.
   - Verify multiple equally exposed enemies, one clear target, different cover per archer, target loss and equal-tick replays. Use the same acquisition rules for player and CPU archers. [Ranged design](../docs/design/ranged.md#distributing-targets).
+  - Evidence: playable shot distribution, one viable target, individual cover and late loss comparisons, player and CPU checks, and 200-archer qualification. [Volley Yard checkpoint](../docs/development/l16-volley-yard-checkpoint.md).
 
 - [ ] **L17 — Vary melee timing within a formation**
   - Stagger individual attack commitments and subsequent exchanges in standing formations. Use bounded variation in authoritative battle time, with each warrior's readiness, weapon and available opening still governing an attack. Preserve the possibility of simultaneous strikes when they arise naturally.
