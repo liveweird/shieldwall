@@ -701,7 +701,10 @@ const coverRouteArchers: CoverRouteArcherState = COVER_ROUTE_ARCHER_STATES.inclu
   : 'visible';
 const barricadeLayout =
   BARRICADE_LAYOUTS.find((layout) => layout === query.get('layout')) ?? 'barricaded';
-const barricadeLayoutLabels = { open: 'Open ground', barricaded: 'Timber barricade' } as const;
+const barricadeLayoutLabels = {
+  open: 'Open ground',
+  barricaded: 'Timber barricade',
+} as const;
 const hasTerrain =
   isFordArena ||
   isTerrainSightArena ||
@@ -936,7 +939,10 @@ function commandArenaHref(
 }
 
 function freeAnimalHref(drill: FreeAnimalDrill): string {
-  const params = new URLSearchParams({ mode: 'command', arena: 'free-animals' });
+  const params = new URLSearchParams({
+    mode: 'command',
+    arena: 'free-animals',
+  });
   if (drill === 'hazard') params.set('animal-drill', drill);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
@@ -1481,7 +1487,12 @@ const scenarioGroups: ScenarioGroup[] = [
         restart: isSkirmishArena && skirmishSize === 40 ? 'Restart 40v40' : undefined,
       },
       ...(!isSpectatorMode
-        ? [{ title: 'Watch CPU vs CPU', href: '/?mode=command&arena=skirmish&spectate=1' }]
+        ? [
+            {
+              title: 'Watch CPU vs CPU',
+              href: '/?mode=command&arena=skirmish&spectate=1',
+            },
+          ]
         : []),
       {
         title: 'Combined skirmish',
@@ -1673,7 +1684,9 @@ function validateCampaignUrl(save: CampaignSave, attemptId: string): CampaignBat
 function CampaignBattleLaunch({ runId, attemptId }: { runId: string; attemptId: string }) {
   const [context, setContext] = useState<CampaignBattleContext | null>(null);
   const [launchError, setLaunchError] = useState('');
-  const [persistence, setPersistence] = useState<CampaignPersistence>({ status: 'idle' });
+  const [persistence, setPersistence] = useState<CampaignPersistence>({
+    status: 'idle',
+  });
   const terminalObservationRef = useRef<FactionObservation | null>(null);
   const completingRef = useRef(false);
 
@@ -1908,7 +1921,11 @@ function CommandBattle({
     workerRef.current = worker;
     const battleId = campaignBattle?.battleId ?? crypto.randomUUID();
     battleIdRef.current = battleId;
-    let rateSample: { tick: number; timeMs: number; requestedRate: BattleRate } | null = null;
+    let rateSample: {
+      tick: number;
+      timeMs: number;
+      requestedRate: BattleRate;
+    } | null = null;
 
     const applySnapshot = (nextObservation: FactionObservation, nextClock: ClockStatus) => {
       const previousObservation = observationRef.current;
@@ -2189,7 +2206,10 @@ function CommandBattle({
       )
         return;
       event.preventDefault();
-      send({ kind: 'set-rate', rate: rateRef.current === 0 ? resumeRateRef.current : 0 });
+      send({
+        kind: 'set-rate',
+        rate: rateRef.current === 0 ? resumeRateRef.current : 0,
+      });
     };
     window.addEventListener('keydown', handleKeyDown);
 
@@ -3466,32 +3486,32 @@ function CommandBattle({
                                   : isInfantryChargeArena
                                     ? 'Charge Trial tactical arena'
                                     : isCrossingArena
-                                ? `${crossingTitle} tactical arena`
-                                : isListeningYardArena
-                                  ? 'Listening Yard tactical arena'
-                                  : isFrankishEstateArena
-                                    ? 'Frankish Estate tactical arena'
-                                    : isStructuresArena
-                                      ? 'Timber Gate tactical arena'
-                                      : isFireArena
-                                        ? 'Fire tactical arena'
-                                        : supportsRanged
-                                          ? 'Ranged tactical arena'
-                                          : isCombinedSkirmishArena
-                                            ? 'Combined skirmish tactical arena'
-                                            : isSkirmishArena
-                                              ? 'Skirmish tactical arena'
-                                              : isMoraleArena
-                                                ? 'Morale tactical arena'
-                                                : isShieldwallArena
-                                                  ? 'Shieldwall tactical arena'
-                                                  : isDuelArena
-                                                    ? 'Melee duel tactical arena'
-                                                    : isTrafficArena
-                                                      ? 'Traffic tactical arena'
-                                                      : isChokepointArena
-                                                        ? 'Chokepoint tactical arena'
-                                                        : 'Condition drill tactical arena'
+                                      ? `${crossingTitle} tactical arena`
+                                      : isListeningYardArena
+                                        ? 'Listening Yard tactical arena'
+                                        : isFrankishEstateArena
+                                          ? 'Frankish Estate tactical arena'
+                                          : isStructuresArena
+                                            ? 'Timber Gate tactical arena'
+                                            : isFireArena
+                                              ? 'Fire tactical arena'
+                                              : supportsRanged
+                                                ? 'Ranged tactical arena'
+                                                : isCombinedSkirmishArena
+                                                  ? 'Combined skirmish tactical arena'
+                                                  : isSkirmishArena
+                                                    ? 'Skirmish tactical arena'
+                                                    : isMoraleArena
+                                                      ? 'Morale tactical arena'
+                                                      : isShieldwallArena
+                                                        ? 'Shieldwall tactical arena'
+                                                        : isDuelArena
+                                                          ? 'Melee duel tactical arena'
+                                                          : isTrafficArena
+                                                            ? 'Traffic tactical arena'
+                                                            : isChokepointArena
+                                                              ? 'Chokepoint tactical arena'
+                                                              : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -3648,7 +3668,10 @@ function CommandBattle({
                     const destination = FLANKING_WAYPOINTS[flankingApproach];
                     setDestinationX(String(destination.x));
                     setDestinationZ(String(destination.z));
-                    submitOrder({ kind: 'move', destinationMeters: destination });
+                    submitOrder({
+                      kind: 'move',
+                      destinationMeters: destination,
+                    });
                   }}
                 >
                   Issue {flankingApproach} opening order
@@ -3675,7 +3698,10 @@ function CommandBattle({
                     const destination = CLIFF_HAMLET_ASCENT_DESTINATION;
                     setDestinationX(String(destination.x));
                     setDestinationZ(String(destination.z));
-                    submitOrder({ kind: 'move', destinationMeters: destination });
+                    submitOrder({
+                      kind: 'move',
+                      destinationMeters: destination,
+                    });
                   }}
                 >
                   Advance up the path
@@ -3842,7 +3868,12 @@ function CommandBattle({
                   <button
                     type="button"
                     disabled={!selectedGroup || ordersDisabled}
-                    onClick={() => updateFormationDraft({ filesPerRank: '1', stance: 'standard' })}
+                    onClick={() =>
+                      updateFormationDraft({
+                        filesPerRank: '1',
+                        stance: 'standard',
+                      })
+                    }
                   >
                     Column
                   </button>
@@ -3887,7 +3918,9 @@ function CommandBattle({
                       value={formationFilesInput}
                       disabled={!selectedGroup || ordersDisabled}
                       onChange={(event) =>
-                        updateFormationDraft({ filesPerRank: event.target.value })
+                        updateFormationDraft({
+                          filesPerRank: event.target.value,
+                        })
                       }
                     />
                   </label>
@@ -3903,7 +3936,9 @@ function CommandBattle({
                       value={formationFacingInput}
                       disabled={!selectedGroup || ordersDisabled}
                       onChange={(event) =>
-                        updateFormationDraft({ facingDegrees: event.target.value })
+                        updateFormationDraft({
+                          facingDegrees: event.target.value,
+                        })
                       }
                     />
                   </label>
@@ -4295,7 +4330,6 @@ function CommandBattle({
               {evasionImpact && (
                 <span data-evasion-result={evasionImpact.result}>
                   Strike {evasionImpact.result} · Tick {evasionImpact.tick}
-                </span>
                 </span>
               )}
             </section>
@@ -5959,7 +5993,10 @@ function CommandBattle({
                     ordersDisabled || !mountedRider || mountedAssociation?.phase !== 'mounted'
                   }
                   onClick={() =>
-                    submitOrder({ kind: 'dismount', riderEntityId: mountedRider.entityId })
+                    submitOrder({
+                      kind: 'dismount',
+                      riderEntityId: mountedRider.entityId,
+                    })
                   }
                 >
                   Dismount
@@ -6047,7 +6084,10 @@ function CommandBattle({
                   type="button"
                   disabled={ordersDisabled || !draftDriver || draftHarness?.phase !== 'harnessed'}
                   onClick={() =>
-                    submitOrder({ kind: 'unharness', driverEntityId: draftDriver.entityId })
+                    submitOrder({
+                      kind: 'unharness',
+                      driverEntityId: draftDriver.entityId,
+                    })
                   }
                 >
                   Unharness
@@ -6179,7 +6219,10 @@ function CommandBattle({
                     ferryManifest !== undefined
                   }
                   onClick={() =>
-                    submitOrder({ kind: 'board-ferry', vesselId: ownedFerry.vesselId })
+                    submitOrder({
+                      kind: 'board-ferry',
+                      vesselId: ownedFerry.vesselId,
+                    })
                   }
                 >
                   Board ferry
@@ -6217,7 +6260,10 @@ function CommandBattle({
                     ferryCargoTransferActive
                   }
                   onClick={() =>
-                    submitOrder({ kind: 'disembark-ferry', vesselId: ownedFerry.vesselId })
+                    submitOrder({
+                      kind: 'disembark-ferry',
+                      vesselId: ownedFerry.vesselId,
+                    })
                   }
                 >
                   Disembark
@@ -6231,7 +6277,10 @@ function CommandBattle({
                     (!ferryTransferActive && !ferryCargoTransferActive)
                   }
                   onClick={() =>
-                    submitOrder({ kind: 'cancel-ferry', vesselId: ownedFerry.vesselId })
+                    submitOrder({
+                      kind: 'cancel-ferry',
+                      vesselId: ownedFerry.vesselId,
+                    })
                   }
                 >
                   Cancel transfer
@@ -6294,7 +6343,12 @@ function CommandBattle({
                     rescueReliefState.phase !== 'docked' ||
                     rescueReliefManifest !== undefined
                   }
-                  onClick={() => submitOrder({ kind: 'board-ferry', vesselId: FERRY_RELIEF_ID })}
+                  onClick={() =>
+                    submitOrder({
+                      kind: 'board-ferry',
+                      vesselId: FERRY_RELIEF_ID,
+                    })
+                  }
                 >
                   Board relief ferry
                 </button>
@@ -6309,7 +6363,10 @@ function CommandBattle({
                     rescueReliefState.phase !== 'docked'
                   }
                   onClick={() =>
-                    submitOrder({ kind: 'approach-ferry-rescue', vesselId: FERRY_RELIEF_ID })
+                    submitOrder({
+                      kind: 'approach-ferry-rescue',
+                      vesselId: FERRY_RELIEF_ID,
+                    })
                   }
                 >
                   Approach disabled ferry
@@ -6344,7 +6401,10 @@ function CommandBattle({
                     rescueReliefState.phase !== 'alongside'
                   }
                   onClick={() =>
-                    submitOrder({ kind: 'return-ferry-rescue', vesselId: FERRY_RELIEF_ID })
+                    submitOrder({
+                      kind: 'return-ferry-rescue',
+                      vesselId: FERRY_RELIEF_ID,
+                    })
                   }
                 >
                   Return to relief landing
@@ -6358,7 +6418,10 @@ function CommandBattle({
                     rescueReliefState.phase !== 'docked'
                   }
                   onClick={() =>
-                    submitOrder({ kind: 'disembark-ferry', vesselId: FERRY_RELIEF_ID })
+                    submitOrder({
+                      kind: 'disembark-ferry',
+                      vesselId: FERRY_RELIEF_ID,
+                    })
                   }
                 >
                   Disembark rescued group
@@ -6371,7 +6434,10 @@ function CommandBattle({
                     rescueSourceState.rescueTransfer === undefined
                   }
                   onClick={() =>
-                    submitOrder({ kind: 'cancel-ferry', vesselId: rescueSource!.vesselId })
+                    submitOrder({
+                      kind: 'cancel-ferry',
+                      vesselId: rescueSource!.vesselId,
+                    })
                   }
                 >
                   Cancel rescue transfer
@@ -6465,9 +6531,9 @@ function CommandBattle({
                     {selectedWarDog.canCommand ? ' · Listening to handler' : ' · Out of command'}
                   </p>
                   <p>
-                    Dog stamina {Math.round(selectedWarDog.staminaFraction * 100)}%{' · '}Fear{' '}
-                    {Math.round(selectedWarDog.fearFraction * 100)}%{' · '}Injury{' '}
-                    {Math.round(selectedWarDog.injuryFraction * 100)}%
+                    Dog stamina {Math.round(selectedWarDog.staminaFraction * 100)}%{' · '}
+                    Fear {Math.round(selectedWarDog.fearFraction * 100)}%{' · '}
+                    Injury {Math.round(selectedWarDog.injuryFraction * 100)}%
                   </p>
                   <div className="command-preview__order-actions" aria-label="War dog commands">
                     {(['follow', 'hold', 'release', 'recall'] as const).map((action) => (
