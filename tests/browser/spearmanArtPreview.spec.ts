@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const previewAsset = '/assets/warrior-norse-spearman-preview.glb';
 
@@ -52,9 +52,7 @@ test('the standard Shieldwall Drill does not request the preview asset', async (
   expect(warriorAssets.some((url) => new URL(url).pathname === previewAsset)).toBe(false);
 });
 
-test('shows one Norse spearman preview in the 12v12 skirmish', async ({ page }) => {
-  // The eight pre-march captures can take over two minutes under CI software rendering.
-  test.setTimeout(210_000);
+async function openSkirmishPreview(page: Page) {
   const previewResponses: number[] = [];
   page.on('response', (response) => {
     if (new URL(response.url()).pathname === previewAsset) previewResponses.push(response.status());
@@ -72,14 +70,41 @@ test('shows one Norse spearman preview in the 12v12 skirmish', async ({ page }) 
   await expect(projection).toHaveAttribute('data-warrior-art', 'spearman-preview');
   await expect.poll(() => previewResponses).toEqual([200]);
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
-  await canvas.screenshot({ path: test.info().outputPath('skirmish-close.png') });
-  const angles = page.getByLabel('Warrior angle');
-  for (const angle of ['face', 'grip', 'front', 'spear', 'shield', 'back']) {
-    await angles.selectOption(angle);
+  return { projection, canvas };
+}
+
+async function captureSkirmishAngles(
+  page: Page,
+  projection: Locator,
+  canvas: Locator,
+  angles: readonly string[],
+) {
+  const anglePicker = page.getByLabel('Warrior angle');
+  for (const angle of angles) {
+    await anglePicker.selectOption(angle);
     await expect(projection).toHaveAttribute('data-warrior-art', 'spearman-preview');
     await canvas.screenshot({ path: test.info().outputPath(`skirmish-${angle}.png`) });
   }
+}
 
+test('shows the Norse spearman and its close angles in the 12v12 skirmish', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { projection, canvas } = await openSkirmishPreview(page);
+  await canvas.screenshot({ path: test.info().outputPath('skirmish-close.png') });
+  await captureSkirmishAngles(page, projection, canvas, ['face', 'grip', 'front']);
+});
+
+test('shows the Norse spearman equipment and rear angles in the 12v12 skirmish', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const { projection, canvas } = await openSkirmishPreview(page);
+  await captureSkirmishAngles(page, projection, canvas, ['spear', 'shield', 'back']);
+});
+
+test('keeps the Norse spearman preview through a march in the 12v12 skirmish', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { projection, canvas } = await openSkirmishPreview(page);
   await page.getByRole('button', { name: 'Focus group' }).click();
   await canvas.screenshot({ path: test.info().outputPath('skirmish-formation.png') });
 
