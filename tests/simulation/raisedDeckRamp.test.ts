@@ -132,6 +132,20 @@ describe('continuous Raised Deck ramp', () => {
     }
   });
 
+  it.each(['engage', 'shoot'] as const)('requires resting support for authored %s', (kind) => {
+    const scenario = createRaisedDeckRampScenario();
+    const walker = scenario.entities.find(
+      ({ entityId }) => entityId === RAISED_DECK_STAIR_WALKER_ID,
+    )!;
+    walker.positionMeters = { x: 0, y: 1.5, z: -6 };
+    scenario.surfaceAssignments!.find(({ entityId }) => entityId === walker.entityId)!.supportId =
+      RAISED_DECK_RAMP_ID;
+    scenario.groups.find(({ groupId }) => groupId === walker.entityId)!.initialOrder = { kind };
+    expect(() => new BattleSession('ramp-combat-spawn-test', scenario)).toThrow(
+      /initial combat order requires a resting support/,
+    );
+  });
+
   it('scopes ramp authoring to the opt-in and disallows step counts on ramps', () => {
     const ramp = createRaisedDeckRampScenario();
     expect(parseScenario(ramp)).toEqual(ramp);
