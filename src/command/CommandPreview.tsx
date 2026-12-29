@@ -38,6 +38,12 @@ import {
 } from '../../packages/simulation/src/terrainScenario.js';
 import { createTerrainTrafficScenario } from '../../packages/simulation/src/terrainTrafficScenario.js';
 import {
+  createWoodedGorgeScenario,
+  GORGE_APPROACHES,
+  GORGE_ROUTE_DESTINATIONS,
+  GORGE_ROUTE_GROUP,
+} from '../../packages/simulation/src/woodedGorgeScenario.js';
+import {
   createShiftingTrafficScenario,
   shiftingTrafficOrders,
 } from '../../packages/simulation/src/shiftingTrafficScenario.js';
@@ -191,6 +197,7 @@ import {
   RAISED_DECK_RAMP_ID,
 } from '../../packages/simulation/src/raisedDeckRampScenario.js';
 import { createTowerCompaniesScenario } from '../../packages/simulation/src/towerCompaniesScenario.js';
+import { createRockShelterScenario } from '../../packages/simulation/src/rockShelterScenario.js';
 import { createTowerScenario } from '../../packages/simulation/src/towerScenario.js';
 import {
   CLEARANCE_TRIAL_LAYOUTS,
@@ -406,6 +413,7 @@ const isPerceptionSkirmish = query.get('arena') === 'perception-skirmish';
 const isFordArena = query.get('arena') === 'ford';
 const isTerrainSightArena = query.get('arena') === 'terrain-sight';
 const isRidgeFenceArena = query.get('arena') === 'ridge-fence';
+const isWoodedGorgeArena = query.get('arena') === 'wooded-gorge';
 const isFlankingTrial = query.get('arena') === 'flanking-trial';
 const isCoverRouteTrial = query.get('arena') === 'cover-route';
 const isCliffHamletArena = query.get('arena') === 'cliff-hamlet';
@@ -444,7 +452,9 @@ const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isTowerArena = query.get('arena') === 'watchtower' || isTowerCompaniesArena;
-const isRaisedDeckCombatArena = isTowerArena || query.get('arena') === 'raised-deck-combat';
+const isRockShelterArena = query.get('arena') === 'split-rock-shelter';
+const isRaisedDeckCombatArena =
+  isTowerArena || isRockShelterArena || query.get('arena') === 'raised-deck-combat';
 const raisedDeckCombatLayout =
   RAISED_DECK_COMBAT_LAYOUTS.find((layout) => layout === query.get('overlap-layout')) ?? 'deck';
 const isRaisedDeckArena =
@@ -732,6 +742,7 @@ const hasTerrain =
   isFordArena ||
   isTerrainSightArena ||
   isRidgeFenceArena ||
+  isWoodedGorgeArena ||
   isTerrainTrafficArena ||
   isCrossingArena ||
   isWeatherArena ||
@@ -803,6 +814,7 @@ const commandArenas = [
   'ford',
   'terrain-sight',
   'ridge-fence',
+  'wooded-gorge',
   'flanking-trial',
   'cover-route',
   'cliff-hamlet',
@@ -820,6 +832,7 @@ const commandArenas = [
   'raised-deck-ramp',
   'raised-deck-combat',
   'watchtower',
+  'split-rock-shelter',
   'watchtower-companies',
   'clearance-trial',
   'formation-contact',
@@ -1010,6 +1023,8 @@ function createCommandScenario() {
       return createRaisedDeckCombatScenario(raisedDeckCombatLayout);
     case 'watchtower':
       return createTowerScenario();
+    case 'split-rock-shelter':
+      return createRockShelterScenario();
     case 'watchtower-companies':
       return createTowerCompaniesScenario();
     case 'winter-meadow':
@@ -1106,6 +1121,8 @@ function createCommandScenario() {
       return createWeatherFordScenario(weatherPreset);
     case 'terrain-traffic':
       return createTerrainTrafficScenario();
+    case 'wooded-gorge':
+      return createWoodedGorgeScenario();
     case 'ridge-fence':
       return createRidgeFenceScenario(ridgeFenceLinePreset);
     case 'ford':
@@ -1177,7 +1194,9 @@ function describeOrder(order: GroupOrder): string {
 
 function destinationLevelLabel(surfaceId: string): string {
   return surfaceId === RAISED_DECK_PLATFORM_ID
-    ? 'Raised platform'
+    ? isRockShelterArena
+      ? 'Upper rock shelf'
+      : 'Raised platform'
     : surfaceId === 'ground'
       ? 'Ground'
       : surfaceId === RAISED_DECK_STAIRS_ID
@@ -1587,6 +1606,8 @@ const scenarioGroups: ScenarioGroup[] = [
     links: [
       scenario('Ridge and Grove', 'terrain-sight', isTerrainSightArena),
       scenario('Ridge and Fence', 'ridge-fence', isRidgeFenceArena),
+      scenario('Wooded Gorge', 'wooded-gorge', isWoodedGorgeArena),
+      scenario('Split Rock Shelter', 'split-rock-shelter', isRockShelterArena),
       scenario('Flanking Trial', 'flanking-trial', isFlankingTrial),
       scenario('Cover Route Trial', 'cover-route', isCoverRouteTrial),
       scenario('Barricade Trial', 'barricade-trial', isBarricadeTrial),
@@ -1612,7 +1633,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario(
         'Raised Deck combat',
         'raised-deck-combat',
-        isRaisedDeckCombatArena && !isTowerArena,
+        isRaisedDeckCombatArena && !isTowerArena && !isRockShelterArena,
       ),
       scenario('Watchtower', 'watchtower', isTowerArena && !isTowerCompaniesArena),
       scenario('Watchtower companies', 'watchtower-companies', isTowerCompaniesArena),
@@ -3153,6 +3174,7 @@ function CommandBattle({
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
+                      isWoodedGorgeArena ||
                       isFlankingTrial ||
                       isCoverRouteTrial ||
                       isCliffHamletArena ||
@@ -3187,7 +3209,9 @@ function CommandBattle({
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
               ) : isRaisedDeckArena ? (
-                isTowerCompaniesArena ? (
+                isRockShelterArena ? (
+                  'Split Rock Shelter'
+                ) : isTowerCompaniesArena ? (
                   'Watchtower · Company combat'
                 ) : isTowerArena ? (
                   'Watchtower · Entrance and fighting deck'
@@ -3230,6 +3254,8 @@ function CommandBattle({
                 'Reedwater Ford · CPU skirmish'
               ) : isTerrainSightArena ? (
                 'Ridge and Grove · Terrain sight drill'
+              ) : isWoodedGorgeArena ? (
+                'Wooded Gorge · 8 versus 16'
               ) : isRidgeFenceArena ? (
                 `Ridge and Fence · ${ridgeFenceLinePreset === 'intact' ? 'Intact line' : ridgeFenceLinePreset === 'wounded' ? 'Wounded line' : 'Gap in the line'} · ${ridgeFenceLinePreset === 'gap' ? '11' : '12'} versus 12`
               ) : isFlankingTrial ? (
@@ -3782,7 +3808,8 @@ function CommandBattle({
                   >
                     <option value="ground">Ground · Y 0 m</option>
                     <option value={RAISED_DECK_PLATFORM_ID}>
-                      Raised platform · Y {raisedDeckPlatform?.elevationMeters ?? 3} m
+                      {destinationLevelLabel(RAISED_DECK_PLATFORM_ID)} · Y{' '}
+                      {raisedDeckPlatform?.elevationMeters ?? 3} m
                     </option>
                   </select>
                 </label>
@@ -4244,15 +4271,17 @@ function CommandBattle({
             >
               <strong>Two levels, one horizontal destination</strong>
               <span>
-                {isTowerArena
-                  ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
-                  : isRaisedDeckCombatArena
-                    ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
-                    : isRaisedDeckStairArena
-                      ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
-                      : isRaisedDeckGroupsArena
-                        ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
-                        : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
+                {isRockShelterArena
+                  ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
+                  : isTowerArena
+                    ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
+                    : isRaisedDeckCombatArena
+                      ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
+                      : isRaisedDeckStairArena
+                        ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                        : isRaisedDeckGroupsArena
+                          ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                          : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}
@@ -4718,6 +4747,35 @@ function CommandBattle({
             </section>
           )}
 
+          {isWoodedGorgeArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Wooded Gorge routes"
+            >
+              <span>
+                Defend the dry floor from the narrow bend or bring the wall across to the east
+                ridge. Use the higher ground to watch Hill before committing the wall.
+              </span>
+              <div className="command-preview__order-actions">
+                {GORGE_APPROACHES.map((approach) => (
+                  <button
+                    key={approach}
+                    type="button"
+                    disabled={
+                      !observation?.ownGroups.some(({ groupId }) => groupId === GORGE_ROUTE_GROUP)
+                    }
+                    onClick={() => {
+                      chooseGroup(GORGE_ROUTE_GROUP);
+                      setDestinationX(String(GORGE_ROUTE_DESTINATIONS[approach].x));
+                      setDestinationZ(String(GORGE_ROUTE_DESTINATIONS[approach].z));
+                    }}
+                  >
+                    {approach === 'floor' ? 'Prepare floor defense' : 'Prepare ridge defense'}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {isRidgeFenceArena && (
             <section
               className="command-preview__weather-bar command-preview__structure-bar"

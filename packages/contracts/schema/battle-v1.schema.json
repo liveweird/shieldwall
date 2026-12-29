@@ -2260,7 +2260,8 @@
                   "l10-overlap-combat-v1",
                   "l10-tower-v1",
                   "l10-tower-companies-v1",
-                  "l10-overlap-ramp-v1"
+                  "l10-overlap-ramp-v1",
+                  "l14a-rock-shelter-v1"
                 ]
               }
             }
@@ -2304,7 +2305,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l10-overlap-ramp-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1"] }
+            }
           },
           "else": {
             "properties": {
@@ -3760,7 +3763,8 @@
                   "l10-overlap-combat-v1",
                   "l10-tower-v1",
                   "l10-tower-companies-v1",
-                  "l10-overlap-ramp-v1"
+                  "l10-overlap-ramp-v1",
+                  "l14a-rock-shelter-v1"
                 ]
               }
             }
@@ -3791,7 +3795,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l10-overlap-ramp-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1"] }
+            }
           },
           "else": {
             "properties": {

@@ -73,7 +73,7 @@ Enterable tower floors, stairs and walkways above traversable ground need explic
 
 ## Rugged terrain skirmishes
 
-The proposed L14 skirmish uses hills and high banks to divide a wooded gorge into a dry valley floor and a longer ridge approach. Steep cliff and ravine sides make some connections impassable. Provide playable space where groups enter, hold or reform. The two routes give a smaller force different ways to defend or surprise an opponent under the ordinary movement and perception rules. The arena layout and balance are provisional.
+Wooded Gorge uses hills and high banks to divide a dry valley floor from a longer ridge approach. Steep cliff and ravine sides constrain entry, and the floor opens into a bay where a line can reform. Reed can defend the screened floor in file or use the east ridge in formation where Hill's sentries can see it. The arena layout and balance are provisional. [Wooded Gorge checkpoint](../development/l14-wooded-gorge-checkpoint.md)
 
 The heightfield supports those ground forms wherever each horizontal position has one elevation. It can make steep, impassable faces. A true vertical wall or a rock overhang requires additional geometry, and caves or navigable ground above navigable ground require explicit connected supports. The [Raised Deck drill](../development/l10-raised-deck-checkpoint.md) qualifies stairs and an overlapping platform for individual warriors. Group combat on overlapping supports remains part of L10.
 

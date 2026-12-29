@@ -147,6 +147,13 @@ import {
   type CourierYardLayout,
 } from './courierYardScenario.js';
 import {
+  createWoodedGorgeScenario,
+  GORGE_APPROACHES,
+  GORGE_ROUTE_DESTINATIONS,
+  GORGE_ROUTE_GROUP,
+  type GorgeApproach,
+} from './woodedGorgeScenario.js';
+import {
   createShiftingTrafficScenario,
   shiftingTrafficOrders,
   SHIFTING_TRAFFIC_POLICIES,
@@ -193,6 +200,11 @@ import {
   RAISED_DECK_COMBAT_REED_ID,
 } from './raisedDeckCombatScenario.js';
 import { createRaisedDeckRampScenario } from './raisedDeckRampScenario.js';
+import {
+  createRockShelterScenario,
+  ROCK_SHELTER_COVER_DESTINATION,
+  ROCK_SHELTER_OPEN_DESTINATION,
+} from './rockShelterScenario.js';
 import { createTowerCompaniesScenario } from './towerCompaniesScenario.js';
 import {
   createTowerScenario,
@@ -1044,6 +1056,33 @@ export function shiftingCrossingRun(layout: ShiftingCrossingLayout = 'shifting')
       issue(0, `cross-${groupId}`, groupId, 1, { kind: 'move', destinationMeters }),
     ),
     finalTick: 1_200,
+  };
+}
+
+export function woodedGorgeRun(stage: 'defense' | GorgeApproach, seed?: number): HeadlessRun {
+  const scenario = createWoodedGorgeScenario(stage === 'defense' ? 'defense' : 'survey', seed);
+  const battleId = `${scenario.scenarioId}-${stage}`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands:
+      stage === 'defense'
+        ? [
+            issue(40, 'defend-floor', GORGE_ROUTE_GROUP, 1, {
+              kind: 'move',
+              destinationMeters: GORGE_ROUTE_DESTINATIONS.floor,
+            }),
+            issue(1050, 'engage-gorge-wall', GORGE_ROUTE_GROUP, 1, { kind: 'engage' }),
+          ]
+        : [
+            issue(0, `survey-${stage}`, GORGE_ROUTE_GROUP, 1, {
+              kind: 'move',
+              destinationMeters: GORGE_ROUTE_DESTINATIONS[stage],
+            }),
+          ],
+    finalTick: stage === 'defense' ? scenario.skirmish!.timeLimitTicks : 1_800,
   };
 }
 
@@ -1959,6 +1998,18 @@ async function main(): Promise<void> {
     );
     return;
   }
+  if (process.argv[2] === '--wooded-gorge') {
+    const requested = process.argv[3] ?? 'defense';
+    const stage =
+      requested === 'defense' ? requested : GORGE_APPROACHES.find((route) => route === requested);
+    if (!stage) throw new Error('Unknown Wooded Gorge exercise. Choose defense, floor, or ridge.');
+    const seed = process.argv[4] === undefined ? undefined : Number(process.argv[4]);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(woodedGorgeRun(stage, seed), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
   if (process.argv[2] === '--shifting-traffic') {
     const requested = process.argv[3] ?? 'tail';
     const policy = SHIFTING_TRAFFIC_POLICIES.find((value) => value === requested);
@@ -2045,6 +2096,26 @@ async function main(): Promise<void> {
   }
   if (process.argv[2] === '--raised-deck-groups') {
     process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckGroupsRun()))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--split-rock-shelter') {
+    const mode = process.argv[3] ?? 'covered';
+    if (mode !== 'covered' && mode !== 'open') throw new Error('Expected covered or open.');
+    const scenario = createRockShelterScenario();
+    const run = raisedDeckRun(scenario);
+    const issue = trainingCommander(run.battleId);
+    run.commands![0] = issue(0, 'compare-lower-approach', RAISED_DECK_GROUND_WALKER_ID, 1, {
+      kind: 'move',
+      destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      destinationMeters:
+        mode === 'covered' ? ROCK_SHELTER_COVER_DESTINATION : ROCK_SHELTER_OPEN_DESTINATION,
+    });
+    run.commands![1] = issue(0, 'climb-rock-shelf', RAISED_DECK_STAIR_WALKER_ID, 1, {
+      kind: 'move',
+      destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+      destinationMeters: ROCK_SHELTER_COVER_DESTINATION,
+    });
+    process.stdout.write(`${JSON.stringify(runHeadless(run))}\n`);
     return;
   }
   if (process.argv[2] === '--raised-deck-ramp') {

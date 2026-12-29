@@ -508,15 +508,17 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify a bowman finishing the last shot and switching to the authored sidearm, then following the current melee order rules. Check short reach and visible equipment at both camera distances.
   - Evidence: matched Last Arrow drills, exact release and switch ticks, weapon reach and contact, and the skinned knife at both detail levels. [Last Arrow checkpoint](../docs/development/l13j-last-arrow-checkpoint.md).
 
-- [ ] **L14 — Rugged terrain skirmishes**
+- [x] **L14 — Rugged terrain skirmishes**
   - Scope: battlefields with cliffs, ravines, hills, dense forests, high banks, gorges and dry valleys that support ambushes and outnumbered defenses. Start with one playable wooded gorge with a dry floor and a longer ridge approach. Use the existing heightfield and explicit solid obstacles.
   - Acceptance: at tactical zoom the routes, steep barriers and playable ground are readable. The two approaches differ in travel, formation width and exposure. The player and CPU use faction observations. Woodland cover and solid trunks remain distinct, and routes, sight and projectiles agree with visible geometry.
   - Verify: compare both approaches with matched forces and seeds, then play an outnumbered defense. Check route legality, compression and reformation, sight at the crest and through woodland, projectile interception, camera clearance, exact replays and a dense-map simulation and browser workload before scaling up.
-  - Sequence: propose the first arena as the next arena slice after S22b visual review. Build on S18 and S22a, qualifying the L08 bottleneck behavior needed by the map. Bring L13a into a later playtest once it passes its matched trial. [Terrain design](../docs/design/terrain.md#rugged-terrain-skirmishes).
+  - Sequence: the arena builds on S18, S22a, and the implemented S22b roster. The owner’s visual review remains open in S22b. Keep L13a formation combat available for a follow-on playtest. [Terrain design](../docs/design/terrain.md#rugged-terrain-skirmishes).
+  - Evidence: playable floor and ridge routes, an outnumbered defense, faction-limited CPU decisions and exact replays. The 200-warrior simulation finished its orders while exceeding the real-time tick budget. [Wooded Gorge checkpoint](../docs/development/l14-wooded-gorge-checkpoint.md).
 
-- [ ] **L14a — Overhangs and cave approaches**
+- [x] **L14a — Overhangs and cave approaches**
   - Scope a later arena trial with a rock overhang or cave entrance where it improves play. Give overhead rock actual sight and projectile geometry. A traversable upper path or interior needs explicit 3D surfaces and connections wherever it overlaps lower ground.
   - Verify route selection, picking, camera clearance, sight and projectile interception beneath the rock and from above. Build on L14 terrain and use L10 support where paths overlap.
+  - Evidence: playable covered and open lower routes, traversable upper shelf, shared rock occlusion, and browser picking and camera checks. [Split Rock Shelter checkpoint](../docs/development/l14a-split-rock-shelter-checkpoint.md).
 
 - [ ] **L15 — Reorient a formation in place**
   - Add a facing-only order to turn the selected group about its current center. Preserve the group's formation stance, files, spacing, existing gaps and each warrior's relative place in the formation.

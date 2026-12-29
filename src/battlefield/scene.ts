@@ -50,6 +50,7 @@ import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
+import { GORGE_TRUNK_PREFIX } from '../../packages/simulation/src/woodedGorgeScenario.js';
 import { COVER_ROUTE_BUILDING_ID } from '../../packages/simulation/src/coverRouteScenario.js';
 import { BARRICADE_OBSTACLE_ID } from '../../packages/simulation/src/barricadeScenario.js';
 import {
@@ -696,6 +697,7 @@ export class BattlefieldScene {
     this.walkableStructureVisual = this.walkableStructures.update(
       observation?.walkableStructure,
       bounds,
+      observation?.scenarioId === 'split-rock-shelter',
     );
     this.updateHeardSounds();
     const mountedHorseIds = new Set([
@@ -1114,6 +1116,14 @@ export class BattlefieldScene {
         stair.lowerLandingMeters.x === stair.upperLandingMeters.x ? 0 : Math.PI / 2;
       this.camera.beta = 1.37;
       this.camera.radius = 5.5;
+    }
+    if (preset === 'close' && this.observation?.scenarioId === 'split-rock-shelter') {
+      const rock = this.observation.walkableStructure?.platforms[0];
+      if (rock && target.y < rock.elevationMeters) {
+        this.camera.alpha = Math.PI / 2;
+        this.camera.radius = Math.max(4, rock.boundsMeters.maxZ - target.z + 1.2);
+        this.camera.beta = Math.acos(0.7 / this.camera.radius);
+      }
     }
     if (preset === 'close' && this.observation?.scenarioId === 'melee-duel') {
       this.camera.alpha = 0.26;
@@ -1553,19 +1563,21 @@ export class BattlefieldScene {
       const enteringCliffHamlet = scenarioId === 'cliff-hamlet' && this.arenaArt !== 'cliff-hamlet';
       this.currentTerrainKey = terrainKey;
       this.arenaArt =
-        scenarioId === 'frankish-estate'
-          ? 'frankish-estate'
-          : scenarioId === 'cliff-hamlet'
-            ? 'cliff-hamlet'
-            : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
-              ? 'barricade-trial'
-              : structureIds.length > 0
-                ? 'timber'
-                : specification?.cells.some(
-                      ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
-                    )
-                  ? 'ford'
-                  : 'meadow';
+        scenarioId?.startsWith('wooded-gorge-') || scenarioId === 'split-rock-shelter'
+          ? 'wooded-gorge'
+          : scenarioId === 'frankish-estate'
+            ? 'frankish-estate'
+            : scenarioId === 'cliff-hamlet'
+              ? 'cliff-hamlet'
+              : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
+                ? 'barricade-trial'
+                : structureIds.length > 0
+                  ? 'timber'
+                  : specification?.cells.some(
+                        ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                      )
+                    ? 'ford'
+                    : 'meadow';
       if (enteringCliffHamlet) this.camera.alpha = -1.08;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
@@ -1702,6 +1714,8 @@ export class BattlefieldScene {
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
       const isFlankingTree = obstacle.obstacleId === FLANKING_TREE_ID;
+      const isGorgeTrunk = obstacle.obstacleId.startsWith(GORGE_TRUNK_PREFIX);
+      const isTree = isFlankingTree || isGorgeTrunk;
       const isFlankingBuilding =
         obstacle.obstacleId === FLANKING_BUILDING_ID ||
         obstacle.obstacleId === COVER_ROUTE_BUILDING_ID;
@@ -1718,8 +1732,8 @@ export class BattlefieldScene {
       rock.position.set(centerX, baseElevation + obstacleBodyHeight / 2, centerZ);
       const obstacleMaterial = material(
         this.scene,
-        `${isRidgeFence || isFlankingTree ? 'timber' : isFlankingBuilding ? 'plaster' : 'stone'}-${obstacle.obstacleId}`,
-        isFlankingTree
+        `${isRidgeFence || isTree ? 'timber' : isFlankingBuilding ? 'plaster' : 'stone'}-${obstacle.obstacleId}`,
+        isTree
           ? new Color3(0.3, 0.18, 0.08)
           : isFlankingBuilding
             ? new Color3(0.52, 0.45, 0.33)
@@ -1738,13 +1752,20 @@ export class BattlefieldScene {
       rock.receiveShadows = true;
       this.shadows.addShadowCaster(rock, false);
 
-      if (isFlankingTree) {
+      if (isTree) {
         const canopy = MeshBuilder.CreateSphere(
           `incidental-canopy-${obstacle.obstacleId}`,
-          { diameter: Math.max(obstacleWidth, obstacleDepth) * 2.1, segments: 10 },
+          {
+            diameter: Math.max(obstacleWidth, obstacleDepth) * (isGorgeTrunk ? 3.2 : 2.1),
+            segments: 10,
+          },
           this.scene,
         );
-        canopy.position.set(centerX, baseElevation + obstacle.heightMeters * 0.82, centerZ);
+        canopy.position.set(
+          centerX,
+          baseElevation + obstacle.heightMeters * (isGorgeTrunk ? 0.98 : 0.82),
+          centerZ,
+        );
         canopy.scaling.y = 0.72;
         const canopyMaterial = material(
           this.scene,
@@ -1757,7 +1778,7 @@ export class BattlefieldScene {
         canopy.isPickable = false;
         canopy.checkCollisions = false;
         canopy.receiveShadows = false;
-        this.authoredCanopy = canopy;
+        if (isFlankingTree) this.authoredCanopy = canopy;
       }
 
       if (isFlankingBuilding) {
