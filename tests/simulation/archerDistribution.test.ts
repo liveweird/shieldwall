@@ -172,6 +172,40 @@ describe('L16 authoritative targeting distribution', () => {
     expect(first.focus!.some(({ targetId }) => targetId === RIGHT)).toBe(true);
   });
 
+  it('reserves the only viable shot for a constrained archer before a flexible archer draws', () => {
+    const roster = [SHOOTER(1), SHOOTER(2), CENTER, LEFT];
+    const { frames, scenario } = exercise('equal', (run) => {
+      const setup = run.scenario;
+      setup.entities = setup.entities.filter(({ entityId }) => roster.includes(entityId));
+      setup.groups = setup.groups.filter(({ groupId }) => groupId !== 'hill-volley-right');
+      setup.groups[0].memberIds = [SHOOTER(1), SHOOTER(2)];
+      setup.groups[0].initialFormation!.filesPerRank = 2;
+      setup.entities.find(({ entityId }) => entityId === SHOOTER(1))!.positionMeters.x = -1;
+      setup.entities.find(({ entityId }) => entityId === SHOOTER(2))!.positionMeters.x = 1;
+      setup.obstacles = [
+        {
+          obstacleId: 'constrained-archer-low-screen',
+          boundsMeters: { minX: -0.75, maxX: -0.63, minZ: -0.15, maxZ: 0.15 },
+          heightMeters: 1.35,
+        },
+      ];
+    });
+    const first = frames.find(({ focus }) => focus?.length === 2)!;
+    expect(first.visible).toEqual(new Set([CENTER, LEFT]));
+    const laneIsBlocked = (archer: string, target: string) => {
+      const start = first.archers.find(({ entityId }) => entityId === archer)!.positionMeters;
+      const end = first.contacts.find(({ entityId }) => entityId === target)!.positionMeters;
+      return staticBlocksArrowLane(nominalArrowLane(start, end), scenario.obstacles ?? []);
+    };
+    expect(laneIsBlocked(SHOOTER(1), CENTER)).toBe(false);
+    expect(laneIsBlocked(SHOOTER(1), LEFT)).toBe(false);
+    expect(laneIsBlocked(SHOOTER(2), LEFT)).toBe(true);
+    expect(first.focus).toEqual([
+      { archerId: SHOOTER(1), targetId: LEFT },
+      { archerId: SHOOTER(2), targetId: CENTER },
+    ]);
+  });
+
   it('leaves a visible center target to allies when a friendly body occupies the first archer’s lane', () => {
     const { frames } = exercise('equal', (run) => {
       const friendly = structuredClone(
