@@ -122,6 +122,7 @@ import {
   DROMEDARY_RULESET_ID,
   PACK_DELIVERY_RULESET_ID,
   OVERLAP_RULESET_ID,
+  OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
   supportsTerrainGateRuleset,
   STRUCTURES_RULESET_ID,
@@ -131,6 +132,7 @@ import {
   supportsFerryRuleset,
   supportsFerryCargoRuleset,
   supportsMountedFordRuleset,
+  supportsOverlapRuleset,
   supportsPerceptionRuleset,
   supportsStructuresRuleset,
   supportsTerrainRuleset,
@@ -179,12 +181,15 @@ import {
   advanceSupportedStep,
   StairReservationTable,
   supportedSweepsConflict,
+  type SupportedSweep,
 } from './surfaceMovement.js';
 import {
+  SUPPORTED_BODY_HEIGHT_METERS,
   WalkableStructureGeometry,
   validateSurfaceAssignments,
   type SurfaceRouteStep,
 } from './walkableStructure.js';
+import { planStairGroupTransfer, type StairGroupTransfer } from './surfaceGroups.js';
 import { mountedFordTraversalProfile } from './mountedFordTraversal.js';
 import { ObservationProjection } from './observationProjection.js';
 import { StructureObservationProjection, StructureSystem } from './structures.js';
@@ -265,6 +270,7 @@ export const FERRY_CONTESTED_SESSION_BUILD = FERRY_CONTESTED_RULESET_ID;
 export const DROMEDARY_SESSION_BUILD = DROMEDARY_RULESET_ID;
 export const PACK_DELIVERY_SESSION_BUILD = PACK_DELIVERY_RULESET_ID;
 export const OVERLAP_SESSION_BUILD = OVERLAP_RULESET_ID;
+export const OVERLAP_V2_SESSION_BUILD = OVERLAP_V2_RULESET_ID;
 export const MELEE_CLEARANCE_SESSION_BUILD = MELEE_CLEARANCE_RULESET_ID;
 export const LEGACY_RULESET_ID = 'm1-command-v1';
 export const MOVEMENT_RULESET_ID = 'm1-flat-movement-v1';
@@ -297,6 +303,7 @@ export {
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   OVERLAP_RULESET_ID,
+  OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
 };
 export const SESSION_BUILD = LEGACY_SESSION_BUILD;
@@ -391,6 +398,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return PACK_DELIVERY_SESSION_BUILD;
     case OVERLAP_RULESET_ID:
       return OVERLAP_SESSION_BUILD;
+    case OVERLAP_V2_RULESET_ID:
+      return OVERLAP_V2_SESSION_BUILD;
     case MELEE_CLEARANCE_RULESET_ID:
       return MELEE_CLEARANCE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
@@ -609,7 +618,7 @@ export function supportsSkirmishRuleset(rulesetId: string): boolean {
 export function supportsRangedRuleset(rulesetId: string): boolean {
   return (
     rulesetId === RANGED_RULESET_ID ||
-    (rulesetId !== OVERLAP_RULESET_ID &&
+    (!supportsOverlapRuleset(rulesetId) &&
       rulesetId !== FERRY_CONTESTED_RULESET_ID &&
       supportsPerceptionRuleset(rulesetId))
   );
@@ -707,7 +716,10 @@ export class BattleSession {
   private readonly walkableStructure?: WalkableStructureGeometry;
   private readonly surfaceAssignments?: Map<Identifier, SurfaceAssignment>;
   private readonly surfaceRoutes = new Map<Identifier, SurfaceRouteStep[]>();
+  private readonly surfaceGroupRoutes = new Map<GroupState, SurfaceRouteStep[]>();
   private readonly stairReservations?: StairReservationTable;
+  private readonly factionStairReservations = new Map<Identifier, StairReservationTable>();
+  private readonly stairGroupTransfers = new Map<GroupState, StairGroupTransfer>();
   private physicalLayout: ObstacleLayout;
   private readonly knownLayouts = new Map<Identifier, ObstacleLayout>();
   private readonly retiringTrafficGates = new Map<Identifier, RetiringTrafficGate[]>();
@@ -843,7 +855,7 @@ export class BattleSession {
         'The ferry cargo ruleset requires authored cargo and earlier rulesets reject it.',
       );
     if (
-      parsed.rulesetId === OVERLAP_RULESET_ID &&
+      supportsOverlapRuleset(parsed.rulesetId) &&
       parsed.terrain &&
       (parsed.terrain.heightsMeters.some((height) => Math.abs(height) > 1e-9) ||
         parsed.terrain.cells.some(
@@ -876,23 +888,41 @@ export class BattleSession {
       this.terrainSightCache = new TerrainSightCache();
     }
     if (
-      parsed.rulesetId === OVERLAP_RULESET_ID
+      supportsOverlapRuleset(parsed.rulesetId)
         ? parsed.walkableStructure === undefined || parsed.surfaceAssignments === undefined
         : parsed.walkableStructure !== undefined || parsed.surfaceAssignments !== undefined
     )
       invalidScenario(
         'The overlap ruleset requires a walkable structure and surface assignments, which earlier rulesets reject.',
       );
-    if (parsed.rulesetId === OVERLAP_RULESET_ID) {
+    if (supportsOverlapRuleset(parsed.rulesetId)) {
       try {
         this.walkableStructure = new WalkableStructureGeometry(
           parsed.walkableStructure!,
           parsed.arenaBoundsMeters,
+          parsed.rulesetId === OVERLAP_V2_RULESET_ID,
         );
         this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
-        this.stairReservations = new StairReservationTable(
-          this.walkableStructure.connections.map(({ connectionId }) => connectionId),
+        if (parsed.rulesetId === OVERLAP_V2_RULESET_ID) {
+          for (const group of parsed.groups) {
+            if (group.memberIds.length < 2) continue;
+            const supports = new Set(
+              group.memberIds.map((id) => this.surfaceAssignments!.get(id)?.supportId),
+            );
+            const [support] = supports;
+            if (supports.size !== 1 || !support || this.walkableStructure.connection(support))
+              invalidScenario(`Raised deck group ${group.groupId} must share one resting support.`);
+          }
+        }
+        const connectionIds = this.walkableStructure.connections.map(
+          ({ connectionId }) => connectionId,
         );
+        if (parsed.rulesetId === OVERLAP_V2_RULESET_ID) {
+          for (const factionId of parsed.factionIds)
+            this.factionStairReservations.set(factionId, new StairReservationTable(connectionIds));
+        } else {
+          this.stairReservations = new StairReservationTable(connectionIds);
+        }
       } catch (error) {
         if (error instanceof ContractError) throw error;
         invalidScenario(
@@ -2543,8 +2573,10 @@ export class BattleSession {
       return 'unsupported-order';
     if (this.walkableStructure) {
       if (order.kind !== 'move' && order.kind !== 'hold') return 'unsupported-order';
-      if (group.memberIds.length !== 1) return 'unsupported-order';
-      if (order.kind === 'move' && !canFollowOrders(this.entityById.get(group.memberIds[0])!))
+      if (
+        order.kind === 'move' &&
+        !group.memberIds.every((id) => canFollowOrders(this.entityById.get(id)!))
+      )
         return 'recipient-unavailable';
     } else if (order.kind === 'move' && order.destinationSurfaceId !== undefined) {
       return 'unsupported-order';
@@ -2824,6 +2856,18 @@ export class BattleSession {
       this.scenario.arenaBoundsMeters,
     );
     if (outside) return outside;
+    if (group.memberIds.length > 1) {
+      const transfer = this.stairGroupTransfers.get(group);
+      if (transfer)
+        return transfer.destinationId !== order.destinationSurfaceId
+          ? 'unsupported-order'
+          : this.surfaceGroupDestinationSlots(group, order)
+            ? undefined
+            : 'impassable-terrain';
+      return this.surfaceGroupRoute(group, order) || this.planSurfaceGroupTransfer(group, order)
+        ? undefined
+        : 'impassable-terrain';
+    }
     const entity = this.entityById.get(group.memberIds[0])!;
     const assignment = this.surfaceAssignments!.get(entity.entityId)!;
     const destination = this.walkableStructure!.supportPose(
@@ -2843,6 +2887,67 @@ export class BattleSession {
     )
       ? undefined
       : 'impassable-terrain';
+  }
+
+  private surfaceGroupRoute(
+    group: GroupState,
+    order: Extract<GroupOrder, { kind: 'move' }>,
+  ): readonly SurfaceRouteStep[] | undefined {
+    const supportId = order.destinationSurfaceId!;
+    if (group.memberIds.some((id) => this.surfaceAssignments!.get(id)!.supportId !== supportId))
+      return undefined;
+    return this.walkableStructure!.restingTranslationRoute(
+      supportId,
+      group.centroid,
+      order.destinationMeters,
+      group.offsets,
+      CHARACTER_RADIUS_METERS,
+    );
+  }
+
+  private surfaceGroupDestinationSlots(
+    group: GroupState,
+    order: Extract<GroupOrder, { kind: 'move' }>,
+  ): PositionMeters[] | undefined {
+    const destinationId = order.destinationSurfaceId!;
+    if (this.walkableStructure!.connection(destinationId)) return undefined;
+    const slots: PositionMeters[] = [];
+    for (const { x, z } of group.offsets) {
+      const slot = this.walkableStructure!.supportPose(
+        destinationId,
+        { x: order.destinationMeters.x + x, z: order.destinationMeters.z + z },
+        CHARACTER_RADIUS_METERS,
+      );
+      if (!slot) return undefined;
+      slots.push(slot);
+    }
+    return slots;
+  }
+
+  private planSurfaceGroupTransfer(
+    group: GroupState,
+    order: Extract<GroupOrder, { kind: 'move' }>,
+  ): StairGroupTransfer | undefined {
+    const sourceId = this.surfaceAssignments!.get(group.memberIds[0])!.supportId;
+    if (
+      sourceId === order.destinationSurfaceId ||
+      group.memberIds.some((id) => this.surfaceAssignments!.get(id)!.supportId !== sourceId)
+    )
+      return undefined;
+    const slots = this.surfaceGroupDestinationSlots(group, order);
+    return slots
+      ? planStairGroupTransfer(
+          this.walkableStructure!,
+          sourceId,
+          order.destinationSurfaceId!,
+          group.memberIds.map((id) => this.entityById.get(id)!),
+          slots,
+        )
+      : undefined;
+  }
+
+  private surfaceStairReservations(factionId: Identifier): StairReservationTable {
+    return this.factionStairReservations.get(factionId) ?? this.stairReservations!;
   }
 
   private ferryGroupInput(group: GroupState): FerryGroupInput {
@@ -3275,15 +3380,37 @@ export class BattleSession {
     order: GroupOrder,
     commandId: Identifier,
   ): void {
-    const entityId = group.memberIds[0];
     group.route = [];
     group.passage = undefined;
     group.reformation = undefined;
     group.nextRecoveryTick = undefined;
+    if (group.memberIds.length > 1) {
+      this.surfaceGroupRoutes.delete(group);
+      const transfer = this.stairGroupTransfers.get(group);
+      if (order.kind === 'move') {
+        if (transfer) {
+          const slots = this.surfaceGroupDestinationSlots(group, order)!;
+          for (const member of transfer.members)
+            member.destination = slots[group.memberIds.indexOf(member.entityId)];
+        } else {
+          const route = this.surfaceGroupRoute(group, order);
+          if (route) this.surfaceGroupRoutes.set(group, [...route]);
+          else this.stairGroupTransfers.set(group, this.planSurfaceGroupTransfer(group, order)!);
+        }
+      }
+      // A held file keeps any lease it acquired until its moving member clears the landing.
+      group.movement = {
+        status: order.kind === 'move' ? 'moving' : 'holding',
+        changedTick: this.currentTick,
+        commandId,
+      };
+      return;
+    }
+    const entityId = group.memberIds[0];
     if (order.kind !== 'move') {
       this.surfaceRoutes.delete(entityId);
       if (!this.walkableStructure!.connection(this.surfaceAssignments!.get(entityId)!.supportId))
-        this.stairReservations!.releaseEntity(entityId);
+        this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
       group.movement = { status: 'holding', changedTick: this.currentTick, commandId };
       return;
     }
@@ -3302,7 +3429,7 @@ export class BattleSession {
         )
       : undefined;
     if (!this.walkableStructure!.connection(assignment.supportId))
-      this.stairReservations!.releaseEntity(entityId);
+      this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
     this.surfaceRoutes.set(entityId, [...(route ?? [])]);
     group.movement = route
       ? {
@@ -5239,18 +5366,24 @@ export class BattleSession {
   }
 
   private advanceSurfaceMovement(): void {
-    const accepted = new Map<Identifier, { from: PositionMeters; to: PositionMeters }>();
+    const accepted = new Map<Identifier, SupportedSweep>();
     const sweepConflicts = (
       entityId: Identifier,
-      sweep: { from: PositionMeters; to: PositionMeters },
+      sweep: SupportedSweep,
+      groupMemberIds?: ReadonlySet<Identifier>,
     ) =>
       this.entities.some((other) => {
-        if (other.entityId === entityId) return false;
+        if (other.entityId === entityId || groupMemberIds?.has(other.entityId)) return false;
         const otherSweep = accepted.get(other.entityId) ?? {
           from: other.positionMeters,
           to: other.positionMeters,
         };
-        return supportedSweepsConflict(sweep, otherSweep, CHARACTER_RADIUS_METERS * 2, 1.8);
+        return supportedSweepsConflict(
+          sweep,
+          otherSweep,
+          CHARACTER_RADIUS_METERS * 2,
+          SUPPORTED_BODY_HEIGHT_METERS,
+        );
       });
     const stepAllowance = (entity: LivingEntity) =>
       characterReadiness(entity.equipment!, entity.condition!, entity.ammunition)
@@ -5287,7 +5420,7 @@ export class BattleSession {
             to: approach.position.positionMeters,
           })
         ) {
-          this.stairReservations!.releaseEntity(entityId);
+          this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
           return [];
         }
       }
@@ -5298,46 +5431,57 @@ export class BattleSession {
         (stairTarget?.y ?? entity.positionMeters.y) > connection.lowerLandingMeters.y
           ? ('up' as const)
           : ('down' as const);
-      return [{ entityId, connectionId: connection.connectionId, direction }];
+      return [
+        {
+          entityId,
+          connectionId: connection.connectionId,
+          direction,
+          table: this.surfaceStairReservations(group.factionId),
+        },
+      ];
     });
-    const intents = [...new Set(stairCandidates.map(({ connectionId }) => connectionId))].flatMap(
-      (connectionId) => {
-        const candidates = stairCandidates.filter(
-          (candidate) => candidate.connectionId === connectionId,
-        );
-        const holder = this.stairReservations!.snapshot.find(
-          (reservation) => reservation.connectionId === connectionId,
-        );
-        if (holder) return candidates.filter(({ entityId }) => entityId === holder.entityId);
-        const connection = this.walkableStructure!.connection(connectionId)!;
-        candidates.sort((left, right) => {
-          const proximity = (entityId: Identifier) => {
-            const position = this.entityById.get(entityId)!.positionMeters;
-            return Math.min(
-              Math.hypot(
-                position.x - connection.lowerLandingMeters.x,
-                position.y - connection.lowerLandingMeters.y,
-                position.z - connection.lowerLandingMeters.z,
-              ),
-              Math.hypot(
-                position.x - connection.upperLandingMeters.x,
-                position.y - connection.upperLandingMeters.y,
-                position.z - connection.upperLandingMeters.z,
-              ),
-            );
-          };
-          return (
-            proximity(left.entityId) - proximity(right.entityId) ||
-            (left.entityId < right.entityId ? -1 : left.entityId > right.entityId ? 1 : 0)
+    const resolveStairIntents = (table: StairReservationTable) => {
+      const forFaction = stairCandidates.filter((candidate) => candidate.table === table);
+      const intents = [...new Set(forFaction.map(({ connectionId }) => connectionId))].flatMap(
+        (connectionId) => {
+          const candidates = forFaction.filter(
+            (candidate) => candidate.connectionId === connectionId,
           );
-        });
-        return candidates.slice(0, 1);
-      },
-    );
+          const holder = table.snapshot.find(
+            (reservation) => reservation.connectionId === connectionId,
+          );
+          if (holder) return candidates.filter(({ entityId }) => entityId === holder.entityId);
+          const connection = this.walkableStructure!.connection(connectionId)!;
+          candidates.sort((left, right) => {
+            const proximity = (entityId: Identifier) => {
+              const position = this.entityById.get(entityId)!.positionMeters;
+              return Math.min(
+                Math.hypot(
+                  position.x - connection.lowerLandingMeters.x,
+                  position.y - connection.lowerLandingMeters.y,
+                  position.z - connection.lowerLandingMeters.z,
+                ),
+                Math.hypot(
+                  position.x - connection.upperLandingMeters.x,
+                  position.y - connection.upperLandingMeters.y,
+                  position.z - connection.upperLandingMeters.z,
+                ),
+              );
+            };
+            return (
+              proximity(left.entityId) - proximity(right.entityId) ||
+              (left.entityId < right.entityId ? -1 : left.entityId > right.entityId ? 1 : 0)
+            );
+          });
+          return candidates.slice(0, 1);
+        },
+      );
+      return table
+        .resolve(this.currentTick, intents)
+        .map((decision) => [decision.entityId, decision.status] as const);
+    };
     const stairDecisions = new Map(
-      this.stairReservations!.resolve(this.currentTick, intents).map(
-        (decision) => [decision.entityId, decision.status] as const,
-      ),
+      [...new Set(stairCandidates.map(({ table }) => table))].flatMap(resolveStairIntents),
     );
     for (const group of moving) {
       const entityId = group.memberIds[0];
@@ -5385,12 +5529,12 @@ export class BattleSession {
           this.walkableStructure!.connection(assignment.supportId) &&
           !this.walkableStructure!.connection(current.supportId)
         )
-          this.stairReservations!.releaseEntity(entityId);
+          this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
       }
       if (current.positionMeters !== entity.positionMeters)
         entity.positionMeters = clone(current.positionMeters);
       if (!target) {
-        this.stairReservations!.releaseEntity(entityId);
+        this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
         this.updateMovement(group, { status: 'arrived' });
         continue;
       }
@@ -5431,12 +5575,62 @@ export class BattleSession {
       group.centroid = { x: entity.positionMeters.x, z: entity.positionMeters.z };
       if (result.arrived) route.shift();
       if (route.length === 0) {
-        this.stairReservations!.releaseEntity(entityId);
+        this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
         this.updateMovement(group, { status: 'arrived' });
       } else {
         this.updateMovement(group, { status: 'moving' });
       }
     }
+    for (const [group, route] of [...this.surfaceGroupRoutes].sort(([left], [right]) =>
+      left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
+    )) {
+      const members = group.memberIds.map((id) => this.entityById.get(id)!);
+      const target = route[0];
+      const start = { ...group.centroid, y: members[0].positionMeters.y };
+      const distance = Math.hypot(
+        target.positionMeters.x - start.x,
+        target.positionMeters.y - start.y,
+        target.positionMeters.z - start.z,
+      );
+      const allowance = Math.min(...members.map(stepAllowance));
+      const arrived = distance <= allowance;
+      const fraction = arrived ? 1 : allowance / distance;
+      const anchor = arrived
+        ? target.positionMeters
+        : {
+            x: start.x + (target.positionMeters.x - start.x) * fraction,
+            y: start.y + (target.positionMeters.y - start.y) * fraction,
+            z: start.z + (target.positionMeters.z - start.z) * fraction,
+          };
+      const memberIds = new Set(group.memberIds);
+      const sweeps = members.map(({ positionMeters }, index) => ({
+        from: positionMeters,
+        to: {
+          x: anchor.x + group.offsets[index].x,
+          y: anchor.y,
+          z: anchor.z + group.offsets[index].z,
+        },
+      }));
+      if (
+        sweeps.some((sweep, index) => sweepConflicts(members[index].entityId, sweep, memberIds))
+      ) {
+        this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        continue;
+      }
+      for (const [index, entity] of members.entries()) {
+        const sweep = sweeps[index];
+        accepted.set(entity.entityId, sweep);
+        if (Math.hypot(sweep.to.x - sweep.from.x, sweep.to.z - sweep.from.z) > 1e-9)
+          entity.facingRadians = normalizedTravelFacing(sweep.from, sweep.to);
+        entity.positionMeters = sweep.to;
+      }
+      group.centroid = { x: anchor.x, z: anchor.z };
+      if (arrived) route.shift();
+      if (route.length === 0) this.surfaceGroupRoutes.delete(group);
+      this.updateMovement(group, { status: route.length === 0 ? 'arrived' : 'moving' });
+    }
+    if (this.stairGroupTransfers.size)
+      this.advanceSurfaceGroupTransfers(accepted, sweepConflicts, stepAllowance);
     for (const entity of this.entities) {
       const condition = entity.condition!;
       if (condition.incapacitated) continue;
@@ -5457,6 +5651,175 @@ export class BattleSession {
           entity.ammunition,
         ).stamina,
       };
+    }
+  }
+
+  private advanceSurfaceGroupTransfers(
+    accepted: Map<Identifier, SupportedSweep>,
+    sweepConflicts: (entityId: Identifier, sweep: SupportedSweep) => boolean,
+    stepAllowance: (entity: LivingEntity) => number,
+  ): void {
+    const moving = [...this.stairGroupTransfers]
+      .filter(([group]) => group.activeOrder.kind === 'move')
+      .sort(([left], [right]) =>
+        left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
+      );
+    const geometry = this.walkableStructure!;
+    for (const [group, transfer] of moving) {
+      const members = transfer.members.map(({ entityId }) => this.entityById.get(entityId)!);
+      const step = (entity: LivingEntity, to: PositionMeters): 'blocked' | 'moving' | 'arrived' => {
+        const { entityId, positionMeters } = entity;
+        const supportId = this.surfaceAssignments!.get(entityId)!.supportId;
+        const result = advanceSupportedStep(
+          geometry,
+          { supportId, positionMeters },
+          { supportId, positionMeters: to, kind: 'destination' },
+          stepAllowance(entity),
+        );
+        const sweep = { from: positionMeters, to: result.position.positionMeters };
+        if (sweepConflicts(entityId, sweep)) return 'blocked';
+        accepted.set(entityId, sweep);
+        if (Math.hypot(sweep.to.x - sweep.from.x, sweep.to.z - sweep.from.z) > 1e-9)
+          entity.facingRadians = normalizedTravelFacing(sweep.from, sweep.to);
+        entity.positionMeters = clone(sweep.to);
+        return result.arrived ? 'arrived' : 'moving';
+      };
+      const rest = (
+        entity: LivingEntity,
+        target: PositionMeters,
+      ): 'blocked' | 'moving' | 'arrived' => {
+        const { entityId, positionMeters } = entity;
+        const occupied = this.entities
+          .filter(
+            (other) =>
+              other.entityId !== entityId &&
+              other.factionId === entity.factionId &&
+              Math.abs(other.positionMeters.y - positionMeters.y) < SUPPORTED_BODY_HEIGHT_METERS,
+          )
+          .map(({ positionMeters }) => positionMeters);
+        const route = geometry.restingPointRoute(
+          this.surfaceAssignments!.get(entityId)!.supportId,
+          positionMeters,
+          target,
+          CHARACTER_RADIUS_METERS,
+          occupied,
+        );
+        if (!route?.length) return 'blocked';
+        const result = step(entity, route[0].positionMeters);
+        return result === 'arrived' && route.length > 1 ? 'moving' : result;
+      };
+      const at = (entity: LivingEntity, point: PositionMeters) =>
+        Math.hypot(
+          entity.positionMeters.x - point.x,
+          entity.positionMeters.y - point.y,
+          entity.positionMeters.z - point.z,
+        ) <= 1e-9;
+
+      let status: 'blocked' | 'moving' | 'arrived' = 'blocked';
+      const friendly = moving.filter(([other]) => other.factionId === group.factionId);
+      const incomingFile = friendly.filter(([, plan]) => plan.phase === 'transfer');
+      if (transfer.phase === 'stage') {
+        const bankOwner = friendly.find(
+          ([, plan]) => plan.sourceId === transfer.sourceId && plan.phase === 'stage',
+        );
+        if (
+          bankOwner?.[0] !== group ||
+          incomingFile.some(([, plan]) => plan.sourceId === transfer.sourceId)
+        ) {
+          this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+          continue;
+        }
+      }
+      if (transfer.phase === 'stage' || transfer.phase === 'reform') {
+        const staging = transfer.phase === 'stage';
+        const moves = transfer.members.map((member, index) => ({
+          entity: members[index],
+          point: staging ? member.departure : member.destination,
+        }));
+        for (const { entity, point } of moves) {
+          if (at(entity, point)) continue;
+          if (rest(entity, point) === 'blocked') continue;
+          status = 'moving';
+          break;
+        }
+        if (moves.every(({ entity, point }) => at(entity, point))) {
+          if (staging) {
+            transfer.phase = 'transfer';
+            status = 'moving';
+          } else {
+            this.stairGroupTransfers.delete(group);
+            status = 'arrived';
+          }
+        }
+      } else {
+        const reservations = this.surfaceStairReservations(group.factionId);
+        const holder = reservations.snapshot.find(
+          ({ connectionId }) => connectionId === transfer.connectionId,
+        );
+        const activeFriendly =
+          incomingFile.find(
+            ([, plan]) => plan.members[plan.nextMember]?.entityId === holder?.entityId,
+          ) ?? incomingFile.find(([, plan]) => plan.nextMember > 0 || plan.leg !== 'approach');
+        const nextFriendly = activeFriendly ?? incomingFile[0];
+        if (nextFriendly?.[0] === group) {
+          const entity = members[transfer.nextMember];
+          const { entityId } = entity;
+          const assign = (supportId: Identifier) =>
+            this.surfaceAssignments!.set(entityId, { entityId, supportId });
+          switch (transfer.leg) {
+            case 'approach':
+              status = rest(entity, transfer.entryGate);
+              if (status === 'arrived') transfer.leg = 'enter';
+              break;
+            case 'enter': {
+              const [decision] = reservations.resolve(this.currentTick, [
+                {
+                  entityId,
+                  connectionId: transfer.connectionId,
+                  direction: transfer.direction,
+                },
+              ]);
+              if (decision.status !== 'advance') break;
+              status = step(entity, transfer.entry);
+              if (status === 'arrived') {
+                assign(transfer.connectionId);
+                transfer.leg = 'cross';
+              }
+              break;
+            }
+            case 'cross':
+              status = step(entity, transfer.exit);
+              if (status === 'arrived') {
+                assign(transfer.destinationId);
+                transfer.leg = 'clear';
+              }
+              break;
+            case 'clear':
+              status = step(entity, transfer.exitGate);
+              if (status === 'arrived') {
+                reservations.releaseEntity(entityId);
+                transfer.leg = 'park';
+              }
+              break;
+            case 'park':
+              status = rest(entity, transfer.members[transfer.nextMember].arrival);
+              if (status === 'arrived') {
+                transfer.nextMember += 1;
+                transfer.leg = 'approach';
+                if (transfer.nextMember === members.length) transfer.phase = 'reform';
+              }
+          }
+        }
+        if (status === 'arrived') status = 'moving';
+      }
+      group.centroid =
+        status === 'arrived' && group.activeOrder.kind === 'move'
+          ? clone(group.activeOrder.destinationMeters)
+          : formationGeometry(members).centroid;
+      this.updateMovement(
+        group,
+        status === 'blocked' ? { status, reason: 'occupied' } : { status },
+      );
     }
   }
 
@@ -6593,7 +6956,7 @@ function validateScenarioReferences(
   if (sessionBuildForRuleset(scenario.rulesetId) === undefined)
     invalidScenario('Expected a supported battle rulesetId.');
   const movementEnabled = scenario.rulesetId !== LEGACY_RULESET_ID;
-  const overlapEnabled = scenario.rulesetId === OVERLAP_RULESET_ID;
+  const overlapEnabled = supportsOverlapRuleset(scenario.rulesetId);
   const rangedEnabled = supportsRangedRuleset(scenario.rulesetId);
   if (
     (scenario.contactPolicy === 'line-of-sight') !==
@@ -6748,7 +7111,7 @@ function validateScenarioReferences(
                 { from: entity.positionMeters, to: entity.positionMeters },
                 { from: other.positionMeters, to: other.positionMeters },
                 CHARACTER_RADIUS_METERS * 2,
-                1.8,
+                SUPPORTED_BODY_HEIGHT_METERS,
               )
             : distanceSquared(entity.positionMeters, other.positionMeters) <
               (CHARACTER_RADIUS_METERS * 2) ** 2)
@@ -6847,13 +7210,14 @@ function validateScenarioReferences(
       !shieldwallEnabled &&
       !(
         overlapEnabled &&
-        group.memberIds.length === 1 &&
-        group.initialFormation.filesPerRank === 1 &&
+        (scenario.rulesetId === OVERLAP_RULESET_ID
+          ? group.memberIds.length === 1 && group.initialFormation.filesPerRank === 1
+          : group.initialFormation.filesPerRank <= group.memberIds.length) &&
         group.initialFormation.stance === undefined
       )
     )
       invalidScenario(`Group ${group.groupId} initial formation requires the shieldwall ruleset.`);
-    if (overlapEnabled && group.memberIds.length !== 1)
+    if (scenario.rulesetId === OVERLAP_RULESET_ID && group.memberIds.length !== 1)
       invalidScenario(`Raised deck group ${group.groupId} must remain a singleton.`);
     if (
       supportsDynamicGroups(scenario.rulesetId) &&

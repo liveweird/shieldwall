@@ -2151,7 +2151,7 @@
           }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l10-overlap-v1" } } },
+          "if": { "properties": { "rulesetId": { "enum": ["l10-overlap-v1", "l10-overlap-v2"] } } },
           "then": {
             "required": ["terrain", "walkableStructure", "surfaceAssignments"],
             "properties": {
@@ -3154,7 +3154,7 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l10-overlap-v1" } }
+            "properties": { "rulesetId": { "enum": ["l10-overlap-v1", "l10-overlap-v2"] } }
           },
           "then": {
             "required": ["walkableStructure", "ownSurfaceAssignments"],

@@ -10,7 +10,7 @@ import type {
   WalkableStair,
   WalkableStructure,
 } from '../../contracts/src/index.js';
-import { CHARACTER_RADIUS_METERS, segmentEntersBounds } from './spatial.js';
+import { CHARACTER_RADIUS_METERS, segmentEntersBounds, segmentsWithinDistance } from './spatial.js';
 
 const EPSILON = 1e-9;
 const MAXIMUM_STAIR_GRADE = 0.75;
@@ -18,6 +18,7 @@ const MAXIMUM_TREAD_RISE_METERS = 0.3;
 const IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 
 export const GROUND_SUPPORT_ID = 'ground';
+export const SUPPORTED_BODY_HEIGHT_METERS = 1.8;
 
 export type WalkablePlatformInput = WalkablePlatform;
 export type WalkableStairInput = WalkableStair;
@@ -120,7 +121,12 @@ export class WalkableStructureGeometry {
   private readonly platformById: ReadonlyMap<Identifier, WalkablePlatformInput>;
   private readonly connectionById: ReadonlyMap<Identifier, WalkableConnection>;
 
-  constructor(definition: WalkableStructureInput, arena: ArenaBoundsMeters) {
+  constructor(
+    definition: WalkableStructureInput,
+    arena: ArenaBoundsMeters,
+    // The overlap v1 route uses inclusive bounds when validating its resting endpoints.
+    private readonly allowGroundTangency = false,
+  ) {
     if (!validBounds(arena)) throw new RangeError('Walkable structure arena bounds are invalid.');
     this.arena = freezeBounds(arena);
     if (definition.platforms.length !== 1 || definition.stairs.length !== 1)
@@ -347,17 +353,17 @@ export class WalkableStructureGeometry {
       return undefined;
     if (supportId === GROUND_SUPPORT_ID)
       return inside(this.arena, point, radiusMeters) &&
-        !this.groundBlockers.some((bounds) =>
-          inside(
-            {
-              minX: bounds.minX - radiusMeters,
-              maxX: bounds.maxX + radiusMeters,
-              minZ: bounds.minZ - radiusMeters,
-              maxZ: bounds.maxZ + radiusMeters,
-            },
-            point,
-          ),
-        )
+        !this.groundBlockers.some((bounds) => {
+          const footprint = {
+            minX: bounds.minX - radiusMeters,
+            maxX: bounds.maxX + radiusMeters,
+            minZ: bounds.minZ - radiusMeters,
+            maxZ: bounds.maxZ + radiusMeters,
+          };
+          return this.allowGroundTangency
+            ? segmentEntersBounds({ from: point, to: point }, footprint)
+            : inside(footprint, point);
+        })
         ? Object.freeze({ ...point, y: 0 })
         : undefined;
     const platform = this.platformById.get(supportId);
@@ -454,6 +460,106 @@ export class WalkableStructureGeometry {
     return undefined;
   }
 
+  /** Route one formation anchor while preserving every member's offset on a resting surface. */
+  restingTranslationRoute(
+    supportId: Identifier,
+    from: GroundPointMeters,
+    destination: GroundPointMeters,
+    offsets: readonly GroundPointMeters[],
+    radiusMeters: number,
+  ): readonly SurfaceRouteStep[] | undefined {
+    if (
+      this.connectionById.has(supportId) ||
+      offsets.length === 0 ||
+      !offsets.every((offset) =>
+        [from, destination].every(
+          (anchor) =>
+            this.supportPose(
+              supportId,
+              { x: anchor.x + offset.x, z: anchor.z + offset.z },
+              radiusMeters,
+            ) !== undefined,
+        ),
+      )
+    )
+      return undefined;
+    if (supportId !== GROUND_SUPPORT_ID)
+      return Object.freeze([
+        this.step(
+          supportId,
+          { ...destination, y: this.surfaceElevation(supportId) },
+          'destination',
+        ),
+      ]);
+
+    const allowed = {
+      minX: this.arena.minX + radiusMeters - Math.min(...offsets.map(({ x }) => x)),
+      maxX: this.arena.maxX - radiusMeters - Math.max(...offsets.map(({ x }) => x)),
+      minZ: this.arena.minZ + radiusMeters - Math.min(...offsets.map(({ z }) => z)),
+      maxZ: this.arena.maxZ - radiusMeters - Math.max(...offsets.map(({ z }) => z)),
+    };
+    const forbidden = offsets.flatMap(({ x, z }) =>
+      this.groundBlockers.map((bounds) => ({
+        minX: bounds.minX - radiusMeters - x,
+        maxX: bounds.maxX + radiusMeters - x,
+        minZ: bounds.minZ - radiusMeters - z,
+        maxZ: bounds.maxZ + radiusMeters - z,
+      })),
+    );
+    return this.groundRouteWithin(from, destination, allowed, forbidden, 'destination');
+  }
+
+  /** Path between resting poses around authored solids and known friendly body footprints. */
+  restingPointRoute(
+    supportId: Identifier,
+    from: PositionMeters,
+    destination: PositionMeters,
+    radiusMeters: number,
+    occupied: readonly GroundPointMeters[],
+  ): readonly SurfaceRouteStep[] | undefined {
+    if (
+      !this.matchesSupport({ supportId, positionMeters: from }, radiusMeters) ||
+      !this.matchesSupport({ supportId, positionMeters: destination }, radiusMeters) ||
+      this.connectionById.has(supportId)
+    )
+      return undefined;
+    const ground = supportId === GROUND_SUPPORT_ID;
+    const bounds = ground ? this.arena : this.platformById.get(supportId)!.boundsMeters;
+    const allowed = {
+      minX: bounds.minX + radiusMeters,
+      maxX: bounds.maxX - radiusMeters,
+      minZ: bounds.minZ + radiusMeters,
+      maxZ: bounds.maxZ - radiusMeters,
+    };
+    const forbidden = ground
+      ? this.groundBlockers.map((obstacle) => ({
+          minX: obstacle.minX - radiusMeters,
+          maxX: obstacle.maxX + radiusMeters,
+          minZ: obstacle.minZ - radiusMeters,
+          maxZ: obstacle.maxZ + radiusMeters,
+        }))
+      : [];
+    const separationMeters = radiusMeters * 2;
+    const direct = { from, to: destination };
+    if (
+      !forbidden.some((obstacle) => segmentEntersBounds(direct, obstacle)) &&
+      !occupied.some((point) =>
+        segmentsWithinDistance(direct, { from: point, to: point }, separationMeters),
+      )
+    )
+      return [this.step(supportId, destination, 'destination')];
+    return this.groundRouteWithin(
+      from,
+      destination,
+      allowed,
+      forbidden,
+      'destination',
+      supportId,
+      occupied,
+      separationMeters,
+    );
+  }
+
   private surfaceElevation(surfaceId: Identifier): number {
     if (surfaceId === GROUND_SUPPORT_ID) return 0;
     return this.platformById.get(surfaceId)!.elevationMeters;
@@ -531,14 +637,43 @@ export class WalkableStructureGeometry {
       minZ: bounds.minZ - radiusMeters,
       maxZ: bounds.maxZ + radiusMeters,
     }));
+    return this.groundRouteWithin(from, destination, allowed, forbidden, finalKind);
+  }
+
+  private groundRouteWithin(
+    from: GroundPointMeters,
+    destination: GroundPointMeters,
+    allowed: ArenaBoundsMeters,
+    forbidden: readonly ArenaBoundsMeters[],
+    finalKind: SurfaceRouteStep['kind'],
+    supportId = GROUND_SUPPORT_ID,
+    occupied: readonly GroundPointMeters[] = [],
+    separationMeters = 0,
+  ): readonly SurfaceRouteStep[] | undefined {
     if (
       !inside(allowed, from) ||
       !inside(allowed, destination) ||
-      forbidden.some((bounds) => inside(bounds, from) || inside(bounds, destination))
+      forbidden.some((bounds) =>
+        this.allowGroundTangency
+          ? [from, destination].some((point) =>
+              segmentEntersBounds({ from: point, to: point }, bounds),
+            )
+          : inside(bounds, from) || inside(bounds, destination),
+      )
     )
       return undefined;
     const nodes: GroundPointMeters[] = [from, destination];
-    for (const bounds of forbidden)
+    // A body's enclosing corners provide conservative detours, while each edge checks the disc.
+    const corners = [
+      ...forbidden,
+      ...occupied.map(({ x, z }) => ({
+        minX: x - separationMeters,
+        maxX: x + separationMeters,
+        minZ: z - separationMeters,
+        maxZ: z + separationMeters,
+      })),
+    ];
+    for (const bounds of corners)
       nodes.push(
         { x: bounds.minX, z: bounds.minZ },
         { x: bounds.minX, z: bounds.maxZ },
@@ -571,6 +706,13 @@ export class WalkableStructureGeometry {
           !usable[next] ||
           forbidden.some((bounds) =>
             segmentEntersBounds({ from: nodes[current], to: nodes[next] }, bounds),
+          ) ||
+          occupied.some((point) =>
+            segmentsWithinDistance(
+              { from: nodes[current], to: nodes[next] },
+              { from: point, to: point },
+              separationMeters,
+            ),
           )
         )
           continue;
@@ -593,8 +735,8 @@ export class WalkableStructureGeometry {
     return Object.freeze(
       route.map((index, routeIndex) =>
         this.step(
-          GROUND_SUPPORT_ID,
-          { ...nodes[index], y: 0 },
+          supportId,
+          { ...nodes[index], y: this.surfaceElevation(supportId) },
           routeIndex === route.length - 1 ? finalKind : 'approach',
         ),
       ),

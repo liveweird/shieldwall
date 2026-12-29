@@ -146,12 +146,18 @@ import {
   type WinterLayout,
 } from './winterScenario.js';
 import {
+  createRaisedDeckGroupsScenario,
   createRaisedDeckScenario,
+  createRaisedDeckStairGroupsScenario,
   RAISED_DECK_DESTINATION,
+  RAISED_DECK_GROUND_GROUP_ID,
+  RAISED_DECK_PLATFORM_GROUP_ID,
   RAISED_DECK_GROUND_ID,
   RAISED_DECK_GROUND_WALKER_ID,
   RAISED_DECK_PLATFORM_ID,
   RAISED_DECK_STAIR_WALKER_ID,
+  STAIR_GROUP_DECK_DESTINATION,
+  STAIR_GROUP_GROUND_DESTINATION,
 } from './raisedDeckScenario.js';
 import {
   CLEARANCE_STATIONS,
@@ -860,6 +866,58 @@ export function raisedDeckRun(): HeadlessRun {
   };
 }
 
+export function raisedDeckGroupsRun(): HeadlessRun {
+  const scenario = createRaisedDeckGroupsScenario();
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'stand-below-deck', RAISED_DECK_GROUND_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: RAISED_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      }),
+      issue(0, 'stand-on-deck', RAISED_DECK_PLATFORM_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: RAISED_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+      }),
+    ],
+    finalTick: 120,
+  };
+}
+
+export function raisedDeckStairGroupsRun(exchange = false): HeadlessRun {
+  const scenario = createRaisedDeckStairGroupsScenario(exchange);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'file-upstairs', RAISED_DECK_GROUND_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: STAIR_GROUP_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+      }),
+      ...(exchange
+        ? [
+            issue(0, 'file-downstairs', RAISED_DECK_PLATFORM_GROUP_ID, 1, {
+              kind: 'move',
+              destinationMeters: STAIR_GROUP_GROUND_DESTINATION,
+              destinationSurfaceId: RAISED_DECK_GROUND_ID,
+            }),
+          ]
+        : []),
+    ],
+    finalTick: exchange ? 3400 : 2100,
+  };
+}
+
 export function clearanceTrialRun(layout: ClearanceTrialLayout): HeadlessRun {
   const scenario = createClearanceTrialScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -1430,6 +1488,19 @@ async function main(): Promise<void> {
     process.stdout.write(
       `${JSON.stringify(runHeadless(winterMeadowRun(layout), createRapierSpatialQueries))}\n`,
     );
+    return;
+  }
+  if (process.argv[2] === '--raised-deck-stair-groups') {
+    const mode = process.argv[3] ?? 'climb';
+    if (mode !== 'climb' && mode !== 'exchange')
+      throw new Error('Expected the raised deck stair group mode to be climb or exchange.');
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(raisedDeckStairGroupsRun(mode === 'exchange')))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--raised-deck-groups') {
+    process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckGroupsRun()))}\n`);
     return;
   }
   if (process.argv[2] === '--raised-deck') {
