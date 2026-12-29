@@ -1198,7 +1198,6 @@ export class BattlefieldScene {
   }
 
   setCameraPreset(preset: BattlefieldCameraPreset): void {
-    this.figureDetailDirty = true;
     this.camera.movement.resetZoomVelocity();
     this.camera.movement.resetRotationVelocity();
     this.camera.movement.resetPanVelocity();
@@ -2694,8 +2693,6 @@ export class BattlefieldScene {
 
   private updateFigureDetails(): void {
     if (!this.figureDetailDirty) return;
-    // ArcRotateCamera computes its position from the pending preset on demand.
-    this.camera.getViewMatrix();
     this.figureDetailDirty = false;
     const candidates: { figure: Figure; distance: number }[] = [];
     for (const figure of this.figures.values()) {
