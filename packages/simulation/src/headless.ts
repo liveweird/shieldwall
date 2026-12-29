@@ -232,6 +232,14 @@ import {
   MOUNTED_TARGET,
 } from './mountedScenario.js';
 import {
+  createMountedChargeScenario,
+  mountedChargeDestination,
+  MOUNTED_CHARGE_LAYOUTS,
+  MOUNTED_CHARGE_LOADS,
+  type MountedChargeLayout,
+  type MountedChargeLoad,
+} from './mountedChargeScenario.js';
+import {
   createDraftScenario,
   DRAFT_DRIVER_ID,
   DRAFT_GROUP_ID,
@@ -1165,6 +1173,33 @@ export function localGuardRun(layout: LocalGuardLayout): HeadlessRun {
   return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 90 };
 }
 
+export function mountedChargeRun(
+  layout: MountedChargeLayout,
+  load: MountedChargeLoad,
+): HeadlessRun {
+  const scenario = createMountedChargeScenario(layout, load);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    finalTick: 240,
+    commands: [
+      issue(0, 'mount-horse', MOUNTED_GROUP_ID, 1, {
+        kind: 'mount',
+        riderEntityId: MOUNTED_RIDER_ID,
+        horseEntityId: MOUNTED_HORSE_ID,
+      }),
+      issue(30, 'charge-lane', MOUNTED_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: mountedChargeDestination(layout),
+        style: 'charge',
+      }),
+    ],
+  };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1914,6 +1949,19 @@ async function main(): Promise<void> {
     await initializeRapier();
     const run = engagementStanceRun(stance, layout);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--mounted-charge') {
+    const layout = MOUNTED_CHARGE_LAYOUTS.find((value) => value === (process.argv[3] ?? 'open'));
+    const load = MOUNTED_CHARGE_LOADS.find((value) => value === (process.argv[4] ?? 'standard'));
+    if (!layout || !load)
+      throw new Error(
+        `Choose ${MOUNTED_CHARGE_LAYOUTS.join(', ')} and ${MOUNTED_CHARGE_LOADS.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(mountedChargeRun(layout, load), createRapierSpatialQueries))}\n`,
+    );
     return;
   }
   if (process.argv[2] === '--mounted') {

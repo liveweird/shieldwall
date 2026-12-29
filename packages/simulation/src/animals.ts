@@ -42,6 +42,7 @@ export interface AnimalRidingInput {
   readonly facingRadians?: number;
   readonly gait: 'walk' | 'trot' | 'canter';
   readonly riderLoadKg: number;
+  readonly loadSensitiveBraking?: boolean;
   readonly holding?: boolean;
   /** L01 supplies the same load- and injury-qualified profile used by command planning. */
   readonly traversalProfile?: TerrainTraversalProfile;
@@ -850,7 +851,7 @@ export class AnimalSystem {
       const braking =
         (riding.draft?.brakingMetersPerSecondSquared ??
           profile.gait.decelerationMetersPerSecondSquared) *
-        (riding.draft ? loadFactor * draftTraction : 1);
+        (riding.draft ? loadFactor * draftTraction : riding.loadSensitiveBraking ? loadFactor : 1);
       const brakingSpeed = Math.sqrt(Math.max(0, 2 * braking * remaining));
       speedCap = probeSweep.traversable
         ? Math.min(
@@ -864,7 +865,9 @@ export class AnimalSystem {
       profile.gait.accelerationMetersPerSecondSquared * loadFactor * currentDraftTraction;
     const deceleration = riding.draft
       ? riding.draft.brakingMetersPerSecondSquared * loadFactor * currentDraftTraction
-      : profile.gait.decelerationMetersPerSecondSquared / loadFactor;
+      : riding.loadSensitiveBraking
+        ? profile.gait.decelerationMetersPerSecondSquared * loadFactor
+        : profile.gait.decelerationMetersPerSecondSquared / loadFactor;
     const speedDelta =
       (speedCap >= animal.speedMetersPerSecond ? acceleration : deceleration) / TICK_HZ;
     const nextSpeed =

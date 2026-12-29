@@ -223,7 +223,10 @@ export class ObservationProjection {
         !frame.factionSeesPoint(factionId, event.contactPositionMeters)
       )
         continue;
-      state.melee.push({ key, event: clone(event) });
+      const projected = clone(event);
+      if (projected.mountedCharge && !state.ownEntityIds.has(event.attackerId))
+        delete projected.mountedCharge;
+      state.melee.push({ key, event: projected });
       retainedKeys.add(key);
       trimToLimit(state.melee, MELEE_EVENT_LIMIT);
     }
