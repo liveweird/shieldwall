@@ -3,6 +3,7 @@ import type {
   ArenaObstacle,
   GroundPointMeters,
 } from '../../contracts/src/index.js';
+import { animalProfile } from './animalProfiles.js';
 import { TERRAIN_GATES_V10_RULESET_ID } from './rulesets.js';
 import { distanceSquared, segmentsWithinDistance, type Segment } from './spatial.js';
 import type { TerrainModel } from './terrain.js';
@@ -43,6 +44,7 @@ interface MountedPassageClaim {
   readonly yieldingId: string;
   readonly radius: number;
   readonly separation: number;
+  winnerEntered: boolean;
 }
 
 interface CachedPlan {
@@ -55,6 +57,13 @@ interface CachedPlan {
 
 function compareIdentifiers(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function compareApproaches(left: MountedApproach, right: MountedApproach): number {
+  return (
+    left.intent.readyTick - right.intent.readyTick ||
+    compareIdentifiers(left.intent.horse.entityId, right.intent.horse.entityId)
+  );
 }
 
 function sweepSegments(route: readonly GroundPointMeters[]): Segment[] {
@@ -129,10 +138,12 @@ export class MountedPassageTraffic {
     const approachById = new Map(approaches.map((item) => [item.intent.horse.entityId, item]));
     for (const [factionId, claim] of this.claims) {
       const winner = byId.get(claim.winnerId);
-      const oldOrder = approachById.get(claim.winnerId);
+      const currentOrder = approachById.get(claim.winnerId);
+      const inside = !!winner && gateContainsPoint(claim.gate, winner.positionMeters, claim.radius);
+      claim.winnerEntered ||= inside;
       const keepsApproaching =
-        oldOrder?.intent.commandId === claim.winnerCommandId &&
-        routesTouchGates([oldOrder.route], [claim.gate], claim.radius);
+        currentOrder?.intent.commandId === claim.winnerCommandId &&
+        routesTouchGates([currentOrder.route], [claim.gate], claim.radius);
       const yielding = approachById.get(claim.yieldingId);
       const waitingRoute =
         yielding && routesTouchGates([yielding.route], [claim.gate], claim.radius)
@@ -141,20 +152,23 @@ export class MountedPassageTraffic {
       const landingOccupied =
         winner &&
         (routeNearPosition(waitingRoute, winner.positionMeters, claim.separation) ||
-          (oldOrder && pathsConflict(oldOrder.route, waitingRoute, claim.separation)));
-      if (
-        (!winner || !gateContainsPoint(claim.gate, winner.positionMeters, claim.radius)) &&
-        !keepsApproaching &&
-        !landingOccupied
-      )
-        this.claims.delete(factionId);
+          (claim.winnerEntered &&
+            currentOrder &&
+            pathsConflict(currentOrder.route, waitingRoute, claim.separation)));
+      if (!inside && !keepsApproaching && !landingOccupied) {
+        const replacement =
+          !claim.winnerEntered &&
+          currentOrder &&
+          currentOrder.intent.commandId !== claim.winnerCommandId &&
+          !activeFootFactions.has(factionId)
+            ? this.reassignBankClaim(claim, currentOrder, yielding)
+            : undefined;
+        if (replacement) this.claims.set(factionId, replacement);
+        else this.claims.delete(factionId);
+      }
     }
 
-    const ordered = approaches.sort(
-      (left, right) =>
-        left.intent.readyTick - right.intent.readyTick ||
-        compareIdentifiers(left.intent.horse.entityId, right.intent.horse.entityId),
-    );
+    const ordered = approaches.sort(compareApproaches);
     for (const [index, first] of ordered.entries()) {
       if (
         !first.entry ||
@@ -240,10 +254,30 @@ export class MountedPassageTraffic {
     return { intent, route, ...(entries.length === 1 ? { entry: entries[0] } : {}) };
   }
 
+  private reassignBankClaim(
+    claim: MountedPassageClaim,
+    replacement: MountedApproach,
+    waiting: MountedApproach | undefined,
+  ): MountedPassageClaim | undefined {
+    if (
+      replacement.entry?.gate.key !== claim.gate.key ||
+      waiting?.entry?.gate.key !== claim.gate.key ||
+      waiting.entry.direction === replacement.entry.direction
+    )
+      return undefined;
+    if (compareApproaches(waiting, replacement) < 0) {
+      const reprioritized = this.claim(waiting, replacement, claim.gate, claim.winnerId);
+      if (reprioritized) return reprioritized;
+    }
+    // The new command can retain a physically clear approach if reversing it has no safe stage.
+    return this.claim(replacement, waiting, claim.gate);
+  }
+
   private claim(
     first: MountedApproach,
     second: MountedApproach,
     gate: NarrowGate,
+    brakingHorseId?: string,
   ): MountedPassageClaim | undefined {
     const radius = Math.max(first.intent.profile.radiusMeters, second.intent.profile.radiusMeters);
     const firstInside = gateContainsPoint(gate, first.intent.horse.positionMeters, radius);
@@ -251,11 +285,20 @@ export class MountedPassageTraffic {
     if (firstInside && secondInside) return undefined;
     const winner = secondInside ? second : first;
     const loser = secondInside ? first : second;
-    const waiting = loser.intent.horse.positionMeters;
+    const horse = loser.intent.horse;
+    const waiting = horse.positionMeters;
+    const speed = horse.speedMetersPerSecond;
+    const moving = speed > STATIONARY_SPEED_METERS_PER_SECOND;
+    const gait = animalProfile(horse.profileId).gait;
+    // Allow a low-speed superseded approach to brake with extra room for sloped ground.
+    const brakingRoom = moving ? speed ** 2 / gait.decelerationMetersPerSecondSquared : 0;
     const separation = first.intent.profile.radiusMeters + second.intent.profile.radiusMeters;
     if (
-      loser.intent.horse.speedMetersPerSecond > STATIONARY_SPEED_METERS_PER_SECOND ||
-      routeNearPosition(winner.route, waiting, separation) ||
+      (moving &&
+        (brakingHorseId !== horse.entityId ||
+          speed > gait.walkMetersPerSecond / 2 ||
+          gateContainsPoint(gate, waiting, radius + brakingRoom))) ||
+      routeNearPosition(winner.route, waiting, separation + brakingRoom) ||
       routeNearPosition(loser.route, winner.intent.destinationMeters, separation)
     )
       return undefined;
@@ -266,6 +309,7 @@ export class MountedPassageTraffic {
       yieldingId: loser.intent.horse.entityId,
       radius,
       separation,
+      winnerEntered: firstInside || secondInside,
     };
   }
 }

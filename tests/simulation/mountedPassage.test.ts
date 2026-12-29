@@ -22,6 +22,7 @@ beforeAll(async () => {
 
 const [south, north] = MOUNTED_PASSAGE_RIDERS;
 interface Claim {
+  winnerCommandId: string;
   winnerId: string;
   yieldingId: string;
   gate: NarrowGate;
@@ -194,3 +195,90 @@ it('does not claim a ford without a viable capability-specific route', () => {
   for (const profile of [INFANTRY_TRAVERSAL_PROFILE, injured])
     expect(terrainGatesForRuleset(terrain, profile, run.scenario.rulesetId)).toEqual([]);
 }, 20_000);
+
+it.each([
+  { clearance: 'room to brake', offset: 0.65, winner: north, waiter: south },
+  { clearance: 'original bank placement', offset: 0, winner: south, waiter: north },
+])(
+  'revalidates a bank-side reissue with $clearance',
+  ({ offset, winner, waiter }) => {
+    const run = mountedPassageRun();
+    // Leave enough side clearance for the lead's stopping sweep on the bank.
+    for (const body of [...run.scenario.entities, ...run.scenario.animals!])
+      if (body.entityId === south.horseId || body.entityId === south.riderId)
+        body.positionMeters.x -= offset;
+    const original = run.commands!.find(
+      ({ command }) => command.commandId === `cross-${south.groupId}`,
+    )!;
+    const reissueTick = 57;
+    const replacement = {
+      ...original,
+      receivedTick: reissueTick,
+      command: { ...original.command, commandId: 'replace-south-crossing' },
+    };
+    const commands = [...run.commands!, replacement];
+    const battle = new BattleSession(run.battleId, run.scenario, createRapierSpatialQueries);
+    try {
+      const internal = battle as unknown as {
+        animals: { states: readonly AnimalReplayState[] };
+        mountedPassageTraffic: { claims: ReadonlyMap<string, Claim>; waiting: ReadonlySet<string> };
+      };
+      let claimBeforeReplacement: Claim | undefined;
+      let claimAfterReplacement: Claim | undefined;
+      let previous = internal.animals.states;
+      while (battle.tick < run.finalTick) {
+        for (const { boundFactionId, command } of commands.filter(
+          ({ receivedTick }) => receivedTick === battle.tick,
+        ))
+          expect(battle.submit(boundFactionId, command).status).toBe('accepted');
+        battle.advanceTicks(1);
+        const view = battle.observe('reed');
+        const claim = internal.mountedPassageTraffic.claims.get('reed');
+        const next = internal.animals.states;
+        const lead = next.find(({ entityId }) => entityId === south.horseId)!;
+        if (view.tick === reissueTick) {
+          claimBeforeReplacement = claim;
+          expect(claim?.winnerId).toBe(south.horseId);
+          expect(gateContainsPoint(claim!.gate, lead.positionMeters, claim!.radius)).toBe(false);
+        }
+        if (view.tick === reissueTick + 1) {
+          claimAfterReplacement = claim;
+          expect(claim?.winnerId).toBe(winner.horseId);
+          expect(claim).not.toBe(claimBeforeReplacement);
+          expect(claim?.winnerCommandId).toBe(
+            winner === south ? replacement.command.commandId : `cross-${north.groupId}`,
+          );
+          expect(internal.mountedPassageTraffic.waiting.has(waiter.horseId)).toBe(true);
+        }
+        if (claimAfterReplacement && claim === claimAfterReplacement) {
+          const waitingHorse = next.find(({ entityId }) => entityId === waiter.horseId)!;
+          expect(gateContainsPoint(claim.gate, waitingHorse.positionMeters, claim.radius)).toBe(
+            false,
+          );
+        }
+        const sweeps = next.map(({ positionMeters }, index) => ({
+          from: previous[index].positionMeters,
+          to: positionMeters,
+        }));
+        expect(segmentsWithinDistance(sweeps[0], sweeps[1], 2.44 - 1e-8)).toBe(false);
+        previous = next;
+        if (view.ownGroups.every(({ movement }) => movement?.status === 'arrived')) break;
+      }
+      expect(claimBeforeReplacement).toBeDefined();
+      expect(claimAfterReplacement).toBeDefined();
+      expect(
+        battle.observe('reed').ownGroups.every(({ movement }) => movement?.status === 'arrived'),
+      ).toBe(true);
+      const trace = battle.exportTrace();
+      const replay = replayTrace(trace, createRapierSpatialQueries);
+      try {
+        expect(replay.exportTrace()).toEqual(trace);
+      } finally {
+        replay.dispose();
+      }
+    } finally {
+      battle.dispose();
+    }
+  },
+  20_000,
+);
