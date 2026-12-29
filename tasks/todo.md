@@ -252,6 +252,7 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
 
 - [ ] **S22b — Warrior model redesign**
   - Status: the redesign in commit `980a852` covers the implementation. The owner's visual acceptance remains pending.
+  - Green Pike follow-up uses the owner’s `green_pike.glb` for close views of Reed Norse spear-and-shield infantry. Keep the standard formation model and modular weapon fallback. Check the [in-game comparison](../docs/design/warrior-redesign.md#green-pike), grip seams, leader clasp and weapon changes.
   - Scope: an original stylized Norse and Frankish roster with grounded anatomy, layered period clothes, distinct weapon silhouettes and visibly different leaders and factions. Use Northgard and Age of Empires IV as broad visual references.
   - Acceptance: the owner can recognize spear, axe, bow and leader silhouettes at tactical distance, and see distinct garment, face and equipment details on inspection. Both cultures and factions have high- and low-detail models and maintain measured equipment spans, shared rig, and animation clips.
   - Verify: before/after battle captures at both camera distances, asset validation, browser rendering and cloak selection tests, and visual review of the revised roster. See the [warrior art direction](../docs/design/warrior-redesign.md).

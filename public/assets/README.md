@@ -36,10 +36,18 @@ Each marked range must contain complete triangles. The validator checks the rang
 
 ## Original source and provenance
 
-The generator creates all mesh geometry, rigging, animation keyframes, colors, materials and texture pixels for Shieldwall. The [historical kit design](../../docs/design/historical-asset-kit.md) records the archaeological references and the choices made to keep the stylized roster easy to read.
+The generator creates all mesh geometry, rigging, animation keyframes, colors, materials and texture pixels for the eight base kits and the procedural inspection baseline. The [historical kit design](../../docs/design/historical-asset-kit.md) records the archaeological references and the choices made to keep the stylized roster easy to read.
 
 The [S22b art direction and concept](../../docs/design/warrior-redesign.md) record the roster design and the concept image provenance.
 
-## One-warrior art preview
+## Green Pike
 
-`warrior-norse-spearman-preview.glb` is an optional inspection model for one Reed warrior in the Shieldwall Drill or 12v12 skirmish. The [head sculpt](../../tools/assets/norse-spearman-head.mjs), [clothing and grip](../../tools/assets/norse-spearman-clothing.mjs) and [baked shading](../../tools/assets/norse-spearman-finish.mjs) are editable JavaScript meshes and original Shieldwall work. The preview shares the detailed Reed Norse sculpt and clips with the standard roster. Only the opt-in preview loads this extra file, whose art revision identifies the inspection variant. To regenerate the review model, run `docker compose run --build --rm assets pnpm assets:generate --spearman-preview`.
+The owner supplied `green_pike.glb` for adaptation in Shieldwall. The source identifies ComfyUI as its generator. The original mesh and textures came from that file. No separate redistribution license was supplied. Keep the 50 MB input outside the web bundle and confirm rights before external distribution. Its SHA-256 is `47955efffb9029f6f2608415acaaf4f2da076f6138293058d63d74846c15a96a`.
+
+Run `sh tools/assets/import-green-pike.sh ~/Downloads/green_pike.glb` from the repository root. The [wrapper](../../tools/assets/import-green-pike.sh) mounts the input read-only and installs pinned meshoptimizer and sharp versions inside a disposable asset container. The [adapter](../../tools/assets/import-green-pike.mjs) checks the source hash, simplifies the textured surface, fits the common rig and clips, separates the measured spear and shield, and adds a gilt leader clasp. It writes the self-contained `green-pike.glb` with embedded JPEG base color, packed occlusion/roughness/metallic and normal maps. The source-specific cuts and bone landmarks need refitting for any other sculpt.
+
+Only close Reed Norse spear-and-shield infantry use this file. The battlefield loads it on demand, retaining the regular kit while pending or on failure. The `Body` extras include strand indices for the twelve appearance profiles. The other nodes are `Shield`, `Spear` and `LeaderCloak`. Dropping the spear or changing to another kit switches back to the full roster asset. The [Green Pike checks](../../tests/battlefield/greenPike.test.ts) cover validation, budget, grip seams, appearance and animation.
+
+## Procedural inspection baseline
+
+`warrior-norse-spearman-preview.glb` preserves the earlier one-warrior inspection baseline. The [head sculpt](../../tools/assets/norse-spearman-head.mjs), [clothing and grip](../../tools/assets/norse-spearman-clothing.mjs) and [baked shading](../../tools/assets/norse-spearman-finish.mjs) are editable JavaScript meshes and original Shieldwall work. The preview shares the detailed Reed Norse sculpt and clips with the standard roster. The opt-in camera now compares Green Pike against the regular lineup without loading the baseline file. To regenerate the review model, run `docker compose run --build --rm assets pnpm assets:generate --spearman-preview`.

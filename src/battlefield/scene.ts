@@ -191,7 +191,7 @@ export interface ProjectedOwnEntity {
   entityId: string;
   weaponKind: MeleeWeaponProfile['kind'] | 'bow';
   daggerMeshVisible?: boolean;
-  warriorArt: 'stock' | 'spearman-preview';
+  warriorArt: WarriorArt;
   xRatio: number;
   yRatio: number;
   cameraPosition: { x: number; y: number; z: number };
@@ -233,6 +233,7 @@ export interface RoutePreviewTelemetry {
 }
 
 type WarriorDetail = 'high' | 'low';
+type WarriorArt = 'stock' | 'green-pike';
 export type WarriorCulture = 'norse' | 'frankish';
 type WarriorContainers = Readonly<Record<'reed' | 'hill', Record<WarriorDetail, AssetContainer>>>;
 type RenderQualificationHost = {
@@ -244,7 +245,7 @@ type QualificationWindow = Window & {
 };
 
 interface FigureSkin {
-  art: 'stock' | 'spearman-preview';
+  art: WarriorArt;
   detail: WarriorDetail;
   rootNodes: Node[];
   animations: AnimationGroup[];
@@ -531,6 +532,8 @@ export class BattlefieldScene {
   private arenaArt: ArenaArtKind = 'meadow';
   private currentObstacleKey = '';
   private disposed = false;
+  private greenPikeRequest?: AbortController;
+  private greenPikeContainer?: AssetContainer;
   private pointerDown: PointerPress | null = null;
   private commandInput = INSPECTION_INPUT;
   private readonly marquee: HTMLDivElement;
@@ -546,7 +549,8 @@ export class BattlefieldScene {
     private readonly canvas: HTMLCanvasElement,
     private readonly warriorContainers: WarriorContainers,
     private readonly callbacks: BattlefieldCallbacks,
-    private readonly spearmanPreviewContainer?: AssetContainer,
+    private readonly warriorCulture: WarriorCulture,
+    private readonly spearmanArtPreview: boolean,
     qualificationHost?: RenderQualificationHost,
   ) {
     this.scene = warriorContainers.reed.low.scene;
@@ -571,8 +575,8 @@ export class BattlefieldScene {
     );
     this.camera.lowerBetaLimit = 0.18;
     this.camera.upperBetaLimit = 1.38;
-    this.camera.lowerRadiusLimit = spearmanPreviewContainer ? 0.48 : 5;
-    if (spearmanPreviewContainer) this.camera.minZ = 0.04;
+    this.camera.lowerRadiusLimit = spearmanArtPreview ? 0.48 : 5;
+    if (spearmanArtPreview) this.camera.minZ = 0.04;
     this.camera.upperRadiusLimit = 180;
     this.camera.wheelDeltaPercentage = 0.012;
     this.camera.panningSensibility = 75;
@@ -591,8 +595,8 @@ export class BattlefieldScene {
     this.shadows = new ShadowGenerator(1024, sun);
     this.shadows.usePercentageCloserFiltering = true;
     this.shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
-    this.shadows.bias = spearmanPreviewContainer ? 0.00015 : 0.0015;
-    this.shadows.normalBias = spearmanPreviewContainer ? 0.009 : 0.025;
+    this.shadows.bias = spearmanArtPreview ? 0.00015 : 0.0015;
+    this.shadows.normalBias = spearmanArtPreview ? 0.009 : 0.025;
     this.shadows.setDarkness(0.32);
     const shadowMap = this.shadows.getShadowMap();
     if (shadowMap) {
@@ -744,9 +748,6 @@ export class BattlefieldScene {
         loadWarriorContainer(warriorAssetPath(culture, 'hill', 'high'), scene),
         loadWarriorContainer(warriorAssetPath(culture, 'hill', 'low'), scene),
       ]);
-      const spearmanPreviewContainer = spearmanArtPreview
-        ? await loadWarriorContainer('/assets/warrior-norse-spearman-preview.glb', scene)
-        : undefined;
       const battlefield = new BattlefieldScene(
         canvas,
         {
@@ -754,7 +755,8 @@ export class BattlefieldScene {
           hill: { high: enemyHigh, low: enemyLow },
         },
         callbacks,
-        spearmanPreviewContainer,
+        culture,
+        spearmanArtPreview,
         qualificationHost,
       );
       battlefield.resize();
@@ -1188,7 +1190,7 @@ export class BattlefieldScene {
     this.camera.movement.resetZoomVelocity();
     this.camera.movement.resetRotationVelocity();
     this.camera.movement.resetPanVelocity();
-    if (!this.spearmanPreviewContainer) {
+    if (!this.spearmanArtPreview) {
       this.camera.lowerRadiusLimit = 5;
       this.camera.minZ = 1;
     }
@@ -1289,11 +1291,7 @@ export class BattlefieldScene {
         this.camera.beta = 0.92;
       }
     }
-    if (
-      preset === 'close' &&
-      this.spearmanPreviewContainer &&
-      this.selectedEntityId === 'reed-wall-1'
-    ) {
+    if (preset === 'close' && this.spearmanArtPreview && this.selectedEntityId === 'reed-wall-1') {
       const selected = this.observation?.ownEntities.find(
         (entity) => entity.entityId === this.selectedEntityId,
       );
@@ -1396,6 +1394,7 @@ export class BattlefieldScene {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.greenPikeRequest?.abort();
     this.unpublishRenderDiagnostics();
     this.resizeObserver.disconnect();
     this.keyboardCamera.dispose();
@@ -1419,7 +1418,7 @@ export class BattlefieldScene {
       containers.high.dispose();
       containers.low.dispose();
     }
-    this.spearmanPreviewContainer?.dispose();
+    this.greenPikeContainer?.dispose();
     this.weather.dispose();
     this.fire.dispose();
     this.structures.dispose();
@@ -2500,6 +2499,47 @@ export class BattlefieldScene {
     return figure;
   }
 
+  private async loadGreenPike(): Promise<void> {
+    const request = new AbortController();
+    this.greenPikeRequest = request;
+    try {
+      const response = await fetch('/assets/green-pike.glb', { signal: request.signal });
+      if (!response.ok) return;
+      const bytes = await response.arrayBuffer();
+      if (this.disposed) return;
+      const container = await loadWarriorContainer(new Uint8Array(bytes), this.scene);
+      if (this.disposed) {
+        container.dispose();
+        return;
+      }
+      this.greenPikeContainer = container;
+      this.figureDetailDirty = true;
+    } catch {
+      // The stock skin remains available while loading and after a failed request.
+    }
+  }
+
+  private greenPikeFor(
+    entityId: string,
+    own: boolean,
+    kitFaction: keyof WarriorContainers,
+    detail: WarriorDetail,
+    visible: Figure['visibleGear'],
+  ): AssetContainer | undefined {
+    if (
+      detail !== 'high' ||
+      this.warriorCulture !== 'norse' ||
+      kitFaction !== 'reed' ||
+      !visible.nodes.has('Spear') ||
+      !visible.nodes.has('Shield') ||
+      visible.nodes.has('Quiver') ||
+      (this.spearmanArtPreview && (!own || entityId !== 'reed-wall-1'))
+    )
+      return undefined;
+    if (!this.greenPikeRequest) void this.loadGreenPike();
+    return this.greenPikeContainer;
+  }
+
   private createFigureSkin(
     root: TransformNode,
     entityId: string,
@@ -2509,15 +2549,8 @@ export class BattlefieldScene {
     detail: WarriorDetail,
     visible: Figure['visibleGear'],
   ): FigureSkin {
-    const previewContainer =
-      detail === 'high' &&
-      entityId === 'reed-wall-1' &&
-      own &&
-      (this.observation?.scenarioId === 'shieldwall-12v12' ||
-        this.observation?.scenarioId === 'skirmish-12v12')
-        ? this.spearmanPreviewContainer
-        : undefined;
-    const container = previewContainer ?? this.warriorContainers[kitFaction][detail];
+    const greenPike = this.greenPikeFor(entityId, own, kitFaction, detail, visible);
+    const container = greenPike ?? this.warriorContainers[kitFaction][detail];
     const prefix = `${own ? 'own' : 'contact'}-${entityId}-${detail}-`;
     const instance = container.instantiateModelsToScene(
       (name) => `${prefix}${name}`,
@@ -2555,7 +2588,7 @@ export class BattlefieldScene {
     }
     const leaderCloakMeshes = meshes.filter((mesh) => belongsToSourceNode(mesh, 'LeaderCloak'));
     const skin: FigureSkin = {
-      art: previewContainer ? 'spearman-preview' : 'stock',
+      art: greenPike ? 'green-pike' : 'stock',
       detail,
       rootNodes: instance.rootNodes,
       animations: instance.animationGroups,
@@ -2647,28 +2680,43 @@ export class BattlefieldScene {
         changes.push({ figure, detail: 'low' });
     }
     for (const figure of close) {
-      if (figure.skin.detail === 'low') changes.push({ figure, detail: 'high' });
+      if (
+        figure.skin.detail === 'low' ||
+        (this.greenPikeContainer &&
+          figure.skin.art === 'stock' &&
+          this.greenPikeFor(
+            figure.entityId,
+            figure.own,
+            figure.kitFaction,
+            'high',
+            figure.visibleGear,
+          ))
+      )
+        changes.push({ figure, detail: 'high' });
     }
     this.figureDetailDirty = changes.length > DETAIL_CHANGES_PER_FRAME;
-    for (const { figure, detail } of changes.slice(0, DETAIL_CHANGES_PER_FRAME)) {
-      const previous = figure.skin;
-      figure.skin = this.createFigureSkin(
-        figure.root,
-        figure.entityId,
-        figure.own,
-        figure.kitFaction,
-        figure.leader,
-        detail,
-        figure.visibleGear,
-      );
-      this.applyFigurePose(figure, figure.lastPoseTick);
-      this.disposeFigureSkin(previous);
-      this.syncFigureShadowCasters(figure);
-    }
+    for (const { figure, detail } of changes.slice(0, DETAIL_CHANGES_PER_FRAME))
+      this.replaceFigureSkin(figure, detail);
     if (changes.length > 0) {
       this.invalidateShadows();
       this.queueProjection();
     }
+  }
+
+  private replaceFigureSkin(figure: Figure, detail: WarriorDetail): void {
+    const previous = figure.skin;
+    figure.skin = this.createFigureSkin(
+      figure.root,
+      figure.entityId,
+      figure.own,
+      figure.kitFaction,
+      figure.leader,
+      detail,
+      figure.visibleGear,
+    );
+    this.applyFigurePose(figure, figure.lastPoseTick);
+    this.disposeFigureSkin(previous);
+    this.syncFigureShadowCasters(figure);
   }
 
   private createStowedGear(
@@ -2743,12 +2791,27 @@ export class BattlefieldScene {
   ): void {
     const visible = visibleEquipment(equipment, weaponState);
     if (figure.equipmentKey === visible.key) return;
-    for (const node of figure.skin.equipmentNodes)
-      node.setEnabled(visible.nodes.has(sourceName(node.name)));
-    if (figure.stowedGear) this.setStowedGear(figure.stowedGear, visible);
-    this.syncFigureShadowCasters(figure);
+    const greenPike = this.greenPikeFor(
+      figure.entityId,
+      figure.own,
+      figure.kitFaction,
+      figure.skin.detail,
+      visible,
+    );
+    // Stock skins omit the dagger unless the loadout includes one.
+    const rebuild =
+      (figure.skin.art === 'green-pike' && !greenPike) ||
+      (visible.dagger && !figure.visibleGear.dagger);
     figure.equipmentKey = visible.key;
     figure.visibleGear = visible;
+    if (figure.stowedGear) this.setStowedGear(figure.stowedGear, visible);
+    if (rebuild) {
+      this.replaceFigureSkin(figure, figure.skin.detail);
+      return;
+    }
+    for (const node of figure.skin.equipmentNodes)
+      node.setEnabled(visible.nodes.has(sourceName(node.name)));
+    this.syncFigureShadowCasters(figure);
   }
 
   private updateOwnFigure(
@@ -3046,7 +3109,7 @@ export class BattlefieldScene {
         entity.positionMeters.y + 0.055,
         entity.positionMeters.z,
       );
-      if (this.spearmanPreviewContainer) ring.visibility = isSelected ? 0.28 : 0.1;
+      if (this.spearmanArtPreview) ring.visibility = isSelected ? 0.28 : 0.1;
       ring.material = isSelected ? this.selectedMaterial : this.groupMaterial;
     }
     for (const [entityId, ring] of this.selectionRings) {

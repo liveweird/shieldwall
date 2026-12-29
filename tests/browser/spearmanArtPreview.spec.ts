@@ -1,12 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-const previewAsset = '/assets/warrior-norse-spearman-preview.glb';
+const greenPikeAsset = '/assets/green-pike.glb';
 
 test('shows one Norse spearman preview in the Shieldwall Drill', async ({ page }) => {
   test.setTimeout(150_000);
-  const previewResponses: number[] = [];
+  const assetResponses: number[] = [];
   page.on('response', (response) => {
-    if (new URL(response.url()).pathname === previewAsset) previewResponses.push(response.status());
+    if (new URL(response.url()).pathname === greenPikeAsset) assetResponses.push(response.status());
   });
 
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -18,8 +18,8 @@ test('shows one Norse spearman preview in the Shieldwall Drill', async ({ page }
 
   const projection = page.locator('output[data-entity-id="reed-wall-1"]');
   await expect(projection).toHaveAttribute('data-warrior-detail', 'high', { timeout: 45_000 });
-  await expect(projection).toHaveAttribute('data-warrior-art', 'spearman-preview');
-  await expect.poll(() => previewResponses).toEqual([200]);
+  await expect(projection).toHaveAttribute('data-warrior-art', 'green-pike', { timeout: 60_000 });
+  await expect.poll(() => assetResponses).toEqual([200]);
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
   await canvas.screenshot({ path: test.info().outputPath('spearman-close.png') });
 
@@ -37,25 +37,101 @@ test('shows one Norse spearman preview in the Shieldwall Drill', async ({ page }
   );
 });
 
-test('the standard Shieldwall Drill does not request the preview asset', async ({ page }) => {
-  const warriorAssets: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('/assets/warrior-')) warriorAssets.push(request.url());
+test('loads Green Pike during close inspection in a regular 12v12 skirmish', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1640, height: 1080 });
+  let releaseAsset!: () => void;
+  const assetGate = new Promise<void>((resolve) => {
+    releaseAsset = resolve;
   });
+  let assetRequests = 0;
+  await page.route(`**${greenPikeAsset}`, async (route) => {
+    assetRequests += 1;
+    await assetGate;
+    await route.continue();
+  });
+  const inspect = page.getByLabel('Inspect warrior');
+  const spearman = page.locator('output[data-entity-id="reed-wall-1"]');
+  const close = page.getByRole('button', { name: 'Close inspection' });
+  try {
+    await page.goto('/?mode=command&arena=skirmish&renderer=webgl');
+    await inspect.selectOption('reed-wall-1', { timeout: 45_000 });
+    await page.getByRole('button', { name: 'Overlook' }).click();
+    await expect(spearman).toHaveAttribute('data-warrior-detail', 'low');
+    await expect(spearman).toHaveAttribute('data-warrior-art', 'stock');
+    expect(assetRequests).toBe(0);
+
+    await close.click();
+    await expect(spearman).toHaveAttribute('data-warrior-detail', 'high');
+    await expect(spearman).toHaveAttribute('data-warrior-art', 'stock');
+    await expect.poll(() => assetRequests).toBe(1);
+  } finally {
+    releaseAsset();
+  }
+  await expect(spearman).toHaveAttribute('data-warrior-art', 'green-pike', { timeout: 60_000 });
+  await inspect.selectOption('reed-wall-5');
+  await close.click();
+  const leader = page.locator('output[data-entity-id="reed-wall-5"]');
+  await expect(leader).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(leader).toHaveAttribute('data-warrior-art', 'green-pike');
+  await expect(page.locator('[data-friendly-cloaks]')).toHaveAttribute('data-friendly-cloaks', '2');
+  expect(assetRequests).toBe(1);
+  await page.getByLabel('Tactical battlefield', { exact: true }).screenshot({
+    path: test.info().outputPath('green-pike-line-close.png'),
+  });
+});
+
+test('uses the stock high-detail warrior when Green Pike cannot load', async ({ page }) => {
+  test.setTimeout(120_000);
+  const assetResponses: number[] = [];
+  page.on('response', (response) => {
+    if (new URL(response.url()).pathname === greenPikeAsset) assetResponses.push(response.status());
+  });
+  await page.route(`**${greenPikeAsset}`, (route) => route.fulfill({ status: 404 }));
   await page.goto('/?mode=command&arena=shieldwall&renderer=webgl');
-  await expect(page.getByLabel('Inspect warrior')).toBeVisible({ timeout: 45_000 });
-  await page.getByLabel('Inspect warrior').selectOption('reed-wall-1');
+  await page.getByLabel('Inspect warrior').selectOption('reed-wall-1', { timeout: 45_000 });
   await page.getByRole('button', { name: 'Close inspection' }).click();
+  await expect.poll(() => assetResponses).toEqual([404]);
   const projection = page.locator('output[data-entity-id="reed-wall-1"]');
   await expect(projection).toHaveAttribute('data-warrior-detail', 'high', { timeout: 45_000 });
   await expect(projection).toHaveAttribute('data-warrior-art', 'stock');
-  expect(warriorAssets.some((url) => new URL(url).pathname === previewAsset)).toBe(false);
+});
+
+test('updates the high-detail art as a spear is dropped and picked up', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/?mode=command&arena=weapon-pickup&renderer=webgl');
+  const inspect = page.getByLabel('Inspect warrior');
+  const close = page.getByRole('button', { name: 'Close inspection' });
+  await inspect.selectOption('reed-stance-defender-1', { timeout: 45_000 });
+  await close.click();
+  const defender = page.locator('output[data-entity-id="reed-stance-defender-1"]');
+  await expect(defender).toHaveAttribute('data-warrior-art', 'green-pike', { timeout: 45_000 });
+
+  await page.getByRole('button', { name: 'Drop weapon' }).click();
+  const play = page.getByRole('button', { name: '1×', exact: true });
+  await play.click();
+  const weapons = page.getByRole('list', { name: 'Visible weapons on the ground' });
+  await expect(weapons.getByRole('listitem')).toContainText('Norse spear');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(defender).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(defender).toHaveAttribute('data-warrior-detail', 'high');
+
+  await page.getByLabel('Selected group').selectOption('reed-stance-reserve');
+  await inspect.selectOption('reed-stance-reserve-1');
+  await close.click();
+  const reserve = page.locator('output[data-entity-id="reed-stance-reserve-1"]');
+  await expect(reserve).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(reserve).toHaveAttribute('data-warrior-art', 'stock');
+  await weapons.getByRole('button', { name: 'Pick up' }).click();
+  await play.click();
+  await expect(reserve).toHaveAttribute('data-warrior-art', 'green-pike');
+  await expect(reserve).toHaveAttribute('data-weapon-kind', 'spear');
 });
 
 async function openSkirmishPreview(page: Page) {
-  const previewResponses: number[] = [];
+  const assetResponses: number[] = [];
   page.on('response', (response) => {
-    if (new URL(response.url()).pathname === previewAsset) previewResponses.push(response.status());
+    if (new URL(response.url()).pathname === greenPikeAsset) assetResponses.push(response.status());
   });
 
   await page.setViewportSize({ width: 1640, height: 1080 });
@@ -67,8 +143,8 @@ async function openSkirmishPreview(page: Page) {
 
   const projection = page.locator('output[data-entity-id="reed-wall-1"]');
   await expect(projection).toHaveAttribute('data-warrior-detail', 'high', { timeout: 45_000 });
-  await expect(projection).toHaveAttribute('data-warrior-art', 'spearman-preview');
-  await expect.poll(() => previewResponses).toEqual([200]);
+  await expect(projection).toHaveAttribute('data-warrior-art', 'green-pike', { timeout: 60_000 });
+  await expect.poll(() => assetResponses).toEqual([200]);
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
   return { projection, canvas };
 }
@@ -82,7 +158,7 @@ async function captureSkirmishAngles(
   const anglePicker = page.getByLabel('Warrior angle');
   for (const angle of angles) {
     await anglePicker.selectOption(angle);
-    await expect(projection).toHaveAttribute('data-warrior-art', 'spearman-preview');
+    await expect(projection).toHaveAttribute('data-warrior-art', 'green-pike');
     await canvas.screenshot({ path: test.info().outputPath(`skirmish-${angle}.png`) });
   }
 }
@@ -115,7 +191,7 @@ test('keeps the Norse spearman preview through a march in the 12v12 skirmish', a
   await expect(projection).toHaveAttribute('data-pose-clip', 'GuardMarch', { timeout: 30000 });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('button', { name: 'Close inspection' }).click();
-  await expect(projection).toHaveAttribute('data-warrior-art', 'spearman-preview');
+  await expect(projection).toHaveAttribute('data-warrior-art', 'green-pike');
   await canvas.screenshot({ path: test.info().outputPath('skirmish-march.png') });
   await expect(page.getByRole('link', { name: 'Restart 12v12' })).toHaveAttribute(
     'href',

@@ -1283,7 +1283,7 @@ function mergeLowBody(sourceParts, materials, material) {
   return { merged, usedParts };
 }
 
-function makeAnimations(store, nodeByJoint) {
+function makeAnimations(store, nodeByJoint, fitClip = undefined) {
   const pitch = (keys) => keys.map(([time, angle]) => [time, [1, 0, 0], angle]);
   const roll = (keys) => keys.map(([time, angle]) => [time, [0, 0, 1], angle]);
   const hold = (axis, angle) => [
@@ -1657,6 +1657,7 @@ function makeAnimations(store, nodeByJoint) {
     },
   );
   return clips.map((clip) => {
+    fitClip?.(clip);
     const samplers = [],
       channels = [];
     for (const [joint, keys] of Object.entries(clip.tracks)) {
@@ -1995,20 +1996,35 @@ async function writeWarrior(filename, glb) {
   console.log(`wrote ${file} (${glb.length.toLocaleString()} bytes)`);
 }
 
-await mkdir(outputDirectory, { recursive: true });
-if (!process.argv.includes('--spearman-preview')) {
-  for (const culture of ['norse', 'frankish']) {
-    for (const faction of ['reed', 'hill']) {
-      for (const quality of ['high', 'low']) {
-        const prefix = culture === 'norse' ? 'warrior' : 'warrior-frankish';
-        await writeWarrior(
-          `${prefix}-${faction}-${quality}.glb`,
-          makeGlb(faction, quality, culture),
-        );
+export {
+  BinaryStore,
+  JOINTS,
+  ellipsoid,
+  emptyPrimitive,
+  encodeGlb,
+  encodePrimitive,
+  makeAnimations,
+};
+
+if (import.meta.main) {
+  await mkdir(outputDirectory, { recursive: true });
+  if (!process.argv.includes('--spearman-preview')) {
+    for (const culture of ['norse', 'frankish']) {
+      for (const faction of ['reed', 'hill']) {
+        for (const quality of ['high', 'low']) {
+          const prefix = culture === 'norse' ? 'warrior' : 'warrior-frankish';
+          await writeWarrior(
+            `${prefix}-${faction}-${quality}.glb`,
+            makeGlb(faction, quality, culture),
+          );
+        }
       }
     }
   }
-}
-{
-  await writeWarrior('warrior-norse-spearman-preview.glb', makeGlb('reed', 'high', 'norse', true));
+  {
+    await writeWarrior(
+      'warrior-norse-spearman-preview.glb',
+      makeGlb('reed', 'high', 'norse', true),
+    );
+  }
 }

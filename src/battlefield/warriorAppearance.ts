@@ -281,6 +281,41 @@ function fittedGeometry(
   return copy;
 }
 
+// The imported head is a continuous surface. Blend the jaw and beard into
+// the neck without removing triangles, and tint only the mapped strands.
+function fittedPikeman(source: Geometry, strands: readonly number[], index: number) {
+  const profile = profiles[index];
+  const positions = new Float32Array(source.getVerticesData(VertexBuffer.PositionKind)!);
+  const colors = new Float32Array((positions.length / 3) * 4).fill(1);
+  for (const i of strands) {
+    for (let c = 0; c < 3; c++)
+      colors[i * 4 + c] = Math.min(1.75, profile.hair[c] / profiles[0].hair[c]);
+  }
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i] - 0.012,
+      y = positions[i + 1],
+      z = positions[i + 2];
+    if (y < 1.46 || y > 1.72 || Math.abs(x) > 0.235) continue;
+    // The head is turned in the bind pose. Work along its own forward axis.
+    const forward = 0.84 * z - 0.54 * x;
+    const side = 0.84 * x + 0.54 * z;
+    const jaw =
+      clamp((1.7 - y) / 0.12) * clamp((y - 1.46) / 0.045) * clamp((forward + 0.02) / 0.11);
+    const width = jaw * side * (profile.jaw - 1 - profile.taper * 0.15);
+    positions[i] += 0.84 * width;
+    positions[i + 2] += 0.54 * width;
+    const chin = clamp((forward - 0.08) / 0.08) * clamp((1.61 - y) / 0.1);
+    const hair = clamp((-forward - 0.055) / 0.07) * clamp((1.64 - y) / 0.14);
+    positions[i + 1] +=
+      jaw * chin * (1 - profile.beard) * 0.05 +
+      hair * (1 - profile.length) * 0.033 * clamp((y - 1.46) / 0.045);
+  }
+  const copy = source.copy(source.id + '-green-pike-' + index);
+  copy.setVerticesData(VertexBuffer.PositionKind, positions, false, 3);
+  copy.setVerticesData(VertexBuffer.ColorKind, colors, false, 4);
+  return copy;
+}
+
 const variants = new WeakMap<Geometry, Map<string, Geometry>>();
 
 export function applyWarriorAppearance(
@@ -293,17 +328,19 @@ export function applyWarriorAppearance(
     container.transformNodes.find((node) => node.name === 'Body') ??
     container.meshes.find((node) => node.name === 'Body');
   const appearance: Appearance | undefined = body?.metadata?.gltf?.extras?.appearance;
-  if (!appearance) return;
+  const strands: number[] | undefined = body?.metadata?.gltf?.extras?.strands;
+  if (!appearance && !strands) return;
   const index =
-    (warriorAppearanceIndex(entityId) + (appearance.culture === 'frankish' ? 4 : 0)) %
+    (warriorAppearanceIndex(entityId) + (appearance?.culture === 'frankish' ? 4 : 0)) %
     profiles.length;
   for (const mesh of meshes) {
     const source = mesh.geometry;
     const material = mesh.material?.name;
     if (!source || !material) continue;
-    const regions = appearance.surfaces[material];
+    const regions =
+      appearance?.surfaces[material] ?? (strands && mesh.name.endsWith('Body') ? [] : undefined);
     if (!regions) continue;
-    const personal = material === 'Complexion' || material === 'LowBodyPalette';
+    const personal = Boolean(strands) || material === 'Complexion' || material === 'LowBodyPalette';
     if (
       !personal &&
       !regions.some(
@@ -319,14 +356,9 @@ export function applyWarriorAppearance(
     if (!cache) variants.set(source, (cache = new Map()));
     let geometry = cache.get(key);
     if (!geometry || geometry.isDisposed()) {
-      geometry = fittedGeometry(
-        source,
-        appearance,
-        regions,
-        role,
-        index,
-        material === 'LowBodyPalette',
-      );
+      geometry = strands
+        ? fittedPikeman(source, strands, index)
+        : fittedGeometry(source, appearance!, regions, role, index, material === 'LowBodyPalette');
       cache.set(key, geometry);
     }
     geometry.applyToMesh(mesh);
