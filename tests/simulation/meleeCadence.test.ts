@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
   parseScenario,
+  parseFactionObservation,
   parseWorkerResponse,
   type FactionObservation,
   type MeleeEvent,
@@ -189,6 +190,92 @@ describe('L17 melee cadence', () => {
           observedStrikeTick: 15,
         }).pose.clip,
       ).toBe('GuardThrust');
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('preserves the first own strike sample after the dense event list evicts its event', () => {
+    const input = meleeCadenceRun('varied', 100, true);
+    const session = new BattleSession(input.battleId, input.scenario, createRapierSpatialQueries);
+    try {
+      let missing = false;
+      for (let tick = 4; tick <= 32 && !missing; tick += 4) {
+        session.advanceTicks(4);
+        const frame = parseFactionObservation(session.observe('reed'));
+        expect(frame.enemyContacts.length).toBeGreaterThan(0);
+        expect(
+          frame.enemyContacts.every(
+            ({ meleeState }) => !meleeState || !('strikeResolved' in meleeState),
+          ),
+        ).toBe(true);
+        const warrior = frame.ownEntities.find(
+          ({ entityId, meleeState }) =>
+            meleeState?.phase === 'recovery' &&
+            meleeState.strikeResolved &&
+            meleeState.phaseStartedTick > tick - 4 &&
+            !frame.meleeEvents?.some(
+              ({ attackerId, tick: strikeTick }) =>
+                attackerId === entityId && strikeTick === meleeState.phaseStartedTick,
+            ),
+        );
+        if (!warrior || warrior.meleeState?.phase !== 'recovery') continue;
+        expect(frame.meleeEvents).toHaveLength(64);
+        const batchedInput = {
+          tick,
+          positionMeters: warrior.positionMeters,
+          meleeState: warrior.meleeState,
+          reaction: { kind: 'hit' as const, tick: warrior.meleeState.phaseStartedTick },
+          weaponKind: 'spear' as const,
+        };
+        const frameBefore = initialWarriorPoseState();
+        const sample = updateWarriorPose(frameBefore, batchedInput);
+        expect(sample.pose.clip).toBe('Thrust');
+        expect(sample.pose.progress).toBeGreaterThanOrEqual(0.65);
+        expect(updateWarriorPose(sample, batchedInput).pose).toEqual(sample.pose);
+        expect(updateWarriorPose(sample, { ...batchedInput, tick: tick + 1 }).pose.clip).toBe(
+          'Hit',
+        );
+        missing = true;
+      }
+      expect(missing).toBe(true);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('keeps a cancelled wind-up distinct from a resolved strike in own observations', () => {
+    const input = meleeCadenceRun('varied', 8, true);
+    const session = new BattleSession(input.battleId, input.scenario, createRapierSpatialQueries);
+    try {
+      session.advanceTicks(5);
+      const actor = () =>
+        session
+          .observe('reed')
+          .ownEntities.find(({ entityId }) => entityId === 'reed-cadence-001')!;
+      expect(actor().meleeState?.phase).toBe('wind-up');
+      expect(
+        session.submit('reed', {
+          schemaVersion: 1,
+          battleId: input.battleId,
+          commandId: 'hold-before-contact',
+          issuerFactionId: 'reed',
+          groupId: 'reed-cadence-line',
+          groupRevision: 1,
+          order: { kind: 'hold' },
+        }).status,
+      ).toBe('accepted');
+      session.advanceTicks(1);
+      expect(actor().meleeState).toMatchObject({ phase: 'recovery', phaseStartedTick: 6 });
+      expect(actor().meleeState).not.toHaveProperty('strikeResolved');
+      expect(
+        updateWarriorPose(initialWarriorPoseState(), {
+          tick: 6,
+          positionMeters: actor().positionMeters,
+          meleeState: actor().meleeState,
+          reaction: { kind: 'hit', tick: 6 },
+        }).pose.clip,
+      ).toBe('Hit');
     } finally {
       session.dispose();
     }

@@ -525,7 +525,7 @@
           "additionalProperties": false,
           "properties": {
             "phase": {
-              "enum": ["wind-up", "recovery"]
+              "const": "wind-up"
             },
             "phaseStartedTick": {
               "$ref": "#/$defs/Tick"
@@ -533,6 +533,17 @@
             "phaseEndsTick": {
               "$ref": "#/$defs/Tick"
             }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["phase", "phaseStartedTick", "phaseEndsTick"],
+          "additionalProperties": false,
+          "properties": {
+            "phase": { "const": "recovery" },
+            "phaseStartedTick": { "$ref": "#/$defs/Tick" },
+            "phaseEndsTick": { "$ref": "#/$defs/Tick" },
+            "strikeResolved": { "const": true }
           }
         }
       ]
@@ -2281,7 +2292,8 @@
                   "l13-formation-contact-v1",
                   "l13-engagement-stance-v1",
                   "l13-local-guard-v1",
-                  "l17-melee-cadence-v1"
+                  "l17-melee-cadence-v1",
+                  "l17-melee-cadence-v2"
                 ]
               }
             }

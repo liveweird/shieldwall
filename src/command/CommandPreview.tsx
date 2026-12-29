@@ -877,7 +877,7 @@ function createCommandScenario() {
     case 'guard-trial':
       return createLocalGuardScenario(guardLayout);
     case 'melee-cadence':
-      return createMeleeCadenceScenario(meleeCadence);
+      return createMeleeCadenceScenario(meleeCadence, 8, true);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':

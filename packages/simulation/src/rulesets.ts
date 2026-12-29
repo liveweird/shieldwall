@@ -49,6 +49,11 @@ export const TOWER_COMPANIES_RULESET_ID = 'l10-tower-companies-v1';
 export const MELEE_CLEARANCE_RULESET_ID = 'l13-melee-clearance-v1';
 export const FORMATION_CONTACT_RULESET_ID = 'l13-formation-contact-v1';
 export const MELEE_CADENCE_RULESET_ID = 'l17-melee-cadence-v1';
+export const MELEE_CADENCE_V2_RULESET_ID = 'l17-melee-cadence-v2';
+
+export function supportsMeleeCadence(rulesetId: string | undefined): boolean {
+  return rulesetId === MELEE_CADENCE_RULESET_ID || rulesetId === MELEE_CADENCE_V2_RULESET_ID;
+}
 
 export function supportsFormationContact(rulesetId: string | undefined): boolean {
   return rulesetId === FORMATION_CONTACT_RULESET_ID;
@@ -64,7 +69,7 @@ export function supportsEngagementStance(rulesetId: string | undefined): boolean
 export function supportsMeleeClearance(rulesetId: string | undefined): boolean {
   return (
     rulesetId === MELEE_CLEARANCE_RULESET_ID ||
-    rulesetId === MELEE_CADENCE_RULESET_ID ||
+    supportsMeleeCadence(rulesetId) ||
     supportsFormationContact(rulesetId) ||
     supportsEngagementStance(rulesetId)
   );

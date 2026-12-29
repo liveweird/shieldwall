@@ -45,7 +45,7 @@ import {
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import {
   FRANKISH_RULESET_ID,
-  MELEE_CADENCE_RULESET_ID,
+  supportsMeleeCadence,
 } from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
 import {
@@ -742,7 +742,7 @@ export class BattlefieldScene {
 
     const reactions = observedReactions(observation);
     const cadenceStrikes =
-      observation?.rulesetId === MELEE_CADENCE_RULESET_ID
+      observation && supportsMeleeCadence(observation.rulesetId)
         ? new Map(observation.meleeEvents?.map(({ attackerId, tick }) => [attackerId, tick]))
         : undefined;
     const mountedRiderIds = new Set(

@@ -94,9 +94,15 @@ export type MeleeState =
       phaseStartedTick: Tick;
     }
   | {
-      phase: 'wind-up' | 'recovery';
+      phase: 'wind-up';
       phaseStartedTick: Tick;
       phaseEndsTick: Tick;
+    }
+  | {
+      phase: 'recovery';
+      phaseStartedTick: Tick;
+      phaseEndsTick: Tick;
+      strikeResolved?: true;
     };
 export type Tick = number;
 export type LeadershipRoleId = 'norse-retinue-leader' | 'norse-hersir' | 'frankish-retinue-leader';

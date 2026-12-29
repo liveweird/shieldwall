@@ -144,6 +144,7 @@ export class MeleeCombat {
   readonly damage: CombatDamage;
   private readonly pending = new Map<string, PendingAttack>();
   private readonly attackSequences = new Map<string, number>();
+  private readonly resolvedRecoveries = new WeakSet<NonNullable<LivingEntity['meleeState']>>();
   private readonly attackOpenings = new Map<string, AttackOpening>();
   private readonly events: MeleeEvent[] = [];
 
@@ -253,6 +254,7 @@ export class MeleeCombat {
           phaseStartedTick: tick,
           phaseEndsTick: pending.recoveryEndsTick,
         };
+        if (this.varyMeleeCadence) this.resolvedRecoveries.add(attacker.meleeState);
       }
       this.pending.delete(impact.attackerId);
       this.pushEvent(impact.event);
@@ -315,6 +317,12 @@ export class MeleeCombat {
       phaseEndsTick: pending?.recoveryEndsTick ?? state.phaseEndsTick,
     };
     this.pending.delete(entity.entityId);
+  }
+
+  ownObservedMeleeState(state: LivingEntity['meleeState']): LivingEntity['meleeState'] {
+    return state?.phase === 'recovery' && this.resolvedRecoveries.has(state)
+      ? { ...state, strikeResolved: true }
+      : state;
   }
 
   recentEvents(): readonly MeleeEvent[] {
