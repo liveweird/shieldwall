@@ -14,4 +14,10 @@ The sword's overall length, blade length and mass follow the Metropolitan Museum
 
 The playable plans are an open approach and a sheltered route along the outbuildings. Human movement, sight and the CPU use existing authoritative rules. The arena's collision bounds and sight blockers define the building placement and visible roof envelope. Review a complete seeded skirmish against the common CPU and verify observation limits under the distinct equipment and buildings.
 
-Further cultures, armor, ranged profiles, working animals and source-supported doctrine remain in [L04](../../tasks/todo.md#later-milestones).
+## Frankish Estate Archers
+
+The second 12v12 match uses the same estate. Each retinue has an eight-person shieldwall and a four-person bow group with three archers and a sword-armed leader. Each archer carries a spear, round shield, bow and twelve arrows. Chapter 9 of the Aachen capitulary, commonly dated to 802–803, specifies that equipment and a spare bowstring. The spare string has no in-game action. Simon Coupland identifies textual evidence for yew and discusses uncertainty about Carolingian bow forms. The archer allocation, the bow's geometry, mass and draw parameters, and the use of the shared iron-point arrow and flight calibration are provisional. [Aachen capitulary, chapter 9](https://www.dmgh.de/mgh_capit_1/index.htm#page/171/mode/1up) · [Edition and dating](https://capitularia.uni-koeln.de/en/capit/pre814/bk-nr-077/) · [Coupland, *Carolingian Arms and Armor in the Ninth Century*](https://deremilitari.org/2014/02/carolingian-arms-and-armor-in-the-ninth-century/)
+
+**Hill CPU doctrine** restarts the match with the same roster, terrain, and seed. **Bow support** can pause the spear line for up to two seconds when a nearby group on a Shoot order has a visible target and a clear lane. The line resumes ordinary decisions when the window expires, the shot disappears, or enemies close in. **Shared CPU** uses the established group priorities. The way the spear line gives time for a volley is an interpretation for this drill. Both versions use the same command, sight, ammunition, and friendly-lane rules.
+
+Further cultures, armor, mounted roles, working animals, and doctrine comparisons remain in [L04](../../tasks/todo.md#later-milestones).

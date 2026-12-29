@@ -20,6 +20,14 @@ Withdrawal accepts a destination in the arena. The player supplies the retreat d
 
 Form formation builds slots at the requested bearing and assigns warriors to them. Reorient formation changes the bearing by turning the warriors around their actual center. Each warrior retains their relative place, including the spacing around gaps and partly filled ranks. Each tick checks the turn against terrain, obstacles and the other warriors. If there is insufficient room, the whole formation holds its last safe pose and reports blockage. The formation stance and standing engagement setting carry through the turn. [Turning Yard checkpoint](../development/l15-turning-yard-checkpoint.md).
 
+### Rank depth and the infantry wedge
+
+The formation controls let players trade frontage for depth by setting the number of rows. A single row gives a broad line, one warrior per rank gives a column, and intermediate depths divide the group across several ranks. The shieldwall remains a close-order stance. The account of Maldon supports the presence of a shieldwall, with exact spacing and rank depth still open to interpretation. [The Battle of Maldon](https://oldenglishpoetry.camden.rutgers.edu/battle-of-maldon/)
+
+The game’s wedge places a narrow front ahead of progressively broader ranks. Saxo Grammaticus describes rows of two, three, four and so on in one legendary account and gives a different pattern elsewhere. He wrote around 1200, and the surviving Old Norse evidence for the *svínfylking* also comes from later texts. A sixth-century account by Agathias describes a pointed Frankish–Alemannic array at Casilinum. That account gives a closer Frankish comparison, with a different scale and its own literary conventions. Together these sources support a plausible shape for play and leave its exact use and dimensions uncertain. [Saxo, Book VII](https://hrafn-wikinger.com/en/sources/gesta-danorum/book-vii/) · [Saxo, Book I](https://original.sacred-texts.com/neu/saxo/saxo01.htm) · [Philip Rance, pp. 75–77](https://real.mtak.hu/24952/1/Romania_Gothica_u.pdf#page=76)
+
+The filled, centered ranks and adaptation to group size are provisional. The wedge uses normal infantry spacing and individual combat rules. Facing, equipment, reach, occupied space and morale determine what happens when the formation moves or meets opposition. [Formation orders checkpoint](../development/m1-formation-orders-checkpoint.md#row-count-and-wedge)
+
 ## Physical coverage
 
 Each able shield bearer facing within 15° of its preferred shieldwall bearing may brace while holding, engaging, settled, or withdrawing in a rigid formation. The simulation derives the observable `shieldBraced` field from the current state. Forming, passage and ordinary travel release the brace.
@@ -32,7 +40,7 @@ The original stylized warrior assets use a 0.9 m round shield and separate guard
 
 ## Casualties and regrouping
 
-Incapacitated warriors remain at their position as collision obstacles. A casualty interrupts the affected group's engagement, changes surviving membership revision, and puts the survivors on hold. Their preferred formation bearing and stance are retained, and offsets are rebuilt from their actual positions. The gap persists until a new explicit formation order moves them through checked space. A fallen warrior may obstruct the attempted reformation. Split and merge continue to rebuild groups at actual positions while clearing formation preference. Individual wounds, stamina and recovery persist.
+Incapacitated warriors remain at their position as collision obstacles. A casualty changes the group's membership revision. The original shieldwall drill puts the survivors on hold. Skirmish groups and groups with an explicit combat formation policy can continue an existing Engage order. Their preferred formation bearing and stance are retained, and offsets are rebuilt from their actual positions. The gap persists until warriors move from those positions. A fallen warrior may obstruct the attempted reformation. Split and merge continue to rebuild groups at actual positions while clearing formation shape preference. Individual wounds, stamina and recovery persist.
 
 ## Formation under pressure
 
@@ -47,6 +55,12 @@ The Old English poem about Maldon describes both a shieldwall and individual act
 The Formation Contact trial lets warriors using Engage nearby make short adjustments around their assigned places. Individual sight attracts steps toward reachable opponents and spacing keeps bodies apart. A stepping shield bearer releases the brace until their next settled pose. Hold fixes the current positions, and Move, withdrawal and rout use the normal movement authority.
 
 A pressured, tired or wounded front warrior can give their place to a fresh reserve. Both use a collision-checked path around their file, and the exposed opening remains real until the reserve reaches it. The exchange preserves the actual places reached if a new order, incapacity, rout or a blocked path interrupts it. [Formation Contact checkpoint](../development/l13a-formation-contact-checkpoint.md)
+
+### Combat formation preference
+
+Choose **Preserve formation** to have the warriors fight from their positions during **Engage nearby**. Choose **Engage at will** to let individual warriors step out of their ranks to reach nearby opponents they perceive. The local approach uses checked movement and the warrior's current pace. It can expose gaps, and shield coverage follows the actual position and facing of each warrior. A warrior’s weapon, reach and available space still determine their attacks.
+
+Hold stops this movement. Travel, withdrawal and morale-driven actions retain their authority. Switching back to Preserve holds the positions reached so far. Issue **Form formation** to assemble the group again through checked movement. The preference is separate from the formation shape and from the attack initiative stance. The first implementation covers directly controlled ground infantry.
 
 ### Automatic self-defense
 

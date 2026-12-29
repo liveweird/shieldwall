@@ -38,3 +38,9 @@ docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualific
 ```
 
 The timing records are in `test-results/l13a-dense-measurement.ndjson`. The focused test log is in `test-results/l13a-relief-final-focused.log`.
+
+## Player-controlled combat formation
+
+During **Engage nearby**, directly controlled infantry may **Preserve formation** or **Engage at will**. At will permits local steps and sidesteps toward personally perceived opponents, using the same fixed-tick movement checks and melee rules. The first tuning limits the approach to 2.4 m from the warrior’s position at the start of the engagement or policy change. Ability to engage, weapon readiness, terrain and nearby bodies still govern the movement. Preserve and Hold stop this footwork at the current positions. An explicit formation order is needed to assemble the group again. [Combat formation design](../design/shieldwall.md#combat-formation-preference)
+
+A matched reserve spearman stayed in rank and inflicted no wounds with Preserve. With Engage at will, the spearman took checked steps around the ally ahead and wounded the opponent. Other focused cases verify a nearby target behind an opaque screen, choosing an open opponent when low cover blocks the nearer one, and exact replay. The browser check changes the policy during an existing Engage order in Frankish Estate Archers. Full container verification passed 1,262 tests and built the production bundle. See `test-results/combat-formation-current.log`, `test-results/combat-formation/browser-final.log`, and `test-results/combat-formation/verify.log`.

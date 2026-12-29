@@ -8,6 +8,10 @@ Start the containerized dev server with `docker compose up --build -d dev` and o
 
 Drag left to orbit the camera, drag right to pan and scroll to zoom. Overlook frames the whole arena, Focus group frames the friendly group and Close inspection frames the selected individual or group. Camera movement during pause is independent of simulation state. Ground and rectangular obstacle meshes participate in camera collisions. On the development Mac, the scene was visually inspected in Firefox with the automatic graphics backend selection. Automated Chromium tests use WebGL 2 for predictable container execution.
 
+Click the battlefield or tab to it for keyboard camera control. **W/A/S/D** pan relative to the view. **Q/E** orbit left and right. The default arrow keys orbit, and Ctrl with the arrow keys pans. Moving focus to another control or switching away from the tab releases held keys.
+
+The keyboard browser check verifies all six key directions, focus on click, release on focus change and a stable paused tick, with no battle commands issued. See `test-results/keyboard-and-formations/browser-final.log`.
+
 The original stylized rigged models, side colors, spears and shields are visible, with directional lighting, shadows and group selection rings. The scene uses actual friendly observations and permitted enemy contacts. The [hidden-contact fixture](http://localhost:5173/?mode=command&vision=hidden) exposes a smaller observed roster. Terrain-, direction- and weather-dependent perception is still planned. The 200-character rendering feasibility test remains a separate M0 fixture, and performance qualification of the authoritative battlefield at that scale is open.
 
 ## Movement and replay evidence

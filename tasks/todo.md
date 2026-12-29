@@ -67,10 +67,12 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
 
 - [x] **S08 — Camera, selection and time controls**
   - Scope: web application input, worker bridge, renderer, HUD and browser tests.
-  - Acceptance: smooth pan/orbit/continuous zoom from full battlefield to nearby individual fighters. Keep selection stable, focus the map or selected warriors, avoid camera penetration and maintain order planning and camera control during pause. Player can set and observe time rate, return to 1× and see effective slowdown under overload. Browser behavior on visibility/background changes is explicit.
+  - Acceptance: smooth pan/orbit/continuous zoom from full battlefield to nearby individual fighters. The focused battlefield supports WASD for pan and Q/E for orbit. Keep selection stable, focus the map or selected warriors, avoid camera penetration and maintain order planning and camera control during pause. Player can set and observe time rate, return to 1× and see effective slowdown under overload. Browser behavior on visibility/background changes is explicit.
   - Verify: Playwright end-to-end zoom/focus, selection, orders, pause, resume and fast-forward with the normal worker. Verify stable selection and unchanged battle state during paused camera movement. Test command order independently of frame rate. Real-browser camera/input review.
   - Dependencies: S07.
   - Evidence: the authoritative 12v12 Worker drives the 3D arena, with observed warriors, roster and mesh selection, right-click move orders, continuous camera controls, three camera presets, static camera collision, and active pause/time controls. Verified with the real browser and containerized browser tests. See the [M1 tactical checkpoint](../docs/development/m1-tactical-checkpoint.md).
+  - Pointer follow-up: verified friendly hover and selection, right-click ground targeting after orbit and resize, and raised deck targeting at 2× pixel density. [Battlefield picking checkpoint](../docs/development/s09a-battlefield-orders-checkpoint.md).
+  - Keyboard follow-up: verified WASD pan and Q/E orbit during pause, camera focus and release on blur, and no movement while an order field has focus. [M1 tactical checkpoint](../docs/development/m1-tactical-checkpoint.md).
 
 - [x] **S09 — Group movement**
   - Scope: spatial adapter, group route/facing and individual movement systems, order previews.
@@ -79,12 +81,32 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Dependencies: S06, S07, S04.
   - Evidence: fixed-tick formation translation, deterministic static routing, Rapier capsule and relative swept collision checks, explicit arrival/blocked states, adaptive compression and original-slot reformation. Friendly route estimates use observed terrain. The current crowd ruleset advances dense feeders and assigns outward exit lanes, negotiates opposing friendly transits through a shared rectangular opening, and preserves original orders through yielding and cancellation. Verified 2/4/8-warrior dense lines, successive offset gates, friendly exchanges through 1.1–3 m gates, a 16-warrior passage in a 200-warrior roster, 200 independent moving warriors, static and dynamic blockage, deterministic replay and the interactive training arenas. Generalized navigation and terrain-aware crowd qualification are tracked in S18a. See the [crowd movement checkpoint](../docs/development/m1-crowd-movement-checkpoint.md) and [spatial checkpoint](../docs/development/m1-spatial-checkpoint.md).
 
+- [x] **S09a — Ordered ground waypoints**
+  - Scope: directly queued ground stops and editable battlefield route plans for a selected on-foot group, with up to eight stops and optional facing at each stop or at a single move destination.
+  - Acceptance: Move and Queue waypoints use primary clicks to place stops and primary drags to set facing. Click a marked stop to remove it from a draft or directly controlled route, including in Select after issuing a route or leaving the waypoint tool. Direct orders start or edit the route on the next advancing tick and wait while paused. A future stop can be removed without disturbing current movement. Removing the active stop advances to the following stop or holds if the route is empty. The explicit planner previews editable routes before issuing them, including for voice or courier delivery.
+  - Verify: modifier-free aiming and removal at high display density, deletion in Select after Issue route, ordered draft and live edits, paused batching, current and future deletion, exact replay, and legacy quick movement.
+  - Dependencies: S08, S09.
+  - Evidence: paused browser drafting and one-command execution, exact headless replay, blocked and rejected stops, order replacement, and forward and reverse two-gate continuations. [Waypoints checkpoint](../docs/development/s09a-battlefield-orders-checkpoint.md).
+  - Browser follow-up: verified Shift–left-click and Ctrl–right-drag on an open route at 2× pixel density. [Waypoints checkpoint](../docs/development/s09a-battlefield-orders-checkpoint.md).
+  - Live queue follow-up: verified movement starts during play and a paused queue runs on resume through the normal Worker. [Waypoints checkpoint](../docs/development/s09a-battlefield-orders-checkpoint.md#queue-a-stop-during-play).
+  - Blocked stop follow-up: identify the first unreachable waypoint in the route feedback. Verify three clear stops and a matched route whose third stop has an open center but an obstructed formation footprint. [Waypoints checkpoint](../docs/development/s09a-battlefield-orders-checkpoint.md#queue-a-stop-during-play).
+  - Order tools follow-up: verified modifier-free aiming and removal in draft and live routes, including head and suffix deletion in an occupied passage and exact replay. [Waypoints checkpoint](../docs/development/s09a-battlefield-orders-checkpoint.md#battlefield-order-tools).
+  - Select follow-up: verified clicking a waypoint after issuing a route, clicking the last stop after reselecting its group, and clicking the yellow flag after leaving Queue waypoints. [Waypoints checkpoint](../docs/development/s09a-battlefield-orders-checkpoint.md#battlefield-order-tools).
+
+- [x] **S09b — Selection-based battlefield controls**
+  - Scope: replace the Select, Move and Queue waypoints buttons for ordinary battlefield commands. Add an empty selection and rectangle selection of friendly groups. [Control proposal](plan.md#proposed-battlefield-controls).
+  - Acceptance: with no group selected, left-click a friendly warrior to select its group, drag a selection rectangle, or Shift–left-drag to rotate the camera. With a selection, click a friendly to switch groups, press Esc to clear selection, click ground to queue a stop, Shift–left-drag from ground to set a stop and its facing, or click a marked stop to remove it. Route geometry shows any automatic detour to the chosen stop. A selection of several groups keeps their group memberships and can receive movement orders while paused or during play. Use distinct hover feedback. Preserve WASD/Q/E and voice and courier delivery rules.
+  - Verify: empty selection persists across snapshots, box selection at multiple zoom levels, each pointer gesture at 2× pixel density in Chromium and Firefox, waypoint editing during play and pause, and several groups moving to distinct destinations around an obstacle.
+  - Dependencies: S08, S09a.
+  - Evidence: Chromium and Firefox verified two-zoom box selection, distinct routes beyond a wall, facing and waypoint edits. Chromium also verified cleared selection, camera traversal, and explicit voice delivery of an ordered route. [Controls checkpoint](../docs/development/s09a-battlefield-orders-checkpoint.md#selection-based-controls).
+
 - [x] **S10 — Split/join and formation orders**
   - Scope: group lifecycle and formation contracts, domain implementation, HUD controls and tests.
-  - Acceptance: split and merge selected same-side individuals atomically, maintain stable character identity and state. Stale group orders are explicitly invalidated. Form line/column and change facing/width.
-  - Verify: property tests across generated regroup sequences, UI split/join and movement through a bottleneck.
+  - Acceptance: split and merge selected same-side individuals atomically, maintain stable character identity and state. Stale group orders are explicitly invalidated. Form line/column, set an exact row count or wedge for infantry, and change facing/width.
+  - Verify: property tests across generated regroup sequences, UI split/join and movement through a bottleneck. Verify exact row counts, centered wedge geometry, physical reformation, subsequent travel and replay.
   - Dependencies: S08, S09.
   - Evidence: atomic split and merge commands, current-tick membership/revision validation and next-tick execution, non-reusable group identity, stopped affected movement and regenerated preferred offsets without altering warrior state, and friendly group-management UI. Explicit line, column, custom files per rank and facing orders use deterministic slot assignment and synchronized swept character movement. Verified physical reformation, occupied retry, interrupted orders, 100-warrior formation, explicit column travel through the chokepoint, replay and browser controls. See the [dynamic groups checkpoint](../docs/development/m1-dynamic-groups-checkpoint.md) and [formation orders checkpoint](../docs/development/m1-formation-orders-checkpoint.md). Further complex obstacle-aware formation movement is tracked in S18a.
+  - Formation follow-up: verified exact rows and wedge through the Worker, checked slot movement, mixed mounted rejection, casualty gaps and exact replay. [Historical formation design](../docs/design/shieldwall.md#rank-depth-and-the-infantry-wedge)
 
 - [x] **M1 gate — Command sandbox**
   - 12 vs 12 in a basic arena, camera, pause, speed controls, orders and dynamic groups all work via normal play. Benchmark accelerated travel and compare equal-tick outcomes at supported rates. Reproduce a seeded scenario headlessly and review all contract and container checks.
@@ -105,6 +127,13 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
   - Verify: mirrored duels, invariant tests across seeds, impact timing across render rates and simulation speeds, visual contact review.
   - Dependencies: S09, S11.
   - Evidence: fixed-tick weapon phases, physical reach and facing, anatomical and shield contact, ally/static obstruction, simultaneous damage resolution, persistent wounds, blood loss and incapacity with command group revision changes. The seeded playable duel demonstrates hit, block and miss feedback, individual readiness and close camera inspection. See the [S12 checkpoint](../docs/development/m2-melee-checkpoint.md) and [melee design](../docs/design/melee.md).
+
+- [x] **S12a — Targeted attacks in waypoint routes**
+  - Scope: queue an attack on a clicked visible enemy for a selected group, using the same ordered route as ground stops. [Control proposal](plan.md#proposed-battlefield-controls).
+  - Acceptance: left-click a target the group can legally attack to add an identifiable attack stop. Earlier route stops execute first. Resolve the attack with the group's normal movement, weapon and perception rules. An attack stop can be removed like a ground stop. Resolve targets lost or defeated before execution without exposing hidden positions.
+  - Verify: mixed ground and attack stops execute in issue order, then resume the route after the attack resolves. Check target movement, lost visibility, defeated targets, rejected targets, removal, pause and exact replay through the ordinary Worker.
+  - Dependencies: S12 for the engine. Battlefield integration uses S09b.
+  - Evidence: Chromium and Firefox queued a visible enemy between ground stops and observed the attack become active in order. Seven simulation tests cover melee and bow contact, stable removal references, filtering invalid targets, target and weapon loss, ally-spotted contacts, and exact replay. [Controls checkpoint](../docs/development/s09a-battlefield-orders-checkpoint.md#selection-based-controls).
 
 - [x] **S13 — Shieldwall combat**
   - Scope: formation-specific stance and spacing, shield coverage, hold/engage/disengage behavior.
@@ -384,6 +413,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Dependencies: M4; dependent animal content uses M5/L03 as appropriate.
   - [x] Qualify the 12v12 Frankish Estate skirmish with original regional art, a retinue leader and infantry kit, two approaches, and the shared observation-bound CPU. [Frankish Estate checkpoint](../docs/development/l04-frankish-estate-checkpoint.md).
   - [ ] Define evidence-supported doctrine and additional cultural rosters, including ranged and mounted roles, as source material and related mechanics permit.
+  - [x] Qualify Frankish Estate Archers with Carolingian foot archers, three matched bow-support comparisons, exact replays and a browser playthrough. [Frankish Estate Archers checkpoint](../docs/development/l04-frankish-archers-checkpoint.md).
 - [ ] **L05 — Optional sensing overlays and acoustic perception**
   - Scope: directional sight and hearing coverage for selected friendly warriors/groups, acoustic propagation and uncertain heard contacts, togglable tactical overlay UI.
   - Acceptance: visualize terrain/obstacle-, orientation- and weather-dependent sight and estimated hearing for a chosen sound class. Distinct unit/group overlays remain useful at different zoom levels and obey fog of war. Heard contacts expose only simulated detection information.
@@ -461,8 +491,10 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 
 - [x] **L13a — Local movement in formation melee**
   - Give warriors room for short local adjustments after contact. Allow individual exchanges, several warriors contesting the same space, uneven fronts and gaps while cohesive sections hold. Test local withdrawal and whether a tired or wounded warrior can be relieved when there is time and room.
+  - Let the player choose **Preserve formation** or **Engage at will** for directly controlled on-foot melee groups. Preserve keeps the ranks in their current positions. At will lets individuals approach nearby perceived opponents during **Engage nearby**. Hold, movement orders and morale retain priority. The policy is independent of attack initiative and formation shape.
   - Verify a matched open battle and a constrained frontage. Check that real spacing, collision, shield coverage, casualties and command intent govern local movement and reformation. [Formation contact design](../docs/design/shieldwall.md#local-fighting-after-contact).
   - Evidence: playable local steps, open and blocked rank relief, order interruption and 200-warrior simulation comparison. [Formation Contact checkpoint](../docs/development/l13a-formation-contact-checkpoint.md).
+  - Combat preference follow-up: verified the mode through the Frankish Estate Worker, a reserve spearman sidestepping a friendly obstruction and landing a strike, and replay and command-priority checks. [Formation Contact checkpoint](../docs/development/l13a-formation-contact-checkpoint.md#player-controlled-combat-formation).
 
 - [x] **L13b — Engagement stances and automatic self-defense**
   - Add three proposed group stances that govern individual attack initiation. **Attack on sight** can initiate against a threat the warrior detects. **Attack when engaged** reacts to a perceived immediate attack or direct threat, including before the first hit. **Remain passive** suppresses attack initiation and retaliation. A held shield still intercepts contact through its physical coverage.

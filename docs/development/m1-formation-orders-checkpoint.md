@@ -33,3 +33,9 @@ All eleven containerized browser cases passed before that input adjustment. The 
 ## Remaining work
 
 Complex obstacle-aware formation planning, crowd detours and navigation/performance qualification remain in S09. The bounded reformation planner can report no route in constrained assembly space. The M1 sandbox uses flat geometric collision checks; Rapier integration and terrain elevation are still planned. The user can issue another formation, move elsewhere, hold, or regroup. Combat, morale, stamina, leadership, historical equipment and perception remain later work packages.
+
+## Row count and wedge
+
+For a selected on-foot group, open **Formation** and enter **Rows** to distribute the warriors across that depth. Editing **Files per rank** returns to width-based layout. **Wedge** chooses a narrow front with wider ranks behind it. Adjust its row count or facing before choosing **Form formation**. The existing formation order moves warriors into the assigned places with the normal collision and movement checks. The group uses those places as its preferred layout for subsequent movement. [Historical design](../design/shieldwall.md#rank-depth-and-the-infantry-wedge)
+
+The browser follows eight warriors into five rows, then into a centered three-rank wedge. It checks that a subsequent directed move keeps the wedge and updates the formation editor’s bearing. Focused simulation and contract tests exercise deterministic placement, exact replay, rejection of mounted groups, and a casualty that leaves the surviving warriors in place. Container verification passed all 1,238 tests across 192 files and built the production bundle. See `test-results/keyboard-and-formations/formation-final.log`, `test-results/exact-formation-focused.log`, and `test-results/keyboard-and-formations/verify.log`.
