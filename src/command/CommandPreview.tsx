@@ -215,6 +215,10 @@ import {
 } from '../../packages/simulation/src/weaponLossScenario.js';
 import { createWeaponPickupScenario } from '../../packages/simulation/src/weaponPickupScenario.js';
 import {
+  createSidearmScenario,
+  SIDEARM_LOADOUTS,
+} from '../../packages/simulation/src/sidearmScenario.js';
+import {
   createLocalGuardScenario,
   LOCAL_GUARD_DEFENDER_ID,
   LOCAL_GUARD_LAYOUTS,
@@ -458,6 +462,9 @@ const isEvasionArena = query.get('arena') === 'evasion-trial';
 const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
 const isWeaponLossArena = query.get('arena') === 'weapon-loss';
 const isWeaponPickupArena = query.get('arena') === 'weapon-pickup';
+const isLastArrowArena = query.get('arena') === 'last-arrow';
+const sidearmLoadout = query.get('sidearm') === 'sword' ? 'sword' : 'knife';
+const sidearmLabels = { knife: 'Belt knife', sword: 'Sword control' } as const;
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -740,6 +747,7 @@ const hasTerrain =
   isInfantryChargeArena ||
   isWeaponLossArena ||
   isWeaponPickupArena ||
+  isLastArrowArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -822,6 +830,7 @@ const commandArenas = [
   'infantry-charge',
   'weapon-loss',
   'weapon-pickup',
+  'last-arrow',
   'fire',
   'structures',
   'custom',
@@ -901,6 +910,7 @@ function commandArenaHref(
     params.set('charge-layout', infantryChargeLayout);
   if (arena === 'guard-trial' && guardLayout !== 'side-lone')
     params.set('guard-layout', guardLayout);
+  if (arena === 'last-arrow' && sidearmLoadout === 'sword') params.set('sidearm', sidearmLoadout);
   if (arena === 'weapon-loss' && weaponLossLayout !== 'spare')
     params.set('weapon-layout', weaponLossLayout);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
@@ -1018,6 +1028,8 @@ function createCommandScenario() {
       return createActiveDefenseScenario(activeDefenseLayout, activeDefenseEnabled);
     case 'evasion-trial':
       return createEvasiveFootworkScenario(evasionLayout, evasionLoadout, evasionHold);
+    case 'last-arrow':
+      return createSidearmScenario(sidearmLoadout);
     case 'weapon-loss':
       return createWeaponLossScenario(weaponLossLayout);
     case 'weapon-pickup':
@@ -1567,6 +1579,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Charge Trial', 'infantry-charge', isInfantryChargeArena),
       scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
+      scenario('Last Arrow', 'last-arrow', isLastArrowArena),
     ],
   },
   {
@@ -3203,6 +3216,8 @@ function CommandBattle({
                 `Active Defense · ${activeDefenseLabels[activeDefenseLayout]}`
               ) : isEvasionArena ? (
                 `Evasion Trial · ${evasionLayoutLabels[evasionLayout]}`
+              ) : isLastArrowArena ? (
+                `Last Arrow · ${sidearmLabels[sidearmLoadout]}`
               ) : isWeaponLossArena ? (
                 `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
               ) : isWeaponPickupArena ? (
@@ -4471,6 +4486,32 @@ function CommandBattle({
                     </li>
                   ))}
               </ul>
+            </section>
+          )}
+
+          {isLastArrowArena && (
+            <section className="command-preview__weather-bar" aria-label="Last Arrow trial">
+              <label>
+                Bowman sidearm
+                <select
+                  value={sidearmLoadout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('last-arrow'), window.location.origin);
+                    next.searchParams.set('sidearm', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {SIDEARM_LOADOUTS.map((loadout) => (
+                    <option key={loadout} value={loadout}>
+                      {sidearmLabels[loadout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                Shoot the last arrow and let the bowman draw his sidearm. Move to X 0, Z 3.9 and
+                Engage nearby to test reach. Try again at X 0, Z 4.28.
+              </p>
             </section>
           )}
 

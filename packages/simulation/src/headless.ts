@@ -236,6 +236,14 @@ import {
   type WeaponPickupLayout,
 } from './weaponPickupScenario.js';
 import {
+  createSidearmScenario,
+  SIDEARM_ARCHER_GROUP_ID,
+  SIDEARM_INNER_POSITION,
+  SIDEARM_LOADOUTS,
+  SIDEARM_OUTER_POSITION,
+  type SidearmLoadout,
+} from './sidearmScenario.js';
+import {
   createLocalGuardScenario,
   LOCAL_GUARD_LAYOUTS,
   type LocalGuardLayout,
@@ -1282,6 +1290,31 @@ export function weaponPickupRun(layout: WeaponPickupLayout): HeadlessRun {
   };
 }
 
+export function sidearmRun(loadout: SidearmLoadout): HeadlessRun {
+  const scenario = createSidearmScenario(loadout);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'shoot-last-arrow', SIDEARM_ARCHER_GROUP_ID, 1, { kind: 'shoot' }),
+      issue(170, 'approach-outer-mark', SIDEARM_ARCHER_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: SIDEARM_OUTER_POSITION,
+      }),
+      issue(300, 'engage-outer-mark', SIDEARM_ARCHER_GROUP_ID, 1, { kind: 'engage' }),
+      issue(350, 'approach-inner-mark', SIDEARM_ARCHER_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: SIDEARM_INNER_POSITION,
+      }),
+      issue(390, 'engage-inner-mark', SIDEARM_ARCHER_GROUP_ID, 1, { kind: 'engage' }),
+    ],
+    finalTick: 450,
+  };
+}
+
 export function localGuardRun(layout: LocalGuardLayout): HeadlessRun {
   const scenario = createLocalGuardScenario(layout);
   return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 90 };
@@ -2120,6 +2153,16 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(mountedChargeRun(layout, load), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--last-arrow') {
+    const requested = process.argv[3] ?? 'knife';
+    const loadout = SIDEARM_LOADOUTS.find((value) => value === requested);
+    if (!loadout) throw new Error(`Choose ${SIDEARM_LOADOUTS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(sidearmRun(loadout), createRapierSpatialQueries))}\n`,
     );
     return;
   }

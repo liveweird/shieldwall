@@ -13,6 +13,8 @@ import {
 import measurements from './equipmentMeasurements.json';
 import frankishMeasurements from './frankishEquipmentMeasurements.json';
 
+export const NORSE_BELT_KNIFE_PROFILE_ID = 'norse-belt-knife-v1';
+
 const PROVISIONAL_EQUIPMENT_CATALOG: EquipmentCatalog = {
   weapons: [
     {
@@ -29,6 +31,14 @@ const PROVISIONAL_EQUIPMENT_CATALOG: EquipmentCatalog = {
       kind: 'sword',
       ...measurements.sword,
       massKilograms: 1.1,
+      hands: 1,
+    },
+    {
+      profileId: NORSE_BELT_KNIFE_PROFILE_ID,
+      label: 'Norse belt knife',
+      kind: 'dagger',
+      ...measurements.dagger,
+      massKilograms: 0.31,
       hands: 1,
     },
     {

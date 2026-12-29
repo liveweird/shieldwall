@@ -393,7 +393,7 @@ function tubeLengths(asset, bytes, meshName, primitiveIndex, tubeCount) {
   });
 }
 
-function validateEquipmentScale(asset, bytes, filename, level, kitMeasurements) {
+function validateEquipmentScale(asset, bytes, filename, level, kitMeasurements, dagger) {
   const bowSegments = tubeLengths(asset, bytes, 'Bow', 0, 4);
   const arrowLengths = tubeLengths(asset, bytes, 'Quiver', 1, level === 'high' ? 5 : 3);
   const spans = {
@@ -401,6 +401,9 @@ function validateEquipmentScale(asset, bytes, filename, level, kitMeasurements) 
     spearHead: meshSpan(asset, 'Spear', 1, 1),
     sword: meshSpan(asset, 'Sword', 1),
     swordBlade: primitivePrefixSpan(asset, bytes, 'Sword', 0, 42, 1),
+    ...(dagger
+      ? { dagger: meshSpan(asset, 'Dagger', 1), daggerBlade: meshSpan(asset, 'Dagger', 1, 0) }
+      : {}),
     axe: meshSpan(asset, 'Axe', 1),
     axeHead: meshSpan(asset, 'Axe', 1, 1),
     bow: bowSegments.reduce((sum, length) => sum + length, 0),
@@ -415,6 +418,12 @@ function validateEquipmentScale(asset, bytes, filename, level, kitMeasurements) 
     spearHead: kitMeasurements.spear.headLengthMeters,
     sword: kitMeasurements.sword.lengthMeters,
     swordBlade: kitMeasurements.sword.headLengthMeters,
+    ...(dagger
+      ? {
+          dagger: kitMeasurements.dagger.lengthMeters,
+          daggerBlade: kitMeasurements.dagger.headLengthMeters,
+        }
+      : {}),
     axe: kitMeasurements.axe.lengthMeters,
     axeHead: kitMeasurements.axe.headLengthMeters,
     bow: kitMeasurements.selfBow.lengthMeters,
@@ -473,7 +482,9 @@ for (const { bundle, side, level, revision, filename } of variants) {
   ) {
     throw new Error(`${filename}: culture/revision metadata does not match its asset bundle.`);
   }
-  for (const name of requiredMeshes) {
+  const dagger = bundle.culture === 'norse' && revision === 'S22b';
+  const gearMeshes = dagger ? [...requiredMeshes, 'Dagger'] : requiredMeshes;
+  for (const name of gearMeshes) {
     if (!asset.nodes?.some((node) => node.name === name && node.mesh !== undefined)) {
       throw new Error(`${filename}: missing gear/body node ${name}`);
     }
@@ -491,7 +502,7 @@ for (const { bundle, side, level, revision, filename } of variants) {
   if (body.skin === undefined || !asset.skins?.[body.skin]?.joints.length) {
     throw new Error(`${filename}: Body must use a skin.`);
   }
-  for (const name of requiredMeshes) {
+  for (const name of gearMeshes) {
     const node = asset.nodes.find((candidate) => candidate.name === name);
     const mesh = asset.meshes[node.mesh];
     if (
@@ -567,6 +578,7 @@ for (const { bundle, side, level, revision, filename } of variants) {
       filename,
       level,
       bundle.measurements,
+      dagger,
     ),
     ...(lowBodyPalette ? { lowBodyPalette } : {}),
   });

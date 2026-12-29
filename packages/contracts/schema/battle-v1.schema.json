@@ -263,7 +263,7 @@
           "maxLength": 80
         },
         "kind": {
-          "enum": ["spear", "sword", "axe"]
+          "enum": ["spear", "sword", "axe", "dagger"]
         },
         "lengthMeters": {
           "type": "number",
@@ -2333,7 +2333,8 @@
                   "l13-evasive-footwork-v1",
                   "l13-infantry-charge-v1",
                   "l13-weapon-loss-v1",
-                  "l13-weapon-pickup-v1"
+                  "l13-weapon-pickup-v1",
+                  "l13-sidearm-v1"
                 ]
               }
             }
@@ -2359,7 +2360,8 @@
                   "l13-active-defense-v1",
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
-                  "l13-weapon-pickup-v1"
+                  "l13-weapon-pickup-v1",
+                  "l13-sidearm-v1"
                 ]
               }
             }
@@ -3547,7 +3549,8 @@
                   "l13-active-defense-v1",
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
-                  "l13-weapon-pickup-v1"
+                  "l13-weapon-pickup-v1",
+                  "l13-sidearm-v1"
                 ]
               }
             }

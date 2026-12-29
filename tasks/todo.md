@@ -503,9 +503,10 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify a successful pickup, an interruption, an inaccessible weapon and two warriors trying to claim the same object. Depends on L13h.
   - Evidence: playable recovery, friendly and opposing weapons, contested claims, blocked hand reach, movement interruption and exact replay. [Weapon Recovery checkpoint](../docs/development/l13i-weapon-pickup-checkpoint.md).
 
-- [ ] **L13j — Dagger or knife sidearms**
+- [x] **L13j — Dagger or knife sidearms**
   - Scope a period- and roster-appropriate dagger or knife as an alternative carried sidearm. Give it its own close-range reach, timing and appearance. Preserve the existing sword-and-shield fallback for standard bowmen.
   - Verify a bowman finishing the last shot and switching to the authored sidearm, then following the current melee order rules. Check short reach and visible equipment at both camera distances.
+  - Evidence: matched Last Arrow drills, exact release and switch ticks, weapon reach and contact, and the skinned knife at both detail levels. [Last Arrow checkpoint](../docs/development/l13j-last-arrow-checkpoint.md).
 
 - [ ] **L14 — Rugged terrain skirmishes**
   - Scope: battlefields with cliffs, ravines, hills, dense forests, high banks, gorges and dry valleys that support ambushes and outnumbered defenses. Start with one playable wooded gorge with a dry floor and a longer ridge approach. Use the existing heightfield and explicit solid obstacles.

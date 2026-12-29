@@ -196,6 +196,8 @@ Open [Engagement Stances](http://127.0.0.1:5173/?mode=command&arena=engagement-s
 
 Open [Guard Trial](http://127.0.0.1:5173/?mode=command&arena=guard-trial) to compare front, flank, rear and warned rear approaches. The guard inspection shows each warrior's facing and brace. [Guard Trial checkpoint](docs/development/l13c-local-guard-checkpoint.md).
 
+Open [Last Arrow](http://127.0.0.1:5173/?mode=command&arena=last-arrow) to spend a bowman's final arrow and try his belt knife against the matched sword fallback. Pass `--last-arrow knife` or `--last-arrow sword` for the headless drill. [Last Arrow checkpoint](docs/development/l13j-last-arrow-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh
