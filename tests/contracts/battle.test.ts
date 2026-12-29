@@ -84,6 +84,38 @@ describe('versioned battle contracts', () => {
     ).toMatchObject({ factionId: 'reed', tick: 0 });
   });
 
+  it('requires an engagement stance only when the observation identifies a supporting ruleset', () => {
+    const group = {
+      groupId: 'reed-line',
+      revision: 1,
+      memberIds: ['reed-1'],
+      activeOrder: { kind: 'hold' },
+    };
+    const observation = {
+      schemaVersion: 1,
+      battleId: 'battle-1',
+      scenarioId: scenario.scenarioId,
+      factionId: 'reed',
+      tick: 0,
+      tickHz: 30,
+      ownEntities: [scenario.entities[0]],
+      ownGroups: [group],
+      enemyContacts: [],
+    };
+    const groupWithStance = { ...group, engagementStance: 'attack-when-engaged' };
+    expect(parseFactionObservation(observation)).toEqual(observation);
+    expect(() => parseFactionObservation({ ...observation, ownGroups: [groupWithStance] })).toThrow(
+      ContractError,
+    );
+    for (const rulesetId of ['l13-engagement-stance-v1', 'l13-local-guard-v1']) {
+      const explicit = { ...observation, rulesetId };
+      expect(() => parseFactionObservation(explicit)).toThrow(ContractError);
+      expect(parseFactionObservation({ ...explicit, ownGroups: [groupWithStance] })).toMatchObject({
+        ownGroups: [groupWithStance],
+      });
+    }
+  });
+
   it('rejects unsupported version, unknown fields, invalid discriminants and nonfinite numbers', () => {
     expect(() => parseScenario({ ...scenario, schemaVersion: 2 })).toThrow(ContractError);
     try {
