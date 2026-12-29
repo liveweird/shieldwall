@@ -423,7 +423,9 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Discover a shifting terrain neck, compare profile clearance, and qualify physical tail release and two-group convoy admission. [Shifting Crossing](../docs/development/l08-shifting-crossing-checkpoint.md) · [Shifting Traffic](../docs/development/l08-shifting-traffic-checkpoint.md) · [Shifting Convoy](../docs/development/l08-shifting-convoy-checkpoint.md).
   - [x] Qualify two aligned interacting natural necks and a 200-warrior workload with a clear landing. [Natural gate qualification](../docs/development/l08-natural-gate-qualification.md).
   - [x] Recover a stalled formation into the occupied landing's original slots, qualify a reservation during changing rain footing, and compare healthy and injured mounted traversal. [Landing recovery checkpoint](../docs/development/l08-landing-recovery-checkpoint.md).
-  - [ ] Qualify a change that opens or closes the passage itself, mounted reservations, and routes returning through a second neck to the same bank.
+  - [x] Qualify routes returning to the same bank through a second neck, in both orders of arrival. [Return Crossing checkpoint](../docs/development/l08-return-crossing-checkpoint.md).
+  - [x] Qualify a physical change that opens a passage as another neck remains occupied. [Timber Ford checkpoint](../docs/development/l08-timber-ford-checkpoint.md).
+  - [ ] Qualify reservations for mounted groups.
 
 - [x] **L09 — Snow and winter footing**
   - Scope: snow accumulation, winter surface cover, reduced traction, snowfall visibility and the weather presentation for cold conditions.

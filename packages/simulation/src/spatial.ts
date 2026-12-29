@@ -130,8 +130,11 @@ export function expandForFormation(
   };
 }
 
-/** True only when a segment enters a rectangle's interior; touching an edge is allowed. */
-export function segmentEntersBounds(segment: Segment, bounds: ArenaBoundsMeters): boolean {
+/** Segment fractions inside a rectangle, excluding tangencies along an edge. */
+export function segmentBoundsInterval(
+  segment: Segment,
+  bounds: ArenaBoundsMeters,
+): readonly [number, number] | undefined {
   let enter = 0;
   let exit = 1;
   const dx = segment.to.x - segment.from.x;
@@ -144,23 +147,28 @@ export function segmentEntersBounds(segment: Segment, bounds: ArenaBoundsMeters)
   ];
   for (const [origin, delta, minimum] of slabs) {
     if (Math.abs(delta) < EPSILON) {
-      if (origin < minimum - EPSILON) return false;
+      if (origin < minimum - EPSILON) return undefined;
       continue;
     }
     const crossing = (minimum - origin) / delta;
     if (delta > 0) enter = Math.max(enter, crossing);
     else exit = Math.min(exit, crossing);
   }
-  if (enter > exit - EPSILON || exit < EPSILON || enter > 1 - EPSILON) return false;
+  if (enter > exit - EPSILON || exit < EPSILON || enter > 1 - EPSILON) return undefined;
   const middle = Math.max(0, enter) + (Math.min(1, exit) - Math.max(0, enter)) / 2;
   const x = segment.from.x + dx * middle;
   const z = segment.from.z + dz * middle;
-  return (
-    x > bounds.minX + EPSILON &&
+  return x > bounds.minX + EPSILON &&
     x < bounds.maxX - EPSILON &&
     z > bounds.minZ + EPSILON &&
     z < bounds.maxZ - EPSILON
-  );
+    ? [enter, exit]
+    : undefined;
+}
+
+/** True only when a segment enters a rectangle's interior; touching an edge is allowed. */
+export function segmentEntersBounds(segment: Segment, bounds: ArenaBoundsMeters): boolean {
+  return segmentBoundsInterval(segment, bounds) !== undefined;
 }
 
 export function segmentsWithinDistance(

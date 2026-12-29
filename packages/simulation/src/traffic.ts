@@ -8,6 +8,7 @@ import {
   STATIC_SAFETY_METERS,
   distance,
   pointInside,
+  segmentBoundsInterval,
   segmentEntersBounds,
   segmentsWithinDistance,
   staticSweepIsClear,
@@ -17,6 +18,7 @@ import type { ShiftingTerrainPassage } from './terrainBottlenecks.js';
 
 const MAXIMUM_GATE_WIDTH_METERS = 4;
 const STAGING_CLEARANCE_METERS = 1.5;
+const TRANSIT_TOLERANCE = 1e-8;
 
 type Axis = 'x' | 'z';
 
@@ -58,6 +60,7 @@ export interface TrafficGroup {
   readonly memberIds: readonly string[];
   readonly aligned: boolean;
   readonly route: readonly GroundPointMeters[];
+  readonly checkedRoutes?: readonly (readonly GroundPointMeters[])[];
 }
 
 export interface TrafficYieldPlan {
@@ -135,6 +138,128 @@ export function firstGateAlongRoute(
     if (crossed[0]) return crossed[0].gate;
   }
   return undefined;
+}
+
+export interface GateRouteEntry {
+  readonly gate: NarrowGate;
+  readonly direction: -1 | 1;
+  readonly entryDistance: number;
+}
+
+interface RouteContact {
+  readonly start: number;
+  end: number;
+  readonly entry: number;
+  exit: number;
+}
+
+/** Find complete passages by the order in which the physical route reaches their mouth faces. */
+export function gateEntriesOnRoutes(
+  routes: readonly (readonly GroundPointMeters[])[],
+  gates: readonly NarrowGate[],
+): GateRouteEntry[] {
+  return gates
+    .flatMap((gate) => {
+      const first = routes
+        .flatMap((route) => entriesOnRoute(route, gate))
+        .sort((left, right) => left.entryDistance - right.entryDistance)[0];
+      return first ? [first] : [];
+    })
+    .sort(
+      (left, right) =>
+        left.entryDistance - right.entryDistance || left.gate.key.localeCompare(right.gate.key),
+    );
+}
+
+function entriesOnRoute(route: readonly GroundPointMeters[], gate: NarrowGate): GateRouteEntry[] {
+  const { lengthwise, lengthwiseMin, lengthwiseMax } = gate;
+  // Neighboring lattice rows can shift sideways. Widen only the cross-section for the
+  // warrior's body, keeping both entry faces at their physical longitudinal coordinates.
+  const widen = (bounds: ArenaBoundsMeters): ArenaBoundsMeters =>
+    gate.lateral === 'x'
+      ? {
+          ...bounds,
+          minX: bounds.minX - CHARACTER_RADIUS_METERS,
+          maxX: bounds.maxX + CHARACTER_RADIUS_METERS,
+        }
+      : {
+          ...bounds,
+          minZ: bounds.minZ - CHARACTER_RADIUS_METERS,
+          maxZ: bounds.maxZ + CHARACTER_RADIUS_METERS,
+        };
+  const slices = gateRegions(gate).map(widen);
+  const broad = widen(gate.bounds);
+  const contacts: RouteContact[] = [];
+  let progress = 0;
+  for (let index = 1; index < route.length; index += 1) {
+    const from = route[index - 1];
+    const to = route[index];
+    const length = distance(from, to);
+    if (length <= TRANSIT_TOLERANCE) continue;
+    const segment = { from, to };
+    if (segmentEntersBounds(segment, broad)) {
+      const delta = to[lengthwise] - from[lengthwise];
+      const intervals = slices
+        .flatMap((bounds) => {
+          const interval = segmentBoundsInterval(segment, bounds);
+          return interval ? [interval] : [];
+        })
+        .sort(([left], [right]) => left - right);
+      for (const [enter, exit] of intervals) {
+        const start = progress + length * enter;
+        const end = progress + length * exit;
+        const last = contacts.at(-1);
+        if (last && start <= last.end + TRANSIT_TOLERANCE) {
+          if (end > last.end) {
+            last.end = end;
+            last.exit = from[lengthwise] + delta * exit;
+          }
+        } else {
+          contacts.push({
+            start,
+            end,
+            entry: from[lengthwise] + delta * enter,
+            exit: from[lengthwise] + delta * exit,
+          });
+        }
+      }
+    }
+    progress += length;
+  }
+  return contacts.flatMap<GateRouteEntry>(({ start, entry, exit }) => {
+    const startedInside =
+      start <= TRANSIT_TOLERANCE &&
+      entry > lengthwiseMin + TRANSIT_TOLERANCE &&
+      entry < lengthwiseMax - TRANSIT_TOLERANCE;
+    if (
+      exit >= lengthwiseMax - TRANSIT_TOLERANCE &&
+      (startedInside || entry <= lengthwiseMin + TRANSIT_TOLERANCE)
+    )
+      return [{ gate, direction: 1 as const, entryDistance: start }];
+    if (
+      exit <= lengthwiseMin + TRANSIT_TOLERANCE &&
+      (startedInside || entry >= lengthwiseMax - TRANSIT_TOLERANCE)
+    )
+      return [{ gate, direction: -1 as const, entryDistance: start }];
+    return [];
+  });
+}
+
+/** Test remaining physical sweeps against the same footprint used for occupancy. */
+export function routesTouchGates(
+  routes: readonly (readonly GroundPointMeters[])[],
+  gates: readonly NarrowGate[],
+): boolean {
+  return gates.some((gate) => {
+    const regions = gateRegions(gate, gate.passage ? CHARACTER_RADIUS_METERS : 0);
+    return routes.some((route) =>
+      route
+        .slice(1)
+        .some((to, index) =>
+          regions.some((bounds) => segmentEntersBounds({ from: route[index], to }, bounds)),
+        ),
+    );
+  });
 }
 
 /** Recognize narrow rectangular openings between two static obstacle faces. */
@@ -259,6 +384,11 @@ function stageRoute(
     ? [0, STAGING_CLEARANCE_METERS, STAGING_CLEARANCE_METERS * 2]
     : [0];
   const winnerPoints = [winner.centroid, ...winner.route];
+  const winnerRoutes =
+    winner.checkedRoutes ??
+    winnerOffsets.map((offset) =>
+      winnerPoints.map((point) => ({ x: point.x + offset.x, z: point.z + offset.z })),
+    );
   for (const retreatDistance of retreatDistances) {
     const stagedLongitudinal = nearestLongitudinal - direction * retreatDistance;
     for (const lateralPosition of lateralCandidates) {
@@ -283,16 +413,10 @@ function stageRoute(
             ),
         ) ||
           offsets.some((offset) =>
-            winnerPoints.slice(1).some((point, index) =>
-              winnerOffsets.some((winnerOffset) =>
+            winnerRoutes.some((route) =>
+              route.slice(1).some((point, index) =>
                 segmentsWithinDistance(
-                  {
-                    from: {
-                      x: winnerPoints[index].x + winnerOffset.x,
-                      z: winnerPoints[index].z + winnerOffset.z,
-                    },
-                    to: { x: point.x + winnerOffset.x, z: point.z + winnerOffset.z },
-                  },
+                  { from: route[index], to: point },
                   {
                     from: { x: destination.x + offset.x, z: destination.z + offset.z },
                     to: { x: destination.x + offset.x, z: destination.z + offset.z },
@@ -351,7 +475,12 @@ export function planTrafficYield(
   stagingGates = gates,
   preferFirst = false,
   stageAtEntry?: ReadonlyMap<string, NarrowGate>,
+  actualDirections?: ReadonlyMap<string, ReadonlyMap<string, -1 | 1>>,
 ): TrafficYieldPlan | undefined {
+  const directionFor = (group: TrafficGroup, gate: NarrowGate) =>
+    actualDirections
+      ? (actualDirections.get(group.groupId)?.get(gate.key) ?? 0)
+      : gateDirection(group, gate);
   if (
     first.offsets.some((a) =>
       second.offsets.some(
@@ -366,8 +495,8 @@ export function planTrafficYield(
   )
     return undefined;
   for (const gate of gates) {
-    const firstDirection = gateDirection(first, gate);
-    const secondDirection = gateDirection(second, gate);
+    const firstDirection = directionFor(first, gate);
+    const secondDirection = directionFor(second, gate);
     if (!firstDirection || !secondDirection || firstDirection === secondDirection) continue;
     // Give the closer group passage first, with stable group ID as the equal-distance tiebreaker.
     const firstDistance = distanceToGate(first, gate);
@@ -395,7 +524,7 @@ export function planTrafficYield(
           ? priority
             ? secondDirection
             : firstDirection
-          : gateDirection(loser, stageGate);
+          : directionFor(loser, stageGate);
       if (!direction) continue;
       const stage = stageRoute(
         loser,
