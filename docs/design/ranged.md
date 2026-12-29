@@ -43,3 +43,7 @@ Friendly observations contain the exact remaining arrows, equipment mode and pha
 The CPU uses the same Shoot order, observations, stamina and quivers. It considers visible targets within the aiming envelope and rejects a conservative observed lane intersecting friendly bodies or known terrain. It chooses the sidearm when a foe closes for melee or ammunition is exhausted, and retains the existing retreat/rally decisions. Earlier S15 decisions retain their original six candidate actions and trace shape.
 
 The renderer uses the original Bow and Quiver meshes and Bow clip, seeking draw, aim and recovery progress from the observation's phase ticks. Separate stowed gear communicates its actual rear/hip locations without hand-bone attachment. Arrow shafts follow observed positions and velocity, contact feedback follows observed ranged events, and pause freezes them with the simulation.
+
+## Distributing targets
+
+Each archer currently ranks targets independently. Recently observed, nearby targets tend to rank first for several archers, especially when they stand in a line. L16 proposes factoring in existing friendly aim commitments when several eligible targets offer comparable shots. Retain the archer's own sight and range checks and preserve the applicable lane checks. A target that only one archer can see or reach remains available to that archer. Preserve commitments through draw and aim while the target remains viable. This is a fixed-tick targeting change and requires replays under both the old and new behavior.

@@ -58,18 +58,22 @@ The register follows the original proposal's subjects. It preserves mechanics, c
 - Consider losing or dropping equipped gear through injury, loss of control, breakage, entanglement or a deliberate emergency action. Preserve gear condition and ownership when it becomes a world object.
 - Generalize timed switching between primary equipment and a sidearm. Track the temporary cost to readiness, the option to drop instead of stow during an exchange and the character's decision to keep using compromised equipment.
 - Consider picking up weapons, shields and spent missiles from the battlefield. Preserve fit, equipment familiarity, current condition and encumbrance. Model the time and exposure of a pickup and let actors consider threat, cover and allied support before committing.
+- Qualify weapon loss and dropped-object ownership in L13h before field pickup in L13i. L13j tests an authored dagger or knife for one suitable archer roster through the existing bow-to-sidearm switch. Keep that roster trial independent of field pickup.
 
 ### Armor, shield actions and injuries (§§3–4)
 
 - Keep unarmored, textile, mail, combinations of layers and helmet coverage as sourced profile candidates. Resolve deflection or guard before the covered body contact. Consider different layer responses to cut, pierce and impact, including transmitted shock, with penetration and absorption treated as calibration questions.
 - Extend local injuries through persistent impairment, pain, stagger, fracture, bleeding, incapacitation and grip loss where an observable distinction is useful. Preserve independence between physical condition and willingness to fight.
 - Consider active guard movement and shield control actions, including bracing, deflection, pushing, bashing and brief interference with another weapon. Preserve shield integrity, breakage and the effect of embedded projectiles on shield handling as separate candidates.
+- In an L13 duel, test a shield covering a wider sector on its side and a narrower, timed weapon parry. Require awareness and actual interception for either. Reach, hand position, readiness and crowding govern the result. Reconstruction trials inform plausible shield movement. Relative effectiveness and timing remain provisional. [Viking Age round shield research](https://combatarchaeology.org/round-shields-and-martial-practices-of-the-viking-age/).
 - Use actual neighbouring shield coverage, facing, spacing and missing warriors to express mutual protection. Compare the consequences of crowding for different weapon paths and room to reform.
 
 ### Combat flow, load and inertia (§§5–6)
 
 - Compare acceleration, commitment, contact and bracing in charges. Keep potential stagger, knockdown, morale shock and risk for overcommitting as conditional effects. Keep bounded close-contact grappling as a later prototype candidate.
+- Separate the mounted canter contact bonus from the proposed foot charge. Test approach speed and commitment, movement and attack stamina, effective load and defender bracing separately. Additional load can cost acceleration and stopping room. Only actual valid contact can affect the defender.
 - Preserve exertion, fatigue, guard deterioration, recovery and local pauses or disengagement. Consider experience and discipline, perceived threat and the state of nearby companions when actors decide to stay, withdraw or rout. Preserve the proposed clash, recovery and adrenaline timings as hypotheses to test.
+- Evaluate evasive action as a planted step, turn or lean within available space. A strike misses when the body actually clears its path. Compare how carried mass and its distribution, footing, fatigue and leg wounds affect repeated movement and recovery. Later plate armor treadmill results support an exertion cost. They provide no mail-specific agility coefficient for the first roster. [Armored locomotion study](https://pmc.ncbi.nlm.nih.gov/articles/PMC3248716/).
 - Compare handling from mass distribution and balance. Consider attack commitment, redirection, recovery after a miss, weapon load at the grip and resistance to displacement during contact. Include body and carried mass in experiments on acceleration, braking and stability.
 - Keep separate candidates for torso, head and limb load, equipment fit, thermal buildup and recovery, and load or ground pressure interacting with mud, snow and slopes. Calibrate those effects through the existing load, terrain and weather systems.
 

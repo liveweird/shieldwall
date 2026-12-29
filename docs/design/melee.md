@@ -18,6 +18,10 @@ A warrior must have enough stamina to pay the weapon cost before committing to a
 
 The separate [Clearance Trial](weapon-clearance.md) checks the space a sword or axe needs before its existing terminal contact.
 
+### Timing within a formation
+
+Warriors with the same weapon and similar readiness can become eligible together and begin a strike on the same tick. The renderer follows their observed phases, so this also synchronizes the visible swings. L17 proposes bounded, deterministic variation in when individual warriors commit and recover. Start with a standing-line trial so footwork does not hide the timing result. Preserve the authoritative impact tick as the contact point in the animation. Calibrate the variation against repetition and reaction time, retaining simultaneous strikes where timings naturally coincide.
+
 ## Contact geometry
 
 The authoritative model uses metre-based 3D analytical contact geometry. A reach-limited segment extends from a representative weapon hand location toward the committed aim. Upright warriors have anatomical spheres for the head, torso, arms and legs, a finite frontal disc represents the shield, and static obstacles are height-aware cuboids. Acquisition checks whether a standing body zone is within the weapon hand’s physical reach. The nearest contact selects the impact outcome. Shield control reduces the effective interception radius, and weapon control affects aim dispersion, strike timing and severity. The initial profiles model a right-hand weapon and centre-grip round shield. Friendly contact obstructs the strike. Results include `hit`, `shield-block`, `miss` and `obstructed`.

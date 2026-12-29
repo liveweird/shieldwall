@@ -72,6 +72,13 @@ Follow the owner's global development and delegation workflow.
 
 Whenever the owner adds or changes a game idea or constraint, update the register and relevant design/backlog entries in the same turn. Preserve deferred ideas and stable identifiers. Record which decisions are provisional and maintain verification evidence when implementing a feature.
 
+## Backlog and Nagare
+
+- [The Markdown backlog](tasks/todo.md) is authoritative. The Nagare project `shieldwall` mirrors its implementation tasks and gates. The feature register and design documents live in Git.
+- Match cards by their stable external IDs. Use the Markdown task ID for regular tasks and the milestone ID (`M0` through `M5`) for gates. Copy the milestone heading into the lane. Mirror checked tasks as Done, explicitly deferred tasks as On hold, and other listed open tasks as Accepted unless Markdown records a more specific state. Accepted means the item is recorded for tracking.
+- Review relevant Nagare comments and activity when working on the backlog. Record agreed changes in Markdown first, then reconcile the affected cards in the same turn. Use current card versions, preserve comments and activity, and verify the resulting cards. Report any mismatch that remains, including when Nagare access is unavailable.
+- Preserve checklist order and checkmarks. Use short checklist labels and link back to full evidence in Git when Nagare's field limits apply. Keep qualified or conditional dependencies in the description and use blocking links for clear prerequisites.
+
 ## Development constraints
 
 - The default Git branch is `master`. GitHub repository: `liveweird/shieldwall`.

@@ -1,5 +1,7 @@
 # Shieldwall — initial implementation backlog
 
+This file is the authoritative implementation backlog. The Nagare Shieldwall board mirrors it for tracking and feedback. See the [backlog workflow](../AGENTS.md#backlog-and-nagare).
+
 Draft backlog for [the game and engineering plan](plan.md). The [feature register](features.md) maps all owner-proposed features to tasks and milestones. Initial implementation is underway. Checked tasks have completed their specified feasibility work; the M0 gate is still open. See [M0 checkpoint and evidence](../docs/development/m0-feasibility.md).
 
 Start by validating feasibility using a narrow stylized 3D prototype with readable units, convincing physics and meaningful performance measurements. Each task is an independently verifiable increment. When implementing a multi-system task, create smaller tickets for its constituent slices. Update this backlog as evidence changes the plan.
@@ -425,6 +427,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify: a tower with a ground entrance, a climb and a fighting platform, plus an overlapping walkway and ground route. Check route selection, contact across elevations, projectile and sight obstruction, browser selection and deterministic replay.
   - Dependencies: S18, S19b and the S22a cliff approach.
   - [x] Qualify a singleton movement drill with a supported stair, shared horizontal destinations on both levels, and a floor that physically blocks sight. [Raised Deck checkpoint](../docs/development/l10-raised-deck-checkpoint.md).
+  - [ ] Qualify formations moving, holding and fighting across connected levels. Exercise traffic on a stair and compare ground and upper-level weapon contacts in an enterable structure.
 
 - [ ] **L11 — Windows browser qualification (deferred)**
   - Scope: Windows-specific playtesting, compatibility work and native GPU qualification. Resume when the owner reopens Windows work.
@@ -437,6 +440,72 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 
 - [ ] **L13 — Follow-on infantry combat proposals**
   - Scope: retain and prioritize the candidate equipment, combat, terrain, formation and command refinements in the [combat specification review](../docs/design/combat-spec-review.md#candidate-register). That register is self-contained and records calibration questions, deferrals and explicit exclusions.
-  - First recommended slice: weapon-specific reach and clearance in a small matched encounter around real terrain and irregular formation geometry. Armor coverage and local readiness or rank relief are separate candidates.
-  - Verify: run matched fixtures at equal ticks and different time rates, preserve replay and faction-observation rules, and check the chosen slice at 100 versus 100.
+  - The first slice qualified weapon-specific reach and clearance. Track the next trials as L13a–L13j. Armor layer coverage and other candidates remain in the design register.
+  - Verify matched trials at equal ticks and across time rates, preserve replay and faction-observation rules, and check the new behavior at 100 versus 100 before broad rollout.
   - [x] Qualify the initial staged sword and axe clearance model in the matched 12-versus-12 layouts and measure 100 paired encounters. [Clearance Trial checkpoint](../docs/development/l13-clearance-trial-checkpoint.md).
+
+- [ ] **L13a — Local movement in formation melee**
+  - Give warriors room for short local adjustments after contact. Allow individual exchanges, several warriors contesting the same space, uneven fronts and gaps while cohesive sections hold. Test local withdrawal and whether a tired or wounded warrior can be relieved when there is time and room.
+  - Verify a matched open battle and a constrained frontage. Check that real spacing, collision, shield coverage, casualties and command intent govern local movement and reformation. [Formation contact design](../docs/design/shieldwall.md#local-fighting-after-contact).
+
+- [ ] **L13b — Engagement stances and automatic self-defense**
+  - Add three proposed group stances that govern individual attack initiation. **Attack on sight** can initiate against a threat the warrior detects. **Attack when engaged** reacts to a perceived immediate attack or direct threat, including before the first hit. **Remain passive** suppresses attack initiation and retaliation. A held shield still intercepts contact through its physical coverage.
+  - Keep engagement stance independent of formation stance and movement orders. A Hold order keeps the group in place even in Attack on sight. Withdrawal remains authoritative. An explicit attack order can override the stance for that order. Consider Attack when engaged as the provisional default. Calibrate response and pursuit limits in playtests.
+  - Verify matched approaches under all three stances, including an unseen attacker, idle defense, Hold, withdrawal, an explicit attack order, a depleted archer, and shaken or routing warriors. Check that target detection, suitable equipment, reach, space and morale still govern each reaction.
+
+- [ ] **L13c — Flank and rear protection**
+  - Extend the existing facing and shield geometry with local reactions to perceived threats from the side or rear. Evaluate nearby allies covering different directions. Turning can expose the original frontage, and a stowed shield retains only its physical coverage.
+  - Verify matched front, side and rear contacts against a lone warrior and a line. Include an unseen approach and a case where an ally observes the threat. Depend on L13b for the local reaction and order rules.
+
+- [ ] **L13d — Active shield defense and weapon parries**
+  - Test a wider shield-side interception against a narrower, timed weapon parry. Use actual equipment contact, reach, orientation, readiness and clear space to resolve both actions. Calibrate their relative effectiveness in a matched duel.
+  - Verify early and late reactions, both attack sides, impaired arms and crowded spacing. Tie the visible defense to the same contact and timing used in simulation.
+
+- [ ] **L13e — Evasive footwork under load**
+  - Evaluate short steps, turns and leans that physically move the body clear of a strike. Calibrate available movement and recovery against room, footing, armor and carried load, fatigue, and leg wounds. Retain the ability of a well-conditioned armored warrior to move when space permits.
+  - Verify matched light and loaded trials on level, poor and obstructed footing. Check collision, exertion and whether the body actually clears the attack path.
+
+- [ ] **L13f — Infantry charges**
+  - Add a scoped on-foot charge trial with acceleration, commitment, stamina cost and recovery. Evaluate speed at contact, effective mass and warrior strength or readiness separately. Preserve the effects of terrain, formation spacing, shields and a prepared defender.
+  - Verify matched walk-in, rested charge, fatigued charge, and interrupted or blocked approach. A wound still requires valid weapon contact. Calibrate any stagger separately.
+
+- [ ] **L13g — Mounted charge impact calibration**
+  - Extend S25's existing speed-and-alignment bonus trial to assess effective mass and rider handling or strength at contact. Preserve the load-related trade-offs in acceleration, stopping room and horse stamina. Keep a qualified S25 run as the comparison.
+  - Verify matched speed and load variants on clear and blocked approaches, with shield interception and separate rider and horse condition.
+
+- [ ] **L13h — Weapon loss and disarming**
+  - Scope weapon loss from a failed grip, injury or disarm, plus the same drop transition for a deliberate release. Track the weapon as a single persistent object at its drop location and update the warrior's available equipment.
+  - Verify possession before and after the drop, timing, repeat commands and constrained placement. Check fallback to a carried weapon where one exists. Keep field pickup in L13i.
+
+- [ ] **L13i — Recover dropped weapons**
+  - Let an eligible warrior reach and equip an accessible, compatible weapon left by a friendly or opposing warrior. Preserve its identity, condition and load. Include the time to pick it up and resolve competing claims.
+  - Verify a successful pickup, an interruption, an inaccessible weapon and two warriors trying to claim the same object. Depends on L13h.
+
+- [ ] **L13j — Dagger or knife sidearms**
+  - Scope a period- and roster-appropriate dagger or knife as an alternative carried sidearm. Give it its own close-range reach, timing and appearance. Preserve the existing sword-and-shield fallback for standard bowmen.
+  - Verify a bowman finishing the last shot and switching to the authored sidearm, then following the current melee order rules. Check short reach and visible equipment at both camera distances.
+
+- [ ] **L14 — Rugged terrain skirmishes**
+  - Scope: battlefields with cliffs, ravines, hills, dense forests, high banks, gorges and dry valleys that support ambushes and outnumbered defenses. Start with one playable wooded gorge with a dry floor and a longer ridge approach. Use the existing heightfield and explicit solid obstacles.
+  - Acceptance: at tactical zoom the routes, steep barriers and playable ground are readable. The two approaches differ in travel, formation width and exposure. The player and CPU use faction observations. Woodland cover and solid trunks remain distinct, and routes, sight and projectiles agree with visible geometry.
+  - Verify: compare both approaches with matched forces and seeds, then play an outnumbered defense. Check route legality, compression and reformation, sight at the crest and through woodland, projectile interception, camera clearance, exact replays and a dense-map simulation and browser workload before scaling up.
+  - Sequence: propose the first arena as the next arena slice after S22b visual review. Build on S18 and S22a, qualifying the L08 bottleneck behavior needed by the map. Bring L13a into a later playtest once it passes its matched trial. [Terrain design](../docs/design/terrain.md#rugged-terrain-skirmishes).
+
+- [ ] **L14a — Overhangs and cave approaches**
+  - Scope a later arena trial with a rock overhang or cave entrance where it improves play. Give overhead rock actual sight and projectile geometry. A traversable upper path or interior needs explicit 3D surfaces and connections wherever it overlaps lower ground.
+  - Verify route selection, picking, camera clearance, sight and projectile interception beneath the rock and from above. Build on L14 terrain and use L10 support where paths overlap.
+
+- [ ] **L15 — Reorient a formation in place**
+  - Add a facing-only order to turn the selected group about its current center. Preserve the group's formation stance, files, spacing, existing gaps and each warrior's relative place in the formation.
+  - Use synchronized, physically checked movement. Report a blocked turn when terrain, other warriors or obstacles leave insufficient room. Preserve the existing Form formation order for changing the layout.
+  - Verify quarter and half turns in an open shieldwall and a partly filled formation, a blocked turn near an obstacle or steep edge, and the browser command through the Worker. [Shieldwall design](../docs/design/shieldwall.md#reorientation).
+
+- [ ] **L16 — Distribute archer targets**
+  - For Shoot visible targets, reduce redundant shots at the same opponent when several targets offer similarly good shots. Consider other archers already drawing or aiming at that target. Keep each archer's available sight, range and shot geometry as eligibility checks.
+  - Allow a volley to converge when one enemy is the only viable target. Keep viable shots stable through draw and aim, and let already released arrows continue on their physical paths.
+  - Verify multiple equally exposed enemies, one clear target, different cover per archer, target loss and equal-tick replays. Use the same acquisition rules for player and CPU archers. [Ranged design](../docs/design/ranged.md#distributing-targets).
+
+- [ ] **L17 — Vary melee timing within a formation**
+  - Stagger individual attack commitments and subsequent exchanges in standing formations. Use bounded variation in authoritative battle time, with each warrior's readiness, weapon and available opening still governing an attack. Preserve the possibility of simultaneous strikes when they arise naturally.
+  - Drive animation and contact feedback from the resulting individual phases. Keep visible weapon contact aligned with each simulation impact.
+  - Verify a matched shieldwall clash with equally equipped warriors, including the first attack and repeated exchanges. Check close and tactical views, timing at pause and across speeds, and replay compatibility. [Melee design](../docs/design/melee.md#timing-within-a-formation).

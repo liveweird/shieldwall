@@ -16,6 +16,10 @@ A formation may specify the `shieldwall` stance. The existing formation planner 
 
 Withdrawal accepts a destination in the arena. The player supplies the retreat direction. Withdrawing away from opposing warriors preserves the front towards them. The formation can compress through constricted terrain using the existing planner. Guard is released during passage, synchronized reformation and traffic staging. A blocked withdrawal remains subject to occupancy checks and retry. A normal move uses travel-facing and loses bracing during travel. The standing `engage` order does not chase opponents. Pursuit and autonomous tactical decisions belong to later milestones.
 
+### Reorientation
+
+The current Form formation order can change facing. It builds slots at the requested bearing and assigns warriors to them, so a change of heading can shuffle the ranks. L15 proposes a separate Reorient formation order that changes only the bearing. Warriors rotate around their current center while retaining their relative places, spacing, gaps and formation stance. Check the whole turn against terrain and occupancy. If space is insufficient, report the blockage and preserve a coherent formation. [Existing formation orders](../development/m1-formation-orders-checkpoint.md).
+
 ## Physical coverage
 
 Each able shield bearer facing within 15° of its preferred shieldwall bearing may brace while holding, engaging, settled, or withdrawing in a rigid formation. The simulation derives the observable `shieldBraced` field from the current state. Forming, passage and ordinary travel release the brace.
@@ -35,6 +39,24 @@ Incapacitated warriors remain at their position as collision obstacles. A casual
 Treat the ordered formation as a set of goals for the individual warriors. A wounded warrior may lag, hold a different angle or protect less space as their movement or shield control declines. Slopes, trees, fences and buildings can force uneven spacing, a bent line or a temporary column. A missing warrior leaves actual space in the line. Measure coverage from the shields, bodies and facing at their current elevations. A group can regain cohesion when its members have enough room and time to move into an effective position.
 
 In S23, compare an intact line with a line containing a mobile wounded fighter and a gap where another warrior went down or left. Use a slope and a nearby obstacle to test coverage and reformation. Check at overview and close zoom that the visible ranks and the actual paths of incoming attacks agree. [Terrain tactics](terrain.md#tactical-ground-and-cover).
+
+## Local fighting after contact
+
+The Old English poem about Maldon describes both a shieldwall and individual actions within the battle. The poem and surviving equipment provide limited evidence for exact spacing, movement or how often formations broke up. Treat these as gameplay calibration questions. [The Battle of Maldon](https://oldenglishpoetry.camden.rutgers.edu/battle-of-maldon/) · [Early Anglo-Saxon shield archaeology](https://www.cambridge.org/core/journals/archaeologia/article/abs/iv-the-use-of-the-shield-combat-and-display/64DCD056A26D4ED9C61E4D390F9BE4D7).
+
+The current Engage nearby order resolves individual attacks from standing positions. For L13, test short local adjustments while keeping the ordered frontage and withdrawal intent. Let warriors respond to opponents they can perceive and give nearby allies room to act. Several warriors can contest the same space or threaten one opponent. Impaired or pressured warriors can leave real gaps while other parts of the line hold. Restore coverage through actual movement, time and available space. Bracing and turning should visibly change which paths the shield can intercept. Test on level ground first with matched intact, exposed flank and rear, and casualty cases before combining it with the L14 arena.
+
+### Automatic self-defense
+
+Hold currently allows a shield to intercept a strike through its physical coverage. An incoming attack does not start a counterattack or turn a holding warrior toward the attacker. L13b proposes a group engagement stance independent of shieldwall formation and movement orders.
+
+| Proposed stance | Behavior |
+| --- | --- |
+| Attack on sight | Initiate against a personally detected threat when the current order and suitable equipment permit it. Keep Hold positions fixed. |
+| Attack when engaged | Defend against a perceived immediate attack or direct threat. React during a visible commitment when there is time. This is the proposed default. |
+| Remain passive | Follow orders without initiating attacks or retaliating autonomously. Physical shield interception still applies. An explicit attack order allows attacks for that order. |
+
+Use individual awareness, equipment, reach, available space and morale to resolve reactions. Hold and withdrawal retain movement authority. Compare turning, guarding and retaliating within reach. L13c trials rear and flank reactions with the same limits and checks whether allies can cover complementary directions. A turning warrior can expose someone previously covered by their shield.
 
 ## Verification strategy
 

@@ -350,6 +350,16 @@ Timber Gate adds structural failure and changes cover, collision and traversabil
 
 Frankish Estate introduces the first regional kit and arena outside the Norse drills. Two six-warrior groups per side use the established infantry rules on the west track and around the farm buildings. [Frankish Estate checkpoint](../docs/development/l04-frankish-estate-checkpoint.md)
 
+### Rugged terrain and formation contact
+
+Plan L14 as the next arena slice after the S22b visual review, starting with a wooded gorge and two genuinely different approaches. Cliffs, ravines, hills, dense forests, high banks and dry valleys should change routes, concealment and room to form up. The first map should let a smaller force attempt a defense and use the terrain for an ambush under the existing observation and combat rules. Compare both routes with matched forces before expanding the map set. [Terrain design](../docs/design/terrain.md#rugged-terrain-skirmishes).
+
+L13a trials local fighting after contact in a matched infantry fixture. Formations still organize the group. Individual warriors can adjust within available space, so the line can hold in one place and deform in another. Test that behavior on level ground first, then bring it into the gorge for a follow-up playtest. L14a scopes caves and overhangs separately when they need overlapping geometry. [Shieldwall design](../docs/design/shieldwall.md#local-fighting-after-contact).
+
+L13b–L13e cover engagement stances and automatic self-defense, flank and rear reactions, active shield use and parries, and evasive movement under load. The proposed stances are Attack on sight, Attack when engaged and Remain passive. They govern attack initiation independently of formation and movement orders. L13f and L13g separate the infantry charge from calibration of the existing mounted charge. L13h–L13j cover weapon loss, field pickup and an alternative archer sidearm. Each item has its own acceptance trial. [Combat backlog](todo.md#later-milestones) · [Combat design review](../docs/design/combat-spec-review.md#candidate-register).
+
+The roster playtest identified three separate changes. L15 gives formations a dedicated turn in place. L16 spreads archers' shots across similarly viable targets. L17 varies individual melee timing even while warriors hold their positions. The last two change combat decisions and need replay checks as well as visual review. [Playtest backlog](todo.md#later-milestones).
+
 ### Mounted water traversal (L01)
 
 L01 is qualified. The current-aware drill extends the published depth-based ford with static current and bed footing. A mounted pair reaches the bank by tick 440 in still water, tick 443 in moderate flow and tick 500 after the strong-current detour. The still-water archives replay exactly, and both matched 200-warrior marches met the provisional tick budgets. [L01 checkpoint](../docs/development/l01-mounted-ford-checkpoint.md) · [Terrain design](../docs/design/terrain.md#mounted-ford)
