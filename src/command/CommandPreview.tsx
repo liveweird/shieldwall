@@ -38,6 +38,12 @@ import {
 } from '../../packages/simulation/src/terrainScenario.js';
 import { createTerrainTrafficScenario } from '../../packages/simulation/src/terrainTrafficScenario.js';
 import {
+  createWoodedGorgeScenario,
+  GORGE_APPROACHES,
+  GORGE_ROUTE_DESTINATIONS,
+  GORGE_ROUTE_GROUP,
+} from '../../packages/simulation/src/woodedGorgeScenario.js';
+import {
   createShiftingTrafficScenario,
   shiftingTrafficOrders,
 } from '../../packages/simulation/src/shiftingTrafficScenario.js';
@@ -346,6 +352,7 @@ const isPerceptionSkirmish = query.get('arena') === 'perception-skirmish';
 const isFordArena = query.get('arena') === 'ford';
 const isTerrainSightArena = query.get('arena') === 'terrain-sight';
 const isRidgeFenceArena = query.get('arena') === 'ridge-fence';
+const isWoodedGorgeArena = query.get('arena') === 'wooded-gorge';
 const isFlankingTrial = query.get('arena') === 'flanking-trial';
 const isCoverRouteTrial = query.get('arena') === 'cover-route';
 const isCliffHamletArena = query.get('arena') === 'cliff-hamlet';
@@ -552,6 +559,7 @@ const hasTerrain =
   isFordArena ||
   isTerrainSightArena ||
   isRidgeFenceArena ||
+  isWoodedGorgeArena ||
   isTerrainTrafficArena ||
   isCrossingArena ||
   isWeatherArena ||
@@ -613,6 +621,7 @@ const commandArenas = [
   'ford',
   'terrain-sight',
   'ridge-fence',
+  'wooded-gorge',
   'flanking-trial',
   'cover-route',
   'cliff-hamlet',
@@ -857,6 +866,8 @@ function createCommandScenario() {
       return createWeatherFordScenario(weatherPreset);
     case 'terrain-traffic':
       return createTerrainTrafficScenario();
+    case 'wooded-gorge':
+      return createWoodedGorgeScenario();
     case 'ridge-fence':
       return createRidgeFenceScenario(ridgeFenceLinePreset);
     case 'ford':
@@ -1315,6 +1326,7 @@ const scenarioGroups: ScenarioGroup[] = [
     links: [
       scenario('Ridge and Grove', 'terrain-sight', isTerrainSightArena),
       scenario('Ridge and Fence', 'ridge-fence', isRidgeFenceArena),
+      scenario('Wooded Gorge', 'wooded-gorge', isWoodedGorgeArena),
       scenario('Flanking Trial', 'flanking-trial', isFlankingTrial),
       scenario('Cover Route Trial', 'cover-route', isCoverRouteTrial),
       scenario('Barricade Trial', 'barricade-trial', isBarricadeTrial),
@@ -2825,6 +2837,7 @@ function CommandBattle({
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
+                      isWoodedGorgeArena ||
                       isFlankingTrial ||
                       isCoverRouteTrial ||
                       isCliffHamletArena ||
@@ -2884,6 +2897,8 @@ function CommandBattle({
                 'Reedwater Ford · CPU skirmish'
               ) : isTerrainSightArena ? (
                 'Ridge and Grove · Terrain sight drill'
+              ) : isWoodedGorgeArena ? (
+                'Wooded Gorge · 8 versus 16'
               ) : isRidgeFenceArena ? (
                 `Ridge and Fence · ${ridgeFenceLinePreset === 'intact' ? 'Intact line' : ridgeFenceLinePreset === 'wounded' ? 'Wounded line' : 'Gap in the line'} · ${ridgeFenceLinePreset === 'gap' ? '11' : '12'} versus 12`
               ) : isFlankingTrial ? (
@@ -3948,6 +3963,35 @@ function CommandBattle({
             </section>
           )}
 
+          {isWoodedGorgeArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Wooded Gorge routes"
+            >
+              <span>
+                Defend the dry floor from the narrow bend or bring the wall across to the east
+                ridge. Use the higher ground to watch Hill before committing the wall.
+              </span>
+              <div className="command-preview__order-actions">
+                {GORGE_APPROACHES.map((approach) => (
+                  <button
+                    key={approach}
+                    type="button"
+                    disabled={
+                      !observation?.ownGroups.some(({ groupId }) => groupId === GORGE_ROUTE_GROUP)
+                    }
+                    onClick={() => {
+                      chooseGroup(GORGE_ROUTE_GROUP);
+                      setDestinationX(String(GORGE_ROUTE_DESTINATIONS[approach].x));
+                      setDestinationZ(String(GORGE_ROUTE_DESTINATIONS[approach].z));
+                    }}
+                  >
+                    {approach === 'floor' ? 'Prepare floor defense' : 'Prepare ridge defense'}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {isRidgeFenceArena && (
             <section
               className="command-preview__weather-bar command-preview__structure-bar"
