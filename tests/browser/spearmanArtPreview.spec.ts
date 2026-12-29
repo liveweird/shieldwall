@@ -53,7 +53,8 @@ test('the standard Shieldwall Drill does not request the preview asset', async (
 });
 
 test('shows one Norse spearman preview in the 12v12 skirmish', async ({ page }) => {
-  test.setTimeout(150_000);
+  // The eight pre-march captures can take over two minutes under CI software rendering.
+  test.setTimeout(210_000);
   const previewResponses: number[] = [];
   page.on('response', (response) => {
     if (new URL(response.url()).pathname === previewAsset) previewResponses.push(response.status());
