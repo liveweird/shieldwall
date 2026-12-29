@@ -414,7 +414,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [ ] Design broader campaign progression, roster continuity and additional authored campaigns.
 
 - [ ] **L08 — General terrain bottlenecks and dense interleaving**
-  - Status: in progress. Shifting natural routes, tail-clearance handoff, bounded convoys and aligned two-gate coordination are qualified. Work continues on occupied landings and changing footing.
+  - Status: in progress. Shifting natural routes, tail-clearance handoff, bounded convoys, aligned two-gate coordination and occupied landing recovery are qualified.
   - Scope: discover natural bottlenecks from capability-specific traversability, coordinate higher-throughput lane sharing, and recover physically interwoven formations that need sequential member reshuffling.
   - Verify: opposing multi-group ford and ridge passages, tight corners, independent formation preferences, changing hazards, release fairness and 200-warrior stress.
   - Dependencies: S18a, S19b and supported locomotion profiles.
@@ -422,7 +422,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify a continuous one-person ford with broader bank approaches and compare infantry, horse and dromedary clearance. [Single lane checkpoint](../docs/development/l08-single-lane-checkpoint.md).
   - [x] Discover a shifting terrain neck, compare profile clearance, and qualify physical tail release and two-group convoy admission. [Shifting Crossing](../docs/development/l08-shifting-crossing-checkpoint.md) · [Shifting Traffic](../docs/development/l08-shifting-traffic-checkpoint.md) · [Shifting Convoy](../docs/development/l08-shifting-convoy-checkpoint.md).
   - [x] Qualify two aligned interacting natural necks and a 200-warrior workload with a clear landing. [Natural gate qualification](../docs/development/l08-natural-gate-qualification.md).
-  - [ ] Extend the qualified terrain patterns to occupied landing recovery, changing terrain conditions and the remaining supported traversal profiles.
+  - [x] Recover a stalled formation into the occupied landing's original slots, qualify a reservation during changing rain footing, and compare healthy and injured mounted traversal. [Landing recovery checkpoint](../docs/development/l08-landing-recovery-checkpoint.md).
+  - [ ] Qualify a change that opens or closes the passage itself, mounted reservations, and routes returning through a second neck to the same bank.
 
 - [x] **L09 — Snow and winter footing**
   - Scope: snow accumulation, winter surface cover, reduced traction, snowfall visibility and the weather presentation for cold conditions.
