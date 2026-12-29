@@ -257,7 +257,7 @@ export class RangedCombat {
       archer: LivingEntity;
       first: EnemyContact;
       second: EnemyContact;
-      remaining: Generator<EnemyContact, void>;
+      remaining: Generator<EnemyContact, void, number | undefined>;
       commitments: Map<string, number>;
     }[] = [];
     for (const entity of shooters) {
@@ -278,6 +278,7 @@ export class RangedCombat {
           sight,
           consciousIds,
           drawPoses,
+          friendlyCommitments,
         );
         const first = remaining.next().value;
         if (!first) continue;
@@ -308,12 +309,10 @@ export class RangedCombat {
         (allied.get(first.entityId) ?? 0) <= (allied.get(second.entityId) ?? 0) ? first : second;
       let count = allied.get(target.entityId) ?? 0;
       while (count > 0) {
-        const candidate = remaining.next().value;
+        const candidate = remaining.next(count).value;
         if (!candidate) break;
-        const competingCount = allied.get(candidate.entityId) ?? 0;
-        if (competingCount >= count) continue;
         target = candidate;
-        count = competingCount;
+        count = allied.get(candidate.entityId) ?? 0;
       }
       this.beginDraw(tick, archer, target, allied);
     }
@@ -386,11 +385,13 @@ export class RangedCombat {
     sight: VisualFrame | undefined,
     consciousIds: ReadonlySet<string> | undefined,
     drawPoses: readonly LivingEntity[],
-  ): Generator<EnemyContact, void> {
+    commitments: ReadonlyMap<string, number>,
+  ): Generator<EnemyContact, void, number | undefined> {
     const available =
       sight?.contactsForFaction(archer.factionId) ?? contacts.get(archer.factionId) ?? [];
     let bestObservedTick: Tick | undefined;
     let comparableRange = 0;
+    let commitmentLimit: number | undefined;
     for (const { target, distance } of rankArrowTargets(archer.positionMeters, available)) {
       if (
         bestObservedTick !== undefined &&
@@ -398,6 +399,8 @@ export class RangedCombat {
       )
         break;
       if (
+        (commitmentLimit !== undefined &&
+          (commitments.get(target.entityId) ?? 0) >= commitmentLimit) ||
         (consciousIds && !consciousIds.has(target.entityId)) ||
         (sight && !sight.canSeeEntity(archer.entityId, target.entityId)) ||
         this.laneBlocked(
@@ -413,7 +416,7 @@ export class RangedCombat {
           distance +
           Math.min(MAX_COMPARABLE_RANGE_DIFFERENCE_METERS, distance * COMPARABLE_RANGE_FRACTION);
       }
-      yield target;
+      commitmentLimit = yield target;
     }
   }
 
