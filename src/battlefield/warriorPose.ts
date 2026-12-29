@@ -54,6 +54,7 @@ export interface WarriorPoseState {
   lastPositionMeters?: PositionMeters;
   accumulatedDistanceMeters: number;
   fallStartedTick?: number;
+  meleeContactSampleTick?: number;
 }
 
 const STILL_DISTANCE_METERS = 0.008;
@@ -86,13 +87,14 @@ export function poseTransitionTick(state: WarriorPoseState, input: WarriorPoseIn
 }
 
 export function showingMeleeContact(previous: WarriorPoseState, input: WarriorPoseInput): boolean {
-  const strikeTick = input.observedStrikeTick;
+  const recovery = input.meleeState;
+  if (recovery?.phase !== 'recovery') return false;
+  const strikeTick = recovery.strikeResolved ? recovery.phaseStartedTick : input.observedStrikeTick;
   return (
-    strikeTick !== undefined &&
-    input.meleeState?.phase === 'recovery' &&
-    input.meleeState.phaseStartedTick === strikeTick &&
-    (previous.lastTick ?? -1) < strikeTick &&
-    strikeTick <= input.tick
+    strikeTick === recovery.phaseStartedTick &&
+    strikeTick <= input.tick &&
+    ((previous.lastTick ?? -1) < strikeTick ||
+      (recovery.strikeResolved === true && previous.meleeContactSampleTick === input.tick))
   );
 }
 
@@ -176,6 +178,7 @@ export function updateWarriorPose(
     ? (previous.fallStartedTick ?? observedFallTick)
     : undefined;
 
+  const showingContact = showingMeleeContact(previous, input);
   let nextPose: WarriorPose;
   if (fallStartedTick !== undefined) {
     const progress = input.settled ? 1 : clamp01((input.tick - fallStartedTick) / FALL_TICKS);
@@ -205,8 +208,7 @@ export function updateWarriorPose(
     const recentReaction = reactionAge >= 0 && reactionAge <= REACTION_TICKS;
 
     const preserveStrike =
-      (input.preserveMeleeMotion && melee?.phase === 'wind-up') ||
-      showingMeleeContact(previous, input);
+      (input.preserveMeleeMotion && melee?.phase === 'wind-up') || showingContact;
     if (
       recentReaction &&
       !preserveStrike &&
@@ -273,6 +275,9 @@ export function updateWarriorPose(
     lastTick: input.tick,
     lastPositionMeters: positionMeters,
     accumulatedDistanceMeters,
+    ...(showingContact && input.meleeState?.phase === 'recovery' && input.meleeState.strikeResolved
+      ? { meleeContactSampleTick: input.tick }
+      : {}),
     ...(fallStartedTick === undefined ? {} : { fallStartedTick }),
   };
 }

@@ -1,6 +1,10 @@
 import { TICK_HZ, type Scenario } from '../../contracts/src/index.js';
 import { createPerceptionScenario } from './demoScenario.js';
-import { MELEE_CADENCE_RULESET_ID, MELEE_CLEARANCE_RULESET_ID } from './rulesets.js';
+import {
+  MELEE_CADENCE_RULESET_ID,
+  MELEE_CADENCE_V2_RULESET_ID,
+  MELEE_CLEARANCE_RULESET_ID,
+} from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 
 export const MELEE_CADENCE_VARIANTS = ['varied', 'fixed'] as const;
@@ -10,6 +14,7 @@ export const MELEE_CADENCE_LINE_ID = 'reed-cadence-line';
 export function createMeleeCadenceScenario(
   variant: MeleeCadenceVariant = 'varied',
   files: 8 | 100 = 8,
+  observeResolvedStrike = false,
 ): Scenario {
   const { factionIds, skirmish } = createPerceptionScenario();
   const halfWidth = Math.ceil(files / 2) + 6;
@@ -52,7 +57,12 @@ export function createMeleeCadenceScenario(
   return {
     schemaVersion: 1,
     scenarioId: `melee-cadence-${variant}-${files * 2}`,
-    rulesetId: variant === 'varied' ? MELEE_CADENCE_RULESET_ID : MELEE_CLEARANCE_RULESET_ID,
+    rulesetId:
+      variant === 'fixed'
+        ? MELEE_CLEARANCE_RULESET_ID
+        : observeResolvedStrike
+          ? MELEE_CADENCE_V2_RULESET_ID
+          : MELEE_CADENCE_RULESET_ID,
     tickHz: TICK_HZ,
     seed: 170_103,
     factionIds,

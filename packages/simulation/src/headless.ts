@@ -1446,8 +1446,12 @@ export function mountedChargeRun(
   };
 }
 
-export function meleeCadenceRun(variant: MeleeCadenceVariant, files: 8 | 100 = 8): HeadlessRun {
-  const scenario = createMeleeCadenceScenario(variant, files);
+export function meleeCadenceRun(
+  variant: MeleeCadenceVariant,
+  files: 8 | 100 = 8,
+  observeResolvedStrike = false,
+): HeadlessRun {
+  const scenario = createMeleeCadenceScenario(variant, files, observeResolvedStrike);
   return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 150 };
 }
 
@@ -2262,7 +2266,7 @@ async function main(): Promise<void> {
     );
     return;
   }
-  if (process.argv[2] === '--melee-cadence') {
+  if (process.argv[2] === '--melee-cadence' || process.argv[2] === '--melee-cadence-v2') {
     const requested = process.argv[3] ?? 'varied';
     const variant = MELEE_CADENCE_VARIANTS.find((value) => value === requested);
     if (!variant)
@@ -2272,7 +2276,7 @@ async function main(): Promise<void> {
     const files = process.argv[4] === 'dense' ? 100 : 8;
     await initializeRapier();
     process.stdout.write(
-      `${JSON.stringify(runHeadless(meleeCadenceRun(variant, files), createRapierSpatialQueries))}\n`,
+      `${JSON.stringify(runHeadless(meleeCadenceRun(variant, files, process.argv[2] === '--melee-cadence-v2'), createRapierSpatialQueries))}\n`,
     );
     return;
   }

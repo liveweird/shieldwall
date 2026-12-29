@@ -527,7 +527,7 @@
           "additionalProperties": false,
           "properties": {
             "phase": {
-              "enum": ["wind-up", "recovery"]
+              "const": "wind-up"
             },
             "phaseStartedTick": {
               "$ref": "#/$defs/Tick"
@@ -555,6 +555,17 @@
             "contactStartTick": { "$ref": "#/$defs/Tick" },
             "contactEndTick": { "$ref": "#/$defs/Tick" },
             "bearingRadians": { "$ref": "#/$defs/FacingRadians" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["phase", "phaseStartedTick", "phaseEndsTick"],
+          "additionalProperties": false,
+          "properties": {
+            "phase": { "const": "recovery" },
+            "phaseStartedTick": { "$ref": "#/$defs/Tick" },
+            "phaseEndsTick": { "$ref": "#/$defs/Tick" },
+            "strikeResolved": { "const": true }
           }
         }
       ]
@@ -2339,7 +2350,8 @@
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1",
-                  "l17-melee-cadence-v1"
+                  "l17-melee-cadence-v1",
+                  "l17-melee-cadence-v2"
                 ]
               }
             }

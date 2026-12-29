@@ -151,6 +151,8 @@ import {
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
   MELEE_CADENCE_RULESET_ID,
+  MELEE_CADENCE_V2_RULESET_ID,
+  supportsMeleeCadence,
   FORMATION_CONTACT_RULESET_ID,
   supportsFormationContact,
   ACTIVE_DEFENSE_RULESET_ID,
@@ -533,6 +535,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case SIDEARM_RULESET_ID:
     case REORIENTATION_RULESET_ID:
     case MELEE_CADENCE_RULESET_ID:
+    case MELEE_CADENCE_V2_RULESET_ID:
       return rulesetId;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
@@ -1342,7 +1345,7 @@ export class BattleSession {
         this.fire !== undefined,
         supportsMeleeClearance(this.scenario.rulesetId) ||
           supportsOverlapCombatRuleset(this.scenario.rulesetId),
-        this.scenario.rulesetId === MELEE_CADENCE_RULESET_ID,
+        supportsMeleeCadence(this.scenario.rulesetId),
       );
       this.meleeCombat.initialize(this.entities);
     }
@@ -2788,6 +2791,12 @@ export class BattleSession {
       throw new ContractError('invalid-payload', [`Unknown faction ${JSON.stringify(factionId)}.`]);
     }
     const ownEntities = this.entities.filter((entity) => entity.factionId === factionId);
+    if (this.scenario.rulesetId === MELEE_CADENCE_V2_RULESET_ID) {
+      for (const [index, entity] of ownEntities.entries()) {
+        const meleeState = this.meleeCombat!.ownObservedMeleeState(entity.meleeState);
+        if (meleeState !== entity.meleeState) ownEntities[index] = { ...entity, meleeState };
+      }
+    }
     const rescue = this.scenario.waterTransport?.rescue;
     const reliefVessel = this.scenario.waterTransport?.vessels.find(
       (ferry) => ferry.vesselId === rescue?.reliefVesselId && ferry.factionId === factionId,

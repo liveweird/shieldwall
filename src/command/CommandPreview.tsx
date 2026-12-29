@@ -1084,7 +1084,7 @@ function createCommandScenario() {
     case 'weapon-pickup':
       return createWeaponPickupScenario();
     case 'melee-cadence':
-      return createMeleeCadenceScenario(meleeCadence);
+      return createMeleeCadenceScenario(meleeCadence, 8, true);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':

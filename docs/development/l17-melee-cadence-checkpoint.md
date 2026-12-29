@@ -6,6 +6,8 @@ The opt-in `l17-melee-cadence-v1` ruleset lets a ready foot warrior wait zero to
 
 Both camera views already consume each warrior's individual observed phase. The end of wind-up and start of recovery correspond to the same contact point in the pose clip. The timing trial changes when that point is reached on the authoritative clock. A continuing wind-up and the first visible frame of a resolved strike retain the attack pose if a nonfatal incoming hit overlaps. The hit reaction can follow while still recent, and incapacitation retains priority. Existing weapons, strike geometry and clip data are reused.
 
+The live varied drill uses `l17-melee-cadence-v2`. A resolved recovery reports its existing start tick and a marker to the warrior's own faction. The renderer can keep the strike pose when an overlapping hit arrives in the first sampled recovery frame, including when fog or the bounded event history omits the outgoing event. Canceled wind-ups leave the marker absent, and visible enemy contacts retain the original projection. Use `--melee-cadence-v2 varied` to record the new observation stream or `--melee-cadence varied` for the archived v1 stream.
+
 ## Matched trials
 
 Sixteen warriors, seed 170103, full starting stamina, matching spears and round shields. Both lines begin in the same authored positions with an Engage order.
