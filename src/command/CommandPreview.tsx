@@ -204,6 +204,7 @@ import {
   WEAPON_LOSS_LAYOUTS,
   type WeaponLossLayout,
 } from '../../packages/simulation/src/weaponLossScenario.js';
+import { createWeaponPickupScenario } from '../../packages/simulation/src/weaponPickupScenario.js';
 import {
   createLocalGuardScenario,
   LOCAL_GUARD_DEFENDER_ID,
@@ -422,6 +423,7 @@ const isFormationContactArena = query.get('arena') === 'formation-contact';
 const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
 const isLocalGuardArena = query.get('arena') === 'guard-trial';
 const isWeaponLossArena = query.get('arena') === 'weapon-loss';
+const isWeaponPickupArena = query.get('arena') === 'weapon-pickup';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -640,6 +642,7 @@ const hasTerrain =
   isEngagementStanceArena ||
   isLocalGuardArena ||
   isWeaponLossArena ||
+  isWeaponPickupArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -717,6 +720,7 @@ const commandArenas = [
   'engagement-stance',
   'guard-trial',
   'weapon-loss',
+  'weapon-pickup',
   'fire',
   'structures',
   'custom',
@@ -890,6 +894,8 @@ function createCommandScenario() {
       return createLocalGuardScenario(guardLayout);
     case 'weapon-loss':
       return createWeaponLossScenario(weaponLossLayout);
+    case 'weapon-pickup':
+      return createWeaponPickupScenario();
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':
@@ -1122,6 +1128,9 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'drop-weapon') {
     return `Drop weapon · ${command.order.entityId}`;
+  }
+  if (command.order.kind === 'pick-up-weapon') {
+    return `Pick up ${command.order.weaponId} · ${command.order.entityId}`;
   }
   return `${describeOrder(command.order)} · ${target}`;
 }
@@ -1421,6 +1430,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Engagement Stances', 'engagement-stance', isEngagementStanceArena),
       scenario('Guard Trial', 'guard-trial', isLocalGuardArena),
       scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
+      scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
     ],
   },
   {
@@ -2751,7 +2761,11 @@ function CommandBattle({
             order.destinationSurfaceId,
           ),
         );
-      } else if (order.kind !== 'set-engagement-stance' && order.kind !== 'drop-weapon') {
+      } else if (
+        order.kind !== 'set-engagement-stance' &&
+        order.kind !== 'drop-weapon' &&
+        order.kind !== 'pick-up-weapon'
+      ) {
         setRoutePreview(null);
       }
     }
@@ -2947,6 +2961,7 @@ function CommandBattle({
                       isEngagementStanceArena ||
                       isLocalGuardArena ||
                       isWeaponLossArena ||
+                      isWeaponPickupArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -3009,6 +3024,8 @@ function CommandBattle({
                 `Guard Trial · ${guardLayoutLabels[guardLayout]}`
               ) : isWeaponLossArena ? (
                 `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
+              ) : isWeaponPickupArena ? (
+                'Weapon Recovery · Shared equipment'
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
@@ -4130,25 +4147,27 @@ function CommandBattle({
             </section>
           )}
 
-          {isWeaponLossArena && (
-            <section className="command-preview__weather-bar" aria-label="Weapon loss trial">
-              <label>
-                Weapon trial
-                <select
-                  value={weaponLossLayout}
-                  onChange={(event) => {
-                    const next = new URL(commandArenaHref('weapon-loss'), window.location.origin);
-                    next.searchParams.set('weapon-layout', event.target.value);
-                    window.location.assign(next);
-                  }}
-                >
-                  {WEAPON_LOSS_LAYOUTS.map((layout) => (
-                    <option key={layout} value={layout}>
-                      {weaponLossLabels[layout]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+          {(isWeaponLossArena || isWeaponPickupArena) && (
+            <section className="command-preview__weather-bar" aria-label="Field equipment">
+              {isWeaponLossArena && (
+                <label>
+                  Weapon trial
+                  <select
+                    value={weaponLossLayout}
+                    onChange={(event) => {
+                      const next = new URL(commandArenaHref('weapon-loss'), window.location.origin);
+                      next.searchParams.set('weapon-layout', event.target.value);
+                      window.location.assign(next);
+                    }}
+                  >
+                    {WEAPON_LOSS_LAYOUTS.map((layout) => (
+                      <option key={layout} value={layout}>
+                        {weaponLossLabels[layout]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <button
                 type="button"
                 disabled={
@@ -4170,10 +4189,37 @@ function CommandBattle({
                       {getWeaponProfile(weapon.weaponProfileId)?.label ?? weapon.weaponProfileId}
                       {' · '}
                       {displayPoint(weapon.positionMeters)}
+                      {isWeaponPickupArena && (
+                        <button
+                          type="button"
+                          disabled={
+                            selectedEntity?.equipment?.weaponMissing !== true ||
+                            ordersDisabled ||
+                            observation.weaponPickups?.some(
+                              ({ entityId }) => entityId === selectedEntity.entityId,
+                            )
+                          }
+                          onClick={() => {
+                            if (selectedEntity)
+                              submitOrder({
+                                kind: 'pick-up-weapon',
+                                entityId: selectedEntity.entityId,
+                                weaponId: weapon.weaponId,
+                              });
+                          }}
+                        >
+                          Pick up
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
               )}
+              {observation?.weaponPickups?.map(({ entityId, finishTick }) => (
+                <p key={entityId} role="status">
+                  {entityId} picking up a weapon · Finishes at tick {finishTick}
+                </p>
+              ))}
             </section>
           )}
 

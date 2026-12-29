@@ -143,6 +143,11 @@ export type CommandOrder =
       entityId: Identifier;
     }
   | {
+      kind: 'pick-up-weapon';
+      entityId: Identifier;
+      weaponId: Identifier;
+    }
+  | {
       kind: 'set-engagement-stance';
       stance: EngagementStance;
     }
@@ -333,6 +338,10 @@ export type FactionObservation = {
    * @maxItems 400
    */
   groundWeapons?: GroundWeapon[];
+  /**
+   * @maxItems 200
+   */
+  weaponPickups?: WeaponPickup[];
   ownGroups: ObservedGroup[];
   groupCreationPrefix?: 'detachment-0-' | 'detachment-1-';
   enemyContacts: EnemyContact[];
@@ -1017,6 +1026,12 @@ export interface GroundWeapon {
   positionMeters: PositionMeters;
   droppedTick: Tick;
   condition: number;
+}
+export interface WeaponPickup {
+  entityId: Identifier;
+  weaponId: Identifier;
+  startTick: Tick;
+  finishTick: Tick;
 }
 export interface ObservedGroup {
   groupId: Identifier;

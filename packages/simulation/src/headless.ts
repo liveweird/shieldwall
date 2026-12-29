@@ -214,6 +214,7 @@ import {
 } from './formationContactScenario.js';
 import {
   createEngagementStanceScenario,
+  ENGAGEMENT_ATTACKER_ID,
   ENGAGEMENT_DEFENDER_GROUP_ID,
   ENGAGEMENT_DEFENDER_ID,
   ENGAGEMENT_STANCE_LAYOUTS,
@@ -225,6 +226,14 @@ import {
   WEAPON_LOSS_LAYOUTS,
   type WeaponLossLayout,
 } from './weaponLossScenario.js';
+import {
+  createWeaponPickupScenario,
+  PICKUP_ENEMY_GROUP_ID,
+  PICKUP_LAYOUTS,
+  PICKUP_RESERVE_GROUP_ID,
+  PICKUP_RESERVE_ID,
+  type WeaponPickupLayout,
+} from './weaponPickupScenario.js';
 import {
   createLocalGuardScenario,
   LOCAL_GUARD_LAYOUTS,
@@ -1188,6 +1197,49 @@ export function weaponLossRun(layout: WeaponLossLayout): HeadlessRun {
   };
 }
 
+export function weaponPickupRun(layout: WeaponPickupLayout): HeadlessRun {
+  const scenario = createWeaponPickupScenario(layout);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  const friendly = layout === 'friendly';
+  const groupId = friendly ? ENGAGEMENT_DEFENDER_GROUP_ID : PICKUP_ENEMY_GROUP_ID;
+  const entityId = friendly ? ENGAGEMENT_DEFENDER_ID : ENGAGEMENT_ATTACKER_ID;
+  const release = issue(0, 'release-weapon', groupId, 1, { kind: 'drop-weapon', entityId });
+  if (!friendly) {
+    release.boundFactionId = 'hill';
+    release.command.issuerFactionId = 'hill';
+  }
+  const weaponId = friendly ? 'battlefield-weapon-3' : 'battlefield-weapon-1';
+  const reserveClaims = friendly || layout === 'contested';
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      release,
+      ...(!friendly
+        ? [
+            issue(1, 'recover-by-defender', ENGAGEMENT_DEFENDER_GROUP_ID, 1, {
+              kind: 'pick-up-weapon',
+              entityId: ENGAGEMENT_DEFENDER_ID,
+              weaponId,
+            }),
+          ]
+        : []),
+      ...(reserveClaims
+        ? [
+            issue(1, 'recover-by-reserve', PICKUP_RESERVE_GROUP_ID, 1, {
+              kind: 'pick-up-weapon',
+              entityId: PICKUP_RESERVE_ID,
+              weaponId,
+            }),
+          ]
+        : []),
+    ],
+    finalTick: 150,
+  };
+}
+
 export function localGuardRun(layout: LocalGuardLayout): HeadlessRun {
   const scenario = createLocalGuardScenario(layout);
   return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 90 };
@@ -1950,6 +2002,15 @@ async function main(): Promise<void> {
     if (!layout) throw new Error(`Choose ${WEAPON_LOSS_LAYOUTS.join(', ')}.`);
     await initializeRapier();
     const run = weaponLossRun(layout);
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--weapon-pickup') {
+    const requested = process.argv[3] ?? 'friendly';
+    const layout = PICKUP_LAYOUTS.find((candidate) => candidate === requested);
+    if (!layout) throw new Error(`Choose ${PICKUP_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    const run = weaponPickupRun(layout);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }

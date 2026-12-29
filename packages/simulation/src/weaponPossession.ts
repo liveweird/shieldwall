@@ -51,6 +51,22 @@ export class WeaponPossession {
     return [...this.ground.values()];
   }
 
+  onGround(weaponId: Identifier): GroundWeapon | undefined {
+    return this.ground.get(weaponId);
+  }
+
+  collect(entity: LivingEntity, weaponId: Identifier): boolean {
+    const weapon = this.ground.get(weaponId);
+    if (!weapon || !entity.equipment?.weaponMissing || this.held.has(entity.entityId)) return false;
+    this.ground.delete(weaponId);
+    const { weaponProfileId, condition } = weapon;
+    this.held.set(entity.entityId, { weaponId, weaponProfileId, condition });
+    this.rightArmBurden.set(entity.entityId, rightArmBurden(entity));
+    entity.equipment = { ...entity.equipment, weaponProfileId };
+    delete entity.equipment.weaponMissing;
+    return true;
+  }
+
   lostGrip(entity: LivingEntity): boolean {
     if (!entity.equipment || !entity.condition || !this.held.has(entity.entityId)) return false;
     const burden = rightArmBurden(entity);

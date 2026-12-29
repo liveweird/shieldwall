@@ -56,9 +56,14 @@ export function supportsFormationContact(rulesetId: string | undefined): boolean
 export const ENGAGEMENT_STANCE_RULESET_ID = 'l13-engagement-stance-v1';
 export const LOCAL_GUARD_RULESET_ID = 'l13-local-guard-v1';
 export const WEAPON_LOSS_RULESET_ID = 'l13-weapon-loss-v1';
+export const WEAPON_PICKUP_RULESET_ID = 'l13-weapon-pickup-v1';
+
+export function supportsWeaponPickup(rulesetId: string | undefined): boolean {
+  return rulesetId === WEAPON_PICKUP_RULESET_ID;
+}
 
 export function supportsWeaponLoss(rulesetId: string | undefined): boolean {
-  return rulesetId === WEAPON_LOSS_RULESET_ID;
+  return rulesetId === WEAPON_LOSS_RULESET_ID || supportsWeaponPickup(rulesetId);
 }
 
 export function supportsEngagementStance(rulesetId: string | undefined): boolean {
