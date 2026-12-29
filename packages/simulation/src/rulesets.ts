@@ -52,8 +52,18 @@ export function supportsFormationContact(rulesetId: string | undefined): boolean
   return rulesetId === FORMATION_CONTACT_RULESET_ID;
 }
 
+export const ENGAGEMENT_STANCE_RULESET_ID = 'l13-engagement-stance-v1';
+
+export function supportsEngagementStance(rulesetId: string | undefined): boolean {
+  return rulesetId === ENGAGEMENT_STANCE_RULESET_ID;
+}
+
 export function supportsMeleeClearance(rulesetId: string | undefined): boolean {
-  return rulesetId === MELEE_CLEARANCE_RULESET_ID || supportsFormationContact(rulesetId);
+  return (
+    rulesetId === MELEE_CLEARANCE_RULESET_ID ||
+    supportsFormationContact(rulesetId) ||
+    supportsEngagementStance(rulesetId)
+  );
 }
 
 export function supportsFerryCargoRuleset(rulesetId: string | undefined): boolean {

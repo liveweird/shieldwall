@@ -190,6 +190,8 @@ Open [Clearance Trial](http://127.0.0.1:5173/?mode=command&arena=clearance-trial
 
 Open [Formation Contact](http://127.0.0.1:5173/?mode=command&arena=formation-contact) to compare individual steps with fixed places, or choose **Wounded flank** to inspect a front warrior and reserve exchanging places. [Formation Contact checkpoint](docs/development/l13a-formation-contact-checkpoint.md).
 
+Open [Engagement Stances](http://127.0.0.1:5173/?mode=command&arena=engagement-stance) to compare Attack on sight, Attack when engaged and Remain passive under Hold or explicit orders. [Engagement Stances checkpoint](docs/development/l13b-engagement-stance-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

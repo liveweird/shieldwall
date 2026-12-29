@@ -463,10 +463,11 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify a matched open battle and a constrained frontage. Check that real spacing, collision, shield coverage, casualties and command intent govern local movement and reformation. [Formation contact design](../docs/design/shieldwall.md#local-fighting-after-contact).
   - Evidence: playable local steps, open and blocked rank relief, order interruption and 200-warrior simulation comparison. [Formation Contact checkpoint](../docs/development/l13a-formation-contact-checkpoint.md).
 
-- [ ] **L13b — Engagement stances and automatic self-defense**
+- [x] **L13b — Engagement stances and automatic self-defense**
   - Add three proposed group stances that govern individual attack initiation. **Attack on sight** can initiate against a threat the warrior detects. **Attack when engaged** reacts to a perceived immediate attack or direct threat, including before the first hit. **Remain passive** suppresses attack initiation and retaliation. A held shield still intercepts contact through its physical coverage.
   - Keep engagement stance independent of formation stance and movement orders. A Hold order keeps the group in place even in Attack on sight. Withdrawal remains authoritative. An explicit attack order can override the stance for that order. Consider Attack when engaged as the provisional default. Calibrate response and pursuit limits in playtests.
   - Verify matched approaches under all three stances, including an unseen attacker, idle defense, Hold, withdrawal, an explicit attack order, a depleted archer, and shaken or routing warriors. Check that target detection, suitable equipment, reach, space and morale still govern each reaction.
+  - Evidence: playable stance comparison, a response before the first hit, a passive shield interception, independent stance and withdrawal orders, and legacy observation compatibility. [Engagement Stances checkpoint](../docs/development/l13b-engagement-stance-checkpoint.md).
 
 - [ ] **L13c — Flank and rear protection**
   - Extend the existing facing and shield geometry with local reactions to perceived threats from the side or rear. Evaluate nearby allies covering different directions. Turning can expose the original frontage, and a stowed shield retains only its physical coverage.

@@ -190,6 +190,12 @@ import {
   type FormationContactLayout,
 } from '../../packages/simulation/src/formationContactScenario.js';
 import {
+  createEngagementStanceScenario,
+  ENGAGEMENT_STANCE_LAYOUTS,
+  ENGAGEMENT_STANCES,
+  type EngagementStanceLayout,
+} from '../../packages/simulation/src/engagementStanceScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -393,6 +399,7 @@ const isRaisedDeckArena =
   isRaisedDeckCombatArena;
 const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isFormationContactArena = query.get('arena') === 'formation-contact';
+const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -526,6 +533,21 @@ const formationContactLabels: Record<FormationContactLayout, string> = {
   relief: 'Wounded flank',
   'relief-blocked': 'Wounded flank with blocked relief',
 };
+const engagementStanceLayout =
+  ENGAGEMENT_STANCE_LAYOUTS.find((layout) => layout === query.get('defense-layout')) ?? 'front';
+const engagementLayoutLabels: Record<EngagementStanceLayout, string> = {
+  front: 'Frontal attack',
+  idle: 'Idle opponent',
+  rear: 'Unseen rear attack',
+  screen: 'Screened opponent',
+  depleted: 'Out of arrows',
+  bow: 'Bow range',
+};
+const engagementStanceLabels = {
+  'attack-on-sight': 'Attack on sight',
+  'attack-when-engaged': 'Attack when engaged',
+  'remain-passive': 'Remain passive',
+} as const;
 const requestedFire = query.get('fire');
 const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
   ? (requestedFire as FirePreset)
@@ -569,6 +591,7 @@ const hasTerrain =
   isRaisedDeckArena ||
   isClearanceTrial ||
   isFormationContactArena ||
+  isEngagementStanceArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -642,6 +665,7 @@ const commandArenas = [
   'watchtower-companies',
   'clearance-trial',
   'formation-contact',
+  'engagement-stance',
   'fire',
   'structures',
   'custom',
@@ -711,6 +735,8 @@ function commandArenaHref(
     if (formationContactLayout !== 'open') params.set('contact-layout', formationContactLayout);
     if (!formationContactFootwork) params.set('footwork', 'fixed');
   }
+  if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
+    params.set('defense-layout', engagementStanceLayout);
   if (arena === 'fire') params.set('fire', selectedFire);
   if (arena === 'structures') params.set('structures', selectedStructures);
   if (arena === 'ridge-fence') params.set('line', selectedRidgeFenceLine);
@@ -801,6 +827,8 @@ function createCommandScenario() {
       return createClearanceTrialScenario(clearanceLayout);
     case 'formation-contact':
       return createFormationContactScenario(formationContactLayout, formationContactFootwork);
+    case 'engagement-stance':
+      return createEngagementStanceScenario(undefined, engagementStanceLayout);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':
@@ -1025,6 +1053,9 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'cancel-delivery') {
     return `Cancel voice delivery ${command.order.targetCommandId} · ${target}`;
+  }
+  if (command.order.kind === 'set-engagement-stance') {
+    return `${engagementStanceLabels[command.order.stance]} · ${target}`;
   }
   return `${describeOrder(command.order)} · ${target}`;
 }
@@ -1321,6 +1352,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('CPU Messenger', 'messenger-cpu', isMessengerCpuArena),
       scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
       scenario('Formation Contact', 'formation-contact', isFormationContactArena),
+      scenario('Engagement Stances', 'engagement-stance', isEngagementStanceArena),
     ],
   },
   {
@@ -2606,6 +2638,14 @@ function CommandBattle({
   const battleLost =
     battleOutcome?.status === 'victory' && battleOutcome.winnerFactionId !== observation?.factionId;
   const ordersDisabled = status !== 'ready' || battleEnded || isSpectatorMode;
+  const pendingEngagementStance = lifecycles
+    .filter(
+      ({ command, outcome }) =>
+        command.groupId === selectedGroup?.groupId &&
+        (outcome === undefined || outcome.status === 'accepted'),
+    )
+    .map(({ command }) => command.order)
+    .find((order) => order.kind === 'set-engagement-stance')?.stance;
 
   function submitOrder(order: CommandOrder): Command | null {
     if (!selectedGroup || ordersDisabled) return null;
@@ -2641,7 +2681,7 @@ function CommandBattle({
             order.destinationSurfaceId,
           ),
         );
-      } else {
+      } else if (order.kind !== 'set-engagement-stance') {
         setRoutePreview(null);
       }
     }
@@ -2834,6 +2874,7 @@ function CommandBattle({
                       isRaisedDeckArena ||
                       isClearanceTrial ||
                       isFormationContactArena ||
+                      isEngagementStanceArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -2888,6 +2929,8 @@ function CommandBattle({
                 `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
               ) : isFormationContactArena ? (
                 `Formation Contact · ${formationContactLabels[formationContactLayout]}`
+              ) : isEngagementStanceArena ? (
+                `Engagement Stances · ${engagementLayoutLabels[engagementStanceLayout]}`
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
@@ -3198,8 +3241,10 @@ function CommandBattle({
                         ? 'Clearance Trial tactical arena'
                         : isFormationContactArena
                           ? 'Formation Contact tactical arena'
-                          : isCrossingArena
-                            ? `${crossingTitle} tactical arena`
+                          : isEngagementStanceArena
+                            ? 'Engagement Stances tactical arena'
+                            : isCrossingArena
+                              ? `${crossingTitle} tactical arena`
                             : isListeningYardArena
                               ? 'Listening Yard tactical arena'
                               : isFrankishEstateArena
@@ -3338,6 +3383,28 @@ function CommandBattle({
                   </button>
                 )}
               </div>
+            )}
+
+            {selectedGroup?.engagementStance && (
+              <label>
+                Engagement stance
+                <select
+                  value={pendingEngagementStance ?? selectedGroup.engagementStance}
+                  disabled={ordersDisabled}
+                  onChange={(event) => {
+                    const stance = ENGAGEMENT_STANCES.find(
+                      (candidate) => candidate === event.target.value,
+                    );
+                    if (stance) submitOrder({ kind: 'set-engagement-stance', stance });
+                  }}
+                >
+                  {ENGAGEMENT_STANCES.map((stance) => (
+                    <option key={stance} value={stance}>
+                      {engagementStanceLabels[stance]}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
 
             {isFlankingTrial && (
@@ -3942,6 +4009,31 @@ function CommandBattle({
                 </select>
               </label>
               <span>Choose Engage nearby to let the Reed line fight. Hold fixes its position.</span>
+            </section>
+          )}
+
+          {isEngagementStanceArena && (
+            <section className="command-preview__weather-bar" aria-label="Engagement drill">
+              <label>
+                Encounter
+                <select
+                  value={engagementStanceLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('engagement-stance'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('defense-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {ENGAGEMENT_STANCE_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {engagementLayoutLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </section>
           )}
 

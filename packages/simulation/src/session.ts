@@ -13,6 +13,7 @@ import {
   type CommandOrder,
   type CourierOrderDelivery,
   type CommanderSuccession,
+  type EngagementStance,
   type VoiceCommander,
   type MergeDeliveryReceiver,
   type EnemyContact,
@@ -148,6 +149,8 @@ import {
   FORMATION_CONTACT_RULESET_ID,
   supportsFormationContact,
   supportsMeleeClearance,
+  ENGAGEMENT_STANCE_RULESET_ID,
+  supportsEngagementStance,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -173,6 +176,11 @@ import {
   supportsWeatherRuleset,
   supportsMoveDestinationOffsets,
 } from './rulesets.js';
+import {
+  automaticCombatIntent,
+  DEFAULT_ENGAGEMENT_STANCE,
+  type AutomaticCombatIntent,
+} from './engagementStance.js';
 import {
   VOICE_ORDER_FACING_HALF_ANGLE_RADIANS,
   VOICE_ORDER_MAXIMUM_RANGE_METERS,
@@ -477,6 +485,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return MELEE_CLEARANCE_SESSION_BUILD;
     case FORMATION_CONTACT_RULESET_ID:
       return FORMATION_CONTACT_RULESET_ID;
+    case ENGAGEMENT_STANCE_RULESET_ID:
+      return ENGAGEMENT_STANCE_RULESET_ID;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -493,6 +503,7 @@ interface GroupState {
   activeOrder: GroupOrder;
   offsets: GroundPointMeters[];
   formation?: FormationSpec;
+  engagementStance?: EngagementStance;
   centroid: GroundPointMeters;
   movement?: GroupMovementState;
   route: GroundPointMeters[];
@@ -1245,6 +1256,7 @@ export class BattleSession {
       if (group.initialOrder?.kind === 'engage' || group.initialOrder?.kind === 'shoot')
         state.activeOrder = { kind: group.initialOrder.kind };
       if (group.initialFormation) state.formation = clone(group.initialFormation);
+      if (group.initialEngagementStance) state.engagementStance = group.initialEngagementStance;
       this.groups.set(group.groupId, state);
       this.usedGroupIds.add(group.groupId);
     }
@@ -1793,6 +1805,9 @@ export class BattleSession {
       movementMemberIds: movementMembers.map((member) => member.entityId),
       revision,
       activeOrder: { kind: 'hold' },
+      ...(supportsEngagementStance(this.scenario.rulesetId)
+        ? { engagementStance: DEFAULT_ENGAGEMENT_STANCE }
+        : {}),
       centroid,
       offsets: movementMembers.length ? offsets : [],
       movement: this.movementEnabled
@@ -2059,11 +2074,12 @@ export class BattleSession {
             )
           : undefined;
       if (this.rangedCombat) {
+        const automatic = this.automaticCombatIntents();
         this.rangedCombat.prepareEquipment(
           this.currentTick,
           this.entities,
-          this.shootingEntityIds(),
-          this.meleeRequestedIds(),
+          this.shootingEntityIds(automatic),
+          this.meleeRequestedIds(automatic),
         );
       }
       if (this.walkableStructure) {
@@ -2644,6 +2660,9 @@ export class BattleSession {
         activeOrder: group.activeOrder,
         ...(group.movement === undefined ? {} : { movement: this.observedGroupMovement(group)! }),
         ...(group.formation === undefined ? {} : { formation: group.formation }),
+        ...(group.engagementStance === undefined
+          ? {}
+          : { engagementStance: group.engagementStance }),
         ...(supportsMoveDestinationOffsets(this.scenario.rulesetId)
           ? { moveDestinationOffsetsMeters: group.offsets }
           : {}),
@@ -2879,6 +2898,11 @@ export class BattleSession {
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
     const order = command.order;
+    if (order.kind === 'set-engagement-stance') {
+      return supportsEngagementStance(this.scenario.rulesetId) && command.delivery === undefined
+        ? undefined
+        : 'unsupported-order';
+    }
     if (
       this.packDelivery &&
       (group.memberIds.includes(this.packDelivery.definition.handlerId) ||
@@ -3373,6 +3397,11 @@ export class BattleSession {
       if (entry?.outcome.status !== 'accepted' || entry.command.groupId !== command.groupId)
         continue;
       if (
+        (command.order.kind === 'set-engagement-stance') !==
+        (entry.command.order.kind === 'set-engagement-stance')
+      )
+        continue;
+      if (
         supportsCourierLifecycle(this.scenario.rulesetId) &&
         isCancelDeliveryOrder(entry.command.order)
       )
@@ -3649,6 +3678,8 @@ export class BattleSession {
         continue;
       } else if (isDogOrder(order)) {
         this.warDogs!.command(order.action, order.handlerEntityId, order.dogEntityId);
+      } else if (order.kind === 'set-engagement-stance') {
+        group.engagementStance = order.stance;
       } else {
         group.activeOrder = clone(order);
         if (this.movementEnabled) this.installMovementOrder(group, order, entry.command.commandId);
@@ -3687,6 +3718,8 @@ export class BattleSession {
         1,
         commandId,
       );
+      retained.engagementStance = group.engagementStance;
+      created.engagementStance = group.engagementStance;
       this.groups.set(retained.groupId, retained);
       this.groups.set(created.groupId, created);
       this.usedGroupIds.add(created.groupId);
@@ -3699,6 +3732,7 @@ export class BattleSession {
         group.revision + 1,
         commandId,
       );
+      merged.engagementStance = group.engagementStance;
       this.groups.set(merged.groupId, merged);
       this.groups.delete(source.groupId);
     }
@@ -7160,8 +7194,40 @@ export class BattleSession {
     }
   }
 
-  private engagedEntityIds(acquiring = false): ReadonlySet<string> {
-    return new Set(
+  private automaticCombatIntents(
+    sight = this.perceptionFrame,
+  ): ReadonlyMap<string, AutomaticCombatIntent> | undefined {
+    if (!supportsEngagementStance(this.scenario.rulesetId) || !sight) return undefined;
+    const intents = new Map<string, AutomaticCombatIntent>();
+    for (const group of this.groups.values()) {
+      const { activeOrder, engagementStance, movement } = group;
+      if (!engagementStance || engagementStance === 'remain-passive') continue;
+      const mayDefend =
+        activeOrder.kind === 'hold' ||
+        activeOrder.kind === 'shoot' ||
+        (movement?.status === 'arrived' &&
+          (activeOrder.kind === 'form' ||
+            (activeOrder.kind === 'move' && !isWithdrawal(activeOrder) && !isCharge(activeOrder))));
+      if (!mayDefend) continue;
+      for (const id of group.movementMemberIds) {
+        const entity = this.entityById.get(id)!;
+        if (
+          !canEngage(entity) ||
+          (activeOrder.kind === 'shoot' && (entity.ammunition?.arrowsRemaining ?? 0) > 0)
+        )
+          continue;
+        const intent = automaticCombatIntent(entity, engagementStance, sight.contactsFor(id));
+        if (intent) intents.set(id, intent);
+      }
+    }
+    return intents;
+  }
+
+  private engagedEntityIds(
+    automatic?: ReadonlyMap<string, AutomaticCombatIntent>,
+    acquiring = false,
+  ): ReadonlySet<string> {
+    const ids = new Set(
       [...this.groups.values()]
         .flatMap((group) =>
           group.activeOrder.kind === 'engage'
@@ -7182,19 +7248,37 @@ export class BattleSession {
           );
         }),
     );
+    for (const [id, intent] of automatic ?? []) {
+      const weapon = this.entityById.get(id)!.weaponState;
+      if (
+        intent.kind === 'melee' &&
+        (!acquiring || !this.formationContactRelieving.has(id)) &&
+        (weapon === undefined || weapon.mode === 'melee')
+      )
+        ids.add(id);
+    }
+    return ids;
   }
 
-  private shootingEntityIds(): ReadonlySet<string> {
-    return new Set(
+  private shootingEntityIds(
+    automatic?: ReadonlyMap<string, AutomaticCombatIntent>,
+  ): ReadonlySet<string> {
+    const ids = new Set(
       [...this.groups.values()]
         .filter((group) => group.activeOrder.kind === 'shoot')
         .flatMap((group) => group.memberIds)
         .filter((id) => !this.mounts?.has(id) && !this.harnesses?.has(id)),
     );
+    for (const [id, intent] of automatic ?? []) {
+      if (intent.kind === 'bow') ids.add(id);
+    }
+    return ids;
   }
 
-  private meleeRequestedIds(): ReadonlySet<string> {
-    return new Set(
+  private meleeRequestedIds(
+    automatic?: ReadonlyMap<string, AutomaticCombatIntent>,
+  ): ReadonlySet<string> {
+    const ids = new Set(
       [...this.groups.values()]
         .filter(
           (group) =>
@@ -7206,6 +7290,10 @@ export class BattleSession {
         .flatMap((group) => group.memberIds)
         .filter((id) => !this.harnesses?.has(id)),
     );
+    for (const [id, intent] of automatic ?? []) {
+      if (intent.kind === 'melee') ids.add(id);
+    }
+    return ids;
   }
 
   private contestedCrossingEntityIsAboard(entityId: Identifier): boolean {
@@ -7401,7 +7489,8 @@ export class BattleSession {
         ? this.entities.filter(({ entityId }) => !this.ferries!.hasEntityAboard(entityId))
         : this.entities;
     this.acoustics?.advance(tick, this.entities, startPositions, this.environment!.current);
-    melee.prepareTick(tick, this.entities, this.engagedEntityIds());
+    const priorAutomaticCombat = this.automaticCombatIntents();
+    melee.prepareTick(tick, this.entities, this.engagedEntityIds(priorAutomaticCombat));
     const actionSight = this.makePerceptionFrame();
     if (actionSight) this.perceptionMemory!.capture(actionSight, this.entities);
     const horseHits: HorseCombatHit[] = [];
@@ -7421,7 +7510,7 @@ export class BattleSession {
     const releases = ranged?.resolveDueReleases(
       tick,
       this.entities,
-      this.shootingEntityIds(),
+      this.shootingEntityIds(priorAutomaticCombat),
       this.rangedContacts(),
       actionSight,
       this.environment ? weatherDispersionScale(this.environment.current) : undefined,
@@ -7521,15 +7610,24 @@ export class BattleSession {
       : actionSight;
     this.reconcileMovementParticipants();
     this.refreshShieldBraces();
-    const shooting = this.shootingEntityIds();
+    const automatic = this.automaticCombatIntents(acquisitionSight);
+    const shooting = this.shootingEntityIds(automatic);
+    const meleeTargets = automatic
+      ? new Map(
+          [...automatic].flatMap(([entityId, intent]) =>
+            intent.kind === 'melee' ? [[entityId, intent.targets] as const] : [],
+          ),
+        )
+      : undefined;
     ranged?.afterImpacts(tick, this.entities, shooting);
     melee.acquireAttacks(
       tick,
       meleeEntities,
-      this.engagedEntityIds(true),
+      this.engagedEntityIds(automatic, true),
       this.scenario.contactPolicy,
       acquisitionSight,
       acquisitionSight && this.mountedCombatContext(acquisitionSight, horseHits),
+      meleeTargets,
     );
     ranged?.acquireAttacks(tick, this.entities, shooting, this.rangedContacts(), acquisitionSight);
     this.refreshShieldBraces();
@@ -7634,6 +7732,7 @@ export class BattleSession {
       if (isCharge(rebuilt.activeOrder) && !this.mountedGroupMembers(rebuilt).length)
         rebuilt.activeOrder = { kind: 'hold' };
       if (group.formation) rebuilt.formation = clone(group.formation);
+      rebuilt.engagementStance = group.engagementStance;
       if (commandId) this.installMovementOrder(rebuilt, rebuilt.activeOrder, commandId);
       this.groups.set(rebuilt.groupId, rebuilt);
       this.markTrafficPlanningDirty(group.factionId);
@@ -7695,6 +7794,7 @@ export class BattleSession {
           keepStandingOrder ? group.movement?.commandId : undefined,
         );
         if (keepStandingOrder) survivors.activeOrder = clone(group.activeOrder);
+        survivors.engagementStance = group.engagementStance;
         if (this.shieldwallEnabled && group.formation) {
           survivors.formation = {
             ...group.formation,
