@@ -61,6 +61,8 @@ interface PendingAttack {
   readonly recoveryEndsTick: number;
 }
 
+export type CommittedStrike = Pick<PendingAttack, 'attackerId' | 'targetId' | 'impactTick'>;
+
 interface PlannedImpact {
   readonly attackerId: string;
   readonly targetId: string;
@@ -304,6 +306,15 @@ export class MeleeCombat {
       phaseEndsTick: pending?.recoveryEndsTick ?? state.phaseEndsTick,
     };
     this.pending.delete(entity.entityId);
+  }
+
+  /** Timing for authoritative defense. Keep the committed aim segment private to melee. */
+  committedStrikes(): readonly CommittedStrike[] {
+    return [...this.pending.values()].map(({ attackerId, targetId, impactTick }) => ({
+      attackerId,
+      targetId,
+      impactTick,
+    }));
   }
 
   recentEvents(): readonly MeleeEvent[] {

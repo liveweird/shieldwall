@@ -39,9 +39,14 @@ export const OVERLAP_RULESET_ID = 'l10-overlap-v1';
 export const MELEE_CLEARANCE_RULESET_ID = 'l13-melee-clearance-v1';
 export const ENGAGEMENT_STANCE_RULESET_ID = 'l13-engagement-stance-v1';
 export const LOCAL_GUARD_RULESET_ID = 'l13-local-guard-v1';
+export const EVASIVE_FOOTWORK_RULESET_ID = 'l13-evasive-footwork-v1';
 
 export function supportsEngagementStance(rulesetId: string | undefined): boolean {
-  return rulesetId === ENGAGEMENT_STANCE_RULESET_ID || rulesetId === LOCAL_GUARD_RULESET_ID;
+  return rulesetId === ENGAGEMENT_STANCE_RULESET_ID || supportsLocalGuard(rulesetId);
+}
+
+export function supportsLocalGuard(rulesetId: string | undefined): boolean {
+  return rulesetId === LOCAL_GUARD_RULESET_ID || rulesetId === EVASIVE_FOOTWORK_RULESET_ID;
 }
 
 export function supportsMeleeClearance(rulesetId: string | undefined): boolean {

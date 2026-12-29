@@ -133,6 +133,8 @@ import {
   MELEE_CLEARANCE_RULESET_ID,
   ENGAGEMENT_STANCE_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
+  EVASIVE_FOOTWORK_RULESET_ID,
+  supportsLocalGuard,
   supportsEngagementStance,
   supportsMeleeClearance,
   supportsTerrainGateRuleset,
@@ -159,6 +161,13 @@ import {
   type AutomaticCombatIntent,
 } from './engagementStance.js';
 import { LocalGuard } from './localGuard.js';
+import {
+  EVASIVE_STEP_LEAD_TICKS,
+  EVASIVE_STEP_RECOVERY_TICKS,
+  evasionDestination,
+  evasionEffortMultiplier,
+  evasionPaceFactor,
+} from './evasiveFootwork.js';
 import {
   VOICE_ORDER_FACING_HALF_ANGLE_RADIANS,
   VOICE_ORDER_MAXIMUM_RANGE_METERS,
@@ -429,6 +438,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return MELEE_CLEARANCE_SESSION_BUILD;
     case ENGAGEMENT_STANCE_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
+    case EVASIVE_FOOTWORK_RULESET_ID:
       return rulesetId;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
@@ -742,6 +752,17 @@ export class BattleSession {
   private readonly shieldwallEnabled: boolean;
   private readonly rangedEnabled: boolean;
   private readonly localGuard?: LocalGuard;
+  private readonly evasionArmorMass = new Map<Identifier, number>();
+  private readonly evasionEffort = new Map<Identifier, number>();
+  private readonly evasionSteps = new Map<
+    Identifier,
+    {
+      attackerId: Identifier;
+      impactTick: Tick;
+      destination: GroundPointMeters;
+    }
+  >();
+  private readonly evasionRecovery = new Map<Identifier, Tick>();
   private readonly terrain?: TerrainModel;
   private readonly walkableStructure?: WalkableStructureGeometry;
   private readonly surfaceAssignments?: Map<Identifier, SurfaceAssignment>;
@@ -1234,7 +1255,12 @@ export class BattleSession {
     if (!supportsCourierRuleset(this.scenario.rulesetId) && this.scenario.couriers !== undefined)
       invalidScenario('Couriers require the courier-orders ruleset.');
     this.validateCommanderSuccessors();
-    if (this.scenario.rulesetId === LOCAL_GUARD_RULESET_ID) this.localGuard = new LocalGuard();
+    if (supportsLocalGuard(this.scenario.rulesetId)) this.localGuard = new LocalGuard();
+    for (const { entityId, massKilograms } of this.scenario.evasionArmor ?? []) {
+      if (!this.entityById.has(entityId) || this.evasionArmorMass.has(entityId))
+        invalidScenario('Evasion armor requires one load per existing actor.');
+      this.evasionArmorMass.set(entityId, massKilograms);
+    }
     this.refreshShieldBraces();
     this.refreshMoraleProjection();
     this.publishPerception();
@@ -6077,6 +6103,8 @@ export class BattleSession {
         };
       }
     }
+    if (this.scenario.rulesetId === EVASIVE_FOOTWORK_RULESET_ID)
+      this.advanceEvasiveFootwork(orderedGroups, startPositions, accepted, maximumStep);
     if (this.animals?.states.length) {
       if (this.packDelivery) this.advancePackHandlerApproach(startPositions, accepted);
       this.vehicles?.beginMovementTick();
@@ -6138,7 +6166,7 @@ export class BattleSession {
             stamina: advanceCharacterCondition(
               condition,
               entity.equipment!,
-              travelled,
+              travelled * (this.evasionEffort.get(entity.entityId) ?? 1),
               entity.ammunition,
             ).stamina,
           };
@@ -6150,6 +6178,100 @@ export class BattleSession {
           );
         }
       }
+    }
+  }
+
+  private evasionInRecovery(entityId: Identifier): boolean {
+    return this.currentTick < (this.evasionRecovery.get(entityId) ?? 0);
+  }
+
+  private advanceEvasiveFootwork(
+    groups: readonly GroupState[],
+    starts: ReadonlyMap<Identifier, GroundPointMeters>,
+    accepted: Map<Identifier, Segment>,
+    maximumStep: (entityId: Identifier) => number,
+  ): void {
+    this.evasionEffort.clear();
+    const sight = this.perceptionFrame;
+    if (!sight) return;
+    const engaging = this.engagedEntityIds(this.automaticCombatIntents(sight));
+    const threats = this.meleeCombat!.committedStrikes()
+      .filter(
+        (strike) =>
+          strike.impactTick >= this.currentTick &&
+          strike.impactTick - this.currentTick <= EVASIVE_STEP_LEAD_TICKS &&
+          engaging.has(strike.attackerId),
+      )
+      .sort(
+        (left, right) =>
+          left.impactTick - right.impactTick ||
+          (left.attackerId < right.attackerId ? -1 : left.attackerId > right.attackerId ? 1 : 0),
+      );
+    for (const [id, step] of this.evasionSteps) {
+      if (
+        !threats.some(
+          ({ attackerId, targetId, impactTick }) =>
+            targetId === id && attackerId === step.attackerId && impactTick === step.impactTick,
+        )
+      )
+        this.evasionSteps.delete(id);
+    }
+    if (!threats.length) return;
+    for (const group of groups) {
+      if (group.activeOrder.kind !== 'engage' || group.formation?.stance === 'shieldwall') {
+        for (const id of group.memberIds) this.evasionSteps.delete(id);
+        continue;
+      }
+      const members = group.movementMemberIds.map((id) => this.entityById.get(id)!);
+      let moved = false;
+      for (const entity of members) {
+        const { entityId, condition } = entity;
+        if (
+          !canEngage(entity) ||
+          !condition ||
+          entity.meleeState?.phase !== 'ready' ||
+          (entity.weaponState !== undefined && entity.weaponState.mode !== 'melee')
+        ) {
+          this.evasionSteps.delete(entityId);
+          continue;
+        }
+        const from = starts.get(entityId);
+        if (!from || accepted.has(entityId)) continue;
+        const excluded = new Set([entityId]);
+        const clear = (sweep: Segment): boolean =>
+          this.staticMovementSweepIsClear(sweep) &&
+          sweepClearOfWarriors(sweep, excluded, starts, accepted, this.animals, this.vehicles);
+        let step = this.evasionSteps.get(entityId);
+        if (!step && !this.evasionInRecovery(entityId) && condition.stamina >= 0.15) {
+          for (const strike of threats) {
+            if (strike.targetId !== entityId) continue;
+            const contact = sight.contactFor(entityId, strike.attackerId);
+            if (
+              contact?.meleeState?.phase !== 'wind-up' ||
+              contact.meleeState.phaseEndsTick !== strike.impactTick
+            )
+              continue;
+            const destination = evasionDestination(entity, contact, (to) => clear({ from, to }));
+            if (destination) {
+              step = { attackerId: strike.attackerId, impactTick: strike.impactTick, destination };
+              this.evasionSteps.set(entityId, step);
+              break;
+            }
+          }
+        }
+        if (!step) continue;
+        const armorMass = this.evasionArmorMass.get(entityId) ?? 0;
+        const allowance = maximumStep(entityId) * evasionPaceFactor(entity, armorMass);
+        const to = this.movementStep(from, step.destination, allowance);
+        const sweep = { from, to };
+        if (distanceSquared(from, to) < 1e-12 || !clear(sweep)) continue;
+        entity.positionMeters = this.groundPosition(to);
+        accepted.set(entityId, sweep);
+        this.evasionEffort.set(entityId, evasionEffortMultiplier(armorMass));
+        this.evasionRecovery.set(entityId, this.currentTick + EVASIVE_STEP_RECOVERY_TICKS);
+        moved = true;
+      }
+      if (moved) Object.assign(group, formationGeometry(members));
     }
   }
 
@@ -6359,9 +6481,7 @@ export class BattleSession {
     return intents;
   }
 
-  private engagedEntityIds(
-    automatic?: ReadonlyMap<string, AutomaticCombatIntent>,
-  ): ReadonlySet<string> {
+  private engagedEntityIds(automatic?: ReadonlyMap<string, AutomaticCombatIntent>): Set<string> {
     const ids = new Set(
       [...this.groups.values()]
         .flatMap((group) =>
@@ -6608,6 +6728,7 @@ export class BattleSession {
         if (
           entity.equipment?.shieldProfileId &&
           canFollowOrders(entity) &&
+          !this.evasionInRecovery(entity.entityId) &&
           entity.meleeState?.phase !== 'wind-up' &&
           (entity.weaponState === undefined || entity.weaponState.mode === 'melee')
         )
@@ -6771,10 +6892,14 @@ export class BattleSession {
         )
       : undefined;
     ranged?.afterImpacts(tick, this.entities, shooting);
+    const readyMelee = this.engagedEntityIds(automatic);
+    for (const id of this.evasionRecovery.keys()) {
+      if (this.evasionInRecovery(id)) readyMelee.delete(id);
+    }
     melee.acquireAttacks(
       tick,
       meleeEntities,
-      this.engagedEntityIds(automatic),
+      readyMelee,
       this.scenario.contactPolicy,
       acquisitionSight,
       acquisitionSight && this.mountedCombatContext(acquisitionSight, horseHits),

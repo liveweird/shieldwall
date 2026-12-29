@@ -17,6 +17,13 @@ export type BattleProtocol =
 export type Scenario = {
   schemaVersion: 1;
   scenarioId: Identifier;
+  /**
+   * @maxItems 200
+   */
+  evasionArmor?: {
+    entityId: Identifier;
+    massKilograms: number;
+  }[];
   rulesetId: Identifier;
   seed: number;
   tickHz: 30;
