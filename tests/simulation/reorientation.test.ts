@@ -31,11 +31,11 @@ function submit(session: BattleSession, groupId: string, commandId: string, orde
 function formation(session: BattleSession, groupId: string) {
   const { ownGroups, ownEntities } = session.observe('reed');
   const group = ownGroups.find((candidate) => candidate.groupId === groupId)!;
+  const members = group.memberIds.map((id) => ownEntities.find(({ entityId }) => entityId === id)!);
   return {
     group,
-    positions: group.memberIds.map(
-      (id) => ownEntities.find(({ entityId }) => entityId === id)!.positionMeters,
-    ),
+    positions: members.map(({ positionMeters }) => positionMeters),
+    headings: members.map(({ facingRadians }) => facingRadians),
   };
 }
 
@@ -167,6 +167,70 @@ it('blocks all members together on terrain or nearby occupancy and resumes when 
     } finally {
       session.dispose();
     }
+  }
+});
+
+it.each([
+  { bearing: 'north with stationary positions', target: 0 },
+  { bearing: 'south with rotated offsets', target: Math.PI },
+  { bearing: '15 degrees with a larger individual turn', target: Math.PI / 12 },
+])('turns the actual bodies $bearing after a sideways move and hold', ({ target }) => {
+  const session = new BattleSession(
+    battleId,
+    createReorientationScenario(),
+    createRapierSpatialQueries,
+  );
+  try {
+    const center = centroid(formation(session, open).positions);
+    expect(
+      submit(session, open, 'move-east', {
+        kind: 'move',
+        destinationMeters: { x: center.x + 2, z: center.z },
+      }).status,
+    ).toBe('accepted');
+    session.advanceTicks(12);
+    expect(formation(session, open).group.movement?.status).toBe('moving');
+    expect(submit(session, open, 'hold-east', { kind: 'hold' }).status).toBe('accepted');
+    session.advanceTicks(1);
+    const original = formation(session, open);
+    expect(original.group).toMatchObject({
+      formation: { facingRadians: 0 },
+      movement: { status: 'holding' },
+    });
+    for (const heading of original.headings) expect(heading).toBeCloseTo(Math.PI / 2, 8);
+    expect(
+      submit(session, open, 'turn-after-march', {
+        kind: 'reorient',
+        facingRadians: target,
+      }).status,
+    ).toBe('accepted');
+    let previous = original;
+    for (let elapsed = 0; elapsed < 120; elapsed += 1) {
+      session.advanceTicks(1);
+      const next = formation(session, open);
+      for (const [index, heading] of next.headings.entries()) {
+        const delta = heading - previous.headings[index];
+        expect(Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta)))).toBeLessThanOrEqual(
+          Math.PI / 36 + 1e-10,
+        );
+      }
+      expectTurn(original, next, next.group.formation!.facingRadians);
+      if (target === 0) expect(next.positions).toEqual(original.positions);
+      if (elapsed === 0) expect(next.group.movement?.status).toBe('moving');
+      previous = next;
+      if (next.group.movement?.status === 'arrived') break;
+    }
+    expect(previous.group.movement?.status).toBe('arrived');
+    expect(previous.headings).toEqual(original.headings.map(() => target));
+    const trace = session.exportTrace();
+    const replay = replayTrace(trace, createRapierSpatialQueries);
+    try {
+      expect(replay.exportTrace()).toEqual(trace);
+    } finally {
+      replay.dispose();
+    }
+  } finally {
+    session.dispose();
   }
 });
 
