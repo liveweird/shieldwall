@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { GroundPointMeters, LivingEntity } from '../../packages/contracts/src/index.js';
 import {
   FORMATION_CONTACT_MAXIMUM_OFFSET_METERS,
+  planFormationRelief,
   type FormationRelief,
 } from '../../packages/simulation/src/formationContact.js';
 import {
@@ -14,7 +15,12 @@ import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
-import { CHARACTER_RADIUS_METERS, distanceSquared } from '../../packages/simulation/src/spatial.js';
+import {
+  CHARACTER_RADIUS_METERS,
+  distanceSquared,
+  segmentsWithinDistance,
+  type Segment,
+} from '../../packages/simulation/src/spatial.js';
 
 beforeAll(initializeRapier);
 
@@ -41,6 +47,88 @@ function reliefPair(session: BattleSession) {
     observation.ownEntities.find(({ entityId }) => entityId === id)!,
   );
 }
+
+describe('relief path preflight', () => {
+  function pair() {
+    const scenario = formationContactRun('relief').scenario;
+    const front = scenario.entities.find(({ entityId }) => entityId === FORMATION_RELIEF_FRONT_ID)!;
+    const reserve = scenario.entities.find(
+      ({ entityId }) => entityId === FORMATION_RELIEF_RESERVE_ID,
+    )!;
+    const formation = scenario.groups.find(
+      ({ groupId }) => groupId === FORMATION_CONTACT_GROUP_ID,
+    )!.initialFormation!;
+    return { front, reserve, formation };
+  }
+
+  it('rejects a bypass that crosses the stationary partner and tries the other side', () => {
+    const { front, reserve, formation } = pair();
+    front.positionMeters = { x: 0.6, y: 0, z: -0.35 };
+    reserve.positionMeters = { x: 0, y: 0, z: -0.68 };
+    const plan = planFormationRelief(
+      1,
+      formation,
+      [front, reserve],
+      new Map([
+        [front.entityId, { x: 0, z: 0 }],
+        [reserve.entityId, { x: 0, z: -0.68 }],
+      ]),
+      () => true,
+      () => true,
+    );
+    expect(plan?.steps[0].destination).toEqual({ x: 0.76, z: 0 });
+  });
+
+  it.each([false, true])(
+    'tries reserve candidates from the nearest rank, with blocked nearest %s',
+    (blocked) => {
+      const { front, reserve, formation } = pair();
+      front.positionMeters = { x: 0, y: 0, z: 0 };
+      reserve.positionMeters = { x: blocked ? 0.7 : 0, y: 0, z: -0.7 };
+      const further = {
+        ...reserve,
+        entityId: 'rear-reserve',
+        positionMeters: { x: 0, y: 0, z: -1.55 },
+      };
+      const members = [front, further, reserve];
+      const thirdPartiesClear = (sweeps: readonly Segment[], participants: ReadonlySet<string>) =>
+        sweeps.every((sweep) =>
+          members.every(
+            ({ entityId, positionMeters }) =>
+              participants.has(entityId) ||
+              !segmentsWithinDistance(
+                sweep,
+                { from: positionMeters, to: positionMeters },
+                CHARACTER_RADIUS_METERS * 2,
+              ),
+          ),
+        );
+      const attemptedReserves: string[] = [];
+      const plan = planFormationRelief(
+        1,
+        formation,
+        members,
+        new Map([
+          [front.entityId, { x: 0, z: 0 }],
+          [reserve.entityId, { x: 0, z: -0.7 }],
+          [further.entityId, { x: 0, z: -1.55 }],
+        ]),
+        () => true,
+        (sweeps, participants) => {
+          attemptedReserves.push(
+            participants.has(reserve.entityId) ? reserve.entityId : further.entityId,
+          );
+          return (
+            !(blocked && participants.has(reserve.entityId)) &&
+            thirdPartiesClear(sweeps, participants)
+          );
+        },
+      );
+      expect(attemptedReserves[0]).toBe(reserve.entityId);
+      expect(plan?.reserveId).toBe(blocked ? further.entityId : reserve.entityId);
+    },
+  );
+});
 
 describe('L13 formation contact', () => {
   it.each(['open', 'posts'] as const)(

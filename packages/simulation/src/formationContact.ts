@@ -7,7 +7,12 @@ import type {
 import { getWeaponProfile } from './equipment.js';
 import { canEngage } from './morale.js';
 import { stepToward } from './movement.js';
-import { distanceSquared, type Segment } from './spatial.js';
+import {
+  CHARACTER_RADIUS_METERS,
+  distanceSquared,
+  segmentsWithinDistance,
+  type Segment,
+} from './spatial.js';
 
 export const FORMATION_CONTACT_MAXIMUM_OFFSET_METERS = 0.7;
 export const FORMATION_CONTACT_PACE_FACTOR = 0.43;
@@ -39,6 +44,35 @@ function needsRelief(entity: LivingEntity): boolean {
   );
 }
 
+function reliefSweeps(
+  front: LivingEntity,
+  reserve: LivingEntity,
+  steps: FormationRelief['steps'],
+): Segment[] | undefined {
+  const positions = new Map<string, GroundPointMeters>([
+    [front.entityId, front.positionMeters],
+    [reserve.entityId, reserve.positionMeters],
+  ]);
+  const sweeps: Segment[] = [];
+  for (const { entityId, destination } of steps) {
+    const stationary = positions.get(
+      entityId === front.entityId ? reserve.entityId : front.entityId,
+    )!;
+    const sweep = { from: positions.get(entityId)!, to: destination };
+    if (
+      segmentsWithinDistance(
+        sweep,
+        { from: stationary, to: stationary },
+        CHARACTER_RADIUS_METERS * 2,
+      )
+    )
+      return undefined;
+    sweeps.push(sweep);
+    positions.set(entityId, destination);
+  }
+  return sweeps;
+}
+
 export function planFormationRelief(
   tick: number,
   formation: FormationSpec,
@@ -62,63 +96,60 @@ export function planFormationRelief(
       !isPressured(front.entityId)
     )
       continue;
-    const reserve = members.find((candidate) => {
-      if (
-        !canEngage(candidate) ||
-        candidate.meleeState?.phase === 'wind-up' ||
-        !candidate.condition ||
-        candidate.condition.stamina < 0.65 ||
-        needsRelief(candidate)
-      )
-        return false;
-      const anchor = anchors.get(candidate.entityId)!;
-      const separation = depth(frontAnchor) - depth(anchor);
-      return (
-        separation >= 0.68 &&
-        separation <= 1.65 &&
-        Math.abs((anchor.x - frontAnchor.x) * right.x + (anchor.z - frontAnchor.z) * right.z) <=
-          0.26
-      );
-    });
-    if (!reserve) continue;
-
-    const reserveAnchor = anchors.get(reserve.entityId)!;
-    const participants = new Set([front.entityId, reserve.entityId]);
-    for (const side of [-1, 1]) {
-      const shift = (point: GroundPointMeters): GroundPointMeters => ({
-        x: point.x + right.x * side * RELIEF_BYPASS_METERS,
-        z: point.z + right.z * side * RELIEF_BYPASS_METERS,
-      });
-      const outerFront = shift(frontAnchor);
-      const outerRear = shift(reserveAnchor);
-      const rearToFront = { from: reserve.positionMeters, to: frontAnchor };
-      if (
-        distanceSquared(outerFront, rearToFront.to) < 0.72 ** 2 ||
-        !pathIsClear(
-          [
-            { from: front.positionMeters, to: outerFront },
-            rearToFront,
-            { from: outerFront, to: outerRear },
-            { from: outerRear, to: reserveAnchor },
-          ],
-          participants,
+    const reserves = members
+      .filter((candidate) => {
+        if (
+          !canEngage(candidate) ||
+          candidate.meleeState?.phase === 'wind-up' ||
+          !candidate.condition ||
+          candidate.condition.stamina < 0.65 ||
+          needsRelief(candidate)
         )
-      )
-        continue;
-      return {
-        frontId: front.entityId,
-        reserveId: reserve.entityId,
-        frontAnchor,
-        reserveAnchor,
-        deadlineTick: tick + 300,
-        nextStep: 0,
-        steps: [
-          { entityId: front.entityId, destination: outerFront },
+          return false;
+        const anchor = anchors.get(candidate.entityId)!;
+        const separation = depth(frontAnchor) - depth(anchor);
+        return (
+          separation >= 0.68 &&
+          separation <= 1.65 &&
+          Math.abs((anchor.x - frontAnchor.x) * right.x + (anchor.z - frontAnchor.z) * right.z) <=
+            0.26
+        );
+      })
+      .sort(
+        (left, rightMember) =>
+          depth(anchors.get(rightMember.entityId)!) - depth(anchors.get(left.entityId)!) ||
+          (left.entityId < rightMember.entityId
+            ? -1
+            : left.entityId > rightMember.entityId
+              ? 1
+              : 0),
+      );
+    for (const reserve of reserves) {
+      const reserveAnchor = anchors.get(reserve.entityId)!;
+      const participants = new Set([front.entityId, reserve.entityId]);
+      for (const side of [-1, 1]) {
+        const shift = (point: GroundPointMeters): GroundPointMeters => ({
+          x: point.x + right.x * side * RELIEF_BYPASS_METERS,
+          z: point.z + right.z * side * RELIEF_BYPASS_METERS,
+        });
+        const steps = [
+          { entityId: front.entityId, destination: shift(frontAnchor) },
           { entityId: reserve.entityId, destination: frontAnchor },
-          { entityId: front.entityId, destination: outerRear },
+          { entityId: front.entityId, destination: shift(reserveAnchor) },
           { entityId: front.entityId, destination: reserveAnchor },
-        ],
-      };
+        ];
+        const sweeps = reliefSweeps(front, reserve, steps);
+        if (!sweeps || !pathIsClear(sweeps, participants)) continue;
+        return {
+          frontId: front.entityId,
+          reserveId: reserve.entityId,
+          frontAnchor,
+          reserveAnchor,
+          deadlineTick: tick + 300,
+          nextStep: 0,
+          steps,
+        };
+      }
     }
   }
 }
