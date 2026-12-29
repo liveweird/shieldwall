@@ -4,9 +4,14 @@ import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
+import { TERRAIN_GATES_V7_RULESET_ID } from '../../packages/simulation/src/rulesets.js';
+import { footingWetnessFraction } from '../../packages/simulation/src/environment.js';
+import { createWeatherDefinition } from '../../packages/simulation/src/weatherScenario.js';
 import { CHARACTER_RADIUS_METERS } from '../../packages/simulation/src/spatial.js';
 import type { ShiftingTrafficPolicy } from '../../packages/simulation/src/shiftingTrafficScenario.js';
 import { gateContainsPoint, type NarrowGate } from '../../packages/simulation/src/traffic.js';
+import { TerrainModel } from '../../packages/simulation/src/terrain.js';
+import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
 
 const LEAD = 'reed-south-line';
 const FOLLOWER = 'reed-south-followers';
@@ -15,8 +20,16 @@ const EXTRA_FOLLOWER = 'reed-south-reserve';
 
 beforeAll(async () => initializeRapier());
 
-function qualify(policy: ShiftingTrafficPolicy, addReserve = false) {
+function qualify(
+  policy: ShiftingTrafficPolicy,
+  addReserve = false,
+  landing: 'clear' | 'previous' | 'daylight' | 'front' = 'clear',
+) {
   const run = shiftingTrafficRun(policy);
+  if (landing === 'daylight' || landing === 'front') {
+    run.scenario.rulesetId = TERRAIN_GATES_V7_RULESET_ID;
+    run.scenario.environment = createWeatherDefinition(landing);
+  }
   if (addReserve) {
     const source = run.scenario.groups.find(({ groupId }) => groupId === FOLLOWER)!;
     const reserve = source.memberIds.map((id, index) => {
@@ -43,14 +56,30 @@ function qualify(policy: ShiftingTrafficPolicy, addReserve = false) {
         issuerFactionId: 'reed',
         groupId: EXTRA_FOLLOWER,
         groupRevision: 1,
-        order: { kind: 'move', destinationMeters: { x: 0.5, z: 12 } },
+        order: {
+          kind: 'move',
+          destinationMeters: landing === 'clear' ? { x: 0.5, z: 12 } : { x: 7, z: 17.5 },
+        },
       },
     });
   }
   const session = new BattleSession(run.battleId, run.scenario, createRapierSpatialQueries);
   try {
-    const { gates } = (session as unknown as { physicalLayout: { gates: readonly NarrowGate[] } })
-      .physicalLayout;
+    const internals = session as unknown as {
+      physicalLayout: { gates: readonly NarrowGate[] };
+      trafficReservations: readonly { winner: { groupId: string } }[];
+    };
+    const terrain =
+      landing === 'clear'
+        ? undefined
+        : new TerrainModel(run.scenario.arenaBoundsMeters, run.scenario.terrain!);
+    const previousPositions = new Map(
+      session
+        .observe('reed')
+        .ownEntities.map(({ entityId, positionMeters }) => [entityId, positionMeters]),
+    );
+    const wetFootingInClaim = new Set<number>();
+    const { gates } = internals.physicalLayout;
     const gate = gates.find(({ passage }) => passage)!;
     expect(gate).toBeDefined();
     const commands = [...run.commands!];
@@ -67,6 +96,20 @@ function qualify(policy: ShiftingTrafficPolicy, addReserve = false) {
       }
       session.advanceTicks(1);
       const observation = session.observe('reed');
+      if (terrain)
+        for (const { entityId, positionMeters: to } of observation.ownEntities) {
+          const from = previousPositions.get(entityId)!;
+          if (from.x === to.x && from.z === to.z) continue;
+          expect(Math.hypot(to.x - from.x, to.z - from.z)).toBeLessThanOrEqual(0.2);
+          expect(terrain.inspectSweep({ from, to }, INFANTRY_TRAVERSAL_PROFILE).traversable).toBe(
+            true,
+          );
+          previousPositions.set(entityId, to);
+        }
+      if (observation.environment && internals.trafficReservations.length)
+        wetFootingInClaim.add(
+          footingWetnessFraction(observation.environment.groundWetnessFraction),
+        );
       const together = new Set<string>();
       const trails = new Map<string, number>();
       const heads = new Map<string, number>();
@@ -106,7 +149,7 @@ function qualify(policy: ShiftingTrafficPolicy, addReserve = false) {
       }
       if (arrived.size === observation.ownGroups.length && !commands.length) break;
     }
-    expect(arrived.size).toBe(addReserve ? 4 : 3);
+    expect(arrived.size).toBe(addReserve && landing !== 'previous' ? 4 : 3);
     expect(minimumSpacing).toBeGreaterThanOrEqual(2 * CHARACTER_RADIUS_METERS - 1e-8);
     const trace = session.exportTrace();
     const replay = replayTrace(trace, createRapierSpatialQueries);
@@ -123,6 +166,8 @@ function qualify(policy: ShiftingTrafficPolicy, addReserve = false) {
       minimumSpacing,
       minimumSharedHeadway,
       tick: session.tick,
+      wetFootingInClaim,
+      terminal: session.observe('reed'),
     };
   } finally {
     session.dispose();
@@ -257,4 +302,30 @@ it('lets the follower exit and hand off when its two-abreast lead holds beyond t
   } finally {
     session.dispose();
   }
+}, 20_000);
+
+it('reaches unchanged reserved slots after the reserve clears an occupied landing', () => {
+  const previous = qualify('convoy', true, 'previous');
+  expect(previous.exit.has(EXTRA_FOLLOWER)).toBe(true);
+  expect(previous.arrived.has(EXTRA_FOLLOWER)).toBe(false);
+
+  const recovered = qualify('convoy', true, 'daylight');
+  expect(recovered.arrived.has(EXTRA_FOLLOWER)).toBe(true);
+  expect(recovered.tick).toBeLessThan(previous.tick);
+  const reserve = recovered.terminal.ownEntities.filter(({ entityId }) =>
+    entityId.startsWith(EXTRA_FOLLOWER),
+  );
+  expect(reserve.map(({ positionMeters }) => positionMeters)).toEqual([
+    { x: 6.575, y: 0, z: 17.5 },
+    { x: 7.425, y: 0, z: 17.5 },
+  ]);
+}, 20_000);
+
+it('maintains legal handoffs and arrival while rain changes footing under the claim', () => {
+  const day = qualify('convoy', false, 'daylight');
+  const rain = qualify('convoy', false, 'front');
+  expect(day.wetFootingInClaim).toEqual(new Set([0]));
+  expect(rain.wetFootingInClaim.size).toBeGreaterThan(1);
+  expect([...rain.entered.keys()]).toEqual([...day.entered.keys()]);
+  expect(rain.tick).toBeGreaterThan(day.tick);
 }, 20_000);

@@ -31,7 +31,7 @@ interface AdaptiveMember {
   readonly entityId: string;
   readonly finalSlot: GroundPointMeters;
   readonly feederRoute: readonly GroundPointMeters[];
-  readonly exitRoute: readonly GroundPointMeters[];
+  exitRoute: readonly GroundPointMeters[];
   phase: 'waiting' | 'feed' | 'spine' | 'exit' | 'arrived';
   waypointIndex: number;
   stalledTicks: number;
@@ -72,6 +72,7 @@ export function remainingPassageRoute(plan: PassagePlan): readonly GroundPointMe
 export interface PassageContext {
   readonly positions: ReadonlyMap<string, GroundPointMeters>;
   readonly planningPositions?: ReadonlyMap<string, GroundPointMeters>;
+  readonly recoverFinalSlot?: boolean;
   readonly arena: ArenaBoundsMeters;
   readonly obstacles: readonly ArenaObstacle[];
   readonly planning?: MovementPlanningQueries;
@@ -558,6 +559,35 @@ function retreatRecoveryRoute(
   return undefined;
 }
 
+function recoveryToFinalSlot(
+  member: AdaptiveMember,
+  position: GroundPointMeters,
+  context: PassageContext,
+): GroundPointMeters[] | undefined {
+  if (!context.planningPositions) return undefined;
+  const target = member.finalSlot;
+  const blockers = [...context.planningPositions]
+    .filter(
+      ([id, point]) =>
+        id !== member.entityId &&
+        (distance(point, position) <= 2.5 || distance(point, target) <= 2.5),
+    )
+    .map(([, point]) => point);
+  if (blockers.length > MAXIMUM_RECOVERY_BLOCKERS) return undefined;
+  const clear = (from: GroundPointMeters, to: GroundPointMeters) =>
+    staticSweepIsClear({ from, to }, context.arena, context.obstacles, context.planning) &&
+    blockers.every(
+      (point) =>
+        !segmentsWithinDistance(
+          { from, to },
+          { from: point, to: point },
+          CHARACTER_RADIUS_METERS * 2,
+        ),
+    );
+  if (clear(position, target)) return [target];
+  return retreatRecoveryRoute(member, position, target, context, blockers);
+}
+
 function blockersChanged(
   previous: readonly GroundPointMeters[] | undefined,
   current: readonly GroundPointMeters[],
@@ -624,19 +654,32 @@ export function advancePassage(
         context.tryRecovery()
       ) {
         member.nextRecoveryStall = member.stalledTicks + RECOVERY_AFTER_TICKS;
-        const candidate = recoveryCandidate(member, position, target, context, blockers);
-        if (candidate !== undefined) {
+        const exit =
+          context.recoverFinalSlot && member.phase === 'exit'
+            ? recoveryToFinalSlot(member, position, context)
+            : undefined;
+        if (exit) {
           member.recoveryAttempts += 1;
+          member.exitRoute = exit;
+          member.waypointIndex = 0;
           member.recoveryRoute = undefined;
-          member.recoveryWaypoint = candidate;
-          target = candidate;
-        } else if (plan.retreatRecoveryEnabled) {
-          const route = retreatRecoveryRoute(member, position, target, context, blockers);
-          if (route) {
+          member.recoveryWaypoint = undefined;
+          target = exit[0];
+        } else {
+          const candidate = recoveryCandidate(member, position, target, context, blockers);
+          if (candidate !== undefined) {
             member.recoveryAttempts += 1;
-            member.recoveryWaypoint = undefined;
-            member.recoveryRoute = route;
-            target = route[0];
+            member.recoveryRoute = undefined;
+            member.recoveryWaypoint = candidate;
+            target = candidate;
+          } else if (plan.retreatRecoveryEnabled) {
+            const route = retreatRecoveryRoute(member, position, target, context, blockers);
+            if (route) {
+              member.recoveryAttempts += 1;
+              member.recoveryWaypoint = undefined;
+              member.recoveryRoute = route;
+              target = route[0];
+            }
           }
         }
       }

@@ -103,6 +103,7 @@ import {
   TERRAIN_GATES_V4_RULESET_ID,
   TERRAIN_GATES_V5_RULESET_ID,
   TERRAIN_GATES_V6_RULESET_ID,
+  TERRAIN_GATES_V7_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -150,6 +151,7 @@ import {
   supportsTerrainTrafficRuleset,
   supportsTailClearanceRuleset,
   supportsShiftingConvoyRuleset,
+  supportsInteractingTerrainGateRuleset,
   supportsWeatherRuleset,
   supportsMoveDestinationOffsets,
 } from './rulesets.js';
@@ -267,6 +269,7 @@ export const TERRAIN_GATES_V3_SESSION_BUILD = TERRAIN_GATES_V3_RULESET_ID;
 export const TERRAIN_GATES_V4_SESSION_BUILD = TERRAIN_GATES_V4_RULESET_ID;
 export const TERRAIN_GATES_V5_SESSION_BUILD = TERRAIN_GATES_V5_RULESET_ID;
 export const TERRAIN_GATES_V6_SESSION_BUILD = TERRAIN_GATES_V6_RULESET_ID;
+export const TERRAIN_GATES_V7_SESSION_BUILD = TERRAIN_GATES_V7_RULESET_ID;
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const WINTER_SESSION_BUILD = WINTER_RULESET_ID;
@@ -313,6 +316,7 @@ export {
   TERRAIN_GATES_V4_RULESET_ID,
   TERRAIN_GATES_V5_RULESET_ID,
   TERRAIN_GATES_V6_RULESET_ID,
+  TERRAIN_GATES_V7_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -378,6 +382,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_GATES_V5_SESSION_BUILD;
     case TERRAIN_GATES_V6_RULESET_ID:
       return TERRAIN_GATES_V6_SESSION_BUILD;
+    case TERRAIN_GATES_V7_RULESET_ID:
+      return TERRAIN_GATES_V7_SESSION_BUILD;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
     case WEATHER_V2_RULESET_ID:
@@ -5574,7 +5580,7 @@ export class BattleSession {
   ): boolean {
     const tailRelease = gate.passage && supportsTailClearanceRuleset(this.scenario.rulesetId);
     const useTransitExits =
-      this.scenario.rulesetId === TERRAIN_GATES_V6_RULESET_ID &&
+      supportsInteractingTerrainGateRuleset(this.scenario.rulesetId) &&
       gate.passage &&
       routeGates.size > 1;
     const entries = useTransitExits
@@ -6131,6 +6137,7 @@ export class BattleSession {
           arena,
           obstacles,
           planning: navigation,
+          recoverFinalSlot: this.scenario.rulesetId === TERRAIN_GATES_V7_RULESET_ID,
           tryRecovery,
           maximumStepMeters: maximumStep,
           proposeStep: this.terrain

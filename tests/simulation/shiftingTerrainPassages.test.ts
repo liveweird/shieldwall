@@ -3,6 +3,7 @@ import {
   animalProfile,
   DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS,
 } from '../../packages/simulation/src/animalProfiles.js';
+import { mountedFordTraversalProfile } from '../../packages/simulation/src/mountedFordTraversal.js';
 import { createShiftingCrossingScenario } from '../../packages/simulation/src/shiftingCrossingScenario.js';
 
 import {
@@ -126,6 +127,39 @@ describe('opt-in longitudinally monotone terrain passages', () => {
     expect(discoverShiftingTerrainPassages(ridge, scout)).toEqual([]);
     expect(discoverShiftingTerrainPassages(ridge, INFANTRY)).toEqual([]);
     expect(new TerrainNavigation(ridge, []).route(from, to, [{ x: 0, z: 0 }])).toBeUndefined();
+  });
+
+  it('reopens the same physical shifted bed when mounted wading capability is restored', () => {
+    const bounds = { minX: -10, maxX: 10, minZ: -10, maxZ: 10 };
+    const shallowCell = (x: number, z: number) => z < -5 || z >= 3 || Math.abs(x - (z + 1)) <= 2;
+    const terrain = sampleTerrain(
+      bounds,
+      20,
+      20,
+      (x, z) => {
+        if (![z - 1, z].some((row) => [x - 1, x].some((column) => shallowCell(column, row))))
+          return -1.6;
+        return -Math.max(0, 0.82 - Math.max(0, Math.abs(z) - 1) * 0.24);
+      },
+      () => ({ surface: 'stone', waterSurfaceMeters: 0 }),
+    );
+    const model = new TerrainModel(bounds, terrain);
+    const able = mountedFordTraversalProfile('horse-v1', 85, 0);
+    const injured = mountedFordTraversalProfile('horse-v1', 85, 0.6);
+    const from = { x: -3.5, z: -8 };
+    const to = { x: 4.5, z: 8 };
+    const footprint = [{ x: 0, z: 0 }];
+    const route = new TerrainNavigation(model, [], able).route(from, to, footprint);
+    expect(route?.at(-1)).toEqual(to);
+    for (const [index, endpoint] of route!.entries()) {
+      expect(
+        model.inspectSweep({ from: index ? route![index - 1] : from, to: endpoint }, able)
+          .traversable,
+      ).toBe(true);
+    }
+    expect(new TerrainNavigation(model, [], injured).route(from, to, footprint)).toBeUndefined();
+    const restored = mountedFordTraversalProfile('horse-v1', 85, 0);
+    expect(new TerrainNavigation(model, [], restored).route(from, to, footprint)).toEqual(route);
   });
 
   it('rejects a diagonal corner even when both sampled endpoints allow standing', () => {
