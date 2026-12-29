@@ -121,6 +121,7 @@ import {
   FERRY_CONTESTED_RULESET_ID,
   DROMEDARY_RULESET_ID,
   PACK_DELIVERY_RULESET_ID,
+  OVERLAP_COMBAT_RULESET_ID,
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
@@ -302,6 +303,7 @@ export {
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
+  OVERLAP_COMBAT_RULESET_ID,
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
@@ -400,6 +402,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return OVERLAP_SESSION_BUILD;
     case OVERLAP_V2_RULESET_ID:
       return OVERLAP_V2_SESSION_BUILD;
+    case OVERLAP_COMBAT_RULESET_ID:
+      return OVERLAP_COMBAT_RULESET_ID;
     case MELEE_CLEARANCE_RULESET_ID:
       return MELEE_CLEARANCE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
@@ -611,13 +615,14 @@ export function supportsSkirmishRuleset(rulesetId: string): boolean {
   return (
     rulesetId === SKIRMISH_RULESET_ID ||
     rulesetId === FERRY_CONTESTED_RULESET_ID ||
-    supportsRangedRuleset(rulesetId)
+    (rulesetId !== OVERLAP_COMBAT_RULESET_ID && supportsRangedRuleset(rulesetId))
   );
 }
 
 export function supportsRangedRuleset(rulesetId: string): boolean {
   return (
     rulesetId === RANGED_RULESET_ID ||
+    rulesetId === OVERLAP_COMBAT_RULESET_ID ||
     (!supportsOverlapRuleset(rulesetId) &&
       rulesetId !== FERRY_CONTESTED_RULESET_ID &&
       supportsPerceptionRuleset(rulesetId))
@@ -900,7 +905,7 @@ export class BattleSession {
         this.walkableStructure = new WalkableStructureGeometry(
           parsed.walkableStructure!,
           parsed.arenaBoundsMeters,
-          parsed.rulesetId === OVERLAP_V2_RULESET_ID,
+          parsed.rulesetId !== OVERLAP_RULESET_ID,
         );
         this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
         if (parsed.rulesetId === OVERLAP_V2_RULESET_ID) {
@@ -917,7 +922,7 @@ export class BattleSession {
         const connectionIds = this.walkableStructure.connections.map(
           ({ connectionId }) => connectionId,
         );
-        if (parsed.rulesetId === OVERLAP_V2_RULESET_ID) {
+        if (parsed.rulesetId !== OVERLAP_RULESET_ID) {
           for (const factionId of parsed.factionIds)
             this.factionStairReservations.set(factionId, new StairReservationTable(connectionIds));
         } else {
@@ -1091,12 +1096,17 @@ export class BattleSession {
       );
       for (const id of this.factionIds) this.knownLayouts.set(id, this.physicalLayout);
     }
-    if (this.scenario.rulesetId === MELEE_RULESET_ID || this.shieldwallEnabled) {
+    if (
+      this.scenario.rulesetId === MELEE_RULESET_ID ||
+      this.scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID ||
+      this.shieldwallEnabled
+    ) {
       this.meleeCombat = new MeleeCombat(
         this.scenario.seed,
         this.observationProjection ? (event) => this.currentMeleeEvents.push(event) : undefined,
         this.fire !== undefined,
-        this.scenario.rulesetId === MELEE_CLEARANCE_RULESET_ID,
+        this.scenario.rulesetId === MELEE_CLEARANCE_RULESET_ID ||
+          this.scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID,
       );
       this.meleeCombat.initialize(this.entities);
     }
@@ -1109,6 +1119,7 @@ export class BattleSession {
               obstaclesForFaction: (factionId) => this.knownLayouts.get(factionId)?.obstacles ?? [],
             }
           : undefined,
+        this.scenario.rulesetId !== OVERLAP_COMBAT_RULESET_ID,
       );
       this.rangedCombat.initialize(this.entities);
       this.projectiles = new ProjectileSystem(
@@ -1942,7 +1953,7 @@ export class BattleSession {
       }
       if (this.walkableStructure) {
         this.advanceSurfaceMovement();
-        this.publishPerception();
+        if (!this.rangedCombat) this.publishPerception();
       } else if (this.movementEnabled) this.advanceMovement(ordersExecuted);
       if (startPositions)
         this.advancePerceivedBattle(startPositions, horseStarts, terminalOutcomes);
@@ -2572,7 +2583,14 @@ export class BattleSession {
     )
       return 'unsupported-order';
     if (this.walkableStructure) {
-      if (order.kind !== 'move' && order.kind !== 'hold') return 'unsupported-order';
+      const surfaceCombatOrder =
+        this.scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID &&
+        (order.kind === 'engage' || order.kind === 'shoot') &&
+        group.memberIds.every(
+          (id) => !this.walkableStructure!.connection(this.surfaceAssignments!.get(id)!.supportId),
+        );
+      if (order.kind !== 'move' && order.kind !== 'hold' && !surfaceCombatOrder)
+        return 'unsupported-order';
       if (
         order.kind === 'move' &&
         !group.memberIds.every((id) => canFollowOrders(this.entityById.get(id)!))
@@ -6564,12 +6582,14 @@ export class BattleSession {
     const melee = this.meleeCombat!;
     const ranged = this.rangedCombat;
     const projectiles = this.projectiles;
-    const morale = this.moraleSystem!;
+    const morale = this.moraleSystem;
     const tick = this.currentTick;
-    const { obstacles } = this.physicalLayout;
+    const obstacles = this.walkableStructure
+      ? [...this.physicalLayout.obstacles, ...this.walkableStructure.solids]
+      : this.physicalLayout.obstacles;
     this.refreshShieldBraces();
-    const previousGroups = this.moraleGroups();
-    const previousLeaders = this.moraleProjection!.leaderByGroup;
+    const previousGroups = morale ? this.moraleGroups() : [];
+    const previousLeaders = this.moraleProjection?.leaderByGroup;
     const casualties = new Set(melee.damage.beginTick(tick, this.entities));
     const meleeEntities =
       this.scenario.rulesetId === FERRY_CONTESTED_RULESET_ID
@@ -6675,17 +6695,19 @@ export class BattleSession {
     const incapacitatedIds = [...casualties].sort();
     if (incapacitatedIds.length) this.removeIncapacitatedMembers(incapacitatedIds);
     this.refreshShieldBraces();
-    const reusableMoraleProjection = morale.advance(
-      tick,
-      this.entities,
-      this.moraleGroups(),
-      this.scenario.contactPolicy,
-      { ids: incapacitatedIds, previousGroups, previousLeaders },
-      actionSight,
-      fireExposure?.pressure,
-    );
-    if (reusableMoraleProjection) this.moraleProjection = reusableMoraleProjection;
-    else this.refreshMoraleProjection();
+    if (morale && previousLeaders) {
+      const reusableMoraleProjection = morale.advance(
+        tick,
+        this.entities,
+        this.moraleGroups(),
+        this.scenario.contactPolicy,
+        { ids: incapacitatedIds, previousGroups, previousLeaders },
+        actionSight,
+        fireExposure?.pressure,
+      );
+      if (reusableMoraleProjection) this.moraleProjection = reusableMoraleProjection;
+      else this.refreshMoraleProjection();
+    }
     this.warDogs?.reconcileConditions(this.entityById, this.animals!.states);
     if (this.mounts?.size) this.advanceMountTransitions(terminalOutcomes);
     if (this.harnesses?.size) this.advanceHarnessTransitions(terminalOutcomes);
@@ -6827,6 +6849,11 @@ export class BattleSession {
       const remaining = group.memberIds.filter((id) => !incapacitated.has(id));
       if (remaining.length === group.memberIds.length) continue;
       if (remaining.length === 0) {
+        if (this.scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID) {
+          const [entityId] = group.memberIds;
+          this.surfaceRoutes.delete(entityId);
+          this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
+        }
         this.groups.delete(group.groupId);
       } else {
         const keepStandingOrder =
@@ -6986,7 +7013,10 @@ function validateScenarioReferences(
   }
   const moraleEnabled = scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID || skirmishEnabled;
   const shieldwallEnabled = scenario.rulesetId === SHIELDWALL_RULESET_ID || moraleEnabled;
-  const meleeEnabled = scenario.rulesetId === MELEE_RULESET_ID || shieldwallEnabled;
+  const meleeEnabled =
+    scenario.rulesetId === MELEE_RULESET_ID ||
+    scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID ||
+    shieldwallEnabled;
   const bounds = scenario.arenaBoundsMeters;
   if (terrain) validateTerrainShorelines(terrain);
   if (!(bounds.minX < bounds.maxX) || !(bounds.minZ < bounds.maxZ)) {
@@ -7217,7 +7247,11 @@ function validateScenarioReferences(
       )
     )
       invalidScenario(`Group ${group.groupId} initial formation requires the shieldwall ruleset.`);
-    if (scenario.rulesetId === OVERLAP_RULESET_ID && group.memberIds.length !== 1)
+    if (
+      (scenario.rulesetId === OVERLAP_RULESET_ID ||
+        scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID) &&
+      group.memberIds.length !== 1
+    )
       invalidScenario(`Raised deck group ${group.groupId} must remain a singleton.`);
     if (
       supportsDynamicGroups(scenario.rulesetId) &&

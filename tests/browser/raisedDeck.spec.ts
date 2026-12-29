@@ -184,3 +184,16 @@ test('previews stair traffic and observes both groups’ partial and final suppo
   await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 140_000 });
   await expect(detail(page, 'Current level')).toHaveText('Ground');
 });
+
+test('plays the opt-in deck combat through the Worker', async ({ page }) => {
+  test.setTimeout(110_000);
+  await page.goto('/?mode=command&arena=raised-deck-combat&renderer=webgl');
+  await expect(page.getByText('Raised Deck · Combat', { exact: true })).toBeVisible();
+  await expectSelectedGroup(page, 'reed-deck-archer');
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform');
+  await page.getByRole('button', { name: 'Shoot visible targets' }).click();
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  const ranged = page.getByRole('list', { name: 'Recent ranged events' });
+  await expect(ranged).toContainText('Arrow released', { timeout: 55_000 });
+  await expect(ranged).toContainText('hill-deck-guard');
+});

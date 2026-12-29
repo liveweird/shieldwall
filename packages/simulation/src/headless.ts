@@ -160,6 +160,11 @@ import {
   STAIR_GROUP_GROUND_DESTINATION,
 } from './raisedDeckScenario.js';
 import {
+  createRaisedDeckCombatScenario,
+  RAISED_DECK_COMBAT_LAYOUTS,
+  RAISED_DECK_COMBAT_REED_ID,
+} from './raisedDeckCombatScenario.js';
+import {
   CLEARANCE_STATIONS,
   CLEARANCE_TRIAL_LAYOUTS,
   createClearanceTrialScenario,
@@ -1487,6 +1492,28 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(winterMeadowRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--raised-deck-combat') {
+    const requested = process.argv[3] ?? 'deck';
+    const layout = RAISED_DECK_COMBAT_LAYOUTS.find((candidate) => candidate === requested);
+    if (!layout) throw new Error('Expected ground, deck, or screened for Raised Deck Combat.');
+    const scenario = createRaisedDeckCombatScenario(layout);
+    const battleId = `${scenario.scenarioId}-drill`;
+    const issue = trainingCommander(battleId);
+    process.stdout.write(
+      `${JSON.stringify(
+        runHeadless({
+          schemaVersion: 1,
+          battleId,
+          scenario,
+          commands: [
+            issue(0, 'shoot-across-support', RAISED_DECK_COMBAT_REED_ID, 1, { kind: 'shoot' }),
+          ],
+          finalTick: 300,
+        }),
+      )}\n`,
     );
     return;
   }
