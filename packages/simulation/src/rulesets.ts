@@ -17,6 +17,7 @@ export const WEATHER_V2_RULESET_ID = 'm3-weather-v2';
 export const WINTER_RULESET_ID = 'l09-winter-v1';
 export const COVER_ROUTING_RULESET_ID = 'm4-cover-routing-v1';
 export const FRANKISH_RULESET_ID = 'l04-frankish-v1';
+export const FRANKISH_ARCHERS_RULESET_ID = 'l04-frankish-v2';
 export const FOOTSTEPS_RULESET_ID = 'l05-footsteps-v1';
 export const VOICE_ORDERS_RULESET_ID = 'l06-voice-orders-v1';
 export const COURIER_ORDERS_RULESET_ID = 'l06-courier-orders-v1';
@@ -192,6 +193,7 @@ export function supportsWeatherRuleset(rulesetId: string | undefined): boolean {
     rulesetId === WINTER_RULESET_ID ||
     rulesetId === COVER_ROUTING_RULESET_ID ||
     rulesetId === FRANKISH_RULESET_ID ||
+    rulesetId === FRANKISH_ARCHERS_RULESET_ID ||
     rulesetId === FOOTSTEPS_RULESET_ID ||
     rulesetId === VOICE_ORDERS_RULESET_ID ||
     supportsCourierRuleset(rulesetId) ||
@@ -204,6 +206,7 @@ export function supportsMoveDestinationOffsets(rulesetId: string | undefined): b
     rulesetId === WEATHER_V2_RULESET_ID ||
     rulesetId === COVER_ROUTING_RULESET_ID ||
     rulesetId === FRANKISH_RULESET_ID ||
+    rulesetId === FRANKISH_ARCHERS_RULESET_ID ||
     rulesetId === FOOTSTEPS_RULESET_ID ||
     supportsShiftingTerrainGateRuleset(rulesetId)
   );

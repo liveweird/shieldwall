@@ -4,12 +4,14 @@ import {
   parseFactionObservation,
   type Command,
   type CommandOrder,
+  type FormationSpec,
   type GroundPointMeters,
   type LivingEntity,
   type Scenario,
 } from '../../packages/contracts/src/index.js';
 import { FixedTickScheduler } from '../../packages/simulation/src/clock.js';
 import { createChokepointScenario } from '../../packages/simulation/src/demoScenario.js';
+import { formationForRoster } from '../../packages/simulation/src/formation.js';
 import { GROUP_SPEED_METERS_PER_SECOND } from '../../packages/simulation/src/movement.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import {
@@ -139,10 +141,12 @@ function formationSlots(
   filesPerRank: number,
   facingRadians: number,
   center: GroundPointMeters,
+  rankWidths = Array.from({ length: Math.ceil(count / filesPerRank) }, (_, rank) =>
+    Math.min(filesPerRank, count - rank * filesPerRank),
+  ),
 ): GroundPointMeters[] {
   const local: GroundPointMeters[] = [];
-  for (let first = 0, rank = 0; first < count; first += filesPerRank, rank += 1) {
-    const rankSize = Math.min(filesPerRank, count - first);
+  for (const [rank, rankSize] of rankWidths.entries()) {
     for (let file = 0; file < rankSize; file += 1) {
       local.push({ x: file - (rankSize - 1) / 2, z: -rank });
     }
@@ -531,6 +535,106 @@ describe('formation orders through BattleSession', () => {
         },
       );
     }
+  });
+
+  it.each([
+    { count: 8, rankWidths: [2, 2, 2, 1, 1], formation: { filesPerRank: 2, rankCount: 5 } },
+    {
+      count: 9,
+      rankWidths: [2, 3, 4],
+      formation: { filesPerRank: 4, rankCount: 3, shape: 'wedge' as const },
+    },
+  ])(
+    'forms and moves $rankWidths ranks with centered, swept slots',
+    ({ count, rankWidths, formation }) => {
+      const scenario = fixture(lineEntities(count));
+      const session = new BattleSession(BATTLE_ID, scenario);
+      const requested = { ...formation, facingRadians: 0.4 };
+      const origin = centroid(groundPositions(session));
+      const order: CommandOrder = { kind: 'form', formation: requested };
+      expect(session.submit('blue', command('ranks', order)).status).toBe('accepted');
+      let before = groundPositions(session);
+      for (let tick = 0; tick < 1_000; tick += 1) {
+        session.advanceTicks(1);
+        const after = groundPositions(session);
+        assertSafeFrame(before, after, scenario);
+        before = after;
+        if (observedGroup(session).movement?.status !== 'moving') break;
+      }
+      expect(observedGroup(session).movement?.status).toBe('arrived');
+      expectSamePointSet(
+        groundPositions(session),
+        formationSlots(count, requested.filesPerRank, requested.facingRadians, origin, rankWidths),
+      );
+
+      const destinationMeters = { x: 8, z: 5 };
+      expect(
+        session.submit('blue', command('advance-ranks', { kind: 'move', destinationMeters }))
+          .status,
+      ).toBe('accepted');
+      advanceUntilSettled(session);
+      expect(observedGroup(session)).toMatchObject({
+        formation: requested,
+        movement: { status: 'arrived', commandId: 'advance-ranks' },
+      });
+      expectSamePointSet(
+        groundPositions(session),
+        formationSlots(
+          count,
+          requested.filesPerRank,
+          requested.facingRadians,
+          destinationMeters,
+          rankWidths,
+        ),
+      );
+      expect(parseFactionObservation(session.observe('blue'))).toEqual(session.observe('blue'));
+      expect(replayTrace(session.exportTrace()).exportTrace()).toEqual(session.exportTrace());
+    },
+  );
+
+  it('rejects invalid rank and wedge combinations without changing the order', () => {
+    const session = new BattleSession(BATTLE_ID, fixture());
+    const before = session.observe('blue');
+    const invalid: Omit<FormationSpec, 'facingRadians'>[] = [
+      { filesPerRank: 2, rankCount: 9 },
+      { filesPerRank: 3, rankCount: 5 },
+      { filesPerRank: 4, shape: 'wedge' },
+      { filesPerRank: 8, rankCount: 1, shape: 'wedge' },
+      { filesPerRank: 1, rankCount: 8, shape: 'wedge' },
+      { filesPerRank: 4, rankCount: 3, shape: 'wedge', stance: 'shieldwall' },
+    ];
+    for (const [index, formation] of invalid.entries()) {
+      expect(
+        session.submit(
+          'blue',
+          command(`invalid-ranks-${index}`, {
+            kind: 'form',
+            formation: { ...formation, facingRadians: 0 },
+          }),
+        ),
+      ).toMatchObject({ status: 'rejected', reason: 'invalid-formation' });
+    }
+    expect(session.observe('blue')).toEqual(before);
+  });
+
+  it('normalizes exact ranks and wedges when active members are lost', () => {
+    expect(formationForRoster({ filesPerRank: 2, rankCount: 5, facingRadians: 0 }, 3)).toEqual({
+      filesPerRank: 1,
+      rankCount: 3,
+      facingRadians: 0,
+    });
+    const wedge = { filesPerRank: 4, rankCount: 3, facingRadians: 0, shape: 'wedge' } as const;
+    expect(formationForRoster(wedge, 3)).toEqual({
+      filesPerRank: 2,
+      rankCount: 2,
+      facingRadians: 0,
+      shape: 'wedge',
+    });
+    expect(formationForRoster(wedge, 2)).toEqual({
+      filesPerRank: 2,
+      rankCount: 1,
+      facingRadians: 0,
+    });
   });
 
   it('forms one hundred warriors deterministically in an open arena', () => {

@@ -1,5 +1,6 @@
 import {
   ContractError,
+  MAX_MOVE_WAYPOINTS,
   SCHEMA_VERSION,
   TICK_HZ,
   parseCommand,
@@ -13,6 +14,7 @@ import {
   type CommandOrder,
   type CourierOrderDelivery,
   type CommanderSuccession,
+  type CombatFormationPolicy,
   type EngagementStance,
   type WeaponPickup,
   type VoiceCommander,
@@ -29,6 +31,8 @@ import {
   type LivingEntity,
   type MeleeEvent,
   type MountAssociation,
+  type MoveWaypoint,
+  type MoveWaypointRef,
   type PackGear,
   type HarnessAssociation,
   type VehicleReplayState,
@@ -71,8 +75,11 @@ import {
   acceptFormationStep,
   createFormationPlan,
   createFormationPlanFromOffsets,
+  formationForRoster,
   nextFormationStep,
   formationTempo,
+  usesExplicitFormationRanks,
+  validFormationRanks,
   type FormationPlan,
 } from './formation.js';
 import {
@@ -92,10 +99,17 @@ import {
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { NORSE_BELT_KNIFE_PROFILE_ID, resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
+import {
+  COMBAT_FORMATION_PACE_FACTOR,
+  localCombatApproaches,
+  localCombatDestinations,
+  meleeLaneIsBlocked,
+} from './combatFormation.js';
 import { fallenBodyContact, firstBodyContact } from './meleeGeometry.js';
 import { type HorseCombatHit, type MountedCombatContext } from './mountedCombat.js';
 import { ProjectileSystem } from './projectiles.js';
 import { RangedCombat } from './ranged.js';
+import { RANGED_PROFILE } from './rangedProfiles.js';
 import {
   createBattleVisibilityGeometry,
   createVisualFrame,
@@ -124,6 +138,7 @@ import {
   WINTER_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
   FRANKISH_RULESET_ID,
+  FRANKISH_ARCHERS_RULESET_ID,
   FOOTSTEPS_RULESET_ID,
   VOICE_ORDERS_RULESET_ID,
   COURIER_ORDERS_RULESET_ID,
@@ -295,6 +310,7 @@ import {
   STATIC_SAFETY_METERS,
   distanceSquared,
   expandForFormation,
+  insetBounds,
   pointInside,
   segmentEntersBounds,
   segmentsWithinDistance,
@@ -476,6 +492,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return COVER_ROUTING_SESSION_BUILD;
     case FRANKISH_RULESET_ID:
       return FRANKISH_SESSION_BUILD;
+    case FRANKISH_ARCHERS_RULESET_ID:
+      return FRANKISH_ARCHERS_RULESET_ID;
     case FOOTSTEPS_RULESET_ID:
       return FOOTSTEPS_SESSION_BUILD;
     case VOICE_ORDERS_RULESET_ID:
@@ -569,8 +587,16 @@ interface GroupState {
   offsets: GroundPointMeters[];
   formation?: FormationSpec;
   engagementStance?: EngagementStance;
+  combatFormation?: CombatFormationPolicy;
   centroid: GroundPointMeters;
   movement?: GroupMovementState;
+  waypointCommandId?: Identifier;
+  // An untouched route can derive its references from the movement command and stop indices.
+  moveWaypointRefs?: MoveWaypointRef[];
+  attackApproach?: { position: GroundPointMeters; ranged: boolean; memberId: Identifier };
+  pendingDestinationFacingRadians?: number;
+  // March headings can change independently of the footprint's orientation.
+  movementFrameFacingRadians: number;
   route: GroundPointMeters[];
   passage?: Extract<AdaptivePlan, { kind: 'passage' }>;
   reformation?: FormationPlan;
@@ -621,6 +647,92 @@ function shortestFacingTurn(from: number, to: number): number {
 
 function rotateOffset(offset: GroundPointMeters, sine: number, cosine: number): GroundPointMeters {
   return { x: offset.x * cosine + offset.z * sine, z: offset.z * cosine - offset.x * sine };
+}
+
+function hasMoveStopPlan(order: CommandOrder): boolean {
+  return (
+    order.kind === 'move' &&
+    (order.remainingWaypointsMeters !== undefined || order.destinationFacingRadians !== undefined)
+  );
+}
+
+type MoveOrder = Extract<GroupOrder, { kind: 'move' }>;
+type WaypointEdit = Extract<
+  CommandOrder,
+  { kind: 'queue-waypoint' | 'queue-attack' | 'remove-waypoint' }
+>;
+
+interface WaypointPlan {
+  move?: MoveOrder;
+  refs: MoveWaypointRef[];
+  stopFacing?: number;
+}
+
+type CombatIntent = AutomaticCombatIntent & { orderedTarget?: Identifier };
+
+function orderedCombatTargets(
+  intents?: ReadonlyMap<Identifier, CombatIntent>,
+): ReadonlyMap<Identifier, Identifier> | undefined {
+  if (!intents) return undefined;
+  const targets = new Map<Identifier, Identifier>();
+  for (const [id, intent] of intents) {
+    if (intent.orderedTarget) targets.set(id, intent.orderedTarget);
+  }
+  return targets.size ? targets : undefined;
+}
+
+function isWaypointEdit(order: CommandOrder): order is WaypointEdit {
+  return (
+    order.kind === 'queue-waypoint' ||
+    order.kind === 'queue-attack' ||
+    order.kind === 'remove-waypoint'
+  );
+}
+
+function moveToWaypoint({ x, z, facingRadians }: MoveWaypoint): MoveOrder {
+  return {
+    kind: 'move',
+    destinationMeters: { x, z },
+    ...(facingRadians !== undefined ? { destinationFacingRadians: facingRadians } : {}),
+  };
+}
+
+function unfinishedMove(group: GroupState, executeTick: Tick): MoveOrder | undefined {
+  const { activeOrder, movement } = group;
+  if (
+    activeOrder.kind === 'move' &&
+    movement?.commandId !== undefined &&
+    (movement.status !== 'arrived' ||
+      movement.changedTick === executeTick ||
+      group.pendingDestinationFacingRadians !== undefined ||
+      group.attackApproach !== undefined ||
+      activeOrder.remainingWaypointsMeters !== undefined)
+  )
+    return activeOrder;
+}
+
+function moveRefs(move: MoveOrder, commandId: Identifier): MoveWaypointRef[] {
+  return Array.from({ length: 1 + (move.remainingWaypointsMeters?.length ?? 0) }, (_, index) => ({
+    commandId,
+    index,
+  }));
+}
+
+function groupMoveRefs(group: GroupState, move: MoveOrder): MoveWaypointRef[] {
+  return group.moveWaypointRefs ?? moveRefs(move, group.movement!.commandId!);
+}
+
+function waypointIndex(refs: readonly MoveWaypointRef[], target: MoveWaypointRef): number {
+  return refs.findIndex(
+    ({ commandId, index }) => commandId === target.commandId && index === target.index,
+  );
+}
+
+function moveWithSuffix(move: MoveOrder, suffix: MoveWaypoint[]): MoveOrder {
+  const updated = { ...move };
+  if (suffix.length) updated.remainingWaypointsMeters = suffix;
+  else delete updated.remainingWaypointsMeters;
+  return updated;
 }
 
 interface FormationContactAnchors {
@@ -873,7 +985,9 @@ function sweepClearOfWarriors(
   animals?: AnimalSystem,
   vehicles?: VehicleSystem,
 ): boolean {
-  const bodySeparation = CHARACTER_RADIUS_METERS * 2 + (sweep.deviationMeters ?? 0);
+  const deviation = sweep.deviationMeters ?? 0;
+  const sweepRadius = CHARACTER_RADIUS_METERS + deviation;
+  const bodySeparation = CHARACTER_RADIUS_METERS * 2 + deviation;
   for (const [entityId, start] of starts) {
     if (excludedIds.has(entityId)) continue;
     if (segmentsWithinDistance(sweep, { from: start, to: start }, bodySeparation)) return false;
@@ -885,8 +999,8 @@ function sweepClearOfWarriors(
       return false;
   }
   return (
-    !(animals?.blocksSweep(sweep, CHARACTER_RADIUS_METERS) ?? false) &&
-    !(vehicles?.blocksSweep(sweep, CHARACTER_RADIUS_METERS) ?? false)
+    !(animals?.blocksSweep(sweep, sweepRadius) ?? false) &&
+    !(vehicles?.blocksSweep(sweep, sweepRadius) ?? false)
   );
 }
 
@@ -1005,6 +1119,12 @@ export class BattleSession {
   private perceptionFrame?: VisualFrame;
   private readonly formationContactAnchors = new Map<Identifier, FormationContactAnchors>();
   private readonly formationContactStepping = new Set<Identifier>();
+  private readonly combatFormationLaneChecks = new Set<Identifier>();
+  private readonly dispersedCombatMembers = new Set<Identifier>();
+  private readonly combatFormationAnchors = new Map<
+    Identifier,
+    { orderCommandId: Identifier | undefined; positions: Map<Identifier, GroundPointMeters> }
+  >();
   private readonly formationContactRelieving = new Set<Identifier>();
   private readonly currentMeleeEvents: MeleeEvent[] = [];
   private readonly currentRangedEvents: RangedEvent[] = [];
@@ -1365,6 +1485,14 @@ export class BattleSession {
         supportsMeleeClearance(this.scenario.rulesetId) ||
           supportsOverlapCombatRuleset(this.scenario.rulesetId),
         supportsMeleeCadence(this.scenario.rulesetId),
+        (attacker, target) =>
+          !this.combatFormationLaneChecks.has(attacker.entityId) ||
+          !meleeLaneIsBlocked(
+            attacker,
+            target.positionMeters,
+            this.entities,
+            this.layoutFor(attacker.factionId).obstacles,
+          ),
       );
       this.meleeCombat.initialize(this.entities);
     }
@@ -1373,7 +1501,9 @@ export class BattleSession {
         this.scenario.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID;
       this.rangedCombat = new RangedCombat(
         this.scenario.seed,
-        distributeComparableTargets || this.scenario.rulesetId === STRUCTURES_V3_RULESET_ID
+        distributeComparableTargets ||
+          this.scenario.rulesetId === STRUCTURES_V3_RULESET_ID ||
+          this.scenario.rulesetId === FRANKISH_ARCHERS_RULESET_ID
           ? {
               terrain: this.terrain,
               distributeComparableTargets,
@@ -1948,6 +2078,7 @@ export class BattleSession {
         group.movementMemberIds.length > 0 &&
         movement?.commandId !== undefined &&
         movement.status !== 'arrived' &&
+        !group.reorientation &&
         (activeOrder.kind === 'move' || activeOrder.kind === 'form')
       )
         this.topologyReplans.set(group, movement.commandId);
@@ -1958,7 +2089,11 @@ export class BattleSession {
     let remaining = STRUCTURE_REPLAN_BUDGET;
     for (const [group, commandId] of this.topologyReplans) {
       this.topologyReplans.delete(group);
-      if (this.groups.get(group.groupId) !== group || group.movement?.commandId !== commandId)
+      if (
+        this.groups.get(group.groupId) !== group ||
+        group.movement?.commandId !== commandId ||
+        group.reorientation
+      )
         continue;
       this.installMovementOrder(group, group.activeOrder, commandId);
       this.markTrafficPlanningDirty(group.factionId);
@@ -2014,6 +2149,7 @@ export class BattleSession {
         : {}),
       centroid,
       offsets: movementMembers.length ? offsets : [],
+      movementFrameFacingRadians: (movementMembers[0] ?? members[0]).facingRadians,
       movement: this.movementEnabled
         ? {
             ...(movementMembers.length
@@ -2079,7 +2215,8 @@ export class BattleSession {
     if (outcome.status === 'accepted') {
       if (this.isCourierCommand(command)) this.reserveCourierOrder(entry);
       else if (this.isRemoteVoiceCommand(command)) this.reserveVoiceOrder(entry);
-      else if (!isCancelDeliveryOrder(command.order)) this.cancelSuperseded(command);
+      else if (!isCancelDeliveryOrder(command.order) && !isWaypointEdit(command.order))
+        this.cancelSuperseded(command);
       this.pending.push({
         cacheKey: key,
         executeTick: outcome.executeTick,
@@ -2097,15 +2234,22 @@ export class BattleSession {
   }
 
   private isRemoteVoiceCommand(command: Command): command is Command & { order: DeliverableOrder } {
-    if (
-      !this.voiceOrders ||
-      command.delivery !== undefined ||
-      !this.isDeliverableOrder(command.order)
-    )
-      return false;
-    const commanderGroupId = this.voiceOrders.commander(command.issuerFactionId)?.groupId;
-    const courierGroupId = this.courierOrders?.courier(command.issuerFactionId)?.groupId;
-    return command.groupId !== commanderGroupId && command.groupId !== courierGroupId;
+    return (
+      command.delivery === undefined &&
+      this.isDeliverableOrder(command.order) &&
+      this.recipientNeedsVoiceDelivery(command)
+    );
+  }
+
+  private recipientNeedsVoiceDelivery({
+    issuerFactionId,
+    groupId,
+  }: Pick<Command, 'issuerFactionId' | 'groupId'>): boolean {
+    return (
+      this.voiceOrders !== undefined &&
+      groupId !== this.voiceOrders.commander(issuerFactionId)?.groupId &&
+      groupId !== this.courierOrders?.courier(issuerFactionId)?.groupId
+    );
   }
 
   private isCourierCommand(
@@ -2201,9 +2345,8 @@ export class BattleSession {
           this.completeFerryOrder(vesselId, terminalOutcomes, 'ferry-unavailable');
         }
       }
-      const outcomes = this.executeCurrentTick();
+      const { outcomes, ordersExecuted } = this.executeCurrentTick();
       terminalOutcomes.push(...outcomes);
-      const ordersExecuted = outcomes.some((outcome) => outcome.status === 'executed');
       if (ordersExecuted) this.refreshMoraleProjection();
       if (this.ferries) {
         const ferryProgress = this.ferries.advance(this.currentTick, {
@@ -2259,6 +2402,7 @@ export class BattleSession {
         this.reconcileMovementParticipants();
       }
       if (this.topologyReplans.size) this.replanKnownTopology();
+      this.advanceAttackWaypoints();
       const startPositions =
         this.rangedCombat || this.scenario.rulesetId === FERRY_CONTESTED_RULESET_ID
           ? new Map(
@@ -2289,7 +2433,10 @@ export class BattleSession {
       if (this.walkableStructure) {
         this.advanceSurfaceMovement();
         if (!this.rangedCombat) this.publishPerception();
-      } else if (this.movementEnabled) this.advanceMovement(ordersExecuted);
+      } else if (this.movementEnabled) {
+        this.advanceMovement(ordersExecuted);
+        this.advanceMoveWaypoints();
+      }
       if (startPositions)
         this.advancePerceivedBattle(startPositions, horseStarts, terminalOutcomes);
       else if (this.meleeCombat) this.advanceMelee();
@@ -2502,7 +2649,8 @@ export class BattleSession {
       if (this.movementEnabled)
         this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
     }
-    if (this.structures) this.markTrafficPlanningDirty(entry.boundFactionId);
+    if (this.structures || hasMoveStopPlan(order))
+      this.markTrafficPlanningDirty(entry.boundFactionId);
   }
 
   private courierDeliveryRejection(
@@ -2530,7 +2678,11 @@ export class BattleSession {
       !this.mergeReceiverStillReady(delivery.sourceReceiver)
     )
       return 'receiver-unavailable';
-    return this.commandRejection(reservation.command.issuerFactionId, reservation.command, true)
+    return this.commandRejection(
+      reservation.command.issuerFactionId,
+      reservation.command,
+      'delivery',
+    )
       ? 'delivery-unavailable'
       : undefined;
   }
@@ -2817,6 +2969,7 @@ export class BattleSession {
               .commanderSuccessors!.filter((candidate) => candidate.factionId === factionId)
               .map(({ groupId }) => groupId)
           : undefined,
+        this.scenario.skirmish?.aiDoctrine,
       );
       controller.routeMemo.completeDecision(decision.decisions.length > 0);
       controller.state = decision.state;
@@ -2841,12 +2994,22 @@ export class BattleSession {
     );
   }
 
-  observe(factionId: string): FactionObservation {
-    return clone(this.assembleObservation(factionId));
+  observe(
+    factionId: string,
+    includeMoveFrameFacing = false,
+    includeMoveWaypointRefs = false,
+  ): FactionObservation {
+    return clone(
+      this.assembleObservation(factionId, includeMoveFrameFacing, includeMoveWaypointRefs),
+    );
   }
 
   /** Borrows session data until the caller detaches it or finishes reading it synchronously. */
-  private assembleObservation(factionId: string): FactionObservation {
+  private assembleObservation(
+    factionId: string,
+    includeMoveFrameFacing = false,
+    includeMoveWaypointRefs = false,
+  ): FactionObservation {
     if (!this.factionIds.has(factionId)) {
       throw new ContractError('invalid-payload', [`Unknown faction ${JSON.stringify(factionId)}.`]);
     }
@@ -2866,31 +3029,57 @@ export class BattleSession {
     );
     const ownGroups: ObservedGroup[] = [...this.groups.values()]
       .filter((group) => group.factionId === factionId)
-      .map((group) => ({
-        groupId: group.groupId,
-        revision: group.revision,
-        memberIds: group.memberIds,
-        activeOrder: group.activeOrder,
-        ...(group.movement === undefined ? {} : { movement: this.observedGroupMovement(group)! }),
-        ...(group.formation === undefined ? {} : { formation: group.formation }),
-        ...(group.engagementStance === undefined
-          ? {}
-          : { engagementStance: group.engagementStance }),
-        ...(supportsMoveDestinationOffsets(this.scenario.rulesetId)
-          ? { moveDestinationOffsetsMeters: group.offsets }
-          : {}),
-        ...(this.moraleProjection
-          ? {
-              movementMemberIds: this.mounts
-                ? [...group.movementMemberIds, ...this.mountedGroupMembers(group)]
-                : group.movementMemberIds,
-              cohesion: this.moraleProjection.cohesionByGroup.get(group.groupId) ?? 0,
-              ...(this.moraleProjection.leaderByGroup.has(group.groupId)
-                ? { leaderEntityId: this.moraleProjection.leaderByGroup.get(group.groupId)! }
-                : {}),
-            }
-          : {}),
-      }));
+      .map((group) => {
+        const move =
+          includeMoveWaypointRefs &&
+          this.waypointEditingAllowed(group, { issuerFactionId: factionId, groupId: group.groupId })
+            ? unfinishedMove(group, this.currentTick + 1)
+            : undefined;
+        const refs =
+          move && !move.style && move.destinationSurfaceId === undefined
+            ? groupMoveRefs(group, move)
+            : undefined;
+        const attacks = refs?.flatMap((ref) => {
+          const targetEntityId = this.attackWaypointTarget(group, ref);
+          return targetEntityId ? [{ ref, targetEntityId }] : [];
+        });
+        return {
+          groupId: group.groupId,
+          revision: group.revision,
+          memberIds: group.memberIds,
+          activeOrder: group.activeOrder,
+          ...(group.movement === undefined ? {} : { movement: this.observedGroupMovement(group)! }),
+          ...(group.formation === undefined ? {} : { formation: group.formation }),
+          ...(group.engagementStance === undefined
+            ? {}
+            : { engagementStance: group.engagementStance }),
+          ...(group.combatFormation === undefined
+            ? {}
+            : { combatFormation: group.combatFormation }),
+          ...(supportsMoveDestinationOffsets(this.scenario.rulesetId)
+            ? { moveDestinationOffsetsMeters: group.offsets }
+            : {}),
+          ...(includeMoveFrameFacing && this.movementEnabled && !this.walkableStructure
+            ? {
+                moveFrameFacingRadians:
+                  group.formation?.facingRadians ?? group.movementFrameFacingRadians,
+              }
+            : {}),
+          ...(refs ? { moveWaypointRefs: refs } : {}),
+          ...(attacks?.length ? { attackWaypoints: attacks } : {}),
+          ...(this.moraleProjection
+            ? {
+                movementMemberIds: this.mounts
+                  ? [...group.movementMemberIds, ...this.mountedGroupMembers(group)]
+                  : group.movementMemberIds,
+                cohesion: this.moraleProjection.cohesionByGroup.get(group.groupId) ?? 0,
+                ...(this.moraleProjection.leaderByGroup.has(group.groupId)
+                  ? { leaderEntityId: this.moraleProjection.leaderByGroup.get(group.groupId)! }
+                  : {}),
+              }
+            : {}),
+        };
+      });
     const courierReturn = this.courierOrders?.returnObservation(factionId);
     const commander = this.voiceOrders?.commander(factionId);
     const commanderSuccession = this.commanderSuccession.get(factionId);
@@ -3119,7 +3308,7 @@ export class BattleSession {
 
   private validateCommand(boundFactionId: string, command: Command): CommandOutcome {
     if (this.battleFinished) return rejected(command.commandId, this.currentTick, 'battle-ended');
-    const reason = this.commandRejection(boundFactionId, command);
+    const reason = this.commandRejection(boundFactionId, command, 'submission');
     if (reason) return rejected(command.commandId, this.currentTick, reason);
     const sequence = this.nextSequence;
     this.nextSequence += 1;
@@ -3136,7 +3325,7 @@ export class BattleSession {
   private commandRejection(
     boundFactionId: Identifier,
     command: Command,
-    deliveryCompletion = false,
+    phase: 'submission' | 'execution' | 'delivery' = 'execution',
   ): RejectionCode | undefined {
     if (!this.factionIds.has(boundFactionId)) return 'unknown-faction';
     if (command.battleId !== this.battleId) return 'wrong-battle';
@@ -3147,6 +3336,16 @@ export class BattleSession {
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
     const order = command.order;
+    if (
+      order.kind === 'move' &&
+      hasMoveStopPlan(order) &&
+      (!this.movementEnabled ||
+        this.walkableStructure ||
+        order.destinationSurfaceId !== undefined ||
+        order.style ||
+        group.memberIds.some((id) => this.mounts?.has(id) || this.harnesses?.has(id)))
+    )
+      return 'unsupported-order';
     if (order.kind === 'drop-weapon') {
       if (!this.weaponPossession || command.delivery !== undefined) return 'unsupported-order';
       const warrior = this.entityById.get(order.entityId);
@@ -3221,6 +3420,11 @@ export class BattleSession {
       !this.isCourierCommand(command)
     )
       return 'courier-busy';
+    if (order.kind === 'set-combat-formation') {
+      return command.delivery === undefined && this.canSetCombatFormation(group)
+        ? undefined
+        : 'unsupported-order';
+    }
     if (isCancelDeliveryOrder(order)) {
       if (!this.voiceOrders) return 'unsupported-order';
       const commander = this.voiceOrders.commander(boundFactionId);
@@ -3254,7 +3458,7 @@ export class BattleSession {
       if (rejection) return rejection;
       if (order.kind === 'merge' && !this.bindMergeReceiver(order)) return 'receiver-unavailable';
     }
-    if (this.isCourierCommand(command) && !deliveryCompletion) {
+    if (this.isCourierCommand(command) && phase !== 'delivery') {
       const commander = this.voiceOrders!.commander(boundFactionId);
       if (group.groupId === commander?.groupId || group.groupId === courier!.groupId)
         return 'unsupported-order';
@@ -3351,6 +3555,11 @@ export class BattleSession {
     }
     if (this.ferries?.controlsGroup(group.groupId) || this.ferryCargo?.controlsGroup(group.groupId))
       return 'ferry-unavailable';
+    if (isWaypointEdit(order)) {
+      if (command.delivery !== undefined || !this.waypointEditingAllowed(group, command))
+        return 'unsupported-order';
+      return this.waypointEditRejection(group, order, phase === 'submission');
+    }
     if (isMountOrder(order)) {
       if (!this.mounts) return 'unsupported-order';
       if (!group.memberIds.includes(order.riderEntityId)) return 'invalid-membership';
@@ -3389,18 +3598,27 @@ export class BattleSession {
         ))
     )
       return 'unsupported-order';
+    if (order.kind === 'form' && usesExplicitFormationRanks(order.formation)) {
+      if (!this.formationOrdersEnabled) return 'unsupported-order';
+      if (!validFormationRanks(order.formation, group.memberIds.length)) return 'invalid-formation';
+      if (
+        this.walkableStructure ||
+        group.memberIds.some((id) => this.mounts?.has(id) || this.harnesses?.has(id))
+      )
+        return 'unsupported-order';
+    }
     if (
       !this.shieldwallEnabled &&
       ((command.order.kind === 'move' && command.order.style) ||
         (command.order.kind === 'form' && command.order.formation.stance))
     )
       return 'unsupported-order';
-    if (command.order.kind === 'move') {
+    if (order.kind === 'move') {
       if (this.walkableStructure) {
-        if (command.order.destinationSurfaceId === undefined) return 'unsupported-order';
-        return this.surfaceMoveRejection(group, command.order);
+        if (order.destinationSurfaceId === undefined) return 'unsupported-order';
+        return this.surfaceMoveRejection(group, order);
       }
-      if (command.order.style === 'charge') {
+      if (order.style === 'charge') {
         const eligible = this.infantryCharges
           ? group.movementMemberIds.length > 0 &&
             group.movementMemberIds.every((id) => this.entityById.get(id)!.speciesId === 'human')
@@ -3411,18 +3629,22 @@ export class BattleSession {
         const mounted = this.mountedOnlyGroupMembers(group);
         if (mounted.length > 0 && group.movementMemberIds.length > 0)
           return moveDestinationRejection(
-            command.order.destinationMeters,
+            order.destinationMeters,
             [],
             this.scenario.arenaBoundsMeters,
           );
         if (mounted.length > 0)
-          return this.mountedFordDestinationRejection(group, command.order.destinationMeters);
+          return this.mountedFordDestinationRejection(group, order.destinationMeters);
       }
-      return moveDestinationRejection(
-        command.order.destinationMeters,
+      const rejection = this.ordinaryMoveDestinationRejection(
+        order.destinationMeters,
         group.offsets,
-        this.scenario.arenaBoundsMeters,
-        this.terrain,
+      );
+      if (rejection) return rejection;
+      return this.moveSuffixRejection(
+        group,
+        order.remainingWaypointsMeters ?? [],
+        order.destinationFacingRadians,
       );
     }
     if (command.order.kind === 'engage' && !this.meleeCombat) return 'unsupported-order';
@@ -3435,6 +3657,234 @@ export class BattleSession {
         return 'unsupported-order';
     }
     if (isRegroupOrder(command.order)) return this.regroupRejection(group, command.order);
+  }
+
+  private waypointEditingAllowed(
+    group: GroupState,
+    recipient: Pick<Command, 'issuerFactionId' | 'groupId'>,
+  ): boolean {
+    return (
+      this.movementEnabled &&
+      !this.walkableStructure &&
+      !this.recipientNeedsVoiceDelivery(recipient) &&
+      !group.memberIds.some(
+        (id) => this.mounts?.has(id) || this.harnesses?.has(id) || this.ferries?.controlsEntity(id),
+      )
+    );
+  }
+
+  private attackWaypointTarget(group: GroupState, ref: MoveWaypointRef): Identifier | undefined {
+    if (ref.index !== 0) return undefined;
+    const order = this.submissions.get(cacheKey(group.factionId, ref.commandId))?.command.order;
+    return order?.kind === 'queue-attack' ? order.targetEntityId : undefined;
+  }
+
+  private activeAttackTarget(group: GroupState): Identifier | undefined {
+    if (group.waypointCommandId === undefined || group.activeOrder.kind !== 'move')
+      return undefined;
+    const ref = group.moveWaypointRefs?.[0] ?? { commandId: group.waypointCommandId, index: 0 };
+    return this.attackWaypointTarget(group, ref);
+  }
+
+  private visibleAttackContact(
+    factionId: Identifier,
+    targetId: Identifier,
+    sight = this.perceptionFrame,
+  ): EnemyContact | undefined {
+    const visible = (
+      sight?.contactsForFaction(factionId) ?? this.legacyEnemyContacts(factionId)
+    ).find(({ entityId }) => entityId === targetId);
+    if (!visible) return undefined;
+    const target = this.entityById.get(targetId);
+    return target?.speciesId === 'human' &&
+      !target.condition?.incapacitated &&
+      !this.contestedCrossingEntityIsAboard(targetId)
+      ? visible
+      : undefined;
+  }
+
+  private queuedWaypoint(group: GroupState, edit: WaypointEdit): MoveWaypoint | undefined {
+    if (edit.kind === 'queue-waypoint') return edit.waypoint;
+    if (edit.kind !== 'queue-attack') return undefined;
+    const position = this.visibleAttackContact(
+      group.factionId,
+      edit.targetEntityId,
+    )?.positionMeters;
+    return position && { x: position.x, z: position.z };
+  }
+
+  private waypointEditRejection(
+    group: GroupState,
+    edit: WaypointEdit,
+    submitting: boolean,
+  ): RejectionCode | undefined {
+    const executeTick = this.currentTick + (submitting ? 1 : 0);
+    const installedMove = unfinishedMove(group, executeTick);
+    let plan: WaypointPlan = installedMove
+      ? {
+          move: installedMove,
+          refs: groupMoveRefs(group, installedMove),
+          stopFacing: group.reorientation?.target ?? group.pendingDestinationFacingRadians,
+        }
+      : { refs: [] };
+    let deferFootprint = false;
+    if (submitting) {
+      for (const pending of this.pending) {
+        const entry = this.submissions.get(pending.cacheKey);
+        if (
+          pending.executeTick !== executeTick ||
+          entry?.outcome.status !== 'accepted' ||
+          entry.command.groupId !== group.groupId ||
+          entry.command.groupRevision !== group.revision
+        )
+          continue;
+        const { order, commandId } = entry.command;
+        if (order.kind === 'queue-waypoint' || order.kind === 'queue-attack') {
+          const waypoint = this.queuedWaypoint(group, order);
+          if (!waypoint) continue;
+          const ref: MoveWaypointRef = { commandId, index: 0 };
+          if (plan.move) {
+            plan = {
+              ...plan,
+              move: moveWithSuffix(plan.move, [
+                ...(plan.move.remainingWaypointsMeters ?? []),
+                waypoint,
+              ]),
+              refs: [...plan.refs, ref],
+            };
+          } else {
+            plan = {
+              move: moveToWaypoint(waypoint),
+              refs: [ref],
+              stopFacing: waypoint.facingRadians,
+            };
+          }
+        } else if (order.kind === 'remove-waypoint') {
+          const index = waypointIndex(plan.refs, order.target);
+          if (plan.move && index !== -1) plan = this.projectWaypointRemoval(plan, index);
+        } else if (isGroupOrder(order)) {
+          plan =
+            order.kind === 'move'
+              ? {
+                  move: order,
+                  refs: moveRefs(order, commandId),
+                  stopFacing: order.destinationFacingRadians,
+                }
+              : { refs: [] };
+          // Form and Reorient can change offsets when dispatched. Check the actual footprint then.
+          deferFootprint ||= order.kind === 'form' || order.kind === 'reorient';
+        }
+      }
+    }
+    const { move, refs, stopFacing } = plan;
+    if (move?.style || move?.destinationSurfaceId !== undefined) return 'unsupported-order';
+    const suffix = move?.remainingWaypointsMeters ?? [];
+    if (edit.kind === 'queue-attack') {
+      if (!this.meleeCombat) return 'unsupported-order';
+      if (suffix.length + 1 >= MAX_MOVE_WAYPOINTS) return 'waypoint-queue-full';
+      if (!this.queuedWaypoint(group, edit)) return 'target-unavailable';
+      return this.attackWaypointMembers(group).length ? undefined : 'weapon-unavailable';
+    }
+    if (edit.kind === 'queue-waypoint') {
+      if (suffix.length + 1 >= MAX_MOVE_WAYPOINTS) return 'waypoint-queue-full';
+      if (deferFootprint) return this.ordinaryMoveDestinationRejection(edit.waypoint, []);
+      return this.moveSuffixRejection(group, [...suffix, edit.waypoint], stopFacing, suffix.length);
+    }
+
+    const index = waypointIndex(refs, edit.target);
+    if (index === -1) return 'waypoint-unavailable';
+    const affectedStart = Math.max(0, index - 1);
+    const survivors = index === 0 ? suffix : suffix.filter((_, offset) => offset !== index - 1);
+    const survivorRefs = refs.filter((_, offset) => offset !== index).slice(index === 0 ? 0 : 1);
+    if (
+      affectedStart >= survivors.length ||
+      (index !== 0 && suffix[index - 1].facingRadians === undefined)
+    )
+      return undefined;
+    // The first surviving explicit turn restores the planned orientation for later stops.
+    const nextTurn = survivors.findIndex(
+      ({ facingRadians }, offset) => offset >= affectedStart && facingRadians !== undefined,
+    );
+    if (deferFootprint) return undefined;
+    return this.moveSuffixRejection(
+      group,
+      nextTurn === -1 ? survivors : survivors.slice(0, nextTurn + 1),
+      index === 0 ? undefined : stopFacing,
+      affectedStart,
+      true,
+      survivorRefs,
+    );
+  }
+
+  private projectWaypointRemoval(plan: WaypointPlan, index: number): WaypointPlan {
+    const move = plan.move!;
+    const suffix = move.remainingWaypointsMeters ?? [];
+    const refs = plan.refs.filter((_, offset) => offset !== index);
+    if (index > 0) {
+      return {
+        ...plan,
+        move: moveWithSuffix(
+          move,
+          suffix.filter((_, offset) => offset !== index - 1),
+        ),
+        refs,
+      };
+    }
+    const [next, ...remaining] = suffix;
+    return next
+      ? {
+          move: moveWithSuffix(moveToWaypoint(next), remaining),
+          refs,
+          stopFacing: next.facingRadians,
+        }
+      : { refs };
+  }
+
+  private moveSuffixRejection(
+    group: GroupState,
+    destinations: readonly MoveWaypoint[],
+    stopFacing: number | undefined,
+    validateFrom = 0,
+    requireFootprintInArena = false,
+    refs?: readonly MoveWaypointRef[],
+  ): RejectionCode | undefined {
+    let offsets = group.offsets;
+    let frameFacing = group.formation?.facingRadians ?? group.movementFrameFacingRadians;
+    for (const [index, destination] of destinations.entries()) {
+      if (stopFacing !== undefined && stopFacing !== frameFacing) {
+        const angle = shortestFacingTurn(frameFacing, stopFacing);
+        const sine = Math.sin(angle);
+        const cosine = Math.cos(angle);
+        offsets = offsets.map((offset) => rotateOffset(offset, sine, cosine));
+        frameFacing = stopFacing;
+      }
+      if (
+        index >= validateFrom &&
+        !(refs?.[index] && this.attackWaypointTarget(group, refs[index]))
+      ) {
+        const rejection = this.ordinaryMoveDestinationRejection(destination, offsets);
+        if (rejection) return rejection;
+        if (
+          requireFootprintInArena &&
+          offsets.length > 0 &&
+          !pointInside(insetBounds(this.scenario.arenaBoundsMeters, offsets), destination)
+        )
+          return 'outside-arena';
+      }
+      stopFacing = destination.facingRadians;
+    }
+  }
+
+  private ordinaryMoveDestinationRejection(
+    destination: GroundPointMeters,
+    offsets: readonly GroundPointMeters[],
+  ): RejectionCode | undefined {
+    return moveDestinationRejection(
+      destination,
+      offsets,
+      this.scenario.arenaBoundsMeters,
+      this.terrain,
+    );
   }
 
   private voiceCommanderRejection(factionId: Identifier): RejectionCode | undefined {
@@ -3671,8 +4121,10 @@ export class BattleSession {
       if (entry?.outcome.status !== 'accepted' || entry.command.groupId !== command.groupId)
         continue;
       if (
+        (command.order.kind === 'set-combat-formation') !==
+          (entry.command.order.kind === 'set-combat-formation') ||
         (command.order.kind === 'set-engagement-stance') !==
-        (entry.command.order.kind === 'set-engagement-stance')
+          (entry.command.order.kind === 'set-engagement-stance')
       )
         continue;
       if (
@@ -3710,8 +4162,9 @@ export class BattleSession {
     }
   }
 
-  private executeCurrentTick(): CommandOutcome[] {
-    const terminalOutcomes: CommandOutcome[] = [];
+  private executeCurrentTick(): { outcomes: CommandOutcome[]; ordersExecuted: boolean } {
+    const outcomes: CommandOutcome[] = [];
+    let ordersExecuted = false;
     const due: PendingCommand[] = [];
     for (let index = this.pending.length - 1; index >= 0; index -= 1) {
       if (this.pending[index].executeTick !== this.currentTick) continue;
@@ -3721,6 +4174,7 @@ export class BattleSession {
     for (const pending of due) {
       const entry = this.submissions.get(pending.cacheKey);
       if (entry?.outcome.status !== 'accepted') continue;
+      const order = entry.command.order;
       const rejection = this.commandRejection(entry.boundFactionId, entry.command);
       if (rejection) {
         const outcome: CommandOutcome = {
@@ -3731,6 +4185,16 @@ export class BattleSession {
           cancelledTick: this.currentTick,
           sequence: entry.outcome.sequence,
           reason:
+            (order.kind === 'set-combat-formation' &&
+              (rejection === 'unsupported-order' || rejection === 'courier-busy')) ||
+            (isWaypointEdit(order) &&
+              (rejection === 'unsupported-order' ||
+                rejection === 'waypoint-queue-full' ||
+                rejection === 'waypoint-unavailable' ||
+                rejection === 'target-unavailable' ||
+                rejection === 'outside-arena' ||
+                rejection === 'impassable-terrain' ||
+                rejection === 'courier-busy')) ||
             rejection === 'mount-unavailable' ||
             rejection === 'harness-unavailable' ||
             rejection === 'weapon-unavailable' ||
@@ -3772,11 +4236,11 @@ export class BattleSession {
           this.courierOrderEntries.delete(courierKey);
         }
         this.updateOutcome(entry, outcome);
-        terminalOutcomes.push(outcome);
+        outcomes.push(outcome);
         continue;
       }
       const group = this.groups.get(entry.command.groupId)!;
-      const order = entry.command.order;
+      let changedOrder = true;
       if (isCancelDeliveryOrder(order)) {
         const factionId = entry.boundFactionId;
         if (this.recallableCourierOrder(factionId, order.targetCommandId)) {
@@ -3789,7 +4253,7 @@ export class BattleSession {
           this.completeCourierOrder(
             factionId,
             order.targetCommandId,
-            terminalOutcomes,
+            outcomes,
             'delivery-cancelled',
           );
           if (event) this.startCourierReturn(event);
@@ -3800,12 +4264,7 @@ export class BattleSession {
             this.currentTick,
             'delivery-cancelled',
           );
-          this.completeVoiceOrder(
-            factionId,
-            order.targetCommandId,
-            terminalOutcomes,
-            'delivery-cancelled',
-          );
+          this.completeVoiceOrder(factionId, order.targetCommandId, outcomes, 'delivery-cancelled');
         }
       } else if (this.isCourierCommand(entry.command)) {
         const receiver = this.voiceReceiver(group);
@@ -3824,7 +4283,7 @@ export class BattleSession {
           this.completeCourierOrder(
             entry.boundFactionId,
             entry.command.commandId,
-            terminalOutcomes,
+            outcomes,
             receiver ? 'delivery-unavailable' : 'receiver-unavailable',
           );
           continue;
@@ -3846,7 +4305,7 @@ export class BattleSession {
           this.completeCourierOrder(
             entry.boundFactionId,
             entry.command.commandId,
-            terminalOutcomes,
+            outcomes,
             'delivery-unavailable',
           );
           continue;
@@ -3861,7 +4320,7 @@ export class BattleSession {
           this.completeCourierOrder(
             entry.boundFactionId,
             entry.command.commandId,
-            terminalOutcomes,
+            outcomes,
             'delivery-failed',
           );
           this.finishCourierMovement(entry.boundFactionId, delivery);
@@ -3891,7 +4350,7 @@ export class BattleSession {
           this.completeVoiceOrder(
             entry.boundFactionId,
             entry.command.commandId,
-            terminalOutcomes,
+            outcomes,
             receiver ? 'delivery-unavailable' : 'receiver-unavailable',
           );
         }
@@ -3911,7 +4370,7 @@ export class BattleSession {
         continue;
       } else if (isFerryOrder(order)) {
         if (order.kind === 'cancel-ferry' && this.ferryCargo?.cancelTransfer(order.vesselId))
-          this.completeFerryCargoOrder(order.vesselId, terminalOutcomes, 'superseded');
+          this.completeFerryCargoOrder(order.vesselId, outcomes, 'superseded');
         this.ferries!.execute(
           order.kind,
           order.vesselId,
@@ -3925,7 +4384,7 @@ export class BattleSession {
           this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
         this.reconcileMovementParticipants();
         if (order.kind === 'cancel-ferry')
-          this.completeFerryOrder(order.vesselId, terminalOutcomes, 'superseded');
+          this.completeFerryOrder(order.vesselId, outcomes, 'superseded');
         else {
           this.ferryOrders.set(order.vesselId, entry);
           continue;
@@ -3968,6 +4427,9 @@ export class BattleSession {
         this.warDogs!.command(order.action, order.handlerEntityId, order.dogEntityId);
       } else if (order.kind === 'set-engagement-stance') {
         group.engagementStance = order.stance;
+      } else if (order.kind === 'set-combat-formation') {
+        group.combatFormation = order.policy;
+        changedOrder = false;
       } else if (order.kind === 'drop-weapon') {
         this.releaseWarriorWeapon(this.entityById.get(order.entityId)!);
       } else if (order.kind === 'pick-up-weapon') {
@@ -3984,11 +4446,51 @@ export class BattleSession {
           },
         });
         continue;
+      } else if (order.kind === 'queue-waypoint' || order.kind === 'queue-attack') {
+        const waypoint = this.queuedWaypoint(group, order)!;
+        const move = unfinishedMove(group, this.currentTick);
+        if (move) {
+          group.moveWaypointRefs = [
+            ...groupMoveRefs(group, move),
+            { commandId: entry.command.commandId, index: 0 },
+          ];
+          group.activeOrder = {
+            ...move,
+            remainingWaypointsMeters: [...(move.remainingWaypointsMeters ?? []), clone(waypoint)],
+          };
+          group.waypointCommandId = group.movement!.commandId;
+          changedOrder = false;
+        } else {
+          group.activeOrder = moveToWaypoint(waypoint);
+          if (order.kind === 'queue-attack') {
+            group.moveWaypointRefs = undefined;
+            this.waitForAttackApproach(group, entry.command.commandId);
+          } else this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
+          group.waypointCommandId = entry.command.commandId;
+        }
+      } else if (order.kind === 'remove-waypoint') {
+        const move = unfinishedMove(group, this.currentTick)!;
+        const refs = groupMoveRefs(group, move);
+        const index = waypointIndex(refs, order.target);
+        const remaining = this.projectWaypointRemoval({ move, refs }, index);
+        if (!remaining.move) {
+          group.activeOrder = { kind: 'hold' };
+          this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
+        } else if (index === 0) {
+          this.installNextMoveWaypoint(group, remaining.move, remaining.refs);
+        } else {
+          group.activeOrder = remaining.move;
+          group.moveWaypointRefs = remaining.refs;
+          changedOrder = false;
+        }
       } else {
         group.activeOrder = clone(order);
         if (this.movementEnabled) this.installMovementOrder(group, order, entry.command.commandId);
       }
-      if (this.structures) this.markTrafficPlanningDirty(entry.boundFactionId);
+      if (changedOrder) {
+        ordersExecuted = true;
+        if (this.structures) this.markTrafficPlanningDirty(entry.boundFactionId);
+      }
       const outcome: CommandOutcome = {
         schemaVersion: SCHEMA_VERSION,
         commandId: entry.command.commandId,
@@ -3998,9 +4500,9 @@ export class BattleSession {
         sequence: entry.outcome.sequence,
       };
       this.updateOutcome(entry, outcome);
-      terminalOutcomes.push(outcome);
+      outcomes.push(outcome);
     }
-    return terminalOutcomes;
+    return { outcomes, ordersExecuted };
   }
 
   private releaseWarriorWeapon(entity: LivingEntity): void {
@@ -4113,6 +4615,8 @@ export class BattleSession {
       );
       retained.engagementStance = group.engagementStance;
       created.engagementStance = group.engagementStance;
+      retained.combatFormation = group.combatFormation;
+      created.combatFormation = group.combatFormation;
       this.groups.set(retained.groupId, retained);
       this.groups.set(created.groupId, created);
       this.usedGroupIds.add(created.groupId);
@@ -4126,12 +4630,22 @@ export class BattleSession {
         commandId,
       );
       merged.engagementStance = group.engagementStance;
+      merged.combatFormation = group.combatFormation;
       this.groups.set(merged.groupId, merged);
       this.groups.delete(source.groupId);
     }
   }
 
   private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
+    if (order.kind !== 'move' || group.movement?.commandId !== commandId) {
+      group.moveWaypointRefs = undefined;
+      group.attackApproach = undefined;
+    }
+    if (hasMoveStopPlan(order)) group.waypointCommandId = commandId;
+    else if (order.kind !== 'move' || group.waypointCommandId !== commandId)
+      group.waypointCommandId = undefined;
+    group.pendingDestinationFacingRadians =
+      order.kind === 'move' ? order.destinationFacingRadians : undefined;
     if (supportsTailClearanceRuleset(this.scenario.rulesetId))
       group.trafficReadyTick = order.kind === 'move' ? this.currentTick : undefined;
     if (this.walkableStructure) {
@@ -4227,7 +4741,9 @@ export class BattleSession {
 
   private installReorientation(group: GroupState, target: number, commandId: Identifier): void {
     group.route = [];
-    if (group.movementMemberIds.length !== group.memberIds.length) {
+    const destinationTurn = group.activeOrder.kind === 'move';
+    const ids = destinationTurn ? group.movementMemberIds : group.memberIds;
+    if (ids.length === 0 || (!destinationTurn && group.movementMemberIds.length !== ids.length)) {
       group.movement = {
         status: 'blocked',
         reason: 'morale',
@@ -4236,9 +4752,11 @@ export class BattleSession {
       };
       return;
     }
-    const members = group.memberIds.map((id) => this.entityById.get(id)!);
+    const members = ids.map((id) => this.entityById.get(id)!);
     const { centroid, offsets } = formationGeometry(members);
-    const facing = group.formation?.facingRadians ?? members[0].facingRadians;
+    const facing =
+      group.formation?.facingRadians ??
+      (destinationTurn ? group.movementFrameFacingRadians : members[0].facingRadians);
     const turn = shortestFacingTurn(facing, target);
     const memberTurns = members.map((member, index) => {
       const offset = offsets[index];
@@ -4368,6 +4886,23 @@ export class BattleSession {
       !this.mounts?.has(entity.entityId) &&
       !this.harnesses?.has(entity.entityId) &&
       !this.ferries?.controlsEntity(entity.entityId)
+    );
+  }
+
+  private canSetCombatFormation(group: GroupState): boolean {
+    return (
+      this.movementEnabled &&
+      !!this.meleeCombat &&
+      !this.walkableStructure &&
+      !this.recipientNeedsVoiceDelivery({
+        issuerFactionId: group.factionId,
+        groupId: group.groupId,
+      }) &&
+      !this.ferries?.controlsGroup(group.groupId) &&
+      !this.ferryCargo?.controlsGroup(group.groupId) &&
+      !group.memberIds.some(
+        (id) => this.mounts?.has(id) || this.harnesses?.has(id) || this.ferries?.controlsEntity(id),
+      )
     );
   }
 
@@ -5554,7 +6089,7 @@ export class BattleSession {
     const plan = createFormationPlan(
       members.map((member) => ({ entityId: member.entityId, position: member.positionMeters })),
       group.centroid,
-      { ...formation, filesPerRank: Math.min(formation.filesPerRank, members.length) },
+      formationForRoster(formation, members.length),
       this.scenario.arenaBoundsMeters,
       obstacles,
       navigation,
@@ -5586,6 +6121,11 @@ export class BattleSession {
 
   private faceFormation(group: GroupState): void {
     if (!group.formation || isWithdrawal(group.activeOrder)) return;
+    if (
+      group.activeOrder.kind === 'move' &&
+      group.activeOrder.destinationFacingRadians !== undefined
+    )
+      return;
     for (const id of group.movementMemberIds)
       this.entityById.get(id)!.facingRadians = group.formation.facingRadians;
   }
@@ -5732,12 +6272,13 @@ export class BattleSession {
       const deviation = sweep.deviationMeters ?? 0;
       if (deviation > 0 && !staticSweepIsClear(sweep, this.scenario.arenaBoundsMeters, obstacles))
         return false;
-      if (this.ferries?.blocksSweep(sweep, CHARACTER_RADIUS_METERS)) return false;
-      if (this.ferryCargo?.blocksSweep(sweep, CHARACTER_RADIUS_METERS)) return false;
+      const sweepRadius = CHARACTER_RADIUS_METERS + deviation;
+      if (this.ferries?.blocksSweep(sweep, sweepRadius)) return false;
+      if (this.ferryCargo?.blocksSweep(sweep, sweepRadius)) return false;
       const evaluated = this.terrain.inspectSweep(
         sweep,
         deviation > 0
-          ? { ...INFANTRY_TRAVERSAL_PROFILE, radiusMeters: CHARACTER_RADIUS_METERS + deviation }
+          ? { ...INFANTRY_TRAVERSAL_PROFILE, radiusMeters: sweepRadius }
           : INFANTRY_TRAVERSAL_PROFILE,
         this.groundWetness,
         this.snowCover,
@@ -5930,6 +6471,7 @@ export class BattleSession {
     if (
       group.activeOrder.kind !== 'move' ||
       group.movementMemberIds.length === 0 ||
+      group.reorientation ||
       this.awaitingTopologyReplan(group) ||
       (group.reformation && !this.terrainTrafficEnabled) ||
       group.movement?.status === 'arrived' ||
@@ -5990,7 +6532,7 @@ export class BattleSession {
 
   private resumeYieldingMove(reservation: TrafficReservation): void {
     const { loser } = reservation;
-    if (loser.activeOrder.kind !== 'move') return;
+    if (loser.activeOrder.kind !== 'move' || loser.reorientation) return;
     loser.nextRecoveryTick = undefined;
     this.installAdaptiveOrder(
       loser,
@@ -6009,6 +6551,26 @@ export class BattleSession {
           gateContainsPoint(gate, this.entityById.get(id)!.positionMeters),
         ),
       )
+    );
+  }
+
+  private continuesOccupiedWaypointClaim(
+    group: GroupState,
+    reservation: TrafficReservation,
+  ): boolean {
+    const commandId = group.waypointCommandId;
+    if (commandId === undefined) return false;
+    const occupiesPriorLeg = (previous: GroupState, previousCommandId: Identifier): boolean =>
+      previous !== group &&
+      previous.groupId === group.groupId &&
+      previous.revision === group.revision &&
+      previousCommandId === commandId &&
+      this.trafficOccupiesClaim(reservation, previous);
+    const { winner, winnerCommandId, loser, loserCommandId, follower } = reservation;
+    return (
+      occupiesPriorLeg(winner, winnerCommandId) ||
+      occupiesPriorLeg(loser, loserCommandId) ||
+      (follower !== undefined && occupiesPriorLeg(follower.group, follower.commandId))
     );
   }
 
@@ -6370,20 +6932,20 @@ export class BattleSession {
     assigned: ReadonlySet<GroupState>,
     positions: ReadonlyMap<Identifier, GroundPointMeters>,
   ): void {
-    const gates = this.trafficReservations.flatMap((reservation) =>
-      reservation.winner.factionId === factionId
-        ? (reservation.occupiedGates ?? [reservation.gate])
-        : [],
-    );
+    const claims = this.trafficReservations.filter(({ winner }) => winner.factionId === factionId);
     for (const group of groups) {
       if (assigned.has(group) || this.terrainTrafficWaiters.has(group)) continue;
       const routes = this.trafficIntent(group)?.checkedRoutes;
       if (!routes?.length) continue;
       // An occupant with a replacement order must be able to leave its present gate.
-      const approachingGates = gates.filter(
-        (gate) =>
-          !group.movementMemberIds.some((id) => gateContainsPoint(gate, positions.get(id)!)),
-      );
+      const approachingGates = claims.flatMap((claim) => {
+        // The previous leg still holds this claim until its tail clears. Its next leg can leave.
+        if (this.continuesOccupiedWaypointClaim(group, claim)) return [];
+        return (claim.occupiedGates ?? [claim.gate]).filter(
+          (gate) =>
+            !group.movementMemberIds.some((id) => gateContainsPoint(gate, positions.get(id)!)),
+        );
+      });
       if (routesTouchGates(routes, approachingGates))
         this.terrainTrafficWaiters.set(group, group.movement?.commandId);
     }
@@ -7167,7 +7729,23 @@ export class BattleSession {
     // when an intervening march left some bodies facing away from the frame.
     const remaining = plan.turnSpan - plan.progress;
     const frameRate = plan.turn / plan.turnSpan;
-    const ownIds = new Set(group.memberIds);
+    const ownIds = new Set(group.movementMemberIds);
+    const destinationTurn = group.activeOrder.kind === 'move';
+    const claimedGates = destinationTurn
+      ? this.trafficReservations
+          .filter(
+            (claim) =>
+              claim.winner.factionId === group.factionId &&
+              claim.winner !== group &&
+              claim.loser !== group &&
+              claim.follower?.group !== group &&
+              !this.continuesOccupiedWaypointClaim(group, claim),
+          )
+          .flatMap((claim) => claim.occupiedGates ?? [claim.gate])
+          .filter(
+            (gate) => !plan.members.some(({ id }) => gateContainsPoint(gate, starts.get(id)!)),
+          )
+      : [];
     let step = Math.min(
       remaining,
       MAX_TURN_STEP,
@@ -7193,17 +7771,37 @@ export class BattleSession {
         };
       });
       if (!sweeps.every((sweep) => this.staticMovementSweepIsClear(sweep))) break;
-      const costRatio = Math.max(
-        ...sweeps.map(
-          (sweep) => this.terrainSweeps.get(sweep)!.travelCostMeters / maximumStep(sweep.id),
-        ),
-      );
-      if (costRatio > 1 + 1e-8) {
-        step /= costRatio * 1.001;
-        continue;
+      if (this.terrain) {
+        const costRatio = Math.max(
+          ...sweeps.map(
+            (sweep) => this.terrainSweeps.get(sweep)!.travelCostMeters / maximumStep(sweep.id),
+          ),
+        );
+        if (costRatio > 1 + 1e-8) {
+          step /= costRatio * 1.001;
+          continue;
+        }
       }
       // Members travel on one rigid rotation. Their distances from each other are constant.
-      if (sweeps.some((sweep) => !sweepClearOfWarriors(sweep, ownIds, starts, accepted))) {
+      if (
+        sweeps.some(
+          (sweep) =>
+            !sweepClearOfWarriors(
+              sweep,
+              ownIds,
+              starts,
+              accepted,
+              destinationTurn ? this.animals : undefined,
+              destinationTurn ? this.vehicles : undefined,
+            ) ||
+            (claimedGates.length > 0 &&
+              routesTouchGates(
+                [[sweep.from, sweep.to]],
+                claimedGates,
+                CHARACTER_RADIUS_METERS + sweep.deviationMeters,
+              )),
+        )
+      ) {
         this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
         return;
       }
@@ -7231,14 +7829,18 @@ export class BattleSession {
         : normalizedFacing(facing + (turn / plan.turnSpan) * progress);
     }
     plan.progress = progress;
+    group.movementFrameFacingRadians = arrived
+      ? plan.target
+      : normalizedFacing(plan.facing + angle);
     if (group.formation) {
-      group.formation.facingRadians = arrived ? plan.target : normalizedFacing(plan.facing + angle);
+      group.formation.facingRadians = group.movementFrameFacingRadians;
     }
     if (arrived) group.reorientation = undefined;
     this.updateMovement(group, { status: arrived ? 'arrived' : 'moving' });
   }
 
   private advanceMovement(ordersExecuted: boolean): void {
+    this.formationContactStepping.clear();
     const infantryCharges = this.infantryCharges;
     infantryCharges?.beginTick(this.currentTick, this.infantryChargeIntents());
     const startPositions = new Map(
@@ -7526,6 +8128,7 @@ export class BattleSession {
     }
     if (this.scenario.rulesetId === EVASIVE_FOOTWORK_RULESET_ID)
       this.advanceEvasiveFootwork(orderedGroups, startPositions, accepted, maximumStep);
+    this.advanceCombatFormation(orderedGroups, startPositions, accepted, maximumStep);
     if (this.animals?.states.length) {
       if (this.packDelivery) this.advancePackHandlerApproach(startPositions, accepted);
       this.vehicles?.beginMovementTick();
@@ -7612,17 +8215,240 @@ export class BattleSession {
     }
   }
 
+  private advanceMoveWaypoints(): void {
+    for (const installed of this.groups.values()) {
+      let group = installed;
+      while (
+        group.activeOrder.kind === 'move' &&
+        group.movement?.status === 'arrived' &&
+        group.movement.commandId &&
+        !this.activeAttackTarget(group)
+      ) {
+        const commandId = group.movement.commandId;
+        const facing = group.pendingDestinationFacingRadians;
+        if (facing !== undefined) {
+          group.pendingDestinationFacingRadians = undefined;
+          this.installReorientation(group, facing, commandId);
+          if (group.movement.status !== 'arrived') break;
+        }
+        const suffix = group.activeOrder.remainingWaypointsMeters;
+        if (!suffix) break;
+        const [waypoint, ...remainingWaypointsMeters] = suffix;
+        group = this.installNextMoveWaypoint(
+          group,
+          moveWithSuffix(moveToWaypoint(waypoint), remainingWaypointsMeters),
+          groupMoveRefs(group, group.activeOrder).slice(1),
+        );
+      }
+      if (group !== installed) this.markTrafficPlanningDirty(group.factionId);
+    }
+  }
+
+  private waitForAttackApproach(group: GroupState, commandId: Identifier): void {
+    group.route = [];
+    group.passage = undefined;
+    group.reformation = undefined;
+    group.reorientation = undefined;
+    group.nextRecoveryTick = undefined;
+    group.pendingDestinationFacingRadians = undefined;
+    group.attackApproach = undefined;
+    group.movement = { status: 'holding', changedTick: this.currentTick, commandId };
+  }
+
+  private advanceAttackWaypoints(): void {
+    for (const installed of this.groups.values()) {
+      let group = installed;
+      while (group.activeOrder.kind === 'move') {
+        const targetId = this.activeAttackTarget(group);
+        if (!targetId) break;
+        const contact = this.visibleAttackContact(group.factionId, targetId);
+        const members = this.attackWaypointMembers(group);
+        if (contact && members.length) {
+          this.updateAttackApproach(group, group.activeOrder, contact, members);
+          break;
+        }
+        const remaining = this.projectWaypointRemoval(
+          { move: group.activeOrder, refs: groupMoveRefs(group, group.activeOrder) },
+          0,
+        );
+        if (!remaining.move) {
+          group.activeOrder = { kind: 'hold' };
+          this.installMovementOrder(group, group.activeOrder, group.movement!.commandId!);
+          this.markTrafficPlanningDirty(group.factionId);
+          break;
+        }
+        group = this.installNextMoveWaypoint(group, remaining.move, remaining.refs);
+      }
+      if (group !== installed) this.markTrafficPlanningDirty(group.factionId);
+    }
+  }
+
+  private updateAttackApproach(
+    group: GroupState,
+    move: MoveOrder,
+    contact: EnemyContact,
+    members: readonly LivingEntity[],
+  ): void {
+    const target = contact.positionMeters;
+    const melee = members.filter((member) => !this.canShootAttackTarget(member, contact));
+    const ranged = melee.length === 0;
+    const candidates = ranged ? members : melee;
+    if (
+      !group.attackApproach ||
+      group.attackApproach.ranged !== ranged ||
+      !candidates.some(({ entityId }) => entityId === group.attackApproach?.memberId) ||
+      distanceSquared(group.attackApproach.position, target) >= 0.25 ** 2
+    ) {
+      const approach = candidates.reduce<LivingEntity | undefined>(
+        (nearest, member) =>
+          nearest &&
+          distanceSquared(nearest.positionMeters, target) <=
+            distanceSquared(member.positionMeters, target)
+            ? nearest
+            : member,
+        undefined,
+      );
+      if (approach) {
+        const position = approach.positionMeters;
+        const distance = Math.sqrt(distanceSquared(position, target));
+        const equipment = approach.equipment && resolveEquipment(approach.equipment);
+        const minimumBowRange = RANGED_PROFILE.minimumAimRangeMeters;
+        const range = ranged
+          ? Math.min(18, Math.max(minimumBowRange + 0.5, distance))
+          : Math.max(
+              CHARACTER_RADIUS_METERS * 2 + 0.06,
+              Math.min(equipment?.weapon.reachMeters ?? 0.8, 1.15),
+            );
+        const travel = distance && (ranged || distance > range) ? 1 - range / distance : 0;
+        const bounds = insetBounds(this.scenario.arenaBoundsMeters, group.offsets);
+        const destination = {
+          x: Math.max(
+            bounds.minX,
+            Math.min(bounds.maxX, group.centroid.x + (target.x - position.x) * travel),
+          ),
+          z: Math.max(
+            bounds.minZ,
+            Math.min(bounds.maxZ, group.centroid.z + (target.z - position.z) * travel),
+          ),
+        };
+        const commandId = group.movement!.commandId!;
+        group.activeOrder = { ...move, destinationMeters: destination };
+        this.installMovementOrder(group, group.activeOrder, commandId);
+        group.attackApproach = {
+          position: { x: target.x, z: target.z },
+          ranged,
+          memberId: approach.entityId,
+        };
+        this.markTrafficPlanningDirty(group.factionId);
+      }
+    }
+    if (group.route.length || group.passage || group.reformation) return;
+    for (const entity of members) {
+      const rangedPhase = entity.rangedState?.phase;
+      if (
+        entity.meleeState?.phase !== 'ready' ||
+        rangedPhase === 'drawing' ||
+        rangedPhase === 'aiming'
+      )
+        continue;
+      const targetFacing = normalizedTravelFacing(entity.positionMeters, target);
+      const turn = shortestFacingTurn(entity.facingRadians, targetFacing);
+      entity.facingRadians = normalizedFacing(
+        entity.facingRadians + Math.max(-MAX_TURN_STEP, Math.min(MAX_TURN_STEP, turn)),
+      );
+    }
+  }
+
+  private hasAttackBow(entity: LivingEntity): boolean {
+    return (
+      this.rangedEnabled &&
+      entity.equipment?.ranged !== undefined &&
+      (entity.ammunition?.arrowsRemaining ?? 0) > 0
+    );
+  }
+
+  private attackWaypointMembers(group: GroupState): LivingEntity[] {
+    return group.movementMemberIds
+      .map((id) => this.entityById.get(id)!)
+      .filter(
+        (member) =>
+          canEngage(member) &&
+          this.canMoveOnFoot(member) &&
+          (this.hasAttackBow(member) ||
+            (member.equipment !== undefined && !member.equipment.weaponMissing)),
+      );
+  }
+
+  private canShootAttackTarget(entity: LivingEntity, contact: EnemyContact): boolean {
+    return (
+      this.hasAttackBow(entity) &&
+      (entity.equipment!.weaponMissing === true ||
+        distanceSquared(entity.positionMeters, contact.positionMeters) >=
+          RANGED_PROFILE.minimumAimRangeMeters ** 2)
+    );
+  }
+
+  private installNextMoveWaypoint(
+    previous: GroupState,
+    order: MoveOrder,
+    refs: MoveWaypointRef[],
+  ): GroupState {
+    // Reservations can still belong to the previous leg after the active destination changes.
+    const commandId = previous.movement!.commandId!;
+    const group = {
+      ...previous,
+      activeOrder: order,
+      waypointCommandId: commandId,
+      moveWaypointRefs: refs,
+      attackApproach: undefined,
+    };
+    this.groups.set(group.groupId, group);
+    if (this.attackWaypointTarget(group, refs[0])) {
+      this.waitForAttackApproach(group, commandId);
+      return group;
+    }
+    if (this.ordinaryMoveDestinationRejection(order.destinationMeters, group.offsets)) {
+      group.route = [];
+      group.movement = {
+        status: 'blocked',
+        reason: 'no-route',
+        changedTick: this.currentTick,
+        commandId,
+      };
+      return group;
+    }
+    this.installMovementOrder(group, order, commandId);
+    const [stop] = group.route;
+    if (
+      group.route.length === 1 &&
+      stop.x === group.centroid.x &&
+      stop.z === group.centroid.z &&
+      group.movementMemberIds.every((id, index) => {
+        const position = this.entityById.get(id)!.positionMeters;
+        return (
+          position.x === stop.x + group.offsets[index].x &&
+          position.z === stop.z + group.offsets[index].z
+        );
+      })
+    ) {
+      group.route = [];
+      this.faceFormation(group);
+      this.updateMovement(group, { status: 'arrived' });
+    }
+    return group;
+  }
+
   private advanceFormationContact(
     groups: readonly GroupState[],
     startPositions: ReadonlyMap<Identifier, GroundPointMeters>,
     accepted: Map<Identifier, Segment>,
     maximumStep: (entityId: Identifier) => number,
   ): void {
-    this.formationContactStepping.clear();
     this.formationContactRelieving.clear();
     const activeGroups = new Set<Identifier>();
     for (const group of groups) {
-      if (group.activeOrder.kind !== 'engage' || !group.formation) continue;
+      if (group.activeOrder.kind !== 'engage' || !group.formation || group.combatFormation)
+        continue;
       activeGroups.add(group.groupId);
       const orderCommandId = group.movement?.commandId;
       let anchors = this.formationContactAnchors.get(group.groupId);
@@ -7762,6 +8588,86 @@ export class BattleSession {
     return true;
   }
 
+  private advanceCombatFormation(
+    groups: readonly GroupState[],
+    starts: ReadonlyMap<Identifier, GroundPointMeters>,
+    accepted: Map<Identifier, Segment>,
+    maximumStep: (entityId: Identifier) => number,
+  ): void {
+    this.dispersedCombatMembers.clear();
+    this.combatFormationLaneChecks.clear();
+    const engaging = groups.filter(
+      (group) =>
+        group.combatFormation === 'engage-at-will' &&
+        group.activeOrder.kind === 'engage' &&
+        this.canSetCombatFormation(group),
+    );
+    const engagingIds = new Set(engaging.map(({ groupId }) => groupId));
+    for (const id of this.combatFormationAnchors.keys()) {
+      if (!engagingIds.has(id)) this.combatFormationAnchors.delete(id);
+    }
+    if (!engaging.length) return;
+
+    const sight = this.makePerceptionFrame();
+    for (const group of engaging) {
+      const orderCommandId = group.movement?.commandId;
+      let anchors = this.combatFormationAnchors.get(group.groupId);
+      if (!anchors || anchors.orderCommandId !== orderCommandId) {
+        anchors = { orderCommandId, positions: new Map() };
+        this.combatFormationAnchors.set(group.groupId, anchors);
+      }
+      const members = group.movementMemberIds.map((id) => this.entityById.get(id)!);
+      const { obstacles } = this.layoutFor(group.factionId);
+      const visibleOpponents =
+        !sight && this.scenario.contactPolicy === 'all-visible-sandbox'
+          ? this.entities.filter(
+              (entity) => entity.factionId !== group.factionId && !entity.condition?.incapacitated,
+            )
+          : [];
+      let moved = false;
+      for (const entity of members) {
+        const { entityId, positionMeters } = entity;
+        const anchor = anchors.positions.get(entityId) ?? positionMeters;
+        anchors.positions.set(entityId, anchor);
+        this.combatFormationLaneChecks.add(entityId);
+        if (
+          canEngage(entity) &&
+          entity.meleeState?.phase === 'ready' &&
+          (entity.weaponState === undefined || entity.weaponState.mode === 'melee') &&
+          !this.infantryCharges?.isRecovering(entityId, this.currentTick) &&
+          !this.evasionInRecovery(entityId) &&
+          !accepted.has(entityId)
+        ) {
+          const approaches = localCombatApproaches(
+            entity,
+            sight?.contactsFor(entityId) ?? visibleOpponents,
+            this.entities,
+            obstacles,
+          );
+          const allowance = maximumStep(entityId) * COMBAT_FORMATION_PACE_FACTOR;
+          for (const approach of approaches) {
+            const destinations = localCombatDestinations(
+              positionMeters,
+              anchor,
+              approach,
+              allowance,
+            );
+            const stepped = destinations.some((goal) =>
+              this.moveFormationContactMember(entityId, goal, allowance, starts, accepted),
+            );
+            if (!stepped && destinations.length > 0) continue;
+            entity.facingRadians = normalizedTravelFacing(entity.positionMeters, approach.target);
+            moved ||= stepped;
+            break;
+          }
+        }
+        if (distanceSquared(anchor, entity.positionMeters) > CHARACTER_RADIUS_METERS ** 2)
+          this.dispersedCombatMembers.add(entityId);
+      }
+      if (moved) Object.assign(group, formationGeometry(members));
+    }
+  }
+
   private evasionInRecovery(entityId: Identifier): boolean {
     return this.currentTick < (this.evasionRecovery.get(entityId) ?? 0);
   }
@@ -7781,7 +8687,11 @@ export class BattleSession {
         this.evasionSteps.delete(id);
     }
     for (const group of groups) {
-      if (group.activeOrder.kind !== 'engage' || group.formation?.stance === 'shieldwall') {
+      if (
+        group.activeOrder.kind !== 'engage' ||
+        group.formation?.stance === 'shieldwall' ||
+        group.combatFormation
+      ) {
         for (const id of group.memberIds) this.evasionSteps.delete(id);
         continue;
       }
@@ -8029,10 +8939,26 @@ export class BattleSession {
 
   private automaticCombatIntents(
     sight = this.perceptionFrame,
-  ): ReadonlyMap<string, AutomaticCombatIntent> | undefined {
-    if (!supportsEngagementStance(this.scenario.rulesetId) || !sight) return undefined;
-    const intents = new Map<string, AutomaticCombatIntent>();
+  ): ReadonlyMap<string, CombatIntent> | undefined {
+    const useStance = supportsEngagementStance(this.scenario.rulesetId) && sight !== undefined;
+    const intents = new Map<string, CombatIntent>();
     for (const group of this.groups.values()) {
+      const targetId = this.activeAttackTarget(group);
+      if (targetId) {
+        const contact =
+          group.attackApproach && this.visibleAttackContact(group.factionId, targetId, sight);
+        if (contact) {
+          const targets = new Set([targetId]);
+          for (const entity of this.attackWaypointMembers(group)) {
+            const intent: CombatIntent = this.canShootAttackTarget(entity, contact)
+              ? { kind: 'bow', orderedTarget: targetId }
+              : { kind: 'melee', targets, orderedTarget: targetId };
+            intents.set(entity.entityId, intent);
+          }
+        }
+        continue;
+      }
+      if (!useStance) continue;
       const { activeOrder, engagementStance, movement } = group;
       if (!engagementStance || engagementStance === 'remain-passive') continue;
       const mayDefend =
@@ -8054,7 +8980,7 @@ export class BattleSession {
         if (intent) intents.set(id, intent);
       }
     }
-    return intents;
+    return intents.size ? intents : undefined;
   }
 
   private engagedEntityIds(
@@ -8364,7 +9290,12 @@ export class BattleSession {
         : this.entities;
     this.acoustics?.advance(tick, this.entities, startPositions, this.environment!.current);
     const priorAutomaticCombat = this.automaticCombatIntents();
-    melee.prepareTick(tick, this.entities, this.engagedEntityIds(priorAutomaticCombat));
+    melee.prepareTick(
+      tick,
+      this.entities,
+      this.engagedEntityIds(priorAutomaticCombat),
+      orderedCombatTargets(priorAutomaticCombat),
+    );
     let actionSight = this.makePerceptionFrame();
     if (this.localGuard && actionSight && this.advanceLocalGuard(actionSight)) {
       this.refreshShieldBraces();
@@ -8405,6 +9336,7 @@ export class BattleSession {
       this.rangedContacts(),
       actionSight,
       this.environment ? weatherDispersionScale(this.environment.current) : undefined,
+      orderedCombatTargets(priorAutomaticCombat),
     );
     const arrowDamage =
       projectiles?.advance(
@@ -8533,8 +9465,16 @@ export class BattleSession {
       acquisitionSight,
       acquisitionSight && this.mountedCombatContext(acquisitionSight, horseHits),
       meleeTargets,
+      orderedCombatTargets(automatic),
     );
-    ranged?.acquireAttacks(tick, this.entities, shooting, this.rangedContacts(), acquisitionSight);
+    ranged?.acquireAttacks(
+      tick,
+      this.entities,
+      shooting,
+      this.rangedContacts(),
+      acquisitionSight,
+      orderedCombatTargets(automatic),
+    );
     this.refreshShieldBraces();
     if (this.packDelivery) this.advancePackDelivery();
     this.publishPerception();
@@ -8544,16 +9484,17 @@ export class BattleSession {
     this.refreshShieldBraces();
     const previousGroups = this.moraleSystem ? this.moraleGroups() : [];
     const previousLeaders = this.moraleProjection?.leaderByGroup;
+    const automatic = this.automaticCombatIntents();
     this.meleeCombat!.advance(
       this.currentTick,
       this.entities,
-      this.engagedEntityIds(),
+      this.engagedEntityIds(automatic),
       this.scenario.contactPolicy,
       this.physicalLayout.obstacles,
       (incapacitatedIds) => {
         this.removeIncapacitatedMembers(incapacitatedIds);
         this.refreshShieldBraces();
-        return this.engagedEntityIds();
+        return this.engagedEntityIds(automatic);
       },
       this.moraleSystem && previousLeaders
         ? (incapacitatedIds) => {
@@ -8572,9 +9513,10 @@ export class BattleSession {
             else this.refreshMoraleProjection();
             this.reconcileMovementParticipants();
             this.refreshShieldBraces();
-            return this.engagedEntityIds();
+            return this.engagedEntityIds(automatic);
           }
         : undefined,
+      orderedCombatTargets(automatic),
     );
     this.refreshShieldBraces();
   }
@@ -8633,7 +9575,18 @@ export class BattleSession {
         group.revision,
         commandId,
       );
-      rebuilt.activeOrder = clone(group.activeOrder);
+      const waypointOrder = commandId !== undefined && group.waypointCommandId === commandId;
+      const transportAuthority = group.memberIds.some(
+        (id) => this.mounts?.has(id) || this.harnesses?.has(id) || this.ferries?.controlsEntity(id),
+      );
+      const rankedFormOrder =
+        group.activeOrder.kind === 'form' &&
+        usesExplicitFormationRanks(group.activeOrder.formation);
+      if (!transportAuthority || (!waypointOrder && !rankedFormOrder)) {
+        rebuilt.activeOrder = clone(group.activeOrder);
+        if (waypointOrder) rebuilt.waypointCommandId = commandId;
+        rebuilt.moveWaypointRefs = group.moveWaypointRefs;
+      }
       if (
         isCharge(rebuilt.activeOrder) &&
         !(this.infantryCharges
@@ -8641,8 +9594,11 @@ export class BattleSession {
           : this.mountedGroupMembers(rebuilt).length)
       )
         rebuilt.activeOrder = { kind: 'hold' };
-      if (group.formation) rebuilt.formation = clone(group.formation);
+      if (group.formation && (!transportAuthority || !usesExplicitFormationRanks(group.formation)))
+        rebuilt.formation = clone(group.formation);
+      rebuilt.movementFrameFacingRadians = group.movementFrameFacingRadians;
       rebuilt.engagementStance = group.engagementStance;
+      rebuilt.combatFormation = group.combatFormation;
       if (commandId) this.installMovementOrder(rebuilt, rebuilt.activeOrder, commandId);
       this.groups.set(rebuilt.groupId, rebuilt);
       this.markTrafficPlanningDirty(group.factionId);
@@ -8668,7 +9624,8 @@ export class BattleSession {
         continue;
       const members = group.movementMemberIds.map((id) => this.entityById.get(id)!);
       for (const id of bracedShieldIds(members, group.formation)) {
-        if (!this.formationContactStepping.has(id)) this.entityById.get(id)!.shieldBraced = true;
+        if (!this.formationContactStepping.has(id) && !this.dispersedCombatMembers.has(id))
+          this.entityById.get(id)!.shieldBraced = true;
       }
     }
   }
@@ -8695,11 +9652,14 @@ export class BattleSession {
         }
         this.groups.delete(group.groupId);
       } else {
+        const keepAttackRoute = this.activeAttackTarget(group) !== undefined;
         const keepStandingOrder =
-          this.skirmishOutcome !== undefined &&
-          (group.activeOrder.kind === 'engage' ||
-            group.activeOrder.kind === 'rally' ||
-            (this.rangedEnabled && group.activeOrder.kind === 'shoot'));
+          keepAttackRoute ||
+          (group.combatFormation !== undefined && group.activeOrder.kind === 'engage') ||
+          (this.skirmishOutcome !== undefined &&
+            (group.activeOrder.kind === 'engage' ||
+              group.activeOrder.kind === 'rally' ||
+              (this.rangedEnabled && group.activeOrder.kind === 'shoot')));
         const survivors = this.makeGroupState(
           group.groupId,
           group.factionId,
@@ -8708,13 +9668,18 @@ export class BattleSession {
           keepStandingOrder ? group.movement?.commandId : undefined,
         );
         if (keepStandingOrder) survivors.activeOrder = clone(group.activeOrder);
-        survivors.engagementStance = group.engagementStance;
-        if (this.shieldwallEnabled && group.formation) {
-          survivors.formation = {
-            ...group.formation,
-            filesPerRank: Math.min(group.formation.filesPerRank, remaining.length),
-          };
+        if (keepAttackRoute) {
+          survivors.waypointCommandId = group.waypointCommandId;
+          survivors.moveWaypointRefs = group.moveWaypointRefs;
+          this.waitForAttackApproach(survivors, group.movement!.commandId!);
         }
+        survivors.engagementStance = group.engagementStance;
+        survivors.combatFormation = group.combatFormation;
+        if (
+          group.formation &&
+          (this.shieldwallEnabled || usesExplicitFormationRanks(group.formation))
+        )
+          survivors.formation = formationForRoster(group.formation, remaining.length);
         this.groups.set(group.groupId, survivors);
       }
       if (this.moraleSystem) this.markTrafficPlanningDirty(group.factionId);
@@ -8751,10 +9716,7 @@ export class BattleSession {
     );
     survivors.activeOrder = clone(group.activeOrder);
     if (group.formation)
-      survivors.formation = {
-        ...group.formation,
-        filesPerRank: Math.min(group.formation.filesPerRank, remaining.length),
-      };
+      survivors.formation = formationForRoster(group.formation, remaining.length);
     this.groups.set(group.groupId, survivors);
     if (transfer) {
       const current = transfer.members[transfer.nextMember];
@@ -9220,6 +10182,8 @@ function validateScenarioReferences(
         const formation = group.initialFormation;
         if (formation.filesPerRank > members.length)
           invalidScenario(`Group ${group.groupId} has too many initial formation files.`);
+        if (!validFormationRanks(formation, members.length))
+          invalidScenario(`Group ${group.groupId} has invalid initial formation ranks.`);
         const facingMatches = members.every((member) => {
           const difference = member.facingRadians - formation.facingRadians;
           return Math.abs(Math.atan2(Math.sin(difference), Math.cos(difference))) <= 1e-6;

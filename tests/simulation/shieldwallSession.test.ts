@@ -164,6 +164,63 @@ describe('S13 shieldwall orders', () => {
     );
   });
 
+  it('validates explicit rank widths in initial formations', () => {
+    const scenario = peacefulScenario();
+    const wall = scenario.groups.find(({ groupId }) => groupId === 'reed-wall')!;
+    const formation = { ...wall.initialFormation!, rankCount: 1 };
+    wall.initialFormation = formation;
+    const session = new BattleSession(battleId, scenario, createRapierSpatialQueries);
+    try {
+      expect(observeGroup(session.observe('reed'), wall.groupId).formation).toEqual(formation);
+    } finally {
+      session.dispose();
+    }
+
+    wall.initialFormation = { ...formation, rankCount: 2 };
+    expect(() => new BattleSession(battleId, scenario, createRapierSpatialQueries)).toThrow(
+      /invalid initial formation ranks/,
+    );
+  });
+
+  it('normalizes a three-member wedge after a casualty while preserving surviving positions', () => {
+    const scenario = peacefulScenario();
+    const reserve = scenario.groups.find(({ groupId }) => groupId === 'reed-reserve')!;
+    const removed = reserve.memberIds.pop();
+    scenario.entities = scenario.entities.filter(({ entityId }) => entityId !== removed);
+    reserve.initialFormation = {
+      filesPerRank: 2,
+      rankCount: 2,
+      facingRadians: Math.PI,
+      shape: 'wedge',
+    };
+    const [front, left, right] = reserve.memberIds.map((id) =>
+      scenario.entities.find(({ entityId }) => entityId === id)!,
+    );
+    front.positionMeters = { x: 6, y: 0, z: 2 };
+    left.positionMeters = { x: 5.5, y: 0, z: 3 };
+    right.positionMeters = { x: 6.5, y: 0, z: 3 };
+    left.condition = {
+      stamina: 1,
+      wounds: [{ woundId: 'old-wound', region: 'left-leg', kind: 'cut', severity: 0.6 }],
+      bloodLossFraction: 0.41999,
+      incapacitated: false,
+    };
+    const session = new BattleSession(battleId, scenario, createRapierSpatialQueries);
+    try {
+      session.advanceTicks(1);
+      const observation = session.observe('reed');
+      const group = observeGroup(observation, reserve.groupId);
+      expect(group.revision).toBe(2);
+      expect(group.memberIds).toEqual([front.entityId, right.entityId]);
+      expect(group.formation).toEqual({ filesPerRank: 2, rankCount: 1, facingRadians: Math.PI });
+      expect(
+        members(observation, reserve.groupId).map(({ positionMeters }) => positionMeters),
+      ).toEqual([front.positionMeters, right.positionMeters]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('forms a close shieldwall through checked movement and braces at completion', () => {
     const scenario = peacefulScenario();
     const session = new BattleSession(battleId, scenario, createRapierSpatialQueries);

@@ -247,7 +247,11 @@ export class VehicleSystem {
       const warriorSweep = inputs.warriorSweeps.get(warriorId);
       if (
         warriorSweep &&
-        segmentsWithinDistance(sweep, warriorSweep, radius + CHARACTER_RADIUS_METERS)
+        segmentsWithinDistance(
+          sweep,
+          warriorSweep,
+          radius + CHARACTER_RADIUS_METERS + (warriorSweep.deviationMeters ?? 0),
+        )
       )
         return false;
     }

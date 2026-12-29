@@ -89,6 +89,41 @@ function secondRider(scenario: Scenario, sameGroup = false) {
 }
 
 describe('S25 mounted battle session', () => {
+  it.each([false, true])('clears explicit ranks when mounting in a mixed group (%s)', (mixed) => {
+    const scenario = createMountedScenario();
+    if (mixed) {
+      secondRider(scenario, true);
+      scenario.entities[2].positionMeters = { x: 1, y: 0, z: 11 };
+      scenario.entities[2].facingRadians = Math.PI;
+    }
+    const session = battle(scenario);
+    const rankedForm = {
+      kind: 'form',
+      formation: { filesPerRank: mixed ? 2 : 1, facingRadians: Math.PI, rankCount: 1 },
+    } as const;
+    try {
+      expect(command(session, rankedForm, 'foot-ranks').status).toBe('accepted');
+      session.advanceTicks(1);
+      expect(session.observe('reed').ownGroups[0].formation).toEqual(rankedForm.formation);
+      expect(command(session, MOUNT, 'mount-from-ranks').status).toBe('accepted');
+      session.advanceTicks(1);
+      expect(session.observe('reed').ownGroups[0].activeOrder).toEqual({ kind: 'hold' });
+      expect(session.observe('reed').ownGroups[0].formation).toBeUndefined();
+      expect(command(session, rankedForm, 'mounting-ranks')).toMatchObject({
+        status: 'rejected',
+        reason: 'unsupported-order',
+      });
+      session.advanceTicks(24);
+      expect(session.observe('reed').mounts?.[0].phase).toBe('mounted');
+      expect(command(session, rankedForm, 'mounted-ranks')).toMatchObject({
+        status: 'rejected',
+        reason: 'unsupported-order',
+      });
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('reserves an eligible nearby horse exclusively, seats the winner, then lands them after dismount', () => {
     const session = battle(secondRider(createMountedScenario()));
     try {

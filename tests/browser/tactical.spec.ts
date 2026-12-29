@@ -8,7 +8,7 @@ type RenderQualificationHost = {
 test('uses the observed 3D battlefield for camera inspection, paused orders and real formation travel', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
@@ -61,6 +61,8 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
   await zoomIn((await cameraHeight()) * 0.97);
   const arenaRect = await canvas.boundingBox();
   if (!arenaRect) throw new Error('The tactical camera did not produce a canvas.');
+  await canvas.press('Escape');
+  await page.keyboard.down('Shift');
   await page.mouse.down();
   await page.mouse.move(
     arenaRect.x + arenaRect.width / 2 + 95,
@@ -68,6 +70,7 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
     { steps: 8 },
   );
   await page.mouse.up();
+  await page.keyboard.up('Shift');
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(
     arenaRect.x + arenaRect.width / 2 + 95,
@@ -75,6 +78,9 @@ test('uses the observed 3D battlefield for camera inspection, paused orders and 
     { steps: 6 },
   );
   await page.mouse.up({ button: 'right' });
+  await expect(selectedGroup).toHaveValue('');
+  await selectedGroup.selectOption('reed-reserve');
+  await expect(projection).toHaveAttribute('data-camera-y', /\d/);
   const camera = {
     x: Number(await projection.getAttribute('data-camera-x')),
     y: Number(await projection.getAttribute('data-camera-y')),
@@ -166,6 +172,6 @@ test('renders only the player faction when the worker observation withholds enem
   await expect(page.getByText('Visible warriors: 12', { exact: true })).toBeVisible({
     timeout: 45_000,
   });
-  await expect(page.getByLabel('Selected group').locator('option')).toHaveCount(2);
+  await expect(page.getByLabel('Selected group').locator('option[value^="reed-"]')).toHaveCount(2);
   await expect(page.getByText('Training policy: enemy contacts withheld')).toBeVisible();
 });

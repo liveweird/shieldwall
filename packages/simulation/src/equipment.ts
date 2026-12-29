@@ -92,6 +92,16 @@ const PROVISIONAL_EQUIPMENT_CATALOG: EquipmentCatalog = {
       drawForceNewtons: 441,
       drawLengthMeters: 0.71,
     },
+    {
+      profileId: 'frankish-yew-bow-v1',
+      label: 'Carolingian yew self bow',
+      kind: 'self-bow',
+      ...measurements.selfBow,
+      massKilograms: 0.85,
+      hands: 2,
+      drawForceNewtons: 441,
+      drawLengthMeters: 0.71,
+    },
   ],
   arrows: [
     {
@@ -108,6 +118,12 @@ const PROVISIONAL_EQUIPMENT_CATALOG: EquipmentCatalog = {
       label: 'Leather quiver',
       emptyMassKilograms: 0.45,
       capacity: 24,
+    },
+    {
+      profileId: 'frankish-quiver-v1',
+      label: 'Frankish leather quiver',
+      emptyMassKilograms: 0.45,
+      capacity: 12,
     },
   ],
 };

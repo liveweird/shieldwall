@@ -17,18 +17,25 @@ async function sweepCamera(page: Page) {
   await page.getByRole('button', { name: 'Overlook' }).click();
   await page.getByRole('button', { name: 'Close inspection' }).click();
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  const selectedGroup = page.getByLabel('Selected group');
+  const selectedGroupId = await selectedGroup.inputValue();
+  await canvas.press('Escape');
+  await canvas.scrollIntoViewIfNeeded();
   const bounds = await canvas.boundingBox();
   if (!bounds) throw new Error('Missing tactical canvas');
   const x = bounds.x + bounds.width / 2;
   const y = bounds.y + bounds.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, -450);
+  await page.keyboard.down('Shift');
   await page.mouse.down();
   await page.mouse.move(x + 150, y + 80, { steps: 9 });
   await page.mouse.up();
+  await page.keyboard.up('Shift');
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(x + 190, y + 117, { steps: 8 });
   await page.mouse.up({ button: 'right' });
+  await selectedGroup.selectOption(selectedGroupId);
   await page.getByRole('button', { name: 'Overlook' }).click();
 }
 

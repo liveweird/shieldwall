@@ -48,6 +48,7 @@ import {
   MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   ARCHER_DISTRIBUTION_RULESET_ID,
+  FRANKISH_ARCHERS_RULESET_ID,
   supportsMoveDestinationOffsets,
   supportsPerceptionRuleset,
   supportsTerrainTrafficRuleset,
@@ -66,6 +67,8 @@ const COMMANDER_EVALUATION_INTERVAL = 30;
 const COMMITMENT_TICKS = 90;
 const SWITCH_MARGIN = 0.15;
 const SAFETY_RADIUS_METERS = 7;
+const BOW_SUPPORT_HOLD_TICKS = 60;
+const BOW_SUPPORT_RECOVERY_TICKS = 90;
 const ACTIONS: readonly AiAction[] = ['hold', 'advance', 'engage', 'form', 'withdraw', 'rally'];
 
 function uniqueGates(...lists: readonly (readonly NarrowGate[])[]): NarrowGate[] {
@@ -89,6 +92,8 @@ interface GroupCommitment {
   readonly coverRoute?: CoverRouteCommitment;
   readonly specialistOrder?: string;
   readonly specialistFailures?: number;
+  readonly bowSupportUntilTick?: number;
+  readonly bowSupportReadyTick?: number;
 }
 
 interface CoverRouteCommitment {
@@ -141,6 +146,7 @@ interface Candidate {
   readonly reason?: string;
   readonly specialist?: boolean;
   readonly specialistOrder?: string;
+  readonly bowSupport?: boolean;
 }
 
 interface Evaluation {
@@ -784,7 +790,10 @@ function rangedOpportunity(
   );
   const geometry = map.sight;
   const distribute = observation.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID;
-  const individualLanes = distribute || observation.rulesetId === STRUCTURES_V3_RULESET_ID;
+  const individualLanes =
+    distribute ||
+    observation.rulesetId === STRUCTURES_V3_RULESET_ID ||
+    observation.rulesetId === FRANKISH_ARCHERS_RULESET_ID;
   let opportunity: EnemyContact | undefined;
   for (const archer of archers) {
     if (individualLanes) {
@@ -834,6 +843,44 @@ function rangedOpportunity(
     opportunity ??= target;
   }
   return opportunity;
+}
+
+/** An observed archer screen can buy a short pause for a nearby melee line. */
+function bowSupportAvailable(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  value: GroupMetrics,
+  groups: readonly ObservedGroup[],
+  metricByGroup: ReadonlyMap<string, GroupMetrics>,
+  visible: readonly EnemyContact[],
+  map: KnownMap,
+): boolean {
+  if (
+    observation.projectiles === undefined ||
+    !value.recovered ||
+    value.nearestThreatDistance < 9 ||
+    value.nearestThreatDistance > 26 ||
+    value.members.length < 2 ||
+    value.members.filter((member) => member.equipment?.ranged).length >= value.members.length / 2
+  )
+    return false;
+  const nearbyThreats = visible.filter(
+    (contact) => horizontalDistance(value.centroid, contact.positionMeters) <= 26,
+  );
+  return groups.some((support) => {
+    if (support.groupId === group.groupId || support.activeOrder.kind !== 'shoot') return false;
+    const archers = metricByGroup.get(support.groupId);
+    if (
+      !archers ||
+      !archers.recovered ||
+      archers.nearestThreatDistance < SAFETY_RADIUS_METERS ||
+      fireSafetyChoice(observation, support, archers, map) !== undefined ||
+      horizontalDistance(value.centroid, archers.centroid) > 20 ||
+      archers.members.filter((member) => member.equipment?.ranged).length < 2
+    )
+      return false;
+    return rangedOpportunity(observation, archers, nearbyThreats, map) !== undefined;
+  });
 }
 
 const SPECIALIST_FAILURE_LIMIT = 2;
@@ -1488,6 +1535,7 @@ export function decideAi(
   feedback: readonly CommandOutcome[],
   knownTerrain?: KnownTerrain,
   commanderReserveGroups: readonly string[] = [],
+  aiDoctrine?: 'bow-support',
 ): {
   state: AiCommanderState;
   commands: readonly Command[];
@@ -1661,7 +1709,20 @@ export function decideAi(
     }
     const initialInvalidation =
       cover?.cancellation ?? invalidationReason(group, old, visible, failed);
-    if (!scheduled && !initialInvalidation && !safetyOverride && !planChanged) continue;
+    const supportWindowOpen =
+      old?.bowSupportUntilTick !== undefined &&
+      old.action === 'hold' &&
+      observation.tick < old.bowSupportUntilTick;
+    const bowSupport =
+      aiDoctrine === 'bow-support' &&
+      observation.rulesetId === FRANKISH_ARCHERS_RULESET_ID &&
+      plan === 'advance' &&
+      (supportWindowOpen || observation.tick >= (old?.bowSupportReadyTick ?? 0)) &&
+      bowSupportAvailable(observation, group, value, groups, metricByGroup, visible, map);
+    const supportEnded =
+      old?.bowSupportUntilTick !== undefined && old.action === 'hold' && !bowSupport;
+    if (!scheduled && !initialInvalidation && !safetyOverride && !planChanged && !supportEnded)
+      continue;
     const isReserve = frontline !== undefined && group.groupId !== frontline.groupId;
     const target = tacticalTarget(
       value.centroid,
@@ -1669,7 +1730,7 @@ export function decideAi(
       visible,
       isReserve && reserveReleased,
     );
-    const candidates = candidateSet(
+    const sharedCandidates = candidateSet(
       observation,
       group,
       value,
@@ -1683,6 +1744,18 @@ export function decideAi(
       cover?.cancellation !== 'screened route blocked with no route' &&
         cover?.cancellation !== 'screened route stopped making progress',
     );
+    const candidates = bowSupport
+      ? sharedCandidates.map((candidate) =>
+          candidate.action === 'hold'
+            ? {
+                ...candidate,
+                score: 0.98,
+                reason: 'hold the line while nearby archers have a clear shot',
+                bowSupport: true,
+              }
+            : candidate,
+        )
+      : sharedCandidates;
     let selected = chooseCandidate(candidates);
     const engageIneffective =
       old?.action === 'engage' &&
@@ -1703,7 +1776,10 @@ export function decideAi(
       !hardMovementInvalidation &&
       !(
         old.action === 'advance' &&
-        (safetyOverride || selected.action === 'engage' || selected.action === 'shoot')
+        (safetyOverride ||
+          selected.action === 'engage' ||
+          selected.action === 'shoot' ||
+          selected.bowSupport)
       ) &&
       ((old.action === 'advance' && activeMove.style !== 'withdraw') ||
         (old.action === 'withdraw' && activeMove.style === 'withdraw'));
@@ -1712,6 +1788,7 @@ export function decideAi(
       old &&
       !invalidation &&
       !safetyOverride &&
+      !(old.bowSupportUntilTick !== undefined && old.action === 'hold' && !bowSupport) &&
       !(isReserve && reserveReleased && old.action === 'hold') &&
       observation.tick < old.committedUntilTick &&
       selected.action !== old.action &&
@@ -1877,6 +1954,22 @@ export function decideAi(
       score: candidate.score,
       committedUntilTick,
       ...(candidate.targetId ? { targetId: candidate.targetId } : {}),
+      ...(candidate.bowSupport
+        ? {
+            bowSupportUntilTick:
+              old?.bowSupportUntilTick && old.action === 'hold'
+                ? old.bowSupportUntilTick
+                : observation.tick + BOW_SUPPORT_HOLD_TICKS,
+          }
+        : {}),
+      ...(candidate.bowSupport && !old?.bowSupportUntilTick
+        ? {
+            bowSupportReadyTick:
+              observation.tick + BOW_SUPPORT_HOLD_TICKS + BOW_SUPPORT_RECOVERY_TICKS,
+          }
+        : old?.bowSupportReadyTick
+          ? { bowSupportReadyTick: old.bowSupportReadyTick }
+          : {}),
       ...(candidate.specialist && candidate.specialistOrder
         ? {
             specialistOrder: candidate.specialistOrder,

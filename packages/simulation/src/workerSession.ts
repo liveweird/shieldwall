@@ -27,6 +27,8 @@ interface ActiveBattle {
   factionIds: readonly string[];
   viewFactionId: string;
   spectator: boolean;
+  includeMoveFrameFacing: boolean;
+  includeMoveWaypointRefs: boolean;
   lastPulse: ClockPulse;
   knownOutcomes: Map<string, CommandOutcome['status']>;
 }
@@ -195,10 +197,14 @@ export class WorkerSession {
         factionIds: payload.scenario.factionIds,
         viewFactionId,
         spectator,
+        includeMoveFrameFacing:
+          payload.kind === 'initialize' && payload.includeMoveFrameFacing === true,
+        includeMoveWaypointRefs:
+          payload.kind === 'initialize' && payload.includeMoveWaypointRefs === true,
         lastPulse: EMPTY_PULSE,
         knownOutcomes: new Map(),
       };
-      const observation = session.observe(active.viewFactionId);
+      const observation = this.observe(active);
       this.active = active;
       this.respond(requestId, { kind: 'ready', observation, clock: this.clockStatus(active) });
     } catch (error) {
@@ -236,9 +242,17 @@ export class WorkerSession {
   private publishFrame(active: ActiveBattle, requestId: string | null): void {
     this.respond(requestId, {
       kind: 'frame',
-      observation: active.session.observe(active.viewFactionId),
+      observation: this.observe(active),
       clock: this.clockStatus(active),
     });
+  }
+
+  private observe(active: ActiveBattle) {
+    return active.session.observe(
+      active.viewFactionId,
+      active.includeMoveFrameFacing,
+      active.includeMoveWaypointRefs,
+    );
   }
 
   private sendError(requestId: string | null, code: WorkerErrorCode, error: unknown): void {

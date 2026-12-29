@@ -167,6 +167,18 @@ export type CommandOrder =
   | FerryCargoOrder
   | WarDogOrder
   | {
+      kind: 'queue-waypoint';
+      waypoint: MoveWaypoint;
+    }
+  | {
+      kind: 'queue-attack';
+      targetEntityId: Identifier;
+    }
+  | {
+      kind: 'remove-waypoint';
+      target: MoveWaypointRef;
+    }
+  | {
       kind: 'drop-weapon';
       entityId: Identifier;
     }
@@ -178,6 +190,10 @@ export type CommandOrder =
   | {
       kind: 'set-engagement-stance';
       stance: EngagementStance;
+    }
+  | {
+      kind: 'set-combat-formation';
+      policy: CombatFormationPolicy;
     }
   | {
       kind: 'cancel-delivery';
@@ -220,6 +236,12 @@ export type GroupOrder =
   | {
       kind: 'move';
       destinationMeters: GroundPointMeters;
+      destinationFacingRadians?: FacingRadians;
+      /**
+       * @minItems 1
+       * @maxItems 7
+       */
+      remainingWaypointsMeters?: MoveWaypoint[];
       destinationSurfaceId?: Identifier;
       style?: 'withdraw' | 'charge';
     }
@@ -285,6 +307,7 @@ export type FerryCargoOrder =
       vesselId: Identifier;
       cargoId: Identifier;
     };
+export type CombatFormationPolicy = 'preserve-formation' | 'engage-at-will';
 export type CommandOutcome =
   | {
       commandId: Identifier;
@@ -322,7 +345,14 @@ export type CommandOutcome =
         | 'receiver-unavailable'
         | 'delivery-unavailable'
         | 'delivery-failed'
-        | 'delivery-cancelled';
+        | 'delivery-cancelled'
+        | 'unsupported-order'
+        | 'waypoint-queue-full'
+        | 'waypoint-unavailable'
+        | 'target-unavailable'
+        | 'outside-arena'
+        | 'impassable-terrain'
+        | 'courier-busy';
       schemaVersion: 1;
     }
   | {
@@ -342,6 +372,9 @@ export type RejectionCode =
   | 'wrong-battle'
   | 'unknown-faction'
   | 'unsupported-order'
+  | 'waypoint-queue-full'
+  | 'waypoint-unavailable'
+  | 'target-unavailable'
   | 'invalid-membership'
   | 'group-id-unavailable'
   | 'invalid-formation'
@@ -592,6 +625,8 @@ export type WorkerRequestPayload =
       battleId: Identifier;
       scenario: Scenario;
       playerFactionId: Identifier;
+      includeMoveFrameFacing?: true;
+      includeMoveWaypointRefs?: true;
       initialRate: BattleRate;
     }
   | {
@@ -927,6 +962,8 @@ export interface InitialGroupOrder {
 export interface FormationSpec {
   filesPerRank: number;
   facingRadians: FacingRadians;
+  rankCount?: number;
+  shape?: 'wedge';
   stance?: 'shieldwall';
 }
 export interface SkirmishSpec {
@@ -937,6 +974,7 @@ export interface SkirmishSpec {
   timeLimitTicks: number;
   breakGraceTicks: number;
   breakSteadyFraction: number;
+  aiDoctrine?: 'bow-support';
 }
 export interface Terrain {
   cellsX: number;
@@ -1054,11 +1092,20 @@ export interface Command {
   delivery?: 'courier';
   battleId: Identifier;
 }
+export interface MoveWaypoint {
+  x: number;
+  z: number;
+  facingRadians?: FacingRadians;
+}
 export interface WarDogOrder {
   kind: 'war-dog';
   handlerEntityId: Identifier;
   dogEntityId: Identifier;
   action: 'follow' | 'hold' | 'release' | 'recall';
+}
+export interface MoveWaypointRef {
+  commandId: Identifier;
+  index: number;
 }
 export interface GroundWeapon {
   weaponId: Identifier;
@@ -1084,6 +1131,21 @@ export interface ObservedGroup {
   movement?: GroupMovementState;
   formation?: FormationSpec;
   engagementStance?: EngagementStance;
+  combatFormation?: CombatFormationPolicy;
+  moveFrameFacingRadians?: FacingRadians;
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  moveWaypointRefs?: MoveWaypointRef[];
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  attackWaypoints?: {
+    ref: MoveWaypointRef;
+    targetEntityId: Identifier;
+  }[];
   leaderEntityId?: Identifier;
   /**
    * @maxItems 200

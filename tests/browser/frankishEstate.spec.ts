@@ -81,3 +81,45 @@ test('presents the observed Frankish retinues and estate through the real Worker
 
   expect(errors).toEqual([]);
 });
+
+test('commands Frankish archers and restarts the matched CPU comparison', async ({ page }) => {
+  test.setTimeout(100_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?mode=command&arena=frankish-archers&renderer=webgl');
+
+  const doctrine = page.getByLabel('Hill CPU doctrine');
+  const groups = page.getByLabel('Selected group');
+  const visual = page.locator('.shieldwall-battlefield__status');
+  await expect(visual).toHaveAttribute('data-arena-art', 'frankish-estate', { timeout: 45_000 });
+  await expect(visual).toHaveAttribute('data-warrior-culture', 'frankish');
+  await expect(doctrine).toHaveValue('bow-support');
+  await expect(groups.locator('option[value="reed-reserve"]')).toContainText(
+    'Reed retinue · archers',
+  );
+  await groups.selectOption('reed-reserve');
+  await page.getByLabel('Inspect warrior').selectOption('reed-reserve-1');
+  const detail = (name: string) =>
+    page.getByText(name, { exact: true }).locator('..').locator('dd');
+  await expect(detail('Bow')).toContainText('Carolingian');
+  await expect(detail('Arrows remaining')).toHaveText('12');
+  await expect(metric(page, 'Group arrows remaining')).toHaveText('36');
+  await page.getByRole('button', { name: 'Shoot visible targets', exact: true }).click();
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect(detail('Weapon mode')).toHaveText('bow');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
+  const archer = page.locator('output[data-entity-id="reed-reserve-1"]');
+  await expect(archer).toHaveAttribute('data-weapon-kind', 'bow');
+
+  await doctrine.selectOption('shared');
+  await expect(page).toHaveURL(/arena=frankish-archers.*doctrine=shared/);
+  await expect(page).toHaveURL(/renderer=webgl/);
+  await expect(doctrine).toHaveValue('shared');
+  const restart = page.getByRole('link', { name: 'Restart Frankish Estate Archers' });
+  await expect(restart).toHaveAttribute('href', /doctrine=shared/);
+  await groups.selectOption('reed-reserve');
+  await expect(metric(page, 'Group arrows remaining')).toHaveText('36');
+  await expect(metric(page, 'Battle tick')).toHaveText('0');
+  expect(errors).toEqual([]);
+});

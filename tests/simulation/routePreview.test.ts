@@ -7,7 +7,10 @@ import type {
   VehicleContact,
 } from '../../packages/contracts/src/index.js';
 import { vehicleProfile } from '../../packages/simulation/src/vehicleProfiles.js';
-import { calculateRoutePreview } from '../../src/command/routePreview.js';
+import {
+  calculateRoutePreview,
+  calculateWaypointRoutePreview,
+} from '../../src/command/routePreview.js';
 
 function observation(
   positions: readonly GroundPointMeters[],
@@ -196,5 +199,167 @@ describe('observation-safe route preview', () => {
         { x: 9.5, z: 0 },
       )?.kind,
     ).toBe('unreachable');
+  });
+});
+
+describe('ordered waypoint route preview', () => {
+  it('connects each leg in order and totals the estimated terrain costs', () => {
+    const start = { x: -5, z: 0 };
+    const turn = { x: -5, z: 5 };
+    const finish = { x: 5, z: 5 };
+    const terrain = {
+      cellsX: 1,
+      cellsZ: 1,
+      heightsMeters: [0, 0, 0, 0],
+      cells: [{ surface: 'grass' as const }],
+    };
+    const snapshot = { ...observation([start]), terrain };
+    const first = calculateRoutePreview(snapshot, 'blue-group', turn);
+    const last = calculateRoutePreview({ ...observation([turn]), terrain }, 'blue-group', finish);
+    expect(first?.terrainCostMeters).toBeGreaterThan(0);
+    expect(last?.terrainCostMeters).toBeGreaterThan(0);
+    expect(calculateWaypointRoutePreview(snapshot, 'blue-group', [turn, finish])).toEqual({
+      kind: 'formation',
+      destination: finish,
+      points: [start, turn, finish],
+      legs: [
+        { kind: 'formation', points: [start, turn] },
+        { kind: 'formation', points: [turn, finish] },
+      ],
+      stops: [turn, finish],
+      terrainCostMeters: first!.terrainCostMeters! + last!.terrainCostMeters!,
+    });
+    expect(snapshot.ownEntities[0].positionMeters).toEqual({ ...start, y: 0 });
+  });
+
+  it('keeps only completed legs and identifies the first blocked stop', () => {
+    const start = { x: -5, z: 0 };
+    const approach = { x: -5, z: 5 };
+    const blocked = { x: 0, z: 0 };
+    const beyond = { x: 5, z: 5 };
+    expect(
+      calculateWaypointRoutePreview(observation([start], [wall]), 'blue-group', [
+        approach,
+        blocked,
+        beyond,
+      ]),
+    ).toEqual({
+      kind: 'unreachable',
+      destination: blocked,
+      points: [start, approach],
+      legs: [{ kind: 'formation', points: [start, approach] }],
+      stops: [approach, blocked, beyond],
+      blockedWaypointIndex: 1,
+    });
+  });
+
+  it('connects three open stops and marks a third stop whose formation overlaps a wall', () => {
+    const snapshot = observation(
+      [
+        { x: -4.5, z: 7 },
+        { x: -1.5, z: 7 },
+      ],
+      [wall],
+    );
+    const first = { x: -3, z: 5 };
+    const second = { x: -3, z: 3 };
+    const third = { x: -3, z: 0 };
+    const open = calculateWaypointRoutePreview(snapshot, 'blue-group', [first, second, third]);
+
+    expect(open).toMatchObject({
+      kind: 'formation',
+      destination: third,
+      points: [{ x: -3, z: 7 }, first, second, third],
+      legs: [
+        { kind: 'formation', points: [{ x: -3, z: 7 }, first] },
+        { kind: 'formation', points: [first, second] },
+        { kind: 'formation', points: [second, third] },
+      ],
+    });
+    expect(open?.blockedWaypointIndex).toBeUndefined();
+
+    const narrow = { x: -2, z: 0 };
+    expect(calculateRoutePreview(observation([second], [wall]), 'blue-group', narrow)?.kind).toBe(
+      'formation',
+    );
+    expect(calculateWaypointRoutePreview(snapshot, 'blue-group', [first, second, narrow])).toEqual({
+      kind: 'unreachable',
+      destination: narrow,
+      points: [{ x: -3, z: 7 }, first, second],
+      legs: open?.legs?.slice(0, 2),
+      stops: [first, second, narrow],
+      blockedWaypointIndex: 2,
+    });
+  });
+
+  it('reports a single-file leg in a longer march', () => {
+    const snapshot = observation(
+      [
+        { x: -2, z: 4 },
+        { x: 0, z: 4 },
+        { x: 2, z: 4 },
+      ],
+      [
+        {
+          obstacleId: 'west-wall',
+          boundsMeters: { minX: -10, maxX: -0.95, minZ: -1, maxZ: 1 },
+          heightMeters: 1,
+        },
+        {
+          obstacleId: 'east-wall',
+          boundsMeters: { minX: 0.95, maxX: 10, minZ: -1, maxZ: 1 },
+          heightMeters: 1,
+        },
+      ],
+    );
+    const throughGate = { x: 0, z: -4 };
+    const finish = { x: 0, z: -7 };
+    const preview = calculateWaypointRoutePreview(snapshot, 'blue-group', [throughGate, finish]);
+    expect(preview?.kind).toBe('single-file');
+    expect(preview?.legs?.map(({ kind }) => kind)).toEqual(['single-file', 'formation']);
+    expect(preview?.points).toEqual([{ x: 0, z: 4 }, throughGate, finish]);
+  });
+
+  it('uses the planned facing for the following leg without moving the observed roster', () => {
+    const snapshot = observation(
+      [
+        { x: -2, z: 6 },
+        { x: 0, z: 6 },
+        { x: 2, z: 6 },
+      ],
+      [
+        {
+          obstacleId: 'west',
+          boundsMeters: { minX: -10, maxX: -1, minZ: -1, maxZ: 1 },
+          heightMeters: 1,
+        },
+        {
+          obstacleId: 'east',
+          boundsMeters: { minX: 1, maxX: 10, minZ: -1, maxZ: 1 },
+          heightMeters: 1,
+        },
+      ],
+    );
+    snapshot.ownGroups[0].moveFrameFacingRadians = 0;
+    for (const member of snapshot.ownEntities) member.facingRadians = Math.PI / 2;
+    const stop = { x: 0, z: 5, facingRadians: Math.PI / 2 };
+    const finish = { x: 0, z: -5, facingRadians: 0 };
+    const aimed = calculateWaypointRoutePreview(snapshot, 'blue-group', [stop, finish]);
+    expect(aimed?.stops).toEqual([stop, finish]);
+    expect(aimed?.legs?.map(({ kind }) => kind)).toEqual(['formation', 'formation']);
+    const openFacing = calculateWaypointRoutePreview(snapshot, 'blue-group', [
+      { x: stop.x, z: stop.z },
+      finish,
+    ]);
+    expect(openFacing?.legs?.map(({ kind }) => kind)).toEqual(['formation', 'single-file']);
+    expect(snapshot.ownEntities[0].positionMeters).toEqual({ x: -2, y: 0, z: 6 });
+  });
+
+  it('limits waypoint estimates to foot movement', () => {
+    const snapshot = observation([{ x: -5, z: 0 }]);
+    snapshot.mounts = [
+      { riderEntityId: snapshot.ownEntities[0].entityId, horseEntityId: 'horse', phase: 'mounted' },
+    ];
+    expect(calculateWaypointRoutePreview(snapshot, 'blue-group', [{ x: 5, z: 0 }])).toBeNull();
   });
 });

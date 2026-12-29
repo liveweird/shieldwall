@@ -87,7 +87,9 @@ import {
   createCliffHamletScenario,
 } from './cliffHamletScenario.js';
 import {
+  createFrankishArchersScenario,
   createFrankishEstateScenario,
+  FRANKISH_ARCHERS_DESTINATION,
   FRANKISH_FLANK_DESTINATION,
   FRANKISH_RESERVE_DESTINATION,
   FRANKISH_WALL_DESTINATION,
@@ -810,6 +812,30 @@ export function frankishEstateRun(mode: 'opening' | 'skirmish', seed?: number): 
     scenario,
     commands,
     finalTick: mode === 'opening' ? 510 : scenario.skirmish!.timeLimitTicks,
+  };
+}
+
+export function frankishArchersRun(doctrine: 'shared' | 'bow-support', seed?: number): HeadlessRun {
+  const scenario = createFrankishArchersScenario(doctrine, seed);
+  const battleId = `frankish-archers-${scenario.seed}`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'advance-west-track', 'reed-wall', 1, {
+        kind: 'move',
+        destinationMeters: FRANKISH_WALL_DESTINATION,
+      }),
+      issue(0, 'advance-archers', 'reed-reserve', 1, {
+        kind: 'move',
+        destinationMeters: FRANKISH_ARCHERS_DESTINATION,
+      }),
+      issue(215, 'shoot-from-the-flank', 'reed-reserve', 1, { kind: 'shoot' }),
+      issue(260, 'engage-west-track', 'reed-wall', 1, { kind: 'engage' }),
+    ],
+    finalTick: scenario.skirmish!.timeLimitTicks,
   };
 }
 
@@ -1967,17 +1993,24 @@ async function main(): Promise<void> {
     );
     return;
   }
-  if (process.argv[2] === '--frankish-estate') {
-    const mode = process.argv[3] ?? 'opening';
-    if (mode !== 'opening' && mode !== 'skirmish')
-      throw new Error('Choose a Frankish Estate opening or skirmish.');
+  if (process.argv[2] === '--frankish-estate' || process.argv[2] === '--frankish-archers') {
     const seed = process.argv[4] === undefined ? undefined : Number(process.argv[4]);
     if (seed !== undefined && (!Number.isInteger(seed) || seed < 0 || seed > 0xffff_ffff))
       throw new Error('Choose an integer seed from 0 to 4,294,967,295.');
+    let run: HeadlessRun;
+    if (process.argv[2] === '--frankish-archers') {
+      const doctrine = process.argv[3] ?? 'bow-support';
+      if (doctrine !== 'shared' && doctrine !== 'bow-support')
+        throw new Error('Choose the shared or bow-support CPU doctrine.');
+      run = frankishArchersRun(doctrine, seed);
+    } else {
+      const mode = process.argv[3] ?? 'opening';
+      if (mode !== 'opening' && mode !== 'skirmish')
+        throw new Error('Choose a Frankish Estate opening or skirmish.');
+      run = frankishEstateRun(mode, seed);
+    }
     await initializeRapier();
-    process.stdout.write(
-      `${JSON.stringify(runHeadless(frankishEstateRun(mode, seed), createRapierSpatialQueries))}\n`,
-    );
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
   if (process.argv[2] === '--free-animals' || process.argv[2] === '--free-animals-hazard') {

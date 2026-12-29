@@ -153,3 +153,44 @@ test('the authored screen masks the receiver for the complete call', async ({ pa
   await expectHeldRecipient(page.getByRole('region', { name: 'Voice order channel' }));
   expect(errors).toEqual([]);
 });
+
+test('drafts a remote route with a battlefield click and delivers it only on issue', async ({
+  page,
+}) => {
+  await page.goto('/?mode=command&arena=voice-yard&renderer=webgl');
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  const focus = page.getByRole('button', { name: 'Focus group' });
+  const camera = page.locator('[data-camera-z]');
+  const channel = page.getByRole('region', { name: 'Voice order channel' });
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  await expect(focus).toBeEnabled({ timeout: 45_000 });
+  await expect(page.getByLabel('Selected group')).toHaveValue(RECIPIENT_GROUP_ID);
+  await expect(camera).toHaveAttribute('data-camera-z', /\d/);
+  const overviewZ = await camera.getAttribute('data-camera-z');
+  await focus.click();
+  await expect(camera).not.toHaveAttribute('data-camera-z', overviewZ!);
+  await canvas.scrollIntoViewIfNeeded();
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error('The tactical battlefield has no bounds.');
+  await page.mouse.click(bounds.x + bounds.width / 2 - 60, bounds.y + bounds.height / 2 + 40);
+
+  const draft = page.getByRole('list', { name: 'Planned waypoints' });
+  await expect(draft.getByRole('listitem')).toHaveCount(1);
+  await expect(lifecycle).toContainText('No commands submitted');
+  await expectHeldRecipient(channel);
+
+  const x = page.getByLabel('Destination X');
+  const z = page.getByLabel('Destination Z');
+  const first = `X ${await x.inputValue()}, Z ${await z.inputValue()}`;
+  await x.fill('4');
+  await z.fill('-6');
+  await page.getByRole('button', { name: 'Add waypoint' }).click();
+  await expect(draft.getByRole('listitem')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Issue route' }).click();
+  await expect(delivery(page, 'pending')).toBeVisible();
+  await expectHeldRecipient(channel);
+
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await waitForDelivery(page, 'delivered');
+  await expect(channel).toContainText(`Move to ${first} · 1 waypoint queued`);
+});

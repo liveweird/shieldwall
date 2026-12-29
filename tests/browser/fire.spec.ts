@@ -27,15 +27,19 @@ async function pauseAtTick(page: Page, minimumTick: number): Promise<void> {
 
 async function moveCamera(page: Page): Promise<void> {
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  await canvas.press('Escape');
+  await canvas.scrollIntoViewIfNeeded();
   const bounds = await canvas.boundingBox();
   if (!bounds) throw new Error('Missing tactical canvas');
   const x = bounds.x + bounds.width / 2;
   const y = bounds.y + bounds.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, -360);
+  await page.keyboard.down('Shift');
   await page.mouse.down();
   await page.mouse.move(x + 120, y + 45, { steps: 6 });
   await page.mouse.up();
+  await page.keyboard.up('Shift');
 }
 
 test('dry Ember Meadow presents observed flame and freezes its phase with battle time', async ({

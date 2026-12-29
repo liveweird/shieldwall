@@ -1,16 +1,21 @@
 import { ScenarioLibrary, type ScenarioGroup } from './ScenarioLibrary';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  MAX_MOVE_WAYPOINTS,
   parseWorkerResponse,
   type BattleRate,
   type CampaignSave,
   type ClockStatus,
+  type CombatFormationPolicy,
   type Command,
   type CommandOrder,
   type CommandOutcome,
   type FactionObservation,
+  type FormationSpec,
   type GroundPointMeters,
   type GroupOrder,
+  type MoveWaypoint,
+  type MoveWaypointRef,
   type ObservedGroup,
   type SandboxConfiguration,
   type Scenario,
@@ -18,6 +23,8 @@ import {
   type WorkerRequest,
   type WorkerRequestPayload,
 } from '../../packages/contracts/src/index.js';
+import { formationRankWidths } from '../../packages/simulation/src/formationRanks.js';
+import type { BattlefieldCommandInput, BattlefieldMoveGesture } from '../battlefield/scene.js';
 import {
   createChokepointScenario,
   createConditionScenario,
@@ -79,6 +86,7 @@ import {
   PACK_DELIVERY_CAMEL_ID,
   PACK_DELIVERY_GUARD_CLEAR,
   PACK_DELIVERY_GUARD_GROUP_ID,
+  PACK_DELIVERY_HANDLER_ID,
   PACK_DELIVERY_LAYOUTS,
   PACK_DELIVERY_RECEIVING_POINT,
   PACK_DELIVERY_SIDE_MASS_KG,
@@ -285,7 +293,10 @@ import {
   STRUCTURE_PRESETS,
   type StructurePreset,
 } from '../../packages/simulation/src/structureScenario.js';
-import { createFrankishEstateScenario } from '../../packages/simulation/src/frankishEstateScenario.js';
+import {
+  createFrankishArchersScenario,
+  createFrankishEstateScenario,
+} from '../../packages/simulation/src/frankishEstateScenario.js';
 import {
   createListeningYardScenario,
   LISTENING_YARD_LAYOUTS,
@@ -332,7 +343,11 @@ import {
   getShieldProfile,
   getWeaponProfile,
 } from '../../packages/simulation/src/equipment.js';
-import { calculateRoutePreview, type RoutePreview } from './routePreview.js';
+import {
+  calculateRoutePreview,
+  calculateWaypointRoutePreview,
+  type RoutePreview,
+} from './routePreview.js';
 import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/storage.js';
 import { campaignChapter, createCampaignScenario } from '../campaign/manifest.js';
 import { claimAttempt, completeAttempt, readCampaign } from '../campaign/storage.js';
@@ -343,14 +358,18 @@ type ConnectionStatus = 'initializing' | 'ready' | 'error';
 interface LifecycleEntry {
   command: Command;
   outcome?: CommandOutcome;
+  attackContact?: GroundPointMeters;
 }
 
 interface FormationDraft {
   groupId: string;
   groupRevision: number;
   filesPerRank: string;
+  rankCount: string;
+  shape?: 'wedge';
   facingDegrees: string;
   stance: 'shieldwall' | 'standard';
+  submittedCommandId?: string;
 }
 
 interface DisplayedRoutePreview {
@@ -359,6 +378,99 @@ interface DisplayedRoutePreview {
   groupRevision: number;
   source: 'draft' | 'move';
   commandId?: string;
+  waypointRoute?: boolean;
+}
+
+interface WaypointDraft {
+  groupId: string;
+  groupRevision: number;
+  destinations: MoveWaypoint[];
+  preview: RoutePreview | null;
+  submittedCommandId?: string;
+}
+
+function calculateMovePreview(
+  observation: FactionObservation,
+  groupId: string,
+  destination: GroundPointMeters,
+  destinationSurfaceId?: string,
+  remainingWaypoints?: readonly MoveWaypoint[],
+  destinationFacingRadians?: number,
+): RoutePreview | null {
+  return remainingWaypoints?.length || destinationFacingRadians !== undefined
+    ? calculateWaypointRoutePreview(observation, groupId, [
+        {
+          ...destination,
+          ...(destinationFacingRadians !== undefined
+            ? { facingRadians: destinationFacingRadians }
+            : {}),
+        },
+        ...(remainingWaypoints ?? []),
+      ])
+    : calculateRoutePreview(observation, groupId, destination, destinationSurfaceId);
+}
+
+function movementRosterChanged(current?: ObservedGroup, previous?: ObservedGroup): boolean {
+  const members = current?.movementMemberIds;
+  const prior = previous?.movementMemberIds;
+  return (
+    members !== undefined &&
+    (prior?.length !== members.length || members.some((id, index) => prior[index] !== id))
+  );
+}
+
+function battlefieldDestinations(
+  observation: FactionObservation,
+  groups: readonly ObservedGroup[],
+  point: GroundPointMeters,
+) {
+  if (groups.length < 2) return groups.map((group) => ({ group, destination: point }));
+  const positions = new Map(
+    observation.ownEntities.map(({ entityId, positionMeters }) => [entityId, positionMeters]),
+  );
+  const placements = groups.flatMap((group) => {
+    const members = (group.movementMemberIds ?? group.memberIds).flatMap((id) => {
+      const position = positions.get(id);
+      return position ? [position] : [];
+    });
+    if (!members.length) return [];
+    const x = members.reduce((sum, member) => sum + member.x, 0) / members.length;
+    const z = members.reduce((sum, member) => sum + member.z, 0) / members.length;
+    return [{ group, x, z }];
+  });
+  if (!placements.length) return [];
+  const centerX = placements.reduce((sum, group) => sum + group.x, 0) / placements.length;
+  const centerZ = placements.reduce((sum, group) => sum + group.z, 0) / placements.length;
+  return placements.map(({ group, x, z }) => ({
+    group,
+    destination: {
+      x: Math.round((point.x + x - centerX) * 100) / 100,
+      z: Math.round((point.z + z - centerZ) * 100) / 100,
+    },
+  }));
+}
+
+function ferryControlsGroup(observation: FactionObservation, groupId: string): boolean {
+  return (
+    observation.ferryContacts?.some(
+      ({ ownState }) =>
+        ownState?.manifest?.groupId === groupId || ownState?.rescuedManifest?.groupId === groupId,
+    ) === true ||
+    observation.ferryCargoContacts?.some(
+      ({ ownState }) => ownState?.transfer?.groupId === groupId,
+    ) === true
+  );
+}
+
+function canPlanGroundWaypoints(observation: FactionObservation, group: ObservedGroup): boolean {
+  return (
+    !observation.walkableStructure &&
+    !observation.mounts?.some(({ riderEntityId }) => group.memberIds.includes(riderEntityId)) &&
+    !observation.harnesses?.some(({ driverEntityId }) =>
+      group.memberIds.includes(driverEntityId),
+    ) &&
+    !ferryControlsGroup(observation, group.groupId)
+  );
 }
 
 function pendingGroupCommand(
@@ -370,6 +482,10 @@ function pendingGroupCommand(
   return lifecycles.find(
     ({ command, outcome }) =>
       outcome?.status === 'accepted' &&
+      command.order.kind !== 'queue-waypoint' &&
+      command.order.kind !== 'queue-attack' &&
+      command.order.kind !== 'remove-waypoint' &&
+      command.order.kind !== 'set-combat-formation' &&
       command.groupId === group?.groupId &&
       (commanderGroupId === undefined ||
         command.groupId === commanderGroupId ||
@@ -390,6 +506,8 @@ function groupMoveIntent(
       ? {
           destination: pending.command.order.destinationMeters,
           destinationSurfaceId: pending.command.order.destinationSurfaceId,
+          remainingWaypoints: pending.command.order.remainingWaypointsMeters,
+          destinationFacingRadians: pending.command.order.destinationFacingRadians,
           commandId: pending.command.commandId,
         }
       : null;
@@ -398,9 +516,97 @@ function groupMoveIntent(
     ? {
         destination: group.activeOrder.destinationMeters,
         destinationSurfaceId: group.activeOrder.destinationSurfaceId,
+        remainingWaypoints: group.activeOrder.remainingWaypointsMeters,
+        destinationFacingRadians: group.activeOrder.destinationFacingRadians,
         commandId: group.movement?.commandId,
       }
     : null;
+}
+
+interface ReferencedWaypoint {
+  point: MoveWaypoint;
+  ref: MoveWaypointRef;
+  attackTarget?: string;
+}
+
+function ordinaryMoveStops(
+  order: CommandOrder,
+  commandId: string,
+  refs?: readonly MoveWaypointRef[],
+): ReferencedWaypoint[] {
+  if (order.kind !== 'move' || order.style || order.destinationSurfaceId) return [];
+  const points = [
+    {
+      ...order.destinationMeters,
+      ...(order.destinationFacingRadians !== undefined
+        ? { facingRadians: order.destinationFacingRadians }
+        : {}),
+    },
+    ...(order.remainingWaypointsMeters ?? []),
+  ];
+  return points.map((point, index) => ({ point, ref: refs?.[index] ?? { commandId, index } }));
+}
+
+function installedWaypointStops(group: ObservedGroup): ReferencedWaypoint[] {
+  const commandId = group.movement?.commandId;
+  if (!commandId || (group.movement?.status === 'arrived' && !group.attackWaypoints?.length)) {
+    return [];
+  }
+  return ordinaryMoveStops(group.activeOrder, commandId, group.moveWaypointRefs).map((stop) => {
+    const attack = group.attackWaypoints?.find(
+      ({ ref }) => ref.commandId === stop.ref.commandId && ref.index === stop.ref.index,
+    );
+    return attack ? { ...stop, attackTarget: attack.targetEntityId } : stop;
+  });
+}
+
+function pendingWaypointStops(
+  group: ObservedGroup,
+  lifecycles: readonly LifecycleEntry[],
+  observedTick: number,
+  includePendingMove: boolean,
+): ReferencedWaypoint[] | null {
+  const pending = lifecycles.filter(
+    ({ command, outcome }) =>
+      command.groupId === group.groupId &&
+      command.groupRevision === group.revision &&
+      (!outcome ||
+        outcome.status === 'accepted' ||
+        (outcome.status === 'executed' && outcome.executeTick > observedTick)),
+  );
+  if (!pending.length) return null;
+
+  let stops = installedWaypointStops(group);
+  let showPending = false;
+  for (const {
+    command: { order, commandId },
+    attackContact,
+  } of pending.reverse()) {
+    if (order.kind === 'queue-waypoint') {
+      if (stops.length < MAX_MOVE_WAYPOINTS) {
+        stops.push({ point: order.waypoint, ref: { commandId, index: 0 } });
+      }
+      showPending = true;
+    } else if (order.kind === 'queue-attack' && attackContact) {
+      if (stops.length < MAX_MOVE_WAYPOINTS) {
+        stops.push({
+          point: attackContact,
+          ref: { commandId, index: 0 },
+          attackTarget: order.targetEntityId,
+        });
+      }
+      showPending = true;
+    } else if (order.kind === 'remove-waypoint') {
+      stops = stops.filter(
+        ({ ref }) => ref.commandId !== order.target.commandId || ref.index !== order.target.index,
+      );
+      showPending = true;
+    } else if (replacesMovePreview(order)) {
+      stops = ordinaryMoveStops(order, commandId);
+      showPending = includePendingMove && stops.length > 0;
+    }
+  }
+  return showPending ? stops : null;
 }
 
 function reservesSplitId(entry: LifecycleEntry): boolean {
@@ -539,7 +745,9 @@ const isFerryCargoPresentation =
 const isFerryArena = isPassengerFerryArena || isFerryCargoPresentation;
 const isWarDogsArena = query.get('arena') === 'war-dogs';
 const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
-const isFrankishEstateArena = query.get('arena') === 'frankish-estate';
+const isFrankishArchersArena = query.get('arena') === 'frankish-archers';
+const isFrankishEstateArena = query.get('arena') === 'frankish-estate' || isFrankishArchersArena;
+const frankishDoctrine = query.get('doctrine') === 'shared' ? 'shared' : 'bow-support';
 const isListeningYardArena = query.get('arena') === 'listening-yard';
 const isVoiceYardArena = query.get('arena') === 'voice-yard';
 const isMessengerGateArena = query.get('arena') === 'messenger-gate';
@@ -737,6 +945,14 @@ const engagementStanceLabels = {
   'attack-when-engaged': 'Attack when engaged',
   'remain-passive': 'Remain passive',
 } as const;
+const combatFormationPolicies: readonly CombatFormationPolicy[] = [
+  'preserve-formation',
+  'engage-at-will',
+];
+const combatFormationLabels = {
+  'preserve-formation': 'Preserve formation',
+  'engage-at-will': 'Engage at will',
+} as const;
 const activeDefenseLayout =
   ACTIVE_DEFENSE_LAYOUTS.find((layout) => layout === query.get('defense-side')) ?? 'shield';
 const activeDefenseEnabled = query.get('defense') !== 'fixed';
@@ -924,6 +1140,7 @@ const commandArenas = [
   'war-dogs',
   'combined-skirmish',
   'frankish-estate',
+  'frankish-archers',
   'listening-yard',
   'voice-yard',
   'messenger-gate',
@@ -1001,6 +1218,8 @@ function commandArenaHref(
   if (arena === 'ridge-fence') params.set('line', selectedRidgeFenceLine);
   if (arena === 'flanking-trial') params.set('approach', selectedFlankingApproach);
   if (arena === 'cover-route') params.set('archers', coverRouteArchers);
+  if (arena === 'frankish-archers' && isFrankishArchersArena && frankishDoctrine === 'shared')
+    params.set('doctrine', frankishDoctrine);
   if (arena === 'barricade-trial') params.set('layout', barricadeLayout);
   if (arena === 'shifting-traffic' && shiftingTrafficMode !== 'tail')
     params.set('traffic-policy', shiftingTrafficMode);
@@ -1147,6 +1366,8 @@ function createCommandScenario() {
       return createCourierCpuScenario(courierCpuLayout);
     case 'frankish-estate':
       return createFrankishEstateScenario();
+    case 'frankish-archers':
+      return createFrankishArchersScenario(frankishDoctrine);
     case 'combined-skirmish':
       return createCombinedSkirmishScenario(combinedSkirmishSize);
     case 'war-dogs':
@@ -1261,13 +1482,22 @@ function describeOrder(order: GroupOrder): string {
   if (order.kind === 'reorient')
     return `Reorient facing ${displayDegrees(radiansToDegrees(order.facingRadians))}`;
   if (order.kind === 'form') {
-    return `Form ${order.formation.stance === 'shieldwall' ? 'shieldwall · ' : ''}${describeFiles(order.formation.filesPerRank)} facing ${displayDegrees(
+    return `Form ${describeFormation(order.formation)} facing ${displayDegrees(
       radiansToDegrees(order.formation.facingRadians),
     )}`;
   }
   const action =
     order.style === 'withdraw' ? 'Withdraw to' : order.style === 'charge' ? 'Charge to' : 'Move to';
-  return `${action} X ${order.destinationMeters.x}, Z ${order.destinationMeters.z}${order.destinationSurfaceId ? ` on ${destinationLevelLabel(order.destinationSurfaceId)}` : ''}`;
+  const destination = `X ${order.destinationMeters.x}, Z ${order.destinationMeters.z}`;
+  const surface = order.destinationSurfaceId
+    ? ` on ${destinationLevelLabel(order.destinationSurfaceId)}`
+    : '';
+  const queued = order.remainingWaypointsMeters?.length;
+  const facing =
+    order.destinationFacingRadians !== undefined
+      ? ` · face ${displayDegrees(radiansToDegrees(order.destinationFacingRadians))} on arrival`
+      : '';
+  return `${action} ${destination}${surface}${facing}${queued ? ` · ${queued} ${queued === 1 ? 'waypoint' : 'waypoints'} queued` : ''}`;
 }
 
 function destinationLevelLabel(surfaceId: string): string {
@@ -1303,8 +1533,47 @@ function isRemoteGroupOrder(order: CommandOrder): boolean {
   );
 }
 
+function isRemoteOrderForGroup(
+  observation: FactionObservation | null,
+  groupId: string,
+  order: CommandOrder,
+): boolean {
+  return (
+    observation?.orderDeliveries !== undefined &&
+    groupId !== observation.commander?.groupId &&
+    groupId !== observation.courier?.groupId &&
+    isRemoteGroupOrder(order)
+  );
+}
+
+function replacesMovePreview(order: CommandOrder): boolean {
+  return (
+    order.kind !== 'queue-waypoint' &&
+    order.kind !== 'queue-attack' &&
+    order.kind !== 'remove-waypoint' &&
+    order.kind !== 'set-engagement-stance' &&
+    order.kind !== 'set-combat-formation' &&
+    order.kind !== 'war-dog' &&
+    order.kind !== 'drop-weapon' &&
+    order.kind !== 'pick-up-weapon' &&
+    order.kind !== 'cancel-delivery'
+  );
+}
+
 function describeCommand(command: Command): string {
   const target = `${command.groupId} r${command.groupRevision}`;
+  if (command.order.kind === 'queue-waypoint') {
+    const { x, z, facingRadians } = command.order.waypoint;
+    const facing =
+      facingRadians === undefined
+        ? ''
+        : ` · face ${displayDegrees(radiansToDegrees(facingRadians))} on arrival`;
+    return `Queue waypoint X ${x}, Z ${z}${facing} · ${target}`;
+  }
+  if (command.order.kind === 'queue-attack') {
+    return `Queue attack on ${command.order.targetEntityId} · ${target}`;
+  }
+  if (command.order.kind === 'remove-waypoint') return `Remove waypoint · ${target}`;
   if (command.order.kind === 'split') {
     return `Split ${command.order.memberIds.length} members from ${target} into ${command.order.newGroupId}`;
   }
@@ -1363,6 +1632,9 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'set-engagement-stance') {
     return `${engagementStanceLabels[command.order.stance]} · ${target}`;
+  }
+  if (command.order.kind === 'set-combat-formation') {
+    return `${combatFormationLabels[command.order.policy]} · ${target}`;
   }
   if (command.order.kind === 'drop-weapon') {
     return `Drop weapon · ${command.order.entityId}`;
@@ -1575,8 +1847,15 @@ function displayDegrees(degrees: number): string {
   return `${roundedDegrees(degrees)}°`;
 }
 
-function describeFiles(filesPerRank: number): string {
-  return `${filesPerRank} ${filesPerRank === 1 ? 'file' : 'files'}`;
+function describeFormation(formation: FormationSpec, capitalize = false): string {
+  const { filesPerRank, rankCount, shape, stance } = formation;
+  const dimensions =
+    rankCount === undefined
+      ? `${filesPerRank} ${filesPerRank === 1 ? 'file' : 'files'}`
+      : `${rankCount} ${rankCount === 1 ? 'row' : 'rows'}`;
+  const name = shape === 'wedge' ? 'wedge' : stance;
+  if (!name) return dimensions;
+  return `${capitalize ? name[0].toUpperCase() + name.slice(1) : name} · ${dimensions}`;
 }
 
 function displayPercent(value: number): string {
@@ -1643,7 +1922,12 @@ const scenarioGroups: ScenarioGroup[] = [
       },
       scenario('Mixed skirmish', 'ranged-skirmish', isRangedSkirmish, 'Restart mixed skirmish'),
       scenario('Fog skirmish', 'perception-skirmish', isPerceptionSkirmish, 'Restart fog skirmish'),
-      scenario('Frankish Estate', 'frankish-estate', isFrankishEstateArena),
+      scenario(
+        'Frankish Estate',
+        'frankish-estate',
+        isFrankishEstateArena && !isFrankishArchersArena,
+      ),
+      scenario('Frankish Estate Archers', 'frankish-archers', isFrankishArchersArena),
       scenario('Cliff Hamlet', 'cliff-hamlet', isCliffHamletArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
@@ -1764,7 +2048,11 @@ const activeScenario = isCustomArena
 function groupTitle(groupId: string): string {
   if (!isFrankishEstateArena) return groupId;
   const faction = groupId.startsWith('hill-') ? 'Hill' : 'Reed';
-  const role = groupId.endsWith('-reserve') ? 'reserve' : 'wall';
+  const role = groupId.endsWith('-reserve')
+    ? isFrankishArchersArena
+      ? 'archers'
+      : 'reserve'
+    : 'wall';
   return `${faction} retinue · ${role}`;
 }
 
@@ -1977,6 +2265,8 @@ function CommandBattle({
   const resumeRateRef = useRef<Exclude<BattleRate, 0>>(1);
   const selectedGroupIdRef = useRef('');
   const selectedEntityIdRef = useRef<string | null>(null);
+  const selectionClearedRef = useRef(false);
+  const additionalGroupIdsRef = useRef<string[]>([]);
   const spearmanSelectionPendingRef = useRef(isSpearmanArtPreview);
   const observationRef = useRef<FactionObservation | null>(null);
   const routePreviewRef = useRef<DisplayedRoutePreview | null>(null);
@@ -1990,6 +2280,7 @@ function CommandBattle({
   const [viewFactionId, setViewFactionId] = useState<'reed' | 'hill'>('reed');
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [additionalGroupIds, setAdditionalGroupIds] = useState<string[]>([]);
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [remoteDelivery, setRemoteDelivery] = useState<'voice' | 'courier'>('voice');
   const [destinationX, setDestinationX] = useState(
@@ -2051,6 +2342,21 @@ function CommandBattle({
   const [displayedRoutePreview, setDisplayedRoutePreview] = useState<DisplayedRoutePreview | null>(
     null,
   );
+  const [waypointDraft, setWaypointDraft] = useState<WaypointDraft | null>(null);
+
+  const clearGroupSelection = useCallback(() => {
+    selectionClearedRef.current = true;
+    selectedGroupIdRef.current = '';
+    selectedEntityIdRef.current = null;
+    additionalGroupIdsRef.current = [];
+    routePreviewRef.current = null;
+    setSelectedGroupId('');
+    setSelectedEntityId(null);
+    setAdditionalGroupIds([]);
+    setDisplayedRoutePreview(null);
+    setWaypointDraft(null);
+    setSplitSelection(null);
+  }, []);
 
   function send(payload: WorkerRequestPayload) {
     const worker = workerRef.current;
@@ -2109,17 +2415,30 @@ function CommandBattle({
       const selectedEntityGroup = nextObservation.ownGroups.find((group) =>
         group.memberIds.includes(selectedEntityIdRef.current ?? ''),
       );
-      const nextSelectedGroupId =
-        selectedEntityGroup?.groupId ??
-        (nextObservation.ownGroups.some((group) => group.groupId === selectedGroupIdRef.current)
-          ? selectedGroupIdRef.current
-          : (nextObservation.ownGroups.find(
-              (group) =>
-                group.groupId !== nextObservation.commander?.groupId &&
-                group.groupId !== nextObservation.courier?.groupId,
-            )?.groupId ??
-            nextObservation.ownGroups[0]?.groupId ??
-            ''));
+      const retainedGroup = nextObservation.ownGroups.find(
+        ({ groupId }) => groupId === selectedGroupIdRef.current,
+      );
+      const additionalGroups = additionalGroupIdsRef.current.filter((id) =>
+        nextObservation.ownGroups.some(({ groupId }) => groupId === id),
+      );
+      const fallbackGroup = nextObservation.ownGroups.find(
+        ({ groupId }) =>
+          groupId !== nextObservation.commander?.groupId &&
+          groupId !== nextObservation.courier?.groupId,
+      );
+      const nextSelectedGroupId = selectionClearedRef.current
+        ? ''
+        : (selectedEntityGroup?.groupId ??
+          retainedGroup?.groupId ??
+          additionalGroups[0] ??
+          fallbackGroup?.groupId ??
+          nextObservation.ownGroups[0]?.groupId ??
+          '');
+      const nextAdditionalGroups = additionalGroups.filter((id) => id !== nextSelectedGroupId);
+      if (nextAdditionalGroups.length !== additionalGroupIdsRef.current.length) {
+        additionalGroupIdsRef.current = nextAdditionalGroups;
+        setAdditionalGroupIds(nextAdditionalGroups);
+      }
       const selectSpearman =
         spearmanSelectionPendingRef.current &&
         nextObservation.ownEntities.some((entity) => entity.entityId === 'reed-wall-1');
@@ -2134,22 +2453,111 @@ function CommandBattle({
       setSelectedGroupId(nextSelectedGroupId);
       setSelectedEntityId(nextSelectedEntityId);
       const currentPreview = routePreviewRef.current;
-      if (currentPreview) {
+      const currentGroup = nextObservation.ownGroups.find(
+        ({ groupId }) => groupId === nextSelectedGroupId,
+      );
+      setWaypointDraft((draft) =>
+        draft &&
+        currentGroup?.groupId === draft.groupId &&
+        currentGroup.revision === draft.groupRevision &&
+        (!nextObservation.battleOutcome || nextObservation.battleOutcome.status === 'ongoing') &&
+        canPlanGroundWaypoints(nextObservation, currentGroup)
+          ? draft
+          : null,
+      );
+      const previousSelectedGroup = previousObservation?.ownGroups.find(
+        ({ groupId }) => groupId === nextSelectedGroupId,
+      );
+      const currentMove = currentGroup?.activeOrder;
+      const previousSelectedOrder = previousSelectedGroup?.activeOrder;
+      const moveCommandId = currentGroup?.movement?.commandId;
+      const previousWaypoints =
+        previousSelectedOrder?.kind === 'move' &&
+        moveCommandId === previousSelectedGroup?.movement?.commandId
+          ? previousSelectedOrder.remainingWaypointsMeters
+          : undefined;
+      const continuedAtNewStop =
+        moveCommandId !== undefined &&
+        moveCommandId === previousSelectedGroup?.movement?.commandId &&
+        currentMove?.kind === 'move' &&
+        previousSelectedOrder?.kind === 'move' &&
+        nextObservation.courier?.groupId !== currentGroup?.groupId &&
+        (currentMove.destinationMeters.x !== previousSelectedOrder.destinationMeters.x ||
+          currentMove.destinationMeters.z !== previousSelectedOrder.destinationMeters.z ||
+          currentMove.destinationFacingRadians !== previousSelectedOrder.destinationFacingRadians);
+      const queuedStopsChanged =
+        currentMove?.kind === 'move' &&
+        (previousWaypoints?.length !== currentMove.remainingWaypointsMeters?.length ||
+          previousWaypoints?.some(({ x, z, facingRadians }, index) => {
+            const stop = currentMove.remainingWaypointsMeters?.[index];
+            return !stop || x !== stop.x || z !== stop.z || facingRadians !== stop.facingRadians;
+          }));
+      const currentPreviewIsWaypointRoute =
+        currentPreview?.waypointRoute && currentPreview.commandId === moveCommandId;
+      const liveWaypointRoute = lifecyclesRef.current.some(
+        ({ command }) =>
+          command.commandId === moveCommandId &&
+          (command.order.kind === 'queue-waypoint' || command.order.kind === 'queue-attack'),
+      );
+      if (
+        currentGroup &&
+        currentMove?.kind === 'move' &&
+        moveCommandId &&
+        currentGroup.movement?.status !== 'arrived' &&
+        (currentMove.remainingWaypointsMeters ||
+          currentMove.destinationFacingRadians !== undefined ||
+          previousWaypoints ||
+          continuedAtNewStop ||
+          liveWaypointRoute ||
+          currentPreviewIsWaypointRoute) &&
+        currentPreview?.source !== 'draft' &&
+        (currentPreview?.commandId !== moveCommandId ||
+          currentPreview.groupRevision !== currentGroup.revision ||
+          continuedAtNewStop ||
+          queuedStopsChanged ||
+          movementRosterChanged(currentGroup, previousSelectedGroup)) &&
+        !lifecyclesRef.current.some(
+          ({ command, outcome }) =>
+            command.groupId === currentGroup.groupId &&
+            command.groupRevision === currentGroup.revision &&
+            command.commandId !== moveCommandId &&
+            (!outcome || outcome.status === 'accepted') &&
+            replacesMovePreview(command.order) &&
+            !isRemoteOrderForGroup(nextObservation, currentGroup.groupId, command.order),
+        )
+      ) {
+        const preview = calculateMovePreview(
+          nextObservation,
+          currentGroup.groupId,
+          currentMove.destinationMeters,
+          currentMove.destinationSurfaceId,
+          currentMove.remainingWaypointsMeters,
+          currentMove.destinationFacingRadians,
+        );
+        const display: DisplayedRoutePreview | null = preview
+          ? {
+              preview,
+              groupId: currentGroup.groupId,
+              groupRevision: currentGroup.revision,
+              source: 'move',
+              commandId: moveCommandId,
+              waypointRoute: true,
+            }
+          : null;
+        routePreviewRef.current = display;
+        setDisplayedRoutePreview(display);
+      } else if (currentPreview) {
         const previewedGroup = nextObservation.ownGroups.find(
           (group) => group.groupId === currentPreview.groupId,
         );
         const previousGroup = previousObservation?.ownGroups.find(
           (group) => group.groupId === currentPreview.groupId,
         );
-        const movementRosterChanged =
-          previewedGroup?.movementMemberIds !== undefined &&
-          (previousGroup?.movementMemberIds?.length !== previewedGroup.movementMemberIds.length ||
-            previewedGroup.movementMemberIds.some(
-              (id, index) => previousGroup?.movementMemberIds?.[index] !== id,
-            ));
+        const activeMove = previewedGroup?.activeOrder;
         const arrivedAtPreviewDestination =
           currentPreview.source === 'move' &&
           previewedGroup?.movement?.status === 'arrived' &&
+          (activeMove?.kind !== 'move' || !activeMove.remainingWaypointsMeters) &&
           (currentPreview.commandId === undefined ||
             previewedGroup.movement.commandId === currentPreview.commandId);
         const runnerRouteChanged =
@@ -2168,6 +2576,11 @@ function CommandBattle({
           currentPreview.commandId === previousGroup?.movement?.commandId &&
           (previousGroup.movement.commandId !== previewedGroup?.movement?.commandId ||
             runnerRouteChanged);
+        const installedPreviewWasReplaced =
+          currentPreview.source === 'move' &&
+          currentPreview.commandId !== undefined &&
+          currentPreview.commandId === previousGroup?.movement?.commandId &&
+          currentPreview.commandId !== previewedGroup?.movement?.commandId;
         if (deliveryChangedPreview && previewedGroup) {
           const replacementIntent =
             previewedGroup.activeOrder.kind === 'move' &&
@@ -2175,13 +2588,13 @@ function CommandBattle({
               ? previewedGroup.activeOrder.destinationMeters
               : null;
           const replacementPreview = replacementIntent
-            ? calculateRoutePreview(
+            ? calculateMovePreview(
                 nextObservation,
                 previewedGroup.groupId,
                 replacementIntent,
-                previewedGroup.activeOrder.kind === 'move'
-                  ? previewedGroup.activeOrder.destinationSurfaceId
-                  : undefined,
+                activeMove?.kind === 'move' ? activeMove.destinationSurfaceId : undefined,
+                activeMove?.kind === 'move' ? activeMove.remainingWaypointsMeters : undefined,
+                activeMove?.kind === 'move' ? activeMove.destinationFacingRadians : undefined,
               )
             : null;
           const replacementDisplay = replacementPreview
@@ -2191,6 +2604,10 @@ function CommandBattle({
                 groupRevision: previewedGroup.revision,
                 source: 'move' as const,
                 commandId: previewedGroup.movement?.commandId,
+                waypointRoute:
+                  activeMove?.kind === 'move' &&
+                  (Boolean(activeMove.remainingWaypointsMeters) ||
+                    activeMove.destinationFacingRadians !== undefined),
               }
             : null;
           routePreviewRef.current = replacementDisplay;
@@ -2200,7 +2617,8 @@ function CommandBattle({
             nextObservation.battleOutcome.status !== 'ongoing') ||
           nextSelectedGroupId !== currentPreview.groupId ||
           previewedGroup?.revision !== currentPreview.groupRevision ||
-          movementRosterChanged ||
+          movementRosterChanged(previewedGroup, previousGroup) ||
+          installedPreviewWasReplaced ||
           arrivedAtPreviewDestination
         ) {
           routePreviewRef.current = null;
@@ -2256,6 +2674,20 @@ function CommandBattle({
           );
           lifecyclesRef.current = updated;
           setLifecycles(updated);
+          if (payload.outcome.status === 'executed') {
+            const commandId = payload.outcome.commandId;
+            setFormationDraft((draft) => (draft?.submittedCommandId === commandId ? null : draft));
+          }
+          if (payload.outcome.status !== 'accepted') {
+            const outcome = payload.outcome;
+            setWaypointDraft((draft) =>
+              draft?.submittedCommandId === outcome.commandId
+                ? outcome.status === 'rejected'
+                  ? { ...draft, submittedCommandId: undefined }
+                  : null
+                : draft,
+            );
+          }
           const currentPreview = routePreviewRef.current;
           if (
             currentPreview?.commandId === payload.outcome.commandId &&
@@ -2273,11 +2705,13 @@ function CommandBattle({
             );
             const restored =
               currentObservation && restoredIntent
-                ? calculateRoutePreview(
+                ? calculateMovePreview(
                     currentObservation,
                     currentPreview.groupId,
                     restoredIntent.destination,
                     restoredIntent.destinationSurfaceId,
+                    restoredIntent.remainingWaypoints,
+                    restoredIntent.destinationFacingRadians,
                   )
                 : null;
             const restoredDisplay =
@@ -2288,6 +2722,9 @@ function CommandBattle({
                     groupRevision: currentGroup.revision,
                     source: 'move' as const,
                     commandId: restoredIntent?.commandId,
+                    waypointRoute:
+                      Boolean(restoredIntent?.remainingWaypoints) ||
+                      restoredIntent?.destinationFacingRadians !== undefined,
                   }
                 : null;
             routePreviewRef.current = restoredDisplay;
@@ -2340,6 +2777,8 @@ function CommandBattle({
         battleId,
         scenario: preparedScenario,
         playerFactionId: 'reed',
+        includeMoveFrameFacing: true,
+        includeMoveWaypointRefs: true,
         initialRate: 0,
       });
     }
@@ -2842,27 +3281,54 @@ function CommandBattle({
     selectedEntity?.facingRadians ??
     selectedMembers[0]?.facingRadians ??
     0;
+  const formationMemberCount = selectedGroup?.memberIds.length ?? 1;
+  const canSetFormationRows =
+    observation !== null &&
+    selectedGroup !== undefined &&
+    canPlanGroundWaypoints(observation, selectedGroup);
   const formationDefaults = {
     filesPerRank: String(
       Math.min(
-        selectedGroup?.memberIds.length ?? 1,
-        selectedGroup?.formation?.filesPerRank ?? selectedGroup?.memberIds.length ?? 1,
+        formationMemberCount,
+        selectedGroup?.formation?.filesPerRank ?? formationMemberCount,
       ),
     ),
+    rankCount: String(selectedGroup?.formation?.rankCount ?? ''),
     facingDegrees: String(roundedDegrees(radiansToDegrees(observedFacingRadians))),
   };
   const currentFormationDraft =
     selectedGroup &&
     formationDraft?.groupId === selectedGroup.groupId &&
-    formationDraft.groupRevision === selectedGroup.revision
+    formationDraft.groupRevision === selectedGroup.revision &&
+    (canSetFormationRows || (!formationDraft.rankCount && !formationDraft.shape))
       ? formationDraft
       : null;
-  const formationFilesInput = currentFormationDraft?.filesPerRank ?? formationDefaults.filesPerRank;
+  const formationWidthInput = currentFormationDraft?.filesPerRank ?? formationDefaults.filesPerRank;
+  const formationRowsInput = canSetFormationRows
+    ? (currentFormationDraft?.rankCount ?? formationDefaults.rankCount)
+    : '';
+  const formationShape = canSetFormationRows
+    ? currentFormationDraft
+      ? currentFormationDraft.shape
+      : selectedGroup?.formation?.shape
+    : undefined;
   const formationFacingInput =
     currentFormationDraft?.facingDegrees ?? formationDefaults.facingDegrees;
   const formationStance =
     currentFormationDraft?.stance ?? selectedGroup?.formation?.stance ?? 'standard';
-  const formationFiles = Number(formationFilesInput);
+  const hasFormationRows = formationRowsInput.trim() !== '' || formationShape === 'wedge';
+  const formationRows = Number(formationRowsInput);
+  const minFormationRows = formationShape === 'wedge' ? 2 : 1;
+  const maxFormationRows = formationMemberCount - (formationShape === 'wedge' ? 1 : 0);
+  const formationRowsValid =
+    canSetFormationRows &&
+    Number.isInteger(formationRows) &&
+    formationRows >= minFormationRows &&
+    formationRows <= maxFormationRows;
+  const formationFiles = formationRowsValid
+    ? Math.max(...formationRankWidths(formationMemberCount, formationRows, formationShape))
+    : Number(formationWidthInput);
+  const formationFilesInput = formationRowsValid ? String(formationFiles) : formationWidthInput;
   const formationFacingDegrees = Number(formationFacingInput);
   const formationFacingValid =
     formationFacingInput.trim() !== '' &&
@@ -2872,6 +3338,7 @@ function CommandBattle({
   const formationInputValid =
     selectedGroup !== undefined &&
     formationFacingValid &&
+    (!hasFormationRows || formationRowsValid) &&
     Number.isInteger(formationFiles) &&
     formationFiles >= 1 &&
     formationFiles <= selectedGroup.memberIds.length;
@@ -2931,7 +3398,7 @@ function CommandBattle({
     observation?.courier?.groupId,
   );
   const selectedMovePreview =
-    observation && selectedGroup && selectedMoveIntent
+    observation && selectedGroup && selectedMoveIntent && !selectedMoveIntent.remainingWaypoints
       ? calculateRoutePreview(
           observation,
           selectedGroup.groupId,
@@ -2960,10 +3427,28 @@ function CommandBattle({
     source: DisplayedRoutePreview['source'],
     commandId?: string,
     destinationSurface?: string,
+    remainingWaypoints?: readonly MoveWaypoint[],
+    destinationFacingRadians?: number,
   ) {
     if (!observation) return null;
-    const preview = calculateRoutePreview(observation, groupId, destination, destinationSurface);
-    return preview ? { preview, groupId, groupRevision, source, commandId } : null;
+    const preview = calculateMovePreview(
+      observation,
+      groupId,
+      destination,
+      destinationSurface,
+      remainingWaypoints,
+      destinationFacingRadians,
+    );
+    return preview
+      ? {
+          preview,
+          groupId,
+          groupRevision,
+          source,
+          commandId,
+          waypointRoute: Boolean(remainingWaypoints) || destinationFacingRadians !== undefined,
+        }
+      : null;
   }
 
   function clearDraftRoutePreview() {
@@ -2977,38 +3462,80 @@ function CommandBattle({
       observation?.commander?.groupId,
       observation?.courier?.groupId,
     );
-    setRoutePreview(
-      group && intent
-        ? previewFor(
-            group.groupId,
-            group.revision,
-            intent.destination,
-            'move',
-            intent.commandId,
-            intent.destinationSurfaceId,
-          )
-        : null,
+    if (!group || !intent) {
+      setRoutePreview(null);
+      return;
+    }
+    const preview = previewFor(
+      group.groupId,
+      group.revision,
+      intent.destination,
+      'move',
+      intent.commandId,
+      intent.destinationSurfaceId,
+      intent.remainingWaypoints,
+      intent.destinationFacingRadians,
     );
+    const activeCommandId = group.movement?.commandId;
+    const lastWaypointOfRoute =
+      activeCommandId !== undefined &&
+      activeCommandId === intent.commandId &&
+      (group.moveWaypointRefs?.some(
+        ({ commandId, index }) => commandId !== activeCommandId || index > 0,
+      ) ||
+        lifecycles.some(
+          ({ command }) =>
+            command.commandId === activeCommandId &&
+            (command.order.kind === 'queue-waypoint' ||
+              command.order.kind === 'queue-attack' ||
+              (command.order.kind === 'move' && command.order.remainingWaypointsMeters?.length)),
+        ));
+    setRoutePreview(preview && lastWaypointOfRoute ? { ...preview, waypointRoute: true } : preview);
   }
 
   function chooseGroup(groupId: string) {
+    if (!groupId) {
+      clearGroupSelection();
+      return;
+    }
+    setWaypointDraft(null);
+    selectionClearedRef.current = false;
+    additionalGroupIdsRef.current = [];
     selectedGroupIdRef.current = groupId;
     selectedEntityIdRef.current = null;
     setSplitSelection(null);
+    setAdditionalGroupIds([]);
     setSelectedGroupId(groupId);
     setSelectedEntityId(null);
     selectGroupRoute(observation?.ownGroups.find((candidate) => candidate.groupId === groupId));
   }
 
+  function chooseEntities(entityIds: readonly string[]) {
+    const entities = new Set(entityIds);
+    const groups = observationRef.current?.ownGroups.filter((group) =>
+      group.memberIds.some((id) => entities.has(id)),
+    );
+    const [first, ...others] = groups ?? [];
+    if (!first) return;
+    chooseGroup(first.groupId);
+    const ids = others.map(({ groupId }) => groupId);
+    additionalGroupIdsRef.current = ids;
+    setAdditionalGroupIds(ids);
+  }
+
   function chooseEntity(entityId: string) {
-    const group = observation?.ownGroups.find((candidate) =>
+    const group = observationRef.current?.ownGroups.find((candidate) =>
       candidate.memberIds.includes(entityId),
     );
     if (!group) return;
     if (group.groupId !== selectedGroupIdRef.current) {
+      setWaypointDraft(null);
       setSplitSelection(null);
       selectGroupRoute(group);
     }
+    selectionClearedRef.current = false;
+    additionalGroupIdsRef.current = [];
+    setAdditionalGroupIds([]);
     selectedGroupIdRef.current = group.groupId;
     selectedEntityIdRef.current = entityId;
     setSelectedGroupId(group.groupId);
@@ -3023,6 +3550,172 @@ function CommandBattle({
   const battleLost =
     battleOutcome?.status === 'victory' && battleOutcome.winnerFactionId !== observation?.factionId;
   const ordersDisabled = status !== 'ready' || battleEnded || isSpectatorMode;
+  const canPlanWaypoints =
+    observation !== null &&
+    selectedGroup !== undefined &&
+    canPlanGroundWaypoints(observation, selectedGroup);
+  const canQueueWaypoints =
+    canPlanWaypoints &&
+    selectedGroup !== undefined &&
+    !isRemoteOrderForGroup(observation, selectedGroup.groupId, { kind: 'hold' });
+  const minimumDraftStops = canQueueWaypoints ? 2 : 1;
+  const activeWaypointDraft =
+    canPlanWaypoints &&
+    !ordersDisabled &&
+    !waypointDraft?.submittedCommandId &&
+    waypointDraft?.groupId === selectedGroup?.groupId &&
+    waypointDraft?.groupRevision === selectedGroup?.revision
+      ? waypointDraft
+      : null;
+  const contextualControls = !isSpectatorMode && !isSpearmanArtPreview;
+  function canPlaceGroupMove(current: FactionObservation, group: ObservedGroup): boolean {
+    return (
+      !ferryControlsGroup(current, group.groupId) &&
+      !(isPackDeliveryArena && group.memberIds.includes(PACK_DELIVERY_HANDLER_ID)) &&
+      !(
+        group.groupId === current.courier?.groupId &&
+        (activeCourierCommandId !== undefined || courierReturn?.status === 'returning')
+      )
+    );
+  }
+  const canPlaceMove = Boolean(
+    observation &&
+    selectedGroup &&
+    !ordersDisabled &&
+    canPlaceGroupMove(observation, selectedGroup),
+  );
+  const battlefieldGroupIds = selectedGroup ? [selectedGroup.groupId, ...additionalGroupIds] : [];
+  const battlefieldGroups =
+    observation && !ordersDisabled
+      ? selectedBattlefieldGroups(observation, battlefieldGroupIds)
+      : [];
+  const hasRemoteGroupInSelection =
+    battlefieldGroupIds.length > 1 &&
+    battlefieldGroupIds.some((id) => isRemoteOrderForGroup(observation, id, { kind: 'hold' }));
+  const facingGroups = observation
+    ? battlefieldGroups.filter((group) => canPlanGroundWaypoints(observation, group))
+    : [];
+  const attackGroups = facingGroups.filter(
+    (group) => !isRemoteOrderForGroup(observation, group.groupId, { kind: 'hold' }),
+  );
+  const commandInput: BattlefieldCommandInput = {
+    contextual: contextualControls,
+    selectedGroupIds: battlefieldGroupIds,
+    canPlaceWaypoint: battlefieldGroups.length > 0,
+    canSetFacing: facingGroups.length > 0,
+    canAttack:
+      !activeWaypointDraft &&
+      attackGroups.length > 0 &&
+      observation?.ownEntities.some(
+        ({ meleeState, entityId }) =>
+          meleeState !== undefined &&
+          attackGroups.some(({ memberIds }) => memberIds.includes(entityId)),
+      ) === true,
+  };
+
+  useEffect(() => {
+    if (!contextualControls || !selectedGroupId) return;
+    const deselectOnEscape = (event: KeyboardEvent) => {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !(event.target instanceof HTMLElement && event.target.closest('dialog[open], select'))
+      ) {
+        event.preventDefault();
+        clearGroupSelection();
+      }
+    };
+    window.addEventListener('keydown', deselectOnEscape);
+    return () => window.removeEventListener('keydown', deselectOnEscape);
+  }, [clearGroupSelection, contextualControls, selectedGroupId]);
+  const displayedWaypointRoute =
+    displayedRoutePreview?.source === 'move' &&
+    displayedRoutePreview.waypointRoute === true &&
+    displayedRoutePreview.groupId === selectedGroup?.groupId &&
+    displayedRoutePreview.groupRevision === selectedGroup?.revision;
+  const attackWaypointsInstalled = Boolean(selectedGroup?.attackWaypoints?.length);
+  const includePendingWaypointMove = displayedWaypointRoute || attackWaypointsInstalled;
+  const canEditWaypointMarkers = contextualControls && canPlaceMove;
+  const liveWaypointStops =
+    !ordersDisabled && canQueueWaypoints && selectedGroup && observation
+      ? pendingWaypointStops(selectedGroup, lifecycles, observation.tick, false)
+      : null;
+  const removableWaypointStops =
+    canQueueWaypoints && selectedGroup && observation
+      ? (liveWaypointStops ??
+        (includePendingWaypointMove
+          ? pendingWaypointStops(selectedGroup, lifecycles, observation.tick, true)
+          : null) ??
+        installedWaypointStops(selectedGroup))
+      : [];
+  const activeAttackTarget = selectedGroup?.attackWaypoints?.find(
+    ({ ref }) =>
+      ref.commandId === selectedGroup.moveWaypointRefs?.[0]?.commandId &&
+      ref.index === selectedGroup.moveWaypointRefs[0].index,
+  )?.targetEntityId;
+  const displayedStops = displayedRoutePreview?.preview.stops;
+  const showWaypointMarkers =
+    canEditWaypointMarkers &&
+    includePendingWaypointMove &&
+    removableWaypointStops.length > 0 &&
+    (displayedStops?.length !== removableWaypointStops.length ||
+      removableWaypointStops.some(({ point }, index) => {
+        const displayed = displayedStops?.[index];
+        return (
+          !displayed ||
+          point.x !== displayed.x ||
+          point.z !== displayed.z ||
+          point.facingRadians !== displayed.facingRadians
+        );
+      }));
+  const liveWaypointPreview =
+    (liveWaypointStops || showWaypointMarkers) && selectedGroup && observation
+      ? calculateWaypointRoutePreview(
+          observation,
+          selectedGroup.groupId,
+          removableWaypointStops.map(({ point }) => point),
+        )
+      : null;
+  const routePreviewForOrders = activeWaypointDraft
+    ? activeWaypointDraft.preview
+    : liveWaypointStops || showWaypointMarkers
+      ? liveWaypointPreview
+      : (displayedRoutePreview?.preview ?? null);
+  const waypointEditKeys =
+    canEditWaypointMarkers && routePreviewForOrders?.stops?.length
+      ? activeWaypointDraft
+        ? activeWaypointDraft.destinations.map((_, index) =>
+            JSON.stringify(['draft', activeWaypointDraft.destinations, index]),
+          )
+        : liveWaypointStops || includePendingWaypointMove
+          ? removableWaypointStops.map(({ ref }) => `issued:${ref.commandId}:${ref.index}`)
+          : []
+      : [];
+  const visibleRoutePreview =
+    routePreviewForOrders && waypointEditKeys.length
+      ? {
+          ...routePreviewForOrders,
+          waypointEditKeys,
+          ...(activeWaypointDraft
+            ? {}
+            : {
+                waypointKinds: removableWaypointStops.map(({ attackTarget }) =>
+                  attackTarget ? ('attack' as const) : ('move' as const),
+                ),
+              }),
+        }
+      : routePreviewForOrders;
+  const blockedWaypointIndex = visibleRoutePreview?.blockedWaypointIndex;
+  const blockedWaypoint =
+    blockedWaypointIndex === undefined
+      ? undefined
+      : visibleRoutePreview?.stops?.[blockedWaypointIndex];
+  const blockedWaypointLabel =
+    blockedWaypoint && blockedWaypointIndex !== undefined
+      ? visibleRoutePreview?.reason === 'unaligned-formation'
+        ? `Route estimate unavailable for waypoint ${blockedWaypointIndex + 1} while the group is re-forming.`
+        : `No route to waypoint ${blockedWaypointIndex + 1} at ${displayPoint(blockedWaypoint)} in known terrain.`
+      : undefined;
   const pendingEngagementStance = lifecycles
     .filter(
       ({ command, outcome }) =>
@@ -3031,46 +3724,65 @@ function CommandBattle({
     )
     .map(({ command }) => command.order)
     .find((order) => order.kind === 'set-engagement-stance')?.stance;
+  const canSetCombatFormation = isCombatArena && canQueueWaypoints;
+  const pendingCombatFormation = lifecycles
+    .filter(
+      ({ command, outcome }) =>
+        command.groupId === selectedGroup?.groupId &&
+        command.groupRevision === selectedGroup?.revision &&
+        (!outcome ||
+          outcome.status === 'accepted' ||
+          (outcome.status === 'executed' && outcome.executeTick > (observation?.tick ?? 0))),
+    )
+    .map(({ command }) => command.order)
+    .find((order) => order.kind === 'set-combat-formation')?.policy;
+  const combatFormation =
+    pendingCombatFormation ??
+    selectedGroup?.combatFormation ??
+    (observation?.battleOutcome &&
+    !(isFormationContactArena && formationContactFootwork) &&
+    !isEvasionArena
+      ? 'preserve-formation'
+      : undefined);
 
-  function submitOrder(order: CommandOrder): Command | null {
-    if (!selectedGroup || ordersDisabled) return null;
-    const remoteDeliveredOrder =
-      observation?.commander !== undefined &&
-      selectedGroup.groupId !== observation.commander.groupId &&
-      selectedGroup.groupId !== observation.courier?.groupId &&
-      isRemoteGroupOrder(order);
+  function submitOrder(
+    order: CommandOrder,
+    group = selectedGroup,
+    attackContact?: GroundPointMeters,
+  ): Command | null {
+    const current = observationRef.current;
+    if (!group || !current || ordersDisabled) return null;
+    const remoteDeliveredOrder = isRemoteOrderForGroup(current, group.groupId, order);
     const command: Command = {
       schemaVersion: 1,
       commandId: `command-${crypto.randomUUID()}`,
       issuerFactionId: 'reed',
-      groupId: selectedGroup.groupId,
-      groupRevision: selectedGroup.revision,
+      groupId: group.groupId,
+      groupRevision: group.revision,
       order,
       ...(isMessengerArena && remoteDeliveredOrder && remoteDelivery === 'courier'
         ? { delivery: 'courier' as const }
         : {}),
       battleId: battleIdRef.current,
     };
-    const updated = [{ command }, ...lifecyclesRef.current];
+    const updated = [{ command, attackContact }, ...lifecyclesRef.current];
     lifecyclesRef.current = updated;
     setLifecycles(updated);
-    if (!remoteDeliveredOrder) {
+    if (!remoteDeliveredOrder && group.groupId === selectedGroupIdRef.current) {
       if (order.kind === 'move') {
         setRoutePreview(
           previewFor(
-            selectedGroup.groupId,
-            selectedGroup.revision,
+            group.groupId,
+            group.revision,
             order.destinationMeters,
             'move',
             command.commandId,
             order.destinationSurfaceId,
+            order.remainingWaypointsMeters,
+            order.destinationFacingRadians,
           ),
         );
-      } else if (
-        order.kind !== 'set-engagement-stance' &&
-        order.kind !== 'drop-weapon' &&
-        order.kind !== 'pick-up-weapon'
-      ) {
+      } else if (replacesMovePreview(order)) {
         setRoutePreview(null);
       }
     }
@@ -3097,6 +3809,22 @@ function CommandBattle({
 
   function issueMove(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (activeWaypointDraft) {
+      const [first, ...remainingWaypointsMeters] = activeWaypointDraft.destinations;
+      if (first && activeWaypointDraft.destinations.length >= minimumDraftStops) {
+        const { facingRadians, ...destinationMeters } = first;
+        const command = submitOrder({
+          kind: 'move',
+          destinationMeters,
+          ...(remainingWaypointsMeters.length ? { remainingWaypointsMeters } : {}),
+          ...(facingRadians !== undefined ? { destinationFacingRadians: facingRadians } : {}),
+        });
+        if (command) {
+          setWaypointDraft({ ...activeWaypointDraft, submittedCommandId: command.commandId });
+        }
+      }
+      return;
+    }
     const x = Number(destinationX);
     const z = Number(destinationZ);
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
@@ -3123,18 +3851,146 @@ function CommandBattle({
     );
   }
 
-  function moveOnBattlefield(point: GroundPointMeters & { surfaceId?: string }) {
-    if (ordersDisabled) return;
+  function updateWaypointDraft(destinations: MoveWaypoint[]) {
+    if (!selectedGroup || !observation || !canPlanWaypoints || ordersDisabled) return;
+    setWaypointDraft({
+      groupId: selectedGroup.groupId,
+      groupRevision: selectedGroup.revision,
+      destinations,
+      preview: calculateWaypointRoutePreview(observation, selectedGroup.groupId, destinations),
+    });
+  }
+
+  function removeWaypointOnBattlefield(index: number, preview: RoutePreview) {
+    const key = preview.waypointEditKeys?.[index];
+    if (!canEditWaypointMarkers || !key || key !== waypointEditKeys[index]) return;
+    const currentObservation = observationRef.current;
+    const currentGroup = currentObservation?.ownGroups.find(
+      (group) => group.groupId === selectedGroupIdRef.current,
+    );
+    if (
+      !currentObservation ||
+      !currentGroup ||
+      currentGroup.groupId !== selectedGroup?.groupId ||
+      currentGroup.revision !== selectedGroup.revision ||
+      (currentObservation.battleOutcome && currentObservation.battleOutcome.status !== 'ongoing') ||
+      !canPlanGroundWaypoints(currentObservation, currentGroup)
+    )
+      return;
+    if (activeWaypointDraft) {
+      updateWaypointDraft(activeWaypointDraft.destinations.filter((_, stop) => stop !== index));
+      return;
+    }
+    if (isRemoteOrderForGroup(currentObservation, currentGroup.groupId, { kind: 'hold' })) return;
+    const waypoint = (pendingWaypointStops(
+      currentGroup,
+      lifecyclesRef.current,
+      currentObservation.tick,
+      includePendingWaypointMove,
+    ) ?? installedWaypointStops(currentGroup))[index];
+    if (waypoint && key === `issued:${waypoint.ref.commandId}:${waypoint.ref.index}`) {
+      submitOrder({ kind: 'remove-waypoint', target: waypoint.ref });
+    }
+  }
+
+  function appendWaypoint(point: MoveWaypoint) {
+    const destinations = activeWaypointDraft?.destinations ?? [];
+    if (destinations.length < MAX_MOVE_WAYPOINTS) updateWaypointDraft([...destinations, point]);
+  }
+
+  function addWaypointFromCoordinates() {
+    const x = Number(destinationX);
+    const z = Number(destinationZ);
+    if (destinationX.trim() && destinationZ.trim() && Number.isFinite(x) && Number.isFinite(z))
+      appendWaypoint({ x, z });
+  }
+
+  function moveOnBattlefield(
+    point: GroundPointMeters & { surfaceId?: string },
+    gesture?: BattlefieldMoveGesture,
+  ) {
+    const current = observationRef.current;
+    if (
+      !current ||
+      ordersDisabled ||
+      (current.battleOutcome && current.battleOutcome.status !== 'ongoing')
+    ) {
+      return;
+    }
+    const groups = selectedBattlefieldGroups(current, [
+      selectedGroupIdRef.current,
+      ...additionalGroupIdsRef.current,
+    ]);
+    if (!groups.length) return;
     const x = Math.round(point.x * 100) / 100;
     const z = Math.round(point.z * 100) / 100;
+    const facingRadians = gesture?.facingRadians;
     setDestinationX(String(x));
     setDestinationZ(String(z));
     if (isRaisedDeckArena) setDestinationSurfaceId(point.surfaceId ?? 'ground');
-    submitOrder({
-      kind: 'move',
-      destinationMeters: { x, z },
-      ...(isRaisedDeckArena ? { destinationSurfaceId: point.surfaceId ?? 'ground' } : {}),
-    });
+    const waypoint = { x, z, ...(facingRadians !== undefined ? { facingRadians } : {}) };
+    if (
+      activeWaypointDraft ||
+      (additionalGroupIdsRef.current.length === 0 &&
+        gesture?.appendWaypoint &&
+        canPlanWaypoints &&
+        !canQueueWaypoints)
+    ) {
+      appendWaypoint(waypoint);
+      return;
+    }
+    const placements = battlefieldDestinations(current, groups, { x, z });
+    if (gesture?.appendWaypoint) clearDraftRoutePreview();
+    for (const { group, destination } of placements) {
+      const supportsWaypoints = canPlanGroundWaypoints(current, group);
+      if (facingRadians !== undefined && !supportsWaypoints) continue;
+      if (gesture?.appendWaypoint && supportsWaypoints) {
+        submitOrder({ kind: 'queue-waypoint', waypoint: { ...waypoint, ...destination } }, group);
+      } else {
+        submitOrder(
+          {
+            kind: 'move',
+            destinationMeters: destination,
+            ...(isRaisedDeckArena ? { destinationSurfaceId: point.surfaceId ?? 'ground' } : {}),
+            ...(facingRadians !== undefined ? { destinationFacingRadians: facingRadians } : {}),
+          },
+          group,
+        );
+      }
+    }
+  }
+
+  function selectedBattlefieldGroups(current: FactionObservation, selection: readonly string[]) {
+    const ids = new Set(selection);
+    return current.ownGroups.filter(
+      (group) =>
+        ids.has(group.groupId) &&
+        canPlaceGroupMove(current, group) &&
+        (ids.size === 1 || !isRemoteOrderForGroup(current, group.groupId, { kind: 'hold' })),
+    );
+  }
+
+  function attackOnBattlefield(entityId: string) {
+    const current = observationRef.current;
+    if (!current || !commandInput.canAttack) return;
+    const target = current.enemyContacts.find(
+      (enemy) => enemy.entityId === entityId && enemy.visibility === 'visible',
+    );
+    if (!target) return;
+    const { x, z } = target.positionMeters;
+    clearDraftRoutePreview();
+    const groups = selectedBattlefieldGroups(current, [
+      selectedGroupIdRef.current,
+      ...additionalGroupIdsRef.current,
+    ]);
+    for (const group of groups) {
+      if (
+        canPlanGroundWaypoints(current, group) &&
+        !isRemoteOrderForGroup(current, group.groupId, { kind: 'hold' })
+      ) {
+        submitOrder({ kind: 'queue-attack', targetEntityId: entityId }, group, { x, z });
+      }
+    }
   }
 
   function toggleSplitMember(entityId: string) {
@@ -3180,13 +4036,15 @@ function CommandBattle({
   }
 
   function updateFormationDraft(
-    update: Partial<Pick<FormationDraft, 'filesPerRank' | 'facingDegrees' | 'stance'>>,
+    update: Partial<Omit<FormationDraft, 'groupId' | 'groupRevision' | 'submittedCommandId'>>,
   ) {
     if (!selectedGroup) return;
     setFormationDraft({
       groupId: selectedGroup.groupId,
       groupRevision: selectedGroup.revision,
       filesPerRank: formationFilesInput,
+      rankCount: formationRowsInput,
+      shape: formationShape,
       facingDegrees: formationFacingInput,
       stance: formationStance,
       ...update,
@@ -3196,14 +4054,18 @@ function CommandBattle({
   function issueFormation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!formationInputValid) return;
-    submitOrder({
+    const command = submitOrder({
       kind: 'form',
       formation: {
         filesPerRank: formationFiles,
+        ...(hasFormationRows ? { rankCount: formationRows } : {}),
+        ...(formationShape === 'wedge' ? { shape: 'wedge' as const } : {}),
         facingRadians: ((formationFacingDegrees * Math.PI) / 180) % (2 * Math.PI),
         ...(formationStance === 'shieldwall' ? { stance: 'shieldwall' as const } : {}),
       },
     });
+    if (command && currentFormationDraft)
+      setFormationDraft({ ...currentFormationDraft, submittedCommandId: command.commandId });
   }
 
   const controlsDisabled = status !== 'ready' || battleEnded || !clock;
@@ -3370,6 +4232,8 @@ function CommandBattle({
                 `Cover Route Trial · Reed archers ${coverRouteArchers === 'visible' ? 'visible to Hill at opening' : coverRouteArchers === 'hidden' ? 'hidden from Hill at opening' : 'absent at Hill opening'}`
               ) : isCliffHamletArena ? (
                 'Cliff Hamlet'
+              ) : isFrankishArchersArena ? (
+                'Frankish Estate Archers · Reed retinue versus Hill retinue'
               ) : isFrankishEstateArena ? (
                 'Frankish Estate · Reed retinue versus Hill retinue'
               ) : isListeningYardArena ? (
@@ -3718,11 +4582,23 @@ function CommandBattle({
               selectedGroupId={selectedGroupId}
               selectedEntityId={selectedEntityId}
               spearmanArtPreview={isSpearmanArtPreview}
-              moveDestination={battleEnded || isSpectatorMode ? null : moveDestination}
-              routePreview={battleEnded ? null : (displayedRoutePreview?.preview ?? null)}
+              moveDestination={
+                battleEnded || isSpectatorMode
+                  ? null
+                  : activeWaypointDraft
+                    ? (activeWaypointDraft.destinations.at(-1) ?? null)
+                    : liveWaypointStops
+                      ? (liveWaypointStops.at(-1)?.point ?? null)
+                      : moveDestination
+              }
+              routePreview={battleEnded ? null : visibleRoutePreview}
+              commandInput={commandInput}
               initialSimplerDistantShadows={isCombinedSkirmishArena && combinedSkirmishSize === 200}
               onSelectEntity={chooseEntity}
+              onSelectEntities={chooseEntities}
+              onAttackEntity={attackOnBattlefield}
               onMove={moveOnBattlefield}
+              onRemoveWaypoint={removeWaypointOnBattlefield}
             />
           </Suspense>
           <p className="command-preview__field-hints">
@@ -3730,7 +4606,13 @@ function CommandBattle({
               ? 'Norse spearman preview · drag to orbit · scroll to zoom'
               : isSpectatorMode
                 ? 'Click to inspect · Space to pause'
-                : 'Click to select · Right-click to move · Space to pause'}
+                : !selectedGroup
+                  ? 'Click or drag a box to select · Shift-drag to rotate'
+                  : commandInput.canSetFacing
+                    ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${commandInput.canAttack ? ' · Click an enemy to queue an attack' : ''} · Esc to deselect`
+                    : commandInput.canPlaceWaypoint
+                      ? 'Click ground to move · Esc to deselect'
+                      : 'Click a friendly unit to select · Esc to deselect'}
           </p>
         </section>
         <div
@@ -3754,17 +4636,21 @@ function CommandBattle({
               disabled={status !== 'ready' || !observation?.ownGroups.length}
               onChange={(event) => chooseGroup(event.target.value)}
             >
-              {!observation?.ownGroups.length && (
-                <option value="">
-                  {status === 'ready' ? 'No active groups' : 'Waiting for frame…'}
-                </option>
-              )}
+              <option value="">
+                {status !== 'ready'
+                  ? 'Waiting for frame…'
+                  : observation?.ownGroups.length
+                    ? 'No group selected'
+                    : 'No active groups'}
+              </option>
               {observation?.ownGroups.map((group) => (
                 <option key={group.groupId} value={group.groupId}>
                   {groupTitle(group.groupId)} · {group.memberIds.length} members
                 </option>
               ))}
             </select>
+            {battlefieldGroupIds.length > 1 && <p>{battlefieldGroupIds.length} groups selected</p>}
+            {hasRemoteGroupInSelection && <p>Order remote groups individually.</p>}
           </section>
           <section
             className="command-preview__panel"
@@ -3821,6 +4707,27 @@ function CommandBattle({
                     Shoot visible targets
                   </button>
                 )}
+              </div>
+            )}
+
+            {canSetCombatFormation && (
+              <div role="group" aria-labelledby="combat-formation-label">
+                <p id="combat-formation-label" className="command-preview__field-help">
+                  Combat formation during Engage nearby
+                </p>
+                <div className="command-preview__order-actions">
+                  {combatFormationPolicies.map((policy) => (
+                    <button
+                      key={policy}
+                      type="button"
+                      aria-pressed={combatFormation === policy}
+                      disabled={ordersDisabled}
+                      onClick={() => submitOrder({ kind: 'set-combat-formation', policy })}
+                    >
+                      {combatFormationLabels[policy]}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -3932,7 +4839,7 @@ function CommandBattle({
                   <input
                     type="number"
                     step="any"
-                    required
+                    required={!activeWaypointDraft}
                     disabled={ordersDisabled || selectedGroupOnFerry}
                     value={destinationX}
                     onChange={(event) => {
@@ -3946,7 +4853,7 @@ function CommandBattle({
                   <input
                     type="number"
                     step="any"
-                    required
+                    required={!activeWaypointDraft}
                     disabled={ordersDisabled || selectedGroupOnFerry}
                     value={destinationZ}
                     onChange={(event) => {
@@ -3956,111 +4863,179 @@ function CommandBattle({
                   />
                 </label>
               </div>
-              <div className="command-preview__order-actions">
-                <button
-                  type="button"
-                  disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                  onClick={previewDraftRoute}
-                >
-                  Preview route
-                </button>
-                <button
-                  type="submit"
-                  disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                >
-                  Issue move
-                </button>
-                {supportsShieldwall && (
-                  <button
-                    type="button"
-                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                    onClick={() => {
-                      const x = Number(destinationX);
-                      const z = Number(destinationZ);
-                      if (Number.isFinite(x) && Number.isFinite(z))
-                        submitOrder({
-                          kind: 'move',
-                          destinationMeters: { x, z },
-                          ...(isRaisedDeckArena ? { destinationSurfaceId } : {}),
-                          style: 'withdraw',
-                        });
-                    }}
-                  >
-                    Withdraw facing held
-                  </button>
-                )}
-                {!isCombatArena && (
-                  <button
-                    type="button"
-                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                    onClick={() => submitOrder({ kind: 'hold' })}
-                  >
-                    Hold position
-                  </button>
-                )}
-              </div>
-              {displayedRoutePreview && !battleEnded && (
-                <div
-                  className={`command-preview__route-status is-${displayedRoutePreview.preview.kind}`}
-                  role="status"
-                  aria-live="polite"
-                  data-destination-surface={displayedRoutePreview.preview.destinationSurfaceId}
-                  data-destination-y={displayedRoutePreview.preview.destination.y}
-                >
-                  <div>
-                    <strong>
-                      {displayedRoutePreview.preview.destinationSurfaceId
-                        ? 'Three-dimensional route estimate'
-                        : 'Terrain route estimate'}
-                    </strong>
-                    <span>
-                      {displayedRoutePreview.preview.reason === 'in-transit'
-                        ? 'Formation spread across supports'
-                        : displayedRoutePreview.preview.kind === 'formation'
-                          ? 'Formation-width route'
-                          : displayedRoutePreview.preview.kind === 'single-file'
-                            ? 'Single-file corridor'
-                            : displayedRoutePreview.preview.reason === 'mixed-mounts'
-                              ? 'Split mounted riders from infantry to issue a move'
-                              : displayedRoutePreview.preview.reason === 'unaligned-formation'
-                                ? 'Reformation route preview unavailable'
-                                : 'Unreachable in known terrain'}
-                    </span>
+              {activeWaypointDraft ? (
+                <>
+                  {activeWaypointDraft.destinations.length > 0 && (
+                    <ol className="command-preview__waypoints" aria-label="Planned waypoints">
+                      {activeWaypointDraft.destinations.map(({ x, z, facingRadians }, index) => (
+                        <li key={`${index}:${x}:${z}`}>
+                          X {x}, Z {z}
+                          {facingRadians !== undefined &&
+                            ` · Face ${displayDegrees(radiansToDegrees(facingRadians))}`}
+                          {activeWaypointDraft.preview?.blockedWaypointIndex === index &&
+                            ' · Unreachable in known terrain'}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  <div className="command-preview__order-actions">
+                    <button
+                      type="button"
+                      disabled={activeWaypointDraft.destinations.length >= MAX_MOVE_WAYPOINTS}
+                      onClick={addWaypointFromCoordinates}
+                    >
+                      Add waypoint
+                    </button>
+                    <button
+                      type="button"
+                      disabled={activeWaypointDraft.destinations.length === 0}
+                      onClick={() =>
+                        updateWaypointDraft(activeWaypointDraft.destinations.slice(0, -1))
+                      }
+                    >
+                      Undo waypoint
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={activeWaypointDraft.destinations.length < minimumDraftStops}
+                    >
+                      Issue route
+                    </button>
+                    <button type="button" onClick={() => setWaypointDraft(null)}>
+                      Cancel plan
+                    </button>
                   </div>
-                  {displayedRoutePreview.preview.destinationSurfaceId ? (
-                    <p>
-                      Route to{' '}
-                      {destinationLevelLabel(displayedRoutePreview.preview.destinationSurfaceId)} at
-                      Y {(displayedRoutePreview.preview.destination.y ?? 0).toFixed(1)} m. The
-                      actual route may still change with occupied space.
-                    </p>
-                  ) : (
-                    <p>
-                      Terrain only, from the time of the preview. The actual adaptive route may
-                      change with occupied space, compression and reformation.
-                    </p>
+                </>
+              ) : (
+                <div className="command-preview__order-actions">
+                  <button
+                    type="button"
+                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                    onClick={previewDraftRoute}
+                  >
+                    Preview route
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                  >
+                    Issue move
+                  </button>
+                  {canPlanWaypoints && (
+                    <button
+                      type="button"
+                      disabled={!canPlaceMove || battlefieldGroupIds.length > 1}
+                      onClick={() => updateWaypointDraft([])}
+                    >
+                      Plan waypoints
+                    </button>
                   )}
-                  {displayedRoutePreview.preview.terrainCostMeters !== undefined && (
-                    <p>
-                      Travel cost {displayedRoutePreview.preview.terrainCostMeters.toFixed(1)}{' '}
-                      dry-ground equivalent metres.
-                    </p>
+                  {supportsShieldwall && (
+                    <button
+                      type="button"
+                      disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                      onClick={() => {
+                        const x = Number(destinationX);
+                        const z = Number(destinationZ);
+                        if (Number.isFinite(x) && Number.isFinite(z))
+                          submitOrder({
+                            kind: 'move',
+                            destinationMeters: { x, z },
+                            ...(isRaisedDeckArena ? { destinationSurfaceId } : {}),
+                            style: 'withdraw',
+                          });
+                      }}
+                    >
+                      Withdraw facing held
+                    </button>
                   )}
-                  {displayedRoutePreview.source === 'draft' && (
-                    <button type="button" onClick={() => setRoutePreview(null)}>
-                      Clear preview
+                  {!isCombatArena && (
+                    <button
+                      type="button"
+                      disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                      onClick={() => submitOrder({ kind: 'hold' })}
+                    >
+                      Hold position
                     </button>
                   )}
                 </div>
               )}
+              {!activeWaypointDraft &&
+                liveWaypointStops &&
+                (blockedWaypointLabel || clock?.requestedRate === 0) && (
+                  <p className="command-preview__field-help" role="status">
+                    {blockedWaypointLabel ??
+                      (liveWaypointStops.length
+                        ? 'Route queued. Resume to move.'
+                        : 'Route cleared.')}
+                  </p>
+                )}
+              {!activeWaypointDraft &&
+                !liveWaypointStops &&
+                displayedRoutePreview &&
+                !battleEnded && (
+                  <div
+                    className={`command-preview__route-status is-${displayedRoutePreview.preview.kind}`}
+                    role="status"
+                    aria-live="polite"
+                    data-destination-surface={displayedRoutePreview.preview.destinationSurfaceId}
+                    data-destination-y={displayedRoutePreview.preview.destination.y}
+                  >
+                    <div>
+                      <strong>
+                        {displayedRoutePreview.preview.destinationSurfaceId
+                          ? 'Three-dimensional route estimate'
+                          : 'Terrain route estimate'}
+                      </strong>
+                      <span>
+                        {blockedWaypointLabel ??
+                          (displayedRoutePreview.preview.reason === 'in-transit'
+                            ? 'Formation spread across supports'
+                            : displayedRoutePreview.preview.kind === 'formation'
+                              ? 'Formation-width route'
+                              : displayedRoutePreview.preview.kind === 'single-file'
+                                ? 'Single-file corridor'
+                                : displayedRoutePreview.preview.reason === 'mixed-mounts'
+                                  ? 'Split mounted riders from infantry to issue a move'
+                                  : displayedRoutePreview.preview.reason === 'unaligned-formation'
+                                    ? 'Reformation route preview unavailable'
+                                    : 'Unreachable in known terrain')}
+                      </span>
+                    </div>
+                    {displayedRoutePreview.preview.destinationSurfaceId ? (
+                      <p>
+                        Route to{' '}
+                        {destinationLevelLabel(displayedRoutePreview.preview.destinationSurfaceId)}{' '}
+                        at Y {(displayedRoutePreview.preview.destination.y ?? 0).toFixed(1)} m. The
+                        actual route may still change with occupied space.
+                      </p>
+                    ) : (
+                      <p>
+                        Terrain only, from the time of the preview. The actual adaptive route may
+                        change with occupied space, compression and reformation.
+                      </p>
+                    )}
+                    {displayedRoutePreview.preview.terrainCostMeters !== undefined && (
+                      <p>
+                        Travel cost {displayedRoutePreview.preview.terrainCostMeters.toFixed(1)}{' '}
+                        dry-ground equivalent metres.
+                      </p>
+                    )}
+                    {displayedRoutePreview.source === 'draft' && (
+                      <button type="button" onClick={() => setRoutePreview(null)}>
+                        Clear preview
+                      </button>
+                    )}
+                  </div>
+                )}
             </form>
 
             <details className="command-preview__formation" hidden={isRaisedDeckArena}>
               <summary>Formation</summary>
               <form className="command-preview__formation-form" onSubmit={issueFormation}>
                 <p className="command-preview__field-help">
-                  Facing uses degrees: 0° points toward +Z and 90° toward +X. Positions remain
-                  authoritative until the order executes.
+                  Facing is measured in degrees. 0° points toward +Z and 90° toward +X.
+                  {canSetFormationRows && ' Set the number of rows or files per rank.'}
                 </p>
                 <div className="command-preview__formation-presets" aria-label="Formation presets">
                   <button
@@ -4069,6 +5044,8 @@ function CommandBattle({
                     onClick={() =>
                       updateFormationDraft({
                         filesPerRank: '1',
+                        rankCount: '',
+                        shape: undefined,
                         stance: 'standard',
                       })
                     }
@@ -4080,13 +5057,39 @@ function CommandBattle({
                     disabled={!selectedGroup || ordersDisabled}
                     onClick={() =>
                       updateFormationDraft({
-                        filesPerRank: String(selectedGroup?.memberIds.length ?? 1),
+                        filesPerRank: String(formationMemberCount),
+                        rankCount: '',
+                        shape: undefined,
                         stance: 'standard',
                       })
                     }
                   >
                     Line
                   </button>
+                  {canSetFormationRows && formationMemberCount >= 3 && (
+                    <button
+                      type="button"
+                      aria-pressed={formationShape === 'wedge'}
+                      disabled={ordersDisabled}
+                      onClick={() =>
+                        updateFormationDraft({
+                          rankCount: String(
+                            Math.min(
+                              formationMemberCount - 1,
+                              Math.max(
+                                2,
+                                Math.round((Math.sqrt(9 + 8 * formationMemberCount) - 3) / 2),
+                              ),
+                            ),
+                          ),
+                          shape: 'wedge',
+                          stance: 'standard',
+                        })
+                      }
+                    >
+                      Wedge
+                    </button>
+                  )}
                   {supportsShieldwall && (
                     <button
                       type="button"
@@ -4094,7 +5097,9 @@ function CommandBattle({
                       disabled={!selectedGroup || ordersDisabled}
                       onClick={() =>
                         updateFormationDraft({
-                          filesPerRank: String(selectedGroup?.memberIds.length ?? 1),
+                          filesPerRank: String(formationMemberCount),
+                          rankCount: '',
+                          shape: undefined,
                           stance: 'shieldwall',
                         })
                       }
@@ -4115,13 +5120,34 @@ function CommandBattle({
                       required
                       value={formationFilesInput}
                       disabled={!selectedGroup || ordersDisabled}
+                      readOnly={formationShape === 'wedge'}
                       onChange={(event) =>
                         updateFormationDraft({
                           filesPerRank: event.target.value,
+                          rankCount: '',
                         })
                       }
                     />
                   </label>
+                  {canSetFormationRows && (
+                    <label htmlFor="formation-rows">
+                      Rows
+                      <input
+                        id="formation-rows"
+                        type="number"
+                        min={minFormationRows}
+                        max={maxFormationRows}
+                        step="1"
+                        placeholder="Auto"
+                        required={formationShape === 'wedge'}
+                        value={formationRowsInput}
+                        disabled={ordersDisabled}
+                        onChange={(event) =>
+                          updateFormationDraft({ rankCount: event.target.value })
+                        }
+                      />
+                    </label>
+                  )}
                   <label htmlFor="formation-facing">
                     Facing (degrees)
                     <input
@@ -5589,7 +6615,30 @@ function CommandBattle({
             >
               <span>Reed retinue · {observation?.ownEntities.length ?? 0} warriors</span>
               <span>Hill retinue · {observation?.enemyContacts.length ?? 0} observed warriors</span>
-              <span>Open west approach · sheltered barn route</span>
+              {isFrankishArchersArena ? (
+                <label htmlFor="frankish-doctrine">
+                  Hill CPU doctrine
+                  <select
+                    id="frankish-doctrine"
+                    value={frankishDoctrine}
+                    onChange={(event) => {
+                      const next = new URL(
+                        commandArenaHref('frankish-archers'),
+                        window.location.origin,
+                      );
+                      if (event.target.value === 'shared')
+                        next.searchParams.set('doctrine', 'shared');
+                      else next.searchParams.delete('doctrine');
+                      window.location.assign(next);
+                    }}
+                  >
+                    <option value="bow-support">Bow support</option>
+                    <option value="shared">Shared CPU</option>
+                  </select>
+                </label>
+              ) : (
+                <span>Open west approach · sheltered barn route</span>
+              )}
             </section>
           )}
 
@@ -7187,7 +8236,11 @@ function CommandBattle({
                 </div>
                 <div>
                   <dt>Active intent</dt>
-                  <dd>{describeOrder(selectedGroup.activeOrder)}</dd>
+                  <dd>
+                    {activeAttackTarget
+                      ? `Attack ${activeAttackTarget}`
+                      : describeOrder(selectedGroup.activeOrder)}
+                  </dd>
                 </div>
                 <div>
                   <dt>Movement</dt>
@@ -7205,7 +8258,7 @@ function CommandBattle({
                   <dt>Preferred formation</dt>
                   <dd>
                     {selectedGroup.formation
-                      ? `${selectedGroup.formation.stance === 'shieldwall' ? 'Shieldwall · ' : ''}${describeFiles(selectedGroup.formation.filesPerRank)} · facing ${displayDegrees(
+                      ? `${describeFormation(selectedGroup.formation, true)} · facing ${displayDegrees(
                           radiansToDegrees(selectedGroup.formation.facingRadians),
                         )}`
                       : '—'}

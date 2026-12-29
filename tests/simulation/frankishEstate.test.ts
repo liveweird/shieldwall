@@ -11,7 +11,11 @@ import {
   FRANKISH_RESERVE_DESTINATION,
   FRANKISH_WALL_DESTINATION,
 } from '../../packages/simulation/src/frankishEstateScenario.js';
-import { frankishEstateRun, runHeadless } from '../../packages/simulation/src/headless.js';
+import {
+  frankishArchersRun,
+  frankishEstateRun,
+  runHeadless,
+} from '../../packages/simulation/src/headless.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
@@ -120,4 +124,43 @@ describe('Frankish Estate', () => {
       replay.dispose();
     }
   }, 30_000);
+
+  it('pauses the Hill wall for a clear shooting window in the matched archer opening', () => {
+    const shared = frankishArchersRun('shared');
+    const support = frankishArchersRun('bow-support');
+    expect(support).toEqual({
+      ...shared,
+      scenario: {
+        ...shared.scenario,
+        skirmish: { ...shared.scenario.skirmish, aiDoctrine: 'bow-support' },
+      },
+    });
+    const sharedTrace = runHeadless({ ...shared, finalTick: 300 }, createRapierSpatialQueries);
+    const supportTrace = runHeadless({ ...support, finalTick: 300 }, createRapierSpatialQueries);
+    const coveringHold = supportTrace.aiDecisions!.find(
+      ({ groupId, action, reason, commandId }) =>
+        groupId === 'hill-wall' && action === 'hold' && reason.includes('clear shot') && commandId,
+    );
+    expect(coveringHold).toBeDefined();
+    expect(supportTrace.commands).toContainEqual(
+      expect.objectContaining({
+        origin: 'ai',
+        command: expect.objectContaining({ commandId: coveringHold!.commandId }),
+        outcome: expect.objectContaining({ status: 'executed' }),
+      }),
+    );
+    expect(sharedTrace.aiDecisions).not.toContainEqual(
+      expect.objectContaining({ groupId: 'hill-wall', tick: coveringHold!.tick, action: 'hold' }),
+    );
+    expect(
+      supportTrace.commands.some(
+        ({ origin, command, receivedTick, outcome }) =>
+          origin === 'ai' &&
+          receivedTick > coveringHold!.tick &&
+          command.groupId === 'hill-wall' &&
+          command.order.kind === 'move' &&
+          outcome.status === 'executed',
+      ),
+    ).toBe(true);
+  });
 });

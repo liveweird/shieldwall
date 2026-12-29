@@ -21,6 +21,7 @@ export type * from './sandboxGenerated.js';
 
 export const SCHEMA_VERSION = 1 satisfies Scenario['schemaVersion'];
 export const TICK_HZ = 30 satisfies Scenario['tickHz'];
+export const MAX_MOVE_WAYPOINTS = 8;
 
 export type ContractErrorCode = 'invalid-payload' | 'unsupported-version';
 
