@@ -173,6 +173,12 @@ import {
   type ClearanceTrialLayout,
 } from './clearanceTrialScenario.js';
 import {
+  createFormationContactScenario,
+  FORMATION_CONTACT_GROUP_ID,
+  FORMATION_CONTACT_LAYOUTS,
+  type FormationContactLayout,
+} from './formationContactScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -989,6 +995,27 @@ export function clearanceTrialRun(layout: ClearanceTrialLayout): HeadlessRun {
   };
 }
 
+export function formationContactRun(
+  layout: FormationContactLayout,
+  footwork = true,
+  interrupt = false,
+): HeadlessRun {
+  const scenario = createFormationContactScenario(layout, footwork);
+  const battleId = `${scenario.scenarioId}-${interrupt ? 'interrupted' : 'drill'}`;
+  const issue = trainingCommander(battleId);
+  const commands = [issue(0, 'engage-the-line', FORMATION_CONTACT_GROUP_ID, 1, { kind: 'engage' })];
+  if (interrupt) {
+    commands.push(issue(20, 'hold-the-line', FORMATION_CONTACT_GROUP_ID, 1, { kind: 'hold' }));
+  }
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands,
+    finalTick: layout === 'dense' ? 360 : layout.startsWith('relief') ? 240 : 900,
+  };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1594,6 +1621,19 @@ async function main(): Promise<void> {
     process.stdout.write(
       `${JSON.stringify(runHeadless(clearanceTrialRun(layout), createRapierSpatialQueries))}\n`,
     );
+    return;
+  }
+  if (process.argv[2] === '--formation-contact') {
+    const requested = process.argv[3] ?? 'open';
+    const layout = FORMATION_CONTACT_LAYOUTS.find((value) => value === requested);
+    const movement = process.argv[4] ?? 'local';
+    if (!layout || (movement !== 'local' && movement !== 'fixed' && movement !== 'interrupt'))
+      throw new Error(
+        `Choose ${FORMATION_CONTACT_LAYOUTS.join(', ')} and local, fixed, or interrupt.`,
+      );
+    await initializeRapier();
+    const run = formationContactRun(layout, movement !== 'fixed', movement === 'interrupt');
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
   if (process.argv[2] === '--mounted') {

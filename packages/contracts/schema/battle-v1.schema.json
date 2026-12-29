@@ -2189,7 +2189,11 @@
           "else": { "properties": { "walkableStructure": false, "surfaceAssignments": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l13-melee-clearance-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l13-melee-clearance-v1", "l13-formation-contact-v1"] }
+            }
+          },
           "then": {
             "required": ["terrain", "skirmish"],
             "properties": {

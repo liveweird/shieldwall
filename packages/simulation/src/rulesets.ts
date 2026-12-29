@@ -36,6 +36,15 @@ export const DROMEDARY_RULESET_ID = 'l03-dromedary-v1';
 export const PACK_DELIVERY_RULESET_ID = 'l03-pack-delivery-v1';
 export const OVERLAP_RULESET_ID = 'l10-overlap-v1';
 export const MELEE_CLEARANCE_RULESET_ID = 'l13-melee-clearance-v1';
+export const FORMATION_CONTACT_RULESET_ID = 'l13-formation-contact-v1';
+
+export function supportsFormationContact(rulesetId: string | undefined): boolean {
+  return rulesetId === FORMATION_CONTACT_RULESET_ID;
+}
+
+export function supportsMeleeClearance(rulesetId: string | undefined): boolean {
+  return rulesetId === MELEE_CLEARANCE_RULESET_ID || supportsFormationContact(rulesetId);
+}
 
 export function supportsFerryCargoRuleset(rulesetId: string | undefined): boolean {
   return (
@@ -134,7 +143,7 @@ export function supportsTerrainRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === TERRAIN_RULESET_ID ||
     rulesetId === OVERLAP_RULESET_ID ||
-    rulesetId === MELEE_CLEARANCE_RULESET_ID ||
+    supportsMeleeClearance(rulesetId) ||
     supportsFerryRuleset(rulesetId) ||
     supportsTerrainTrafficRuleset(rulesetId)
   );
