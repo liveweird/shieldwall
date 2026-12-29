@@ -2,7 +2,13 @@ import { Color3 } from '@babylonjs/core';
 import type { TerrainCell } from '../../packages/contracts/src/index.js';
 
 export type ArenaArtKind =
-  'meadow' | 'ford' | 'timber' | 'cliff-hamlet' | 'barricade-trial' | 'frankish-estate';
+  | 'meadow'
+  | 'ford'
+  | 'timber'
+  | 'cliff-hamlet'
+  | 'barricade-trial'
+  | 'frankish-estate'
+  | 'wooded-gorge';
 
 /** Per-arena caps keep decorative silhouettes small on maximum-size terrain grids. */
 export const ARENA_ART_DETAIL_BUDGET = {
@@ -110,6 +116,23 @@ export const ARENA_APPEARANCES: Readonly<Record<ArenaArtKind, ArenaAppearance>> 
     scrub: new Color3(0.3, 0.37, 0.16),
     detail: new Color3(0.48, 0.47, 0.2),
     stoneDetail: new Color3(0.47, 0.46, 0.39),
+  },
+  'wooded-gorge': {
+    ground: {
+      grass: new Color3(0.35, 0.43, 0.25),
+      earth: new Color3(0.55, 0.4, 0.24),
+      mud: new Color3(0.29, 0.21, 0.14),
+      stone: new Color3(0.42, 0.44, 0.46),
+    },
+    groundEmissive: new Color3(0.015, 0.015, 0.013),
+    shallowWater: new Color3(0.34, 0.52, 0.45),
+    deepWater: new Color3(0.12, 0.3, 0.34),
+    waterEmissive: new Color3(0.02, 0.04, 0.04),
+    bark: new Color3(0.27, 0.18, 0.11),
+    canopy: new Color3(0.15, 0.3, 0.19),
+    scrub: new Color3(0.27, 0.39, 0.22),
+    detail: new Color3(0.53, 0.44, 0.27),
+    stoneDetail: new Color3(0.52, 0.53, 0.55),
   },
   'frankish-estate': {
     ground: {
