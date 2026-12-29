@@ -182,6 +182,14 @@ import {
   type LocalGuardLayout,
 } from '../../packages/simulation/src/localGuardScenario.js';
 import {
+  createInfantryChargeScenario,
+  INFANTRY_CHARGE_DESTINATION,
+  INFANTRY_CHARGE_GROUP_ID,
+  INFANTRY_CHARGE_LAYOUTS,
+  INFANTRY_CHARGER_ID,
+  type InfantryChargeLayout,
+} from '../../packages/simulation/src/infantryChargeScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -352,6 +360,7 @@ const isRaisedDeckArena = query.get('arena') === 'raised-deck';
 const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
 const isLocalGuardArena = query.get('arena') === 'guard-trial';
+const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -481,6 +490,18 @@ const engagementLayoutLabels: Record<EngagementStanceLayout, string> = {
   depleted: 'Out of arrows',
   bow: 'Bow range',
 };
+const infantryChargeLayout =
+  INFANTRY_CHARGE_LAYOUTS.find((layout) => layout === query.get('charge-layout')) ?? 'rested';
+const infantryChargeLabels: Record<InfantryChargeLayout, string> = {
+  'walk-in': 'Walk-in',
+  rested: 'Rested charge',
+  fatigued: 'Fatigued charge',
+  blocked: 'Occupied lane',
+  interrupted: 'Interrupted approach',
+  prepared: 'Prepared shield',
+  mud: 'Muddy lane',
+  screen: 'Low screen',
+};
 const guardLayout =
   LOCAL_GUARD_LAYOUTS.find((layout) => layout === query.get('guard-layout')) ?? 'side-lone';
 const guardLayoutLabels: Record<LocalGuardLayout, string> = {
@@ -546,6 +567,7 @@ const hasTerrain =
   isClearanceTrial ||
   isEngagementStanceArena ||
   isLocalGuardArena ||
+  isInfantryChargeArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -606,6 +628,7 @@ const commandArenas = [
   'clearance-trial',
   'engagement-stance',
   'guard-trial',
+  'infantry-charge',
   'fire',
   'structures',
   'custom',
@@ -671,6 +694,8 @@ function commandArenaHref(
     params.set('winter-layout', winterLayout);
   if (arena === 'clearance-trial' && clearanceLayout !== 'posts')
     params.set('clearance-layout', clearanceLayout);
+  if (arena === 'infantry-charge' && infantryChargeLayout !== 'rested')
+    params.set('charge-layout', infantryChargeLayout);
   if (arena === 'guard-trial' && guardLayout !== 'side-lone')
     params.set('guard-layout', guardLayout);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
@@ -753,6 +778,8 @@ function createCommandScenario() {
       return createClearanceTrialScenario(clearanceLayout);
     case 'engagement-stance':
       return createEngagementStanceScenario(undefined, engagementStanceLayout);
+    case 'infantry-charge':
+      return createInfantryChargeScenario(infantryChargeLayout);
     case 'guard-trial':
       return createLocalGuardScenario(guardLayout);
     case 'shallow-crossing':
@@ -1273,6 +1300,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
       scenario('Engagement Stances', 'engagement-stance', isEngagementStanceArena),
       scenario('Guard Trial', 'guard-trial', isLocalGuardArena),
+      scenario('Charge Trial', 'infantry-charge', isInfantryChargeArena),
     ],
   },
   {
@@ -2529,6 +2557,9 @@ function CommandBattle({
     setSelectedEntityId(entityId);
   }
 
+  const infantryCharge = observation?.infantryCharges?.find(
+    ({ entityId }) => entityId === INFANTRY_CHARGER_ID,
+  );
   const battleOutcome = observation?.battleOutcome;
   const battleEnded = battleOutcome !== undefined && battleOutcome.status !== 'ongoing';
   const battleLost =
@@ -2771,6 +2802,7 @@ function CommandBattle({
                       isClearanceTrial ||
                       isEngagementStanceArena ||
                       isLocalGuardArena ||
+                      isInfantryChargeArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -2813,6 +2845,8 @@ function CommandBattle({
                 `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
               ) : isEngagementStanceArena ? (
                 `Engagement Stances · ${engagementLayoutLabels[engagementStanceLayout]}`
+              ) : isInfantryChargeArena ? (
+                `Charge Trial · ${infantryChargeLabels[infantryChargeLayout]}`
               ) : isLocalGuardArena ? (
                 `Guard Trial · ${guardLayoutLabels[guardLayout]}`
               ) : isTerrainTrafficArena ? (
@@ -3125,33 +3159,35 @@ function CommandBattle({
                           ? 'Engagement Stances tactical arena'
                           : isLocalGuardArena
                             ? 'Guard Trial tactical arena'
-                            : isShallowCrossingArena
-                              ? 'Shallow Crossing tactical arena'
-                              : isListeningYardArena
-                                ? 'Listening Yard tactical arena'
-                                : isFrankishEstateArena
-                                  ? 'Frankish Estate tactical arena'
-                                  : isStructuresArena
-                                    ? 'Timber Gate tactical arena'
-                                    : isFireArena
-                                      ? 'Fire tactical arena'
-                                      : supportsRanged
-                                        ? 'Ranged tactical arena'
-                                        : isCombinedSkirmishArena
-                                          ? 'Combined skirmish tactical arena'
-                                          : isSkirmishArena
-                                            ? 'Skirmish tactical arena'
-                                            : isMoraleArena
-                                              ? 'Morale tactical arena'
-                                              : isShieldwallArena
-                                                ? 'Shieldwall tactical arena'
-                                                : isDuelArena
-                                                  ? 'Melee duel tactical arena'
-                                                  : isTrafficArena
-                                                    ? 'Traffic tactical arena'
-                                                    : isChokepointArena
-                                                      ? 'Chokepoint tactical arena'
-                                                      : 'Condition drill tactical arena'
+                            : isInfantryChargeArena
+                              ? 'Charge Trial tactical arena'
+                              : isShallowCrossingArena
+                                ? 'Shallow Crossing tactical arena'
+                                : isListeningYardArena
+                                  ? 'Listening Yard tactical arena'
+                                  : isFrankishEstateArena
+                                    ? 'Frankish Estate tactical arena'
+                                    : isStructuresArena
+                                      ? 'Timber Gate tactical arena'
+                                      : isFireArena
+                                        ? 'Fire tactical arena'
+                                        : supportsRanged
+                                          ? 'Ranged tactical arena'
+                                          : isCombinedSkirmishArena
+                                            ? 'Combined skirmish tactical arena'
+                                            : isSkirmishArena
+                                              ? 'Skirmish tactical arena'
+                                              : isMoraleArena
+                                                ? 'Morale tactical arena'
+                                                : isShieldwallArena
+                                                  ? 'Shieldwall tactical arena'
+                                                  : isDuelArena
+                                                    ? 'Melee duel tactical arena'
+                                                    : isTrafficArena
+                                                      ? 'Traffic tactical arena'
+                                                      : isChokepointArena
+                                                        ? 'Chokepoint tactical arena'
+                                                        : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -3821,6 +3857,63 @@ function CommandBattle({
                 </select>
               </label>
               <span>Select a spear, sword or axe group and choose Engage nearby.</span>
+            </section>
+          )}
+
+          {isInfantryChargeArena && (
+            <section className="command-preview__weather-bar" aria-label="Charge Trial controls">
+              <label>
+                Approach
+                <select
+                  value={infantryChargeLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('infantry-charge'),
+                      window.location.origin,
+                    );
+                    if (event.target.value === 'rested') next.searchParams.delete('charge-layout');
+                    else next.searchParams.set('charge-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {INFANTRY_CHARGE_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {infantryChargeLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={ordersDisabled || selectedGroup?.groupId !== INFANTRY_CHARGE_GROUP_ID}
+                onClick={() =>
+                  submitOrder({
+                    kind: 'move',
+                    destinationMeters: INFANTRY_CHARGE_DESTINATION,
+                    ...(infantryChargeLayout === 'walk-in' ? {} : { style: 'charge' }),
+                  })
+                }
+              >
+                {infantryChargeLayout === 'walk-in' ? 'Walk in' : 'Charge lane'}
+              </button>
+              <output data-charge-phase={infantryCharge?.phase ?? 'ready'}>
+                {infantryCharge?.phase === 'approach'
+                  ? `Approach · ${infantryCharge.speedMetersPerSecond.toFixed(2)} m/s`
+                  : infantryCharge?.phase === 'recovery'
+                    ? 'Recovering'
+                    : 'Ready'}
+              </output>
+              {infantryCharge?.bodyContact && (
+                <span>
+                  Body hit at {infantryCharge.bodyContact.speedMetersPerSecond.toFixed(2)} m/s
+                </span>
+              )}
+              {infantryChargeLayout === 'walk-in' && (
+                <span>Choose Engage nearby when the warrior reaches the marker.</span>
+              )}
+              {infantryChargeLayout === 'interrupted' && (
+                <span>Choose Hold position while the warrior is approaching.</span>
+              )}
             </section>
           )}
 

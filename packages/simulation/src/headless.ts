@@ -212,6 +212,13 @@ import {
   WAR_DOG_ID,
   WAR_DOG_LAYOUTS,
 } from './warDogScenario.js';
+import {
+  createInfantryChargeScenario,
+  INFANTRY_CHARGE_DESTINATION,
+  INFANTRY_CHARGE_GROUP_ID,
+  INFANTRY_CHARGE_LAYOUTS,
+  type InfantryChargeLayout,
+} from './infantryChargeScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -1021,6 +1028,25 @@ export function engagementStanceRun(
   };
 }
 
+export function infantryChargeRun(layout: InfantryChargeLayout): HeadlessRun {
+  const scenario = createInfantryChargeScenario(layout);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  const walk = layout === 'walk-in';
+  const commands = [
+    issue(0, 'approach', INFANTRY_CHARGE_GROUP_ID, 1, {
+      kind: 'move',
+      destinationMeters: INFANTRY_CHARGE_DESTINATION,
+      ...(walk ? {} : { style: 'charge' }),
+    }),
+  ];
+  if (walk)
+    commands.push(issue(105, 'walk-contact', INFANTRY_CHARGE_GROUP_ID, 1, { kind: 'engage' }));
+  if (layout === 'interrupted')
+    commands.push(issue(44, 'interrupt-approach', INFANTRY_CHARGE_GROUP_ID, 1, { kind: 'hold' }));
+  return { schemaVersion: 1, battleId, scenario, commands, finalTick: 180 };
+}
+
 export function localGuardRun(layout: LocalGuardLayout): HeadlessRun {
   const scenario = createLocalGuardScenario(layout);
   return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 90 };
@@ -1641,6 +1667,17 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(clearanceTrialRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--infantry-charge') {
+    const requested = process.argv[3] ?? 'rested';
+    const layout = INFANTRY_CHARGE_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown Charge Trial layout. Choose ${INFANTRY_CHARGE_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(infantryChargeRun(layout), createRapierSpatialQueries))}\n`,
     );
     return;
   }

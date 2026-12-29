@@ -133,6 +133,7 @@ import {
   MELEE_CLEARANCE_RULESET_ID,
   ENGAGEMENT_STANCE_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
+  INFANTRY_CHARGE_RULESET_ID,
   supportsEngagementStance,
   supportsMeleeClearance,
   supportsTerrainGateRuleset,
@@ -159,6 +160,7 @@ import {
   type AutomaticCombatIntent,
 } from './engagementStance.js';
 import { LocalGuard } from './localGuard.js';
+import { InfantryCharges } from './infantryCharge.js';
 import {
   VOICE_ORDER_FACING_HALF_ANGLE_RADIANS,
   VOICE_ORDER_MAXIMUM_RANGE_METERS,
@@ -429,6 +431,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return MELEE_CLEARANCE_SESSION_BUILD;
     case ENGAGEMENT_STANCE_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
+    case INFANTRY_CHARGE_RULESET_ID:
       return rulesetId;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
@@ -742,6 +745,7 @@ export class BattleSession {
   private readonly shieldwallEnabled: boolean;
   private readonly rangedEnabled: boolean;
   private readonly localGuard?: LocalGuard;
+  private readonly infantryCharges?: InfantryCharges;
   private readonly terrain?: TerrainModel;
   private readonly walkableStructure?: WalkableStructureGeometry;
   private readonly surfaceAssignments?: Map<Identifier, SurfaceAssignment>;
@@ -1235,6 +1239,8 @@ export class BattleSession {
       invalidScenario('Couriers require the courier-orders ruleset.');
     this.validateCommanderSuccessors();
     if (this.scenario.rulesetId === LOCAL_GUARD_RULESET_ID) this.localGuard = new LocalGuard();
+    if (this.scenario.rulesetId === INFANTRY_CHARGE_RULESET_ID)
+      this.infantryCharges = new InfantryCharges();
     this.refreshShieldBraces();
     this.refreshMoraleProjection();
     this.publishPerception();
@@ -2650,6 +2656,9 @@ export class BattleSession {
           }
         : {}),
       ...(this.skirmishOutcome ? { battleOutcome: this.skirmishOutcome.current() } : {}),
+      ...(this.infantryCharges
+        ? { infantryCharges: this.infantryCharges.observe(factionId, this.currentTick) }
+        : {}),
       ...(this.meleeCombat
         ? {
             meleeEvents: this.observationProjection
@@ -3001,11 +3010,13 @@ export class BattleSession {
         if (command.order.destinationSurfaceId === undefined) return 'unsupported-order';
         return this.surfaceMoveRejection(group, command.order);
       }
-      if (
-        command.order.style === 'charge' &&
-        (!this.mounts || this.mountedOnlyGroupMembers(group).length !== group.memberIds.length)
-      )
-        return 'unsupported-order';
+      if (command.order.style === 'charge') {
+        const eligible = this.infantryCharges
+          ? group.movementMemberIds.length > 0 &&
+            group.movementMemberIds.every((id) => this.entityById.get(id)!.speciesId === 'human')
+          : this.mounts && this.mountedOnlyGroupMembers(group).length === group.memberIds.length;
+        if (!eligible) return 'unsupported-order';
+      }
       if (supportsMountedFordRuleset(this.scenario.rulesetId)) {
         const mounted = this.mountedOnlyGroupMembers(group);
         if (mounted.length > 0 && group.movementMemberIds.length > 0)
@@ -5815,7 +5826,23 @@ export class BattleSession {
     }
   }
 
+  private infantryChargeIntents(): ReadonlyMap<LivingEntity, string> {
+    const intents = new Map<LivingEntity, string>();
+    for (const group of this.groups.values()) {
+      const commandId = group.movement?.commandId;
+      if (!commandId || !isCharge(group.activeOrder) || group.passage || group.reformation)
+        continue;
+      for (const id of group.movementMemberIds) {
+        const entity = this.entityById.get(id)!;
+        if (canEngage(entity)) intents.set(entity, commandId);
+      }
+    }
+    return intents;
+  }
+
   private advanceMovement(ordersExecuted: boolean): void {
+    const infantryCharges = this.infantryCharges;
+    infantryCharges?.beginTick(this.currentTick, this.infantryChargeIntents());
     const startPositions = new Map(
       this.entities
         .filter(
@@ -5836,10 +5863,13 @@ export class BattleSession {
     if (this.characterConditionEnabled) {
       for (const entity of this.entities) {
         if (entity.condition?.incapacitated) continue;
+        const readinessStep =
+          characterReadiness(entity.equipment!, entity.condition!, entity.ammunition)
+            .movementSpeedMetersPerSecond / TICK_HZ;
         movementLimits.set(
           entity.entityId,
-          characterReadiness(entity.equipment!, entity.condition!, entity.ammunition)
-            .movementSpeedMetersPerSecond / TICK_HZ,
+          infantryCharges?.stepAllowance(entity.entityId, readinessStep, this.currentTick) ??
+            readinessStep,
         );
       }
       if (this.shieldwallEnabled) {
@@ -6119,10 +6149,17 @@ export class BattleSession {
     if (this.characterConditionEnabled) {
       for (const entity of this.entities) {
         const sweep = accepted.get(entity.entityId);
+        const terrainSweep = sweep && this.terrain ? this.terrainSweeps.get(sweep)! : undefined;
+        infantryCharges?.finishMovement(
+          entity.entityId,
+          sweep,
+          this.currentTick,
+          terrainSweep?.groundDistanceMeters,
+        );
         const travelled = sweep
-          ? this.terrain
-            ? this.terrainSweeps.get(sweep)!.effortDistanceMeters
-            : Math.hypot(sweep.to.x - sweep.from.x, sweep.to.z - sweep.from.z)
+          ? (terrainSweep?.effortDistanceMeters ??
+              Math.hypot(sweep.to.x - sweep.from.x, sweep.to.z - sweep.from.z)) *
+            (infantryCharges?.effortDistanceMultiplier(entity.entityId) ?? 1)
           : 0;
         if (this.meleeCombat) {
           const condition = entity.condition!;
@@ -6140,6 +6177,7 @@ export class BattleSession {
               entity.equipment!,
               travelled,
               entity.ammunition,
+              infantryCharges?.allowsRest(entity.entityId, this.currentTick),
             ).stamina,
           };
         } else {
@@ -6368,13 +6406,16 @@ export class BattleSession {
           group.activeOrder.kind === 'engage'
             ? [...group.movementMemberIds, ...this.mountedGroupMembers(group)]
             : isCharge(group.activeOrder)
-              ? this.mountedGroupMembers(group)
+              ? this.infantryCharges
+                ? group.movementMemberIds
+                : this.mountedGroupMembers(group)
               : [],
         )
         .filter((id) => {
           const entity = this.entityById.get(id)!;
           return (
             !this.contestedCrossingEntityIsAboard(id) &&
+            !this.infantryCharges?.isRecovering(id, this.currentTick) &&
             (!this.moraleSystem || canEngage(entity)) &&
             (!this.rangedEnabled ||
               entity.weaponState === undefined ||
@@ -6685,6 +6726,7 @@ export class BattleSession {
       actionSight !== undefined,
       this.terrain,
       mountedCombat,
+      this.infantryCharges,
     );
     if (releases) projectiles?.launch(releases);
     const dogDamage = this.warDogs?.resolveAttacks(
@@ -6864,7 +6906,12 @@ export class BattleSession {
         commandId,
       );
       rebuilt.activeOrder = clone(group.activeOrder);
-      if (isCharge(rebuilt.activeOrder) && !this.mountedGroupMembers(rebuilt).length)
+      if (
+        isCharge(rebuilt.activeOrder) &&
+        !(this.infantryCharges
+          ? rebuilt.movementMemberIds.length
+          : this.mountedGroupMembers(rebuilt).length)
+      )
         rebuilt.activeOrder = { kind: 'hold' };
       if (group.formation) rebuilt.formation = clone(group.formation);
       rebuilt.engagementStance = group.engagementStance;

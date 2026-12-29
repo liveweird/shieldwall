@@ -10,6 +10,7 @@ import { TICK_HZ } from '../../contracts/src/index.js';
 import { characterReadiness } from './characterCondition.js';
 import { CombatDamage, isIncapacitated, type DamageProposal } from './combatDamage.js';
 import { resolveEquipment } from './equipment.js';
+import type { InfantryChargeImpact } from './infantryCharge.js';
 import {
   bodyAimPoint,
   bodyWithinReach,
@@ -67,6 +68,7 @@ interface PlannedImpact {
   readonly event: MeleeEvent;
   readonly proposal?: DamageProposal;
   readonly horseHit?: HorseCombatHit;
+  readonly infantryContact?: ReturnType<InfantryChargeImpact['bodyContact']>;
 }
 
 interface ContactCandidate extends GeometryContact {
@@ -214,6 +216,7 @@ export class MeleeCombat {
     committedGeometryOnly = false,
     terrain?: TerrainModel,
     mounted?: MountedCombatContext,
+    infantryCharges?: InfantryChargeImpact,
   ): readonly DamageProposal[] {
     this.validateTick(tick);
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -224,7 +227,16 @@ export class MeleeCombat {
         return state?.phase === 'wind-up' && tick >= state.phaseEndsTick;
       })
       .map((entity) =>
-        this.planImpact(tick, entity, sorted, obstacles, committedGeometryOnly, terrain, mounted),
+        this.planImpact(
+          tick,
+          entity,
+          sorted,
+          obstacles,
+          committedGeometryOnly,
+          terrain,
+          mounted,
+          infantryCharges,
+        ),
       )
       .filter((impact): impact is PlannedImpact => impact !== undefined)
       .sort(
@@ -244,6 +256,7 @@ export class MeleeCombat {
         };
       }
       this.pending.delete(impact.attackerId);
+      infantryCharges?.finishImpact(impact.attackerId, tick, impact.infantryContact);
       this.pushEvent(impact.event);
     }
     for (const { horseHit } of impacts) if (horseHit) mounted?.onHorseHit(horseHit);
@@ -448,6 +461,7 @@ export class MeleeCombat {
     committedGeometryOnly: boolean,
     terrain?: TerrainModel,
     mounted?: MountedCombatContext,
+    infantryCharges?: InfantryChargeImpact,
   ): PlannedImpact | undefined {
     const pending = this.pending.get(attacker.entityId);
     if (!pending || pending.impactTick > tick || !attacker.equipment || !attacker.condition) {
@@ -572,13 +586,16 @@ export class MeleeCombat {
     }
     const control = characterReadiness(attacker.equipment, attacker.condition).weaponControl;
     const mount = horseForRider(mounted, attacker.entityId);
-    const chargeBonus =
+    const mountedBonus =
       mount &&
       mount.state.gait === 'canter' &&
       mount.state.speedMetersPerSecond >= 3 &&
       Math.abs(signedFacingDelta(attacker, first.position)) <= Math.PI / 10
         ? Math.min(0.22, mount.state.speedMetersPerSecond * 0.035)
         : 0;
+    const infantryContact =
+      first.kind === 'body' ? infantryCharges?.bodyContact(attacker, first.position) : undefined;
+    const chargeBonus = mountedBonus + (infantryContact?.severityBonus ?? 0);
     const severity = clamp(
       profile.severityMinimum +
         profile.severityRange *
@@ -614,6 +631,7 @@ export class MeleeCombat {
     return {
       attackerId: attacker.entityId,
       targetId: contactTarget!.entityId,
+      infantryContact,
       event: {
         tick,
         attackerId: attacker.entityId,
