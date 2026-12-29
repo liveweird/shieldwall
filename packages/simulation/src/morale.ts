@@ -46,6 +46,8 @@ export interface MoraleProjection {
   readonly supportByEntity: ReadonlyMap<string, number>;
 }
 
+type MoraleDistance = (left: LivingEntity, right: LivingEntity) => number;
+
 interface CasualtyInput {
   readonly ids: readonly string[];
   readonly previousGroups: readonly MoraleGroupInput[];
@@ -120,6 +122,7 @@ function sortedEntities(entities: readonly LivingEntity[]): readonly LivingEntit
 export function projectMorale(
   entities: readonly LivingEntity[],
   groups: readonly MoraleGroupInput[],
+  localDistance: MoraleDistance = horizontalDistance,
 ): MoraleProjection {
   const sorted = sortedEntities(entities);
   const byId = new Map(sorted.map((entity) => [entity.entityId, entity] as const));
@@ -156,7 +159,7 @@ export function projectMorale(
         for (const candidate of commandable) {
           if (
             candidate.entityId !== member.entityId &&
-            horizontalDistance(member, candidate) <= SUPPORT_RADIUS_METERS
+            localDistance(member, candidate) <= SUPPORT_RADIUS_METERS
           ) {
             companions += 1;
             if (companions === 2) break;
@@ -166,8 +169,7 @@ export function projectMorale(
       const support = companions / 2;
       const influence = leader
         ? clamp(
-            leaderStrength *
-              clamp(1 - horizontalDistance(member, leader) / LEADERSHIP_RADIUS_METERS),
+            leaderStrength * clamp(1 - localDistance(member, leader) / LEADERSHIP_RADIUS_METERS),
           )
         : 0;
       supportByEntity.set(member.entityId, support);
@@ -233,6 +235,11 @@ export class MoraleSystem {
   private readonly processedCasualtyIds = new Set<string>();
   private lastTick = 0;
 
+  constructor(
+    private readonly localDistance: MoraleDistance = horizontalDistance,
+    private readonly threatDistance: MoraleDistance = pressureDistance,
+  ) {}
+
   initialize(entities: LivingEntity[], groups: readonly MoraleGroupInput[]): void {
     this.knownWoundIds.clear();
     this.safeTicks.clear();
@@ -255,7 +262,7 @@ export class MoraleSystem {
       this.safeTicks.set(entity.entityId, 0);
       if (!active(entity)) this.processedCasualtyIds.add(entity.entityId);
     }
-    const projection = projectMorale(entities, groups);
+    const projection = projectMorale(entities, groups, this.localDistance);
     for (const entity of sortedEntities(entities)) {
       entity.moraleState!.leaderInfluence = projection.influenceByEntity.get(entity.entityId) ?? 0;
       entity.moraleState!.support = projection.supportByEntity.get(entity.entityId) ?? 0;
@@ -281,7 +288,7 @@ export class MoraleSystem {
     this.registerNewEntities(sorted, tick);
 
     const statusBeforeProjection = sorted.map(statusOf);
-    const projection = projectMorale(sorted, groups);
+    const projection = projectMorale(sorted, groups, this.localDistance);
     const currentMembership = membershipByEntity(groups);
     const previousMembership = membershipByEntity(casualties.previousGroups);
     const rallyingGroups = new Set(
@@ -441,7 +448,7 @@ export class MoraleSystem {
           active(recipient) &&
           recipient.factionId === casualty.factionId &&
           (!sight || sight.canSeeEntity(recipient.entityId, casualtyId)) &&
-          horizontalDistance(recipient, casualty) <= CASUALTY_SHOCK_RADIUS_METERS
+          this.localDistance(recipient, casualty) <= CASUALTY_SHOCK_RADIUS_METERS
         ) {
           shock.set(recipient.entityId, (shock.get(recipient.entityId) ?? 0) + amount);
         }
@@ -460,7 +467,7 @@ export class MoraleSystem {
     let exposure = 0;
     for (const enemy of entities) {
       if (enemy.factionId === entity.factionId || !active(enemy)) continue;
-      const distance = pressureDistance(entity, enemy);
+      const distance = this.threatDistance(entity, enemy);
       if (distance < THREAT_RADIUS_METERS) {
         if (sight && !sight.canSeeEntity(entity.entityId, enemy.entityId)) continue;
         exposure += 1 - distance / THREAT_RADIUS_METERS;
@@ -493,7 +500,7 @@ export class MoraleSystem {
     const maximumPressure = ROUTING_ALLY_DRAIN_PER_TICK * 3;
     for (const ally of routingAllies) {
       if (ally.entityId === entity.entityId || ally.factionId !== entity.factionId) continue;
-      const distance = pressureDistance(entity, ally);
+      const distance = this.threatDistance(entity, ally);
       if (distance < THREAT_RADIUS_METERS) {
         if (sight && !sight.canSeeEntity(entity.entityId, ally.entityId)) continue;
         const rate =

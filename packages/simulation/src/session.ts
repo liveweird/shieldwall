@@ -136,6 +136,8 @@ import {
   supportsOverlapRuleset,
   supportsOverlapCombatRuleset,
   TOWER_RULESET_ID,
+  TOWER_COMPANIES_RULESET_ID,
+  supportsTowerRuleset,
   supportsPerceptionRuleset,
   supportsStructuresRuleset,
   supportsTerrainRuleset,
@@ -407,7 +409,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case OVERLAP_COMBAT_RULESET_ID:
       return OVERLAP_COMBAT_RULESET_ID;
     case TOWER_RULESET_ID:
-      return TOWER_RULESET_ID;
+    case TOWER_COMPANIES_RULESET_ID:
+      return rulesetId;
     case MELEE_CLEARANCE_RULESET_ID:
       return MELEE_CLEARANCE_SESSION_BUILD;
     case STRUCTURES_RULESET_ID:
@@ -729,6 +732,7 @@ export class BattleSession {
   private readonly stairReservations?: StairReservationTable;
   private readonly factionStairReservations = new Map<Identifier, StairReservationTable>();
   private readonly stairGroupTransfers = new Map<GroupState, StairGroupTransfer>();
+  private readonly fallenSupportIds = new Map<Identifier, Identifier>();
   private physicalLayout: ObstacleLayout;
   private readonly knownLayouts = new Map<Identifier, ObstacleLayout>();
   private readonly retiringTrafficGates = new Map<Identifier, RetiringTrafficGate[]>();
@@ -910,10 +914,13 @@ export class BattleSession {
           parsed.walkableStructure!,
           parsed.arenaBoundsMeters,
           parsed.rulesetId !== OVERLAP_RULESET_ID,
-          parsed.rulesetId === TOWER_RULESET_ID ? obstacles : undefined,
+          supportsTowerRuleset(parsed.rulesetId) ? obstacles : undefined,
         );
         this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
-        if (parsed.rulesetId === OVERLAP_V2_RULESET_ID) {
+        if (
+          parsed.rulesetId === OVERLAP_V2_RULESET_ID ||
+          parsed.rulesetId === TOWER_COMPANIES_RULESET_ID
+        ) {
           for (const group of parsed.groups) {
             if (group.memberIds.length < 2) continue;
             const supports = new Set(
@@ -1042,8 +1049,12 @@ export class BattleSession {
     this.rangedEnabled = supportsRangedRuleset(this.scenario.rulesetId);
     const skirmishEnabled = supportsSkirmishRuleset(this.scenario.rulesetId);
     const moraleEnabled =
-      this.scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID || skirmishEnabled;
-    this.shieldwallEnabled = this.scenario.rulesetId === SHIELDWALL_RULESET_ID || moraleEnabled;
+      this.scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID ||
+      this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID ||
+      skirmishEnabled;
+    this.shieldwallEnabled =
+      this.scenario.rulesetId === SHIELDWALL_RULESET_ID ||
+      (moraleEnabled && this.scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID);
     this.characterConditionEnabled =
       this.scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID ||
       this.scenario.rulesetId === MELEE_RULESET_ID ||
@@ -1124,7 +1135,8 @@ export class BattleSession {
               obstaclesForFaction: (factionId) => this.knownLayouts.get(factionId)?.obstacles ?? [],
             }
           : undefined,
-        !supportsOverlapCombatRuleset(this.scenario.rulesetId),
+        !supportsOverlapCombatRuleset(this.scenario.rulesetId) ||
+          this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID,
       );
       this.rangedCombat.initialize(this.entities);
       this.projectiles = new ProjectileSystem(
@@ -1133,7 +1145,10 @@ export class BattleSession {
     }
     for (const entity of this.entities) this.entityById.set(entity.entityId, entity);
     if (moraleEnabled) {
-      this.moraleSystem = new MoraleSystem();
+      this.moraleSystem =
+        this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID
+          ? new MoraleSystem(this.towerMoraleDistance, this.towerMoraleDistance)
+          : new MoraleSystem();
       this.moraleSystem.initialize(
         this.entities,
         this.scenario.groups.map(({ groupId, memberIds }) => ({
@@ -1681,9 +1696,10 @@ export class BattleSession {
     commandId?: Identifier,
   ): GroupState {
     const members = memberIds.map((id) => this.entityById.get(id)!);
-    const movementMembers = this.moraleSystem
-      ? members.filter((member) => this.canMoveOnFoot(member))
-      : members;
+    const movementMembers =
+      this.moraleSystem && this.scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID
+        ? members.filter((member) => this.canMoveOnFoot(member))
+        : members;
     const { centroid, offsets } = formationGeometry(
       movementMembers.length ? movementMembers : members,
     );
@@ -2468,9 +2484,10 @@ export class BattleSession {
             ...(this.walkableStructure
               ? {
                   walkableStructure: clone(this.scenario.walkableStructure!),
-                  ownSurfaceAssignments: ownEntities.map(({ entityId }) =>
-                    clone(this.surfaceAssignments!.get(entityId)!),
-                  ),
+                  ownSurfaceAssignments: ownEntities.flatMap(({ entityId }) => {
+                    const assignment = this.surfaceAssignments!.get(entityId);
+                    return assignment ? [clone(assignment)] : [];
+                  }),
                 }
               : {}),
           }
@@ -2588,12 +2605,17 @@ export class BattleSession {
     )
       return 'unsupported-order';
     if (this.walkableStructure) {
+      const supportIds = new Set(
+        group.memberIds.map((id) => this.surfaceAssignments!.get(id)!.supportId),
+      );
+      const [supportId] = supportIds;
       const surfaceCombatOrder =
         supportsOverlapCombatRuleset(this.scenario.rulesetId) &&
-        (order.kind === 'engage' || order.kind === 'shoot') &&
-        group.memberIds.every(
-          (id) => !this.walkableStructure!.connection(this.surfaceAssignments!.get(id)!.supportId),
-        );
+        (order.kind === 'engage' ||
+          order.kind === 'shoot' ||
+          (order.kind === 'rally' && this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID)) &&
+        supportIds.size === 1 &&
+        !this.walkableStructure.connection(supportId);
       if (order.kind !== 'move' && order.kind !== 'hold' && !surfaceCombatOrder)
         return 'unsupported-order';
       if (
@@ -2879,7 +2901,7 @@ export class BattleSession {
       this.scenario.arenaBoundsMeters,
     );
     if (outside) return outside;
-    if (group.memberIds.length > 1) {
+    if (group.memberIds.length > 1 || this.stairGroupTransfers.has(group)) {
       const transfer = this.stairGroupTransfers.get(group);
       if (transfer)
         return transfer.destinationId !== order.destinationSurfaceId
@@ -3407,7 +3429,7 @@ export class BattleSession {
     group.passage = undefined;
     group.reformation = undefined;
     group.nextRecoveryTick = undefined;
-    if (group.memberIds.length > 1) {
+    if (group.memberIds.length > 1 || this.stairGroupTransfers.has(group)) {
       this.surfaceGroupRoutes.delete(group);
       const transfer = this.stairGroupTransfers.get(group);
       if (order.kind === 'move') {
@@ -5388,6 +5410,13 @@ export class BattleSession {
     return { waiting, yielding, stagingOffsets };
   }
 
+  private surfaceGroupCanMove(group: GroupState): boolean {
+    return (
+      this.scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID ||
+      group.memberIds.every((id) => canFollowOrders(this.entityById.get(id)!))
+    );
+  }
+
   private advanceSurfaceMovement(): void {
     const accepted = new Map<Identifier, SupportedSweep>();
     const sweepConflicts = (
@@ -5411,8 +5440,25 @@ export class BattleSession {
     const stepAllowance = (entity: LivingEntity) =>
       characterReadiness(entity.equipment!, entity.condition!, entity.ammunition)
         .movementSpeedMetersPerSecond / TICK_HZ;
+    if (this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID) {
+      for (const group of this.groups.values()) {
+        const travelPending =
+          this.surfaceGroupRoutes.has(group) ||
+          this.stairGroupTransfers.has(group) ||
+          (group.memberIds.length === 1 &&
+            (this.surfaceRoutes.get(group.memberIds[0])?.length ?? 0) > 0);
+        if (group.activeOrder.kind === 'move' && travelPending && !this.surfaceGroupCanMove(group))
+          this.updateMovement(group, { status: 'blocked', reason: 'morale' });
+      }
+    }
     const moving = [...this.groups.values()]
-      .filter((group) => group.activeOrder.kind === 'move' && group.memberIds.length === 1)
+      .filter(
+        (group) =>
+          group.activeOrder.kind === 'move' &&
+          group.memberIds.length === 1 &&
+          !this.stairGroupTransfers.has(group) &&
+          this.surfaceGroupCanMove(group),
+      )
       .sort((left, right) =>
         left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
       );
@@ -5607,6 +5653,7 @@ export class BattleSession {
     for (const [group, route] of [...this.surfaceGroupRoutes].sort(([left], [right]) =>
       left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
     )) {
+      if (!this.surfaceGroupCanMove(group)) continue;
       const members = group.memberIds.map((id) => this.entityById.get(id)!);
       const target = route[0];
       const start = { ...group.centroid, y: members[0].positionMeters.y };
@@ -5683,7 +5730,7 @@ export class BattleSession {
     stepAllowance: (entity: LivingEntity) => number,
   ): void {
     const moving = [...this.stairGroupTransfers]
-      .filter(([group]) => group.activeOrder.kind === 'move')
+      .filter(([group]) => group.activeOrder.kind === 'move' && this.surfaceGroupCanMove(group))
       .sort(([left], [right]) =>
         left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
       );
@@ -5836,7 +5883,9 @@ export class BattleSession {
         if (status === 'arrived') status = 'moving';
       }
       group.centroid =
-        status === 'arrived' && group.activeOrder.kind === 'move'
+        status === 'arrived' &&
+        group.activeOrder.kind === 'move' &&
+        this.scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID
           ? clone(group.activeOrder.destinationMeters)
           : formationGeometry(members).centroid;
       this.updateMovement(
@@ -6784,9 +6833,24 @@ export class BattleSession {
     }));
   }
 
+  private readonly towerMoraleDistance = (left: LivingEntity, right: LivingEntity): number => {
+    const support = (entityId: Identifier) =>
+      this.surfaceAssignments!.get(entityId)?.supportId ?? this.fallenSupportIds.get(entityId);
+    if (support(left.entityId) !== support(right.entityId)) return Number.POSITIVE_INFINITY;
+    return Math.hypot(
+      left.positionMeters.x - right.positionMeters.x,
+      left.positionMeters.y - right.positionMeters.y,
+      left.positionMeters.z - right.positionMeters.z,
+    );
+  };
+
   private refreshMoraleProjection(): void {
     if (!this.moraleSystem) return;
-    this.moraleProjection = projectMorale(this.entities, this.moraleGroups());
+    this.moraleProjection = projectMorale(
+      this.entities,
+      this.moraleGroups(),
+      this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID ? this.towerMoraleDistance : undefined,
+    );
     for (const entity of this.entities) {
       if (!entity.moraleState) continue;
       entity.moraleState = {
@@ -6798,6 +6862,7 @@ export class BattleSession {
   }
 
   private reconcileMovementParticipants(): void {
+    if (this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID) return;
     for (const group of [...this.groups.values()]) {
       const current = group.memberIds.filter((id) => this.canMoveOnFoot(this.entityById.get(id)!));
       if (
@@ -6853,6 +6918,10 @@ export class BattleSession {
         continue;
       const remaining = group.memberIds.filter((id) => !incapacitated.has(id));
       if (remaining.length === group.memberIds.length) continue;
+      if (this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID) {
+        this.reconcileTowerCasualties(group, remaining, incapacitated);
+        continue;
+      }
       if (remaining.length === 0) {
         if (supportsOverlapCombatRuleset(this.scenario.rulesetId)) {
           const [entityId] = group.memberIds;
@@ -6883,6 +6952,70 @@ export class BattleSession {
         this.groups.set(group.groupId, survivors);
       }
       if (this.moraleSystem) this.markTrafficPlanningDirty(group.factionId);
+    }
+  }
+
+  private reconcileTowerCasualties(
+    group: GroupState,
+    remaining: readonly Identifier[],
+    incapacitated: ReadonlySet<Identifier>,
+  ): void {
+    for (const id of group.memberIds) {
+      if (!incapacitated.has(id)) continue;
+      this.fallenSupportIds.set(id, this.surfaceAssignments!.get(id)!.supportId);
+      this.surfaceAssignments!.delete(id);
+      this.surfaceRoutes.delete(id);
+      this.surfaceStairReservations(group.factionId).releaseEntity(id);
+    }
+    const transfer = this.stairGroupTransfers.get(group);
+    this.stairGroupTransfers.delete(group);
+    this.surfaceGroupRoutes.delete(group);
+    if (remaining.length === 0) {
+      this.groups.delete(group.groupId);
+      return;
+    }
+
+    const commandId = group.movement?.commandId;
+    const survivors = this.makeGroupState(
+      group.groupId,
+      group.factionId,
+      remaining,
+      group.revision + 1,
+      commandId,
+    );
+    survivors.activeOrder = clone(group.activeOrder);
+    if (group.formation)
+      survivors.formation = {
+        ...group.formation,
+        filesPerRank: Math.min(group.formation.filesPerRank, remaining.length),
+      };
+    this.groups.set(group.groupId, survivors);
+    if (transfer) {
+      const current = transfer.members[transfer.nextMember];
+      const next = transfer.members
+        .slice(0, transfer.nextMember)
+        .filter(({ entityId }) => !incapacitated.has(entityId)).length;
+      const retained = transfer.members.filter(({ entityId }) => !incapacitated.has(entityId));
+      const preferred = formationGeometry(
+        remaining.map((id) => ({
+          ...this.entityById.get(id)!,
+          positionMeters: retained.find(({ entityId }) => entityId === id)!.destination,
+        })),
+      );
+      survivors.offsets = preferred.offsets;
+      this.stairGroupTransfers.set(survivors, {
+        ...transfer,
+        members: retained,
+        nextMember: next,
+        phase: next >= retained.length ? 'reform' : transfer.phase,
+        leg: current && incapacitated.has(current.entityId) ? 'approach' : transfer.leg,
+      });
+      if (survivors.activeOrder.kind === 'move')
+        this.updateMovement(survivors, { status: 'moving' });
+    } else if (commandId && survivors.activeOrder.kind === 'move') {
+      if (!this.surfaceMoveRejection(survivors, survivors.activeOrder))
+        this.installSurfaceMovementOrder(survivors, survivors.activeOrder, commandId);
+      else this.updateMovement(survivors, { status: 'blocked', reason: 'no-route' });
     }
   }
 
@@ -7016,7 +7149,10 @@ function validateScenarioReferences(
         invalidScenario(`Skirmish faction ${factionId} requires at least one combatant.`);
     }
   }
-  const moraleEnabled = scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID || skirmishEnabled;
+  const moraleEnabled =
+    scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID ||
+    scenario.rulesetId === TOWER_COMPANIES_RULESET_ID ||
+    skirmishEnabled;
   const shieldwallEnabled = scenario.rulesetId === SHIELDWALL_RULESET_ID || moraleEnabled;
   const meleeEnabled =
     scenario.rulesetId === MELEE_RULESET_ID ||
@@ -7254,7 +7390,8 @@ function validateScenarioReferences(
       invalidScenario(`Group ${group.groupId} initial formation requires the shieldwall ruleset.`);
     if (
       (scenario.rulesetId === OVERLAP_RULESET_ID ||
-        scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID) &&
+        scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID ||
+        scenario.rulesetId === TOWER_RULESET_ID) &&
       group.memberIds.length !== 1
     )
       invalidScenario(`Raised deck group ${group.groupId} must remain a singleton.`);

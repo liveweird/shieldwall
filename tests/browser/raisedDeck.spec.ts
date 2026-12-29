@@ -25,11 +25,17 @@ async function expectSelectedGroup(page: Page, groupId: string) {
     .toBe(groupId);
 }
 
-async function issueMove(page: Page, groupId: string, surfaceId: 'ground' | 'raised-platform') {
+async function issueMove(
+  page: Page,
+  groupId: string,
+  surfaceId: 'ground' | 'raised-platform',
+  x = '0',
+  z = '0',
+) {
   await page.getByLabel('Selected group').selectOption(groupId);
   await page.getByLabel('Destination level').selectOption(surfaceId);
-  await page.getByLabel('Destination X').fill('0');
-  await page.getByLabel('Destination Z').fill('0');
+  await page.getByLabel('Destination X').fill(x);
+  await page.getByLabel('Destination Z').fill(z);
   await page.getByRole('button', { name: 'Preview route' }).click();
   const route = page.locator('.command-preview__route-status');
   await expect(route).toHaveAttribute('data-destination-surface', surfaceId);
@@ -228,4 +234,20 @@ test('enters the watchtower from ground and picks its fighting deck through the 
   await page.getByRole('button', { name: '4×', exact: true }).click();
   await expect(detail(page, 'Current level')).toHaveText('Raised platform', { timeout: 100_000 });
   await expect(detail(page, 'Movement')).toHaveText('arrived');
+});
+
+test('plays the Watchtower company with a two-warrior Worker order', async ({ page }) => {
+  test.setTimeout(155_000);
+  await page.goto('/?mode=command&arena=watchtower-companies&renderer=webgl');
+  await expect(page.getByText('Watchtower · Company combat', { exact: true })).toBeVisible();
+  await expectSelectedGroup(page, 'reed-deck-archer');
+  await expect(page.getByRole('button', { name: 'Rally group' })).toBeVisible();
+  await issueMove(page, 'reed-deck-archer', 'raised-platform', '-0.75');
+  await expect(page.locator('.command-preview__route-status')).toContainText(
+    'Single-file corridor',
+  );
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Current level')).toContainText('Stair', { timeout: 100_000 });
+  await expect(detail(page, 'Movement')).toHaveText('arrived', { timeout: 100_000 });
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform');
 });

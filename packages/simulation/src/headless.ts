@@ -164,6 +164,7 @@ import {
   RAISED_DECK_COMBAT_LAYOUTS,
   RAISED_DECK_COMBAT_REED_ID,
 } from './raisedDeckCombatScenario.js';
+import { createTowerCompaniesScenario } from './towerCompaniesScenario.js';
 import {
   createTowerScenario,
   TOWER_INTERIOR_DESTINATION,
@@ -1501,8 +1502,9 @@ async function main(): Promise<void> {
     );
     return;
   }
-  if (process.argv[2] === '--watchtower') {
-    const scenario = createTowerScenario();
+  if (process.argv[2] === '--watchtower' || process.argv[2] === '--watchtower-companies') {
+    const companies = process.argv[2] === '--watchtower-companies';
+    const scenario = companies ? createTowerCompaniesScenario() : createTowerScenario();
     const battleId = `${scenario.scenarioId}-drill`;
     const issue = trainingCommander(battleId);
     process.stdout.write(
@@ -1523,7 +1525,7 @@ async function main(): Promise<void> {
               destinationMeters: TOWER_PLATFORM_DESTINATION,
             }),
           ],
-          finalTick: 1500,
+          finalTick: companies ? 2600 : 1500,
         }),
       )}\n`,
     );

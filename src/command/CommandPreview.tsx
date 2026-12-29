@@ -169,6 +169,7 @@ import {
   createRaisedDeckCombatScenario,
   RAISED_DECK_COMBAT_LAYOUTS,
 } from '../../packages/simulation/src/raisedDeckCombatScenario.js';
+import { createTowerCompaniesScenario } from '../../packages/simulation/src/towerCompaniesScenario.js';
 import { createTowerScenario } from '../../packages/simulation/src/towerScenario.js';
 import {
   CLEARANCE_TRIAL_LAYOUTS,
@@ -332,7 +333,8 @@ const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
 const isRaisedDeckGroupsArena = query.get('arena') === 'raised-deck-groups';
 const isRaisedDeckStairArena = query.get('arena') === 'raised-deck-stair-exchange';
-const isTowerArena = query.get('arena') === 'watchtower';
+const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
+const isTowerArena = query.get('arena') === 'watchtower' || isTowerCompaniesArena;
 const isRaisedDeckCombatArena = isTowerArena || query.get('arena') === 'raised-deck-combat';
 const raisedDeckCombatLayout =
   RAISED_DECK_COMBAT_LAYOUTS.find((layout) => layout === query.get('overlap-layout')) ?? 'deck';
@@ -503,8 +505,11 @@ const isSpearmanArtPreview =
   (isShieldwallArena ||
     (isSkirmishArena && skirmishSize === 12 && !isSpectatorMode && !hasCampaignQuery));
 const supportsMorale =
-  isMoraleArena || isSkirmishArena || (supportsRanged && !isRaisedDeckCombatArena);
-const supportsShieldwall = isShieldwallArena || supportsMorale;
+  isTowerCompaniesArena ||
+  isMoraleArena ||
+  isSkirmishArena ||
+  (supportsRanged && !isRaisedDeckCombatArena);
+const supportsShieldwall = isShieldwallArena || (supportsMorale && !isTowerCompaniesArena);
 const isCombatArena = isDuelArena || supportsShieldwall || isRaisedDeckCombatArena;
 const contactPolicy = query.get('vision') === 'hidden' ? 'hidden' : 'all-visible-sandbox';
 const commandArenas = [
@@ -535,6 +540,7 @@ const commandArenas = [
   'raised-deck-stair-exchange',
   'raised-deck-combat',
   'watchtower',
+  'watchtower-companies',
   'clearance-trial',
   'fire',
   'structures',
@@ -675,6 +681,8 @@ function createCommandScenario() {
       return createRaisedDeckCombatScenario(raisedDeckCombatLayout);
     case 'watchtower':
       return createTowerScenario();
+    case 'watchtower-companies':
+      return createTowerCompaniesScenario();
     case 'winter-meadow':
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
@@ -1192,7 +1200,8 @@ const scenarioGroups: ScenarioGroup[] = [
         'raised-deck-combat',
         isRaisedDeckCombatArena && !isTowerArena,
       ),
-      scenario('Watchtower', 'watchtower', isTowerArena),
+      scenario('Watchtower', 'watchtower', isTowerArena && !isTowerCompaniesArena),
+      scenario('Watchtower companies', 'watchtower-companies', isTowerCompaniesArena),
       scenario('Ember Meadow', 'fire', isFireArena),
     ],
   },
@@ -2222,6 +2231,9 @@ function CommandBattle({
       selectedSupportCounts.set(supportId, (selectedSupportCounts.get(supportId) ?? 0) + 1);
   const selectedSupportId =
     selectedSupportCounts.size === 1 ? selectedSupportCounts.keys().next().value : undefined;
+  const canFightOnSelectedSupport =
+    !isRaisedDeckCombatArena ||
+    (selectedSupportId !== undefined && selectedSupportId !== RAISED_DECK_STAIRS_ID);
   const selectedWeapon = selectedEntity?.equipment
     ? getWeaponProfile(selectedEntity.equipment.weaponProfileId)
     : undefined;
@@ -2688,7 +2700,9 @@ function CommandBattle({
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
               ) : isRaisedDeckArena ? (
-                isTowerArena ? (
+                isTowerCompaniesArena ? (
+                  'Watchtower · Company combat'
+                ) : isTowerArena ? (
                   'Watchtower · Entrance and fighting deck'
                 ) : isRaisedDeckCombatArena ? (
                   'Raised Deck · Combat'
@@ -3104,11 +3118,7 @@ function CommandBattle({
               <div className="command-preview__order-actions">
                 <button
                   type="button"
-                  disabled={
-                    !selectedGroup ||
-                    ordersDisabled ||
-                    (isRaisedDeckCombatArena && selectedSupportId === RAISED_DECK_STAIRS_ID)
-                  }
+                  disabled={!selectedGroup || ordersDisabled || !canFightOnSelectedSupport}
                   onClick={() => submitOrder({ kind: 'engage' })}
                 >
                   Engage nearby
@@ -3123,7 +3133,12 @@ function CommandBattle({
                 {supportsMorale && (
                   <button
                     type="button"
-                    disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
+                    disabled={
+                      !selectedGroup ||
+                      ordersDisabled ||
+                      selectedGroupOnFerry ||
+                      !canFightOnSelectedSupport
+                    }
                     onClick={() => submitOrder({ kind: 'rally' })}
                   >
                     Rally group
@@ -3136,7 +3151,7 @@ function CommandBattle({
                       !groupHasBows ||
                       groupArrows === 0 ||
                       ordersDisabled ||
-                      (isRaisedDeckCombatArena && selectedSupportId === RAISED_DECK_STAIRS_ID)
+                      !canFightOnSelectedSupport
                     }
                     onClick={() => submitOrder({ kind: 'shoot' })}
                   >
