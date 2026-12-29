@@ -41,6 +41,7 @@ Follow the owner's global development and delegation workflow.
 - [Reed March checkpoint](docs/development/l07-reed-march-checkpoint.md) records campaign branches, exact terminal outcomes and durable journal checks.
 - [Shallow Crossing checkpoint](docs/development/l08-shallow-crossing-checkpoint.md) records terrain-derived gate discovery, friendly reservations and matched river crossings.
 - [Single lane checkpoint](docs/development/l08-single-lane-checkpoint.md) records infantry clearance on a one-person ford and the matched profile and traffic results.
+- [Natural gate qualification](docs/development/l08-natural-gate-qualification.md) records two interacting shaped passages, legal infantry sweeps and the 200-warrior workload.
 - [Terrain design](docs/design/terrain.md) identifies the shared heightfield, traversal and water-depth rules.
 - [Water transport design](docs/design/water-transport.md) scopes the first proposed ferry drill and its passenger transfer rules.
 - [M3 terrain checkpoint](docs/development/m3-terrain-checkpoint.md) records the ford and sight drills, exact replays and terrain benchmark.

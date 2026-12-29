@@ -6,6 +6,7 @@ import type {
   LivingEntity,
   ObservedGroup,
 } from '../../packages/contracts/src/index.js';
+import { createAdaptivePlan } from '../../packages/simulation/src/adaptiveMovement.js';
 import { planFormationRoute } from '../../packages/simulation/src/movement.js';
 import { planObservedMountedRoute } from '../../packages/simulation/src/observedMountedPlanning.js';
 import {
@@ -13,7 +14,7 @@ import {
   staticSweepIsClear,
 } from '../../packages/simulation/src/spatial.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
-import { discoverTerrainGates } from '../../packages/simulation/src/terrainBottlenecks.js';
+import { terrainGatesForRuleset } from '../../packages/simulation/src/terrainBottlenecks.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
 import { WalkableStructureGeometry } from '../../packages/simulation/src/walkableStructure.js';
 import {
@@ -24,7 +25,7 @@ import {
   supportsMountedFordRuleset,
   supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
-  TERRAIN_GATES_V2_RULESET_ID,
+  supportsShiftingTerrainGateRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { findNarrowGates, type NarrowGate } from '../../packages/simulation/src/traffic.js';
 import {
@@ -38,7 +39,7 @@ export interface RoutePreview {
   readonly destination: RoutePreviewPoint;
   readonly destinationSurfaceId?: string;
   readonly terrainCostMeters?: number;
-  readonly reason?: 'mixed-mounts';
+  readonly reason?: 'mixed-mounts' | 'unaligned-formation';
 }
 
 export interface RoutePreviewPoint extends GroundPointMeters {
@@ -185,10 +186,14 @@ export function calculateRoutePreview(
     }),
     { x: 0, z: 0 },
   );
-  const offsets = members.map((member) => ({
-    x: member.positionMeters.x - centroid.x,
-    z: member.positionMeters.z - centroid.z,
-  }));
+  const shifting = supportsShiftingTerrainGateRuleset(observation.rulesetId);
+  const observedOffsets = shifting ? group.moveDestinationOffsetsMeters : undefined;
+  const offsets =
+    observedOffsets ??
+    members.map((member) => ({
+      x: member.positionMeters.x - centroid.x,
+      z: member.positionMeters.z - centroid.z,
+    }));
   const team =
     members.length === 1
       ? observation.harnesses?.find(
@@ -275,12 +280,8 @@ export function calculateRoutePreview(
   const gates = supportsTerrainTrafficRuleset(observation.rulesetId)
     ? uniqueGates(
         findNarrowGates(authoredObstacles),
-        supportsTerrainGateRuleset(observation.rulesetId) && terrain
-          ? discoverTerrainGates(
-              terrain,
-              INFANTRY_TRAVERSAL_PROFILE,
-              observation.rulesetId === TERRAIN_GATES_V2_RULESET_ID,
-            )
+        terrain
+          ? terrainGatesForRuleset(terrain, INFANTRY_TRAVERSAL_PROFILE, observation.rulesetId)
           : [],
       )
     : [];
@@ -299,6 +300,74 @@ export function calculateRoutePreview(
   });
   if (!destinationFootprintIsClear) {
     return { kind: 'unreachable', points: [], destination: copiedDestination };
+  }
+
+  if (shifting && observedOffsets?.length === members.length) {
+    const orderedIds = group.movementMemberIds ?? group.memberIds;
+    const knownPositions = new Map(
+      members.map(({ entityId, positionMeters }) => [entityId, positionMeters]),
+    );
+    const moveMembers = orderedIds.map((entityId, index) => ({
+      entityId,
+      position: knownPositions.get(entityId)!,
+      offset: observedOffsets[index],
+    }));
+    if (
+      group.formation &&
+      moveMembers.some(
+        ({ position, offset }) =>
+          (position.x - (centroid.x + offset.x)) ** 2 +
+            (position.z - (centroid.z + offset.z)) ** 2 >
+          1e-18,
+      )
+    ) {
+      return {
+        kind: 'unreachable',
+        points: [],
+        destination: copiedDestination,
+        reason: 'unaligned-formation',
+      };
+    }
+    const plan = createAdaptivePlan(
+      moveMembers,
+      destination,
+      arena,
+      obstacles,
+      false,
+      true,
+      planning,
+    );
+    if (!plan) return { kind: 'unreachable', points: [], destination: copiedDestination };
+    if (plan.kind === 'rigid') {
+      const first = moveMembers[0];
+      const origin = { x: first.position.x - first.offset.x, z: first.position.z - first.offset.z };
+      const points = completeRoute(origin, plan.route);
+      return {
+        kind: 'formation',
+        points,
+        destination: copiedDestination,
+        ...terrainCost(terrain, points, offsets, groundWetnessFraction, snowCoverFraction, profile),
+      };
+    }
+
+    // Show one planned file member's swept route. The marker stays on the group's destination.
+    const lead = plan.members[0];
+    const spine = plan.spineRoute.length ? [plan.spineStart, ...plan.spineRoute] : [];
+    const { x, z } = knownPositions.get(lead.entityId)!;
+    const points = completeRoute({ x, z }, [...lead.feederRoute, ...spine, ...lead.exitRoute]);
+    return {
+      kind: 'single-file',
+      points,
+      destination: copiedDestination,
+      ...terrainCost(
+        terrain,
+        points,
+        [{ x: 0, z: 0 }],
+        groundWetnessFraction,
+        snowCoverFraction,
+        profile,
+      ),
+    };
   }
 
   const formationRoute = planFormationRoute(

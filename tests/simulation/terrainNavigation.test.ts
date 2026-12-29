@@ -9,7 +9,7 @@ import type {
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
-import { findNarrowGates } from '../../packages/simulation/src/traffic.js';
+import { findNarrowGates, type NarrowGate } from '../../packages/simulation/src/traffic.js';
 
 const SINGLE = [{ x: 0, z: 0 }];
 
@@ -78,6 +78,46 @@ describe('S18 weighted terrain routes', () => {
     expect(routeCost(model, start, route)).toBeLessThan(routeCost(model, start, [destination]));
     expect(navigation.route(start, destination, SINGLE)).toEqual(route);
     expect(navigation.diagnostics().cachedEdgeHits).toBeGreaterThan(0);
+  });
+
+  it('keeps a cheaper passable direct route over a checked shifting detour', () => {
+    const bounds = { minX: 0, maxX: 12, minZ: 0, maxZ: 12 };
+    const model = grid(
+      bounds,
+      () => 0,
+      () => ({ surface: 'stone' }),
+    );
+    const start = { x: 2.5, z: 1.5 };
+    const destination = { x: 2.5, z: 10.5 };
+    const mouths = [
+      { x: 7.5, z: 3.5 },
+      { x: 8.5, z: 8.5 },
+    ] as const;
+    const spine = [mouths[0], { x: 8, z: 6 }, mouths[1]];
+    const gate: NarrowGate = {
+      key: 'detour',
+      bounds,
+      lateral: 'x',
+      lengthwise: 'z',
+      lateralMin: 7,
+      lateralMax: 9,
+      lengthwiseMin: 3.5,
+      lengthwiseMax: 8.5,
+      passage: {
+        key: 'detour',
+        bounds,
+        lengthwise: 'z',
+        slices: [bounds],
+        mouthMeters: mouths,
+        pathMeters: spine,
+      },
+    };
+    const navigation = new TerrainNavigation(model, [], INFANTRY_TRAVERSAL_PROFILE, [gate]);
+    expect(routeCost(model, start, [destination])).toBeGreaterThan(9);
+    expect(routeCost(model, start, [destination])).toBeLessThan(
+      routeCost(model, start, [...spine, destination]),
+    );
+    expect(navigation.route(start, destination, SINGLE)).toEqual([destination]);
   });
 
   it('retains a recently used formation footprint as a cold footprint is evicted', () => {

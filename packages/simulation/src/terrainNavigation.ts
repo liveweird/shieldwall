@@ -217,6 +217,37 @@ export class TerrainNavigation implements MovementPlanningQueries {
       return distance(start, destination) <= COST_EPSILON ? [] : [{ ...destination }];
     }
 
+    const routeCost = (route: readonly GroundPointMeters[]) =>
+      route.reduce(
+        (total, point, index) => total + cost(index ? route[index - 1] : start, point)!,
+        0,
+      );
+    let preferredSpine: GroundPointMeters[] | undefined;
+    let preferredCost = Number.POSITIVE_INFINITY;
+    let preferredKey = '';
+    for (const { passage } of this.gates) {
+      if (!passage) continue;
+      const axis = passage.lengthwise;
+      const [low, high] = passage.mouthMeters;
+      const forward = start[axis] <= low[axis] && destination[axis] >= high[axis];
+      const reverse = destination[axis] <= low[axis] && start[axis] >= high[axis];
+      if (!forward && !reverse) continue;
+      const spine = forward ? passage.pathMeters : [...passage.pathMeters].reverse();
+      const candidate = [...spine, destination];
+      const candidateCost = routeCost(candidate);
+      if (
+        Number.isFinite(candidateCost) &&
+        (candidateCost < preferredCost - COST_EPSILON ||
+          (Math.abs(candidateCost - preferredCost) <= COST_EPSILON && passage.key < preferredKey))
+      ) {
+        preferredCost = candidateCost;
+        preferredKey = passage.key;
+        preferredSpine = candidate.filter(
+          (point, index) => distance(index ? candidate[index - 1] : start, point) > COST_EPSILON,
+        );
+      }
+    }
+
     const startNode = this.nodeCount;
     const destinationNode = startNode + 1;
     const sourceConnectors = this.connectors(start);
@@ -302,7 +333,7 @@ export class TerrainNavigation implements MovementPlanningQueries {
         });
       }
     }
-    if (!Number.isFinite(costs[destinationNode])) return undefined;
+    if (!Number.isFinite(costs[destinationNode])) return preferredSpine;
     const route = [destinationNode];
     for (let node = predecessors[destinationNode]; node !== startNode; node = predecessors[node]) {
       route.push(node);
@@ -322,7 +353,9 @@ export class TerrainNavigation implements MovementPlanningQueries {
       if (distance(point(route[index]), waypoint) > COST_EPSILON) smoothed.push({ ...waypoint });
       index = next;
     }
-    return smoothed;
+    return preferredSpine && preferredCost <= routeCost(smoothed) + COST_EPSILON
+      ? preferredSpine
+      : smoothed;
   }
 
   private cacheFor(offsets: readonly GroundPointMeters[]): Map<number, number> {
@@ -354,6 +387,7 @@ export class TerrainNavigation implements MovementPlanningQueries {
   ): readonly (GroundPointMeters | undefined)[] {
     const margin = this.profile.radiusMeters + STATIC_SAFETY_METERS;
     return this.gates.flatMap((gate) => {
+      if (gate.passage) return [undefined, undefined];
       const minLateral =
         gate.lateralMin - Math.min(...offsets.map((offset) => offset[gate.lateral])) + margin;
       const maxLateral =

@@ -38,6 +38,14 @@ import {
 } from '../../packages/simulation/src/terrainScenario.js';
 import { createTerrainTrafficScenario } from '../../packages/simulation/src/terrainTrafficScenario.js';
 import {
+  createShiftingTrafficScenario,
+  shiftingTrafficOrders,
+} from '../../packages/simulation/src/shiftingTrafficScenario.js';
+import {
+  createShiftingCrossingScenario,
+  shiftingCrossingOrders,
+} from '../../packages/simulation/src/shiftingCrossingScenario.js';
+import {
   createTerrainGateScenario,
   TERRAIN_GATE_LAYOUTS,
   terrainGateOrders,
@@ -331,6 +339,29 @@ const isCliffHamletArena = query.get('arena') === 'cliff-hamlet';
 const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
+const isShiftingCrossingArena = query.get('arena') === 'shifting-crossing';
+const isShiftingTrafficArena = query.get('arena') === 'shifting-traffic';
+const shiftingTrafficModes = ['tail', 'convoy', 'opposing-first'] as const;
+const shiftingTrafficMode =
+  shiftingTrafficModes.find((mode) => mode === query.get('traffic-policy')) ?? 'tail';
+const shiftingTrafficLabels = {
+  tail: 'Tail clearance',
+  convoy: 'Same-direction follower first',
+  'opposing-first': 'Opposing line first',
+} as const;
+const isShiftingConvoyDrill = isShiftingTrafficArena && shiftingTrafficMode !== 'tail';
+const isBendingFordArena = isShiftingCrossingArena || isShiftingTrafficArena;
+const isCrossingArena = isShallowCrossingArena || isBendingFordArena;
+const crossingTitle = isShiftingTrafficArena
+  ? 'Shifting Traffic'
+  : isShiftingCrossingArena
+    ? 'Shifting Crossing'
+    : 'Shallow Crossing';
+const shiftingOrderLabels: Record<string, string> = {
+  'reed-north-line': 'Prepare north line',
+  'reed-south-line': 'Prepare south line',
+  'reed-south-followers': 'Prepare south followers',
+};
 const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
@@ -402,7 +433,11 @@ const terrainGateLayoutLabels: Record<TerrainGateLayout, string> = {
   wide: 'Wide shallows',
   single: 'Single lane',
 };
-const terrainGateOpeningOrders = terrainGateOrders();
+const terrainGateOpeningOrders = isShiftingTrafficArena
+  ? shiftingTrafficOrders(shiftingTrafficMode)
+  : isShiftingCrossingArena
+    ? shiftingCrossingOrders()
+    : terrainGateOrders();
 const voiceYardLayout: VoiceYardLayout =
   VOICE_YARD_LAYOUTS.find((layout) => layout === query.get('voice-layout')) ?? 'clear';
 const courierYardLayout: CourierYardLayout =
@@ -491,7 +526,7 @@ const hasTerrain =
   isTerrainSightArena ||
   isRidgeFenceArena ||
   isTerrainTrafficArena ||
-  isShallowCrossingArena ||
+  isCrossingArena ||
   isWeatherArena ||
   isWeatherFordArena ||
   isWinterMeadowArena ||
@@ -550,6 +585,8 @@ const commandArenas = [
   'barricade-trial',
   'terrain-traffic',
   'shallow-crossing',
+  'shifting-crossing',
+  'shifting-traffic',
   'weather',
   'weather-ford',
   'winter-meadow',
@@ -626,6 +663,8 @@ function commandArenaHref(
   if (arena === 'flanking-trial') params.set('approach', selectedFlankingApproach);
   if (arena === 'cover-route') params.set('archers', coverRouteArchers);
   if (arena === 'barricade-trial') params.set('layout', barricadeLayout);
+  if (arena === 'shifting-traffic' && shiftingTrafficMode !== 'tail')
+    params.set('traffic-policy', shiftingTrafficMode);
   if (arena === 'shallow-crossing' && terrainGateLayout !== 'narrow')
     params.set('crossing-layout', terrainGateLayout);
   if (arena === 'dromedary' && dromedaryLayout === 'wide') params.set('dromedary-layout', 'wide');
@@ -698,6 +737,10 @@ function createCommandScenario() {
       return createClearanceTrialScenario(clearanceLayout);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
+    case 'shifting-crossing':
+      return createShiftingCrossingScenario();
+    case 'shifting-traffic':
+      return createShiftingTrafficScenario(shiftingTrafficMode);
     case 'listening-yard':
       return createListeningYardScenario(listeningYardLayout);
     case 'voice-yard':
@@ -1221,6 +1264,8 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Barricade Trial', 'barricade-trial', isBarricadeTrial),
       scenario('Stone Gates', 'terrain-traffic', isTerrainTrafficArena),
       scenario('Shallow Crossing', 'shallow-crossing', isShallowCrossingArena),
+      scenario('Shifting Crossing', 'shifting-crossing', isShiftingCrossingArena),
+      scenario('Shifting Traffic', 'shifting-traffic', isShiftingTrafficArena),
       scenario('Weather field', 'weather', isWeatherArena, 'Restart weather field'),
       scenario('Weather ford', 'weather-ford', isWeatherFordArena, 'Restart weather ford'),
       scenario('Winter Meadow', 'winter-meadow', isWinterMeadowArena),
@@ -1497,7 +1542,7 @@ function CommandBattle({
       ? String(RAISED_DECK_DESTINATION.x)
       : isWinterMeadowArena
         ? String(WINTER_MARCH_DESTINATION.x)
-        : isShallowCrossingArena
+        : isCrossingArena
           ? String(terrainGateOpeningOrders[0].destinationMeters.x)
           : isMessengerArena
             ? String(messengerOpeningDestination.x)
@@ -1518,7 +1563,7 @@ function CommandBattle({
       ? String(RAISED_DECK_DESTINATION.z)
       : isWinterMeadowArena
         ? String(WINTER_MARCH_DESTINATION.z)
-        : isShallowCrossingArena
+        : isCrossingArena
           ? String(terrainGateOpeningOrders[0].destinationMeters.z)
           : isMessengerArena
             ? String(messengerOpeningDestination.z)
@@ -2709,7 +2754,7 @@ function CommandBattle({
                       isListeningYardArena ||
                       isVoiceYardArena ||
                       isMessengerArena ||
-                      isShallowCrossingArena
+                      isCrossingArena
                     ? 'Shieldwall'
                     : 'Training grounds')}
             </h1>
@@ -2739,8 +2784,8 @@ function CommandBattle({
                 `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
-              ) : isShallowCrossingArena ? (
-                `Shallow Crossing · ${terrainGateLayoutLabels[terrainGateLayout]}`
+              ) : isCrossingArena ? (
+                `${crossingTitle} · ${isShiftingConvoyDrill ? shiftingTrafficLabels[shiftingTrafficMode] : isBendingFordArena ? 'Bending ford' : terrainGateLayoutLabels[terrainGateLayout]}`
               ) : isFordArena ? (
                 'Reedwater Ford · CPU skirmish'
               ) : isTerrainSightArena ? (
@@ -2930,8 +2975,10 @@ function CommandBattle({
                         ? 'Move both Reed walkers to the same X and Z on separate levels'
                         : isWinterMeadowArena
                           ? 'March the Reed line across the meadow and observe the winter footing'
-                          : isShallowCrossingArena
-                            ? 'Exchange both Reed lines across the shallow river shelf'
+                          : isCrossingArena
+                            ? isBendingFordArena
+                              ? 'Exchange Reed lines through the bending ford'
+                              : 'Exchange both Reed lines across the shallow river shelf'
                             : isMessengerArena
                               ? isMessengerPursuitArena
                                 ? 'Deliver the movement order to the marching line'
@@ -3043,8 +3090,8 @@ function CommandBattle({
                       ? 'Raised Deck tactical arena'
                       : isClearanceTrial
                         ? 'Clearance Trial tactical arena'
-                        : isShallowCrossingArena
-                          ? 'Shallow Crossing tactical arena'
+                        : isCrossingArena
+                          ? `${crossingTitle} tactical arena`
                           : isListeningYardArena
                             ? 'Listening Yard tactical arena'
                             : isFrankishEstateArena
@@ -3342,7 +3389,9 @@ function CommandBattle({
                           ? 'Single-file corridor'
                           : displayedRoutePreview.preview.reason === 'mixed-mounts'
                             ? 'Split mounted riders from infantry to issue a move'
-                            : 'Unreachable in known terrain'}
+                            : displayedRoutePreview.preview.reason === 'unaligned-formation'
+                              ? 'Reformation route preview unavailable'
+                              : 'Unreachable in known terrain'}
                     </span>
                   </div>
                   {displayedRoutePreview.preview.destinationSurfaceId ? (
@@ -3575,8 +3624,14 @@ function CommandBattle({
                                   ? 'Issue the ground walker and stair walker separate moves to X 0, Z 0. Choose the destination level explicitly, preview the three-dimensional route, and inspect both warriors after they overlap vertically.'
                                   : isWinterMeadowArena
                                     ? 'Issue the matched march while paused, preview the route cost, then compare dry ground, settled cover and active snowfall. Use wide and close views without treating hidden contacts as visible.'
-                                    : isShallowCrossingArena
-                                      ? 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
+                                    : isCrossingArena
+                                      ? isShiftingTrafficArena
+                                        ? isShiftingConvoyDrill
+                                          ? 'Compare which line gets the next turn. Order age and room between warriors determine whether a following line can share the ford.'
+                                          : 'Prepare and issue the three moves while paused. Once the south line clears the ford, the north line can cross while the south line continues inland.'
+                                        : isShiftingCrossingArena
+                                          ? 'Prepare and issue both moves while paused. Preview the route through the bend, then start the clock so the lines can cross in turn.'
+                                          : 'Issue both authored bank-to-bank moves while paused. Preview either route to inspect the shallow approach; the narrow shelf requires friendly yielding, while the wide shelf provides separate lanes.'
                                       : isTerrainTrafficArena
                                         ? 'Send Reed lines 0 and 1 to X 6, Z -15 and X -6, Z 15. Send lines 2 and 3 to X -5, Z -19 and X 5, Z 19. Advance at 4× to watch them exchange sides through both gates.'
                                         : isFordArena
@@ -4429,6 +4484,60 @@ function CommandBattle({
                   ? 'The shifted shallow bed leaves one shared lane, so the lines must cross in turn.'
                   : 'The shallow terrain itself defines the available lanes.'}
               </span>
+            </section>
+          )}
+          {isBendingFordArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label={`${crossingTitle} orders`}
+            >
+              {isShiftingTrafficArena && (
+                <label htmlFor="shifting-traffic-mode">
+                  Passage drill
+                  <select
+                    id="shifting-traffic-mode"
+                    value={shiftingTrafficMode}
+                    onChange={(event) => {
+                      const next = new URL(
+                        commandArenaHref('shifting-traffic'),
+                        window.location.origin,
+                      );
+                      if (event.target.value === 'tail') next.searchParams.delete('traffic-policy');
+                      else next.searchParams.set('traffic-policy', event.target.value);
+                      window.location.assign(next);
+                    }}
+                  >
+                    {shiftingTrafficModes.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {shiftingTrafficLabels[mode]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <span>
+                {isShiftingConvoyDrill
+                  ? `While paused, issue the south line's move. Play briefly at 1× and pause before issuing the ${shiftingTrafficMode === 'convoy' ? 'south followers' : 'north line'} move. Repeat for the last line, then resume.`
+                  : isShiftingTrafficArena
+                    ? 'Prepare and issue the three moves while paused, then start the clock.'
+                    : 'Prepare both bank-to-bank moves while paused, then start the clock.'}
+              </span>
+              <div className="command-preview__order-actions">
+                {terrainGateOpeningOrders.map(({ groupId, destinationMeters }) => (
+                  <button
+                    key={groupId}
+                    type="button"
+                    disabled={!observation?.ownGroups.some((group) => group.groupId === groupId)}
+                    onClick={() => {
+                      chooseGroup(groupId);
+                      setDestinationX(String(destinationMeters.x));
+                      setDestinationZ(String(destinationMeters.z));
+                    }}
+                  >
+                    {shiftingOrderLabels[groupId]}
+                  </button>
+                ))}
+              </div>
             </section>
           )}
           {isMessengerCpuArena && (
