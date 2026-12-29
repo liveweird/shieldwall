@@ -532,7 +532,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify multiple equally exposed enemies, one clear target, different cover per archer, target loss and equal-tick replays. Use the same acquisition rules for player and CPU archers. [Ranged design](../docs/design/ranged.md#distributing-targets).
   - Evidence: playable shot distribution, one viable target, individual cover and late loss comparisons, player and CPU checks, and 200-archer qualification. [Volley Yard checkpoint](../docs/development/l16-volley-yard-checkpoint.md).
 
-- [ ] **L17 — Vary melee timing within a formation**
+- [x] **L17 — Vary melee timing within a formation**
   - Stagger individual attack commitments and subsequent exchanges in standing formations. Use bounded variation in authoritative battle time, with each warrior's readiness, weapon and available opening still governing an attack. Preserve the possibility of simultaneous strikes when they arise naturally.
   - Drive animation and contact feedback from the resulting individual phases. Keep visible weapon contact aligned with each simulation impact.
   - Verify a matched shieldwall clash with equally equipped warriors, including the first attack and repeated exchanges. Check close and tactical views, timing at pause and across speeds, and replay compatibility. [Melee design](../docs/design/melee.md#timing-within-a-formation).
+  - Evidence: playable fixed and varied lines, repeated contacts, an equal-tick rate check, close and tactical poses, and a 200-warrior workload. [Melee Timing checkpoint](../docs/development/l17-melee-cadence-checkpoint.md).

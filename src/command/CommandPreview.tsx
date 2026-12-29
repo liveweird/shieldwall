@@ -234,6 +234,7 @@ import {
   LOCAL_GUARD_RIGHT_ID,
   type LocalGuardLayout,
 } from '../../packages/simulation/src/localGuardScenario.js';
+import { createMeleeCadenceScenario } from '../../packages/simulation/src/meleeCadenceScenario.js';
 import {
   ACTIVE_DEFENSE_LAYOUTS,
   createActiveDefenseScenario,
@@ -483,6 +484,8 @@ const isLastArrowArena = query.get('arena') === 'last-arrow';
 const sidearmLoadout = query.get('sidearm') === 'sword' ? 'sword' : 'knife';
 const sidearmLabels = { knife: 'Belt knife', sword: 'Sword control' } as const;
 const isVolleyYardArena = query.get('arena') === 'volley-yard';
+const isMeleeCadenceArena = query.get('arena') === 'melee-cadence';
+const meleeCadence = query.get('cadence') === 'fixed' ? 'fixed' : 'varied';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -779,6 +782,7 @@ const hasTerrain =
   isWeaponPickupArena ||
   isLastArrowArena ||
   isVolleyYardArena ||
+  isMeleeCadenceArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -866,6 +870,7 @@ const commandArenas = [
   'weapon-pickup',
   'last-arrow',
   'volley-yard',
+  'melee-cadence',
   'fire',
   'structures',
   'custom',
@@ -950,6 +955,7 @@ function commandArenaHref(
   if (arena === 'last-arrow' && sidearmLoadout === 'sword') params.set('sidearm', sidearmLoadout);
   if (arena === 'weapon-loss' && weaponLossLayout !== 'spare')
     params.set('weapon-layout', weaponLossLayout);
+  if (arena === 'melee-cadence' && meleeCadence === 'fixed') params.set('cadence', meleeCadence);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
     params.set('defense-layout', engagementStanceLayout);
   if (arena === 'active-defense') {
@@ -1077,6 +1083,8 @@ function createCommandScenario() {
       return createWeaponLossScenario(weaponLossLayout);
     case 'weapon-pickup':
       return createWeaponPickupScenario();
+    case 'melee-cadence':
+      return createMeleeCadenceScenario(meleeCadence);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':
@@ -1632,6 +1640,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
       scenario('Last Arrow', 'last-arrow', isLastArrowArena),
       scenario('Volley Yard', 'volley-yard', isVolleyYardArena),
+      scenario('Melee Timing', 'melee-cadence', isMeleeCadenceArena),
     ],
   },
   {
@@ -2337,6 +2346,12 @@ function CommandBattle({
     (entity) =>
       entity.entityId === selectedEntityId && selectedGroup?.memberIds.includes(entity.entityId),
   );
+  const selectedCadenceImpact =
+    isMeleeCadenceArena && selectedEntity
+      ? observation?.meleeEvents
+          ?.filter(({ attackerId }) => attackerId === selectedEntity.entityId)
+          .at(-1)
+      : undefined;
   const selectedMembers =
     observation?.ownEntities.filter((entity) =>
       selectedGroup?.memberIds.includes(entity.entityId),
@@ -3286,6 +3301,8 @@ function CommandBattle({
                 `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
               ) : isWeaponPickupArena ? (
                 'Weapon Recovery · Shared equipment'
+              ) : isMeleeCadenceArena ? (
+                'Melee Timing · Matched shieldwalls'
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
@@ -3604,41 +3621,43 @@ function CommandBattle({
                             ? 'Engagement Stances tactical arena'
                             : isLocalGuardArena
                               ? 'Guard Trial tactical arena'
-                              : isVolleyYardArena
-                                ? 'Volley Yard tactical arena'
-                                : isActiveDefenseArena
-                                  ? 'Active Defense tactical arena'
-                                  : isEvasionArena
-                                    ? 'Evasion Trial tactical arena'
-                                    : isInfantryChargeArena
-                                      ? 'Charge Trial tactical arena'
-                                      : isCrossingArena
-                                        ? `${crossingTitle} tactical arena`
-                                        : isListeningYardArena
-                                          ? 'Listening Yard tactical arena'
-                                          : isFrankishEstateArena
-                                            ? 'Frankish Estate tactical arena'
-                                            : isStructuresArena
-                                              ? 'Timber Gate tactical arena'
-                                              : isFireArena
-                                                ? 'Fire tactical arena'
-                                                : supportsRanged
-                                                  ? 'Ranged tactical arena'
-                                                  : isCombinedSkirmishArena
-                                                    ? 'Combined skirmish tactical arena'
-                                                    : isSkirmishArena
-                                                      ? 'Skirmish tactical arena'
-                                                      : isMoraleArena
-                                                        ? 'Morale tactical arena'
-                                                        : isShieldwallArena
-                                                          ? 'Shieldwall tactical arena'
-                                                          : isDuelArena
-                                                            ? 'Melee duel tactical arena'
-                                                            : isTrafficArena
-                                                              ? 'Traffic tactical arena'
-                                                              : isChokepointArena
-                                                                ? 'Chokepoint tactical arena'
-                                                                : 'Condition drill tactical arena'
+                              : isMeleeCadenceArena
+                                ? 'Melee Timing tactical arena'
+                                : isVolleyYardArena
+                                  ? 'Volley Yard tactical arena'
+                                  : isActiveDefenseArena
+                                    ? 'Active Defense tactical arena'
+                                    : isEvasionArena
+                                      ? 'Evasion Trial tactical arena'
+                                      : isInfantryChargeArena
+                                        ? 'Charge Trial tactical arena'
+                                        : isCrossingArena
+                                          ? `${crossingTitle} tactical arena`
+                                          : isListeningYardArena
+                                            ? 'Listening Yard tactical arena'
+                                            : isFrankishEstateArena
+                                              ? 'Frankish Estate tactical arena'
+                                              : isStructuresArena
+                                                ? 'Timber Gate tactical arena'
+                                                : isFireArena
+                                                  ? 'Fire tactical arena'
+                                                  : supportsRanged
+                                                    ? 'Ranged tactical arena'
+                                                    : isCombinedSkirmishArena
+                                                      ? 'Combined skirmish tactical arena'
+                                                      : isSkirmishArena
+                                                        ? 'Skirmish tactical arena'
+                                                        : isMoraleArena
+                                                          ? 'Morale tactical arena'
+                                                          : isShieldwallArena
+                                                            ? 'Shieldwall tactical arena'
+                                                            : isDuelArena
+                                                              ? 'Melee duel tactical arena'
+                                                              : isTrafficArena
+                                                                ? 'Traffic tactical arena'
+                                                                : isChokepointArena
+                                                                  ? 'Chokepoint tactical arena'
+                                                                  : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -4584,6 +4603,28 @@ function CommandBattle({
                     })}
                 </ul>
               )}
+            </section>
+          )}
+
+          {isMeleeCadenceArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Melee timing trial"
+            >
+              <label>
+                Attack timing
+                <select
+                  value={meleeCadence}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('melee-cadence'), window.location.origin);
+                    next.searchParams.set('cadence', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="varied">Varied</option>
+                  <option value="fixed">Fixed</option>
+                </select>
+              </label>
             </section>
           )}
 
@@ -7230,7 +7271,25 @@ function CommandBattle({
                   {selectedEntity.meleeState && (
                     <div>
                       <dt>Combat phase</dt>
-                      <dd>{selectedEntity.meleeState.phase}</dd>
+                      <dd
+                        data-melee-phase-start={selectedEntity.meleeState.phaseStartedTick}
+                        data-melee-phase-end={
+                          'phaseEndsTick' in selectedEntity.meleeState
+                            ? selectedEntity.meleeState.phaseEndsTick
+                            : undefined
+                        }
+                      >
+                        {selectedEntity.meleeState.phase}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedCadenceImpact && (
+                    <div>
+                      <dt>Latest strike</dt>
+                      <dd>
+                        {displayWoundPart(selectedCadenceImpact.result)} · Tick{' '}
+                        {selectedCadenceImpact.tick}
+                      </dd>
                     </div>
                   )}
                   {selectedEntity.condition.bloodLossFraction !== undefined && (

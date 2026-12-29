@@ -200,6 +200,8 @@ Open [Last Arrow](http://127.0.0.1:5173/?mode=command&arena=last-arrow) to spend
 
 Open [Turning Yard](http://127.0.0.1:5173/?mode=command&arena=turning-yard) to try quarter and half turns in place and compare a wall stopped by a post. Pass `--turning-yard` for the matched orders and replay. [Turning Yard checkpoint](docs/development/l15-turning-yard-checkpoint.md).
 
+Open [Melee Timing](http://127.0.0.1:5173/?mode=command&arena=melee-cadence) to compare varied and fixed strike timing in two matched shieldwalls. [Melee Timing checkpoint](docs/development/l17-melee-cadence-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

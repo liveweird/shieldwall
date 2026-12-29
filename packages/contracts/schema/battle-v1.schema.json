@@ -2338,7 +2338,8 @@
                   "l13-weapon-loss-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
-                  "l15-reorientation-v1"
+                  "l15-reorientation-v1",
+                  "l17-melee-cadence-v1"
                 ]
               }
             }
