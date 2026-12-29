@@ -165,6 +165,12 @@ import {
   RAISED_DECK_COMBAT_REED_ID,
 } from './raisedDeckCombatScenario.js';
 import {
+  createTowerScenario,
+  TOWER_INTERIOR_DESTINATION,
+  TOWER_PLATFORM_DESTINATION,
+  TOWER_VISITOR_ID,
+} from './towerScenario.js';
+import {
   CLEARANCE_STATIONS,
   CLEARANCE_TRIAL_LAYOUTS,
   createClearanceTrialScenario,
@@ -1492,6 +1498,34 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(winterMeadowRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--watchtower') {
+    const scenario = createTowerScenario();
+    const battleId = `${scenario.scenarioId}-drill`;
+    const issue = trainingCommander(battleId);
+    process.stdout.write(
+      `${JSON.stringify(
+        runHeadless({
+          schemaVersion: 1,
+          battleId,
+          scenario,
+          commands: [
+            issue(0, 'enter-watchtower', TOWER_VISITOR_ID, 1, {
+              kind: 'move',
+              destinationSurfaceId: RAISED_DECK_GROUND_ID,
+              destinationMeters: TOWER_INTERIOR_DESTINATION,
+            }),
+            issue(220, 'climb-watchtower', TOWER_VISITOR_ID, 1, {
+              kind: 'move',
+              destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+              destinationMeters: TOWER_PLATFORM_DESTINATION,
+            }),
+          ],
+          finalTick: 1500,
+        }),
+      )}\n`,
     );
     return;
   }

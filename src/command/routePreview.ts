@@ -27,6 +27,7 @@ import {
   supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
   TERRAIN_GATES_V2_RULESET_ID,
+  TOWER_RULESET_ID,
 } from '../../packages/simulation/src/rulesets.js';
 import { findNarrowGates, type NarrowGate } from '../../packages/simulation/src/traffic.js';
 import {
@@ -223,11 +224,13 @@ export function calculateRoutePreview(
     );
     const [fromSupportId] = supportIds;
     const radius = CHARACTER_RADIUS_METERS;
-    const groupsOnSurfaces = observation.rulesetId === OVERLAP_V2_RULESET_ID;
+    const tower = observation.rulesetId === TOWER_RULESET_ID;
+    const groupsOnSurfaces = tower || observation.rulesetId === OVERLAP_V2_RULESET_ID;
     const geometry = new WalkableStructureGeometry(
       observation.walkableStructure,
       arena,
       groupsOnSurfaces,
+      tower ? observation.obstacles : undefined,
     );
     const destinationPose = geometry.supportPose(destinationSurfaceId, destination, radius);
     const fromY = members.reduce(

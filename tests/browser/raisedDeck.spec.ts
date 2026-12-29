@@ -197,3 +197,35 @@ test('plays the opt-in deck combat through the Worker', async ({ page }) => {
   await expect(ranged).toContainText('Arrow released', { timeout: 55_000 });
   await expect(ranged).toContainText('hill-deck-guard');
 });
+
+test('enters the watchtower from ground and picks its fighting deck through the Worker', async ({
+  page,
+}) => {
+  test.setTimeout(155_000);
+  await page.goto('/?mode=command&arena=watchtower&renderer=webgl');
+  await expect(
+    page.getByText('Watchtower · Entrance and fighting deck', { exact: true }),
+  ).toBeVisible();
+  await expectSelectedGroup(page, 'reed-deck-archer');
+  await issueMove(page, 'reed-deck-archer', 'ground');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.00 m · Y 0.00 m');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  const battlefield = page.getByRole('region', { name: 'Battlefield view' });
+  await battlefield.scrollIntoViewIfNeeded();
+  const bounds = await battlefield.boundingBox();
+  if (!bounds) throw new Error('Watchtower canvas has no bounds');
+  const visual = page.locator('[data-raised-x-ratio]');
+  await expect(visual).toHaveAttribute('data-raised-x-ratio', /[0-9]/);
+  const x = Number(await visual.getAttribute('data-raised-x-ratio'));
+  const y = Number(await visual.getAttribute('data-raised-y-ratio'));
+  await page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y, {
+    button: 'right',
+  });
+  await expect(page.getByLabel('Destination level')).toHaveValue('raised-platform');
+  await expect(page.locator('[data-surface-id]')).toHaveAttribute('data-y', '3');
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Current level')).toHaveText('Raised platform', { timeout: 100_000 });
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+});

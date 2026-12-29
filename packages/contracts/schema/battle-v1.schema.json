@@ -2153,7 +2153,14 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l10-overlap-v1", "l10-overlap-v2", "l10-overlap-combat-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l10-overlap-v1",
+                  "l10-overlap-v2",
+                  "l10-overlap-combat-v1",
+                  "l10-tower-v1"
+                ]
+              }
             }
           },
           "then": {
@@ -2163,11 +2170,25 @@
               "walkableStructure": true,
               "surfaceAssignments": true,
               "contactPolicy": { "const": "line-of-sight" },
-              "skirmish": false,
-              "obstacles": { "type": "array", "maxItems": 0 }
+              "skirmish": false
             }
           },
           "else": { "properties": { "walkableStructure": false, "surfaceAssignments": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l10-tower-v1" } } },
+          "then": {
+            "required": ["obstacles"],
+            "properties": { "obstacles": { "type": "array", "minItems": 4 } }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l10-overlap-v1", "l10-overlap-v2", "l10-overlap-combat-v1"] }
+            }
+          },
+          "then": { "properties": { "obstacles": { "type": "array", "maxItems": 0 } } }
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l13-melee-clearance-v1" } } },
@@ -3159,7 +3180,14 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l10-overlap-v1", "l10-overlap-v2", "l10-overlap-combat-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l10-overlap-v1",
+                  "l10-overlap-v2",
+                  "l10-overlap-combat-v1",
+                  "l10-tower-v1"
+                ]
+              }
             }
           },
           "then": {

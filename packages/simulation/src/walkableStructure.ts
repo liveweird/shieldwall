@@ -126,6 +126,7 @@ export class WalkableStructureGeometry {
     arena: ArenaBoundsMeters,
     // The overlap v1 route uses inclusive bounds when validating its resting endpoints.
     private readonly allowGroundTangency = false,
+    perimeterWalls: readonly ArenaObstacle[] = [],
   ) {
     if (!validBounds(arena)) throw new RangeError('Walkable structure arena bounds are invalid.');
     this.arena = freezeBounds(arena);
@@ -271,8 +272,36 @@ export class WalkableStructureGeometry {
     this.connectionById = new Map(
       this.connections.map((connection) => [connection.connectionId, connection]),
     );
-    this.groundBlockers = Object.freeze(
-      this.connections.map((connection) => {
+    for (const wall of perimeterWalls) {
+      const wallBounds = wall.boundsMeters;
+      if (
+        (wall.baseElevationMeters ?? 0) !== 0 ||
+        this.platforms.some(
+          ({ boundsMeters: deck }) =>
+            wallBounds.minX < deck.maxX &&
+            wallBounds.maxX > deck.minX &&
+            wallBounds.minZ < deck.maxZ &&
+            wallBounds.maxZ > deck.minZ,
+        ) ||
+        this.connections.some(({ lowerLandingMeters, upperLandingMeters, widthMeters }) =>
+          segmentEntersBounds(
+            { from: lowerLandingMeters, to: upperLandingMeters },
+            {
+              minX: wallBounds.minX - widthMeters / 2,
+              maxX: wallBounds.maxX + widthMeters / 2,
+              minZ: wallBounds.minZ - widthMeters / 2,
+              maxZ: wallBounds.maxZ + widthMeters / 2,
+            },
+          ),
+        )
+      )
+        throw new RangeError(
+          'Tower walls must be grounded around the platform and clear of the stair.',
+        );
+    }
+    this.groundBlockers = Object.freeze([
+      ...perimeterWalls.map((wall) => freezeBounds(wall.boundsMeters)),
+      ...this.connections.map((connection) => {
         const lower = connection.lowerLandingMeters;
         const upper = connection.upperLandingMeters;
         const firstRaisedProgress = 1 / connection.stepCount;
@@ -296,7 +325,7 @@ export class WalkableStructureGeometry {
               },
         );
       }),
-    );
+    ]);
     for (const connection of this.connections) {
       const lower = this.supportPose(
         connection.connectionId,

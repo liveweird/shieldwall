@@ -169,6 +169,7 @@ import {
   createRaisedDeckCombatScenario,
   RAISED_DECK_COMBAT_LAYOUTS,
 } from '../../packages/simulation/src/raisedDeckCombatScenario.js';
+import { createTowerScenario } from '../../packages/simulation/src/towerScenario.js';
 import {
   CLEARANCE_TRIAL_LAYOUTS,
   createClearanceTrialScenario,
@@ -331,7 +332,8 @@ const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
 const isRaisedDeckGroupsArena = query.get('arena') === 'raised-deck-groups';
 const isRaisedDeckStairArena = query.get('arena') === 'raised-deck-stair-exchange';
-const isRaisedDeckCombatArena = query.get('arena') === 'raised-deck-combat';
+const isTowerArena = query.get('arena') === 'watchtower';
+const isRaisedDeckCombatArena = isTowerArena || query.get('arena') === 'raised-deck-combat';
 const raisedDeckCombatLayout =
   RAISED_DECK_COMBAT_LAYOUTS.find((layout) => layout === query.get('overlap-layout')) ?? 'deck';
 const isRaisedDeckArena =
@@ -532,6 +534,7 @@ const commandArenas = [
   'raised-deck-groups',
   'raised-deck-stair-exchange',
   'raised-deck-combat',
+  'watchtower',
   'clearance-trial',
   'fire',
   'structures',
@@ -670,6 +673,8 @@ function createCommandScenario() {
       return createRaisedDeckStairGroupsScenario(true);
     case 'raised-deck-combat':
       return createRaisedDeckCombatScenario(raisedDeckCombatLayout);
+    case 'watchtower':
+      return createTowerScenario();
     case 'winter-meadow':
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
@@ -1182,7 +1187,12 @@ const scenarioGroups: ScenarioGroup[] = [
       ),
       scenario('Raised Deck formations', 'raised-deck-groups', isRaisedDeckGroupsArena),
       scenario('Raised Deck stair exchange', 'raised-deck-stair-exchange', isRaisedDeckStairArena),
-      scenario('Raised Deck combat', 'raised-deck-combat', isRaisedDeckCombatArena),
+      scenario(
+        'Raised Deck combat',
+        'raised-deck-combat',
+        isRaisedDeckCombatArena && !isTowerArena,
+      ),
+      scenario('Watchtower', 'watchtower', isTowerArena),
       scenario('Ember Meadow', 'fire', isFireArena),
     ],
   },
@@ -2678,7 +2688,9 @@ function CommandBattle({
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
               ) : isRaisedDeckArena ? (
-                isRaisedDeckCombatArena ? (
+                isTowerArena ? (
+                  'Watchtower · Entrance and fighting deck'
+                ) : isRaisedDeckCombatArena ? (
                   'Raised Deck · Combat'
                 ) : isRaisedDeckStairArena ? (
                   'Raised Deck · Stair exchange'
@@ -3643,13 +3655,15 @@ function CommandBattle({
             >
               <strong>Two levels, one horizontal destination</strong>
               <span>
-                {isRaisedDeckCombatArena
-                  ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
-                  : isRaisedDeckStairArena
-                    ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
-                    : isRaisedDeckGroupsArena
-                      ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
-                      : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
+                {isTowerArena
+                  ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
+                  : isRaisedDeckCombatArena
+                    ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
+                    : isRaisedDeckStairArena
+                      ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                      : isRaisedDeckGroupsArena
+                        ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                        : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}
