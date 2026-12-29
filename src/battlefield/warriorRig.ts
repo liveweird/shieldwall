@@ -100,9 +100,13 @@ export class WarriorRig {
     previous?: WarriorRigSnapshot,
     seated = false,
     bowInHand = false,
+    defenseYawRadians = 0,
   ): void {
     const clip = this.clips.get(name);
     const frame = clip ? clip.firstFrame + progress * clip.frames : 0;
+    const defenseTurn = defenseYawRadians
+      ? Quaternion.FromEulerAngles(0, defenseYawRadians, 0)
+      : undefined;
     // Carry is the first frame of the draw. Keep the walking stride and the
     // small chest and head movement of the underlying locomotion clip.
     const carry =
@@ -138,10 +142,12 @@ export class WarriorRig {
         : sample instanceof Quaternion
           ? sample
           : rest;
+      const aimed =
+        defenseTurn && jointName === 'Chest' ? defenseTurn.multiply(rotation) : rotation;
       const from = mix < 1 ? previous?.rotations.get(jointName) : undefined;
       const target = node.rotationQuaternion!;
-      if (from) Quaternion.SlerpToRef(from, rotation, mix, target);
-      else target.copyFrom(rotation);
+      if (from) Quaternion.SlerpToRef(from, aimed, mix, target);
+      else target.copyFrom(aimed);
     }
   }
 }

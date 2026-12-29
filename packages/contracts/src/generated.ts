@@ -97,6 +97,14 @@ export type MeleeState =
       phase: 'wind-up' | 'recovery';
       phaseStartedTick: Tick;
       phaseEndsTick: Tick;
+    }
+  | {
+      phase: 'shield-defense' | 'weapon-parry';
+      phaseStartedTick: Tick;
+      phaseEndsTick: Tick;
+      contactStartTick: Tick;
+      contactEndTick: Tick;
+      bearingRadians: FacingRadians;
     };
 export type Tick = number;
 export type LeadershipRoleId = 'norse-retinue-leader' | 'norse-hersir' | 'frankish-retinue-leader';
@@ -1252,7 +1260,7 @@ export interface MeleeEvent {
   tick: Tick;
   attackerId: Identifier;
   targetId: Identifier;
-  result: 'hit' | 'shield-block' | 'miss' | 'obstructed';
+  result: 'hit' | 'shield-block' | 'shield-deflect' | 'weapon-parry' | 'miss' | 'obstructed';
   region?: WoundRegion;
   contactPositionMeters?: PositionMeters;
 }

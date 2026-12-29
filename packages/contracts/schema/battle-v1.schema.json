@@ -534,6 +534,26 @@
               "$ref": "#/$defs/Tick"
             }
           }
+        },
+        {
+          "type": "object",
+          "required": [
+            "phase",
+            "phaseStartedTick",
+            "phaseEndsTick",
+            "contactStartTick",
+            "contactEndTick",
+            "bearingRadians"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "phase": { "enum": ["shield-defense", "weapon-parry"] },
+            "phaseStartedTick": { "$ref": "#/$defs/Tick" },
+            "phaseEndsTick": { "$ref": "#/$defs/Tick" },
+            "contactStartTick": { "$ref": "#/$defs/Tick" },
+            "contactEndTick": { "$ref": "#/$defs/Tick" },
+            "bearingRadians": { "$ref": "#/$defs/FacingRadians" }
+          }
         }
       ]
     },
@@ -624,7 +644,7 @@
           "$ref": "#/$defs/Identifier"
         },
         "result": {
-          "enum": ["hit", "shield-block", "miss", "obstructed"]
+          "enum": ["hit", "shield-block", "shield-deflect", "weapon-parry", "miss", "obstructed"]
         },
         "region": {
           "$ref": "#/$defs/WoundRegion"
@@ -2201,7 +2221,13 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l13-melee-clearance-v1", "l13-engagement-stance-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l13-melee-clearance-v1",
+                  "l13-engagement-stance-v1",
+                  "l13-active-defense-v1"
+                ]
+              }
             }
           },
           "then": {
@@ -2217,7 +2243,9 @@
         },
         {
           "if": {
-            "properties": { "rulesetId": { "const": "l13-engagement-stance-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l13-engagement-stance-v1", "l13-active-defense-v1"] }
+            }
           },
           "else": {
             "properties": {
@@ -3225,7 +3253,12 @@
       "type": "object",
       "allOf": [
         {
-          "if": { "properties": { "rulesetId": { "const": "l13-engagement-stance-v1" } } },
+          "if": {
+            "required": ["rulesetId"],
+            "properties": {
+              "rulesetId": { "enum": ["l13-engagement-stance-v1", "l13-active-defense-v1"] }
+            }
+          },
           "then": {
             "properties": {
               "ownGroups": {

@@ -61,7 +61,10 @@ export function clipSegmentToLength(segment: Segment3, maximumLengthMeters: numb
   return { from: segment.from, to: pointAt(segment, maximumLengthMeters / length) };
 }
 
-function segmentSphere(segment: Segment3, sphere: Sphere): GeometryContact | undefined {
+function segmentSphere(
+  segment: Segment3,
+  sphere: Pick<Sphere, 'center' | 'radius'>,
+): GeometryContact | undefined {
   const dx = segment.to.x - segment.from.x;
   const dy = segment.to.y - segment.from.y;
   const dz = segment.to.z - segment.from.z;
@@ -80,6 +83,14 @@ function segmentSphere(segment: Segment3, sphere: Sphere): GeometryContact | und
   if (fraction < -EPSILON || fraction > 1 + EPSILON) return undefined;
   const bounded = Math.min(1, Math.max(0, fraction));
   return { distanceFraction: bounded, position: pointAt(segment, bounded) };
+}
+
+export function sphereContact(
+  segment: Segment3,
+  center: PositionMeters,
+  radius: number,
+): GeometryContact | undefined {
+  return segmentSphere(segment, { center, radius });
 }
 
 type BodyPose = Pick<LivingEntity, 'positionMeters' | 'facingRadians'>;
@@ -292,7 +303,6 @@ export function fallenBodyContact(
       z: entity.positionMeters.z,
     },
     radius: 0.3,
-    region: 'torso',
   });
 }
 

@@ -174,6 +174,11 @@ import {
   type EngagementStanceLayout,
 } from '../../packages/simulation/src/engagementStanceScenario.js';
 import {
+  ACTIVE_DEFENSE_LAYOUTS,
+  createActiveDefenseScenario,
+  type ActiveDefenseLayout,
+} from '../../packages/simulation/src/activeDefenseScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -343,6 +348,7 @@ const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
 const isRaisedDeckArena = query.get('arena') === 'raised-deck';
 const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
+const isActiveDefenseArena = query.get('arena') === 'active-defense';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -477,6 +483,16 @@ const engagementStanceLabels = {
   'attack-when-engaged': 'Attack when engaged',
   'remain-passive': 'Remain passive',
 } as const;
+const activeDefenseLayout =
+  ACTIVE_DEFENSE_LAYOUTS.find((layout) => layout === query.get('defense-side')) ?? 'shield';
+const activeDefenseEnabled = query.get('defense') !== 'fixed';
+const activeDefenseLabels: Record<ActiveDefenseLayout, string> = {
+  shield: 'Shield-side attack',
+  weapon: 'Weapon-side attack',
+  'hurt-shield': 'Impaired shield arm',
+  'hurt-weapon': 'Impaired weapon arm',
+  crowded: 'Side post',
+};
 const requestedFire = query.get('fire');
 const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
   ? (requestedFire as FirePreset)
@@ -520,6 +536,7 @@ const hasTerrain =
   isRaisedDeckArena ||
   isClearanceTrial ||
   isEngagementStanceArena ||
+  isActiveDefenseArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -579,6 +596,7 @@ const commandArenas = [
   'raised-deck',
   'clearance-trial',
   'engagement-stance',
+  'active-defense',
   'fire',
   'structures',
   'custom',
@@ -646,6 +664,10 @@ function commandArenaHref(
     params.set('clearance-layout', clearanceLayout);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
     params.set('defense-layout', engagementStanceLayout);
+  if (arena === 'active-defense') {
+    if (activeDefenseLayout !== 'shield') params.set('defense-side', activeDefenseLayout);
+    if (!activeDefenseEnabled) params.set('defense', 'fixed');
+  }
   if (arena === 'fire') params.set('fire', selectedFire);
   if (arena === 'structures') params.set('structures', selectedStructures);
   if (arena === 'ridge-fence') params.set('line', selectedRidgeFenceLine);
@@ -724,6 +746,8 @@ function createCommandScenario() {
       return createClearanceTrialScenario(clearanceLayout);
     case 'engagement-stance':
       return createEngagementStanceScenario(undefined, engagementStanceLayout);
+    case 'active-defense':
+      return createActiveDefenseScenario(activeDefenseLayout, activeDefenseEnabled);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'listening-yard':
@@ -1241,6 +1265,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('CPU Messenger', 'messenger-cpu', isMessengerCpuArena),
       scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
       scenario('Engagement Stances', 'engagement-stance', isEngagementStanceArena),
+      scenario('Active Defense', 'active-defense', isActiveDefenseArena),
     ],
   },
   {
@@ -2738,6 +2763,7 @@ function CommandBattle({
                       isRaisedDeckArena ||
                       isClearanceTrial ||
                       isEngagementStanceArena ||
+                      isActiveDefenseArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -2780,6 +2806,8 @@ function CommandBattle({
                 `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
               ) : isEngagementStanceArena ? (
                 `Engagement Stances · ${engagementLayoutLabels[engagementStanceLayout]}`
+              ) : isActiveDefenseArena ? (
+                `Active Defense · ${activeDefenseLabels[activeDefenseLayout]}`
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isShallowCrossingArena ? (
@@ -3088,33 +3116,35 @@ function CommandBattle({
                         ? 'Clearance Trial tactical arena'
                         : isEngagementStanceArena
                           ? 'Engagement Stances tactical arena'
-                          : isShallowCrossingArena
-                            ? 'Shallow Crossing tactical arena'
-                            : isListeningYardArena
-                              ? 'Listening Yard tactical arena'
-                              : isFrankishEstateArena
-                                ? 'Frankish Estate tactical arena'
-                                : isStructuresArena
-                                  ? 'Timber Gate tactical arena'
-                                  : isFireArena
-                                    ? 'Fire tactical arena'
-                                    : supportsRanged
-                                      ? 'Ranged tactical arena'
-                                      : isCombinedSkirmishArena
-                                        ? 'Combined skirmish tactical arena'
-                                        : isSkirmishArena
-                                          ? 'Skirmish tactical arena'
-                                          : isMoraleArena
-                                            ? 'Morale tactical arena'
-                                            : isShieldwallArena
-                                              ? 'Shieldwall tactical arena'
-                                              : isDuelArena
-                                                ? 'Melee duel tactical arena'
-                                                : isTrafficArena
-                                                  ? 'Traffic tactical arena'
-                                                  : isChokepointArena
-                                                    ? 'Chokepoint tactical arena'
-                                                    : 'Condition drill tactical arena'
+                          : isActiveDefenseArena
+                            ? 'Active Defense tactical arena'
+                            : isShallowCrossingArena
+                              ? 'Shallow Crossing tactical arena'
+                              : isListeningYardArena
+                                ? 'Listening Yard tactical arena'
+                                : isFrankishEstateArena
+                                  ? 'Frankish Estate tactical arena'
+                                  : isStructuresArena
+                                    ? 'Timber Gate tactical arena'
+                                    : isFireArena
+                                      ? 'Fire tactical arena'
+                                      : supportsRanged
+                                        ? 'Ranged tactical arena'
+                                        : isCombinedSkirmishArena
+                                          ? 'Combined skirmish tactical arena'
+                                          : isSkirmishArena
+                                            ? 'Skirmish tactical arena'
+                                            : isMoraleArena
+                                              ? 'Morale tactical arena'
+                                              : isShieldwallArena
+                                                ? 'Shieldwall tactical arena'
+                                                : isDuelArena
+                                                  ? 'Melee duel tactical arena'
+                                                  : isTrafficArena
+                                                    ? 'Traffic tactical arena'
+                                                    : isChokepointArena
+                                                      ? 'Chokepoint tactical arena'
+                                                      : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -3784,6 +3814,48 @@ function CommandBattle({
                 </select>
               </label>
               <span>Select a spear, sword or axe group and choose Engage nearby.</span>
+            </section>
+          )}
+
+          {isActiveDefenseArena && (
+            <section className="command-preview__weather-bar" aria-label="Active defense trial">
+              <label>
+                Attack lane
+                <select
+                  value={activeDefenseLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('active-defense'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('defense-side', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {ACTIVE_DEFENSE_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {activeDefenseLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Defense actions
+                <select
+                  value={activeDefenseEnabled ? 'active' : 'fixed'}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('active-defense'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('defense', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="active">Timed defenses</option>
+                  <option value="fixed">Held shield only</option>
+                </select>
+              </label>
             </section>
           )}
 
@@ -5809,7 +5881,10 @@ function CommandBattle({
                     .reverse()
                     .slice(0, 4)
                     .map((event) => (
-                      <li key={`${event.tick}:${event.attackerId}`}>
+                      <li
+                        key={`${event.tick}:${event.attackerId}`}
+                        data-melee-result={event.result}
+                      >
                         <div>
                           <strong>{displayWoundPart(event.result)}</strong>
                           <span>Tick {event.tick}</span>

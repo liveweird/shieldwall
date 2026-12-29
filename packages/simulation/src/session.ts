@@ -132,6 +132,8 @@ import {
   OVERLAP_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
   ENGAGEMENT_STANCE_RULESET_ID,
+  ACTIVE_DEFENSE_RULESET_ID,
+  supportsActiveDefense,
   supportsEngagementStance,
   supportsMeleeClearance,
   supportsTerrainGateRuleset,
@@ -157,6 +159,7 @@ import {
   DEFAULT_ENGAGEMENT_STANCE,
   type AutomaticCombatIntent,
 } from './engagementStance.js';
+import { isDefensePhase } from './activeDefense.js';
 import {
   VOICE_ORDER_FACING_HALF_ANGLE_RADIANS,
   VOICE_ORDER_MAXIMUM_RANGE_METERS,
@@ -427,6 +430,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return MELEE_CLEARANCE_SESSION_BUILD;
     case ENGAGEMENT_STANCE_RULESET_ID:
       return ENGAGEMENT_STANCE_RULESET_ID;
+    case ACTIVE_DEFENSE_RULESET_ID:
+      return ACTIVE_DEFENSE_RULESET_ID;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -6123,7 +6128,9 @@ export class BattleSession {
           const condition = entity.condition!;
           if (condition.incapacitated) continue;
           const activeStrike =
-            entity.meleeState?.phase === 'wind-up' || entity.meleeState?.phase === 'recovery';
+            entity.meleeState?.phase === 'wind-up' ||
+            entity.meleeState?.phase === 'recovery' ||
+            isDefensePhase(entity.meleeState);
           const activeRanged =
             entity.weaponState?.mode === 'switching' ||
             (entity.rangedState !== undefined && entity.rangedState.phase !== 'ready');
@@ -6615,6 +6622,17 @@ export class BattleSession {
     melee.prepareTick(tick, this.entities, this.engagedEntityIds(priorAutomaticCombat));
     const actionSight = this.makePerceptionFrame();
     if (actionSight) this.perceptionMemory!.capture(actionSight, this.entities);
+    if (actionSight && supportsActiveDefense(this.scenario.rulesetId)) {
+      const defenders = new Set(
+        [...this.groups.values()].flatMap((group) =>
+          group.activeOrder.kind === 'engage' ||
+          (group.activeOrder.kind === 'hold' && group.engagementStance !== 'remain-passive')
+            ? group.movementMemberIds.filter((id) => canEngage(this.entityById.get(id)!))
+            : [],
+        ),
+      );
+      melee.advanceDefenses(tick, meleeEntities, defenders, actionSight, obstacles, this.terrain);
+    }
     const horseHits: HorseCombatHit[] = [];
     const mountedCombat =
       actionSight && this.mountedCombatContext(actionSight, horseHits, horseStarts);
