@@ -38,6 +38,18 @@ const PROFILES: Readonly<Record<MeleeWeaponProfile['kind'], MeleeProfile>> = {
     severityRange: 0.42,
     woundKind: 'cut',
   },
+  dagger: {
+    windUpTicks: 5,
+    recoveryTicks: 9,
+    staminaCost: 0.027,
+    handLateralOffsetMeters: 0.12,
+    acquisitionHalfArcRadians: Math.PI / 3,
+    strikeHalfArcRadians: Math.PI / 4,
+    aimDispersionMeters: 0.1,
+    severityMinimum: 0.15,
+    severityRange: 0.32,
+    woundKind: 'puncture',
+  },
   axe: {
     windUpTicks: 11,
     recoveryTicks: 18,

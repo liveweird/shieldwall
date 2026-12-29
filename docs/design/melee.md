@@ -13,6 +13,7 @@ Each strike has a wind-up and recovery. Base timing is provisional and is adjust
 | Spear | 9 ticks | 15 ticks | 0.045 | Puncture |
 | Sword | 7 ticks | 12 ticks | 0.040 | Cut |
 | Axe | 11 ticks | 18 ticks | 0.060 | Cut |
+| Belt knife | 5 ticks | 9 ticks | 0.027 | Puncture |
 
 A warrior must have enough stamina to pay the weapon cost before committing to a strike. A ready warrior can rest until that condition is met. These durations, arcs, accuracy distributions and wound coefficients are provisional gameplay parameters. The historical research provides representative shield and weapon dimensions and evidence of active use, with substantial variation in construction and technique. See the [equipment catalogue evidence](equipment-and-condition.md), [Warming's experimental investigation of round shields](https://combatarchaeology.org/wp-content/uploads/2014/10/CA-article-Experimental-archaeology-1.pdf) and [the reassessment of the Gokstad shields](https://doi.org/10.1080/17416124.2023.2187199).
 
@@ -26,7 +27,7 @@ Warriors with the same weapon and similar readiness can become eligible together
 
 The authoritative model uses metre-based 3D analytical contact geometry. A reach-limited segment extends from a representative weapon hand location toward the committed aim. Upright warriors have anatomical spheres for the head, torso, arms and legs, a finite frontal disc represents the shield, and static obstacles are height-aware cuboids. Acquisition checks whether a standing body zone is within the weapon hand’s physical reach. The nearest contact selects the impact outcome. Shield control reduces the effective interception radius, and weapon control affects aim dispersion, strike timing and severity. The initial profiles model a right-hand weapon and centre-grip round shield. Friendly contact obstructs the strike. Results include `hit`, `shield-block`, `miss` and `obstructed`.
 
-Strike trajectories are simplified contact probes, shared across the three weapon classes. Continuing refinement should distinguish blade sweeps, spear thrusts, guard positions, active parries, armour interactions and shield condition. A rendered animation is driven by observed simulation ticks. The existing stylized melee clip and temporary contact markers give feedback; the rendered weapon pose and analytical contact geometry require closer alignment in S13 and asset refinement.
+Strike trajectories use simplified contact probes. Sword and axe swings check pre-delivery clearance. A spear or belt knife thrust checks the reach-limited terminal segment. Continuing refinement should distinguish blade sweeps, spear thrusts, guard positions, active parries, armour interactions and shield condition. A rendered animation is driven by observed simulation ticks. The existing stylized melee clip and temporary contact markers give feedback; the rendered weapon pose and analytical contact geometry require closer alignment in S13 and asset refinement.
 
 ## Condition lifecycle
 
@@ -39,3 +40,5 @@ Impact outcomes for a tick are computed before applying the resulting wounds, al
 ## S16 combined combat
 
 The ranged ruleset separates melee impact planning and acquisition from the shared damage lifecycle. Melee and already released arrows propose fresh impacts before wounds are applied. The common commit processes those wounds, incapacity and bleeding, then the session reconciles casualties and morale once. A stowed shield has its finite rear geometry and no frontal guard. Earlier melee rulesets retain their original ordering and wound identities through the compatible orchestration entry point. See the [ranged design](ranged.md).
+
+The [Last Arrow drill](../development/l13j-last-arrow-checkpoint.md) compares a bowman authored with a belt knife and the standard sword-and-shield fallback. The last shot, recovery and switch use the existing ranged lifecycle. The two loadouts enter the same melee order and contact geometry with different reach and strike timing.

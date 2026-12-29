@@ -3,6 +3,7 @@ import type { Segment3 } from './meleeGeometry.js';
 
 const SWING_ANGLES: Readonly<Record<MeleeWeaponProfile['kind'], readonly number[]>> = {
   spear: [],
+  dagger: [],
   sword: [Math.PI / 5, Math.PI / 10],
   axe: [Math.PI / 3, Math.PI / 4, Math.PI / 6, Math.PI / 12],
 };

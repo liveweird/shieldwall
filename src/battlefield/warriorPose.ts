@@ -1,5 +1,6 @@
 import type {
   MeleeState,
+  MeleeWeaponProfile,
   PositionMeters,
   RangedState,
   WeaponState,
@@ -32,7 +33,7 @@ export interface WarriorPoseInput {
   positionMeters: PositionMeters;
   meleeState?: MeleeState;
   weaponState?: WeaponState;
-  weaponKind?: 'spear' | 'sword' | 'axe';
+  weaponKind?: MeleeWeaponProfile['kind'];
   rangedState?: RangedState;
   shieldBraced?: boolean;
   incapacitated?: boolean;
@@ -196,7 +197,7 @@ export function updateWarriorPose(
       nextPose = pose('Bow', bowPose(ranged, input.tick));
     } else if (melee) {
       const clip =
-        input.weaponKind === 'spear'
+        input.weaponKind === 'spear' || input.weaponKind === 'dagger'
           ? input.shieldBraced
             ? 'GuardThrust'
             : 'Thrust'

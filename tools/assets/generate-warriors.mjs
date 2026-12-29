@@ -840,6 +840,30 @@ function buildGeometry(high, mat, culture, faction) {
   for (const y of [swordButt + 0.075, swordButt + 0.135])
     tube(sword[0], [0.68, y, 0.02], [0.68, y + 0.012, 0.02], 0.03, 'Hand.R', sides);
 
+  const dagger = [group('Iron'), group(high ? 'Wood' : 'LeatherWood')];
+  const daggerTip = gripY + measurements.dagger.reachMeters;
+  const daggerHeel = daggerTip - measurements.dagger.headLengthMeters;
+  extrudedPolygon(
+    dagger[0],
+    [
+      [0.658, daggerHeel],
+      [0.654, daggerTip - 0.075],
+      [0.69, daggerTip],
+      [0.706, daggerTip - 0.096],
+      [0.702, daggerHeel],
+    ],
+    0.023,
+    'Hand.R',
+  );
+  tube(
+    dagger[1],
+    [0.68, daggerTip - measurements.dagger.lengthMeters, 0],
+    [0.68, daggerHeel, 0],
+    0.024,
+    'Hand.R',
+    sides,
+  );
+
   const axe = [group(high ? 'Wood' : 'LeatherWood'), group('Iron')];
   const axeButt = gripY - 0.1;
   const axeTop = axeButt + measurements.axe.lengthMeters;
@@ -976,6 +1000,7 @@ function buildGeometry(high, mat, culture, faction) {
     Shield: shield,
     Spear: spear,
     Sword: sword,
+    Dagger: dagger,
     Axe: axe,
     Bow: bow,
     Quiver: quiver,
@@ -1827,7 +1852,9 @@ function makeGlb(faction, quality, culture = 'norse', spearmanPreview = false) {
     lowPaletteView = store.add(makeMetallicRoughnessPalette(usedParts, materials));
     geometry.Body = [merged];
   }
-  const meshes = MESH_NAMES.map((name) => ({
+  const meshNames =
+    culture === 'norse' && !spearmanPreview ? [...MESH_NAMES, 'Dagger'] : MESH_NAMES;
+  const meshes = meshNames.map((name) => ({
     name,
     primitives: geometry[name].map((p) => encodePrimitive(store, p)).filter(Boolean),
     extras: { selectableEquipment: name !== 'Body', lod: quality },
@@ -1849,7 +1876,7 @@ function makeGlb(faction, quality, culture = 'norse', spearmanPreview = false) {
     ),
   };
   const meshNodeIndices = [];
-  MESH_NAMES.forEach((name, mesh) => {
+  meshNames.forEach((name, mesh) => {
     meshNodeIndices.push(nodes.length);
     nodes.push({
       name,
@@ -1930,14 +1957,14 @@ function makeGlb(faction, quality, culture = 'norse', spearmanPreview = false) {
         upAxis: 'Y',
         frontAxis: '+Z',
         heightMeters: 1.94,
-        meshNames: MESH_NAMES,
+        meshNames,
         animationNames: animations.map((a) => a.name),
       },
     },
   };
   if (gltf.meshes.some((mesh) => !mesh.primitives.length))
     throw new Error('Every semantic mesh must contain geometry');
-  if (new Set(gltf.meshes.map((mesh) => mesh.name)).size !== MESH_NAMES.length)
+  if (new Set(gltf.meshes.map((mesh) => mesh.name)).size !== meshNames.length)
     throw new Error('Mesh names must be unique');
   return encodeGlb(gltf, binary);
 }

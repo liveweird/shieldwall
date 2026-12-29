@@ -88,7 +88,7 @@ import {
   stepToward,
 } from './movement.js';
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
-import { resolveEquipment } from './equipment.js';
+import { NORSE_BELT_KNIFE_PROFILE_ID, resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
 import { type HorseCombatHit, type MountedCombatContext } from './mountedCombat.js';
 import { ProjectileSystem } from './projectiles.js';
@@ -153,6 +153,7 @@ import {
   ENGAGEMENT_STANCE_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
   WEAPON_LOSS_RULESET_ID,
+  SIDEARM_RULESET_ID,
   supportsEngagementStance,
   supportsWeaponLoss,
   STRUCTURES_RULESET_ID,
@@ -496,6 +497,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case ENGAGEMENT_STANCE_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
     case WEAPON_LOSS_RULESET_ID:
+    case SIDEARM_RULESET_ID:
       return rulesetId;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
@@ -8169,6 +8171,12 @@ function validateScenarioReferences(
       invalidScenario(
         `Entity ${entity.entityId} ranged equipment and ammunition require the ranged ruleset.`,
       );
+    if (
+      entity.equipment?.spareMeleeWeaponProfileId === NORSE_BELT_KNIFE_PROFILE_ID ||
+      (entity.equipment?.weaponProfileId === NORSE_BELT_KNIFE_PROFILE_ID &&
+        (scenario.rulesetId !== SIDEARM_RULESET_ID || !entity.equipment.ranged))
+    )
+      invalidScenario(`Entity ${entity.entityId} belt knife requires an opted-in bow loadout.`);
     if (rangedEnabled && Boolean(entity.equipment?.ranged) !== Boolean(entity.ammunition))
       invalidScenario(`Entity ${entity.entityId} must author ammunition with ranged equipment.`);
     if (moraleEnabled) {

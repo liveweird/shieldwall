@@ -31,6 +31,7 @@ import type {
   FactionObservation,
   GroundPointMeters,
   LivingEntity,
+  MeleeWeaponProfile,
   MoraleStatus,
   PositionMeters,
   Terrain,
@@ -127,7 +128,8 @@ export interface BattlefieldMoveTarget extends GroundPointMeters {
 
 export interface ProjectedOwnEntity {
   entityId: string;
-  weaponKind: 'spear' | 'sword' | 'axe' | 'bow';
+  weaponKind: MeleeWeaponProfile['kind'] | 'bow';
+  daggerMeshVisible?: boolean;
   warriorArt: 'stock' | 'spearman-preview';
   xRatio: number;
   yRatio: number;
@@ -1867,7 +1869,9 @@ export class BattlefieldScene {
     for (const node of instance.rootNodes) node.parent = root;
     const nodes = descendants(instance.rootNodes);
     const equipmentNodes = nodes.filter((node) =>
-      ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver'].includes(sourceName(node.name)),
+      ['Body', 'Shield', 'Spear', 'Sword', 'Axe', 'Bow', 'Quiver', 'Dagger'].includes(
+        sourceName(node.name),
+      ),
     );
     for (const node of equipmentNodes) node.setEnabled(visible.nodes.has(sourceName(node.name)));
     const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
@@ -2009,7 +2013,9 @@ export class BattlefieldScene {
     equipment: EquipmentLoadout,
   ): NonNullable<Figure['stowedGear']> {
     const shieldProfile = getShieldProfile(equipment.shieldProfileId);
-    const sidearmLength = getWeaponProfile(equipment.weaponProfileId)?.lengthMeters ?? 0.96;
+    const sidearmProfile = getWeaponProfile(equipment.weaponProfileId);
+    const sidearmLength = sidearmProfile?.lengthMeters ?? 0.96;
+    const shortSidearm = sidearmProfile?.kind === 'dagger';
     const bowHalfLength =
       (getBowProfile(equipment.ranged!.bowProfileId)?.lengthMeters ?? 1.915) / 2;
     const shield = MeshBuilder.CreateCylinder(
@@ -2027,10 +2033,14 @@ export class BattlefieldScene {
     shield.parent = root;
     const sidearm = MeshBuilder.CreateBox(
       'stowed-sidearm',
-      { width: 0.12, height: sidearmLength, depth: 0.08 },
+      {
+        width: shortSidearm ? 0.075 : 0.12,
+        height: sidearmLength,
+        depth: shortSidearm ? 0.05 : 0.08,
+      },
       this.scene,
     );
-    sidearm.position.set(0.34, 0.72, -0.07);
+    sidearm.position.set(0.34, shortSidearm ? 0.86 : 0.72, -0.07);
     sidearm.rotation.z = -0.18;
     sidearm.material = this.gearLeather;
     sidearm.parent = root;
@@ -2475,13 +2485,23 @@ export class BattlefieldScene {
         this.scene.getTransformMatrix(),
         new Viewport(0, 0, width, height),
       );
+      const sidearmKind =
+        getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear';
       this.callbacks.onProjectedOwnEntity({
         entityId: entity.entityId,
         warriorArt: figure?.skin.art ?? 'stock',
-        weaponKind:
-          entity.weaponState?.mode === 'bow'
-            ? 'bow'
-            : (getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear'),
+        weaponKind: entity.weaponState?.mode === 'bow' ? 'bow' : sidearmKind,
+        ...(sidearmKind === 'dagger'
+          ? {
+              daggerMeshVisible:
+                figure?.skin.meshes.some(
+                  (mesh) =>
+                    belongsToSourceNode(mesh, 'Dagger') &&
+                    mesh.isEnabled() &&
+                    mesh.getTotalVertices() > 0,
+                ) ?? false,
+            }
+          : {}),
         xRatio: projected.x / width,
         yRatio: projected.y / height,
         cameraPosition: {

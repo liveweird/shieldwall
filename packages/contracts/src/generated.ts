@@ -1440,7 +1440,7 @@ export interface EquipmentCatalog {
 export interface MeleeWeaponProfile {
   profileId: Identifier;
   label: string;
-  kind: 'spear' | 'sword' | 'axe';
+  kind: 'spear' | 'sword' | 'axe' | 'dagger';
   lengthMeters: number;
   massKilograms: number;
   reachMeters: number;

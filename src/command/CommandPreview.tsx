@@ -205,6 +205,10 @@ import {
   type WeaponLossLayout,
 } from '../../packages/simulation/src/weaponLossScenario.js';
 import {
+  createSidearmScenario,
+  SIDEARM_LOADOUTS,
+} from '../../packages/simulation/src/sidearmScenario.js';
+import {
   createLocalGuardScenario,
   LOCAL_GUARD_DEFENDER_ID,
   LOCAL_GUARD_LAYOUTS,
@@ -422,6 +426,9 @@ const isFormationContactArena = query.get('arena') === 'formation-contact';
 const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
 const isLocalGuardArena = query.get('arena') === 'guard-trial';
 const isWeaponLossArena = query.get('arena') === 'weapon-loss';
+const isLastArrowArena = query.get('arena') === 'last-arrow';
+const sidearmLoadout = query.get('sidearm') === 'sword' ? 'sword' : 'knife';
+const sidearmLabels = { knife: 'Belt knife', sword: 'Sword control' } as const;
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -640,6 +647,7 @@ const hasTerrain =
   isEngagementStanceArena ||
   isLocalGuardArena ||
   isWeaponLossArena ||
+  isLastArrowArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -717,6 +725,7 @@ const commandArenas = [
   'engagement-stance',
   'guard-trial',
   'weapon-loss',
+  'last-arrow',
   'fire',
   'structures',
   'custom',
@@ -788,6 +797,7 @@ function commandArenaHref(
   }
   if (arena === 'guard-trial' && guardLayout !== 'side-lone')
     params.set('guard-layout', guardLayout);
+  if (arena === 'last-arrow' && sidearmLoadout === 'sword') params.set('sidearm', sidearmLoadout);
   if (arena === 'weapon-loss' && weaponLossLayout !== 'spare')
     params.set('weapon-layout', weaponLossLayout);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
@@ -888,6 +898,8 @@ function createCommandScenario() {
       return createEngagementStanceScenario(undefined, engagementStanceLayout);
     case 'guard-trial':
       return createLocalGuardScenario(guardLayout);
+    case 'last-arrow':
+      return createSidearmScenario(sidearmLoadout);
     case 'weapon-loss':
       return createWeaponLossScenario(weaponLossLayout);
     case 'shallow-crossing':
@@ -1421,6 +1433,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Engagement Stances', 'engagement-stance', isEngagementStanceArena),
       scenario('Guard Trial', 'guard-trial', isLocalGuardArena),
       scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
+      scenario('Last Arrow', 'last-arrow', isLastArrowArena),
     ],
   },
   {
@@ -3007,6 +3020,8 @@ function CommandBattle({
                 `Engagement Stances · ${engagementLayoutLabels[engagementStanceLayout]}`
               ) : isLocalGuardArena ? (
                 `Guard Trial · ${guardLayoutLabels[guardLayout]}`
+              ) : isLastArrowArena ? (
+                `Last Arrow · ${sidearmLabels[sidearmLoadout]}`
               ) : isWeaponLossArena ? (
                 `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
               ) : isTerrainTrafficArena ? (
@@ -4130,6 +4145,31 @@ function CommandBattle({
             </section>
           )}
 
+          {isLastArrowArena && (
+            <section className="command-preview__weather-bar" aria-label="Last Arrow trial">
+              <label>
+                Bowman sidearm
+                <select
+                  value={sidearmLoadout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('last-arrow'), window.location.origin);
+                    next.searchParams.set('sidearm', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {SIDEARM_LOADOUTS.map((loadout) => (
+                    <option key={loadout} value={loadout}>
+                      {sidearmLabels[loadout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                Shoot the last arrow and let the bowman draw his sidearm. Move to X 0, Z 3.9 and
+                Engage nearby to test reach. Try again at X 0, Z 4.28.
+              </p>
+            </section>
+          )}
           {isWeaponLossArena && (
             <section className="command-preview__weather-bar" aria-label="Weapon loss trial">
               <label>

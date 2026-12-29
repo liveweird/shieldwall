@@ -500,6 +500,7 @@ export function BattlefieldView({
           setProjectedOwnEntity((current) =>
             current?.entityId === next?.entityId &&
             current?.weaponKind === next?.weaponKind &&
+            current?.daggerMeshVisible === next?.daggerMeshVisible &&
             current?.warriorArt === next?.warriorArt &&
             current?.xRatio === next?.xRatio &&
             current?.yRatio === next?.yRatio &&
@@ -1006,6 +1007,7 @@ export function BattlefieldView({
         aria-hidden="true"
         data-entity-id={projectedOwnEntity?.entityId}
         data-weapon-kind={projectedOwnEntity?.weaponKind}
+        data-dagger-mesh-visible={projectedOwnEntity?.daggerMeshVisible}
         data-pose-clip={projectedOwnEntity?.pose?.clip}
         data-pose-progress={projectedOwnEntity?.pose?.progress}
         data-pose-pitch={projectedOwnEntity?.pose?.pitch}
