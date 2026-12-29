@@ -69,6 +69,34 @@ export function remainingPassageRoute(plan: PassagePlan): readonly GroundPointMe
   return plan.spineRoute.slice(first);
 }
 
+/** Remaining checked routes for individual bodies rather than a synthetic centroid connector. */
+export function remainingPassageMemberRoutes(
+  plan: PassagePlan,
+  position: (entityId: string) => GroundPointMeters,
+): readonly (readonly GroundPointMeters[])[] {
+  return plan.members.flatMap((member) => {
+    if (member.phase === 'arrived') return [];
+    const from = position(member.entityId);
+    const recovery =
+      member.recoveryRoute ?? (member.recoveryWaypoint ? [member.recoveryWaypoint] : []);
+    if (member.phase === 'exit')
+      return [[from, ...recovery, ...member.exitRoute.slice(member.waypointIndex)]];
+    if (member.phase === 'spine')
+      return [
+        [from, ...recovery, ...plan.spineRoute.slice(member.waypointIndex), ...member.exitRoute],
+      ];
+    return [
+      [
+        from,
+        ...recovery,
+        ...member.feederRoute.slice(member.waypointIndex),
+        ...plan.spineRoute,
+        ...member.exitRoute,
+      ],
+    ];
+  });
+}
+
 export interface PassageContext {
   readonly positions: ReadonlyMap<string, GroundPointMeters>;
   readonly planningPositions?: ReadonlyMap<string, GroundPointMeters>;

@@ -249,6 +249,7 @@ import {
   WAR_DOG_ID,
   WAR_DOG_LAYOUTS,
 } from './warDogScenario.js';
+import { createReturnCrossingScenario, RETURN_CROSSING_ORDERS } from './returnCrossingScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -997,6 +998,22 @@ export function shiftingCrossingRun(layout: ShiftingCrossingLayout = 'shifting')
       issue(0, `cross-${groupId}`, groupId, 1, { kind: 'move', destinationMeters }),
     ),
     finalTick: 1_200,
+  };
+}
+
+export function returnCrossingRun(routeAware = true, eastFirst = false): HeadlessRun {
+  const scenario = createReturnCrossingScenario(routeAware);
+  const battleId = `${scenario.scenarioId}-exchange`;
+  const issue = trainingCommander(battleId);
+  const orders = eastFirst ? [...RETURN_CROSSING_ORDERS].reverse() : RETURN_CROSSING_ORDERS;
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: orders.map(({ groupId, destinationMeters }, index) =>
+      issue(index * 6, `return-${groupId}`, groupId, 1, { kind: 'move', destinationMeters }),
+    ),
+    finalTick: 3_600,
   };
 }
 
@@ -1765,6 +1782,16 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(shiftingCrossingRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--return-crossing') {
+    const control = process.argv[3] ?? 'west-first';
+    if (control !== 'west-first' && control !== 'east-first' && control !== 'v7')
+      throw new Error('Unknown Return Crossing case. Choose west-first, east-first, or v7.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(returnCrossingRun(control !== 'v7', control === 'east-first'), createRapierSpatialQueries))}\n`,
     );
     return;
   }

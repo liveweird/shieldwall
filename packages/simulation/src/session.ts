@@ -63,6 +63,7 @@ import {
   createAdaptivePlan,
   RECOVERY_AFTER_TICKS,
   remainingPassageRoute,
+  remainingPassageMemberRoutes,
   type AdaptivePlan,
 } from './adaptiveMovement.js';
 import {
@@ -113,6 +114,7 @@ import {
   TERRAIN_GATES_V5_RULESET_ID,
   TERRAIN_GATES_V6_RULESET_ID,
   TERRAIN_GATES_V7_RULESET_ID,
+  TERRAIN_GATES_V8_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -175,6 +177,7 @@ import {
   supportsTailClearanceRuleset,
   supportsShiftingConvoyRuleset,
   supportsInteractingTerrainGateRuleset,
+  supportsRouteAwareTerrainReservations,
   supportsWeatherRuleset,
   supportsMoveDestinationOffsets,
 } from './rulesets.js';
@@ -274,6 +277,8 @@ import {
   firstGateAlongRoute,
   gateContainsPoint,
   gateDirection,
+  gateEntriesOnRoutes,
+  routesTouchGates,
   planTrafficYield,
   type NarrowGate,
   type TrafficGroup,
@@ -350,6 +355,7 @@ export {
   TERRAIN_GATES_V5_RULESET_ID,
   TERRAIN_GATES_V6_RULESET_ID,
   TERRAIN_GATES_V7_RULESET_ID,
+  TERRAIN_GATES_V8_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -419,6 +425,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_GATES_V6_SESSION_BUILD;
     case TERRAIN_GATES_V7_RULESET_ID:
       return TERRAIN_GATES_V7_SESSION_BUILD;
+    case TERRAIN_GATES_V8_RULESET_ID:
+      return rulesetId;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
     case WEATHER_V2_RULESET_ID:
@@ -543,6 +551,7 @@ interface TrafficReservation {
   readonly winnerDirection?: -1 | 1;
   readonly loserDirection?: -1 | 1;
   readonly occupiedGates?: readonly NarrowGate[];
+  readonly routeAware?: true;
   readonly winnerExits?: readonly { gate: NarrowGate; direction: -1 | 1 }[];
   readonly loserExits?: readonly { gate: NarrowGate; direction: -1 | 1 }[];
   follower?: { readonly group: GroupState; readonly commandId: Identifier; withdrawn?: true };
@@ -5425,6 +5434,21 @@ export class BattleSession {
     }
   }
 
+  private checkedTrafficRoutes(group: GroupState): readonly (readonly GroundPointMeters[])[] {
+    const position = (id: Identifier) => this.entityById.get(id)!.positionMeters;
+    if (group.passage) return remainingPassageMemberRoutes(group.passage, position);
+    // A synchronized reformation first settles the footprint. Its later movement route is
+    // installed separately once the formation is aligned.
+    if (group.reformation) return [];
+    return group.movementMemberIds.map((id, index) => {
+      const offset = group.offsets[index];
+      return [
+        position(id),
+        ...group.route.map((point) => ({ x: point.x + offset.x, z: point.z + offset.z })),
+      ];
+    });
+  }
+
   private trafficIntent(group: GroupState): TrafficGroup | undefined {
     if (
       group.activeOrder.kind !== 'move' ||
@@ -5466,6 +5490,9 @@ export class BattleSession {
       memberIds: group.movementMemberIds,
       route,
       actualOffsets,
+      ...(supportsRouteAwareTerrainReservations(this.scenario.rulesetId)
+        ? { checkedRoutes: this.checkedTrafficRoutes(group) }
+        : {}),
       aligned: group.movementMemberIds.every(
         (id, index) =>
           distanceSquared(this.entityById.get(id)!.positionMeters, {
@@ -5522,13 +5549,18 @@ export class BattleSession {
       const occupiedIds = (group: GroupState) =>
         tailRelease ? group.memberIds : group.movementMemberIds;
       const tailInside = (group: GroupState) =>
-        reservation.gate.passage &&
+        (reservation.gate.passage || reservation.routeAware) &&
         occupiedIds(group).some((id) =>
           (reservation.occupiedGates ?? [reservation.gate]).some((gate) =>
             gateContainsPoint(gate, this.entityById.get(id)!.positionMeters),
           ),
         );
       const clearedExit = (group: GroupState, direction: -1 | 1 | undefined) => {
+        if (reservation.routeAware)
+          return (
+            !group.reformation &&
+            !routesTouchGates(this.checkedTrafficRoutes(group), reservation.occupiedGates!)
+          );
         if (direction === undefined || group.passage || group.reformation) return false;
         const exits = (group === winner
           ? reservation.winnerExits
@@ -5627,6 +5659,24 @@ export class BattleSession {
   ): GateApproach | undefined {
     const intent = this.trafficIntent(group);
     if (!intent) return undefined;
+    if (intent.checkedRoutes) {
+      const entries = gateEntriesOnRoutes(intent.checkedRoutes, knownGates);
+      if (!entries.length) return undefined;
+      const occupiedGates = new Set(
+        knownGates
+          .filter((gate) =>
+            group.movementMemberIds.some((id) => gateContainsPoint(gate, positions.get(id)!)),
+          )
+          .map(({ key }) => key),
+      );
+      return {
+        group,
+        intent,
+        gates: new Map(entries.map(({ gate, direction }) => [gate.key, direction])),
+        occupiedGates,
+        entryGateKey: entries[0].gate.key,
+      };
+    }
     const gates = new Map<string, -1 | 1>();
     const occupiedGates = new Set<string>();
     for (const gate of knownGates) {
@@ -5836,19 +5886,23 @@ export class BattleSession {
     assigned: Set<GroupState>,
     layout: ObstacleLayout,
   ): boolean {
+    const routeAware = supportsRouteAwareTerrainReservations(this.scenario.rulesetId);
     const tailRelease = gate.passage && supportsTailClearanceRuleset(this.scenario.rulesetId);
+    const multiGate = routeGates.size > 1;
     const useTransitExits =
-      supportsInteractingTerrainGateRuleset(this.scenario.rulesetId) &&
+      !routeAware &&
+      multiGate &&
       gate.passage &&
-      routeGates.size > 1;
-    const entries = useTransitExits
-      ? new Map(
-          [first, second].flatMap(({ group, entryGateKey }) => {
-            const entry = layout.gates.find(({ key }) => key === entryGateKey);
-            return entry ? [[group.groupId, entry] as const] : [];
-          }),
-        )
-      : undefined;
+      supportsInteractingTerrainGateRuleset(this.scenario.rulesetId);
+    const entries =
+      useTransitExits || (routeAware && multiGate)
+        ? new Map(
+            [first, second].flatMap(({ group, entryGateKey }) => {
+              const entry = layout.gates.find(({ key }) => key === entryGateKey);
+              return entry ? [[group.groupId, entry] as const] : [];
+            }),
+          )
+        : undefined;
     const plan = planTrafficYield(
       first.intent,
       second.intent,
@@ -5863,6 +5917,12 @@ export class BattleSession {
         (first.group.trafficReadyTick ?? this.currentTick) <
           (second.group.trafficReadyTick ?? this.currentTick),
       entries,
+      routeAware
+        ? new Map([
+            [first.intent.groupId, first.gates],
+            [second.intent.groupId, second.gates],
+          ])
+        : undefined,
     );
     if (!plan) return false;
     const winner = first.group.groupId === plan.winnerId ? first.group : second.group;
@@ -5905,9 +5965,12 @@ export class BattleSession {
             loserDirection: (loser === first.group ? first : second).gates.get(gate.key)!,
           }
         : {}),
+      ...(routeAware || useTransitExits
+        ? { occupiedGates: layout.gates.filter(({ key }) => claims.has(key)) }
+        : {}),
+      ...(routeAware ? { routeAware: true as const } : {}),
       ...(useTransitExits
         ? {
-            occupiedGates: layout.gates.filter(({ key }) => claims.has(key)),
             winnerExits: transitExits(winner === first.group ? first : second),
             loserExits: transitExits(loser === first.group ? first : second),
           }
@@ -6658,7 +6721,9 @@ export class BattleSession {
           arena,
           obstacles,
           planning: navigation,
-          recoverFinalSlot: this.scenario.rulesetId === TERRAIN_GATES_V7_RULESET_ID,
+          recoverFinalSlot:
+            this.scenario.rulesetId === TERRAIN_GATES_V7_RULESET_ID ||
+            supportsRouteAwareTerrainReservations(this.scenario.rulesetId),
           tryRecovery,
           maximumStepMeters: maximumStep,
           proposeStep: this.terrain
