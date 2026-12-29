@@ -28,7 +28,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | ID | Idea / requirement | Planned delivery |
 |---|---|---|
 | SW-013 | Real-world movement, speeds, acceleration, physical collision, equipment and weapon properties. | S04, S09, S11, S12 |
-| SW-014 | Realistic weapon reach, melee timing, ranged effective range and aiming accuracy, ballistics, finite ammunition and real draw/reload times. Archers spread shots across available enemy targets when they have similarly viable shots. Cover, individual sight and firing lanes can still concentrate a volley on the few targets a group can shoot at. | S11, S12, S16, L16 |
+| SW-014 | Realistic weapon reach, melee timing, ranged effective range and aiming accuracy, ballistics, finite ammunition and real draw/reload times. Archers spread shots across available enemy targets when they have similarly viable shots. Cover, individual sight and firing lanes can still concentrate a volley on the few targets a group can shoot at. The owner reports that arrows feel ineffective in combat. Measure how often shots are released, hit and incapacitate before adjusting balance. | S11, S12, S16, L16, L18 |
 | SW-015 | Characters value their lives and take proportionate risks. They can hesitate, refuse, disengage, retreat, panic or rout. Death and injury have tactical consequences. | S12–S15 |
 | SW-016 | Stamina, sustained exertion, fatigue, load and rest. | S11, S14, S18, S19 |
 | SW-017 | Morale, casualties, leader influence, fear, cohesion, rally and formation breaking. | S13–S15 |

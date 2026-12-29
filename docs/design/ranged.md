@@ -47,3 +47,7 @@ The renderer uses the original Bow and Quiver meshes and Bow clip, seeking draw,
 ## Distributing targets
 
 Volley Yard uses current friendly draw and aim commitments to choose among comparably good personal shots. It keeps the archer's sight, range, and lane checks, so one clear or materially better shot can still draw the whole volley. Viable commitments persist through draw and aim. Once released, an arrow follows its physical launch and collision path. The earlier targeting rulesets retain their original ordering. [Volley Yard checkpoint](../development/l16-volley-yard-checkpoint.md)
+
+## Arrow effectiveness in combat
+
+The owner reports that arrows feel ineffective in combat. The original archery drill stopped all 12 shots on shields, while the original mixed skirmish recorded arrow wounds on both sides. Those scenarios establish shield interception and body damage, leaving effectiveness in current mixed battles to be measured. Separate failed shot opportunities, misses, shield or terrain interception, and the effect of body hits before changing the balance. [Original ranged checkpoint](../development/m3-ranged-checkpoint.md) · [L18 backlog](../../tasks/todo.md#later-milestones)

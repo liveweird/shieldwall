@@ -581,3 +581,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Drive animation and contact feedback from the resulting individual phases. Keep visible weapon contact aligned with each simulation impact.
   - Verify a matched shieldwall clash with equally equipped warriors, including the first attack and repeated exchanges. Check close and tactical views, timing at pause and across speeds, and replay compatibility. [Melee design](../docs/design/melee.md#timing-within-a-formation).
   - Evidence: playable fixed and varied lines, repeated contacts, an equal-tick rate check, close and tactical poses, and a 200-warrior workload. [Melee Timing checkpoint](../docs/development/l17-melee-cadence-checkpoint.md).
+
+- [ ] **L18 — Qualify arrow effectiveness in combat**
+  - The owner reports that arrows feel ineffective in combat. Reproduce the report in a mixed battle and use matched exposed and shielded targets to distinguish poor firing opportunities, misses, interceptions and limited effect after a body hit.
+  - Record shots released, contact outcomes, wounds and time to incapacity across fixed seeds. Use those results to decide whether aiming, firing opportunities, damage or feedback needs a follow-up. Preserve exact replay behavior for existing rulesets. [Ranged design](../docs/design/ranged.md#arrow-effectiveness-in-combat).
