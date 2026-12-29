@@ -57,6 +57,8 @@ export function supportsFormationContact(rulesetId: string | undefined): boolean
 
 export const ENGAGEMENT_STANCE_RULESET_ID = 'l13-engagement-stance-v1';
 export const LOCAL_GUARD_RULESET_ID = 'l13-local-guard-v1';
+export const REORIENTATION_RULESET_ID = 'l15-reorientation-v1';
+
 export const ACTIVE_DEFENSE_RULESET_ID = 'l13-active-defense-v1';
 
 export const EVASIVE_FOOTWORK_RULESET_ID = 'l13-evasive-footwork-v1';
@@ -84,6 +86,7 @@ export function supportsEngagementStance(rulesetId: string | undefined): boolean
     supportsLocalGuard(rulesetId) ||
     supportsActiveDefense(rulesetId) ||
     rulesetId === SIDEARM_RULESET_ID ||
+    rulesetId === REORIENTATION_RULESET_ID ||
     supportsWeaponLoss(rulesetId)
   );
 }

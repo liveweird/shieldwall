@@ -2337,7 +2337,8 @@
                   "l13-infantry-charge-v1",
                   "l13-weapon-loss-v1",
                   "l13-weapon-pickup-v1",
-                  "l13-sidearm-v1"
+                  "l13-sidearm-v1",
+                  "l15-reorientation-v1"
                 ]
               }
             }
@@ -2364,7 +2365,8 @@
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
                   "l13-weapon-pickup-v1",
-                  "l13-sidearm-v1"
+                  "l13-sidearm-v1",
+                  "l15-reorientation-v1"
                 ]
               }
             }
@@ -2864,6 +2866,15 @@
             "kind": {
               "const": "shoot"
             }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "facingRadians"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "reorient" },
+            "facingRadians": { "$ref": "#/$defs/FacingRadians" }
           }
         },
         {
@@ -3553,7 +3564,8 @@
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
                   "l13-weapon-pickup-v1",
-                  "l13-sidearm-v1"
+                  "l13-sidearm-v1",
+                  "l15-reorientation-v1"
                 ]
               }
             }

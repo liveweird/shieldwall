@@ -230,6 +230,10 @@ export type GroupOrder =
       kind: 'shoot';
     }
   | {
+      kind: 'reorient';
+      facingRadians: FacingRadians;
+    }
+  | {
       kind: 'form';
       formation: FormationSpec;
     };
