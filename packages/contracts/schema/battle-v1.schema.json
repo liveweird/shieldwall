@@ -2301,7 +2301,8 @@
                   "l13-formation-contact-v1",
                   "l13-engagement-stance-v1",
                   "l13-local-guard-v1",
-                  "l13-active-defense-v1"
+                  "l13-active-defense-v1",
+                  "l13-evasive-footwork-v1"
                 ]
               }
             }
@@ -2320,7 +2321,14 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l13-engagement-stance-v1", "l13-local-guard-v1", "l13-active-defense-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l13-engagement-stance-v1",
+                  "l13-local-guard-v1",
+                  "l13-active-defense-v1",
+                  "l13-evasive-footwork-v1"
+                ]
+              }
             }
           },
           "else": {
@@ -2331,6 +2339,10 @@
               }
             }
           }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l13-evasive-footwork-v1" } } },
+          "else": { "properties": { "evasionArmor": false } }
         },
         {
           "if": {
@@ -2586,6 +2598,19 @@
         },
         "scenarioId": {
           "$ref": "#/$defs/Identifier"
+        },
+        "evasionArmor": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["entityId", "massKilograms"],
+            "additionalProperties": false,
+            "properties": {
+              "entityId": { "$ref": "#/$defs/Identifier" },
+              "massKilograms": { "type": "number", "minimum": 0, "maximum": 30 }
+            }
+          }
         },
         "rulesetId": {
           "$ref": "#/$defs/Identifier"
@@ -3332,7 +3357,14 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l13-engagement-stance-v1", "l13-local-guard-v1", "l13-active-defense-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l13-engagement-stance-v1",
+                  "l13-local-guard-v1",
+                  "l13-active-defense-v1",
+                  "l13-evasive-footwork-v1"
+                ]
+              }
             }
           },
           "then": {

@@ -225,6 +225,13 @@ import {
   type LocalGuardLayout,
 } from './localGuardScenario.js';
 import {
+  createEvasiveFootworkScenario,
+  EVASION_LAYOUTS,
+  EVASION_LOADOUTS,
+  type EvasionLayout,
+  type EvasionLoadout,
+} from './evasiveFootworkScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -1166,6 +1173,15 @@ export function localGuardRun(layout: LocalGuardLayout): HeadlessRun {
   return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 90 };
 }
 
+export function evasiveFootworkRun(
+  layout: EvasionLayout,
+  loadout: EvasionLoadout,
+  baselineHold = false,
+): HeadlessRun {
+  const scenario = createEvasiveFootworkScenario(layout, loadout, baselineHold);
+  return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 18 };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1892,6 +1908,16 @@ async function main(): Promise<void> {
       );
     await initializeRapier();
     const run = formationContactRun(layout, movement !== 'fixed', movement === 'interrupt');
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--evasion-trial') {
+    const layout = EVASION_LAYOUTS.find((value) => value === (process.argv[3] ?? 'open'));
+    const loadout = EVASION_LOADOUTS.find((value) => value === (process.argv[4] ?? 'light'));
+    if (!layout || !loadout)
+      throw new Error(`Choose ${EVASION_LAYOUTS.join(', ')} and ${EVASION_LOADOUTS.join(', ')}.`);
+    await initializeRapier();
+    const run = evasiveFootworkRun(layout, loadout, process.argv[5] === 'hold');
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }

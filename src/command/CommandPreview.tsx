@@ -213,6 +213,15 @@ import {
   type ActiveDefenseLayout,
 } from '../../packages/simulation/src/activeDefenseScenario.js';
 import {
+  createEvasiveFootworkScenario,
+  EVASION_ATTACKER_ID,
+  EVASION_DEFENDER_ID,
+  EVASION_LAYOUTS,
+  EVASION_LOADOUTS,
+  type EvasionLayout,
+  type EvasionLoadout,
+} from '../../packages/simulation/src/evasiveFootworkScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -422,6 +431,7 @@ const isFormationContactArena = query.get('arena') === 'formation-contact';
 const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
 const isLocalGuardArena = query.get('arena') === 'guard-trial';
 const isActiveDefenseArena = query.get('arena') === 'active-defense';
+const isEvasionArena = query.get('arena') === 'evasion-trial';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -581,6 +591,23 @@ const guardWarriors = new Map([
   [LOCAL_GUARD_LEFT_ID, 'Left ally'],
   [LOCAL_GUARD_RIGHT_ID, 'Right ally'],
 ]);
+const evasionLayout =
+  EVASION_LAYOUTS.find((layout) => layout === query.get('evasion-ground')) ?? 'open';
+const evasionLoadout =
+  EVASION_LOADOUTS.find((loadout) => loadout === query.get('evasion-load')) ?? 'light';
+const evasionHold = query.get('evasion-hold') === '1';
+const evasionLayoutLabels: Record<EvasionLayout, string> = {
+  open: 'Level grass',
+  poor: 'Sloping mud',
+  obstructed: 'Close posts',
+  flank: 'Occupied flank',
+};
+const evasionLoadoutLabels: Record<EvasionLoadout, string> = {
+  light: 'Light',
+  loaded: 'Armor load',
+  tired: 'Fatigued',
+  wounded: 'Leg wound',
+};
 const engagementStanceLabels = {
   'attack-on-sight': 'Attack on sight',
   'attack-when-engaged': 'Attack when engaged',
@@ -642,6 +669,7 @@ const hasTerrain =
   isEngagementStanceArena ||
   isLocalGuardArena ||
   isActiveDefenseArena ||
+  isEvasionArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -719,6 +747,7 @@ const commandArenas = [
   'engagement-stance',
   'guard-trial',
   'active-defense',
+  'evasion-trial',
   'fire',
   'structures',
   'custom',
@@ -787,6 +816,11 @@ function commandArenaHref(
   if (arena === 'formation-contact') {
     if (formationContactLayout !== 'open') params.set('contact-layout', formationContactLayout);
     if (!formationContactFootwork) params.set('footwork', 'fixed');
+  }
+  if (arena === 'evasion-trial') {
+    params.set('evasion-ground', evasionLayout);
+    params.set('evasion-load', evasionLoadout);
+    if (evasionHold) params.set('evasion-hold', '1');
   }
   if (arena === 'guard-trial' && guardLayout !== 'side-lone')
     params.set('guard-layout', guardLayout);
@@ -894,6 +928,8 @@ function createCommandScenario() {
       return createLocalGuardScenario(guardLayout);
     case 'active-defense':
       return createActiveDefenseScenario(activeDefenseLayout, activeDefenseEnabled);
+    case 'evasion-trial':
+      return createEvasiveFootworkScenario(evasionLayout, evasionLoadout, evasionHold);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':
@@ -1422,6 +1458,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Engagement Stances', 'engagement-stance', isEngagementStanceArena),
       scenario('Guard Trial', 'guard-trial', isLocalGuardArena),
       scenario('Active Defense', 'active-defense', isActiveDefenseArena),
+      scenario('Evasion Trial', 'evasion-trial', isEvasionArena),
     ],
   },
   {
@@ -2098,6 +2135,15 @@ function CommandBattle({
   }, [campaignBattle, customBattle, customConfiguration, onCampaignTerminal]);
 
   const selectedGroup = observation?.ownGroups.find((group) => group.groupId === selectedGroupId);
+  const evasionDefender = isEvasionArena
+    ? observation?.ownEntities.find(({ entityId }) => entityId === EVASION_DEFENDER_ID)
+    : undefined;
+  const evasionImpact = isEvasionArena
+    ? observation?.meleeEvents?.find(
+        ({ attackerId, targetId }) =>
+          attackerId === EVASION_ATTACKER_ID && targetId === EVASION_DEFENDER_ID,
+      )
+    : undefined;
   const selectedEntity = observation?.ownEntities.find(
     (entity) =>
       entity.entityId === selectedEntityId && selectedGroup?.memberIds.includes(entity.entityId),
@@ -2948,6 +2994,7 @@ function CommandBattle({
                       isEngagementStanceArena ||
                       isLocalGuardArena ||
                       isActiveDefenseArena ||
+                      isEvasionArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -3010,6 +3057,8 @@ function CommandBattle({
                 `Guard Trial · ${guardLayoutLabels[guardLayout]}`
               ) : isActiveDefenseArena ? (
                 `Active Defense · ${activeDefenseLabels[activeDefenseLayout]}`
+              ) : isEvasionArena ? (
+                `Evasion Trial · ${evasionLayoutLabels[evasionLayout]}`
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
@@ -3326,7 +3375,9 @@ function CommandBattle({
                               ? 'Guard Trial tactical arena'
                               : isActiveDefenseArena
                                 ? 'Active Defense tactical arena'
-                                : isCrossingArena
+                                : isEvasionArena
+                                  ? 'Evasion Trial tactical arena'
+                                  : isCrossingArena
                                 ? `${crossingTitle} tactical arena`
                                 : isListeningYardArena
                                   ? 'Listening Yard tactical arena'
@@ -4092,6 +4143,72 @@ function CommandBattle({
                 </select>
               </label>
               <span>Choose Engage nearby to let the Reed line fight. Hold fixes its position.</span>
+            </section>
+          )}
+
+          {isEvasionArena && (
+            <section className="command-preview__weather-bar" aria-label="Evasion inspection">
+              <label>
+                Footing
+                <select
+                  value={evasionLayout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('evasion-trial'), window.location.origin);
+                    next.searchParams.set('evasion-ground', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {EVASION_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {evasionLayoutLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Load and condition
+                <select
+                  value={evasionLoadout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('evasion-trial'), window.location.origin);
+                    next.searchParams.set('evasion-load', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {EVASION_LOADOUTS.map((loadout) => (
+                    <option key={loadout} value={loadout}>
+                      {evasionLoadoutLabels[loadout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Starting order
+                <select
+                  value={evasionHold ? 'hold' : 'engage'}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('evasion-trial'), window.location.origin);
+                    if (event.target.value === 'hold') next.searchParams.set('evasion-hold', '1');
+                    else next.searchParams.delete('evasion-hold');
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="engage">Engage</option>
+                  <option value="hold">Hold</option>
+                </select>
+              </label>
+              {evasionDefender && (
+                <span data-evasion-x={evasionDefender.positionMeters.x}>
+                  X {evasionDefender.positionMeters.x.toFixed(2)} m
+                  {evasionDefender.condition &&
+                    ` · Stamina ${(evasionDefender.condition.stamina * 100).toFixed(2)}%`}
+                </span>
+              )}
+              {evasionImpact && (
+                <span data-evasion-result={evasionImpact.result}>
+                  Strike {evasionImpact.result} · Tick {evasionImpact.tick}
+                </span>
+              )}
             </section>
           )}
 

@@ -57,6 +57,8 @@ export const ENGAGEMENT_STANCE_RULESET_ID = 'l13-engagement-stance-v1';
 export const LOCAL_GUARD_RULESET_ID = 'l13-local-guard-v1';
 export const ACTIVE_DEFENSE_RULESET_ID = 'l13-active-defense-v1';
 
+export const EVASIVE_FOOTWORK_RULESET_ID = 'l13-evasive-footwork-v1';
+
 export function supportsActiveDefense(rulesetId: string | undefined): boolean {
   return rulesetId === ACTIVE_DEFENSE_RULESET_ID;
 }
@@ -64,9 +66,13 @@ export function supportsActiveDefense(rulesetId: string | undefined): boolean {
 export function supportsEngagementStance(rulesetId: string | undefined): boolean {
   return (
     rulesetId === ENGAGEMENT_STANCE_RULESET_ID ||
-    rulesetId === LOCAL_GUARD_RULESET_ID ||
+    supportsLocalGuard(rulesetId) ||
     supportsActiveDefense(rulesetId)
   );
+}
+
+export function supportsLocalGuard(rulesetId: string | undefined): boolean {
+  return rulesetId === LOCAL_GUARD_RULESET_ID || rulesetId === EVASIVE_FOOTWORK_RULESET_ID;
 }
 
 export function supportsMeleeClearance(rulesetId: string | undefined): boolean {

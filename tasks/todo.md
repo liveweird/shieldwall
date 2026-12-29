@@ -478,9 +478,10 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify early and late reactions, both attack sides, impaired arms and crowded spacing. Tie the visible defense to the same contact and timing used in simulation.
   - Evidence: playable shield-side and weapon-side trials with timed physical interception, arm impairment during setup, crowding and bearing-aware poses. [Active Defense checkpoint](../docs/development/l13d-active-defense-checkpoint.md).
 
-- [ ] **L13e — Evasive footwork under load**
+- [x] **L13e — Evasive footwork under load**
   - Evaluate short steps, turns and leans that physically move the body clear of a strike. Calibrate available movement and recovery against room, footing, armor and carried load, fatigue, and leg wounds. Retain the ability of a well-conditioned armored warrior to move when space permits.
   - Verify matched light and loaded trials on level, poor and obstructed footing. Check collision, exertion and whether the body actually clears the attack path.
+  - Evidence: playable light, armored, mud, obstructed and stationary comparisons. The same committed strike can miss after a legal step or hit when footing or clearance limits it. [Evasion Trial checkpoint](../docs/development/l13e-evasive-footwork-checkpoint.md).
 
 - [ ] **L13f — Infantry charges**
   - Add a scoped on-foot charge trial with acceleration, commitment, stamina cost and recovery. Evaluate speed at contact, effective mass and warrior strength or readiness separately. Preserve the effects of terrain, formation spacing, shields and a prepared defender.
