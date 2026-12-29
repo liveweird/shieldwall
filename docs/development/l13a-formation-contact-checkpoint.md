@@ -1,5 +1,7 @@
 # L13a Formation Contact checkpoint
 
+Open [Formation Contact](http://127.0.0.1:5173/?mode=command&arena=formation-contact). Compare open and constrained frontage with **Local steps** and **Fixed places**. For the relief trial, choose **Wounded flank**, issue **Engage nearby** and inspect the two warriors on that file. **Wounded flank with blocked relief** uses the same group with a post beside it.
+
 Formation Contact uses a separate battle ruleset, `l13-formation-contact-v1`. Its Engage orders allow each warrior to take short steps from an assigned anchor in response to opponents that warrior can see. Footwork uses 43% of the warrior's current movement allowance and stays within 0.7 m of the anchor. Hold ends the footwork. Move uses the actual formation positions at the order boundary.
 
 A pressured shieldwall front warrior can rotate out when stamina falls below 0.34 or a leg wound reaches severity 0.23. A steady reserve with at least 0.65 stamina must occupy the same file behind the front. The pair waits for any committed strike to resolve. If a bypass is clear, the front warrior steps sideways, the reserve fills the frontage, and the original front warrior moves to the reserve's anchor. The 0.76 m bypass, 80% pace allowance, and 300-tick deadline are provisional.
