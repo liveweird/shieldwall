@@ -38,6 +38,8 @@ export interface WarriorPoseInput {
   incapacitated?: boolean;
   settled?: boolean;
   reaction?: { tick: number; kind: 'hit' | 'block' };
+  preserveMeleeMotion?: boolean;
+  observedStrikeTick?: number;
   mounted?: boolean;
   mountedBobMeters?: number;
 }
@@ -77,6 +79,17 @@ export function poseTransitionTick(state: WarriorPoseState, input: WarriorPoseIn
     return input.reaction?.tick ?? input.tick;
   if (state.pose.clip === 'Fall') return state.fallStartedTick ?? input.tick;
   return input.tick;
+}
+
+export function showingMeleeContact(previous: WarriorPoseState, input: WarriorPoseInput): boolean {
+  const strikeTick = input.observedStrikeTick;
+  return (
+    strikeTick !== undefined &&
+    input.meleeState?.phase === 'recovery' &&
+    input.meleeState.phaseStartedTick === strikeTick &&
+    (previous.lastTick ?? -1) < strikeTick &&
+    strikeTick <= input.tick
+  );
 }
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -184,8 +197,12 @@ export function updateWarriorPose(
     const reactionAge = input.reaction ? input.tick - input.reaction.tick : -1;
     const recentReaction = reactionAge >= 0 && reactionAge <= REACTION_TICKS;
 
+    const preserveStrike =
+      (input.preserveMeleeMotion && melee?.phase === 'wind-up') ||
+      showingMeleeContact(previous, input);
     if (
       recentReaction &&
+      !preserveStrike &&
       (input.reaction?.kind === 'hit' || (!melee && !ranged && input.reaction?.kind === 'block'))
     ) {
       nextPose = pose(

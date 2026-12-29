@@ -43,7 +43,10 @@ import {
   getWeaponProfile,
 } from '../../packages/simulation/src/equipment.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
-import { FRANKISH_RULESET_ID } from '../../packages/simulation/src/rulesets.js';
+import {
+  FRANKISH_RULESET_ID,
+  MELEE_CADENCE_RULESET_ID,
+} from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
 import {
   FLANKING_BUILDING_ID,
@@ -75,6 +78,7 @@ import { loadWarriorContainer, WarriorRig, type WarriorRigSnapshot } from './war
 import {
   initialWarriorPoseState,
   poseTransitionTick,
+  showingMeleeContact,
   updateWarriorPose,
   type WarriorPoseInput,
   type WarriorPoseState,
@@ -737,6 +741,10 @@ export class BattlefieldScene {
     );
 
     const reactions = observedReactions(observation);
+    const cadenceStrikes =
+      observation?.rulesetId === MELEE_CADENCE_RULESET_ID
+        ? new Map(observation.meleeEvents?.map(({ attackerId, tick }) => [attackerId, tick]))
+        : undefined;
     const mountedRiderIds = new Set(
       (observation?.mounts ?? [])
         .filter(({ phase }) => phase === 'mounted' || phase === 'dismounting')
@@ -772,6 +780,7 @@ export class BattlefieldScene {
         settled,
         mountedRiderIds.has(entity.entityId),
         mountedRiderBob.get(entity.entityId) ?? 0,
+        cadenceStrikes,
       );
     }
     for (const contact of observation?.enemyContacts ?? []) {
@@ -783,6 +792,7 @@ export class BattlefieldScene {
           settled,
           mountedRiderIds.has(contact.entityId),
           mountedRiderBob.get(contact.entityId) ?? 0,
+          cadenceStrikes,
         );
       } else {
         expectedLastSeen.add(contact.entityId);
@@ -2075,6 +2085,7 @@ export class BattlefieldScene {
     settled: boolean,
     mounted: boolean,
     mountedBobMeters: number,
+    cadenceStrikes?: ReadonlyMap<string, number>,
   ): void {
     const leader = (entity.leadershipExpertise ?? 0) > 0;
     let figure = this.figures.get(entity.entityId);
@@ -2111,6 +2122,9 @@ export class BattlefieldScene {
       shieldBraced: entity.shieldBraced === true,
       incapacitated: entity.condition?.incapacitated === true,
       ...(reaction ? { reaction } : {}),
+      ...(cadenceStrikes
+        ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(entity.entityId) }
+        : {}),
       mounted,
       mountedBobMeters,
       settled,
@@ -2130,6 +2144,7 @@ export class BattlefieldScene {
     settled: boolean,
     mounted: boolean,
     mountedBobMeters: number,
+    cadenceStrikes?: ReadonlyMap<string, number>,
   ): void {
     let figure = this.figures.get(contact.entityId);
     if (!figure || figure.own) {
@@ -2152,6 +2167,9 @@ export class BattlefieldScene {
       ...(contact.rangedState ? { rangedState: contact.rangedState } : {}),
       shieldBraced: contact.shieldBraced === true,
       ...(reaction ? { reaction } : {}),
+      ...(cadenceStrikes
+        ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(contact.entityId) }
+        : {}),
       mounted,
       mountedBobMeters,
       settled,
@@ -2257,6 +2275,7 @@ export class BattlefieldScene {
     const diagnostics = this.renderDiagnostics;
     const startedAt = diagnostics ? performance.now() : 0;
     const previous = figure.pose.pose;
+    const showingContact = showingMeleeContact(figure.pose, input);
     figure.pose = updateWarriorPose(figure.pose, input);
     const { pose } = figure.pose;
     figure.root.rotation.x = pose.fallPitchRadians;
@@ -2272,7 +2291,7 @@ export class BattlefieldScene {
       };
     }
     figure.mounted = mounted;
-    if (input.settled && pose.clip === 'Fall') delete figure.poseTransition;
+    if (showingContact || (input.settled && pose.clip === 'Fall')) delete figure.poseTransition;
     if (
       input.tick !== figure.lastPoseTick ||
       previous.clip !== pose.clip ||

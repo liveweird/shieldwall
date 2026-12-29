@@ -2280,7 +2280,8 @@
                   "l13-melee-clearance-v1",
                   "l13-formation-contact-v1",
                   "l13-engagement-stance-v1",
-                  "l13-local-guard-v1"
+                  "l13-local-guard-v1",
+                  "l17-melee-cadence-v1"
                 ]
               }
             }

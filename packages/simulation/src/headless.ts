@@ -224,6 +224,11 @@ import {
   type LocalGuardLayout,
 } from './localGuardScenario.js';
 import {
+  createMeleeCadenceScenario,
+  MELEE_CADENCE_VARIANTS,
+  type MeleeCadenceVariant,
+} from './meleeCadenceScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -1165,6 +1170,11 @@ export function localGuardRun(layout: LocalGuardLayout): HeadlessRun {
   return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 90 };
 }
 
+export function meleeCadenceRun(variant: MeleeCadenceVariant, files: 8 | 100 = 8): HeadlessRun {
+  const scenario = createMeleeCadenceScenario(variant, files);
+  return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 150 };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1902,6 +1912,20 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(localGuardRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--melee-cadence') {
+    const requested = process.argv[3] ?? 'varied';
+    const variant = MELEE_CADENCE_VARIANTS.find((value) => value === requested);
+    if (!variant)
+      throw new Error(
+        `Unknown melee cadence variant. Choose ${MELEE_CADENCE_VARIANTS.join(', ')}.`,
+      );
+    const files = process.argv[4] === 'dense' ? 100 : 8;
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(meleeCadenceRun(variant, files), createRapierSpatialQueries))}\n`,
     );
     return;
   }

@@ -147,6 +147,7 @@ import {
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
+  MELEE_CADENCE_RULESET_ID,
   FORMATION_CONTACT_RULESET_ID,
   supportsFormationContact,
   supportsMeleeClearance,
@@ -492,6 +493,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FORMATION_CONTACT_RULESET_ID;
     case ENGAGEMENT_STANCE_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
+    case MELEE_CADENCE_RULESET_ID:
       return rulesetId;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
@@ -1223,6 +1225,7 @@ export class BattleSession {
         this.fire !== undefined,
         supportsMeleeClearance(this.scenario.rulesetId) ||
           supportsOverlapCombatRuleset(this.scenario.rulesetId),
+        this.scenario.rulesetId === MELEE_CADENCE_RULESET_ID,
       );
       this.meleeCombat.initialize(this.entities);
     }

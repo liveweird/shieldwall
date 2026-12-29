@@ -41,6 +41,8 @@ import { weaponClearanceSegments } from './weaponClearance.js';
 
 const EVENT_LIMIT = 64;
 const TURN_PER_WIND_UP_RADIANS = Math.PI / 12;
+const MAX_OPENING_DELAY_TICKS = 5;
+const MAX_EXTRA_WIND_UP_TICKS = 3;
 const REGIONS: readonly WoundRegion[] = [
   'torso',
   'torso',
@@ -59,6 +61,12 @@ interface PendingAttack {
   readonly sequence: number;
   readonly impactTick: number;
   readonly recoveryEndsTick: number;
+}
+
+interface AttackOpening {
+  lastEligibleTick: number;
+  readonly commitTick: number;
+  readonly extraWindUpTicks: number;
 }
 
 interface PlannedImpact {
@@ -136,6 +144,7 @@ export class MeleeCombat {
   readonly damage: CombatDamage;
   private readonly pending = new Map<string, PendingAttack>();
   private readonly attackSequences = new Map<string, number>();
+  private readonly attackOpenings = new Map<string, AttackOpening>();
   private readonly events: MeleeEvent[] = [];
 
   constructor(
@@ -143,6 +152,7 @@ export class MeleeCombat {
     private readonly onEvent?: (event: MeleeEvent) => void,
     reserveFireWound = false,
     private readonly weaponClearanceEnabled = false,
+    private readonly varyMeleeCadence = false,
   ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Melee seed must be a safe integer.');
     this.damage = new CombatDamage(seed, reserveFireWound);
@@ -151,6 +161,7 @@ export class MeleeCombat {
   initialize(entities: LivingEntity[]): void {
     this.pending.clear();
     this.attackSequences.clear();
+    this.attackOpenings.clear();
     this.events.length = 0;
     this.damage.initialize(entities);
     for (const entity of entities) {
@@ -401,6 +412,11 @@ export class MeleeCombat {
     }
 
     const sequence = (this.attackSequences.get(attacker.entityId) ?? 0) + 1;
+    const extraWindUpTicks =
+      this.varyMeleeCadence && !attackerMount
+        ? this.openingWindUp(tick, attacker.entityId, sequence)
+        : 0;
+    if (extraWindUpTicks === undefined) return;
     this.attackSequences.set(attacker.entityId, sequence);
     const region =
       REGIONS[
@@ -423,7 +439,7 @@ export class MeleeCombat {
       controlPenalty *
       0.45;
     const timingPenalty = Math.ceil((1 - readiness.weaponControl) * 5);
-    const impactTick = tick + profile.windUpTicks + timingPenalty;
+    const impactTick = tick + profile.windUpTicks + timingPenalty + extraWindUpTicks;
     attacker.condition.stamina = clamp(attacker.condition.stamina - profile.staminaCost, 0, 1);
     attacker.meleeState = { phase: 'wind-up', phaseStartedTick: tick, phaseEndsTick: impactTick };
     this.pending.set(attacker.entityId, {
@@ -438,6 +454,25 @@ export class MeleeCombat {
         z: baseAim.z + Math.sin(dispersionAngle) * dispersionRadius,
       },
     });
+  }
+
+  /** Wait only while an ordinary legal opening is available. If it is lost,
+   * the same action delay starts over when the warrior can act again. */
+  private openingWindUp(tick: number, attackerId: string, sequence: number): number | undefined {
+    let opening = this.attackOpenings.get(attackerId);
+    if (!opening || tick > opening.lastEligibleTick + 1) {
+      const timing = hash32(`${this.seed}|melee-tempo|${attackerId}|${sequence}`);
+      opening = {
+        lastEligibleTick: tick,
+        commitTick: tick + (timing % (MAX_OPENING_DELAY_TICKS + 1)),
+        extraWindUpTicks: (timing >>> 12) % (MAX_EXTRA_WIND_UP_TICKS + 1),
+      };
+      this.attackOpenings.set(attackerId, opening);
+    }
+    opening.lastEligibleTick = tick;
+    if (tick < opening.commitTick) return undefined;
+    this.attackOpenings.delete(attackerId);
+    return opening.extraWindUpTicks;
   }
 
   private planImpact(
