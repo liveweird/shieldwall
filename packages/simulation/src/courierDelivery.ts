@@ -2,6 +2,7 @@ import type {
   Command,
   CourierAssociation,
   CourierOrderDelivery,
+  CourierReturn,
   GroupOrder,
   Identifier,
   PositionMeters,
@@ -10,9 +11,10 @@ import type {
 } from '../../contracts/src/index.js';
 
 export const COURIER_DELIVERY_DEADLINE_TICKS = 900;
+export const COURIER_RETURN_DEADLINE_TICKS = 900;
 export const COURIER_TRANSFER_DISTANCE_METERS = 2;
 export const COURIER_TRANSFER_HEIGHT_METERS = 1.6;
-const COURIER_PURSUIT_REPLAN_TICKS = 15;
+export const COURIER_PURSUIT_REPLAN_TICKS = 15;
 
 interface Reservation {
   readonly command: Command & { order: GroupOrder; delivery: 'courier' };
@@ -20,6 +22,12 @@ interface Reservation {
   readonly courier: CourierAssociation;
   courierGroupRevision?: number;
   delivery?: CourierOrderDelivery;
+  handoffMeters?: PositionMeters;
+}
+
+interface ReturnAssignment {
+  readonly handoffMeters: PositionMeters;
+  state: CourierReturn;
 }
 
 export type CourierCancellationReason =
@@ -29,8 +37,9 @@ export interface CourierDeliveryEvent {
   readonly factionId: Identifier;
   readonly commandId: Identifier;
   readonly delivery: CourierOrderDelivery;
+  readonly handoffMeters?: PositionMeters;
   readonly status: 'delivered' | 'failed' | 'cancelled';
-  readonly reason?: CourierCancellationReason | 'delivery-failed';
+  readonly reason?: CourierCancellationReason | 'delivery-failed' | 'delivery-cancelled';
 }
 
 function key(factionId: Identifier, commandId: Identifier): string {
@@ -52,6 +61,7 @@ export class CourierDeliverySystem {
   private readonly reservations = new Map<string, Reservation>();
   private readonly activeByFaction = new Map<Identifier, Identifier>();
   private readonly historyByFaction = new Map<Identifier, CourierOrderDelivery[]>();
+  private readonly returnsByFaction = new Map<Identifier, ReturnAssignment>();
 
   constructor(commanders: readonly VoiceCommander[], couriers: readonly CourierAssociation[]) {
     for (const commander of commanders)
@@ -66,6 +76,59 @@ export class CourierDeliverySystem {
 
   activeForFaction(factionId: Identifier): Identifier | undefined {
     return this.activeByFaction.get(factionId);
+  }
+
+  returning(factionId: Identifier): ReturnAssignment | undefined {
+    const assignment = this.returnsByFaction.get(factionId);
+    return assignment?.state.status === 'returning' ? assignment : undefined;
+  }
+
+  returnObservation(factionId: Identifier): CourierReturn | undefined {
+    const state = this.returnsByFaction.get(factionId)?.state;
+    return state && structuredClone(state);
+  }
+
+  startReturn(
+    event: CourierDeliveryEvent,
+    destinationMeters: PositionMeters,
+    target: CourierReturn['target'],
+    tick: Tick,
+  ): void {
+    this.returnsByFaction.set(event.factionId, {
+      handoffMeters: event.handoffMeters!,
+      state: {
+        commandId: event.commandId,
+        courierEntityId: event.delivery.courierEntityId,
+        commanderEntityId: event.delivery.commanderEntityId,
+        destinationMeters: structuredClone(destinationMeters),
+        target,
+        startTick: tick,
+        deadlineTick: tick + COURIER_RETURN_DEADLINE_TICKS - 1,
+        status: 'returning',
+      },
+    });
+  }
+
+  updateReturnPlan(
+    factionId: Identifier,
+    destinationMeters: PositionMeters,
+    target: CourierReturn['target'],
+  ): void {
+    const assignment = this.returning(factionId)!;
+    assignment.state = {
+      ...assignment.state,
+      destinationMeters: structuredClone(destinationMeters),
+      target,
+    };
+  }
+
+  finishReturn(
+    factionId: Identifier,
+    status: Exclude<CourierReturn['status'], 'returning'>,
+    tick: Tick,
+  ): void {
+    const assignment = this.returning(factionId);
+    if (assignment) assignment.state = { ...assignment.state, status, finishedTick: tick };
   }
 
   reserve(command: Command & { order: GroupOrder; delivery: 'courier' }): void {
@@ -90,10 +153,12 @@ export class CourierDeliverySystem {
     recipientGroupRevision: number,
     rendezvousMeters: PositionMeters,
     tick: Tick,
+    handoffMeters?: PositionMeters,
   ): CourierOrderDelivery | undefined {
     const reservation = this.reservation(factionId, commandId);
     if (!reservation || reservation.delivery) return undefined;
     reservation.courierGroupRevision = courierGroupRevision;
+    if (handoffMeters) reservation.handoffMeters = structuredClone(handoffMeters);
     reservation.delivery = Object.freeze({
       commandId,
       recipientGroupId: reservation.command.groupId,
@@ -114,7 +179,7 @@ export class CourierDeliverySystem {
     factionId: Identifier,
     commandId: Identifier,
     tick: Tick,
-    reason: CourierCancellationReason,
+    reason: CourierCancellationReason | 'delivery-cancelled',
   ): CourierDeliveryEvent | undefined {
     const reservation = this.reservation(factionId, commandId);
     if (!reservation) return undefined;
@@ -123,7 +188,14 @@ export class CourierDeliverySystem {
       const final = finalDelivery(delivery, 'cancelled', tick);
       this.replaceHistory(factionId, final);
       this.release(reservation);
-      return { factionId, commandId, delivery: final, status: 'cancelled', reason };
+      return {
+        factionId,
+        commandId,
+        delivery: final,
+        handoffMeters: reservation.handoffMeters,
+        status: 'cancelled',
+        reason,
+      };
     }
     this.release(reservation);
     return undefined;
@@ -144,6 +216,7 @@ export class CourierDeliverySystem {
       factionId,
       commandId,
       delivery: final,
+      handoffMeters: reservation.handoffMeters,
       status: 'failed',
       reason,
     };
@@ -181,6 +254,7 @@ export class CourierDeliverySystem {
           factionId: reservation.command.issuerFactionId,
           commandId: delivery.commandId,
           delivery: final,
+          handoffMeters: reservation.handoffMeters,
           status: 'delivered',
         });
       } else if (tick >= delivery.deadlineTick) {
@@ -191,6 +265,7 @@ export class CourierDeliverySystem {
           factionId: reservation.command.issuerFactionId,
           commandId: delivery.commandId,
           delivery: final,
+          handoffMeters: reservation.handoffMeters,
           status: 'failed',
           reason: 'delivery-failed',
         });

@@ -267,6 +267,8 @@ Accepted `executeTick` schedules physical handoff. From that tick, the runner us
 
 In `l06-courier-orders-v2`, `rendezvousMeters` reports the latest pursuit destination. The receiving entity, recipient revision, order and deadline stay fixed from handoff. Pursuit periodically replans through the ordinary infantry movement planner using the position of that same friendly receiver. Receipt still requires eligible participants within 2 m and a clear path after the tick's movement and casualties. Older rulesets keep their fixed rendezvous and original replay identities.
 
+`l06-courier-lifecycle-v1` adds a faction-local `courierReturn` for the latest return after a terminal packet. It carries the original command ID, runner and commander identities, current destination, target type, status and lifecycle ticks. A return has its own deadline and never changes the original command outcome. The commander can use `cancel-delivery` on an undelivered own courier packet. That scheduled recall can start a return without changing the commander's local movement. A returning runner remains reserved, and voice orders can start before the runner is available for another physical handoff.
+
 ## Free animals
 
 `m5-free-animals-v1` extends `m3-fire-v1` with neutral, independent horse and dog profiles. It requires `Scenario.animals`, which may be empty, and line-of-sight contacts. Each `AnimalInitialization` has a profile, ID, ground-aligned pose and optional traversable waypoint locations and preferred gait. Human and animal IDs share one namespace. The 200-actor limit includes both collections. Animals are outside human group membership, skirmish objectives and combat targets.

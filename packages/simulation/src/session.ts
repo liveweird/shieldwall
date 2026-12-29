@@ -105,6 +105,7 @@ import {
   VOICE_ORDERS_RULESET_ID,
   COURIER_ORDERS_RULESET_ID,
   COURIER_PURSUIT_RULESET_ID,
+  COURIER_LIFECYCLE_RULESET_ID,
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -146,10 +147,12 @@ import {
   type VoiceDeliveryCancellationReason,
 } from './orderDelivery.js';
 import {
+  COURIER_PURSUIT_REPLAN_TICKS,
   COURIER_TRANSFER_DISTANCE_METERS,
   COURIER_TRANSFER_HEIGHT_METERS,
   CourierDeliverySystem,
   type CourierCancellationReason,
+  type CourierDeliveryEvent,
 } from './courierDelivery.js';
 import { FerryContactMemory, FerrySystem, type FerryGroupInput } from './ferries.js';
 import { FerryCargoContactMemory, FerryCargoSystem } from './ferryCargo.js';
@@ -253,6 +256,7 @@ export const FOOTSTEPS_SESSION_BUILD = FOOTSTEPS_RULESET_ID;
 export const VOICE_ORDERS_SESSION_BUILD = VOICE_ORDERS_RULESET_ID;
 export const COURIER_ORDERS_SESSION_BUILD = COURIER_ORDERS_RULESET_ID;
 export const COURIER_PURSUIT_SESSION_BUILD = COURIER_PURSUIT_RULESET_ID;
+export const COURIER_LIFECYCLE_SESSION_BUILD = COURIER_LIFECYCLE_RULESET_ID;
 export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
 export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
@@ -293,6 +297,7 @@ export {
   VOICE_ORDERS_RULESET_ID,
   COURIER_ORDERS_RULESET_ID,
   COURIER_PURSUIT_RULESET_ID,
+  COURIER_LIFECYCLE_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -357,6 +362,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return COURIER_ORDERS_SESSION_BUILD;
     case COURIER_PURSUIT_RULESET_ID:
       return COURIER_PURSUIT_SESSION_BUILD;
+    case COURIER_LIFECYCLE_RULESET_ID:
+      return COURIER_LIFECYCLE_SESSION_BUILD;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
     case FREE_ANIMALS_RULESET_ID:
@@ -1927,6 +1934,11 @@ export class BattleSession {
   private advanceCourierOrders(terminalOutcomes: CommandOutcome[]): void {
     if (this.battleFinished) {
       for (const factionId of this.factionIds) {
+        const returning = this.courierOrders!.returning(factionId);
+        if (returning) {
+          this.courierOrders!.finishReturn(factionId, 'cancelled', this.currentTick);
+          this.finishCourierMovement(factionId, returning.state);
+        }
         const commandId = this.courierOrders!.activeForFaction(factionId);
         if (!commandId) continue;
         const delivery = this.courierOrders!.reservation(factionId, commandId)?.delivery;
@@ -1940,7 +1952,7 @@ export class BattleSession {
       this.currentTick,
       (reservation) => this.courierDeliveryRejection(reservation),
       (delivery) => this.courierReceiptIsClear(delivery),
-      this.scenario.rulesetId === COURIER_PURSUIT_RULESET_ID
+      this.scenario.rulesetId !== COURIER_ORDERS_RULESET_ID
         ? (delivery, groupId) => this.replanCourierPursuit(delivery, groupId)
         : undefined,
     );
@@ -1960,7 +1972,75 @@ export class BattleSession {
           event.reason!,
         );
       }
-      this.finishCourierMovement(event.factionId, event.delivery);
+      this.startCourierReturn(event);
+    }
+    if (this.scenario.rulesetId === COURIER_LIFECYCLE_RULESET_ID) {
+      for (const factionId of this.factionIds) this.advanceCourierReturn(factionId);
+    }
+  }
+
+  private startCourierReturn(event: CourierDeliveryEvent): void {
+    const { factionId, delivery, handoffMeters } = event;
+    if (!handoffMeters) {
+      this.finishCourierMovement(factionId, delivery);
+      return;
+    }
+    const commander = this.eligibleCourierCommander(factionId);
+    const destination = commander?.positionMeters ?? handoffMeters;
+    this.courierOrders!.startReturn(
+      event,
+      destination,
+      commander ? 'commander' : 'handoff-point',
+      this.currentTick,
+    );
+    if (this.courierRejection(factionId)) {
+      this.courierOrders!.finishReturn(factionId, 'failed', this.currentTick);
+      this.finishCourierMovement(factionId, delivery);
+      return;
+    }
+    const group = this.groups.get(this.courierOrders!.courier(factionId)!.groupId)!;
+    this.installCourierRoute(group, destination, delivery.commandId);
+  }
+
+  private eligibleCourierCommander(factionId: Identifier): LivingEntity | undefined {
+    return this.voiceCommanderRejection(factionId)
+      ? undefined
+      : this.entityById.get(this.voiceOrders!.commander(factionId)!.entityId);
+  }
+
+  private advanceCourierReturn(factionId: Identifier): void {
+    const assignment = this.courierOrders!.returning(factionId);
+    if (!assignment) return;
+    const { state, handoffMeters } = assignment;
+    if (this.courierRejection(factionId)) {
+      this.courierOrders!.finishReturn(factionId, 'failed', this.currentTick);
+      this.finishCourierMovement(factionId, state);
+      return;
+    }
+    const commander = this.eligibleCourierCommander(factionId);
+    const destination = commander?.positionMeters ?? handoffMeters;
+    const target = commander ? 'commander' : 'handoff-point';
+    const courier = this.entityById.get(state.courierEntityId)!;
+    if (this.courierTransferPathIsClear(courier.positionMeters, destination)) {
+      if (state.target !== target)
+        this.courierOrders!.updateReturnPlan(factionId, destination, target);
+      this.courierOrders!.finishReturn(factionId, 'returned', this.currentTick);
+      this.finishCourierMovement(factionId, state);
+    } else if (this.currentTick >= state.deadlineTick) {
+      this.courierOrders!.finishReturn(factionId, 'failed', this.currentTick);
+      this.finishCourierMovement(factionId, state);
+    } else if (
+      this.currentTick > state.startTick &&
+      (this.currentTick - state.startTick) % COURIER_PURSUIT_REPLAN_TICKS === 0
+    ) {
+      const group = this.groups.get(this.courierOrders!.courier(factionId)!.groupId)!;
+      if (
+        state.target !== target ||
+        this.courierDestinationShifted(group, state.destinationMeters, destination)
+      ) {
+        this.installCourierRoute(group, destination, state.commandId);
+        this.courierOrders!.updateReturnPlan(factionId, destination, target);
+      }
     }
   }
 
@@ -1994,13 +2074,17 @@ export class BattleSession {
   }
 
   private courierTransferIsClear(first: LivingEntity, second: LivingEntity): boolean {
+    return this.courierTransferPathIsClear(first.positionMeters, second.positionMeters);
+  }
+
+  private courierTransferPathIsClear(first: PositionMeters, second: PositionMeters): boolean {
     const firstPoint = {
-      ...first.positionMeters,
-      y: first.positionMeters.y + COURIER_TRANSFER_HEIGHT_METERS,
+      ...first,
+      y: first.y + COURIER_TRANSFER_HEIGHT_METERS,
     };
     const secondPoint = {
-      ...second.positionMeters,
-      y: second.positionMeters.y + COURIER_TRANSFER_HEIGHT_METERS,
+      ...second,
+      y: second.y + COURIER_TRANSFER_HEIGHT_METERS,
     };
     return (
       Math.hypot(
@@ -2026,17 +2110,23 @@ export class BattleSession {
   ): PositionMeters | undefined {
     const group = this.groups.get(courierGroupId)!;
     const position = this.entityById.get(delivery.receiverEntityId)!.positionMeters;
-    const drift = Math.hypot(
-      position.x - delivery.rendezvousMeters.x,
-      position.z - delivery.rendezvousMeters.z,
-    );
+    if (!this.courierDestinationShifted(group, delivery.rendezvousMeters, position))
+      return undefined;
+    this.installCourierRoute(group, position, delivery.commandId);
+    return { ...position };
+  }
+
+  private courierDestinationShifted(
+    group: GroupState,
+    previous: GroundPointMeters,
+    next: GroundPointMeters,
+  ): boolean {
+    const drift = Math.hypot(next.x - previous.x, next.z - previous.z);
     const needsNewRoute =
       group.movement?.status === 'arrived' ||
       (group.movement?.status === 'blocked' && group.movement.reason === 'no-route');
     // Let a small receiver movement recover a finished or unreachable route.
-    if (drift < 1 && (!needsNewRoute || drift < 1e-6)) return undefined;
-    this.installCourierRoute(group, position, delivery.commandId);
-    return { ...position };
+    return drift >= 1 || (needsNewRoute && drift >= 1e-6);
   }
 
   private installCourierRoute(
@@ -2048,7 +2138,10 @@ export class BattleSession {
     this.installMovementOrder(group, group.activeOrder, commandId);
   }
 
-  private finishCourierMovement(factionId: Identifier, delivery: CourierOrderDelivery): void {
+  private finishCourierMovement(
+    factionId: Identifier,
+    delivery: Pick<CourierOrderDelivery, 'courierEntityId' | 'commandId'>,
+  ): void {
     const courier = this.courierOrders!.courier(factionId)!;
     const group = this.groups.get(courier.groupId);
     const entity = this.entityById.get(courier.entityId);
@@ -2056,7 +2149,7 @@ export class BattleSession {
       group?.memberIds.length !== 1 ||
       group.memberIds[0] !== delivery.courierEntityId ||
       !entity ||
-      !canFollowOrders(entity)
+      (this.scenario.rulesetId !== COURIER_LIFECYCLE_RULESET_ID && !canFollowOrders(entity))
     )
       return;
     group.activeOrder = { kind: 'hold' };
@@ -2310,6 +2403,7 @@ export class BattleSession {
             }
           : {}),
       }));
+    const courierReturn = this.courierOrders?.returnObservation(factionId);
     return {
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
@@ -2330,6 +2424,7 @@ export class BattleSession {
         ? {
             courier: this.courierOrders.courier(factionId)!,
             courierDeliveries: this.courierOrders.deliveries(factionId),
+            ...(courierReturn ? { courierReturn } : {}),
           }
         : {}),
       ...(this.dynamicGroupsEnabled
@@ -2550,10 +2645,11 @@ export class BattleSession {
       return 'unsupported-order';
     }
     const courier = this.courierOrders?.courier(boundFactionId);
+    const courierReturning = this.courierOrders?.returning(boundFactionId) !== undefined;
     if (command.delivery !== undefined && !this.courierOrders) return 'unsupported-order';
     if (
       courier?.groupId === group.groupId &&
-      this.courierOrders!.activeForFaction(boundFactionId) !== undefined &&
+      (courierReturning || this.courierOrders!.activeForFaction(boundFactionId) !== undefined) &&
       !this.isCourierCommand(command)
     )
       return 'courier-busy';
@@ -2561,8 +2657,10 @@ export class BattleSession {
       if (!this.voiceOrders) return 'unsupported-order';
       const commander = this.voiceOrders.commander(boundFactionId);
       if (commander?.groupId !== group.groupId) return 'commander-unavailable';
-      const reservation = this.voiceOrders.reservation(boundFactionId, order.targetCommandId);
-      if (!reservation || reservation.command.issuerFactionId !== boundFactionId)
+      if (
+        !this.voiceOrders.reservation(boundFactionId, order.targetCommandId) &&
+        !this.recallableCourierOrder(boundFactionId, order.targetCommandId)
+      )
         return 'delivery-unavailable';
       return this.voiceCommanderRejection(boundFactionId);
     }
@@ -2581,6 +2679,7 @@ export class BattleSession {
       const courierReason = this.courierRejection(boundFactionId);
       if (courierReason) return courierReason;
       if (!this.voiceReceiver(group)) return 'receiver-unavailable';
+      if (courierReturning) return 'courier-busy';
       if (this.voiceOrders!.activeForFaction(boundFactionId) !== undefined) return 'commander-busy';
       const activeCourier = this.courierOrders!.activeForFaction(boundFactionId);
       if (activeCourier !== undefined && activeCourier !== command.commandId) return 'courier-busy';
@@ -2776,6 +2875,13 @@ export class BattleSession {
       : 'courier-unavailable';
   }
 
+  private recallableCourierOrder(factionId: Identifier, commandId: Identifier): boolean {
+    return (
+      this.scenario.rulesetId === COURIER_LIFECYCLE_RULESET_ID &&
+      this.courierOrders!.reservation(factionId, commandId) !== undefined
+    );
+  }
+
   private voiceReceiver(group: GroupState): LivingEntity | undefined {
     const leaderId = this.moraleProjection?.leaderByGroup.get(group.groupId);
     const candidates = [
@@ -2878,6 +2984,11 @@ export class BattleSession {
       const entry = this.submissions.get(pending.cacheKey);
       if (entry?.outcome.status !== 'accepted' || entry.command.groupId !== command.groupId)
         continue;
+      if (
+        this.scenario.rulesetId === COURIER_LIFECYCLE_RULESET_ID &&
+        isCancelDeliveryOrder(entry.command.order)
+      )
+        continue;
       const incomingDog = isDogOrder(command.order) ? command.order : undefined;
       const pendingDog = isDogOrder(entry.command.order) ? entry.command.order : undefined;
       if ((incomingDog === undefined) !== (pendingDog === undefined)) continue;
@@ -2962,18 +3073,35 @@ export class BattleSession {
       const group = this.groups.get(entry.command.groupId)!;
       const order = entry.command.order;
       if (isCancelDeliveryOrder(order)) {
-        this.voiceOrders!.cancel(
-          entry.boundFactionId,
-          order.targetCommandId,
-          this.currentTick,
-          'delivery-cancelled',
-        );
-        this.completeVoiceOrder(
-          entry.boundFactionId,
-          order.targetCommandId,
-          terminalOutcomes,
-          'delivery-cancelled',
-        );
+        const factionId = entry.boundFactionId;
+        if (this.recallableCourierOrder(factionId, order.targetCommandId)) {
+          const event = this.courierOrders!.cancel(
+            factionId,
+            order.targetCommandId,
+            this.currentTick,
+            'delivery-cancelled',
+          );
+          this.completeCourierOrder(
+            factionId,
+            order.targetCommandId,
+            terminalOutcomes,
+            'delivery-cancelled',
+          );
+          if (event) this.startCourierReturn(event);
+        } else {
+          this.voiceOrders!.cancel(
+            factionId,
+            order.targetCommandId,
+            this.currentTick,
+            'delivery-cancelled',
+          );
+          this.completeVoiceOrder(
+            factionId,
+            order.targetCommandId,
+            terminalOutcomes,
+            'delivery-cancelled',
+          );
+        }
       } else if (this.isCourierCommand(entry.command)) {
         const receiver = this.voiceReceiver(group);
         const commander = this.voiceOrders!.commander(entry.boundFactionId)!;
@@ -3004,6 +3132,9 @@ export class BattleSession {
           group.revision,
           receiver.positionMeters,
           this.currentTick,
+          this.scenario.rulesetId === COURIER_LIFECYCLE_RULESET_ID
+            ? courierEntity.positionMeters
+            : undefined,
         );
         if (!delivery) {
           this.completeCourierOrder(
@@ -3699,6 +3830,7 @@ export class BattleSession {
       | 'receiver-unavailable'
       | 'delivery-unavailable'
       | 'delivery-failed'
+      | 'delivery-cancelled'
       | 'battle-ended',
   ): void {
     const key = cacheKey(factionId, commandId);

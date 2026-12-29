@@ -335,6 +335,7 @@ export type FactionObservation = {
    * @maxItems 8
    */
   courierDeliveries?: CourierOrderDelivery[];
+  courierReturn?: CourierReturn;
   /**
    * @maxItems 8
    */
@@ -1060,6 +1061,17 @@ export interface CourierOrderDelivery {
   startTick: Tick;
   deadlineTick: Tick;
   status: 'outbound' | 'delivered' | 'failed' | 'cancelled';
+  finishedTick?: Tick;
+}
+export interface CourierReturn {
+  commandId: Identifier;
+  courierEntityId: Identifier;
+  commanderEntityId: Identifier;
+  destinationMeters: PositionMeters;
+  target: 'commander' | 'handoff-point';
+  startTick: Tick;
+  deadlineTick: Tick;
+  status: 'returning' | 'returned' | 'failed' | 'cancelled';
   finishedTick?: Tick;
 }
 export interface VoiceOrderDelivery {

@@ -394,7 +394,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify observation-derived reference-footstep coverage for selected warriors and groups, using the authoritative weather and obstruction rules. [Reference-footstep checkpoint](../docs/development/l05-reference-footsteps-checkpoint.md).
   - [ ] Extend acoustic behavior, additional sound classes and CPU responses.
 - [ ] **L06 — Optional commander character and delayed orders**
-  - Status: in progress. Moving-recipient pursuit is qualified. Automatic return and recall are next.
+  - Status: in progress. Pursuit, return, recall and reassignment are qualified. Regroup delivery is next.
   - Scope: commander position, voice-based order range, localized orders, messengers, delivery and recipient lifecycle.
   - Acceptance: commander can give direct orders within effective voice conditions or send a messenger to a distant group. Messengers require actual travel and may be intercepted or killed, causing a failed delivery. Explicit pending/delivered/failed states and group-regroup policy. CPU opponent uses the same constraints if enabled.
   - Verify: audible/intelligible range, terrain/weather effects, delayed delivery and cancellation, messenger interception/death, leader loss, stale recipients, pause and speed invariance.
@@ -402,7 +402,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify direct voiced orders with fixed-tick speech, clear/rain/screen comparisons, cancellation and ownership. [Voice Yard checkpoint](../docs/development/l06-voice-yard-checkpoint.md).
   - [x] Qualify messenger handoff, physical travel, receipt, and ordinary melee interception in the same ruleset as voiced orders. [Messenger Gate checkpoint](../docs/development/l06-messenger-gate-checkpoint.md).
   - [x] Qualify moving-recipient pursuit under a separate ruleset, including the preserved previous order, fixed deadline, route recovery and exact replay. [Messenger Pursuit checkpoint](../docs/development/l06-messenger-pursuit-checkpoint.md).
-  - [ ] Qualify automatic return, recall and reassignment through a fresh physical handoff.
+  - [x] Qualify automatic return, recall and reassignment through a fresh physical handoff. [Messenger Return checkpoint](../docs/development/l06-messenger-return-checkpoint.md).
   - [ ] Deliver split and merge orders through the delayed command channel, preserving revision checks and atomic execution.
   - [ ] Qualify commander succession and the treatment of pending speech, unhanded packets and orders already with the runner.
   - [ ] Exercise CPU planning through the same voice, courier, return and succession rules.
@@ -415,6 +415,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [ ] Design broader campaign progression, roster continuity and additional authored campaigns.
 
 - [ ] **L08 — General terrain bottlenecks and dense interleaving**
+  - Status: in progress in an isolated branch. The first new drill exercises a shifting terrain neck with opposing friendly groups.
   - Scope: discover natural bottlenecks from capability-specific traversability, coordinate higher-throughput lane sharing, and recover physically interwoven formations that need sequential member reshuffling.
   - Verify: opposing multi-group ford and ridge passages, tight corners, independent formation preferences, changing hazards, release fairness and 200-warrior stress.
   - Dependencies: S18a, S19b and supported locomotion profiles.
@@ -429,6 +430,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Evidence: matched marches, distant contact memory, first-arrow dispersion, and fixed-tick winter presentation. [Winter Meadow checkpoint](../docs/development/l09-winter-meadow-checkpoint.md).
 
 - [ ] **L10 — Walkable 3D structures and overlapping surfaces**
+  - Status: in progress in an isolated branch. The first new drill exercises multi-warrior groups moving independently on overlapping ground and deck supports.
   - Scope: enterable towers and strongholds, stair and ramp connections, elevated walkways and platforms sharing a horizontal position with walkable ground below them.
   - Acceptance: movement and orders identify the intended surface. Warriors use supported connections, retain the correct elevation, and wait or adapt formations in narrow passages. Floors, walls and openings affect sight and projectile trajectories. Targeting, picking and camera inspection resolve the same surfaces.
   - Verify: a tower with a ground entrance, a climb and a fighting platform, plus an overlapping walkway and ground route. Check route selection, contact across elevations, projectile and sight obstruction, browser selection and deterministic replay.

@@ -14,10 +14,18 @@ Each faction can use one remote channel at a time. A runner carries one fixed as
 
 The Messenger Pursuit drill extends Messenger Gate under a separate ruleset. First send the line on a march by voice. Then dispatch the runner with a new destination while the line is still moving. The runner follows the same receiver and updates the rendezvous as the receiver moves, using ordinary infantry routes. The pending message retains its contents, receiver, group revision and original deadline. The line keeps marching under the voiced order until it receives the courier's instruction. A stale target group or an ineligible receiver ends the attempt.
 
-Keep the fixed rendezvous in the original Messenger Gate ruleset. In the pursuit ruleset, the owning faction's rendezvous display follows the runner's latest itinerary. A delivered order and the runner's subsequent return are separate lifecycles. The order becomes terminal at receipt. The planned return and recall slice governs the runner's movement after that point. A new assignment requires another valid handoff with the commander. [Messenger Pursuit checkpoint](../development/l06-messenger-pursuit-checkpoint.md)
+Keep the fixed rendezvous in the original Messenger Gate ruleset. In the pursuit ruleset, the owning faction's rendezvous display follows the runner's latest itinerary. [Messenger Pursuit checkpoint](../development/l06-messenger-pursuit-checkpoint.md)
+
+## Return and recall
+
+The Messenger Return drill separates a packet's outcome from the runner's next movement. Receipt finishes the original command once and starts a physical return. The runner follows the commander, or returns to the original handoff point if the commander is unavailable. The return has its own travel deadline and can fail independently of a successful delivery.
+
+The commander can recall a reserved courier command. Recall uses the existing next-tick local control order and cancels an undelivered packet before receipt processing. A runner who has already received the packet returns empty-handed. An order the recipient already received stays installed.
+
+Voice can use the remote channel while the runner returns. A fresh courier assignment requires the runner to finish returning and reach the commander for another handoff. The reassigned runner carries a new packet. The old packet's outcome and history stay intact. The owning faction sees the latest return separately from its packet history.
 
 ## Drill controls
 
 Try a direct call from the starting post, then send the runner across the gate. The **Guarded** version puts an engaging enemy watch at the opening. The same normal melee and morale systems determine interception. A conscious runner can be moved back to the command post with a local order after completion.
 
-L06 also covers automatic return, recall, reassignment, delivery of regroup commands, commander succession and CPU planning.
+The remaining L06 work covers delivery of regroup commands, commander succession and CPU planning.

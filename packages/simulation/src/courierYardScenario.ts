@@ -1,5 +1,9 @@
 import type { LivingEntity, Scenario } from '../../contracts/src/index.js';
-import { COURIER_ORDERS_RULESET_ID, COURIER_PURSUIT_RULESET_ID } from './rulesets.js';
+import {
+  COURIER_LIFECYCLE_RULESET_ID,
+  COURIER_ORDERS_RULESET_ID,
+  COURIER_PURSUIT_RULESET_ID,
+} from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 import { createVoiceYardScenario } from './voiceYardScenario.js';
 
@@ -15,6 +19,8 @@ export const COURIER_DRILL_DESTINATION = { x: 4, z: -10 };
 export const COURIER_MUSTER_DESTINATION = { x: 0, z: 7.5 };
 export const COURIER_PURSUIT_MARCH_DESTINATION = { x: 12, z: 9.5 };
 export const COURIER_PURSUIT_DELIVERY_DESTINATION = { x: 4, z: 3.5 };
+export const COURIER_REASSIGN_DESTINATION = { x: -4, z: -10 };
+export const COURIER_LIFECYCLE_RESERVE_GROUP_ID = 'reed-gate-reserve';
 
 const BOUNDS = { minX: -16, maxX: 16, minZ: -17, maxZ: 17 };
 
@@ -131,5 +137,25 @@ export function createCourierPursuitScenario(): Scenario {
     ...scenario,
     scenarioId: 'messenger-pursuit',
     rulesetId: COURIER_PURSUIT_RULESET_ID,
+  };
+}
+
+export function createCourierLifecycleScenario(): Scenario {
+  const scenario = createCourierYardScenario();
+  const reserve = structuredClone(
+    scenario.entities.find(({ entityId }) => entityId === 'reed-gate-line-right')!,
+  );
+  reserve.entityId = 'reed-gate-reserve-1';
+  reserve.positionMeters = { x: 2, y: 0, z: 5 };
+  scenario.entities.push(reserve);
+  scenario.groups.push({
+    groupId: COURIER_LIFECYCLE_RESERVE_GROUP_ID,
+    factionId: reserve.factionId,
+    memberIds: [reserve.entityId],
+  });
+  return {
+    ...scenario,
+    scenarioId: 'messenger-lifecycle',
+    rulesetId: COURIER_LIFECYCLE_RULESET_ID,
   };
 }

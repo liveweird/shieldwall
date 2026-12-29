@@ -8,6 +8,7 @@ import {
 import {
   COURIER_DRILL_DESTINATION,
   COURIER_RECEIVER_GROUP_ID,
+  createCourierLifecycleScenario,
   createCourierPursuitScenario,
   createCourierYardScenario,
 } from '../../packages/simulation/src/courierYardScenario.js';
@@ -108,6 +109,43 @@ describe('Messenger Gate contracts', () => {
         ...command,
         delivery: 'courier',
         order: { kind: 'cancel-delivery', targetCommandId: 'message-1' },
+      }),
+    ).toThrow(ContractError);
+  });
+
+  it('gates the bounded return record on the lifecycle ruleset', () => {
+    const lifecycle = createCourierLifecycleScenario();
+    expect(parseScenario(lifecycle)).toEqual(lifecycle);
+    const lifecycleObservation = {
+      ...observation,
+      rulesetId: lifecycle.rulesetId,
+      scenarioId: lifecycle.scenarioId,
+    };
+    const courierReturn = {
+      commandId: outbound.commandId,
+      courierEntityId: courier.entityId,
+      commanderEntityId: commander.entityId,
+      destinationMeters: { x: 0, y: 0, z: 9 },
+      target: 'commander',
+      startTick: 290,
+      deadlineTick: 1_189,
+      status: 'returning',
+    };
+    expect(parseFactionObservation(lifecycleObservation)).toEqual(lifecycleObservation);
+    expect(parseFactionObservation({ ...lifecycleObservation, courierReturn })).toMatchObject({
+      courierReturn,
+    });
+    expect(() => parseFactionObservation({ ...observation, courierReturn })).toThrow(ContractError);
+    expect(() =>
+      parseFactionObservation({
+        ...lifecycleObservation,
+        courierReturn: { ...courierReturn, status: 'returned' },
+      }),
+    ).toThrow(ContractError);
+    expect(() =>
+      parseFactionObservation({
+        ...lifecycleObservation,
+        courierReturn: { ...courierReturn, finishedTick: 300 },
       }),
     ).toThrow(ContractError);
   });

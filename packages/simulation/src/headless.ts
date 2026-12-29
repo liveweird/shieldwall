@@ -7,9 +7,12 @@ import {
   parseReplayTrace,
   type CommandOrder,
   type FactionObservation,
+  type GroundPointMeters,
   type HeadlessRun,
+  type Identifier,
   type ReplayTrace,
   type Scenario,
+  type Tick,
 } from '../../contracts/src/index.js';
 import {
   createChokepointScenario,
@@ -121,11 +124,15 @@ import {
   type VoiceYardLayout,
 } from './voiceYardScenario.js';
 import {
+  createCourierLifecycleScenario,
   createCourierPursuitScenario,
   createCourierYardScenario,
   COURIER_DRILL_DESTINATION,
+  COURIER_COMMANDER_GROUP_ID,
+  COURIER_LIFECYCLE_RESERVE_GROUP_ID,
   COURIER_PURSUIT_DELIVERY_DESTINATION,
   COURIER_PURSUIT_MARCH_DESTINATION,
+  COURIER_REASSIGN_DESTINATION,
   COURIER_RECEIVER_GROUP_ID,
   COURIER_YARD_LAYOUTS,
   type CourierYardLayout,
@@ -800,6 +807,46 @@ export function courierPursuitRun(): HeadlessRun {
   };
 }
 
+const COURIER_LIFECYCLE_EXERCISES = ['return', 'recall'] as const;
+type CourierLifecycleExercise = (typeof COURIER_LIFECYCLE_EXERCISES)[number];
+
+export function courierLifecycleRun(exercise: CourierLifecycleExercise): HeadlessRun {
+  const scenario = createCourierLifecycleScenario();
+  const battleId = `${scenario.scenarioId}-${exercise}`;
+  const issue = trainingCommander(battleId);
+  const dispatch = (tick: Tick, id: Identifier, destinationMeters: GroundPointMeters) => {
+    const item = issue(tick, id, COURIER_RECEIVER_GROUP_ID, 1, {
+      kind: 'move',
+      destinationMeters,
+    });
+    return { ...item, command: { ...item.command, delivery: 'courier' as const } };
+  };
+  const commands: NonNullable<HeadlessRun['commands']> = [
+    dispatch(0, 'first-packet', COURIER_DRILL_DESTINATION),
+  ];
+  if (exercise === 'recall')
+    commands.push(
+      issue(120, 'recall-first-packet', COURIER_COMMANDER_GROUP_ID, 1, {
+        kind: 'cancel-delivery',
+        targetCommandId: 'first-packet',
+      }),
+    );
+  commands.push(
+    issue(
+      exercise === 'recall' ? 140 : 310,
+      'voice-during-return',
+      COURIER_LIFECYCLE_RESERVE_GROUP_ID,
+      1,
+      {
+        kind: 'form',
+        formation: { filesPerRank: 1, facingRadians: 0 },
+      },
+    ),
+    dispatch(600, 'second-packet', COURIER_REASSIGN_DESTINATION),
+  );
+  return { schemaVersion: 1, battleId, scenario, commands, finalTick: 1_500 };
+}
+
 export function shallowCrossingRun(layout: TerrainGateLayout): HeadlessRun {
   const scenario = createTerrainGateScenario(layout);
   const battleId = `${scenario.scenarioId}-exchange`;
@@ -1405,6 +1452,19 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(courierPursuitRun(), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--messenger-lifecycle') {
+    const requested = process.argv[3] ?? 'return';
+    const exercise = COURIER_LIFECYCLE_EXERCISES.find((value) => value === requested);
+    if (!exercise)
+      throw new Error(
+        `Unknown Messenger Lifecycle exercise. Choose ${COURIER_LIFECYCLE_EXERCISES.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(courierLifecycleRun(exercise), createRapierSpatialQueries))}\n`,
     );
     return;
   }

@@ -2106,7 +2106,12 @@
           "if": {
             "properties": {
               "rulesetId": {
-                "enum": ["l06-voice-orders-v1", "l06-courier-orders-v1", "l06-courier-orders-v2"]
+                "enum": [
+                  "l06-voice-orders-v1",
+                  "l06-courier-orders-v1",
+                  "l06-courier-orders-v2",
+                  "l06-courier-lifecycle-v1"
+                ]
               }
             }
           },
@@ -2126,7 +2131,13 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l06-courier-orders-v1", "l06-courier-orders-v2"] }
+              "rulesetId": {
+                "enum": [
+                  "l06-courier-orders-v1",
+                  "l06-courier-orders-v2",
+                  "l06-courier-lifecycle-v1"
+                ]
+              }
             }
           },
           "then": { "required": ["couriers"], "properties": { "couriers": true } },
@@ -3082,6 +3093,34 @@
       "then": { "properties": { "finishedTick": false } },
       "else": { "required": ["finishedTick"], "properties": { "finishedTick": true } }
     },
+    "CourierReturn": {
+      "type": "object",
+      "required": [
+        "commandId",
+        "courierEntityId",
+        "commanderEntityId",
+        "destinationMeters",
+        "target",
+        "startTick",
+        "deadlineTick",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "commandId": { "$ref": "#/$defs/Identifier" },
+        "courierEntityId": { "$ref": "#/$defs/Identifier" },
+        "commanderEntityId": { "$ref": "#/$defs/Identifier" },
+        "destinationMeters": { "$ref": "#/$defs/PositionMeters" },
+        "target": { "enum": ["commander", "handoff-point"] },
+        "startTick": { "$ref": "#/$defs/Tick" },
+        "deadlineTick": { "$ref": "#/$defs/Tick" },
+        "status": { "enum": ["returning", "returned", "failed", "cancelled"] },
+        "finishedTick": { "$ref": "#/$defs/Tick" }
+      },
+      "if": { "properties": { "status": { "const": "returning" } } },
+      "then": { "properties": { "finishedTick": false } },
+      "else": { "required": ["finishedTick"], "properties": { "finishedTick": true } }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
@@ -3098,7 +3137,12 @@
             "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
-                "enum": ["l06-voice-orders-v1", "l06-courier-orders-v1", "l06-courier-orders-v2"]
+                "enum": [
+                  "l06-voice-orders-v1",
+                  "l06-courier-orders-v1",
+                  "l06-courier-orders-v2",
+                  "l06-courier-lifecycle-v1"
+                ]
               }
             }
           },
@@ -3112,7 +3156,13 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l06-courier-orders-v1", "l06-courier-orders-v2"] }
+              "rulesetId": {
+                "enum": [
+                  "l06-courier-orders-v1",
+                  "l06-courier-orders-v2",
+                  "l06-courier-lifecycle-v1"
+                ]
+              }
             }
           },
           "then": {
@@ -3120,6 +3170,14 @@
             "properties": { "courier": true, "courierDeliveries": true }
           },
           "else": { "properties": { "courier": false, "courierDeliveries": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l06-courier-lifecycle-v1" } }
+          },
+          "then": { "properties": { "courierReturn": true } },
+          "else": { "properties": { "courierReturn": false } }
         },
         {
           "if": {
@@ -3563,6 +3621,7 @@
           "maxItems": 8,
           "items": { "$ref": "#/$defs/CourierOrderDelivery" }
         },
+        "courierReturn": { "$ref": "#/$defs/CourierReturn" },
         "orderDeliveries": {
           "type": "array",
           "maxItems": 8,

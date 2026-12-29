@@ -195,7 +195,9 @@ import {
   COURIER_MUSTER_DESTINATION,
   COURIER_PURSUIT_DELIVERY_DESTINATION,
   COURIER_PURSUIT_MARCH_DESTINATION,
+  COURIER_REASSIGN_DESTINATION,
   COURIER_YARD_LAYOUTS,
+  createCourierLifecycleScenario,
   createCourierPursuitScenario,
   createCourierYardScenario,
   type CourierYardLayout,
@@ -355,7 +357,14 @@ const isListeningYardArena = query.get('arena') === 'listening-yard';
 const isVoiceYardArena = query.get('arena') === 'voice-yard';
 const isMessengerGateArena = query.get('arena') === 'messenger-gate';
 const isMessengerPursuitArena = query.get('arena') === 'messenger-pursuit';
-const isMessengerArena = isMessengerGateArena || isMessengerPursuitArena;
+const isMessengerLifecycleArena = query.get('arena') === 'messenger-lifecycle';
+const isMessengerArena =
+  isMessengerGateArena || isMessengerPursuitArena || isMessengerLifecycleArena;
+const messengerArenaTitle = isMessengerPursuitArena
+  ? 'Messenger Pursuit'
+  : isMessengerLifecycleArena
+    ? 'Messenger Return'
+    : 'Messenger Gate';
 const messengerOpeningDestination = isMessengerPursuitArena
   ? COURIER_PURSUIT_MARCH_DESTINATION
   : COURIER_DRILL_DESTINATION;
@@ -532,6 +541,7 @@ const commandArenas = [
   'voice-yard',
   'messenger-gate',
   'messenger-pursuit',
+  'messenger-lifecycle',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -655,6 +665,8 @@ function createCommandScenario() {
       return createCourierYardScenario(courierYardLayout);
     case 'messenger-pursuit':
       return createCourierPursuitScenario();
+    case 'messenger-lifecycle':
+      return createCourierLifecycleScenario();
     case 'frankish-estate':
       return createFrankishEstateScenario();
     case 'combined-skirmish':
@@ -877,7 +889,7 @@ function MessengerDeliveryList({
     !courierDeliveries.length &&
     !rejectedCourierOrders.length
   ) {
-    return isMessengerPursuitArena ? null : (
+    return isMessengerPursuitArena || isMessengerLifecycleArena ? null : (
       <p className="command-preview__field-help">
         Try the voice call, then choose Courier and send the runner through the gate.
       </p>
@@ -954,7 +966,7 @@ function MessengerDeliveryList({
               ? `Left at tick ${delivery.startTick} · deadline ${delivery.deadlineTick}`
               : `${delivery.status[0].toUpperCase() + delivery.status.slice(1)} at tick ${delivery.finishedTick ?? '—'}`}
           </span>
-          {isMessengerPursuitArena && (
+          {(isMessengerPursuitArena || isMessengerLifecycleArena) && (
             <span
               data-rendezvous-x={delivery.rendezvousMeters.x}
               data-rendezvous-z={delivery.rendezvousMeters.z}
@@ -1125,6 +1137,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Voice Yard', 'voice-yard', isVoiceYardArena),
       scenario('Messenger Gate', 'messenger-gate', isMessengerGateArena),
       scenario('Messenger Pursuit', 'messenger-pursuit', isMessengerPursuitArena),
+      scenario('Messenger Return', 'messenger-lifecycle', isMessengerLifecycleArena),
       scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
     ],
   },
@@ -1561,21 +1574,22 @@ function CommandBattle({
           previewedGroup?.movement?.status === 'arrived' &&
           (currentPreview.commandId === undefined ||
             previewedGroup.movement.commandId === currentPreview.commandId);
-        const runnerDestinationChanged =
+        const runnerRouteChanged =
           nextObservation.courier?.groupId === currentPreview.groupId &&
           previousGroup?.activeOrder.kind === 'move' &&
-          previewedGroup?.activeOrder.kind === 'move' &&
-          (previousGroup.activeOrder.destinationMeters.x !==
-            previewedGroup.activeOrder.destinationMeters.x ||
-            previousGroup.activeOrder.destinationMeters.z !==
-              previewedGroup.activeOrder.destinationMeters.z);
+          (previewedGroup?.activeOrder.kind === 'hold' ||
+            (previewedGroup?.activeOrder.kind === 'move' &&
+              (previousGroup.activeOrder.destinationMeters.x !==
+                previewedGroup.activeOrder.destinationMeters.x ||
+                previousGroup.activeOrder.destinationMeters.z !==
+                  previewedGroup.activeOrder.destinationMeters.z)));
         const deliveryChangedPreview =
           nextObservation.commander !== undefined &&
           currentPreview.source === 'move' &&
           currentPreview.commandId !== undefined &&
           currentPreview.commandId === previousGroup?.movement?.commandId &&
           (previousGroup.movement.commandId !== previewedGroup?.movement?.commandId ||
-            runnerDestinationChanged);
+            runnerRouteChanged);
         if (deliveryChangedPreview && previewedGroup) {
           const replacementIntent =
             previewedGroup.activeOrder.kind === 'move' &&
@@ -2094,6 +2108,9 @@ function CommandBattle({
     ({ command, outcome }) => command.delivery === 'courier' && outcome?.status === 'rejected',
   );
   const activeCourierDelivery = courierDeliveries.find(({ status }) => status === 'outbound');
+  const activeCourierCommandId =
+    activeCourierDelivery?.commandId ?? pendingCourierOrders[0]?.command.commandId;
+  const courierReturn = observation?.courierReturn;
   const courierAvailable =
     courierEntity !== undefined &&
     courierEntity.meleeState?.phase !== 'incapacitated' &&
@@ -2116,13 +2133,17 @@ function CommandBattle({
     ? 'Runner unavailable'
     : activeCourierDelivery
       ? 'Carrying message outbound'
-      : courierReturningToMuster
-        ? 'Returning to muster'
-        : courierGroup?.movement?.status === 'moving'
-          ? 'Moving independently'
-          : courierAtMuster
-            ? 'Ready at muster'
-            : 'Idle away from muster';
+      : courierReturn?.status === 'returning'
+        ? courierReturn.target === 'commander'
+          ? 'Returning to the commander'
+          : 'Returning to the handoff point'
+        : courierReturningToMuster
+          ? 'Returning to muster'
+          : courierGroup?.movement?.status === 'moving'
+            ? 'Moving independently'
+            : courierAtMuster
+              ? 'Ready at muster'
+              : 'Idle away from muster';
   const movementMembers = selectedMembers.filter((entity) =>
     (selectedGroup?.movementMemberIds ?? selectedGroup?.memberIds)?.includes(entity.entityId),
   );
@@ -2413,7 +2434,7 @@ function CommandBattle({
     return command;
   }
 
-  function cancelVoiceDelivery(targetCommandId: string) {
+  function cancelRemoteDelivery(targetCommandId: string) {
     if (!voiceCommanderGroup || ordersDisabled) return;
     const command: Command = {
       schemaVersion: 1,
@@ -2660,11 +2681,7 @@ function CommandBattle({
               ) : isVoiceYardArena ? (
                 `Voice Yard · ${voiceYardLayout === 'clear' ? 'Clear call' : voiceYardLayout === 'rain' ? 'Heavy rain' : 'Screened receiver'}`
               ) : isMessengerArena ? (
-                isMessengerPursuitArena ? (
-                  'Messenger Pursuit · Marching recipient'
-                ) : (
-                  `Messenger Gate · ${courierYardLayout === 'clear' ? 'Clear passage' : 'Guarded passage'}`
-                )
+                `${messengerArenaTitle} · ${isMessengerPursuitArena ? 'Marching recipient' : isMessengerLifecycleArena ? 'Recall and reassignment' : courierYardLayout === 'clear' ? 'Clear passage' : 'Guarded passage'}`
               ) : isBarricadeTrial ? (
                 `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
               ) : isDromedaryArena ? (
@@ -2837,7 +2854,9 @@ function CommandBattle({
                             : isMessengerArena
                               ? isMessengerPursuitArena
                                 ? 'Deliver the movement order to the marching line'
-                                : 'Carry the movement order through the gate to the receiver'
+                                : isMessengerLifecycleArena
+                                  ? 'Bring the messenger back for a fresh assignment'
+                                  : 'Carry the movement order through the gate to the receiver'
                               : isVoiceYardArena
                                 ? 'Deliver the movement order from commander to receiver'
                                 : isFrankishEstateArena
@@ -2932,9 +2951,7 @@ function CommandBattle({
               : isVoiceYardArena
                 ? 'Voice Yard tactical arena'
                 : isMessengerArena
-                  ? isMessengerPursuitArena
-                    ? 'Messenger Pursuit tactical arena'
-                    : 'Messenger Gate tactical arena'
+                  ? `${messengerArenaTitle} tactical arena`
                   : isWinterMeadowArena
                     ? 'Winter Meadow tactical arena'
                     : isRaisedDeckArena
@@ -3504,7 +3521,9 @@ function CommandBattle({
                                                                   : isMessengerArena
                                                                     ? isMessengerPursuitArena
                                                                       ? 'Watch the rendezvous shift while the runner is outbound. The line keeps marching until the runner reaches it.'
-                                                                      : 'Try the voice call across the gate, then choose Courier and send the same order. Pause while the runner is outbound to inspect the authoritative pose; the guarded passage can intercept the message before receipt.'
+                                                                      : isMessengerLifecycleArena
+                                                                        ? 'Send an assignment through the gate. Recall the runner while outbound or let the runner deliver and return. Wait for the return before dispatching again.'
+                                                                        : 'Try the voice call across the gate, then choose Courier and send the same order. Pause while the runner is outbound to inspect the authoritative pose; the guarded passage can intercept the message before receipt.'
                                                                     : isVoiceYardArena
                                                                       ? 'Select the drill line and issue its move while paused. Advance one tick to begin the call. Rain and the timber screen can mask delivery, while moving the commander closer restores the rain trial.'
                                                                       : isFerryFireArena
@@ -4339,7 +4358,9 @@ function CommandBattle({
                 </div>
                 <span>Tick {observation?.tick ?? '—'}</span>
               </div>
-              {voiceCommander && voiceCommanderEntity && voiceCommanderGroup && courier ? (
+              {courier &&
+              (isMessengerLifecycleArena ||
+                (voiceCommander && voiceCommanderEntity && voiceCommanderGroup)) ? (
                 <>
                   <dl className="command-preview__conditions">
                     <div>
@@ -4356,6 +4377,16 @@ function CommandBattle({
                       <dt>Runner state</dt>
                       <dd>{courierRunnerState}</dd>
                     </div>
+                    {courierReturn && (
+                      <div>
+                        <dt>Latest return</dt>
+                        <dd data-courier-return-status={courierReturn.status}>
+                          {courierReturn.status === 'returning'
+                            ? `Due by tick ${courierReturn.deadlineTick}`
+                            : `${courierReturn.status} at tick ${courierReturn.finishedTick ?? '—'}`}
+                        </dd>
+                      </div>
+                    )}
                     <div>
                       <dt>Recipient order</dt>
                       <dd>
@@ -4389,22 +4420,25 @@ function CommandBattle({
                   )}
                   <div
                     className="command-preview__order-actions"
-                    aria-label={
-                      isMessengerPursuitArena ? 'Messenger Pursuit focus' : 'Messenger Gate focus'
-                    }
+                    aria-label={`${messengerArenaTitle} focus`}
                   >
                     <button
                       type="button"
-                      disabled={!voiceRecipientGroup}
+                      disabled={!voiceRecipientGroup || !voiceCommanderGroup}
                       onClick={() => {
                         if (!voiceRecipientGroup) return;
                         chooseGroup(voiceRecipientGroup.groupId);
                         if (isMessengerPursuitArena) setRemoteDelivery('voice');
+                        if (isMessengerLifecycleArena) setRemoteDelivery('courier');
                         setDestinationX(String(messengerOpeningDestination.x));
                         setDestinationZ(String(messengerOpeningDestination.z));
                       }}
                     >
-                      {isMessengerPursuitArena ? 'Prepare march by voice' : 'Select recipient'}
+                      {isMessengerPursuitArena
+                        ? 'Prepare march by voice'
+                        : isMessengerLifecycleArena
+                          ? 'Prepare assignment by courier'
+                          : 'Select recipient'}
                     </button>
                     {isMessengerPursuitArena && (
                       <button
@@ -4421,9 +4455,46 @@ function CommandBattle({
                         Prepare redirect by courier
                       </button>
                     )}
+                    {isMessengerLifecycleArena && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={
+                            ordersDisabled || !voiceCommanderGroup || !activeCourierCommandId
+                          }
+                          onClick={() => {
+                            if (activeCourierCommandId)
+                              cancelRemoteDelivery(activeCourierCommandId);
+                          }}
+                        >
+                          Recall runner
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            ordersDisabled ||
+                            !voiceRecipientGroup ||
+                            !voiceCommanderGroup ||
+                            !!activeCourierCommandId ||
+                            courierReturn?.status !== 'returned'
+                          }
+                          onClick={() => {
+                            if (!voiceRecipientGroup) return;
+                            chooseGroup(voiceRecipientGroup.groupId);
+                            setRemoteDelivery('courier');
+                            setDestinationX(String(COURIER_REASSIGN_DESTINATION.x));
+                            setDestinationZ(String(COURIER_REASSIGN_DESTINATION.z));
+                          }}
+                        >
+                          Prepare reassignment by courier
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
+                      disabled={!voiceCommander || !voiceCommanderGroup}
                       onClick={() => {
+                        if (!voiceCommander || !voiceCommanderGroup) return;
                         chooseEntity(voiceCommander.entityId);
                         setDestinationX('0');
                         setDestinationZ('9');
@@ -4519,7 +4590,7 @@ function CommandBattle({
                       type="button"
                       disabled={!activeVoiceCommandId || ordersDisabled}
                       onClick={() => {
-                        if (activeVoiceCommandId) cancelVoiceDelivery(activeVoiceCommandId);
+                        if (activeVoiceCommandId) cancelRemoteDelivery(activeVoiceCommandId);
                       }}
                     >
                       Cancel delivery

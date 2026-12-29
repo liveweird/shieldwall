@@ -13,6 +13,7 @@ export const FOOTSTEPS_RULESET_ID = 'l05-footsteps-v1';
 export const VOICE_ORDERS_RULESET_ID = 'l06-voice-orders-v1';
 export const COURIER_ORDERS_RULESET_ID = 'l06-courier-orders-v1';
 export const COURIER_PURSUIT_RULESET_ID = 'l06-courier-orders-v2';
+export const COURIER_LIFECYCLE_RULESET_ID = 'l06-courier-lifecycle-v1';
 export const FIRE_RULESET_ID = 'm3-fire-v1';
 export const STRUCTURES_RULESET_ID = 'm3-structures-v1';
 export const STRUCTURES_V3_RULESET_ID = 'm3-structures-v3';
@@ -57,7 +58,11 @@ export function supportsStructuresRuleset(rulesetId: string | undefined): boolea
 }
 
 export function supportsCourierRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === COURIER_ORDERS_RULESET_ID || rulesetId === COURIER_PURSUIT_RULESET_ID;
+  return (
+    rulesetId === COURIER_ORDERS_RULESET_ID ||
+    rulesetId === COURIER_PURSUIT_RULESET_ID ||
+    rulesetId === COURIER_LIFECYCLE_RULESET_ID
+  );
 }
 
 export function supportsFireRuleset(rulesetId: string | undefined): boolean {
