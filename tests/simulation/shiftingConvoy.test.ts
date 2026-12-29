@@ -198,3 +198,63 @@ it('retains the mixed-direction claim when the lead halts with a follower inside
     session.dispose();
   }
 });
+
+it('lets the follower exit and hand off when its two-abreast lead holds beyond the release face', () => {
+  const run = shiftingTrafficRun('convoy');
+  const lead = run.commands!.find(({ command }) => command.groupId === LEAD)!.command;
+  lead.order = { kind: 'move', destinationMeters: { x: 8.5, z: 3.88 } };
+  const session = new BattleSession(run.battleId, run.scenario, createRapierSpatialQueries);
+  try {
+    const internals = session as unknown as {
+      physicalLayout: { gates: readonly NarrowGate[] };
+      trafficReservations: readonly { follower?: unknown; resumeStartedTick?: number }[];
+    };
+    const gate = internals.physicalLayout.gates.find(({ passage }) => passage)!;
+    const positions = (id: string) => {
+      const observation = session.observe('reed');
+      const group = observation.ownGroups.find(({ groupId }) => groupId === id)!;
+      return observation.ownEntities
+        .filter(({ entityId }) => group.memberIds.includes(entityId))
+        .map(({ positionMeters }) => positionMeters);
+    };
+    const inside = (id: string) => positions(id).some((point) => gateContainsPoint(gate, point));
+    for (const { command, boundFactionId, receivedTick } of run.commands!) {
+      session.advanceTicks(receivedTick - session.tick);
+      expect(session.submit(boundFactionId, command).status).toBe('accepted');
+    }
+    const leadAtHold = () => positions(LEAD).every(({ x, z }) => x > 6 && z >= 3.32 && z < 4.1);
+    for (let tick = 0; tick < 600 && !leadAtHold(); tick += 1) session.advanceTicks(1);
+    expect(leadAtHold()).toBe(true);
+    expect(inside(LEAD)).toBe(false);
+    expect(inside(FOLLOWER)).toBe(true);
+    const claim = internals.trafficReservations[0];
+    expect(claim?.follower).toBeDefined();
+    expect(claim.resumeStartedTick).toBeUndefined();
+    expect(
+      session.submit('reed', {
+        schemaVersion: 1,
+        battleId: run.battleId,
+        commandId: 'hold-after-convoy-lead-exits',
+        issuerFactionId: 'reed',
+        groupId: LEAD,
+        groupRevision: 1,
+        order: { kind: 'hold' },
+      }).status,
+    ).toBe('accepted');
+    session.advanceTicks(1);
+    expect(inside(FOLLOWER)).toBe(true);
+    expect(internals.trafficReservations).toContain(claim);
+    session.advanceTicks(350);
+    const observation = session.observe('reed');
+    expect(observation.ownGroups.find(({ groupId }) => groupId === LEAD)?.movement?.status).toBe(
+      'holding',
+    );
+    expect(inside(FOLLOWER)).toBe(false);
+    expect(claim.resumeStartedTick).toBeDefined();
+    expect(
+      observation.ownGroups.find(({ groupId }) => groupId === OPPOSING)?.movement?.reason,
+    ).not.toBe('no-route');
+  } finally {
+    session.dispose();
+  }
+}, 20_000);

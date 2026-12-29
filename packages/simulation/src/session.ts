@@ -5393,6 +5393,17 @@ export class BattleSession {
     return leadTail - followerHead >= SHIFTING_CONVOY_HEADWAY_METERS;
   }
 
+  private convoyLeaderCleared(reservation: TrafficReservation): boolean {
+    const { winner, winnerDirection, gate } = reservation;
+    if (winnerDirection === undefined) return false;
+    const exit = winnerDirection === 1 ? gate.lengthwiseMax : gate.lengthwiseMin;
+    return winner.memberIds.every(
+      (id) =>
+        (this.entityById.get(id)!.positionMeters[gate.lengthwise] - exit) * winnerDirection >=
+        CHARACTER_RADIUS_METERS,
+    );
+  }
+
   private admitTerrainConvoy(
     factionId: Identifier,
     approaches: readonly GateApproach[],
@@ -5764,7 +5775,11 @@ export class BattleSession {
         this.installedMoveMatches(follower.group, follower.commandId)
       ) {
         followers.add(follower.group);
-        if (!this.convoyHasHeadway(reservation, follower.group)) waiting.add(follower.group);
+        if (
+          !this.convoyLeaderCleared(reservation) &&
+          !this.convoyHasHeadway(reservation, follower.group)
+        )
+          waiting.add(follower.group);
       }
       if (
         reservation.resumeStartedTick === undefined &&
