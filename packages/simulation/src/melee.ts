@@ -7,6 +7,7 @@ import type {
   WoundRegion,
 } from '../../contracts/src/index.js';
 import { TICK_HZ } from '../../contracts/src/index.js';
+import { defenseShape, isDefensePhase, planDefense } from './activeDefense.js';
 import { characterReadiness } from './characterCondition.js';
 import { CombatDamage, isIncapacitated, type DamageProposal } from './combatDamage.js';
 import { resolveEquipment } from './equipment.js';
@@ -70,7 +71,8 @@ interface PlannedImpact {
 }
 
 interface ContactCandidate extends GeometryContact {
-  readonly kind: 'obstacle' | 'corpse' | 'shield' | 'body' | 'horse';
+  readonly kind:
+    'obstacle' | 'corpse' | 'shield' | 'shield-defense' | 'weapon-parry' | 'body' | 'horse';
   readonly entity?: LivingEntity;
   readonly horse?: MountedHorseCombatant;
   readonly region?: WoundRegion;
@@ -201,8 +203,52 @@ export class MeleeCombat {
       const state = entity.meleeState;
       if (state.phase === 'wind-up' && !engagingIds.has(entity.entityId)) {
         this.cancelWindUp(entity, tick);
-      } else if (state.phase === 'recovery' && tick >= state.phaseEndsTick) {
+      } else if (
+        (state.phase === 'recovery' || isDefensePhase(state)) &&
+        tick >= state.phaseEndsTick
+      ) {
         entity.meleeState = { phase: 'ready', phaseStartedTick: tick };
+      }
+    }
+  }
+
+  advanceDefenses(
+    tick: number,
+    entities: LivingEntity[],
+    eligible: ReadonlySet<string>,
+    sight: VisualFrame,
+    obstacles: readonly ArenaObstacle[],
+    terrain?: TerrainModel,
+  ): void {
+    for (const defender of entities) {
+      if (!eligible.has(defender.entityId)) {
+        if (isDefensePhase(defender.meleeState))
+          defender.meleeState = { phase: 'ready', phaseStartedTick: tick };
+        continue;
+      }
+      if (defender.meleeState?.phase !== 'ready') continue;
+      const observedWindUps = sight
+        .contactsFor(defender.entityId)
+        .flatMap((contact) =>
+          contact.meleeState?.phase === 'wind-up'
+            ? [{ contact, tick: contact.meleeState.phaseEndsTick }]
+            : [],
+        )
+        .sort(
+          (a, b) => a.tick - b.tick || compareIdentifiers(a.contact.entityId, b.contact.entityId),
+        );
+      for (const { contact } of observedWindUps) {
+        const defense = planDefense(tick, defender, contact);
+        if (!defense) continue;
+        const shape = defenseShape(defender, defense.phase);
+        if (
+          !shape ||
+          this.firstClearanceContact(shape.clearance, defender, entities, obstacles, terrain)
+        )
+          continue;
+        defender.condition!.stamina -= defense.staminaCost;
+        defender.meleeState = defense.phase;
+        break;
       }
     }
   }
@@ -512,9 +558,26 @@ export class MeleeCombat {
         if (corpse) candidates.push({ ...corpse, kind: 'corpse', entity });
         continue;
       }
-      const coverage = shieldCoverageRadius(entity);
-      const shield = coverage > 0 ? shieldContact(segment, entity, coverage) : undefined;
-      if (shield) candidates.push({ ...shield, kind: 'shield', entity });
+      const defense = entity.meleeState;
+      const plannedShape =
+        isDefensePhase(defense) &&
+        tick >= defense.contactStartTick &&
+        tick <= defense.contactEndTick
+          ? defenseShape(entity, defense)
+          : undefined;
+      const activeShape =
+        plannedShape &&
+        !this.firstClearanceContact(plannedShape.clearance, entity, entities, obstacles, terrain)
+          ? plannedShape
+          : undefined;
+      const interception = activeShape?.contact(segment);
+      if (interception && activeShape)
+        candidates.push({ ...interception, kind: activeShape.kind, entity });
+      if (activeShape?.kind !== 'shield-defense') {
+        const coverage = shieldCoverageRadius(entity);
+        const shield = coverage > 0 ? shieldContact(segment, entity, coverage) : undefined;
+        if (shield) candidates.push({ ...shield, kind: 'shield', entity });
+      }
       const body = firstBodyContact(segment, entity);
       if (body) candidates.push({ ...body, kind: 'body', entity, region: body.region });
     }
@@ -526,7 +589,15 @@ export class MeleeCombat {
     candidates.sort((a, b) => {
       const distance = a.distanceFraction - b.distanceFraction;
       if (Math.abs(distance) > 1e-8) return distance;
-      const priority = { obstacle: 0, corpse: 1, shield: 2, body: 3, horse: 3 } as const;
+      const priority = {
+        obstacle: 0,
+        corpse: 1,
+        shield: 2,
+        'shield-defense': 2,
+        'weapon-parry': 2,
+        body: 3,
+        horse: 3,
+      } as const;
       return priority[a.kind] - priority[b.kind];
     });
     const first = candidates[0];
@@ -557,7 +628,11 @@ export class MeleeCombat {
       };
     }
     const contactTarget = first.entity;
-    if (first.kind === 'shield') {
+    if (
+      first.kind === 'shield' ||
+      first.kind === 'shield-defense' ||
+      first.kind === 'weapon-parry'
+    ) {
       return {
         attackerId: attacker.entityId,
         targetId: contactTarget!.entityId,
@@ -565,7 +640,12 @@ export class MeleeCombat {
           tick,
           attackerId: attacker.entityId,
           targetId: contactTarget!.entityId,
-          result: 'shield-block',
+          result:
+            first.kind === 'shield-defense'
+              ? 'shield-deflect'
+              : first.kind === 'weapon-parry'
+                ? 'weapon-parry'
+                : 'shield-block',
           contactPositionMeters: first.position,
         },
       };

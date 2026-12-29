@@ -473,9 +473,10 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify matched front, side and rear contacts against a lone warrior and a line. Include an unseen approach and a case where an ally observes the threat. Depend on L13b for the local reaction and order rules.
   - Evidence: playable frontal, flank, unseen rear and locally warned rear comparisons, with complementary guard directions and physical shield facing. [Guard Trial checkpoint](../docs/development/l13c-local-guard-checkpoint.md).
 
-- [ ] **L13d — Active shield defense and weapon parries**
+- [x] **L13d — Active shield defense and weapon parries**
   - Test a wider shield-side interception against a narrower, timed weapon parry. Use actual equipment contact, reach, orientation, readiness and clear space to resolve both actions. Calibrate their relative effectiveness in a matched duel.
   - Verify early and late reactions, both attack sides, impaired arms and crowded spacing. Tie the visible defense to the same contact and timing used in simulation.
+  - Evidence: playable shield-side and weapon-side trials with timed physical interception, arm impairment during setup, crowding and bearing-aware poses. [Active Defense checkpoint](../docs/development/l13d-active-defense-checkpoint.md).
 
 - [ ] **L13e — Evasive footwork under load**
   - Evaluate short steps, turns and leans that physically move the body clear of a strike. Calibrate available movement and recovery against room, footing, armor and carried load, fatigue, and leg wounds. Retain the ability of a well-conditioned armored warrior to move when space permits.

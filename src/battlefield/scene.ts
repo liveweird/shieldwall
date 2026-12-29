@@ -259,7 +259,8 @@ function observedReactions(
   };
   for (const event of observation?.meleeEvents ?? []) {
     if (event.result === 'hit') remember(event.targetId, event.tick, 'hit');
-    if (event.result === 'shield-block') remember(event.targetId, event.tick, 'block');
+    if (event.result === 'shield-block' || event.result === 'shield-deflect')
+      remember(event.targetId, event.tick, 'block');
   }
   for (const event of observation?.rangedEvents ?? []) {
     if (event.kind !== 'impact' || !event.targetId) continue;
@@ -2103,6 +2104,7 @@ export class BattlefieldScene {
     figure.root.rotation.y = entity.facingRadians;
     this.updateObservedPose(figure, {
       positionMeters: entity.positionMeters,
+      facingRadians: entity.facingRadians,
       tick: this.observation?.tick ?? 0,
       weaponKind: getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
       ...(entity.meleeState ? { meleeState: entity.meleeState } : {}),
@@ -2145,6 +2147,7 @@ export class BattlefieldScene {
     figure.root.rotation.y = contact.facingRadians ?? 0;
     this.updateObservedPose(figure, {
       positionMeters: contact.positionMeters,
+      facingRadians: contact.facingRadians,
       tick: contact.observedTick,
       weaponKind: getWeaponProfile(contact.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
       ...(contact.meleeState ? { meleeState: contact.meleeState } : {}),
@@ -2276,7 +2279,8 @@ export class BattlefieldScene {
     if (
       input.tick !== figure.lastPoseTick ||
       previous.clip !== pose.clip ||
-      previous.progress !== pose.progress
+      previous.progress !== pose.progress ||
+      previous.defenseYawRadians !== pose.defenseYawRadians
     ) {
       this.applyFigurePose(figure, input.tick);
       figure.lastPoseTick = input.tick;
@@ -2291,7 +2295,7 @@ export class BattlefieldScene {
   }
 
   private applyFigurePose(figure: Figure, tick: number): void {
-    const { clip, progress } = figure.pose.pose;
+    const { clip, progress, defenseYawRadians } = figure.pose.pose;
     const transition = figure.poseTransition;
     const part = transition
       ? Math.max(0, Math.min(1, (tick - transition.tick) / POSE_BLEND_TICKS))
@@ -2301,7 +2305,15 @@ export class BattlefieldScene {
     const gear = figure.visibleGear;
     // Relax the arms as soon as the sword and shield are put away.
     const carryBow = gear.nodes.has('Bow') || (gear.stowMelee && gear.stowBow);
-    figure.skin.rig.apply(clip, progress, mix, transition?.from, figure.mounted, carryBow);
+    figure.skin.rig.apply(
+      clip,
+      progress,
+      mix,
+      transition?.from,
+      figure.mounted,
+      carryBow,
+      defenseYawRadians,
+    );
     figure.skin.nockedArrow?.setEnabled(
       gear.nodes.has('Bow') && clip === 'Bow' && progress >= 0.215 && progress < 0.72,
     );

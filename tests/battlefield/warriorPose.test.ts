@@ -6,6 +6,26 @@ import {
   type WarriorPoseState,
 } from '../../src/battlefield/warriorPose.js';
 
+it('keeps the authoritative defense pose and bearing when shield contact is reported', () => {
+  const state = updateWarriorPose(initialWarriorPoseState(), {
+    tick: 9,
+    positionMeters: { x: 0, y: 0, z: 0 },
+    facingRadians: 0,
+    meleeState: {
+      phase: 'shield-defense',
+      phaseStartedTick: 2,
+      phaseEndsTick: 16,
+      contactStartTick: 5,
+      contactEndTick: 12,
+      bearingRadians: Math.PI * 2 - 0.45,
+    },
+    reaction: { tick: 9, kind: 'block' },
+  });
+  expect(state.pose.clip).toBe('Block');
+  expect(state.pose.progress).toBeCloseTo(0.48);
+  expect(state.pose.defenseYawRadians).toBeCloseTo(-0.45);
+});
+
 const position = (x: number, z = 0) => ({ x, y: 0, z });
 
 function observe(

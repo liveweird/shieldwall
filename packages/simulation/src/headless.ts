@@ -218,6 +218,7 @@ import {
   ENGAGEMENT_STANCES,
   type EngagementStanceLayout,
 } from './engagementStanceScenario.js';
+import { ACTIVE_DEFENSE_LAYOUTS, createActiveDefenseScenario } from './activeDefenseScenario.js';
 import {
   createLocalGuardScenario,
   LOCAL_GUARD_LAYOUTS,
@@ -1913,6 +1914,21 @@ async function main(): Promise<void> {
     if (!stance || !layout) throw new Error('Choose a supported engagement stance and layout.');
     await initializeRapier();
     const run = engagementStanceRun(stance, layout);
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--active-defense') {
+    const requested = process.argv[3] ?? 'shield';
+    const layout = ACTIVE_DEFENSE_LAYOUTS.find((candidate) => candidate === requested);
+    if (!layout) throw new Error('Choose a supported active defense layout.');
+    await initializeRapier();
+    const scenario = createActiveDefenseScenario(layout, process.argv[4] !== 'fixed');
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      scenario,
+      battleId: `${scenario.scenarioId}-drill`,
+      finalTick: 150,
+    };
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }

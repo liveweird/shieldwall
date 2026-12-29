@@ -342,7 +342,13 @@ export class RangedCombat {
   private canBeginSwitch(entity: LivingEntity): boolean {
     const meleePhase = entity.meleeState?.phase;
     const rangedPhase = entity.rangedState?.phase;
-    return meleePhase !== 'wind-up' && meleePhase !== 'recovery' && rangedPhase === 'ready';
+    return (
+      meleePhase !== 'wind-up' &&
+      meleePhase !== 'recovery' &&
+      meleePhase !== 'shield-defense' &&
+      meleePhase !== 'weapon-parry' &&
+      rangedPhase === 'ready'
+    );
   }
 
   private canContinueAttack(entity: LivingEntity, shootIds: ReadonlySet<string>): boolean {

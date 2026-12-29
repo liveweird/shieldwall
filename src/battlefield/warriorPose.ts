@@ -5,6 +5,7 @@ import type {
   WeaponState,
 } from '../../packages/contracts/src/index.js';
 import { TICK_HZ } from '../../packages/contracts/src/index.js';
+import { defenseBearingOffset } from '../../packages/simulation/src/activeDefense.js';
 
 export type WarriorClip =
   | 'Idle'
@@ -25,11 +26,13 @@ export interface WarriorPose {
   progress: number;
   fallPitchRadians: number;
   heightMeters: number;
+  defenseYawRadians?: number;
 }
 
 export interface WarriorPoseInput {
   tick: number;
   positionMeters: PositionMeters;
+  facingRadians?: number;
   meleeState?: MeleeState;
   weaponState?: WeaponState;
   weaponKind?: 'spear' | 'sword' | 'axe';
@@ -170,6 +173,9 @@ export function updateWarriorPose(
       heightMeters: FALL_LANDING_HEIGHT_METERS * settled,
     };
   } else {
+    const state = input.meleeState;
+    const defense =
+      state?.phase === 'shield-defense' || state?.phase === 'weapon-parry' ? state : undefined;
     const melee =
       input.meleeState?.phase === 'wind-up' || input.meleeState?.phase === 'recovery'
         ? input.meleeState
@@ -186,7 +192,8 @@ export function updateWarriorPose(
 
     if (
       recentReaction &&
-      (input.reaction?.kind === 'hit' || (!melee && !ranged && input.reaction?.kind === 'block'))
+      (input.reaction?.kind === 'hit' ||
+        (!defense && !melee && !ranged && input.reaction?.kind === 'block'))
     ) {
       nextPose = pose(
         input.reaction.kind === 'hit' ? 'Hit' : 'Block',
@@ -194,6 +201,31 @@ export function updateWarriorPose(
       );
     } else if (ranged) {
       nextPose = pose('Bow', bowPose(ranged, input.tick));
+    } else if (defense) {
+      const holding =
+        input.tick >= defense.contactStartTick && input.tick <= defense.contactEndTick;
+      const readyProgress = clamp01(
+        (input.tick - defense.phaseStartedTick) /
+          Math.max(1, defense.contactStartTick - defense.phaseStartedTick),
+      );
+      const recoveryProgress = clamp01(
+        (input.tick - defense.contactEndTick) /
+          Math.max(1, defense.phaseEndsTick - defense.contactEndTick),
+      );
+      const progress = holding
+        ? 0.48
+        : recoveryProgress > 0
+          ? 0.48 + 0.52 * recoveryProgress
+          : readyProgress * 0.48;
+      const bearingWeight = holding
+        ? 1
+        : recoveryProgress > 0
+          ? 1 - recoveryProgress
+          : readyProgress;
+      nextPose = {
+        ...pose(defense.phase === 'shield-defense' ? 'Block' : 'Melee', progress),
+        defenseYawRadians: defenseBearingOffset(defense, input.facingRadians ?? 0) * bearingWeight,
+      };
     } else if (melee) {
       const clip =
         input.weaponKind === 'spear'
