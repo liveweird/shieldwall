@@ -49,6 +49,10 @@ export type Scenario = {
   ferryContested?: FerryContestedGroups;
   listeningPatrol?: ListeningPatrol;
   /**
+   * @maxItems 8
+   */
+  commanderSuccessors?: VoiceCommander[];
+  /**
    * @minItems 2
    * @maxItems 2
    */
@@ -329,6 +333,7 @@ export type FactionObservation = {
    * @maxItems 16
    */
   heardSounds?: HeardSound[];
+  commanderSuccession?: CommanderSuccession;
   commander?: VoiceCommander;
   courier?: CourierAssociation;
   /**
@@ -1065,6 +1070,11 @@ export interface HeardSound {
   listenerPositionMeters: PositionMeters;
   bearingSector: number;
 }
+export interface CommanderSuccession {
+  status: 'assigned' | 'vacant';
+  lostCommanderEntityId: Identifier;
+  changedTick: Tick;
+}
 export interface MergeDeliveryReceiver {
   groupId: Identifier;
   groupRevision: number;
@@ -1076,6 +1086,7 @@ export interface CourierReturn {
   commanderEntityId: Identifier;
   destinationMeters: PositionMeters;
   target: 'commander' | 'handoff-point';
+  targetCommanderEntityId?: Identifier;
   startTick: Tick;
   deadlineTick: Tick;
   status: 'returning' | 'returned' | 'failed' | 'cancelled';

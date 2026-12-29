@@ -30,8 +30,16 @@ The Messenger Regroup drill delivers split and merge orders through the delayed 
 
 Before execution, the authority checks both memberships and the original receivers again. If a revision changes, a receiver becomes unavailable, or the original deadline expires, the regroup fails without applying either part. A successful regroup uses the ordinary atomic group operation. Warriors retain their world positions and condition. The resulting group holds as it does after a local split or merge.
 
+## Commander succession
+
+The scenario can give a faction an ordered roster of eligible replacement commanders. Command passes when the current individual is permanently incapacitated. A temporary rout interrupts their availability and leaves the role assigned. If no eligible successor is available, command stays vacant.
+
+Unfinished speech and packets still awaiting handoff end when their original issuer loses command. Packets in the runner's custody continue to their bound recipients with the original issuer recorded. A returning runner follows the active commander when available. The return record retains the packet issuer and names its current target commander separately.
+
+The owning faction sees who holds command, the latest loss and its tick. Authored command and courier groups retain their memberships. [Messenger Succession checkpoint](../development/l06-messenger-succession-checkpoint.md)
+
 ## Drill controls
 
 Try a direct call from the starting post, then send the runner across the gate. The **Guarded** version puts an engaging enemy watch at the opening. The same normal melee and morale systems determine interception. A conscious runner can be moved back to the command post with a local order after completion.
 
-The remaining L06 work covers commander succession and CPU planning.
+The remaining L06 work covers CPU planning.

@@ -127,6 +127,7 @@ import {
   createCourierLifecycleScenario,
   createCourierPursuitScenario,
   createCourierRegroupScenario,
+  createCourierSuccessionScenario,
   createCourierYardScenario,
   COURIER_DRILL_DESTINATION,
   COURIER_COMMANDER_GROUP_ID,
@@ -137,6 +138,7 @@ import {
   COURIER_REGROUP_SOURCE_GROUP_ID,
   COURIER_REGROUP_SPLIT_GROUP_ID,
   COURIER_REGROUP_SPLIT_MEMBER_ID,
+  COURIER_SUCCESSION_STATION,
   COURIER_RECEIVER_GROUP_ID,
   COURIER_YARD_LAYOUTS,
   type CourierYardLayout,
@@ -884,6 +886,34 @@ export function courierRegroupRun(exercise: CourierRegroupExercise): HeadlessRun
   };
 }
 
+export function courierSuccessionRun(): HeadlessRun {
+  const scenario = createCourierSuccessionScenario();
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  const first = issue(0, 'old-commander-packet', COURIER_RECEIVER_GROUP_ID, 1, {
+    kind: 'move',
+    destinationMeters: COURIER_DRILL_DESTINATION,
+  });
+  const second = issue(760, 'successor-packet', COURIER_RECEIVER_GROUP_ID, 1, {
+    kind: 'move',
+    destinationMeters: COURIER_REASSIGN_DESTINATION,
+  });
+  return {
+    schemaVersion: 1,
+    scenario,
+    battleId,
+    commands: [
+      { ...first, command: { ...first.command, delivery: 'courier' } },
+      issue(1, 'enter-the-guard-station', COURIER_COMMANDER_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: COURIER_SUCCESSION_STATION,
+      }),
+      { ...second, command: { ...second.command, delivery: 'courier' } },
+    ],
+    finalTick: 1_500,
+  };
+}
+
 export function shallowCrossingRun(layout: TerrainGateLayout): HeadlessRun {
   const scenario = createTerrainGateScenario(layout);
   const battleId = `${scenario.scenarioId}-exchange`;
@@ -1515,6 +1545,13 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(courierRegroupRun(exercise), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--messenger-succession') {
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(courierSuccessionRun(), createRapierSpatialQueries))}\n`,
     );
     return;
   }

@@ -36,6 +36,7 @@ Follow the owner's global development and delegation workflow.
 - [M3 perception checkpoint](docs/development/m3-perception-checkpoint.md) records the sight drill, fog skirmish and scale benchmark.
 - [Voice Yard checkpoint](docs/development/l06-voice-yard-checkpoint.md) records delayed orders, masked speech and commander repositioning.
 - [Messenger Gate checkpoint](docs/development/l06-messenger-gate-checkpoint.md) records physical delivery, melee interception and the paired voice/courier exercise.
+- [Messenger Succession checkpoint](docs/development/l06-messenger-succession-checkpoint.md) records the battlefield transfer of command and the courier's delivery, return and reassignment.
 - [Reed March checkpoint](docs/development/l07-reed-march-checkpoint.md) records campaign branches, exact terminal outcomes and durable journal checks.
 - [Shallow Crossing checkpoint](docs/development/l08-shallow-crossing-checkpoint.md) records terrain-derived gate discovery, friendly reservations and matched river crossings.
 - [Single lane checkpoint](docs/development/l08-single-lane-checkpoint.md) records infantry clearance on a one-person ford and the matched profile and traffic results.

@@ -75,6 +75,11 @@ export class CourierDeliverySystem {
     return this.couriers.get(factionId);
   }
 
+  replaceCommander(factionId: Identifier, commander: VoiceCommander | undefined): void {
+    if (commander) this.commanders.set(factionId, Object.freeze({ ...commander }));
+    else this.commanders.delete(factionId);
+  }
+
   activeForFaction(factionId: Identifier): Identifier | undefined {
     return this.activeByFaction.get(factionId);
   }
@@ -94,6 +99,7 @@ export class CourierDeliverySystem {
     destinationMeters: PositionMeters,
     target: CourierReturn['target'],
     tick: Tick,
+    targetCommanderEntityId?: Identifier,
   ): void {
     this.returnsByFaction.set(event.factionId, {
       handoffMeters: event.handoffMeters!,
@@ -103,6 +109,7 @@ export class CourierDeliverySystem {
         commanderEntityId: event.delivery.commanderEntityId,
         destinationMeters: structuredClone(destinationMeters),
         target,
+        ...(targetCommanderEntityId === undefined ? {} : { targetCommanderEntityId }),
         startTick: tick,
         deadlineTick: tick + COURIER_RETURN_DEADLINE_TICKS - 1,
         status: 'returning',
@@ -114,6 +121,7 @@ export class CourierDeliverySystem {
     factionId: Identifier,
     destinationMeters: PositionMeters,
     target: CourierReturn['target'],
+    targetCommanderEntityId?: Identifier,
   ): void {
     const assignment = this.returning(factionId)!;
     assignment.state = {
@@ -121,6 +129,8 @@ export class CourierDeliverySystem {
       destinationMeters: structuredClone(destinationMeters),
       target,
     };
+    if (targetCommanderEntityId === undefined) delete assignment.state.targetCommanderEntityId;
+    else assignment.state.targetCommanderEntityId = targetCommanderEntityId;
   }
 
   finishReturn(

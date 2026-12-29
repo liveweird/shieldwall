@@ -170,6 +170,8 @@ Open [Messenger Return](http://127.0.0.1:5173/?mode=command&arena=messenger-life
 
 Open [Messenger Regroup](http://127.0.0.1:5173/?mode=command&arena=messenger-regroup), select the line, choose **Courier**, and use **Manage groups** to merge the source group. The first stop leaves both groups unchanged. The merge takes effect at the second receipt. Pass `--messenger-regroup merge` or `--messenger-regroup split` for the fixed-tick exercises. [Regroup delivery rules](docs/design/messenger-gate.md#regroup-delivery).
 
+Open [Messenger Succession](http://127.0.0.1:5173/?mode=command&arena=messenger-succession) and issue the courier assignment and commander approach while paused. Resume to see command pass and the courier return to the successor. Pass `--messenger-succession` for the fixed-tick exercise. [Succession checkpoint](docs/development/l06-messenger-succession-checkpoint.md).
+
 Open [Reed March](http://127.0.0.1:5173/?mode=campaign) for a two-battle campaign. The Meadow result sends you to Cliff Hamlet or Reedwater Ford. Return to the journal between battles to see the saved outcome and continue. [Reed March checkpoint](docs/development/l07-reed-march-checkpoint.md).
 
 Open [Shallow Crossing](http://127.0.0.1:5173/?mode=command&arena=shallow-crossing) and send both friendly lines to the opposite banks. Compare **Narrow ford**, **Wide shallows**, and **Single lane**. Pass `--shallow-crossing narrow`, `--shallow-crossing wide`, or `--shallow-crossing single` to record the exchange. [Shallow Crossing checkpoint](docs/development/l08-shallow-crossing-checkpoint.md). [Single lane checkpoint](docs/development/l08-single-lane-checkpoint.md).

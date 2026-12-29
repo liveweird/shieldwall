@@ -11,6 +11,7 @@ import {
   createCourierLifecycleScenario,
   createCourierPursuitScenario,
   createCourierRegroupScenario,
+  createCourierSuccessionScenario,
   createCourierYardScenario,
 } from '../../packages/simulation/src/courierYardScenario.js';
 import { createVoiceYardScenario } from '../../packages/simulation/src/voiceYardScenario.js';
@@ -196,5 +197,30 @@ describe('Messenger Gate contracts', () => {
       order: { kind: 'merge', sourceGroupId: sourceReceiver.groupId, sourceGroupRevision: 1 },
     };
     expect(parseCommand(merge)).toEqual(merge);
+  });
+
+  it('scopes the authored roster and vacant command to the succession ruleset', () => {
+    const succession = createCourierSuccessionScenario();
+    expect(parseScenario(succession)).toEqual(succession);
+    expect(() => parseScenario({ ...succession, commanderSuccessors: undefined })).toThrow(
+      ContractError,
+    );
+    expect(() => parseScenario({ ...scenario, commanderSuccessors: [] })).toThrow(ContractError);
+    const vacant = {
+      ...observation,
+      rulesetId: succession.rulesetId,
+      commanderSuccession: {
+        status: 'vacant',
+        lostCommanderEntityId: commander.entityId,
+        changedTick: 20,
+      },
+    };
+    expect(parseFactionObservation({ ...vacant, commander: undefined })).toMatchObject({
+      commanderSuccession: vacant.commanderSuccession,
+    });
+    expect(() => parseFactionObservation(vacant)).toThrow(ContractError);
+    expect(() =>
+      parseFactionObservation({ ...vacant, rulesetId: scenario.rulesetId, commander: undefined }),
+    ).toThrow(ContractError);
   });
 });

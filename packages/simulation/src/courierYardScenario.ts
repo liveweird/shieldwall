@@ -4,6 +4,7 @@ import {
   COURIER_ORDERS_RULESET_ID,
   COURIER_PURSUIT_RULESET_ID,
   COURIER_REGROUP_RULESET_ID,
+  COURIER_SUCCESSION_RULESET_ID,
 } from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 import { createVoiceYardScenario } from './voiceYardScenario.js';
@@ -26,6 +27,9 @@ export const COURIER_REGROUP_SOURCE_GROUP_ID = 'reed-gate-merge-source';
 export const COURIER_REGROUP_SOURCE_ID = 'reed-gate-merge-source-1';
 export const COURIER_REGROUP_SPLIT_MEMBER_ID = 'reed-gate-line-right';
 export const COURIER_REGROUP_SPLIT_GROUP_ID = 'detachment-0-gate-line';
+export const COURIER_SUCCESSOR_ID = 'reed-gate-successor-1';
+export const COURIER_SUCCESSOR_GROUP_ID = 'reed-gate-successor';
+export const COURIER_SUCCESSION_STATION = { x: 7, z: 12 };
 
 const BOUNDS = { minX: -16, maxX: 16, minZ: -17, maxZ: 17 };
 
@@ -179,4 +183,40 @@ export function createCourierRegroupScenario(): Scenario {
     memberIds: [source.entityId],
   });
   return { ...scenario, scenarioId: 'messenger-regroup', rulesetId: COURIER_REGROUP_RULESET_ID };
+}
+
+export function createCourierSuccessionScenario(): Scenario {
+  const scenario = createCourierLifecycleScenario();
+  const line = scenario.groups.find(({ groupId }) => groupId === COURIER_RECEIVER_GROUP_ID)!;
+  for (const entity of scenario.entities) {
+    if (line.memberIds.includes(entity.entityId)) entity.positionMeters.z = -14;
+  }
+  const commander = scenario.entities.find(({ entityId }) => entityId === COURIER_COMMANDER_ID)!;
+  const successor = structuredClone(commander);
+  successor.entityId = COURIER_SUCCESSOR_ID;
+  successor.positionMeters = { x: 1.5, y: 0, z: 9 };
+  const guard = structuredClone(
+    scenario.entities.find(({ entityId }) => entityId === 'hill-gate-commander')!,
+  );
+  guard.entityId = 'hill-succession-guard-1';
+  guard.positionMeters = { x: 7, y: 0, z: 13.5 };
+  guard.facingRadians = Math.PI;
+  scenario.entities.push(successor, guard);
+  scenario.groups.push(
+    { groupId: COURIER_SUCCESSOR_GROUP_ID, factionId: 'reed', memberIds: [successor.entityId] },
+    {
+      groupId: 'hill-succession-guard',
+      factionId: 'hill',
+      memberIds: [guard.entityId],
+      initialOrder: { kind: 'engage' },
+    },
+  );
+  return {
+    ...scenario,
+    scenarioId: 'messenger-succession',
+    rulesetId: COURIER_SUCCESSION_RULESET_ID,
+    commanderSuccessors: [
+      { factionId: 'reed', groupId: COURIER_SUCCESSOR_GROUP_ID, entityId: successor.entityId },
+    ],
+  };
 }

@@ -15,6 +15,7 @@ export const COURIER_ORDERS_RULESET_ID = 'l06-courier-orders-v1';
 export const COURIER_PURSUIT_RULESET_ID = 'l06-courier-orders-v2';
 export const COURIER_LIFECYCLE_RULESET_ID = 'l06-courier-lifecycle-v1';
 export const COURIER_REGROUP_RULESET_ID = 'l06-courier-regroup-v1';
+export const COURIER_SUCCESSION_RULESET_ID = 'l06-courier-succession-v1';
 export const FIRE_RULESET_ID = 'm3-fire-v1';
 export const STRUCTURES_RULESET_ID = 'm3-structures-v1';
 export const STRUCTURES_V3_RULESET_ID = 'm3-structures-v3';
@@ -67,7 +68,15 @@ export function supportsCourierRuleset(rulesetId: string | undefined): boolean {
 }
 
 export function supportsCourierLifecycle(rulesetId: string | undefined): boolean {
-  return rulesetId === COURIER_LIFECYCLE_RULESET_ID || rulesetId === COURIER_REGROUP_RULESET_ID;
+  return rulesetId === COURIER_LIFECYCLE_RULESET_ID || supportsCourierRegroup(rulesetId);
+}
+
+export function supportsCourierRegroup(rulesetId: string | undefined): boolean {
+  return rulesetId === COURIER_REGROUP_RULESET_ID || supportsCommanderSuccession(rulesetId);
+}
+
+export function supportsCommanderSuccession(rulesetId: string | undefined): boolean {
+  return rulesetId === COURIER_SUCCESSION_RULESET_ID;
 }
 
 export function supportsFireRuleset(rulesetId: string | undefined): boolean {

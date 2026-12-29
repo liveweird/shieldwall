@@ -2111,7 +2111,8 @@
                   "l06-courier-orders-v1",
                   "l06-courier-orders-v2",
                   "l06-courier-lifecycle-v1",
-                  "l06-courier-regroup-v1"
+                  "l06-courier-regroup-v1",
+                  "l06-courier-succession-v1"
                 ]
               }
             }
@@ -2137,13 +2138,22 @@
                   "l06-courier-orders-v1",
                   "l06-courier-orders-v2",
                   "l06-courier-lifecycle-v1",
-                  "l06-courier-regroup-v1"
+                  "l06-courier-regroup-v1",
+                  "l06-courier-succession-v1"
                 ]
               }
             }
           },
           "then": { "required": ["couriers"], "properties": { "couriers": true } },
           "else": { "properties": { "couriers": false } }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l06-courier-succession-v1" } } },
+          "then": {
+            "required": ["commanderSuccessors"],
+            "properties": { "commanderSuccessors": true }
+          },
+          "else": { "properties": { "commanderSuccessors": false } }
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l09-winter-v1" } } },
@@ -2497,6 +2507,11 @@
         "ferryCargo": { "$ref": "#/$defs/FerryCargoDefinition" },
         "ferryContested": { "$ref": "#/$defs/FerryContestedGroups" },
         "listeningPatrol": { "$ref": "#/$defs/ListeningPatrol" },
+        "commanderSuccessors": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/VoiceCommander" }
+        },
         "commanders": {
           "type": "array",
           "minItems": 2,
@@ -3149,6 +3164,7 @@
         "commanderEntityId": { "$ref": "#/$defs/Identifier" },
         "destinationMeters": { "$ref": "#/$defs/PositionMeters" },
         "target": { "enum": ["commander", "handoff-point"] },
+        "targetCommanderEntityId": { "$ref": "#/$defs/Identifier" },
         "startTick": { "$ref": "#/$defs/Tick" },
         "deadlineTick": { "$ref": "#/$defs/Tick" },
         "status": { "enum": ["returning", "returned", "failed", "cancelled"] },
@@ -3157,6 +3173,16 @@
       "if": { "properties": { "status": { "const": "returning" } } },
       "then": { "properties": { "finishedTick": false } },
       "else": { "required": ["finishedTick"], "properties": { "finishedTick": true } }
+    },
+    "CommanderSuccession": {
+      "type": "object",
+      "required": ["status", "lostCommanderEntityId", "changedTick"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["assigned", "vacant"] },
+        "lostCommanderEntityId": { "$ref": "#/$defs/Identifier" },
+        "changedTick": { "$ref": "#/$defs/Tick" }
+      }
     },
     "FactionObservation": {
       "type": "object",
@@ -3179,13 +3205,14 @@
                   "l06-courier-orders-v1",
                   "l06-courier-orders-v2",
                   "l06-courier-lifecycle-v1",
-                  "l06-courier-regroup-v1"
+                  "l06-courier-regroup-v1",
+                  "l06-courier-succession-v1"
                 ]
               }
             }
           },
           "then": {
-            "required": ["commander", "orderDeliveries"],
+            "required": ["orderDeliveries"],
             "properties": { "commander": true, "orderDeliveries": true }
           },
           "else": { "properties": { "commander": false, "orderDeliveries": false } }
@@ -3199,7 +3226,8 @@
                   "l06-courier-orders-v1",
                   "l06-courier-orders-v2",
                   "l06-courier-lifecycle-v1",
-                  "l06-courier-regroup-v1"
+                  "l06-courier-regroup-v1",
+                  "l06-courier-succession-v1"
                 ]
               }
             }
@@ -3214,7 +3242,13 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l06-courier-lifecycle-v1", "l06-courier-regroup-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l06-courier-lifecycle-v1",
+                  "l06-courier-regroup-v1",
+                  "l06-courier-succession-v1"
+                ]
+              }
             }
           },
           "then": { "properties": { "courierReturn": true } },
@@ -3223,7 +3257,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l06-courier-regroup-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l06-courier-regroup-v1", "l06-courier-succession-v1"] }
+            }
           },
           "else": {
             "properties": {
@@ -3239,6 +3275,30 @@
                 }
               }
             }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l06-courier-succession-v1" } }
+          },
+          "then": {
+            "if": {
+              "required": ["commanderSuccession"],
+              "properties": {
+                "commanderSuccession": {
+                  "type": "object",
+                  "properties": { "status": { "const": "vacant" } }
+                }
+              }
+            },
+            "then": { "properties": { "commander": false } },
+            "else": { "required": ["commander"] }
+          },
+          "else": {
+            "properties": { "commanderSuccession": false },
+            "if": { "required": ["orderDeliveries"] },
+            "then": { "required": ["commander"] }
           }
         },
         {
@@ -3676,6 +3736,7 @@
           "maxItems": 16,
           "items": { "$ref": "#/$defs/HeardSound" }
         },
+        "commanderSuccession": { "$ref": "#/$defs/CommanderSuccession" },
         "commander": { "$ref": "#/$defs/VoiceCommander" },
         "courier": { "$ref": "#/$defs/CourierAssociation" },
         "courierDeliveries": {

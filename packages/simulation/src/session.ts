@@ -12,6 +12,8 @@ import {
   type CommandOutcome,
   type CommandOrder,
   type CourierOrderDelivery,
+  type CommanderSuccession,
+  type VoiceCommander,
   type MergeDeliveryReceiver,
   type EnemyContact,
   type FactionObservation,
@@ -108,6 +110,7 @@ import {
   COURIER_PURSUIT_RULESET_ID,
   COURIER_LIFECYCLE_RULESET_ID,
   COURIER_REGROUP_RULESET_ID,
+  COURIER_SUCCESSION_RULESET_ID,
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -132,6 +135,8 @@ import {
   supportsFireRuleset,
   supportsCourierRuleset,
   supportsCourierLifecycle,
+  supportsCourierRegroup,
+  supportsCommanderSuccession,
   supportsFerryRuleset,
   supportsFerryCargoRuleset,
   supportsMountedFordRuleset,
@@ -303,6 +308,7 @@ export {
   COURIER_PURSUIT_RULESET_ID,
   COURIER_LIFECYCLE_RULESET_ID,
   COURIER_REGROUP_RULESET_ID,
+  COURIER_SUCCESSION_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -370,7 +376,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case COURIER_LIFECYCLE_RULESET_ID:
       return COURIER_LIFECYCLE_SESSION_BUILD;
     case COURIER_REGROUP_RULESET_ID:
-      return COURIER_REGROUP_RULESET_ID;
+    case COURIER_SUCCESSION_RULESET_ID:
+      return rulesetId;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
     case FREE_ANIMALS_RULESET_ID:
@@ -767,6 +774,7 @@ export class BattleSession {
   private readonly observationProjection?: ObservationProjection;
   private readonly acoustics?: AcousticSystem;
   private readonly voiceOrders?: VoiceOrderDeliverySystem;
+  private readonly commanderSuccession = new Map<Identifier, CommanderSuccession>();
   private readonly voiceOrderEntries = new Map<Identifier, CachedSubmission>();
   private readonly courierOrders?: CourierDeliverySystem;
   private readonly courierOrderEntries = new Map<Identifier, CachedSubmission>();
@@ -1206,6 +1214,7 @@ export class BattleSession {
       invalidScenario('Commanders require the voice-orders ruleset.');
     if (!supportsCourierRuleset(this.scenario.rulesetId) && this.scenario.couriers !== undefined)
       invalidScenario('Couriers require the courier-orders ruleset.');
+    this.validateCommanderSuccessors();
     this.refreshShieldBraces();
     this.refreshMoraleProjection();
     this.publishPerception();
@@ -1742,7 +1751,7 @@ export class BattleSession {
   private isDeliverableOrder(order: CommandOrder): order is DeliverableOrder {
     return (
       isGroupOrder(order) ||
-      (this.scenario.rulesetId === COURIER_REGROUP_RULESET_ID && isRegroupOrder(order))
+      (supportsCourierRegroup(this.scenario.rulesetId) && isRegroupOrder(order))
     );
   }
 
@@ -1943,10 +1952,69 @@ export class BattleSession {
         this.advancePerceivedBattle(startPositions, horseStarts, terminalOutcomes);
       else if (this.meleeCombat) this.advanceMelee();
       if (this.skirmishOutcome) this.advanceSkirmish(terminalOutcomes);
+      this.advanceCommanderSuccession(terminalOutcomes);
       if (this.courierOrders) this.advanceCourierOrders(terminalOutcomes);
       if (this.voiceOrders) this.advanceVoiceOrders(terminalOutcomes);
     }
     return clone(terminalOutcomes);
+  }
+
+  private validateCommanderSuccessors(): void {
+    if (!supportsCommanderSuccession(this.scenario.rulesetId)) return;
+    const roster = this.scenario.commanderSuccessors!;
+    const existing = [...this.scenario.commanders!, ...this.scenario.couriers!];
+    const occupiedGroups = new Set(existing.map(({ groupId }) => groupId));
+    const occupiedEntities = new Set(existing.map(({ entityId }) => entityId));
+    for (const candidate of roster) {
+      if (
+        occupiedGroups.has(candidate.groupId) ||
+        occupiedEntities.has(candidate.entityId) ||
+        !this.commanderIsEligible(candidate)
+      ) {
+        invalidScenario('Each commander successor must be a distinct conscious owned singleton.');
+      }
+      occupiedGroups.add(candidate.groupId);
+      occupiedEntities.add(candidate.entityId);
+    }
+    for (const factionId of this.factionIds) {
+      if (roster.filter((candidate) => candidate.factionId === factionId).length > 4)
+        invalidScenario('Each faction can author at most four commander successors.');
+    }
+  }
+
+  private advanceCommanderSuccession(terminalOutcomes: CommandOutcome[]): void {
+    if (!supportsCommanderSuccession(this.scenario.rulesetId) || this.battleFinished) return;
+    for (const factionId of this.factionIds) {
+      const current = this.voiceOrders!.commander(factionId);
+      const oldEntity = current && this.entityById.get(current.entityId);
+      if (current && oldEntity && !oldEntity.condition?.incapacitated) continue;
+      const previousLoss = this.commanderSuccession.get(factionId);
+      const lostCommanderEntityId = current?.entityId ?? previousLoss?.lostCommanderEntityId;
+      if (!lostCommanderEntityId) continue;
+      const successor = this.scenario.commanderSuccessors!.find(
+        (candidate) => candidate.factionId === factionId && this.commanderIsEligible(candidate),
+      );
+      if (!current && !successor) continue;
+
+      const voiceId = this.voiceOrders!.activeForFaction(factionId);
+      if (voiceId) {
+        this.voiceOrders!.cancel(factionId, voiceId, this.currentTick, 'commander-unavailable');
+        this.completeVoiceOrder(factionId, voiceId, terminalOutcomes, 'commander-unavailable');
+      }
+      const courierId = this.courierOrders!.activeForFaction(factionId);
+      if (courierId && !this.courierOrders!.reservation(factionId, courierId)?.delivery) {
+        this.courierOrders!.cancel(factionId, courierId, this.currentTick, 'delivery-unavailable');
+        this.completeCourierOrder(factionId, courierId, terminalOutcomes, 'commander-unavailable');
+      }
+
+      this.voiceOrders!.replaceCommander(factionId, successor);
+      this.courierOrders!.replaceCommander(factionId, successor);
+      this.commanderSuccession.set(factionId, {
+        status: successor ? 'assigned' : 'vacant',
+        lostCommanderEntityId,
+        changedTick: this.currentTick,
+      });
+    }
   }
 
   private advanceCourierOrders(terminalOutcomes: CommandOutcome[]): void {
@@ -2012,6 +2080,7 @@ export class BattleSession {
       destination,
       commander ? 'commander' : 'handoff-point',
       this.currentTick,
+      supportsCommanderSuccession(this.scenario.rulesetId) ? commander?.entityId : undefined,
     );
     if (this.courierRejection(factionId)) {
       this.courierOrders!.finishReturn(factionId, 'failed', this.currentTick);
@@ -2040,10 +2109,20 @@ export class BattleSession {
     const commander = this.eligibleCourierCommander(factionId);
     const destination = commander?.positionMeters ?? handoffMeters;
     const target = commander ? 'commander' : 'handoff-point';
+    const targetCommanderEntityId = supportsCommanderSuccession(this.scenario.rulesetId)
+      ? commander?.entityId
+      : undefined;
+    const targetChanged =
+      state.target !== target || state.targetCommanderEntityId !== targetCommanderEntityId;
     const courier = this.entityById.get(state.courierEntityId)!;
     if (this.courierTransferPathIsClear(courier.positionMeters, destination)) {
-      if (state.target !== target)
-        this.courierOrders!.updateReturnPlan(factionId, destination, target);
+      if (targetChanged)
+        this.courierOrders!.updateReturnPlan(
+          factionId,
+          destination,
+          target,
+          targetCommanderEntityId,
+        );
       this.courierOrders!.finishReturn(factionId, 'returned', this.currentTick);
       this.finishCourierMovement(factionId, state);
     } else if (this.currentTick >= state.deadlineTick) {
@@ -2055,11 +2134,16 @@ export class BattleSession {
     ) {
       const group = this.groups.get(this.courierOrders!.courier(factionId)!.groupId)!;
       if (
-        state.target !== target ||
+        targetChanged ||
         this.courierDestinationShifted(group, state.destinationMeters, destination)
       ) {
         this.installCourierRoute(group, destination, state.commandId);
-        this.courierOrders!.updateReturnPlan(factionId, destination, target);
+        this.courierOrders!.updateReturnPlan(
+          factionId,
+          destination,
+          target,
+          targetCommanderEntityId,
+        );
       }
     }
   }
@@ -2449,6 +2533,8 @@ export class BattleSession {
           : {}),
       }));
     const courierReturn = this.courierOrders?.returnObservation(factionId);
+    const commander = this.voiceOrders?.commander(factionId);
+    const commanderSuccession = this.commanderSuccession.get(factionId);
     return {
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
@@ -2461,7 +2547,8 @@ export class BattleSession {
       ownGroups,
       ...(this.voiceOrders
         ? {
-            commander: this.voiceOrders.commander(factionId)!,
+            ...(commander ? { commander } : {}),
+            ...(commanderSuccession ? { commanderSuccession: clone(commanderSuccession) } : {}),
             orderDeliveries: this.voiceOrders.deliveries(factionId),
           }
         : {}),
@@ -2714,10 +2801,14 @@ export class BattleSession {
       (this.scenario.rulesetId === VOICE_ORDERS_RULESET_ID ||
         supportsCourierRuleset(this.scenario.rulesetId))
     ) {
-      if (this.scenario.rulesetId !== COURIER_REGROUP_RULESET_ID) return 'unsupported-order';
-      const commanderGroupId = this.voiceOrders!.commander(boundFactionId)!.groupId;
+      if (!supportsCourierRegroup(this.scenario.rulesetId)) return 'unsupported-order';
+      const commanderGroupId = this.voiceOrders!.commander(boundFactionId)?.groupId;
       const isServiceGroup = (groupId: Identifier) =>
-        groupId === commanderGroupId || groupId === courier!.groupId;
+        groupId === commanderGroupId ||
+        groupId === courier!.groupId ||
+        this.scenario.commanderSuccessors?.some(
+          (candidate) => candidate.factionId === boundFactionId && candidate.groupId === groupId,
+        );
       if (
         isServiceGroup(group.groupId) ||
         (order.kind === 'merge' && isServiceGroup(order.sourceGroupId))
@@ -2728,8 +2819,8 @@ export class BattleSession {
       if (order.kind === 'merge' && !this.bindMergeReceiver(order)) return 'receiver-unavailable';
     }
     if (this.isCourierCommand(command) && !deliveryCompletion) {
-      const commander = this.voiceOrders!.commander(boundFactionId)!;
-      if (group.groupId === commander.groupId || group.groupId === courier!.groupId)
+      const commander = this.voiceOrders!.commander(boundFactionId);
+      if (group.groupId === commander?.groupId || group.groupId === courier!.groupId)
         return 'unsupported-order';
       const commanderReason = this.voiceCommanderRejection(boundFactionId);
       if (commanderReason) return commanderReason;
@@ -2907,16 +2998,21 @@ export class BattleSession {
   }
 
   private voiceCommanderRejection(factionId: Identifier): RejectionCode | undefined {
-    const commander = this.voiceOrders!.commander(factionId)!;
+    const commander = this.voiceOrders!.commander(factionId);
+    return commander && this.commanderIsEligible(commander) ? undefined : 'commander-unavailable';
+  }
+
+  private commanderIsEligible(commander: VoiceCommander): boolean {
     const group = this.groups.get(commander.groupId);
     const entity = this.entityById.get(commander.entityId);
-    return group?.factionId === factionId &&
+    return (
+      group?.factionId === commander.factionId &&
       group.memberIds.length === 1 &&
       group.memberIds[0] === commander.entityId &&
-      entity?.factionId === factionId &&
+      entity?.factionId === commander.factionId &&
+      entity.speciesId === 'human' &&
       canFollowOrders(entity)
-      ? undefined
-      : 'commander-unavailable';
+    );
   }
 
   private courierRejection(factionId: Identifier): RejectionCode | undefined {
@@ -3905,6 +4001,7 @@ export class BattleSession {
     commandId: Identifier,
     outcomes: CommandOutcome[],
     reason?:
+      | 'commander-unavailable'
       | 'courier-unavailable'
       | 'receiver-unavailable'
       | 'delivery-unavailable'

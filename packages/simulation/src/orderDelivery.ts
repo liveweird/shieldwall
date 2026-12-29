@@ -62,6 +62,11 @@ export class VoiceOrderDeliverySystem {
     return this.commanders.get(factionId);
   }
 
+  replaceCommander(factionId: Identifier, commander: VoiceCommander | undefined): void {
+    if (commander) this.commanders.set(factionId, Object.freeze({ ...commander }));
+    else this.commanders.delete(factionId);
+  }
+
   availability(
     factionId: Identifier,
     recipientGroupId: Identifier,
