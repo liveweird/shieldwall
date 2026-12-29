@@ -65,14 +65,11 @@ export function staticBlocksArrowLane(
   );
 }
 
-/** Prefer recent, then near, personally visible contacts with a known-clear static lane. */
-export function preferredClearArrowTarget(
+/** Candidate quality before personal sight and lane checks, with stable equal-shot ordering. */
+export function rankArrowTargets(
   archer: PositionMeters,
   contacts: readonly EnemyContact[],
-  canSee: (target: EnemyContact) => boolean,
-  obstacles: readonly ArenaObstacle[],
-  terrain?: TerrainModel,
-): EnemyContact | undefined {
+): { target: EnemyContact; distance: number }[] {
   const eligible: { target: EnemyContact; distance: number }[] = [];
   contacts.forEach((target) => {
     if (target.visibility !== 'visible' || target.meleeState?.phase === 'incapacitated') return;
@@ -93,7 +90,18 @@ export function preferredClearArrowTarget(
     const rightId = right.target.entityId;
     return leftId < rightId ? -1 : leftId > rightId ? 1 : 0;
   });
-  return eligible.find(
+  return eligible;
+}
+
+/** Prefer recent, then near, personally visible contacts with a known-clear static lane. */
+export function preferredClearArrowTarget(
+  archer: PositionMeters,
+  contacts: readonly EnemyContact[],
+  canSee: (target: EnemyContact) => boolean,
+  obstacles: readonly ArenaObstacle[],
+  terrain?: TerrainModel,
+): EnemyContact | undefined {
+  return rankArrowTargets(archer, contacts).find(
     ({ target }) =>
       canSee(target) &&
       !staticBlocksArrowLane(nominalArrowLane(archer, target.positionMeters), obstacles, terrain),

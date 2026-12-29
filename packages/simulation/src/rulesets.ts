@@ -55,6 +55,7 @@ export function supportsFormationContact(rulesetId: string | undefined): boolean
 
 export const ENGAGEMENT_STANCE_RULESET_ID = 'l13-engagement-stance-v1';
 export const LOCAL_GUARD_RULESET_ID = 'l13-local-guard-v1';
+export const ARCHER_DISTRIBUTION_RULESET_ID = 'l16-archer-distribution-v1';
 
 export function supportsEngagementStance(rulesetId: string | undefined): boolean {
   return rulesetId === ENGAGEMENT_STANCE_RULESET_ID || rulesetId === LOCAL_GUARD_RULESET_ID;
@@ -208,6 +209,7 @@ export function supportsTowerRuleset(rulesetId: string | undefined): boolean {
 export function supportsTerrainRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === TERRAIN_RULESET_ID ||
+    rulesetId === ARCHER_DISTRIBUTION_RULESET_ID ||
     supportsOverlapRuleset(rulesetId) ||
     supportsMeleeClearance(rulesetId) ||
     supportsFerryRuleset(rulesetId) ||

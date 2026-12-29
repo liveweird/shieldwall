@@ -2298,6 +2298,22 @@
         },
         {
           "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l16-archer-distribution-v1" } }
+          },
+          "then": {
+            "required": ["terrain", "skirmish"],
+            "properties": {
+              "terrain": true,
+              "skirmish": true,
+              "contactPolicy": { "const": "line-of-sight" },
+              "environment": false,
+              "fire": false
+            }
+          }
+        },
+        {
+          "if": {
             "properties": {
               "rulesetId": { "enum": ["l13-engagement-stance-v1", "l13-local-guard-v1"] }
             }
@@ -3304,9 +3320,26 @@
         "changedTick": { "$ref": "#/$defs/Tick" }
       }
     },
+    "ArcherFocus": {
+      "type": "object",
+      "required": ["archerId", "targetId"],
+      "additionalProperties": false,
+      "properties": {
+        "archerId": { "$ref": "#/$defs/Identifier" },
+        "targetId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l16-archer-distribution-v1" } }
+          },
+          "then": { "required": ["archerFocus"], "properties": { "archerFocus": true } },
+          "else": { "properties": { "archerFocus": false } }
+        },
         {
           "if": {
             "required": ["rulesetId"],
@@ -4040,6 +4073,11 @@
           "items": {
             "$ref": "#/$defs/ObservedProjectile"
           }
+        },
+        "archerFocus": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/ArcherFocus" }
         },
         "rangedEvents": {
           "type": "array",

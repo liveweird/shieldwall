@@ -417,6 +417,10 @@ export type FactionObservation = {
    */
   projectiles?: ObservedProjectile[];
   /**
+   * @maxItems 200
+   */
+  archerFocus?: ArcherFocus[];
+  /**
    * @maxItems 128
    */
   rangedEvents?: RangedEvent[];
@@ -1286,6 +1290,10 @@ export interface VelocityMetersPerSecond {
   x: number;
   y: number;
   z: number;
+}
+export interface ArcherFocus {
+  archerId: Identifier;
+  targetId: Identifier;
 }
 export interface WorkerRequest {
   schemaVersion: 1;

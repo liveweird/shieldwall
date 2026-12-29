@@ -208,6 +208,11 @@ import {
   type LocalGuardLayout,
 } from '../../packages/simulation/src/localGuardScenario.js';
 import {
+  createVolleyYardScenario,
+  VOLLEY_YARD_LAYOUTS,
+  type VolleyYardLayout,
+} from '../../packages/simulation/src/archerDistributionScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -416,6 +421,7 @@ const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isFormationContactArena = query.get('arena') === 'formation-contact';
 const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
 const isLocalGuardArena = query.get('arena') === 'guard-trial';
+const isVolleyYardArena = query.get('arena') === 'volley-yard';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -559,6 +565,16 @@ const engagementLayoutLabels: Record<EngagementStanceLayout, string> = {
   depleted: 'Out of arrows',
   bow: 'Bow range',
 };
+const playableVolleyLayouts = VOLLEY_YARD_LAYOUTS.filter((layout) => layout !== 'loss');
+const volleyYardLayout =
+  playableVolleyLayouts.find((layout) => layout === query.get('volley-layout')) ?? 'equal';
+const volleyYardLabels: Record<Exclude<VolleyYardLayout, 'loss'>, string> = {
+  equal: 'Comparable shots',
+  'one-clear': 'One clear lane',
+  'split-cover': 'Split cover',
+  closer: 'One closer target',
+  cpu: 'Hill archers',
+};
 const guardLayout =
   LOCAL_GUARD_LAYOUTS.find((layout) => layout === query.get('guard-layout')) ?? 'side-lone';
 const guardLayoutLabels: Record<LocalGuardLayout, string> = {
@@ -625,6 +641,7 @@ const hasTerrain =
   isFormationContactArena ||
   isEngagementStanceArena ||
   isLocalGuardArena ||
+  isVolleyYardArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -701,6 +718,7 @@ const commandArenas = [
   'formation-contact',
   'engagement-stance',
   'guard-trial',
+  'volley-yard',
   'fire',
   'structures',
   'custom',
@@ -770,6 +788,8 @@ function commandArenaHref(
     if (formationContactLayout !== 'open') params.set('contact-layout', formationContactLayout);
     if (!formationContactFootwork) params.set('footwork', 'fixed');
   }
+  if (arena === 'volley-yard' && volleyYardLayout !== 'equal')
+    params.set('volley-layout', volleyYardLayout);
   if (arena === 'guard-trial' && guardLayout !== 'side-lone')
     params.set('guard-layout', guardLayout);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
@@ -868,6 +888,8 @@ function createCommandScenario() {
       return createFormationContactScenario(formationContactLayout, formationContactFootwork);
     case 'engagement-stance':
       return createEngagementStanceScenario(undefined, engagementStanceLayout);
+    case 'volley-yard':
+      return createVolleyYardScenario(volleyYardLayout);
     case 'guard-trial':
       return createLocalGuardScenario(guardLayout);
     case 'shallow-crossing':
@@ -1397,6 +1419,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Formation Contact', 'formation-contact', isFormationContactArena),
       scenario('Engagement Stances', 'engagement-stance', isEngagementStanceArena),
       scenario('Guard Trial', 'guard-trial', isLocalGuardArena),
+      scenario('Volley Yard', 'volley-yard', isVolleyYardArena),
     ],
   },
   {
@@ -2922,6 +2945,7 @@ function CommandBattle({
                       isFormationContactArena ||
                       isEngagementStanceArena ||
                       isLocalGuardArena ||
+                      isVolleyYardArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -2980,6 +3004,8 @@ function CommandBattle({
                 `Formation Contact · ${formationContactLabels[formationContactLayout]}`
               ) : isEngagementStanceArena ? (
                 `Engagement Stances · ${engagementLayoutLabels[engagementStanceLayout]}`
+              ) : isVolleyYardArena ? (
+                `Volley Yard · ${volleyYardLabels[volleyYardLayout]}`
               ) : isLocalGuardArena ? (
                 `Guard Trial · ${guardLayoutLabels[guardLayout]}`
               ) : isTerrainTrafficArena ? (
@@ -3296,33 +3322,35 @@ function CommandBattle({
                             ? 'Engagement Stances tactical arena'
                             : isLocalGuardArena
                               ? 'Guard Trial tactical arena'
-                              : isCrossingArena
-                                ? `${crossingTitle} tactical arena`
-                                : isListeningYardArena
-                                  ? 'Listening Yard tactical arena'
-                                  : isFrankishEstateArena
-                                    ? 'Frankish Estate tactical arena'
-                                    : isStructuresArena
-                                      ? 'Timber Gate tactical arena'
-                                      : isFireArena
-                                        ? 'Fire tactical arena'
-                                        : supportsRanged
-                                          ? 'Ranged tactical arena'
-                                          : isCombinedSkirmishArena
-                                            ? 'Combined skirmish tactical arena'
-                                            : isSkirmishArena
-                                              ? 'Skirmish tactical arena'
-                                              : isMoraleArena
-                                                ? 'Morale tactical arena'
-                                                : isShieldwallArena
-                                                  ? 'Shieldwall tactical arena'
-                                                  : isDuelArena
-                                                    ? 'Melee duel tactical arena'
-                                                    : isTrafficArena
-                                                      ? 'Traffic tactical arena'
-                                                      : isChokepointArena
-                                                        ? 'Chokepoint tactical arena'
-                                                        : 'Condition drill tactical arena'
+                              : isVolleyYardArena
+                                ? 'Volley Yard tactical arena'
+                                : isCrossingArena
+                                  ? `${crossingTitle} tactical arena`
+                                  : isListeningYardArena
+                                    ? 'Listening Yard tactical arena'
+                                    : isFrankishEstateArena
+                                      ? 'Frankish Estate tactical arena'
+                                      : isStructuresArena
+                                        ? 'Timber Gate tactical arena'
+                                        : isFireArena
+                                          ? 'Fire tactical arena'
+                                          : supportsRanged
+                                            ? 'Ranged tactical arena'
+                                            : isCombinedSkirmishArena
+                                              ? 'Combined skirmish tactical arena'
+                                              : isSkirmishArena
+                                                ? 'Skirmish tactical arena'
+                                                : isMoraleArena
+                                                  ? 'Morale tactical arena'
+                                                  : isShieldwallArena
+                                                    ? 'Shieldwall tactical arena'
+                                                    : isDuelArena
+                                                      ? 'Melee duel tactical arena'
+                                                      : isTrafficArena
+                                                        ? 'Traffic tactical arena'
+                                                        : isChokepointArena
+                                                          ? 'Chokepoint tactical arena'
+                                                          : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -4062,6 +4090,55 @@ function CommandBattle({
                 </select>
               </label>
               <span>Choose Engage nearby to let the Reed line fight. Hold fixes its position.</span>
+            </section>
+          )}
+
+          {isVolleyYardArena && (
+            <section className="command-preview__weather-bar" aria-label="Volley Yard controls">
+              <label>
+                Shooting lanes
+                <select
+                  value={volleyYardLayout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('volley-yard'), window.location.origin);
+                    if (event.target.value === 'equal') next.searchParams.delete('volley-layout');
+                    else next.searchParams.set('volley-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {playableVolleyLayouts.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {volleyYardLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {volleyYardLayout !== 'cpu' && (
+                <ul aria-label="Archer focus">
+                  {observation?.ownEntities
+                    .filter(({ equipment }) => equipment?.ranged)
+                    .map(({ entityId, rangedState }) => {
+                      const focus = observation.archerFocus?.find(
+                        ({ archerId }) => archerId === entityId,
+                      );
+                      const lane = focus?.targetId.split('-').at(-2);
+                      return (
+                        <li
+                          key={entityId}
+                          data-archer-id={entityId}
+                          data-focus-target={focus?.targetId}
+                        >
+                          Archer {entityId.split('-').at(-1)}
+                          {lane && rangedState?.phase === 'drawing'
+                            ? ` drawing on the ${lane} target`
+                            : lane && rangedState?.phase === 'aiming'
+                              ? ` aiming at the ${lane} target`
+                              : ' waiting'}
+                        </li>
+                      );
+                    })}
+                </ul>
+              )}
             </section>
           )}
 

@@ -249,6 +249,14 @@ import {
   WAR_DOG_ID,
   WAR_DOG_LAYOUTS,
 } from './warDogScenario.js';
+import {
+  createVolleyYardScenario,
+  VOLLEY_ARCHER_GROUP_ID,
+  VOLLEY_CENTER_GROUP_ID,
+  VOLLEY_LOSS_DESTINATION,
+  VOLLEY_YARD_LAYOUTS,
+  type VolleyYardLayout,
+} from './archerDistributionScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -1160,6 +1168,28 @@ export function engagementStanceRun(
   };
 }
 
+export function volleyYardRun(layout: VolleyYardLayout = 'equal'): HeadlessRun {
+  const scenario = createVolleyYardScenario(layout);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  const commands =
+    layout === 'cpu'
+      ? []
+      : [issue(0, 'shoot-volley', VOLLEY_ARCHER_GROUP_ID, 1, { kind: 'shoot' })];
+  if (layout === 'loss') {
+    const move = issue(61, 'move-behind-screen', VOLLEY_CENTER_GROUP_ID, 1, {
+      kind: 'move',
+      destinationMeters: VOLLEY_LOSS_DESTINATION,
+    });
+    commands.push({
+      ...move,
+      boundFactionId: 'hill',
+      command: { ...move.command, issuerFactionId: 'hill' },
+    });
+  }
+  return { schemaVersion: 1, battleId, scenario, commands, finalTick: 210 };
+}
+
 export function localGuardRun(layout: LocalGuardLayout): HeadlessRun {
   const scenario = createLocalGuardScenario(layout);
   return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 90 };
@@ -1892,6 +1922,17 @@ async function main(): Promise<void> {
     await initializeRapier();
     const run = formationContactRun(layout, movement !== 'fixed', movement === 'interrupt');
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--volley-yard') {
+    const requested = process.argv[3] ?? 'equal';
+    const layout = VOLLEY_YARD_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown Volley Yard layout. Choose ${VOLLEY_YARD_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(volleyYardRun(layout), createRapierSpatialQueries))}\n`,
+    );
     return;
   }
   if (process.argv[2] === '--guard-trial') {

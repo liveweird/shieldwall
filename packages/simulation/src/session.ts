@@ -152,6 +152,7 @@ import {
   supportsMeleeClearance,
   ENGAGEMENT_STANCE_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
+  ARCHER_DISTRIBUTION_RULESET_ID,
   supportsEngagementStance,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -403,6 +404,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return PERCEPTION_SESSION_BUILD;
     case TERRAIN_RULESET_ID:
       return TERRAIN_SESSION_BUILD;
+    case ARCHER_DISTRIBUTION_RULESET_ID:
+      return rulesetId;
     case TERRAIN_TRAFFIC_RULESET_ID:
       return TERRAIN_TRAFFIC_SESSION_BUILD;
     case TERRAIN_GATES_RULESET_ID:
@@ -1227,12 +1230,18 @@ export class BattleSession {
       this.meleeCombat.initialize(this.entities);
     }
     if (this.rangedEnabled) {
+      const distributeComparableTargets =
+        this.scenario.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID;
       this.rangedCombat = new RangedCombat(
         this.scenario.seed,
-        this.scenario.rulesetId === STRUCTURES_V3_RULESET_ID
+        distributeComparableTargets || this.scenario.rulesetId === STRUCTURES_V3_RULESET_ID
           ? {
               terrain: this.terrain,
-              obstaclesForFaction: (factionId) => this.knownLayouts.get(factionId)?.obstacles ?? [],
+              distributeComparableTargets,
+              obstaclesForFaction: (factionId) =>
+                distributeComparableTargets
+                  ? this.layoutFor(factionId).obstacles
+                  : (this.knownLayouts.get(factionId)?.obstacles ?? []),
             }
           : undefined,
         !supportsOverlapCombatRuleset(this.scenario.rulesetId) ||
@@ -2689,6 +2698,10 @@ export class BattleSession {
     const courierReturn = this.courierOrders?.returnObservation(factionId);
     const commander = this.voiceOrders?.commander(factionId);
     const commanderSuccession = this.commanderSuccession.get(factionId);
+    const enemyContacts =
+      this.perceptionMemory && this.perceptionFrame
+        ? this.perceptionMemory.observeShared(factionId, this.perceptionFrame)
+        : this.legacyEnemyContacts(factionId);
     return {
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
@@ -2718,10 +2731,19 @@ export class BattleSession {
             groupCreationPrefix: this.groupCreationPrefix(factionId),
           }
         : {}),
-      enemyContacts:
-        this.perceptionMemory && this.perceptionFrame
-          ? this.perceptionMemory.observeShared(factionId, this.perceptionFrame)
-          : this.legacyEnemyContacts(factionId),
+      enemyContacts,
+      ...(this.scenario.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID
+        ? {
+            archerFocus: this.rangedCombat!.observeFocus(
+              ownEntities,
+              new Set(
+                enemyContacts
+                  .filter(({ visibility }) => visibility === 'visible')
+                  .map(({ entityId }) => entityId),
+              ),
+            ),
+          }
+        : {}),
       ...(this.animalContacts
         ? { animalContacts: this.animalContacts.contactsForFaction(factionId) }
         : {}),
