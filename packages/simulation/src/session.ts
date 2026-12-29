@@ -12,6 +12,7 @@ import {
   type CommandOutcome,
   type CommandOrder,
   type CourierOrderDelivery,
+  type MergeDeliveryReceiver,
   type EnemyContact,
   type FactionObservation,
   type FormationSpec,
@@ -106,6 +107,7 @@ import {
   COURIER_ORDERS_RULESET_ID,
   COURIER_PURSUIT_RULESET_ID,
   COURIER_LIFECYCLE_RULESET_ID,
+  COURIER_REGROUP_RULESET_ID,
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -129,6 +131,7 @@ import {
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
   supportsCourierRuleset,
+  supportsCourierLifecycle,
   supportsFerryRuleset,
   supportsFerryCargoRuleset,
   supportsMountedFordRuleset,
@@ -145,6 +148,7 @@ import {
   VOICE_ORDER_SAMPLE_HEIGHT_METERS,
   VoiceOrderDeliverySystem,
   type VoiceDeliveryCancellationReason,
+  type DeliverableOrder,
 } from './orderDelivery.js';
 import {
   COURIER_PURSUIT_REPLAN_TICKS,
@@ -298,6 +302,7 @@ export {
   COURIER_ORDERS_RULESET_ID,
   COURIER_PURSUIT_RULESET_ID,
   COURIER_LIFECYCLE_RULESET_ID,
+  COURIER_REGROUP_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -364,6 +369,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return COURIER_PURSUIT_SESSION_BUILD;
     case COURIER_LIFECYCLE_RULESET_ID:
       return COURIER_LIFECYCLE_SESSION_BUILD;
+    case COURIER_REGROUP_RULESET_ID:
+      return COURIER_REGROUP_RULESET_ID;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
     case FREE_ANIMALS_RULESET_ID:
@@ -1732,8 +1739,19 @@ export class BattleSession {
     return clone(outcome);
   }
 
-  private isRemoteVoiceCommand(command: Command): command is Command & { order: GroupOrder } {
-    if (!this.voiceOrders || command.delivery !== undefined || !isGroupOrder(command.order))
+  private isDeliverableOrder(order: CommandOrder): order is DeliverableOrder {
+    return (
+      isGroupOrder(order) ||
+      (this.scenario.rulesetId === COURIER_REGROUP_RULESET_ID && isRegroupOrder(order))
+    );
+  }
+
+  private isRemoteVoiceCommand(command: Command): command is Command & { order: DeliverableOrder } {
+    if (
+      !this.voiceOrders ||
+      command.delivery !== undefined ||
+      !this.isDeliverableOrder(command.order)
+    )
       return false;
     const commanderGroupId = this.voiceOrders.commander(command.issuerFactionId)?.groupId;
     const courierGroupId = this.courierOrders?.courier(command.issuerFactionId)?.groupId;
@@ -1742,18 +1760,18 @@ export class BattleSession {
 
   private isCourierCommand(
     command: Command,
-  ): command is Command & { order: GroupOrder; delivery: 'courier' } {
-    return command.delivery === 'courier' && isGroupOrder(command.order);
+  ): command is Command & { order: DeliverableOrder; delivery: 'courier' } {
+    return command.delivery === 'courier' && this.isDeliverableOrder(command.order);
   }
 
   private reserveCourierOrder(entry: CachedSubmission): void {
-    const command = entry.command as Command & { order: GroupOrder; delivery: 'courier' };
+    const command = entry.command as Command & { order: DeliverableOrder; delivery: 'courier' };
     this.courierOrders!.reserve(command);
     this.courierOrderEntries.set(cacheKey(entry.boundFactionId, command.commandId), entry);
   }
 
   private reserveVoiceOrder(entry: CachedSubmission): void {
-    const command = entry.command as Command & { order: GroupOrder };
+    const command = entry.command as Command & { order: DeliverableOrder };
     const replaced = this.voiceOrders!.reserve(command);
     if (replaced) {
       this.voiceOrders!.cancel(
@@ -1955,14 +1973,16 @@ export class BattleSession {
       this.scenario.rulesetId !== COURIER_ORDERS_RULESET_ID
         ? (delivery, groupId) => this.replanCourierPursuit(delivery, groupId)
         : undefined,
+      (delivery, groupId) => {
+        const position = this.entityById.get(delivery.sourceReceiver!.entityId)!.positionMeters;
+        this.installCourierRoute(this.groups.get(groupId)!, position, delivery.commandId);
+        return clone(position);
+      },
     );
     for (const event of events) {
       if (event.status === 'delivered') {
         const entry = this.courierOrderEntries.get(cacheKey(event.factionId, event.commandId))!;
-        const group = this.groups.get(entry.command.groupId)!;
-        group.activeOrder = clone(entry.command.order as GroupOrder);
-        this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
-        if (this.structures) this.markTrafficPlanningDirty(entry.boundFactionId);
+        this.applyDeliveredOrder(entry);
         this.completeCourierOrder(event.factionId, event.commandId, terminalOutcomes);
       } else {
         this.completeCourierOrder(
@@ -1974,7 +1994,7 @@ export class BattleSession {
       }
       this.startCourierReturn(event);
     }
-    if (this.scenario.rulesetId === COURIER_LIFECYCLE_RULESET_ID) {
+    if (supportsCourierLifecycle(this.scenario.rulesetId)) {
       for (const factionId of this.factionIds) this.advanceCourierReturn(factionId);
     }
   }
@@ -2044,6 +2064,20 @@ export class BattleSession {
     }
   }
 
+  private applyDeliveredOrder(entry: CachedSubmission): void {
+    const group = this.groups.get(entry.command.groupId)!;
+    const order = entry.command.order as DeliverableOrder;
+    if (isRegroupOrder(order)) {
+      this.executeRegroup(group, order, entry.command.commandId);
+      this.refreshMoraleProjection();
+    } else {
+      group.activeOrder = clone(order);
+      if (this.movementEnabled)
+        this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
+    }
+    if (this.structures) this.markTrafficPlanningDirty(entry.boundFactionId);
+  }
+
   private courierDeliveryRejection(
     reservation: NonNullable<ReturnType<CourierDeliverySystem['reservation']>>,
   ): CourierCancellationReason | undefined {
@@ -2065,7 +2099,8 @@ export class BattleSession {
       recipient?.revision !== delivery.recipientGroupRevision ||
       !recipient.memberIds.includes(delivery.receiverEntityId) ||
       !receiver ||
-      !canFollowOrders(receiver)
+      !canFollowOrders(receiver) ||
+      !this.mergeReceiverStillReady(delivery.sourceReceiver)
     )
       return 'receiver-unavailable';
     return this.commandRejection(reservation.command.issuerFactionId, reservation.command, true)
@@ -2100,8 +2135,14 @@ export class BattleSession {
   private courierReceiptIsClear(delivery: CourierOrderDelivery): boolean {
     return this.courierTransferIsClear(
       this.entityById.get(delivery.courierEntityId)!,
-      this.entityById.get(delivery.receiverEntityId)!,
+      this.entityById.get(this.courierNextReceiver(delivery))!,
     );
+  }
+
+  private courierNextReceiver(delivery: CourierOrderDelivery): Identifier {
+    return delivery.targetAcknowledgedTick === undefined
+      ? delivery.receiverEntityId
+      : delivery.sourceReceiver!.entityId;
   }
 
   private replanCourierPursuit(
@@ -2109,7 +2150,7 @@ export class BattleSession {
     courierGroupId: Identifier,
   ): PositionMeters | undefined {
     const group = this.groups.get(courierGroupId)!;
-    const position = this.entityById.get(delivery.receiverEntityId)!.positionMeters;
+    const position = this.entityById.get(this.courierNextReceiver(delivery))!.positionMeters;
     if (!this.courierDestinationShifted(group, delivery.rendezvousMeters, position))
       return undefined;
     this.installCourierRoute(group, position, delivery.commandId);
@@ -2149,7 +2190,7 @@ export class BattleSession {
       group?.memberIds.length !== 1 ||
       group.memberIds[0] !== delivery.courierEntityId ||
       !entity ||
-      (this.scenario.rulesetId !== COURIER_LIFECYCLE_RULESET_ID && !canFollowOrders(entity))
+      (!supportsCourierLifecycle(this.scenario.rulesetId) && !canFollowOrders(entity))
     )
       return;
     group.activeOrder = { kind: 'hold' };
@@ -2174,11 +2215,7 @@ export class BattleSession {
     for (const event of events) {
       if (event.status === 'delivered') {
         const entry = this.voiceOrderEntries.get(cacheKey(event.factionId, event.commandId))!;
-        const group = this.groups.get(entry.command.groupId)!;
-        group.activeOrder = clone(entry.command.order as GroupOrder);
-        if (this.movementEnabled)
-          this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
-        if (this.structures) this.markTrafficPlanningDirty(entry.boundFactionId);
+        this.applyDeliveredOrder(entry);
         this.completeVoiceOrder(event.factionId, event.commandId, terminalOutcomes);
       } else {
         this.completeVoiceOrder(event.factionId, event.commandId, terminalOutcomes, event.reason!);
@@ -2208,7 +2245,8 @@ export class BattleSession {
       recipient?.revision !== delivery.recipientGroupRevision ||
       !recipient.memberIds.includes(delivery.receiverEntityId) ||
       !receiver ||
-      !canFollowOrders(receiver)
+      !canFollowOrders(receiver) ||
+      !this.mergeReceiverStillReady(delivery.sourceReceiver)
     )
       return 'receiver-unavailable';
     const rejection = this.commandRejection(
@@ -2226,7 +2264,14 @@ export class BattleSession {
 
   private voiceDeliveryIsIntelligible(delivery: VoiceOrderDelivery): boolean {
     const commander = this.entityById.get(delivery.commanderEntityId)!;
-    const receiver = this.entityById.get(delivery.receiverEntityId)!;
+    return (
+      this.voiceReceiverHears(commander, this.entityById.get(delivery.receiverEntityId)!) &&
+      (!delivery.sourceReceiver ||
+        this.voiceReceiverHears(commander, this.entityById.get(delivery.sourceReceiver.entityId)!))
+    );
+  }
+
+  private voiceReceiverHears(commander: LivingEntity, receiver: LivingEntity): boolean {
     const mouth = {
       ...commander.positionMeters,
       y: commander.positionMeters.y + VOICE_ORDER_SAMPLE_HEIGHT_METERS,
@@ -2665,11 +2710,23 @@ export class BattleSession {
       return this.voiceCommanderRejection(boundFactionId);
     }
     if (
+      isRegroupOrder(order) &&
       (this.scenario.rulesetId === VOICE_ORDERS_RULESET_ID ||
-        supportsCourierRuleset(this.scenario.rulesetId)) &&
-      isRegroupOrder(order)
-    )
-      return 'unsupported-order';
+        supportsCourierRuleset(this.scenario.rulesetId))
+    ) {
+      if (this.scenario.rulesetId !== COURIER_REGROUP_RULESET_ID) return 'unsupported-order';
+      const commanderGroupId = this.voiceOrders!.commander(boundFactionId)!.groupId;
+      const isServiceGroup = (groupId: Identifier) =>
+        groupId === commanderGroupId || groupId === courier!.groupId;
+      if (
+        isServiceGroup(group.groupId) ||
+        (order.kind === 'merge' && isServiceGroup(order.sourceGroupId))
+      )
+        return 'unsupported-order';
+      const rejection = this.regroupRejection(group, order);
+      if (rejection) return rejection;
+      if (order.kind === 'merge' && !this.bindMergeReceiver(order)) return 'receiver-unavailable';
+    }
     if (this.isCourierCommand(command) && !deliveryCompletion) {
       const commander = this.voiceOrders!.commander(boundFactionId)!;
       if (group.groupId === commander.groupId || group.groupId === courier!.groupId)
@@ -2877,7 +2934,7 @@ export class BattleSession {
 
   private recallableCourierOrder(factionId: Identifier, commandId: Identifier): boolean {
     return (
-      this.scenario.rulesetId === COURIER_LIFECYCLE_RULESET_ID &&
+      supportsCourierLifecycle(this.scenario.rulesetId) &&
       this.courierOrders!.reservation(factionId, commandId) !== undefined
     );
   }
@@ -2885,12 +2942,32 @@ export class BattleSession {
   private voiceReceiver(group: GroupState): LivingEntity | undefined {
     const leaderId = this.moraleProjection?.leaderByGroup.get(group.groupId);
     const candidates = [
-      ...(leaderId ? [leaderId] : []),
+      ...(leaderId && group.memberIds.includes(leaderId) ? [leaderId] : []),
       ...[...group.memberIds].sort().filter((id) => id !== leaderId),
     ];
     return candidates
       .map((id) => this.entityById.get(id)!)
       .find((entity) => canFollowOrders(entity));
+  }
+
+  private bindMergeReceiver(order: CommandOrder): MergeDeliveryReceiver | undefined {
+    if (order.kind !== 'merge') return undefined;
+    const source = this.groups.get(order.sourceGroupId);
+    const receiver = source && this.voiceReceiver(source);
+    if (!source || !receiver) return undefined;
+    return { groupId: source.groupId, groupRevision: source.revision, entityId: receiver.entityId };
+  }
+
+  private mergeReceiverStillReady(binding: MergeDeliveryReceiver | undefined): boolean {
+    if (!binding) return true;
+    const group = this.groups.get(binding.groupId);
+    const receiver = this.entityById.get(binding.entityId);
+    return (
+      group?.revision === binding.groupRevision &&
+      group.memberIds.includes(binding.entityId) &&
+      receiver !== undefined &&
+      canFollowOrders(receiver)
+    );
   }
 
   private regroupRejection(group: GroupState, order: RegroupOrder): RejectionCode | undefined {
@@ -2985,7 +3062,7 @@ export class BattleSession {
       if (entry?.outcome.status !== 'accepted' || entry.command.groupId !== command.groupId)
         continue;
       if (
-        this.scenario.rulesetId === COURIER_LIFECYCLE_RULESET_ID &&
+        supportsCourierLifecycle(this.scenario.rulesetId) &&
         isCancelDeliveryOrder(entry.command.order)
       )
         continue;
@@ -3132,9 +3209,10 @@ export class BattleSession {
           group.revision,
           receiver.positionMeters,
           this.currentTick,
-          this.scenario.rulesetId === COURIER_LIFECYCLE_RULESET_ID
+          supportsCourierLifecycle(this.scenario.rulesetId)
             ? courierEntity.positionMeters
             : undefined,
+          this.bindMergeReceiver(entry.command.order),
         );
         if (!delivery) {
           this.completeCourierOrder(
@@ -3173,6 +3251,7 @@ export class BattleSession {
             commanderGroup.revision,
             receiver.entityId,
             this.currentTick,
+            this.bindMergeReceiver(entry.command.order),
           )
         ) {
           this.voiceOrders!.cancel(

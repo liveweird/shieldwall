@@ -420,6 +420,21 @@ export type AnimalActivity =
   'resting' | 'roaming' | 'fleeing' | 'incapacitated' | 'ridden' | 'pulling' | 'attacking';
 export type AnimalGait = 'stand' | 'walk' | 'trot' | 'canter' | 'pace';
 export type PackPosture = 'standing' | 'kneeling';
+export type CourierOrderDelivery = {
+  commandId: Identifier;
+  recipientGroupId: Identifier;
+  recipientGroupRevision: number;
+  commanderEntityId: Identifier;
+  courierEntityId: Identifier;
+  receiverEntityId: Identifier;
+  sourceReceiver?: MergeDeliveryReceiver;
+  targetAcknowledgedTick?: Tick;
+  rendezvousMeters: PositionMeters;
+  startTick: Tick;
+  deadlineTick: Tick;
+  status: 'outbound' | 'delivered' | 'failed' | 'cancelled';
+  finishedTick?: Tick;
+};
 export type FerryHullStatus = 'intact' | 'disabled' | 'destroyed';
 export type FerryCargoLocation =
   | {
@@ -1050,18 +1065,10 @@ export interface HeardSound {
   listenerPositionMeters: PositionMeters;
   bearingSector: number;
 }
-export interface CourierOrderDelivery {
-  commandId: Identifier;
-  recipientGroupId: Identifier;
-  recipientGroupRevision: number;
-  commanderEntityId: Identifier;
-  courierEntityId: Identifier;
-  receiverEntityId: Identifier;
-  rendezvousMeters: PositionMeters;
-  startTick: Tick;
-  deadlineTick: Tick;
-  status: 'outbound' | 'delivered' | 'failed' | 'cancelled';
-  finishedTick?: Tick;
+export interface MergeDeliveryReceiver {
+  groupId: Identifier;
+  groupRevision: number;
+  entityId: Identifier;
 }
 export interface CourierReturn {
   commandId: Identifier;
@@ -1080,6 +1087,7 @@ export interface VoiceOrderDelivery {
   recipientGroupRevision: number;
   commanderEntityId: Identifier;
   receiverEntityId: Identifier;
+  sourceReceiver?: MergeDeliveryReceiver;
   startTick: Tick;
   deadlineTick: Tick;
   status: 'speaking' | 'delivered' | 'failed' | 'cancelled';

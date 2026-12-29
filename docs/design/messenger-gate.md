@@ -24,8 +24,14 @@ The commander can recall a reserved courier command. Recall uses the existing ne
 
 Voice can use the remote channel while the runner returns. A fresh courier assignment requires the runner to finish returning and reach the commander for another handoff. The reassigned runner carries a new packet. The old packet's outcome and history stay intact. The owning faction sees the latest return separately from its packet history.
 
+## Regroup delivery
+
+The Messenger Regroup drill delivers split and merge orders through the delayed command channel. A split binds one receiver. A merge binds one receiver in each of its two groups, with both group revisions captured. A voice merge needs both to hear the entire utterance. A courier visits the selected group first and then delivers to the source group. Both continue their current orders and retain their members until the second acknowledgement.
+
+Before execution, the authority checks both memberships and the original receivers again. If a revision changes, a receiver becomes unavailable, or the original deadline expires, the regroup fails without applying either part. A successful regroup uses the ordinary atomic group operation. Warriors retain their world positions and condition. The resulting group holds as it does after a local split or merge.
+
 ## Drill controls
 
 Try a direct call from the starting post, then send the runner across the gate. The **Guarded** version puts an engaging enemy watch at the opening. The same normal melee and morale systems determine interception. A conscious runner can be moved back to the command post with a local order after completion.
 
-The remaining L06 work covers delivery of regroup commands, commander succession and CPU planning.
+The remaining L06 work covers commander succession and CPU planning.

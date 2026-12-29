@@ -3,12 +3,13 @@ import type {
   CourierAssociation,
   CourierOrderDelivery,
   CourierReturn,
-  GroupOrder,
   Identifier,
+  MergeDeliveryReceiver,
   PositionMeters,
   Tick,
   VoiceCommander,
 } from '../../contracts/src/index.js';
+import type { DeliverableOrder } from './orderDelivery.js';
 
 export const COURIER_DELIVERY_DEADLINE_TICKS = 900;
 export const COURIER_RETURN_DEADLINE_TICKS = 900;
@@ -17,7 +18,7 @@ export const COURIER_TRANSFER_HEIGHT_METERS = 1.6;
 export const COURIER_PURSUIT_REPLAN_TICKS = 15;
 
 interface Reservation {
-  readonly command: Command & { order: GroupOrder; delivery: 'courier' };
+  readonly command: Command & { order: DeliverableOrder; delivery: 'courier' };
   readonly commander: VoiceCommander;
   readonly courier: CourierAssociation;
   courierGroupRevision?: number;
@@ -131,7 +132,7 @@ export class CourierDeliverySystem {
     if (assignment) assignment.state = { ...assignment.state, status, finishedTick: tick };
   }
 
-  reserve(command: Command & { order: GroupOrder; delivery: 'courier' }): void {
+  reserve(command: Command & { order: DeliverableOrder; delivery: 'courier' }): void {
     const factionId = command.issuerFactionId;
     this.reservations.set(key(factionId, command.commandId), {
       command: structuredClone(command),
@@ -154,6 +155,7 @@ export class CourierDeliverySystem {
     rendezvousMeters: PositionMeters,
     tick: Tick,
     handoffMeters?: PositionMeters,
+    sourceReceiver?: MergeDeliveryReceiver,
   ): CourierOrderDelivery | undefined {
     const reservation = this.reservation(factionId, commandId);
     if (!reservation || reservation.delivery) return undefined;
@@ -166,6 +168,7 @@ export class CourierDeliverySystem {
       commanderEntityId: reservation.commander.entityId,
       courierEntityId: reservation.courier.entityId,
       receiverEntityId,
+      ...(sourceReceiver ? { sourceReceiver } : {}),
       rendezvousMeters: structuredClone(rendezvousMeters),
       startTick: tick,
       deadlineTick: tick + COURIER_DELIVERY_DEADLINE_TICKS - 1,
@@ -230,6 +233,7 @@ export class CourierDeliverySystem {
       delivery: CourierOrderDelivery,
       courierGroupId: Identifier,
     ) => PositionMeters | undefined,
+    startSourceLeg?: (delivery: CourierOrderDelivery, courierGroupId: Identifier) => PositionMeters,
   ): CourierDeliveryEvent[] {
     const events: CourierDeliveryEvent[] = [];
     for (const reservation of [...this.reservations.values()]) {
@@ -246,7 +250,10 @@ export class CourierDeliverySystem {
         if (event) events.push(event);
         continue;
       }
-      if (received(delivery)) {
+      const inRange = received(delivery);
+      const needsTargetAcknowledgment =
+        delivery.sourceReceiver !== undefined && delivery.targetAcknowledgedTick === undefined;
+      if (inRange && !needsTargetAcknowledgment) {
         const final = finalDelivery(delivery, 'delivered', tick);
         this.replaceHistory(reservation.command.issuerFactionId, final);
         this.release(reservation);
@@ -269,6 +276,13 @@ export class CourierDeliverySystem {
           status: 'failed',
           reason: 'delivery-failed',
         });
+      } else if (inRange && needsTargetAcknowledgment) {
+        reservation.delivery = Object.freeze({
+          ...delivery,
+          targetAcknowledgedTick: tick,
+          rendezvousMeters: startSourceLeg!(delivery, reservation.courier.groupId),
+        });
+        this.replaceHistory(reservation.command.issuerFactionId, reservation.delivery);
       } else if (pursue && (tick - delivery.startTick) % COURIER_PURSUIT_REPLAN_TICKS === 0) {
         const rendezvousMeters = pursue(delivery, reservation.courier.groupId);
         if (rendezvousMeters) {

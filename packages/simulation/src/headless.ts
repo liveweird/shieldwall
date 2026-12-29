@@ -126,6 +126,7 @@ import {
 import {
   createCourierLifecycleScenario,
   createCourierPursuitScenario,
+  createCourierRegroupScenario,
   createCourierYardScenario,
   COURIER_DRILL_DESTINATION,
   COURIER_COMMANDER_GROUP_ID,
@@ -133,6 +134,9 @@ import {
   COURIER_PURSUIT_DELIVERY_DESTINATION,
   COURIER_PURSUIT_MARCH_DESTINATION,
   COURIER_REASSIGN_DESTINATION,
+  COURIER_REGROUP_SOURCE_GROUP_ID,
+  COURIER_REGROUP_SPLIT_GROUP_ID,
+  COURIER_REGROUP_SPLIT_MEMBER_ID,
   COURIER_RECEIVER_GROUP_ID,
   COURIER_YARD_LAYOUTS,
   type CourierYardLayout,
@@ -847,6 +851,39 @@ export function courierLifecycleRun(exercise: CourierLifecycleExercise): Headles
   return { schemaVersion: 1, battleId, scenario, commands, finalTick: 1_500 };
 }
 
+const COURIER_REGROUP_EXERCISES = ['merge', 'split'] as const;
+type CourierRegroupExercise = (typeof COURIER_REGROUP_EXERCISES)[number];
+
+export function courierRegroupRun(exercise: CourierRegroupExercise): HeadlessRun {
+  const scenario = createCourierRegroupScenario();
+  const battleId = `${scenario.scenarioId}-${exercise}`;
+  const issue = trainingCommander(battleId);
+  const message = issue(
+    0,
+    exercise,
+    COURIER_RECEIVER_GROUP_ID,
+    1,
+    exercise === 'merge'
+      ? { kind: 'merge', sourceGroupId: COURIER_REGROUP_SOURCE_GROUP_ID, sourceGroupRevision: 1 }
+      : {
+          kind: 'split',
+          memberIds: [COURIER_REGROUP_SPLIT_MEMBER_ID],
+          newGroupId: COURIER_REGROUP_SPLIT_GROUP_ID,
+        },
+  );
+  return {
+    schemaVersion: 1,
+    scenario,
+    battleId,
+    commands: [
+      exercise === 'merge'
+        ? { ...message, command: { ...message.command, delivery: 'courier' } }
+        : message,
+    ],
+    finalTick: 500,
+  };
+}
+
 export function shallowCrossingRun(layout: TerrainGateLayout): HeadlessRun {
   const scenario = createTerrainGateScenario(layout);
   const battleId = `${scenario.scenarioId}-exchange`;
@@ -1465,6 +1502,19 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(courierLifecycleRun(exercise), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--messenger-regroup') {
+    const requested = process.argv[3] ?? 'merge';
+    const exercise = COURIER_REGROUP_EXERCISES.find((value) => value === requested);
+    if (!exercise)
+      throw new Error(
+        `Unknown Messenger Regroup exercise. Choose ${COURIER_REGROUP_EXERCISES.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(courierRegroupRun(exercise), createRapierSpatialQueries))}\n`,
     );
     return;
   }

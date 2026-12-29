@@ -3,6 +3,7 @@ import {
   COURIER_LIFECYCLE_RULESET_ID,
   COURIER_ORDERS_RULESET_ID,
   COURIER_PURSUIT_RULESET_ID,
+  COURIER_REGROUP_RULESET_ID,
 } from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 import { createVoiceYardScenario } from './voiceYardScenario.js';
@@ -21,6 +22,10 @@ export const COURIER_PURSUIT_MARCH_DESTINATION = { x: 12, z: 9.5 };
 export const COURIER_PURSUIT_DELIVERY_DESTINATION = { x: 4, z: 3.5 };
 export const COURIER_REASSIGN_DESTINATION = { x: -4, z: -10 };
 export const COURIER_LIFECYCLE_RESERVE_GROUP_ID = 'reed-gate-reserve';
+export const COURIER_REGROUP_SOURCE_GROUP_ID = 'reed-gate-merge-source';
+export const COURIER_REGROUP_SOURCE_ID = 'reed-gate-merge-source-1';
+export const COURIER_REGROUP_SPLIT_MEMBER_ID = 'reed-gate-line-right';
+export const COURIER_REGROUP_SPLIT_GROUP_ID = 'detachment-0-gate-line';
 
 const BOUNDS = { minX: -16, maxX: 16, minZ: -17, maxZ: 17 };
 
@@ -158,4 +163,20 @@ export function createCourierLifecycleScenario(): Scenario {
     scenarioId: 'messenger-lifecycle',
     rulesetId: COURIER_LIFECYCLE_RULESET_ID,
   };
+}
+
+export function createCourierRegroupScenario(): Scenario {
+  const scenario = createCourierPursuitScenario();
+  const source = structuredClone(
+    scenario.entities.find(({ entityId }) => entityId === COURIER_REGROUP_SPLIT_MEMBER_ID)!,
+  );
+  source.entityId = COURIER_REGROUP_SOURCE_ID;
+  source.positionMeters = { x: 8, y: 0, z: 3.5 };
+  scenario.entities.push(source);
+  scenario.groups.push({
+    groupId: COURIER_REGROUP_SOURCE_GROUP_ID,
+    factionId: source.factionId,
+    memberIds: [source.entityId],
+  });
+  return { ...scenario, scenarioId: 'messenger-regroup', rulesetId: COURIER_REGROUP_RULESET_ID };
 }

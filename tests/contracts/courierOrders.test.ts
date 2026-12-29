@@ -10,6 +10,7 @@ import {
   COURIER_RECEIVER_GROUP_ID,
   createCourierLifecycleScenario,
   createCourierPursuitScenario,
+  createCourierRegroupScenario,
   createCourierYardScenario,
 } from '../../packages/simulation/src/courierYardScenario.js';
 import { createVoiceYardScenario } from '../../packages/simulation/src/voiceYardScenario.js';
@@ -148,5 +149,52 @@ describe('Messenger Gate contracts', () => {
         courierReturn: { ...courierReturn, finishedTick: 300 },
       }),
     ).toThrow(ContractError);
+  });
+
+  it('accepts regroup packets and exposes a first acknowledgement only in the regroup ruleset', () => {
+    const regroup = createCourierRegroupScenario();
+    expect(parseScenario(regroup)).toEqual(regroup);
+    const sourceReceiver = { groupId: 'merge-source', groupRevision: 1, entityId: 'source-leader' };
+    const packet = { ...outbound, sourceReceiver, targetAcknowledgedTick: 19 };
+    const observationWithPacket = { ...observation, courierDeliveries: [packet] };
+    expect(
+      parseFactionObservation({ ...observationWithPacket, rulesetId: regroup.rulesetId }),
+    ).toMatchObject({ courierDeliveries: [packet] });
+    expect(() => parseFactionObservation(observationWithPacket)).toThrow(ContractError);
+    expect(() =>
+      parseFactionObservation({
+        ...observationWithPacket,
+        rulesetId: regroup.rulesetId,
+        courierDeliveries: [{ ...packet, sourceReceiver: undefined }],
+      }),
+    ).toThrow(ContractError);
+    const delivered = { ...packet, status: 'delivered', finishedTick: 21 };
+    expect(
+      parseFactionObservation({
+        ...observationWithPacket,
+        rulesetId: regroup.rulesetId,
+        tick: 21,
+        courierDeliveries: [delivered],
+      }),
+    ).toMatchObject({ courierDeliveries: [delivered] });
+    expect(() =>
+      parseFactionObservation({
+        ...observationWithPacket,
+        rulesetId: regroup.rulesetId,
+        tick: 21,
+        courierDeliveries: [{ ...delivered, targetAcknowledgedTick: undefined }],
+      }),
+    ).toThrow(ContractError);
+    const merge = {
+      schemaVersion: 1,
+      battleId: observation.battleId,
+      commandId: outbound.commandId,
+      issuerFactionId: 'reed',
+      groupId: outbound.recipientGroupId,
+      groupRevision: 1,
+      delivery: 'courier',
+      order: { kind: 'merge', sourceGroupId: sourceReceiver.groupId, sourceGroupRevision: 1 },
+    };
+    expect(parseCommand(merge)).toEqual(merge);
   });
 });

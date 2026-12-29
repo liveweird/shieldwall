@@ -1,11 +1,15 @@
 import type {
   Command,
+  CommandOrder,
   GroupOrder,
   Identifier,
+  MergeDeliveryReceiver,
   Tick,
   VoiceCommander,
   VoiceOrderDelivery,
 } from '../../contracts/src/index.js';
+
+export type DeliverableOrder = GroupOrder | Extract<CommandOrder, { kind: 'split' | 'merge' }>;
 
 export const VOICE_ORDER_SAMPLE_TICKS = 30;
 export const VOICE_ORDER_MAXIMUM_RANGE_METERS = 14;
@@ -13,7 +17,7 @@ export const VOICE_ORDER_SAMPLE_HEIGHT_METERS = 1.6;
 export const VOICE_ORDER_FACING_HALF_ANGLE_RADIANS = (Math.PI * 5) / 9;
 
 interface Reservation {
-  readonly command: Command & { order: GroupOrder };
+  readonly command: Command & { order: DeliverableOrder };
   readonly commander: VoiceCommander;
   commanderGroupRevision?: number;
   delivery?: VoiceOrderDelivery;
@@ -70,7 +74,7 @@ export class VoiceOrderDeliverySystem {
       : 'busy';
   }
 
-  reserve(command: Command & { order: GroupOrder }): Identifier | undefined {
+  reserve(command: Command & { order: DeliverableOrder }): Identifier | undefined {
     const commander = this.commanders.get(command.issuerFactionId)!;
     const replaced = this.activeByFaction.get(command.issuerFactionId);
     this.reservations.set(reservationKey(command.issuerFactionId, command.commandId), {
@@ -88,6 +92,7 @@ export class VoiceOrderDeliverySystem {
     commanderGroupRevision: number,
     receiverEntityId: Identifier,
     tick: Tick,
+    sourceReceiver?: MergeDeliveryReceiver,
   ): boolean {
     const reservation = this.reservations.get(reservationKey(factionId, commandId));
     if (!reservation || reservation.delivery) return false;
@@ -98,6 +103,7 @@ export class VoiceOrderDeliverySystem {
       recipientGroupRevision: reservation.command.groupRevision,
       commanderEntityId: reservation.commander.entityId,
       receiverEntityId,
+      ...(sourceReceiver ? { sourceReceiver } : {}),
       startTick: tick,
       deadlineTick: tick + VOICE_ORDER_SAMPLE_TICKS - 1,
       status: 'speaking',
@@ -111,7 +117,7 @@ export class VoiceOrderDeliverySystem {
     commandId: Identifier,
   ):
     | {
-        readonly command: Command & { order: GroupOrder };
+        readonly command: Command & { order: DeliverableOrder };
         readonly commander: VoiceCommander;
         readonly commanderGroupRevision?: number;
         readonly delivery?: VoiceOrderDelivery;

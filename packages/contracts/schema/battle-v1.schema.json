@@ -2110,7 +2110,8 @@
                   "l06-voice-orders-v1",
                   "l06-courier-orders-v1",
                   "l06-courier-orders-v2",
-                  "l06-courier-lifecycle-v1"
+                  "l06-courier-lifecycle-v1",
+                  "l06-courier-regroup-v1"
                 ]
               }
             }
@@ -2135,7 +2136,8 @@
                 "enum": [
                   "l06-courier-orders-v1",
                   "l06-courier-orders-v2",
-                  "l06-courier-lifecycle-v1"
+                  "l06-courier-lifecycle-v1",
+                  "l06-courier-regroup-v1"
                 ]
               }
             }
@@ -2711,7 +2713,16 @@
     "Command": {
       "type": "object",
       "if": { "required": ["delivery"], "properties": { "delivery": true } },
-      "then": { "properties": { "order": { "$ref": "#/$defs/GroupOrder" } } },
+      "then": {
+        "properties": {
+          "order": {
+            "anyOf": [
+              { "$ref": "#/$defs/GroupOrder" },
+              { "type": "object", "properties": { "kind": { "enum": ["split", "merge"] } } }
+            ]
+          }
+        }
+      },
       "required": [
         "schemaVersion",
         "battleId",
@@ -3025,6 +3036,16 @@
         "bearingSector": { "type": "integer", "minimum": 0, "maximum": 7 }
       }
     },
+    "MergeDeliveryReceiver": {
+      "type": "object",
+      "required": ["groupId", "groupRevision", "entityId"],
+      "additionalProperties": false,
+      "properties": {
+        "groupId": { "$ref": "#/$defs/Identifier" },
+        "groupRevision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "entityId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
     "VoiceOrderDelivery": {
       "type": "object",
       "required": [
@@ -3048,6 +3069,7 @@
         },
         "commanderEntityId": { "$ref": "#/$defs/Identifier" },
         "receiverEntityId": { "$ref": "#/$defs/Identifier" },
+        "sourceReceiver": { "$ref": "#/$defs/MergeDeliveryReceiver" },
         "startTick": { "$ref": "#/$defs/Tick" },
         "deadlineTick": { "$ref": "#/$defs/Tick" },
         "status": { "enum": ["speaking", "delivered", "failed", "cancelled"] },
@@ -3072,6 +3094,19 @@
         "status"
       ],
       "additionalProperties": false,
+      "dependentRequired": { "targetAcknowledgedTick": ["sourceReceiver"] },
+      "allOf": [
+        {
+          "if": {
+            "required": ["sourceReceiver"],
+            "properties": { "sourceReceiver": true, "status": { "const": "delivered" } }
+          },
+          "then": {
+            "required": ["targetAcknowledgedTick"],
+            "properties": { "targetAcknowledgedTick": true }
+          }
+        }
+      ],
       "properties": {
         "commandId": { "$ref": "#/$defs/Identifier" },
         "recipientGroupId": { "$ref": "#/$defs/Identifier" },
@@ -3083,6 +3118,8 @@
         "commanderEntityId": { "$ref": "#/$defs/Identifier" },
         "courierEntityId": { "$ref": "#/$defs/Identifier" },
         "receiverEntityId": { "$ref": "#/$defs/Identifier" },
+        "sourceReceiver": { "$ref": "#/$defs/MergeDeliveryReceiver" },
+        "targetAcknowledgedTick": { "$ref": "#/$defs/Tick" },
         "rendezvousMeters": { "$ref": "#/$defs/PositionMeters" },
         "startTick": { "$ref": "#/$defs/Tick" },
         "deadlineTick": { "$ref": "#/$defs/Tick" },
@@ -3141,7 +3178,8 @@
                   "l06-voice-orders-v1",
                   "l06-courier-orders-v1",
                   "l06-courier-orders-v2",
-                  "l06-courier-lifecycle-v1"
+                  "l06-courier-lifecycle-v1",
+                  "l06-courier-regroup-v1"
                 ]
               }
             }
@@ -3160,7 +3198,8 @@
                 "enum": [
                   "l06-courier-orders-v1",
                   "l06-courier-orders-v2",
-                  "l06-courier-lifecycle-v1"
+                  "l06-courier-lifecycle-v1",
+                  "l06-courier-regroup-v1"
                 ]
               }
             }
@@ -3174,10 +3213,33 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l06-courier-lifecycle-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l06-courier-lifecycle-v1", "l06-courier-regroup-v1"] }
+            }
           },
           "then": { "properties": { "courierReturn": true } },
           "else": { "properties": { "courierReturn": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l06-courier-regroup-v1" } }
+          },
+          "else": {
+            "properties": {
+              "orderDeliveries": {
+                "type": "array",
+                "items": { "type": "object", "properties": { "sourceReceiver": false } }
+              },
+              "courierDeliveries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "sourceReceiver": false, "targetAcknowledgedTick": false }
+                }
+              }
+            }
+          }
         },
         {
           "if": {

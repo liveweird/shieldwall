@@ -199,6 +199,7 @@ import {
   COURIER_YARD_LAYOUTS,
   createCourierLifecycleScenario,
   createCourierPursuitScenario,
+  createCourierRegroupScenario,
   createCourierYardScenario,
   type CourierYardLayout,
 } from '../../packages/simulation/src/courierYardScenario.js';
@@ -358,13 +359,16 @@ const isVoiceYardArena = query.get('arena') === 'voice-yard';
 const isMessengerGateArena = query.get('arena') === 'messenger-gate';
 const isMessengerPursuitArena = query.get('arena') === 'messenger-pursuit';
 const isMessengerLifecycleArena = query.get('arena') === 'messenger-lifecycle';
-const isMessengerArena =
-  isMessengerGateArena || isMessengerPursuitArena || isMessengerLifecycleArena;
+const isMessengerRegroupArena = query.get('arena') === 'messenger-regroup';
+const hasMessengerReturn = isMessengerLifecycleArena || isMessengerRegroupArena;
+const isMessengerArena = isMessengerGateArena || isMessengerPursuitArena || hasMessengerReturn;
 const messengerArenaTitle = isMessengerPursuitArena
   ? 'Messenger Pursuit'
   : isMessengerLifecycleArena
     ? 'Messenger Return'
-    : 'Messenger Gate';
+    : isMessengerRegroupArena
+      ? 'Messenger Regroup'
+      : 'Messenger Gate';
 const messengerOpeningDestination = isMessengerPursuitArena
   ? COURIER_PURSUIT_MARCH_DESTINATION
   : COURIER_DRILL_DESTINATION;
@@ -390,6 +394,15 @@ const voiceYardLayout: VoiceYardLayout =
   VOICE_YARD_LAYOUTS.find((layout) => layout === query.get('voice-layout')) ?? 'clear';
 const courierYardLayout: CourierYardLayout =
   COURIER_YARD_LAYOUTS.find((layout) => layout === query.get('courier-layout')) ?? 'clear';
+const messengerArenaSubtitle = isMessengerPursuitArena
+  ? 'Marching recipient'
+  : isMessengerLifecycleArena
+    ? 'Recall and reassignment'
+    : isMessengerRegroupArena
+      ? 'Two-stop orders'
+      : courierYardLayout === 'guarded'
+        ? 'Guarded passage'
+        : 'Clear passage';
 const mountedLayout: MountedLayout =
   query.get('mounted-layout') === 'barricaded' ? 'barricaded' : 'open';
 const mountedFordCurrent: MountedFordCurrentPreset =
@@ -542,6 +555,7 @@ const commandArenas = [
   'messenger-gate',
   'messenger-pursuit',
   'messenger-lifecycle',
+  'messenger-regroup',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -667,6 +681,8 @@ function createCommandScenario() {
       return createCourierPursuitScenario();
     case 'messenger-lifecycle':
       return createCourierLifecycleScenario();
+    case 'messenger-regroup':
+      return createCourierRegroupScenario();
     case 'frankish-estate':
       return createFrankishEstateScenario();
     case 'combined-skirmish':
@@ -803,6 +819,13 @@ function isGroupOrder(order: CommandOrder): order is GroupOrder {
   );
 }
 
+function isRemoteGroupOrder(order: CommandOrder): boolean {
+  return (
+    isGroupOrder(order) ||
+    (isMessengerRegroupArena && (order.kind === 'split' || order.kind === 'merge'))
+  );
+}
+
 function describeCommand(command: Command): string {
   const target = `${command.groupId} r${command.groupRevision}`;
   if (command.order.kind === 'split') {
@@ -889,11 +912,11 @@ function MessengerDeliveryList({
     !courierDeliveries.length &&
     !rejectedCourierOrders.length
   ) {
-    return isMessengerPursuitArena || isMessengerLifecycleArena ? null : (
+    return isMessengerGateArena ? (
       <p className="command-preview__field-help">
         Try the voice call, then choose Courier and send the runner through the gate.
       </p>
-    );
+    ) : null;
   }
   const commandDescription = (commandId: string, fallback: string) => {
     const lifecycle = lifecycles.find(({ command }) => command.commandId === commandId);
@@ -949,6 +972,7 @@ function MessengerDeliveryList({
               : `${delivery.status === 'delivered' ? 'Delivered' : delivery.status === 'failed' ? 'Failed' : 'Cancelled'} at tick ${delivery.finishedTick ?? '—'}`}
           </span>
           <small>{commandDescription(delivery.commandId, delivery.commandId)}</small>
+          {delivery.sourceReceiver && <span>Merge source · {delivery.sourceReceiver.groupId}</span>}
         </li>
       ))}
       {[...courierDeliveries].reverse().map((delivery) => (
@@ -957,6 +981,7 @@ function MessengerDeliveryList({
           data-command-id={delivery.commandId}
           data-delivery-kind="courier"
           data-delivery-status={delivery.status}
+          data-target-acknowledged-tick={delivery.targetAcknowledgedTick}
         >
           <strong>
             {delivery.status === 'outbound' ? 'Courier outbound' : `Courier ${delivery.status}`}
@@ -966,13 +991,21 @@ function MessengerDeliveryList({
               ? `Left at tick ${delivery.startTick} · deadline ${delivery.deadlineTick}`
               : `${delivery.status[0].toUpperCase() + delivery.status.slice(1)} at tick ${delivery.finishedTick ?? '—'}`}
           </span>
-          {(isMessengerPursuitArena || isMessengerLifecycleArena) && (
+          {!isMessengerGateArena && (
             <span
               data-rendezvous-x={delivery.rendezvousMeters.x}
               data-rendezvous-z={delivery.rendezvousMeters.z}
             >
               Rendezvous · X {delivery.rendezvousMeters.x.toFixed(1)}, Z{' '}
               {delivery.rendezvousMeters.z.toFixed(1)}
+            </span>
+          )}
+          {delivery.sourceReceiver && (
+            <span>
+              {delivery.targetAcknowledgedTick === undefined
+                ? `First stop · ${delivery.recipientGroupId}`
+                : `First receipt at tick ${delivery.targetAcknowledgedTick}`}{' '}
+              · Merge source {delivery.sourceReceiver.groupId}
             </span>
           )}
           <small>
@@ -1138,6 +1171,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Messenger Gate', 'messenger-gate', isMessengerGateArena),
       scenario('Messenger Pursuit', 'messenger-pursuit', isMessengerPursuitArena),
       scenario('Messenger Return', 'messenger-lifecycle', isMessengerLifecycleArena),
+      scenario('Messenger Regroup', 'messenger-regroup', isMessengerRegroupArena),
       scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
     ],
   },
@@ -2086,7 +2120,7 @@ function CommandBattle({
       command.delivery === undefined &&
       command.groupId !== voiceCommander?.groupId &&
       command.groupId !== observation?.courier?.groupId &&
-      isGroupOrder(command.order) &&
+      isRemoteGroupOrder(command.order) &&
       !voiceDeliveries.some(({ commandId }) => commandId === command.commandId),
   );
   const activeVoiceCommandId =
@@ -2259,8 +2293,13 @@ function CommandBattle({
     splitSelection.groupRevision === selectedGroup.revision
       ? splitSelection.memberIds.filter((entityId) => selectedGroup.memberIds.includes(entityId))
       : [];
+  const isMessengerSpecialistGroup = (groupId: string) =>
+    isMessengerRegroupArena &&
+    (groupId === voiceCommander?.groupId || groupId === courier?.groupId);
   const sourceGroups =
-    observation?.ownGroups.filter((group) => group.groupId !== selectedGroupId) ?? [];
+    observation?.ownGroups.filter(
+      (group) => group.groupId !== selectedGroupId && !isMessengerSpecialistGroup(group.groupId),
+    ) ?? [];
   const mergeSourceGroup =
     sourceGroups.find((group) => group.groupId === mergeSourceGroupIdInput) ?? sourceGroups[0];
   const mergeSourceGroupId = mergeSourceGroup?.groupId ?? '';
@@ -2398,7 +2437,7 @@ function CommandBattle({
       observation?.commander !== undefined &&
       selectedGroup.groupId !== observation.commander.groupId &&
       selectedGroup.groupId !== observation.courier?.groupId &&
-      isGroupOrder(order);
+      isRemoteGroupOrder(order);
     const command: Command = {
       schemaVersion: 1,
       commandId: `command-${crypto.randomUUID()}`,
@@ -2681,7 +2720,7 @@ function CommandBattle({
               ) : isVoiceYardArena ? (
                 `Voice Yard · ${voiceYardLayout === 'clear' ? 'Clear call' : voiceYardLayout === 'rain' ? 'Heavy rain' : 'Screened receiver'}`
               ) : isMessengerArena ? (
-                `${messengerArenaTitle} · ${isMessengerPursuitArena ? 'Marching recipient' : isMessengerLifecycleArena ? 'Recall and reassignment' : courierYardLayout === 'clear' ? 'Clear passage' : 'Guarded passage'}`
+                `${messengerArenaTitle} · ${messengerArenaSubtitle}`
               ) : isBarricadeTrial ? (
                 `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
               ) : isDromedaryArena ? (
@@ -2856,7 +2895,9 @@ function CommandBattle({
                                 ? 'Deliver the movement order to the marching line'
                                 : isMessengerLifecycleArena
                                   ? 'Bring the messenger back for a fresh assignment'
-                                  : 'Carry the movement order through the gate to the receiver'
+                                  : isMessengerRegroupArena
+                                    ? 'Deliver a regroup order to the groups involved'
+                                    : 'Carry the movement order through the gate to the receiver'
                               : isVoiceYardArena
                                 ? 'Deliver the movement order from commander to receiver'
                                 : isFrankishEstateArena
@@ -3371,7 +3412,10 @@ function CommandBattle({
               </form>
             </details>
 
-            <details className="command-preview__group-management" hidden={isRaisedDeckArena}>
+            <details
+              className="command-preview__group-management"
+              hidden={isRaisedDeckArena || isMessengerSpecialistGroup(selectedGroupId)}
+            >
               <summary>Manage groups</summary>
               <div className="command-preview__group-orders">
                 <form className="command-preview__group-order" onSubmit={issueSplit}>
@@ -3432,14 +3476,12 @@ function CommandBattle({
                         onChange={(event) => setMergeSourceGroupIdInput(event.target.value)}
                       >
                         {!mergeSourceGroup && <option value="">No other friendly group</option>}
-                        {observation?.ownGroups
-                          .filter((group) => group.groupId !== selectedGroupId)
-                          .map((group) => (
-                            <option key={group.groupId} value={group.groupId}>
-                              {group.groupId} · revision {group.revision} · {group.memberIds.length}{' '}
-                              members
-                            </option>
-                          ))}
+                        {sourceGroups.map((group) => (
+                          <option key={group.groupId} value={group.groupId}>
+                            {group.groupId} · revision {group.revision} · {group.memberIds.length}{' '}
+                            members
+                          </option>
+                        ))}
                       </select>
                     </label>
                     <button type="button" disabled={!mergeSourceGroup} onClick={issueMerge}>
@@ -3451,8 +3493,9 @@ function CommandBattle({
 
               {pendingStructuralCommand?.outcome?.status === 'accepted' && (
                 <p className="command-preview__pending" role="status">
-                  Pending group change for tick {pendingStructuralCommand.outcome.executeTick}. The
-                  roster remains authoritative until execution.
+                  {isMessengerRegroupArena
+                    ? 'Group change awaiting delivery. The roster changes after receipt.'
+                    : `Pending group change for tick ${pendingStructuralCommand.outcome.executeTick}. The roster remains authoritative until execution.`}
                 </p>
               )}
             </details>
@@ -4359,7 +4402,7 @@ function CommandBattle({
                 <span>Tick {observation?.tick ?? '—'}</span>
               </div>
               {courier &&
-              (isMessengerLifecycleArena ||
+              (hasMessengerReturn ||
                 (voiceCommander && voiceCommanderEntity && voiceCommanderGroup)) ? (
                 <>
                   <dl className="command-preview__conditions">
@@ -4418,6 +4461,12 @@ function CommandBattle({
                       line is marching, prepare the redirect by courier and choose Issue move again.
                     </p>
                   )}
+                  {isMessengerRegroupArena && (
+                    <p className="command-preview__field-help">
+                      Choose a delivery method, then open Manage groups. A courier visits both
+                      groups before they merge. The first receipt leaves both groups unchanged.
+                    </p>
+                  )}
                   <div
                     className="command-preview__order-actions"
                     aria-label={`${messengerArenaTitle} focus`}
@@ -4429,7 +4478,7 @@ function CommandBattle({
                         if (!voiceRecipientGroup) return;
                         chooseGroup(voiceRecipientGroup.groupId);
                         if (isMessengerPursuitArena) setRemoteDelivery('voice');
-                        if (isMessengerLifecycleArena) setRemoteDelivery('courier');
+                        if (hasMessengerReturn) setRemoteDelivery('courier');
                         setDestinationX(String(messengerOpeningDestination.x));
                         setDestinationZ(String(messengerOpeningDestination.z));
                       }}
@@ -4455,40 +4504,37 @@ function CommandBattle({
                         Prepare redirect by courier
                       </button>
                     )}
+                    {hasMessengerReturn && (
+                      <button
+                        type="button"
+                        disabled={ordersDisabled || !voiceCommanderGroup || !activeCourierCommandId}
+                        onClick={() => {
+                          if (activeCourierCommandId) cancelRemoteDelivery(activeCourierCommandId);
+                        }}
+                      >
+                        Recall runner
+                      </button>
+                    )}
                     {isMessengerLifecycleArena && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={
-                            ordersDisabled || !voiceCommanderGroup || !activeCourierCommandId
-                          }
-                          onClick={() => {
-                            if (activeCourierCommandId)
-                              cancelRemoteDelivery(activeCourierCommandId);
-                          }}
-                        >
-                          Recall runner
-                        </button>
-                        <button
-                          type="button"
-                          disabled={
-                            ordersDisabled ||
-                            !voiceRecipientGroup ||
-                            !voiceCommanderGroup ||
-                            !!activeCourierCommandId ||
-                            courierReturn?.status !== 'returned'
-                          }
-                          onClick={() => {
-                            if (!voiceRecipientGroup) return;
-                            chooseGroup(voiceRecipientGroup.groupId);
-                            setRemoteDelivery('courier');
-                            setDestinationX(String(COURIER_REASSIGN_DESTINATION.x));
-                            setDestinationZ(String(COURIER_REASSIGN_DESTINATION.z));
-                          }}
-                        >
-                          Prepare reassignment by courier
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        disabled={
+                          ordersDisabled ||
+                          !voiceRecipientGroup ||
+                          !voiceCommanderGroup ||
+                          !!activeCourierCommandId ||
+                          courierReturn?.status !== 'returned'
+                        }
+                        onClick={() => {
+                          if (!voiceRecipientGroup) return;
+                          chooseGroup(voiceRecipientGroup.groupId);
+                          setRemoteDelivery('courier');
+                          setDestinationX(String(COURIER_REASSIGN_DESTINATION.x));
+                          setDestinationZ(String(COURIER_REASSIGN_DESTINATION.z));
+                        }}
+                      >
+                        Prepare reassignment by courier
+                      </button>
                     )}
                     <button
                       type="button"
