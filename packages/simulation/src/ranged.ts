@@ -4,6 +4,7 @@ import type {
   EnemyContact,
   LivingEntity,
   PositionMeters,
+  Tick,
 } from '../../contracts/src/index.js';
 import { characterReadiness } from './characterCondition.js';
 import { disperseVelocity, lowArcVelocity } from './ballistics.js';
@@ -252,6 +253,13 @@ export class RangedCombat {
     const commitments = this.laneWorld?.distributeComparableTargets
       ? this.countCommitments(shooters, shootIds)
       : undefined;
+    const flexible: {
+      archer: LivingEntity;
+      first: EnemyContact;
+      second: EnemyContact;
+      remaining: Generator<EnemyContact, void>;
+      commitments: Map<string, number>;
+    }[] = [];
     for (const entity of shooters) {
       this.ensureState(entity, tick);
       if (this.cancelForAgencyLoss(tick, entity)) continue;
@@ -261,47 +269,77 @@ export class RangedCombat {
         if (!this.canContinueAttack(entity, shootIds)) this.cancelAttack(tick, entity);
         continue;
       }
-      if (!this.canAcquire(entity, shootIds)) {
+      if (!this.canAcquire(entity, shootIds)) continue;
+      const friendlyCommitments = commitments?.get(entity.factionId);
+      if (friendlyCommitments && drawPoses) {
+        const remaining = this.comparableArrowTargets(
+          entity,
+          contacts,
+          sight,
+          consciousIds,
+          drawPoses,
+        );
+        const first = remaining.next().value;
+        if (!first) continue;
+        const second = remaining.next().value;
+        if (second)
+          flexible.push({
+            archer: entity,
+            first,
+            second,
+            remaining,
+            commitments: friendlyCommitments,
+          });
+        else this.beginDraw(tick, entity, first, friendlyCommitments);
         continue;
       }
-      const friendlyCommitments = commitments?.get(entity.factionId);
-      const target =
-        friendlyCommitments && drawPoses
-          ? this.selectDistributedTarget(
-              entity,
-              contacts,
-              sight,
-              consciousIds,
-              drawPoses,
-              friendlyCommitments,
-            )
-          : this.selectTarget(entity, contacts, sight, consciousIds);
+      const target = this.selectTarget(entity, contacts, sight, consciousIds);
       if (!target) continue;
-      if (drawPoses && !friendlyCommitments) {
-        // A screen delays the draw against the existing preferred target.
+      if (drawPoses) {
         const lane = nominalArrowLane(entity.positionMeters, target.positionMeters);
         if (friendlyBlocksArrowLane(lane, entity, drawPoses)) continue;
       }
-      const control = this.bowControl(entity);
-      const drawTicks = Math.ceil(RANGED_PROFILE.drawTicks / control);
-      entity.condition!.stamina = clamp(
-        entity.condition!.stamina - RANGED_PROFILE.drawStaminaCost,
-        0,
-        1,
-      );
-      entity.rangedState = {
-        phase: 'drawing',
-        phaseStartedTick: tick,
-        phaseEndsTick: tick + drawTicks,
-      };
-      this.targets.set(entity.entityId, target.entityId);
-      if (friendlyCommitments)
-        friendlyCommitments.set(
-          target.entityId,
-          (friendlyCommitments.get(target.entityId) ?? 0) + 1,
-        );
-      this.turnToward(entity, target.positionMeters);
+      this.beginDraw(tick, entity, target);
     }
+
+    // Reserve forced shots before assigning archers who can use an equally good alternative.
+    for (const { archer, first, second, remaining, commitments: allied } of flexible) {
+      let target =
+        (allied.get(first.entityId) ?? 0) <= (allied.get(second.entityId) ?? 0) ? first : second;
+      let count = allied.get(target.entityId) ?? 0;
+      while (count > 0) {
+        const candidate = remaining.next().value;
+        if (!candidate) break;
+        const competingCount = allied.get(candidate.entityId) ?? 0;
+        if (competingCount >= count) continue;
+        target = candidate;
+        count = competingCount;
+      }
+      this.beginDraw(tick, archer, target, allied);
+    }
+  }
+
+  private beginDraw(
+    tick: Tick,
+    archer: LivingEntity,
+    target: EnemyContact,
+    commitments?: Map<string, number>,
+  ): void {
+    const control = this.bowControl(archer);
+    const drawTicks = Math.ceil(RANGED_PROFILE.drawTicks / control);
+    archer.condition!.stamina = clamp(
+      archer.condition!.stamina - RANGED_PROFILE.drawStaminaCost,
+      0,
+      1,
+    );
+    archer.rangedState = {
+      phase: 'drawing',
+      phaseStartedTick: tick,
+      phaseEndsTick: tick + drawTicks,
+    };
+    this.targets.set(archer.entityId, target.entityId);
+    if (commitments) commitments.set(target.entityId, (commitments.get(target.entityId) ?? 0) + 1);
+    this.turnToward(archer, target.positionMeters);
   }
 
   observeFocus(
@@ -342,25 +380,24 @@ export class RangedCombat {
     return counts;
   }
 
-  private selectDistributedTarget(
+  private *comparableArrowTargets(
     archer: LivingEntity,
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
     sight: VisualFrame | undefined,
     consciousIds: ReadonlySet<string> | undefined,
     drawPoses: readonly LivingEntity[],
-    friendlyCommitments: ReadonlyMap<string, number>,
-  ): EnemyContact | undefined {
+  ): Generator<EnemyContact, void> {
     const available =
       sight?.contactsForFaction(archer.factionId) ?? contacts.get(archer.factionId) ?? [];
-    let best: EnemyContact | undefined;
-    let bestCount = Infinity;
-    let bestObservedTick = -1;
+    let bestObservedTick: Tick | undefined;
     let comparableRange = 0;
     for (const { target, distance } of rankArrowTargets(archer.positionMeters, available)) {
-      if (best && (target.observedTick !== bestObservedTick || distance > comparableRange)) break;
-      const count = friendlyCommitments.get(target.entityId) ?? 0;
       if (
-        count >= bestCount ||
+        bestObservedTick !== undefined &&
+        (target.observedTick !== bestObservedTick || distance > comparableRange)
+      )
+        break;
+      if (
         (consciousIds && !consciousIds.has(target.entityId)) ||
         (sight && !sight.canSeeEntity(archer.entityId, target.entityId)) ||
         this.laneBlocked(
@@ -370,18 +407,14 @@ export class RangedCombat {
         )
       )
         continue;
-
-      if (count === 0) return target;
-      if (!best) {
+      if (bestObservedTick === undefined) {
         bestObservedTick = target.observedTick;
         comparableRange =
           distance +
           Math.min(MAX_COMPARABLE_RANGE_DIFFERENCE_METERS, distance * COMPARABLE_RANGE_FRACTION);
       }
-      best = target;
-      bestCount = count;
+      yield target;
     }
-    return best;
   }
 
   private sortedShooters(entities: readonly LivingEntity[]): LivingEntity[] {

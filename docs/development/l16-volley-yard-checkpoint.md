@@ -31,6 +31,7 @@ screens let observers see over cover while their nominal shot lanes still meet i
 | Comparable shots | Two per target. Draw tick 31, aim tick 76, six releases at tick 91 |
 | One clear lane | Six on the center target while all three enemies remain visible |
 | Split cover | Different lanes from the two ends of the line, with all selected nominal lanes clear |
+| Asymmetric cover | The archer with one clear lane draws on center. The other archer uses the comparable left lane |
 | One closer target | Six on the materially nearer center target |
 | Personal target loss | Two draw commitments end at ticks 69 and 71. Four unaffected archers release at tick 91 |
 | Hill CPU | Same two-per-target opening after an actual CPU Shoot order |
