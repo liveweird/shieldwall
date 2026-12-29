@@ -9,6 +9,7 @@ const importedWarriors = [
   { asset: 'green-pike', weapon: 'Spear', binaryBudgetMiB: 6 },
   { asset: 'green-axe', weapon: 'Axe', binaryBudgetMiB: 7 },
   { asset: 'green-bow', weapon: 'Bow', binaryBudgetMiB: 7 },
+  { asset: 'green-sword', weapon: 'Sword', binaryBudgetMiB: 7 },
 ] as const;
 
 function belongsTo(mesh: Mesh, name: string, prefix: string): boolean {
@@ -110,6 +111,27 @@ function measureAxe(vertices: readonly RigidVertex[]): RigidVertex {
   expect(Math.abs(Vector3.Distance(blade.local, butt.local) - 0.75)).toBeLessThan(0.06);
   expect(blade.local.length()).toBeGreaterThan(0.4);
   return blade;
+}
+
+function measureSword(vertices: readonly RigidVertex[]): RigidVertex {
+  const tip = farthestVertex(vertices, Vector3.Zero());
+  const pommel = farthestVertex(vertices, tip.local);
+  const length = Vector3.Distance(tip.local, pommel.local);
+  expect(length, 'full sword length').toBeCloseTo(0.96, 1);
+  expect(tip.local.length(), 'distance from the grip to the point').toBeGreaterThan(0.7);
+  const axis = tip.local.subtract(pommel.local).scale(1 / length);
+  const blade = vertices
+    .map(({ local }) => local.subtract(pommel.local))
+    .map((offset) => ({
+      along: Vector3.Dot(offset, axis),
+      across: Vector3.Cross(offset, axis).length(),
+    }))
+    .filter(({ along }) => along > 0.25);
+  expect(blade.length).toBeGreaterThan(20);
+  expect(Math.max(...blade.map(({ across }) => across)), 'straight blade profile').toBeLessThan(
+    0.075,
+  );
+  return tip;
 }
 
 function skinnedPoint({ mesh, offset }: RigidVertex): Vector3 {
@@ -342,7 +364,7 @@ describe.each(importedWarriors)(
             container,
             meshes,
             'reed-wall-2',
-            weapon === 'Bow' ? 'archer' : weapon === 'Spear' ? 'infantry' : 'axe',
+            weapon === 'Bow' ? 'archer' : weapon === 'Axe' ? 'axe' : 'infantry',
           );
           expect(body.geometry).not.toBe(original);
           for (const [index, mesh] of equipment.entries())
@@ -381,7 +403,9 @@ describe.each(importedWarriors)(
             return;
           }
           const bladeVertices = rigidVertices(weaponParts, prefix, 'Hand.R');
-          const tip = weapon === 'Spear' ? measureSpear(bladeVertices) : measureAxe(bladeVertices);
+          const measure =
+            weapon === 'Spear' ? measureSpear : weapon === 'Axe' ? measureAxe : measureSword;
+          const tip = measure(bladeVertices);
           rig.apply('Guard', 0);
           checkGuardStance(body, prefix);
           if (weapon === 'Spear') {
@@ -389,6 +413,8 @@ describe.each(importedWarriors)(
             rig.apply('GuardThrust', 0.65);
             expect(skinnedPoint(tip).z - guarded.z).toBeGreaterThan(0.1);
           } else {
+            const butt = farthestVertex(bladeVertices, tip.local);
+            const length = Vector3.Distance(tip.local, butt.local);
             for (const clip of ['Melee', 'GuardMelee']) {
               rig.apply(clip, 0.32);
               const raised = skinnedPoint(tip);
@@ -396,11 +422,10 @@ describe.each(importedWarriors)(
               const strike = skinnedPoint(tip);
               expect(
                 Vector3.Distance(strike, raised),
-                `${clip} completes the axe swing`,
+                `${clip} completes the ${weapon.toLowerCase()} swing`,
               ).toBeGreaterThan(0.2);
-              expect(strike.z, `${clip} brings the axe in front of the fighter`).toBeGreaterThan(
-                0.2,
-              );
+              expect(strike.z, `${clip} brings the weapon forward`).toBeGreaterThan(0.2);
+              expect(Vector3.Distance(strike, skinnedPoint(butt))).toBeCloseTo(length, 4);
             }
           }
         } finally {

@@ -143,7 +143,7 @@ export async function importSculpt({
   const seams = new Map();
   for (const name of [...gear, 'Body']) {
     const part = parts.get(name);
-    const heights = part.points.map(measure),
+    const heights = part.points.map((xyz) => measure(xyz, name)),
       lo = Math.min(...heights),
       hi = Math.max(...heights);
     console.log(name, part.indices.length / 3, part.points.length, lo, hi);
@@ -184,14 +184,22 @@ export async function importSculpt({
   const body = parts.get('Body');
 
   const strands = hairMask(body, albedo, info);
-  if (paint)
-    await paint({ albedo, info, uv, point, faces: attribute(primitive.indices, Uint32Array) });
+  const surfaces = await paint?.({
+    albedo,
+    info,
+    uv,
+    point,
+    indices,
+    regions,
+    faces: attribute(primitive.indices, Uint32Array),
+  });
   console.log('Hair vertices', strands.length);
   const images = [];
   for (let i = 0; i < 3; i++) {
+    const painted = i === 0 && paint ? albedo : surfaces?.[i];
     const texture = await (
-      i === 0 && paint
-        ? sharp(albedo, { raw: { width: info.width, height: info.height, channels: 3 } })
+      painted
+        ? sharp(painted, { raw: { width: info.width, height: info.height, channels: 3 } })
         : sharp(view(input.images[i].bufferView))
     )
       .resize(i === 0 ? 2048 : 1024)
