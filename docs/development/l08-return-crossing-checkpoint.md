@@ -26,7 +26,10 @@ Each neck holds at most one group at a time in both orders. The west-first trial
 landing recovery after the handoff. The simulation regression checks every accepted terrain sweep,
 bounds movement and body separation, and replays both command-age orders and the blocked V7
 control exactly. Seven V1–V7 traces also match their outputs from the published baseline
-byte for byte.
+byte for byte. A third group ordered to stop inside the claimed neck waits until the
+returning lines release it. Pairing uses each gate's first remaining complete transit. Repeated
+complete reversals through the same gate are outside this fixture. A claim considers every
+remaining footprint contact, including partial entries and returns through the same mouth.
 
 ```sh
 docker compose run --build --rm -T tools pnpm test tests/simulation/returnCrossing.test.ts

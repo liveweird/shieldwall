@@ -6077,7 +6077,7 @@ export class BattleSession {
         const { gate, winner, loser, resumeStartedTick, winnerCommandId, loserCommandId } =
           reservation;
         const staged = resumeStartedTick === undefined;
-        if (!gate.passage) return staged ? [winner, loser] : [loser];
+        if (!gate.passage && !reservation.routeAware) return staged ? [winner, loser] : [loser];
         return [
           ...(staged && this.installedMoveMatches(winner, winnerCommandId) ? [winner] : []),
           ...(this.installedMoveMatches(loser, loserCommandId) ? [loser] : []),
@@ -6220,6 +6220,7 @@ export class BattleSession {
         if (onlyFactions.has(group.factionId)) this.terrainTrafficWaiters.delete(group);
       }
     } else this.terrainTrafficWaiters.clear();
+    const routeAware = supportsRouteAwareTerrainReservations(this.scenario.rulesetId);
     const assigned = this.assignedTrafficGroups();
     for (const factionId of this.factionIds) {
       if (onlyFactions && !onlyFactions.has(factionId)) continue;
@@ -6232,7 +6233,7 @@ export class BattleSession {
           : this.terrainGateApproach(group, startPositions, layout.gates);
         return approach ? [approach] : [];
       });
-      if (!approaches.length) continue;
+      if (!approaches.length && !routeAware) continue;
       const claimed = new Set(
         this.trafficReservations
           .filter(({ winner }) => winner.factionId === factionId)
@@ -6307,11 +6308,39 @@ export class BattleSession {
         }
       }
       this.admitTerrainConvoy(factionId, approaches, assigned);
+      if (routeAware && claimed.size)
+        this.waitForClaimedFootprints(factionId, factionGroups, assigned, startPositions);
       for (const { group, gates, occupiedGates } of approaches) {
         if (assigned.has(group) || occupiedGates.size > 0) continue;
         if ([...gates.keys()].some((key) => claimed.has(key) || conflicting.has(key)))
           this.terrainTrafficWaiters.set(group, group.movement?.commandId);
       }
+    }
+  }
+
+  /** A future footprint can intrude into a claimed gate without crossing both its mouths. */
+  private waitForClaimedFootprints(
+    factionId: Identifier,
+    groups: readonly GroupState[],
+    assigned: ReadonlySet<GroupState>,
+    positions: ReadonlyMap<Identifier, GroundPointMeters>,
+  ): void {
+    const gates = this.trafficReservations.flatMap((reservation) =>
+      reservation.winner.factionId === factionId
+        ? (reservation.occupiedGates ?? [reservation.gate])
+        : [],
+    );
+    for (const group of groups) {
+      if (assigned.has(group) || this.terrainTrafficWaiters.has(group)) continue;
+      const routes = this.trafficIntent(group)?.checkedRoutes;
+      if (!routes?.length) continue;
+      // An occupant with a replacement order must be able to leave its present gate.
+      const approachingGates = gates.filter(
+        (gate) =>
+          !group.movementMemberIds.some((id) => gateContainsPoint(gate, positions.get(id)!)),
+      );
+      if (routesTouchGates(routes, approachingGates))
+        this.terrainTrafficWaiters.set(group, group.movement?.commandId);
     }
   }
 
@@ -6534,6 +6563,7 @@ export class BattleSession {
     const assigned = this.assignedTrafficGroups();
     for (const reservation of this.trafficReservations) {
       const { winner, loser, follower } = reservation;
+      const guardedClaim = reservation.gate.passage !== undefined || reservation.routeAware;
       if (
         follower &&
         !follower.withdrawn &&
@@ -6549,15 +6579,12 @@ export class BattleSession {
       }
       if (
         reservation.resumeStartedTick === undefined &&
-        (!reservation.gate.passage || this.installedMoveMatches(loser, reservation.loserCommandId))
+        (!guardedClaim || this.installedMoveMatches(loser, reservation.loserCommandId))
       ) {
         yielding.add(loser);
         if (reservation.stageOffsets) stagingOffsets.set(loser, reservation.stageOffsets);
         if (loser.route.length === 0) waiting.add(loser);
-        else if (
-          !reservation.gate.passage ||
-          this.installedMoveMatches(winner, reservation.winnerCommandId)
-        )
+        else if (!guardedClaim || this.installedMoveMatches(winner, reservation.winnerCommandId))
           waiting.add(winner);
       }
       for (const [group, commandId] of reservation.waiters)
