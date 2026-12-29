@@ -265,6 +265,8 @@ The existing accepted `executeTick` is the scheduled speech start for an order t
 
 Accepted `executeTick` schedules physical handoff. From that tick, the runner uses the normal infantry movement order to a fixed rendezvous with the bound receiver. Voice and courier attempts share the faction's remote-command channel. On receipt the command becomes `executed` and its order installs after current tick movement, casualty and membership processing. Couriers and recipients retain their existing battle identities, and factions observe opposing runners through ordinary contacts.
 
+In `l06-courier-orders-v2`, `rendezvousMeters` reports the latest pursuit destination. The receiving entity, recipient revision, order and deadline stay fixed from handoff. Pursuit periodically replans through the ordinary infantry movement planner using the position of that same friendly receiver. Receipt still requires eligible participants within 2 m and a clear path after the tick's movement and casualties. Older rulesets keep their fixed rendezvous and original replay identities.
+
 ## Free animals
 
 `m5-free-animals-v1` extends `m3-fire-v1` with neutral, independent horse and dog profiles. It requires `Scenario.animals`, which may be empty, and line-of-sight contacts. Each `AnimalInitialization` has a profile, ID, ground-aligned pose and optional traversable waypoint locations and preferred gait. Human and animal IDs share one namespace. The 200-actor limit includes both collections. Animals are outside human group membership, skirmish objectives and combat targets.

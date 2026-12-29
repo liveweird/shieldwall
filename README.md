@@ -164,6 +164,8 @@ Open [Voice Yard](http://127.0.0.1:5173/?mode=command&arena=voice-yard) and orde
 
 Open [Messenger Gate](http://127.0.0.1:5173/?mode=command&arena=messenger-gate). Try the line's move at X 4, Z −10 by voice, then choose **Courier** to send the runner across the gate. Try **Guarded gate** to see the gate guards intercept a message. Pass `--messenger-gate clear compare` or `--messenger-gate guarded courier` for the measured exercises. [Messenger Gate checkpoint](docs/development/l06-messenger-gate-checkpoint.md).
 
+Open [Messenger Pursuit](http://127.0.0.1:5173/?mode=command&arena=messenger-pursuit) to send a courier after a moving line. Start the march by voice, then send the runner with a redirect. The line keeps its march order until handoff. Pass `--messenger-pursuit` for the matched fixed-tick exercise. [Courier design](docs/design/messenger-gate.md#moving-recipients).
+
 Open [Reed March](http://127.0.0.1:5173/?mode=campaign) for a two-battle campaign. The Meadow result sends you to Cliff Hamlet or Reedwater Ford. Return to the journal between battles to see the saved outcome and continue. [Reed March checkpoint](docs/development/l07-reed-march-checkpoint.md).
 
 Open [Shallow Crossing](http://127.0.0.1:5173/?mode=command&arena=shallow-crossing) and send both friendly lines to the opposite banks. Compare **Narrow ford**, **Wide shallows**, and **Single lane**. Pass `--shallow-crossing narrow`, `--shallow-crossing wide`, or `--shallow-crossing single` to record the exchange. [Shallow Crossing checkpoint](docs/development/l08-shallow-crossing-checkpoint.md). [Single lane checkpoint](docs/development/l08-single-lane-checkpoint.md).

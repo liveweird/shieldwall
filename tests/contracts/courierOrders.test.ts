@@ -8,6 +8,7 @@ import {
 import {
   COURIER_DRILL_DESTINATION,
   COURIER_RECEIVER_GROUP_ID,
+  createCourierPursuitScenario,
   createCourierYardScenario,
 } from '../../packages/simulation/src/courierYardScenario.js';
 import { createVoiceYardScenario } from '../../packages/simulation/src/voiceYardScenario.js';
@@ -47,15 +48,23 @@ const observation = {
 describe('Messenger Gate contracts', () => {
   it('requires exactly two courier assignments only in the courier ruleset', () => {
     const voice = createVoiceYardScenario();
+    const pursuit = createCourierPursuitScenario();
     expect(parseScenario(scenario)).toEqual(scenario);
+    expect(parseScenario(pursuit)).toEqual(pursuit);
     expect(parseScenario(voice)).toEqual(voice);
     expect(() => parseScenario({ ...voice, couriers: scenario.couriers })).toThrow(ContractError);
     expect(() => parseScenario({ ...scenario, couriers: undefined })).toThrow(ContractError);
     expect(() => parseScenario({ ...scenario, couriers: [courier] })).toThrow(ContractError);
+    expect(() => parseScenario({ ...pursuit, couriers: undefined })).toThrow(ContractError);
   });
 
   it('keeps courier records scoped to the new observation and bounds terminal projections', () => {
     expect(parseFactionObservation(observation)).toEqual(observation);
+    const pursuit = { ...observation, rulesetId: createCourierPursuitScenario().rulesetId };
+    expect(parseFactionObservation(pursuit)).toEqual(pursuit);
+    expect(() => parseFactionObservation({ ...pursuit, courierDeliveries: undefined })).toThrow(
+      ContractError,
+    );
     const delivered = { ...outbound, status: 'delivered', finishedTick: 300 };
     expect(
       parseFactionObservation({ ...observation, tick: 300, courierDeliveries: [delivered] }),

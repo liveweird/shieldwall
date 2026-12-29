@@ -9,14 +9,21 @@ import {
   COURIER_COMMANDER_GROUP_ID,
   COURIER_DRILL_DESTINATION,
   COURIER_MUSTER_DESTINATION,
+  COURIER_PURSUIT_DELIVERY_DESTINATION,
+  COURIER_PURSUIT_MARCH_DESTINATION,
   COURIER_RECEIVER_GROUP_ID,
+  COURIER_RECEIVER_ID,
   COURIER_RUNNER_GROUP_ID,
   COURIER_RUNNER_ID,
+  createCourierPursuitScenario,
   createCourierYardScenario,
 } from '../../packages/simulation/src/courierYardScenario.js';
+import { courierPursuitRun, runHeadless } from '../../packages/simulation/src/headless.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
+import { replayTrace } from '../../packages/simulation/src/replay.js';
+import { COURIER_ORDERS_RULESET_ID } from '../../packages/simulation/src/rulesets.js';
 import { createVoiceYardScenario } from '../../packages/simulation/src/voiceYardScenario.js';
 
 beforeAll(initializeRapier);
@@ -68,6 +75,155 @@ function advanceUntilTerminal(session: BattleSession, maximumTicks = 900): numbe
 }
 
 describe('L06 authoritative courier delivery', () => {
+  it('pursues the same marching receiver and executes the original payload on physical receipt', () => {
+    const fixture = courierPursuitRun();
+    const [march, dispatch] = fixture.commands!;
+    const session = battle(fixture.battleId, fixture.scenario);
+    try {
+      session.submit('reed', march.command);
+      session.advanceTicks(dispatch.receivedTick);
+      expect(session.commandOutcomes('reed')[0]).toMatchObject({ status: 'executed' });
+      expect(group(session, COURIER_RECEIVER_GROUP_ID).movement?.status).toBe('moving');
+      expect(session.submit('reed', dispatch.command)).toMatchObject({ status: 'accepted' });
+      session.advanceTicks(1);
+      const initial = session.observe('reed').courierDeliveries![0];
+      let rendezvous = initial.rendezvousMeters;
+      let replans = 0;
+      while (session.tick < initial.deadlineTick) {
+        expect(group(session, COURIER_RECEIVER_GROUP_ID).activeOrder).toEqual({
+          kind: 'move',
+          destinationMeters: COURIER_PURSUIT_MARCH_DESTINATION,
+        });
+        const priorMovement = group(session, COURIER_RECEIVER_GROUP_ID).movement?.status;
+        const outcomes = session.advanceTicks(1);
+        const delivery = session.observe('reed').courierDeliveries![0];
+        expect(delivery).toMatchObject({
+          commandId: initial.commandId,
+          receiverEntityId: COURIER_RECEIVER_ID,
+          recipientGroupRevision: initial.recipientGroupRevision,
+          deadlineTick: initial.deadlineTick,
+        });
+        if (delivery.rendezvousMeters.x !== rendezvous.x) {
+          expect((session.tick - initial.startTick) % 15).toBe(0);
+          rendezvous = delivery.rendezvousMeters;
+          replans += 1;
+        }
+        if (delivery.status === 'outbound') {
+          expect(outcomes).toEqual([]);
+          continue;
+        }
+        expect(priorMovement).toBe('moving');
+        expect(delivery).toMatchObject({ status: 'delivered', finishedTick: session.tick });
+        expect(outcomes).toEqual([
+          expect.objectContaining({ commandId: initial.commandId, status: 'executed' }),
+        ]);
+        break;
+      }
+      expect(replans).toBeGreaterThan(0);
+      expect(group(session, COURIER_RECEIVER_GROUP_ID).activeOrder).toEqual({
+        kind: 'move',
+        destinationMeters: COURIER_PURSUIT_DELIVERY_DESTINATION,
+      });
+      expect(group(session, COURIER_RUNNER_GROUP_ID).activeOrder).toEqual({ kind: 'hold' });
+      expect(session.observe('hill').courierDeliveries).toEqual([]);
+      const own = session.observe('reed').ownEntities;
+      const receiver = own.find(({ entityId }) => entityId === COURIER_RECEIVER_ID)!.positionMeters;
+      const courier = own.find(({ entityId }) => entityId === COURIER_RUNNER_ID)!.positionMeters;
+      expect(Math.hypot(receiver.x - courier.x, receiver.z - courier.z)).toBeLessThanOrEqual(2);
+      expect(
+        Math.hypot(
+          receiver.x - initial.rendezvousMeters.x,
+          receiver.z - initial.rendezvousMeters.z,
+        ),
+      ).toBeGreaterThan(2);
+      expect(session.submit('reed', dispatch.command)).toEqual(session.commandOutcomes('reed')[1]);
+      expect(session.advanceTicks(30)).toEqual([]);
+      const trace = session.exportTrace();
+      const replay = replayTrace(trace, createRapierSpatialQueries);
+      try {
+        expect(replay.exportTrace()).toEqual(trace);
+      } finally {
+        replay.dispose();
+      }
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('keeps a frozen rendezvous and exact replay for the same march under courier v1', () => {
+    const fixture = courierPursuitRun();
+    fixture.scenario.rulesetId = COURIER_ORDERS_RULESET_ID;
+    const outbound = runHeadless({ ...fixture, finalTick: 46 }, createRapierSpatialQueries)
+      .finalObservations![0].courierDeliveries![0];
+    const trace = runHeadless(fixture, createRapierSpatialQueries);
+    expect(trace.build).toBe(COURIER_ORDERS_RULESET_ID);
+    expect(trace.commands[1].outcome).toMatchObject({
+      status: 'cancelled',
+      cancelledTick: 945,
+      reason: 'delivery-failed',
+    });
+    const replay = replayTrace(trace, createRapierSpatialQueries);
+    try {
+      expect(replay.exportTrace()).toEqual(trace);
+      expect(replay.observe('reed').courierDeliveries).toEqual([
+        expect.objectContaining({
+          status: 'failed',
+          receiverEntityId: COURIER_RECEIVER_ID,
+          rendezvousMeters: outbound.rendezvousMeters,
+        }),
+      ]);
+    } finally {
+      replay.dispose();
+    }
+  });
+
+  it('retries an unreachable plan after a sub-meter shift of the same receiver', () => {
+    const scenario = createCourierPursuitScenario();
+    scenario.obstacles = [
+      {
+        obstacleId: 'pursuit-divider',
+        boundsMeters: { minX: 2, maxX: 2.04, minZ: -17, maxZ: 17 },
+        heightMeters: 3,
+      },
+    ];
+    const line = scenario.groups.find(({ groupId }) => groupId === COURIER_RECEIVER_GROUP_ID)!;
+    scenario.entities = scenario.entities.filter(
+      ({ entityId }) => entityId === COURIER_RECEIVER_ID || !line.memberIds.includes(entityId),
+    );
+    line.memberIds = [COURIER_RECEIVER_ID];
+    delete line.initialFormation;
+    delete line.initialFormationSpacing;
+    const receiver = scenario.entities.find(({ entityId }) => entityId === COURIER_RECEIVER_ID)!;
+    receiver.positionMeters = { x: 2.46, y: 0, z: 3.5 };
+    const session = battle('courier-retry-route', scenario);
+    try {
+      session.submit('reed', courierMove(session.battleId));
+      session.advanceTicks(1);
+      expect(group(session, COURIER_RUNNER_GROUP_ID).movement).toMatchObject({
+        status: 'blocked',
+        reason: 'no-route',
+        changedTick: 1,
+      });
+      session.advanceTicks(15);
+      expect(group(session, COURIER_RUNNER_GROUP_ID).movement?.changedTick).toBe(1);
+      const state = session as unknown as { entityById: Map<string, LivingEntity> };
+      state.entityById.get(COURIER_RECEIVER_ID)!.positionMeters.x = 1.57;
+      session.advanceTicks(15);
+      expect(group(session, COURIER_RUNNER_GROUP_ID).movement).toMatchObject({
+        status: 'moving',
+        changedTick: 31,
+      });
+      expect(session.observe('reed').courierDeliveries?.[0]).toMatchObject({
+        rendezvousMeters: { x: 1.57, y: 0, z: 3.5 },
+        deadlineTick: 900,
+      });
+      advanceUntilTerminal(session);
+      expect(session.commandOutcomes('reed')[0]).toMatchObject({ status: 'executed' });
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('moves the runner physically, retains the recipient order, and installs on receipt', () => {
     const scenario = createCourierYardScenario();
     scenario.groups.find(({ groupId }) => groupId === COURIER_RECEIVER_GROUP_ID)!.initialOrder = {

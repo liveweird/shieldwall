@@ -1,5 +1,5 @@
 import type { LivingEntity, Scenario } from '../../contracts/src/index.js';
-import { COURIER_ORDERS_RULESET_ID } from './rulesets.js';
+import { COURIER_ORDERS_RULESET_ID, COURIER_PURSUIT_RULESET_ID } from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 import { createVoiceYardScenario } from './voiceYardScenario.js';
 
@@ -9,9 +9,12 @@ export const COURIER_COMMANDER_ID = 'reed-gate-commander';
 export const COURIER_COMMANDER_GROUP_ID = 'reed-gate-command';
 export const COURIER_RUNNER_ID = 'reed-gate-messenger';
 export const COURIER_RUNNER_GROUP_ID = 'reed-gate-runner';
+export const COURIER_RECEIVER_ID = 'reed-gate-receiver';
 export const COURIER_RECEIVER_GROUP_ID = 'reed-gate-line';
 export const COURIER_DRILL_DESTINATION = { x: 4, z: -10 };
 export const COURIER_MUSTER_DESTINATION = { x: 0, z: 7.5 };
+export const COURIER_PURSUIT_MARCH_DESTINATION = { x: 12, z: 9.5 };
+export const COURIER_PURSUIT_DELIVERY_DESTINATION = { x: 4, z: 3.5 };
 
 const BOUNDS = { minX: -16, maxX: 16, minZ: -17, maxZ: 17 };
 
@@ -38,7 +41,7 @@ export function createCourierYardScenario(layout: CourierYardLayout = 'clear'): 
   const runner = makeWarrior(COURIER_RUNNER_ID, 'reed', 0, 7.5, Math.PI);
   runner.equipment = { weaponProfileId: 'norse-sword', shieldProfileId: 'norse-round-shield' };
   const line = [
-    makeWarrior('reed-gate-receiver', 'reed', 0, -10, 0, 1),
+    makeWarrior(COURIER_RECEIVER_ID, 'reed', 0, -10, 0, 1),
     makeWarrior('reed-gate-line-left', 'reed', -1.2, -10, 0),
     makeWarrior('reed-gate-line-right', 'reed', 1.2, -10, 0),
   ];
@@ -113,5 +116,20 @@ export function createCourierYardScenario(layout: CourierYardLayout = 'clear'): 
         heightMeters: 3,
       },
     ],
+  };
+}
+
+export function createCourierPursuitScenario(): Scenario {
+  const scenario = createCourierYardScenario();
+  const line = scenario.groups.find(({ groupId }) => groupId === COURIER_RECEIVER_GROUP_ID)!;
+  for (const entity of scenario.entities) {
+    if (line.memberIds.includes(entity.entityId)) {
+      entity.positionMeters.z = 3.5;
+    }
+  }
+  return {
+    ...scenario,
+    scenarioId: 'messenger-pursuit',
+    rulesetId: COURIER_PURSUIT_RULESET_ID,
   };
 }

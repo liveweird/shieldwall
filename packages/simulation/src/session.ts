@@ -104,6 +104,7 @@ import {
   FOOTSTEPS_RULESET_ID,
   VOICE_ORDERS_RULESET_ID,
   COURIER_ORDERS_RULESET_ID,
+  COURIER_PURSUIT_RULESET_ID,
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -126,6 +127,7 @@ import {
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
+  supportsCourierRuleset,
   supportsFerryRuleset,
   supportsFerryCargoRuleset,
   supportsMountedFordRuleset,
@@ -250,6 +252,7 @@ export const FRANKISH_SESSION_BUILD = FRANKISH_RULESET_ID;
 export const FOOTSTEPS_SESSION_BUILD = FOOTSTEPS_RULESET_ID;
 export const VOICE_ORDERS_SESSION_BUILD = VOICE_ORDERS_RULESET_ID;
 export const COURIER_ORDERS_SESSION_BUILD = COURIER_ORDERS_RULESET_ID;
+export const COURIER_PURSUIT_SESSION_BUILD = COURIER_PURSUIT_RULESET_ID;
 export const FIRE_SESSION_BUILD = 'm3-fire-v1';
 export const STRUCTURES_SESSION_BUILD = 'm3-structures-v1';
 export const STRUCTURES_V3_SESSION_BUILD = 'm3-structures-v3';
@@ -289,6 +292,7 @@ export {
   FOOTSTEPS_RULESET_ID,
   VOICE_ORDERS_RULESET_ID,
   COURIER_ORDERS_RULESET_ID,
+  COURIER_PURSUIT_RULESET_ID,
   FIRE_RULESET_ID,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -351,6 +355,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return VOICE_ORDERS_SESSION_BUILD;
     case COURIER_ORDERS_RULESET_ID:
       return COURIER_ORDERS_SESSION_BUILD;
+    case COURIER_PURSUIT_RULESET_ID:
+      return COURIER_PURSUIT_SESSION_BUILD;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
     case FREE_ANIMALS_RULESET_ID:
@@ -1125,7 +1131,7 @@ export class BattleSession {
     }
     if (
       this.scenario.rulesetId === VOICE_ORDERS_RULESET_ID ||
-      this.scenario.rulesetId === COURIER_ORDERS_RULESET_ID
+      supportsCourierRuleset(this.scenario.rulesetId)
     ) {
       const commanders = this.scenario.commanders ?? [];
       if (
@@ -1152,7 +1158,7 @@ export class BattleSession {
           );
       }
       this.voiceOrders = new VoiceOrderDeliverySystem(commanders);
-      if (this.scenario.rulesetId === COURIER_ORDERS_RULESET_ID) {
+      if (supportsCourierRuleset(this.scenario.rulesetId)) {
         const couriers = this.scenario.couriers ?? [];
         if (
           couriers.length !== this.factionIds.size ||
@@ -1184,10 +1190,7 @@ export class BattleSession {
       }
     } else if (this.scenario.commanders !== undefined)
       invalidScenario('Commanders require the voice-orders ruleset.');
-    if (
-      this.scenario.rulesetId !== COURIER_ORDERS_RULESET_ID &&
-      this.scenario.couriers !== undefined
-    )
+    if (!supportsCourierRuleset(this.scenario.rulesetId) && this.scenario.couriers !== undefined)
       invalidScenario('Couriers require the courier-orders ruleset.');
     this.refreshShieldBraces();
     this.refreshMoraleProjection();
@@ -1937,6 +1940,9 @@ export class BattleSession {
       this.currentTick,
       (reservation) => this.courierDeliveryRejection(reservation),
       (delivery) => this.courierReceiptIsClear(delivery),
+      this.scenario.rulesetId === COURIER_PURSUIT_RULESET_ID
+        ? (delivery, groupId) => this.replanCourierPursuit(delivery, groupId)
+        : undefined,
     );
     for (const event of events) {
       if (event.status === 'delivered') {
@@ -2012,6 +2018,34 @@ export class BattleSession {
       this.entityById.get(delivery.courierEntityId)!,
       this.entityById.get(delivery.receiverEntityId)!,
     );
+  }
+
+  private replanCourierPursuit(
+    delivery: CourierOrderDelivery,
+    courierGroupId: Identifier,
+  ): PositionMeters | undefined {
+    const group = this.groups.get(courierGroupId)!;
+    const position = this.entityById.get(delivery.receiverEntityId)!.positionMeters;
+    const drift = Math.hypot(
+      position.x - delivery.rendezvousMeters.x,
+      position.z - delivery.rendezvousMeters.z,
+    );
+    const needsNewRoute =
+      group.movement?.status === 'arrived' ||
+      (group.movement?.status === 'blocked' && group.movement.reason === 'no-route');
+    // Let a small receiver movement recover a finished or unreachable route.
+    if (drift < 1 && (!needsNewRoute || drift < 1e-6)) return undefined;
+    this.installCourierRoute(group, position, delivery.commandId);
+    return { ...position };
+  }
+
+  private installCourierRoute(
+    group: GroupState,
+    destination: { x: number; z: number },
+    commandId: Identifier,
+  ): void {
+    group.activeOrder = { kind: 'move', destinationMeters: { x: destination.x, z: destination.z } };
+    this.installMovementOrder(group, group.activeOrder, commandId);
   }
 
   private finishCourierMovement(factionId: Identifier, delivery: CourierOrderDelivery): void {
@@ -2534,7 +2568,7 @@ export class BattleSession {
     }
     if (
       (this.scenario.rulesetId === VOICE_ORDERS_RULESET_ID ||
-        this.scenario.rulesetId === COURIER_ORDERS_RULESET_ID) &&
+        supportsCourierRuleset(this.scenario.rulesetId)) &&
       isRegroupOrder(order)
     )
       return 'unsupported-order';
@@ -2980,15 +3014,9 @@ export class BattleSession {
           );
           continue;
         }
-        courierGroup.activeOrder = {
-          kind: 'move',
-          destinationMeters: {
-            x: delivery.rendezvousMeters.x,
-            z: delivery.rendezvousMeters.z,
-          },
-        };
-        this.installMovementOrder(courierGroup, courierGroup.activeOrder, entry.command.commandId);
+        this.installCourierRoute(courierGroup, delivery.rendezvousMeters, entry.command.commandId);
         if (
+          this.scenario.rulesetId === COURIER_ORDERS_RULESET_ID &&
           courierGroup.movement?.status === 'blocked' &&
           courierGroup.movement.reason === 'no-route'
         ) {

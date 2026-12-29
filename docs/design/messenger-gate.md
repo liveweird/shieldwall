@@ -10,8 +10,14 @@ A successful receipt requires the same eligible receiver within 2 m and a clear 
 
 Each faction can use one remote channel at a time. A runner carries one fixed assignment and can receive local movement again after it completes. The faction sees its own messenger, rendezvous and bounded delivery history. The opposing faction observes the messenger through the existing visual contact rules.
 
+## Moving recipients
+
+The Messenger Pursuit drill extends Messenger Gate under a separate ruleset. First send the line on a march by voice. Then dispatch the runner with a new destination while the line is still moving. The runner follows the same receiver and updates the rendezvous as the receiver moves, using ordinary infantry routes. The pending message retains its contents, receiver, group revision and original deadline. The line keeps marching under the voiced order until it receives the courier's instruction. A stale target group or an ineligible receiver ends the attempt.
+
+Keep the fixed rendezvous in the original Messenger Gate ruleset. In the pursuit ruleset, the owning faction's rendezvous display follows the runner's latest itinerary. A delivered order and the runner's subsequent return are separate lifecycles. The order becomes terminal at receipt. The planned return and recall slice governs the runner's movement after that point. A new assignment requires another valid handoff with the commander. [Messenger Pursuit checkpoint](../development/l06-messenger-pursuit-checkpoint.md)
+
 ## Drill controls
 
 Try a direct call from the starting post, then send the runner across the gate. The **Guarded** version puts an engaging enemy watch at the opening. The same normal melee and morale systems determine interception. A conscious runner can be moved back to the command post with a local order after completion.
 
-L06 follow-on work includes moving receivers, pursuit and return policies, recall, dispatch through regrouping, succession, and CPU planning.
+L06 also covers automatic return, recall, reassignment, delivery of regroup commands, commander succession and CPU planning.

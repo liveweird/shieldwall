@@ -12,6 +12,7 @@ import type {
 export const COURIER_DELIVERY_DEADLINE_TICKS = 900;
 export const COURIER_TRANSFER_DISTANCE_METERS = 2;
 export const COURIER_TRANSFER_HEIGHT_METERS = 1.6;
+const COURIER_PURSUIT_REPLAN_TICKS = 15;
 
 interface Reservation {
   readonly command: Command & { order: GroupOrder; delivery: 'courier' };
@@ -44,7 +45,7 @@ function finalDelivery(
   return Object.freeze({ ...delivery, status, finishedTick: tick });
 }
 
-/** Faction-scoped immutable courier assignments and bounded own-faction history. */
+/** Faction-scoped courier assignments and bounded own-faction history. */
 export class CourierDeliverySystem {
   private readonly commanders = new Map<Identifier, VoiceCommander>();
   private readonly couriers = new Map<Identifier, CourierAssociation>();
@@ -152,6 +153,10 @@ export class CourierDeliverySystem {
     tick: Tick,
     eligibility: (reservation: Reservation) => CourierCancellationReason | undefined,
     received: (delivery: CourierOrderDelivery) => boolean,
+    pursue?: (
+      delivery: CourierOrderDelivery,
+      courierGroupId: Identifier,
+    ) => PositionMeters | undefined,
   ): CourierDeliveryEvent[] {
     const events: CourierDeliveryEvent[] = [];
     for (const reservation of [...this.reservations.values()]) {
@@ -189,6 +194,12 @@ export class CourierDeliverySystem {
           status: 'failed',
           reason: 'delivery-failed',
         });
+      } else if (pursue && (tick - delivery.startTick) % COURIER_PURSUIT_REPLAN_TICKS === 0) {
+        const rendezvousMeters = pursue(delivery, reservation.courier.groupId);
+        if (rendezvousMeters) {
+          reservation.delivery = Object.freeze({ ...delivery, rendezvousMeters });
+          this.replaceHistory(reservation.command.issuerFactionId, reservation.delivery);
+        }
       }
     }
     return events;

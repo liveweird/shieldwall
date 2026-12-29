@@ -2105,7 +2105,9 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l06-voice-orders-v1", "l06-courier-orders-v1"] }
+              "rulesetId": {
+                "enum": ["l06-voice-orders-v1", "l06-courier-orders-v1", "l06-courier-orders-v2"]
+              }
             }
           },
           "then": {
@@ -2122,7 +2124,11 @@
           "else": { "properties": { "commanders": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l06-courier-orders-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l06-courier-orders-v1", "l06-courier-orders-v2"] }
+            }
+          },
           "then": { "required": ["couriers"], "properties": { "couriers": true } },
           "else": { "properties": { "couriers": false } }
         },
@@ -3091,7 +3097,9 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l06-voice-orders-v1", "l06-courier-orders-v1"] }
+              "rulesetId": {
+                "enum": ["l06-voice-orders-v1", "l06-courier-orders-v1", "l06-courier-orders-v2"]
+              }
             }
           },
           "then": {
@@ -3103,7 +3111,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l06-courier-orders-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l06-courier-orders-v1", "l06-courier-orders-v2"] }
+            }
           },
           "then": {
             "required": ["courier", "courierDeliveries"],

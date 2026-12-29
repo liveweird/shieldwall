@@ -394,14 +394,18 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify observation-derived reference-footstep coverage for selected warriors and groups, using the authoritative weather and obstruction rules. [Reference-footstep checkpoint](../docs/development/l05-reference-footsteps-checkpoint.md).
   - [ ] Extend acoustic behavior, additional sound classes and CPU responses.
 - [ ] **L06 — Optional commander character and delayed orders**
-  - Status: in progress. Start with a moving-recipient pursuit drill under a separate ruleset so Messenger Gate recordings remain reproducible.
+  - Status: in progress. Moving-recipient pursuit is qualified. Automatic return and recall are next.
   - Scope: commander position, voice-based order range, localized orders, messengers, delivery and recipient lifecycle.
   - Acceptance: commander can give direct orders within effective voice conditions or send a messenger to a distant group. Messengers require actual travel and may be intercepted or killed, causing a failed delivery. Explicit pending/delivered/failed states and group-regroup policy. CPU opponent uses the same constraints if enabled.
   - Verify: audible/intelligible range, terrain/weather effects, delayed delivery and cancellation, messenger interception/death, leader loss, stale recipients, pause and speed invariance.
   - Dependencies: S06–S10, S14, S17–S19 and L05 acoustic rules.
   - [x] Qualify direct voiced orders with fixed-tick speech, clear/rain/screen comparisons, cancellation and ownership. [Voice Yard checkpoint](../docs/development/l06-voice-yard-checkpoint.md).
   - [x] Qualify messenger handoff, physical travel, receipt, and ordinary melee interception in the same ruleset as voiced orders. [Messenger Gate checkpoint](../docs/development/l06-messenger-gate-checkpoint.md).
-  - [ ] Add pursuit of moving recipients, automatic return, recall, reassignment, regroup delivery, succession, and CPU planning.
+  - [x] Qualify moving-recipient pursuit under a separate ruleset, including the preserved previous order, fixed deadline, route recovery and exact replay. [Messenger Pursuit checkpoint](../docs/development/l06-messenger-pursuit-checkpoint.md).
+  - [ ] Qualify automatic return, recall and reassignment through a fresh physical handoff.
+  - [ ] Deliver split and merge orders through the delayed command channel, preserving revision checks and atomic execution.
+  - [ ] Qualify commander succession and the treatment of pending speech, unhanded packets and orders already with the runner.
+  - [ ] Exercise CPU planning through the same voice, courier, return and succession rules.
 - [ ] **L07 — Campaign**
   - Scope: persistent strategic progression and linked skirmishes, with design and historical setting to be specified after the sandbox.
   - Acceptance: agreed campaign scenario sequence uses the qualified battle simulation and preserves the relevant outcomes between battles.

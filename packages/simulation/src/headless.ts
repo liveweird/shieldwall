@@ -121,8 +121,11 @@ import {
   type VoiceYardLayout,
 } from './voiceYardScenario.js';
 import {
+  createCourierPursuitScenario,
   createCourierYardScenario,
   COURIER_DRILL_DESTINATION,
+  COURIER_PURSUIT_DELIVERY_DESTINATION,
+  COURIER_PURSUIT_MARCH_DESTINATION,
   COURIER_RECEIVER_GROUP_ID,
   COURIER_YARD_LAYOUTS,
   type CourierYardLayout,
@@ -776,6 +779,27 @@ export function courierYardRun(
   return { schemaVersion: 1, battleId, scenario, commands, finalTick: 1_000 };
 }
 
+export function courierPursuitRun(): HeadlessRun {
+  const scenario = createCourierPursuitScenario();
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  const march = issue(0, 'start-the-march', COURIER_RECEIVER_GROUP_ID, 1, {
+    kind: 'move',
+    destinationMeters: COURIER_PURSUIT_MARCH_DESTINATION,
+  });
+  const dispatch = issue(45, 'redirect-the-line', COURIER_RECEIVER_GROUP_ID, 1, {
+    kind: 'move',
+    destinationMeters: COURIER_PURSUIT_DELIVERY_DESTINATION,
+  });
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [march, { ...dispatch, command: { ...dispatch.command, delivery: 'courier' } }],
+    finalTick: 1_000,
+  };
+}
+
 export function shallowCrossingRun(layout: TerrainGateLayout): HeadlessRun {
   const scenario = createTerrainGateScenario(layout);
   const battleId = `${scenario.scenarioId}-exchange`;
@@ -1374,6 +1398,13 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(courierYardRun(layout, exercise), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--messenger-pursuit') {
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(courierPursuitRun(), createRapierSpatialQueries))}\n`,
     );
     return;
   }
