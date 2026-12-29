@@ -73,6 +73,14 @@ import {
   type FormationPlan,
 } from './formation.js';
 import {
+  formationContactDestination,
+  formationContactPressured,
+  FORMATION_CONTACT_PACE_FACTOR,
+  FORMATION_RELIEF_PACE_FACTOR,
+  planFormationRelief,
+  type FormationRelief,
+} from './formationContact.js';
+import {
   GROUP_SPEED_METERS_PER_SECOND,
   moveDestinationRejection,
   planFormationRoute,
@@ -137,6 +145,9 @@ import {
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
+  FORMATION_CONTACT_RULESET_ID,
+  supportsFormationContact,
+  supportsMeleeClearance,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -464,6 +475,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return rulesetId;
     case MELEE_CLEARANCE_RULESET_ID:
       return MELEE_CLEARANCE_SESSION_BUILD;
+    case FORMATION_CONTACT_RULESET_ID:
+      return FORMATION_CONTACT_RULESET_ID;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -487,6 +500,13 @@ interface GroupState {
   reformation?: FormationPlan;
   nextRecoveryTick?: Tick;
   trafficReadyTick?: Tick;
+}
+
+interface FormationContactAnchors {
+  orderCommandId: Identifier | undefined;
+  positions: Map<Identifier, GroundPointMeters>;
+  relief?: FormationRelief;
+  nextReliefTick?: Tick;
 }
 
 interface AiController {
@@ -842,6 +862,9 @@ export class BattleSession {
   private readonly courierOrders?: CourierDeliverySystem;
   private readonly courierOrderEntries = new Map<Identifier, CachedSubmission>();
   private perceptionFrame?: VisualFrame;
+  private readonly formationContactAnchors = new Map<Identifier, FormationContactAnchors>();
+  private readonly formationContactStepping = new Set<Identifier>();
+  private readonly formationContactRelieving = new Set<Identifier>();
   private readonly currentMeleeEvents: MeleeEvent[] = [];
   private readonly currentRangedEvents: RangedEvent[] = [];
   private readonly moraleSystem?: MoraleSystem;
@@ -1180,7 +1203,7 @@ export class BattleSession {
         this.scenario.seed,
         this.observationProjection ? (event) => this.currentMeleeEvents.push(event) : undefined,
         this.fire !== undefined,
-        this.scenario.rulesetId === MELEE_CLEARANCE_RULESET_ID ||
+        supportsMeleeClearance(this.scenario.rulesetId) ||
           supportsOverlapCombatRuleset(this.scenario.rulesetId),
       );
       this.meleeCombat.initialize(this.entities);
@@ -6731,6 +6754,9 @@ export class BattleSession {
         };
       }
     }
+    if (supportsFormationContact(this.scenario.rulesetId)) {
+      this.advanceFormationContact(orderedGroups, startPositions, accepted, maximumStep);
+    }
     if (this.animals?.states.length) {
       if (this.packDelivery) this.advancePackHandlerApproach(startPositions, accepted);
       this.vehicles?.beginMovementTick();
@@ -6805,6 +6831,156 @@ export class BattleSession {
         }
       }
     }
+  }
+
+  private advanceFormationContact(
+    groups: readonly GroupState[],
+    startPositions: ReadonlyMap<Identifier, GroundPointMeters>,
+    accepted: Map<Identifier, Segment>,
+    maximumStep: (entityId: Identifier) => number,
+  ): void {
+    this.formationContactStepping.clear();
+    this.formationContactRelieving.clear();
+    const activeGroups = new Set<Identifier>();
+    for (const group of groups) {
+      if (group.activeOrder.kind !== 'engage' || !group.formation) continue;
+      activeGroups.add(group.groupId);
+      const orderCommandId = group.movement?.commandId;
+      let anchors = this.formationContactAnchors.get(group.groupId);
+      if (!anchors || anchors.orderCommandId !== orderCommandId) {
+        anchors = { orderCommandId, positions: new Map() };
+        this.formationContactAnchors.set(group.groupId, anchors);
+      }
+
+      const members = group.movementMemberIds.map((id) => this.entityById.get(id)!);
+      for (const { entityId, positionMeters } of members) {
+        if (!anchors.positions.has(entityId)) anchors.positions.set(entityId, positionMeters);
+      }
+      const contacts = (id: Identifier) => this.perceptionFrame?.contactsFor(id) ?? [];
+      if (anchors.relief) {
+        const { frontId, reserveId, deadlineTick } = anchors.relief;
+        if (
+          this.currentTick >= deadlineTick ||
+          [frontId, reserveId].some(
+            (id) =>
+              !group.movementMemberIds.includes(id) || !canFollowOrders(this.entityById.get(id)!),
+          )
+        ) {
+          for (const id of [frontId, reserveId]) {
+            const position = this.entityById.get(id)?.positionMeters;
+            if (position) anchors.positions.set(id, position);
+          }
+          anchors.relief = undefined;
+          anchors.nextReliefTick = this.currentTick + 90;
+        }
+      } else if (this.currentTick >= (anchors.nextReliefTick ?? 0)) {
+        anchors.relief = planFormationRelief(
+          this.currentTick,
+          group.formation,
+          members,
+          anchors.positions,
+          (id) => formationContactPressured(this.entityById.get(id)!, contacts(id)),
+          (sweeps, participants) =>
+            sweeps.every(
+              (sweep) =>
+                this.staticMovementSweepIsClear(sweep) &&
+                sweepClearOfWarriors(
+                  sweep,
+                  participants,
+                  startPositions,
+                  accepted,
+                  this.animals,
+                  this.vehicles,
+                ),
+            ),
+        );
+      }
+
+      let moved = false;
+      const relief = anchors.relief;
+      if (relief) {
+        this.formationContactRelieving.add(relief.frontId);
+        this.formationContactRelieving.add(relief.reserveId);
+        const step = relief.steps[relief.nextStep];
+        moved = this.moveFormationContactMember(
+          step.entityId,
+          step.destination,
+          maximumStep(step.entityId) * FORMATION_RELIEF_PACE_FACTOR,
+          startPositions,
+          accepted,
+        );
+        if (
+          distanceSquared(this.entityById.get(step.entityId)!.positionMeters, step.destination) <
+          1e-12
+        ) {
+          relief.nextStep++;
+          if (relief.nextStep === relief.steps.length) {
+            anchors.positions.set(relief.frontId, relief.reserveAnchor);
+            anchors.positions.set(relief.reserveId, relief.frontAnchor);
+            anchors.relief = undefined;
+          }
+        }
+      }
+
+      for (const entity of members) {
+        const { entityId } = entity;
+        if (
+          this.formationContactRelieving.has(entityId) ||
+          !canEngage(entity) ||
+          entity.meleeState?.phase === 'wind-up' ||
+          (entity.weaponState !== undefined && entity.weaponState.mode !== 'melee')
+        )
+          continue;
+        const goal = formationContactDestination(
+          entity,
+          anchors.positions.get(entityId)!,
+          contacts(entityId),
+        );
+        moved =
+          this.moveFormationContactMember(
+            entityId,
+            goal,
+            maximumStep(entityId) * FORMATION_CONTACT_PACE_FACTOR,
+            startPositions,
+            accepted,
+          ) || moved;
+      }
+
+      if (moved) Object.assign(group, formationGeometry(members));
+    }
+    for (const groupId of this.formationContactAnchors.keys()) {
+      if (!activeGroups.has(groupId)) this.formationContactAnchors.delete(groupId);
+    }
+  }
+
+  private moveFormationContactMember(
+    entityId: Identifier,
+    goal: GroundPointMeters,
+    allowance: number,
+    startPositions: ReadonlyMap<Identifier, GroundPointMeters>,
+    accepted: Map<Identifier, Segment>,
+  ): boolean {
+    const from = startPositions.get(entityId);
+    if (!from || accepted.has(entityId)) return false;
+    const to = this.movementStep(from, goal, allowance);
+    if (distanceSquared(from, to) < 1e-12) return false;
+    const sweep = { from, to };
+    if (
+      !this.staticMovementSweepIsClear(sweep) ||
+      !sweepClearOfWarriors(
+        sweep,
+        new Set([entityId]),
+        startPositions,
+        accepted,
+        this.animals,
+        this.vehicles,
+      )
+    )
+      return false;
+    this.entityById.get(entityId)!.positionMeters = this.groundPosition(to);
+    accepted.set(entityId, sweep);
+    this.formationContactStepping.add(entityId);
+    return true;
   }
 
   private nearestRoutingThreat(entity: LivingEntity): GroundPointMeters | undefined {
@@ -6984,7 +7160,7 @@ export class BattleSession {
     }
   }
 
-  private engagedEntityIds(): ReadonlySet<string> {
+  private engagedEntityIds(acquiring = false): ReadonlySet<string> {
     return new Set(
       [...this.groups.values()]
         .flatMap((group) =>
@@ -6997,6 +7173,7 @@ export class BattleSession {
         .filter((id) => {
           const entity = this.entityById.get(id)!;
           return (
+            (!acquiring || !this.formationContactRelieving.has(id)) &&
             !this.contestedCrossingEntityIsAboard(id) &&
             (!this.moraleSystem || canEngage(entity)) &&
             (!this.rangedEnabled ||
@@ -7349,7 +7526,7 @@ export class BattleSession {
     melee.acquireAttacks(
       tick,
       meleeEntities,
-      this.engagedEntityIds(),
+      this.engagedEntityIds(true),
       this.scenario.contactPolicy,
       acquisitionSight,
       acquisitionSight && this.mountedCombatContext(acquisitionSight, horseHits),
@@ -7477,8 +7654,9 @@ export class BattleSession {
         continue;
       if (group.activeOrder.kind === 'form' && group.movement?.status !== 'arrived') continue;
       const members = group.movementMemberIds.map((id) => this.entityById.get(id)!);
-      for (const id of bracedShieldIds(members, group.formation))
-        this.entityById.get(id)!.shieldBraced = true;
+      for (const id of bracedShieldIds(members, group.formation)) {
+        if (!this.formationContactStepping.has(id)) this.entityById.get(id)!.shieldBraced = true;
+      }
     }
   }
 

@@ -185,6 +185,11 @@ import {
   type ClearanceTrialLayout,
 } from '../../packages/simulation/src/clearanceTrialScenario.js';
 import {
+  createFormationContactScenario,
+  FORMATION_CONTACT_LAYOUTS,
+  type FormationContactLayout,
+} from '../../packages/simulation/src/formationContactScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -387,6 +392,7 @@ const isRaisedDeckArena =
   isRaisedDeckStairArena ||
   isRaisedDeckCombatArena;
 const isClearanceTrial = query.get('arena') === 'clearance-trial';
+const isFormationContactArena = query.get('arena') === 'formation-contact';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -510,6 +516,16 @@ const CLEARANCE_LABELS: Readonly<Record<ClearanceTrialLayout, string>> = {
   posts: 'Side posts',
   gap: 'Axe lane open',
 };
+const formationContactLayout =
+  FORMATION_CONTACT_LAYOUTS.find((layout) => layout === query.get('contact-layout')) ?? 'open';
+const formationContactFootwork = query.get('footwork') !== 'fixed';
+const formationContactLabels: Record<FormationContactLayout, string> = {
+  open: 'Open frontage',
+  posts: 'Constrained frontage',
+  dense: '100 versus 100',
+  relief: 'Wounded flank',
+  'relief-blocked': 'Wounded flank with blocked relief',
+};
 const requestedFire = query.get('fire');
 const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
   ? (requestedFire as FirePreset)
@@ -552,6 +568,7 @@ const hasTerrain =
   isWinterMeadowArena ||
   isRaisedDeckArena ||
   isClearanceTrial ||
+  isFormationContactArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -624,6 +641,7 @@ const commandArenas = [
   'watchtower',
   'watchtower-companies',
   'clearance-trial',
+  'formation-contact',
   'fire',
   'structures',
   'custom',
@@ -689,6 +707,10 @@ function commandArenaHref(
     params.set('winter-layout', winterLayout);
   if (arena === 'clearance-trial' && clearanceLayout !== 'posts')
     params.set('clearance-layout', clearanceLayout);
+  if (arena === 'formation-contact') {
+    if (formationContactLayout !== 'open') params.set('contact-layout', formationContactLayout);
+    if (!formationContactFootwork) params.set('footwork', 'fixed');
+  }
   if (arena === 'fire') params.set('fire', selectedFire);
   if (arena === 'structures') params.set('structures', selectedStructures);
   if (arena === 'ridge-fence') params.set('line', selectedRidgeFenceLine);
@@ -777,6 +799,8 @@ function createCommandScenario() {
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
       return createClearanceTrialScenario(clearanceLayout);
+    case 'formation-contact':
+      return createFormationContactScenario(formationContactLayout, formationContactFootwork);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':
@@ -1296,6 +1320,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Messenger Succession', 'messenger-succession', isMessengerSuccessionArena),
       scenario('CPU Messenger', 'messenger-cpu', isMessengerCpuArena),
       scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
+      scenario('Formation Contact', 'formation-contact', isFormationContactArena),
     ],
   },
   {
@@ -2808,6 +2833,7 @@ function CommandBattle({
                       isWinterMeadowArena ||
                       isRaisedDeckArena ||
                       isClearanceTrial ||
+                      isFormationContactArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -2860,6 +2886,8 @@ function CommandBattle({
                 )
               ) : isClearanceTrial ? (
                 `Clearance Trial · ${CLEARANCE_LABELS[clearanceLayout]}`
+              ) : isFormationContactArena ? (
+                `Formation Contact · ${formationContactLabels[formationContactLayout]}`
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
@@ -3168,33 +3196,35 @@ function CommandBattle({
                       ? 'Raised Deck tactical arena'
                       : isClearanceTrial
                         ? 'Clearance Trial tactical arena'
-                        : isCrossingArena
-                          ? `${crossingTitle} tactical arena`
-                          : isListeningYardArena
-                            ? 'Listening Yard tactical arena'
-                            : isFrankishEstateArena
-                              ? 'Frankish Estate tactical arena'
-                              : isStructuresArena
-                                ? 'Timber Gate tactical arena'
-                                : isFireArena
-                                  ? 'Fire tactical arena'
-                                  : supportsRanged
-                                    ? 'Ranged tactical arena'
-                                    : isCombinedSkirmishArena
-                                      ? 'Combined skirmish tactical arena'
-                                      : isSkirmishArena
-                                        ? 'Skirmish tactical arena'
-                                        : isMoraleArena
-                                          ? 'Morale tactical arena'
-                                          : isShieldwallArena
-                                            ? 'Shieldwall tactical arena'
-                                            : isDuelArena
-                                              ? 'Melee duel tactical arena'
-                                              : isTrafficArena
-                                                ? 'Traffic tactical arena'
-                                                : isChokepointArena
-                                                  ? 'Chokepoint tactical arena'
-                                                  : 'Condition drill tactical arena'
+                        : isFormationContactArena
+                          ? 'Formation Contact tactical arena'
+                          : isCrossingArena
+                            ? `${crossingTitle} tactical arena`
+                            : isListeningYardArena
+                              ? 'Listening Yard tactical arena'
+                              : isFrankishEstateArena
+                                ? 'Frankish Estate tactical arena'
+                                : isStructuresArena
+                                  ? 'Timber Gate tactical arena'
+                                  : isFireArena
+                                    ? 'Fire tactical arena'
+                                    : supportsRanged
+                                      ? 'Ranged tactical arena'
+                                      : isCombinedSkirmishArena
+                                        ? 'Combined skirmish tactical arena'
+                                        : isSkirmishArena
+                                          ? 'Skirmish tactical arena'
+                                          : isMoraleArena
+                                            ? 'Morale tactical arena'
+                                            : isShieldwallArena
+                                              ? 'Shieldwall tactical arena'
+                                              : isDuelArena
+                                                ? 'Melee duel tactical arena'
+                                                : isTrafficArena
+                                                  ? 'Traffic tactical arena'
+                                                  : isChokepointArena
+                                                    ? 'Chokepoint tactical arena'
+                                                    : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -3869,6 +3899,49 @@ function CommandBattle({
                 </select>
               </label>
               <span>Select a spear, sword or axe group and choose Engage nearby.</span>
+            </section>
+          )}
+
+          {isFormationContactArena && (
+            <section className="command-preview__weather-bar" aria-label="Formation contact">
+              <label>
+                Frontage
+                <select
+                  value={formationContactLayout}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('formation-contact'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('contact-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {FORMATION_CONTACT_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {formationContactLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Footwork
+                <select
+                  value={formationContactFootwork ? 'local' : 'fixed'}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('formation-contact'),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('footwork', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="local">Local steps</option>
+                  <option value="fixed">Fixed places</option>
+                </select>
+              </label>
+              <span>Choose Engage nearby to let the Reed line fight. Hold fixes its position.</span>
             </section>
           )}
 

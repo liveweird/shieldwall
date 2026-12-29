@@ -46,6 +46,15 @@ export const OVERLAP_COMBAT_RULESET_ID = 'l10-overlap-combat-v1';
 export const TOWER_RULESET_ID = 'l10-tower-v1';
 export const TOWER_COMPANIES_RULESET_ID = 'l10-tower-companies-v1';
 export const MELEE_CLEARANCE_RULESET_ID = 'l13-melee-clearance-v1';
+export const FORMATION_CONTACT_RULESET_ID = 'l13-formation-contact-v1';
+
+export function supportsFormationContact(rulesetId: string | undefined): boolean {
+  return rulesetId === FORMATION_CONTACT_RULESET_ID;
+}
+
+export function supportsMeleeClearance(rulesetId: string | undefined): boolean {
+  return rulesetId === MELEE_CLEARANCE_RULESET_ID || supportsFormationContact(rulesetId);
+}
 
 export function supportsFerryCargoRuleset(rulesetId: string | undefined): boolean {
   return (
@@ -184,7 +193,7 @@ export function supportsTerrainRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === TERRAIN_RULESET_ID ||
     supportsOverlapRuleset(rulesetId) ||
-    rulesetId === MELEE_CLEARANCE_RULESET_ID ||
+    supportsMeleeClearance(rulesetId) ||
     supportsFerryRuleset(rulesetId) ||
     supportsTerrainTrafficRuleset(rulesetId)
   );

@@ -44,7 +44,9 @@ In S23, compare an intact line with a line containing a mobile wounded fighter a
 
 The Old English poem about Maldon describes both a shieldwall and individual actions within the battle. The poem and surviving equipment provide limited evidence for exact spacing, movement or how often formations broke up. Treat these as gameplay calibration questions. [The Battle of Maldon](https://oldenglishpoetry.camden.rutgers.edu/battle-of-maldon/) · [Early Anglo-Saxon shield archaeology](https://www.cambridge.org/core/journals/archaeologia/article/abs/iv-the-use-of-the-shield-combat-and-display/64DCD056A26D4ED9C61E4D390F9BE4D7).
 
-The current Engage nearby order resolves individual attacks from standing positions. For L13, test short local adjustments while keeping the ordered frontage and withdrawal intent. Let warriors respond to opponents they can perceive and give nearby allies room to act. Several warriors can contest the same space or threaten one opponent. Impaired or pressured warriors can leave real gaps while other parts of the line hold. Restore coverage through actual movement, time and available space. Bracing and turning should visibly change which paths the shield can intercept. Test on level ground first with matched intact, exposed flank and rear, and casualty cases before combining it with the L14 arena.
+The Formation Contact trial lets warriors using Engage nearby make short adjustments around their assigned places. Individual sight attracts steps toward reachable opponents and spacing keeps bodies apart. A stepping shield bearer releases the brace until their next settled pose. Hold fixes the current positions, and Move, withdrawal and rout use the normal movement authority.
+
+A pressured, tired or wounded front warrior can give their place to a fresh reserve. Both use a collision-checked path around their file, and the exposed opening remains real until the reserve reaches it. The exchange preserves the actual places reached if a new order, incapacity, rout or a blocked path interrupts it. [Formation Contact checkpoint](../development/l13a-formation-contact-checkpoint.md)
 
 ### Automatic self-defense
 

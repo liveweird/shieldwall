@@ -458,9 +458,10 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify matched trials at equal ticks and across time rates, preserve replay and faction-observation rules, and check the new behavior at 100 versus 100 before broad rollout.
   - [x] Qualify the initial staged sword and axe clearance model in the matched 12-versus-12 layouts and measure 100 paired encounters. [Clearance Trial checkpoint](../docs/development/l13-clearance-trial-checkpoint.md).
 
-- [ ] **L13a — Local movement in formation melee**
+- [x] **L13a — Local movement in formation melee**
   - Give warriors room for short local adjustments after contact. Allow individual exchanges, several warriors contesting the same space, uneven fronts and gaps while cohesive sections hold. Test local withdrawal and whether a tired or wounded warrior can be relieved when there is time and room.
   - Verify a matched open battle and a constrained frontage. Check that real spacing, collision, shield coverage, casualties and command intent govern local movement and reformation. [Formation contact design](../docs/design/shieldwall.md#local-fighting-after-contact).
+  - Evidence: playable local steps, open and blocked rank relief, order interruption and 200-warrior simulation comparison. [Formation Contact checkpoint](../docs/development/l13a-formation-contact-checkpoint.md).
 
 - [ ] **L13b — Engagement stances and automatic self-defense**
   - Add three proposed group stances that govern individual attack initiation. **Attack on sight** can initiate against a threat the warrior detects. **Attack when engaged** reacts to a perceived immediate attack or direct threat, including before the first hit. **Remain passive** suppresses attack initiation and retaliation. A held shield still intercepts contact through its physical coverage.
