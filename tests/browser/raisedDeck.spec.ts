@@ -324,8 +324,14 @@ test('reads the rock shelter below, picks its upper shelf, and climbs in the Wor
   });
   await expect(page.getByLabel('Destination level')).toHaveValue('raised-platform');
   await expect(page.locator('[data-surface-id]')).toHaveAttribute('data-y', '3');
+  const engage = page.getByRole('button', { name: 'Engage nearby', exact: true });
+  await expect(engage).toBeEnabled();
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect(detail(page, 'Current level')).toHaveText('Ramp');
+  await expect(engage).toBeDisabled();
   await page.getByRole('button', { name: '4×', exact: true }).click();
   await expect(detail(page, 'Current level')).toHaveText('Upper rock shelf', { timeout: 100_000 });
+  await expect(engage).toBeEnabled();
   await expect(detail(page, 'Movement')).toHaveText('arrived');
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('button', { name: 'Close inspection', exact: true }).click();

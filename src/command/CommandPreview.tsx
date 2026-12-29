@@ -2792,7 +2792,10 @@ function CommandBattle({
     selectedSupportCounts.size === 1 ? selectedSupportCounts.keys().next().value : undefined;
   const canFightOnSelectedSupport =
     !isRaisedDeckCombatArena ||
-    (selectedSupportId !== undefined && selectedSupportId !== RAISED_DECK_STAIRS_ID);
+    (selectedSupportId !== undefined &&
+      !observation?.walkableStructure?.stairs.some(
+        ({ connectionId }) => connectionId === selectedSupportId,
+      ));
   const selectedWeapon = selectedEntity?.equipment
     ? getWeaponProfile(selectedEntity.equipment.weaponProfileId)
     : undefined;
