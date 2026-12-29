@@ -1,11 +1,17 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseFactionObservation } from '../../packages/contracts/src/index.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
-import { ENGAGEMENT_DEFENDER_ID } from '../../packages/simulation/src/engagementStanceScenario.js';
-import { weaponPickupRun } from '../../packages/simulation/src/headless.js';
+import { createRangedScenario } from '../../packages/simulation/src/demoScenario.js';
+import {
+  ENGAGEMENT_ATTACKER_ID,
+  ENGAGEMENT_DEFENDER_GROUP_ID,
+  ENGAGEMENT_DEFENDER_ID,
+} from '../../packages/simulation/src/engagementStanceScenario.js';
+import { weaponLossRun, weaponPickupRun } from '../../packages/simulation/src/headless.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
+import { WEAPON_PICKUP_RULESET_ID } from '../../packages/simulation/src/rulesets.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
 import {
   PICKUP_RESERVE_ID,
@@ -137,6 +143,96 @@ describe('L13 weapon recovery', () => {
         reason: 'weapon-unavailable',
       });
       expect(session.observe('reed').weaponPickups).toEqual([]);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('rejects a visible item when another warrior is physically in the way', () => {
+    const drill = weaponPickupRun('friendly');
+    const blocker = drill.scenario.entities.find(
+      ({ entityId }) => entityId === ENGAGEMENT_ATTACKER_ID,
+    )!;
+    blocker.positionMeters = { x: 0.63, y: 0, z: 0.27 };
+    blocker.facingRadians = 0;
+    const reserve = drill.scenario.entities.find(({ entityId }) => entityId === PICKUP_RESERVE_ID)!;
+    reserve.positionMeters = { x: 1.27, y: 0, z: 0.27 };
+    reserve.facingRadians = Math.PI * 1.5;
+    const session = new BattleSession(drill.battleId, drill.scenario, createRapierSpatialQueries);
+    const [release, { command: pickUp }] = drill.commands!;
+    try {
+      session.submit(release.boundFactionId, release.command);
+      session.advanceTicks(1);
+      expect(session.observe('reed').groundWeapons).toHaveLength(1);
+      expect(session.submit('reed', pickUp)).toMatchObject({
+        status: 'rejected',
+        reason: 'weapon-unavailable',
+      });
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('cancels a pickup on switching to the bow and rejects another attempt during the draw', () => {
+    const drill = weaponPickupRun('friendly');
+    const reserve = drill.scenario.entities.find(({ entityId }) => entityId === PICKUP_RESERVE_ID)!;
+    const bowman = createRangedScenario().entities.find(({ equipment }) => equipment?.ranged)!;
+    reserve.equipment!.ranged = bowman.equipment!.ranged;
+    reserve.ammunition = { arrowsRemaining: 3 };
+    const session = new BattleSession(drill.battleId, drill.scenario, createRapierSpatialQueries);
+    const [release, { command: pickUp }] = drill.commands!;
+    try {
+      session.submit(release.boundFactionId, release.command);
+      session.advanceTicks(1);
+      expect(session.submit('reed', pickUp)).toMatchObject({ status: 'accepted' });
+      session.advanceTicks(1);
+      expect(session.observe('reed').weaponPickups).toHaveLength(1);
+      session.submit('reed', { ...pickUp, commandId: 'shoot-instead', order: { kind: 'shoot' } });
+      expect(session.advanceTicks(1)).toContainEqual(
+        expect.objectContaining({ commandId: pickUp.commandId, status: 'cancelled' }),
+      );
+      session.advanceTicks(30);
+      expect(equipment(session, PICKUP_RESERVE_ID)).toMatchObject({
+        weaponState: { mode: 'bow' },
+        rangedState: { phase: 'drawing' },
+      });
+      expect(
+        session.submit('reed', { ...pickUp, commandId: 'recover-while-drawing' }),
+      ).toMatchObject({
+        status: 'rejected',
+        reason: 'weapon-unavailable',
+      });
+      expect(session.observe('reed').groundWeapons).toHaveLength(1);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('requires sufficient grip to re-equip the weapon an injured warrior has just dropped', () => {
+    const { battleId, scenario } = weaponLossRun('grip');
+    scenario.rulesetId = WEAPON_PICKUP_RULESET_ID;
+    const session = new BattleSession(battleId, scenario, createRapierSpatialQueries);
+    try {
+      session.advanceTicks(30);
+      const ground = session.observe('reed').groundWeapons!;
+      expect(ground).toHaveLength(1);
+      expect(equipment(session, ENGAGEMENT_DEFENDER_ID).condition?.incapacitated).toBe(false);
+      expect(
+        session.submit('reed', {
+          schemaVersion: 1,
+          battleId,
+          commandId: 'retry-failed-grip',
+          issuerFactionId: 'reed',
+          groupId: ENGAGEMENT_DEFENDER_GROUP_ID,
+          groupRevision: 1,
+          order: {
+            kind: 'pick-up-weapon',
+            entityId: ENGAGEMENT_DEFENDER_ID,
+            weaponId: ground[0].weaponId,
+          },
+        }),
+      ).toMatchObject({ status: 'rejected', reason: 'weapon-unavailable' });
+      expect(session.observe('reed').groundWeapons).toEqual(ground);
     } finally {
       session.dispose();
     }

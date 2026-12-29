@@ -344,6 +344,7 @@ function visibleEquipment(
   stowMelee: boolean;
   stowBow: boolean;
   stowWeapon: boolean;
+  dagger: boolean;
   arrowLength?: number;
 } {
   const weapon = equipment ? getWeaponProfile(equipment.weaponProfileId) : undefined;
@@ -367,6 +368,7 @@ function visibleEquipment(
     stowMelee,
     stowBow,
     stowWeapon: stowMelee && equipment?.weaponMissing !== true,
+    dagger: weapon?.kind === 'dagger',
     ...(equipment?.ranged
       ? { arrowLength: getArrowProfile(equipment.ranged.arrowProfileId)?.lengthMeters ?? 0.78 }
       : {}),
@@ -1897,7 +1899,16 @@ export class BattlefieldScene {
         : undefined;
     const container = previewContainer ?? this.warriorContainers[kitFaction][detail];
     const prefix = `${own ? 'own' : 'contact'}-${entityId}-${detail}-`;
-    const instance = container.instantiateModelsToScene((name) => `${prefix}${name}`, false);
+    const instance = container.instantiateModelsToScene(
+      (name) => `${prefix}${name}`,
+      false,
+      visible.dagger
+        ? undefined
+        : {
+            predicate: (asset: unknown) =>
+              !(asset instanceof Node) || !belongsToSourceNode(asset, 'Dagger'),
+          },
+    );
     for (const node of instance.rootNodes) node.parent = root;
     const nodes = descendants(instance.rootNodes);
     const equipmentNodes = nodes.filter((node) =>

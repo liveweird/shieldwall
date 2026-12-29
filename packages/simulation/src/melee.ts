@@ -481,7 +481,6 @@ export class MeleeCombat {
         ? this.openingWindUp(tick, attacker.entityId, sequence)
         : 0;
     if (extraWindUpTicks === undefined) return;
-    this.attackSequences.set(attacker.entityId, sequence);
     const region =
       REGIONS[
         Math.floor(
@@ -504,6 +503,42 @@ export class MeleeCombat {
       0.45;
     const timingPenalty = Math.ceil((1 - readiness.weaponControl) * 5);
     const impactTick = tick + profile.windUpTicks + timingPenalty + extraWindUpTicks;
+    const dispersionX = Math.cos(dispersionAngle) * dispersionRadius;
+    const dispersionZ = Math.sin(dispersionAngle) * dispersionRadius;
+    let aimPoint = {
+      x: baseAim.x + dispersionX,
+      y: baseAim.y + vertical,
+      z: baseAim.z + dispersionZ,
+    };
+    if (
+      mounted?.calibratedCharge &&
+      attackerMount?.chargeLoadKilograms !== undefined &&
+      attackerMount.state.gait === 'canter' &&
+      attackerMount.state.speedMetersPerSecond >= 3 &&
+      !('state' in target)
+    ) {
+      // The canter acquisition envelope can open when only part of the body is
+      // reachable. Use the same dispersion on a torso fallback if the rolled
+      // aim would fall short at the projected release point.
+      const leadMeters = (attackerMount.state.speedMetersPerSecond * (impactTick - tick)) / TICK_HZ;
+      const from = {
+        x: hand.x + Math.sin(attacker.facingRadians) * leadMeters,
+        y: hand.y,
+        z: hand.z + Math.cos(attacker.facingRadians) * leadMeters,
+      };
+      const canReachAim = (to: PositionMeters) =>
+        firstBodyContact(clipSegmentToLength({ from, to }, equipment.weapon.reachMeters), target);
+      if (!canReachAim(aimPoint)) {
+        const torso = bodyAimPoint(target, 'torso');
+        aimPoint = {
+          x: torso.x + dispersionX,
+          y: torso.y + vertical,
+          z: torso.z + dispersionZ,
+        };
+        if (!canReachAim(aimPoint)) return;
+      }
+    }
+    this.attackSequences.set(attacker.entityId, sequence);
     attacker.condition.stamina = clamp(attacker.condition.stamina - profile.staminaCost, 0, 1);
     attacker.meleeState = { phase: 'wind-up', phaseStartedTick: tick, phaseEndsTick: impactTick };
     this.pending.set(attacker.entityId, {
@@ -512,11 +547,7 @@ export class MeleeCombat {
       sequence,
       impactTick,
       recoveryEndsTick: impactTick + profile.recoveryTicks + timingPenalty,
-      aimPoint: {
-        x: baseAim.x + Math.cos(dispersionAngle) * dispersionRadius,
-        y: baseAim.y + vertical,
-        z: baseAim.z + Math.sin(dispersionAngle) * dispersionRadius,
-      },
+      aimPoint,
     });
   }
 
