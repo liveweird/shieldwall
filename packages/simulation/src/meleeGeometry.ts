@@ -8,6 +8,8 @@ import type {
 import { getShieldProfile } from './equipment.js';
 import { characterReadiness } from './characterCondition.js';
 
+import { isRampSolid, rampTopElevation } from './rampGeometry.js';
+
 const EPSILON = 1e-8;
 
 export interface Segment3 {
@@ -384,6 +386,19 @@ export function obstacleContact(
     enter = Math.max(enter, Math.min(a, b));
     exit = Math.min(exit, Math.max(a, b));
     if (enter - exit > EPSILON) return undefined;
+  }
+  if (isRampSolid(obstacle)) {
+    const start = segment.from.y - rampTopElevation(obstacle, segment.from);
+    const finish = segment.to.y - rampTopElevation(obstacle, segment.to);
+    const delta = finish - start;
+    if (Math.abs(delta) <= EPSILON) {
+      if (start > EPSILON) return undefined;
+    } else {
+      const crossing = -start / delta;
+      if (delta > 0) exit = Math.min(exit, crossing);
+      else enter = Math.max(enter, crossing);
+      if (enter - exit > EPSILON) return undefined;
+    }
   }
   if (enter < -EPSILON || enter > 1 + EPSILON) return undefined;
   const fraction = Math.min(1, Math.max(0, enter));

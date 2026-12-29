@@ -177,6 +177,10 @@ import {
   createRaisedDeckCombatScenario,
   RAISED_DECK_COMBAT_LAYOUTS,
 } from '../../packages/simulation/src/raisedDeckCombatScenario.js';
+import {
+  createRaisedDeckRampScenario,
+  RAISED_DECK_RAMP_ID,
+} from '../../packages/simulation/src/raisedDeckRampScenario.js';
 import { createTowerCompaniesScenario } from '../../packages/simulation/src/towerCompaniesScenario.js';
 import { createTowerScenario } from '../../packages/simulation/src/towerScenario.js';
 import {
@@ -376,6 +380,8 @@ const isWeatherFordArena = query.get('arena') === 'weather-ford';
 const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
 const isRaisedDeckGroupsArena = query.get('arena') === 'raised-deck-groups';
 const isRaisedDeckStairArena = query.get('arena') === 'raised-deck-stair-exchange';
+const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
+const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isTowerArena = query.get('arena') === 'watchtower' || isTowerCompaniesArena;
 const isRaisedDeckCombatArena = isTowerArena || query.get('arena') === 'raised-deck-combat';
@@ -385,6 +391,7 @@ const isRaisedDeckArena =
   query.get('arena') === 'raised-deck' ||
   isRaisedDeckGroupsArena ||
   isRaisedDeckStairArena ||
+  isRaisedDeckRampArena ||
   isRaisedDeckCombatArena;
 const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
@@ -620,6 +627,7 @@ const commandArenas = [
   'raised-deck',
   'raised-deck-groups',
   'raised-deck-stair-exchange',
+  'raised-deck-ramp',
   'raised-deck-combat',
   'watchtower',
   'watchtower-companies',
@@ -767,6 +775,8 @@ function createCommandScenario() {
       return createRaisedDeckGroupsScenario();
     case 'raised-deck-stair-exchange':
       return createRaisedDeckStairGroupsScenario(true);
+    case 'raised-deck-ramp':
+      return createRaisedDeckRampScenario(useRaisedDeckRamp);
     case 'raised-deck-combat':
       return createRaisedDeckCombatScenario(raisedDeckCombatLayout);
     case 'watchtower':
@@ -923,7 +933,9 @@ function destinationLevelLabel(surfaceId: string): string {
       ? 'Ground'
       : surfaceId === RAISED_DECK_STAIRS_ID
         ? 'Stair'
-        : surfaceId;
+        : surfaceId === RAISED_DECK_RAMP_ID
+          ? 'Ramp'
+          : surfaceId;
 }
 
 function isGroupOrder(order: CommandOrder): order is GroupOrder {
@@ -1319,10 +1331,12 @@ const scenarioGroups: ScenarioGroup[] = [
         isRaisedDeckArena &&
           !isRaisedDeckGroupsArena &&
           !isRaisedDeckStairArena &&
+          !isRaisedDeckRampArena &&
           !isRaisedDeckCombatArena,
       ),
       scenario('Raised Deck formations', 'raised-deck-groups', isRaisedDeckGroupsArena),
       scenario('Raised Deck stair exchange', 'raised-deck-stair-exchange', isRaisedDeckStairArena),
+      scenario('Raised Deck ramp', 'raised-deck-ramp', isRaisedDeckRampArena),
       scenario(
         'Raised Deck combat',
         'raised-deck-combat',
@@ -2851,6 +2865,8 @@ function CommandBattle({
                   'Watchtower · Entrance and fighting deck'
                 ) : isRaisedDeckCombatArena ? (
                   'Raised Deck · Combat'
+                ) : isRaisedDeckRampArena ? (
+                  `Raised Deck · ${useRaisedDeckRamp ? 'Ramp approach' : 'Stair control'}`
                 ) : isRaisedDeckStairArena ? (
                   'Raised Deck · Stair exchange'
                 ) : isRaisedDeckGroupsArena ? (

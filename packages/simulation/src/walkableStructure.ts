@@ -12,6 +12,8 @@ import type {
 } from '../../contracts/src/index.js';
 import { CHARACTER_RADIUS_METERS, segmentEntersBounds, segmentsWithinDistance } from './spatial.js';
 
+import type { RampSolid } from './rampGeometry.js';
+
 const EPSILON = 1e-9;
 const MAXIMUM_STAIR_GRADE = 0.75;
 const MAXIMUM_TREAD_RISE_METERS = 0.3;
@@ -41,6 +43,7 @@ export interface WalkableConnection {
   readonly upperLandingMeters: PositionMeters;
   readonly widthMeters: number;
   readonly stepCount: number;
+  readonly surfaceKind?: 'ramp';
   readonly axis: 'x' | 'z';
   readonly horizontalLengthMeters: number;
   readonly riseMeters: number;
@@ -128,6 +131,9 @@ export class WalkableStructureGeometry {
     private readonly allowGroundTangency = false,
     perimeterWalls: readonly ArenaObstacle[] = [],
   ) {
+    this.allowGroundTangency ||= definition.stairs.some(
+      ({ surfaceKind }) => surfaceKind === 'ramp',
+    );
     if (!validBounds(arena)) throw new RangeError('Walkable structure arena bounds are invalid.');
     this.arena = freezeBounds(arena);
     if (definition.platforms.length !== 1 || definition.stairs.length !== 1)
@@ -207,14 +213,16 @@ export class WalkableStructureGeometry {
           const dz = upperLandingMeters.z - lowerLandingMeters.z;
           if (Math.abs(dx) <= EPSILON === Math.abs(dz) <= EPSILON)
             throw new RangeError('Walkable stairs must use a nonzero rectilinear run.');
+          const ramp = stair.surfaceKind === 'ramp';
+          const stepCount = stair.stepCount ?? 0;
           if (
             !finite(stair.widthMeters) ||
             stair.widthMeters <= 0 ||
-            !Number.isInteger(stair.stepCount) ||
-            stair.stepCount < 2 ||
-            stair.stepCount > 16
+            (ramp
+              ? stair.stepCount !== undefined
+              : !Number.isInteger(stepCount) || stepCount < 2 || stepCount > 16)
           )
-            throw new RangeError('Walkable stair width and step count are invalid.');
+            throw new RangeError('Walkable connection width and step count are invalid.');
           const axis = Math.abs(dx) > EPSILON ? 'x' : 'z';
           const horizontalLengthMeters = Math.abs(axis === 'x' ? dx : dz);
           const lateral = axis === 'x' ? lowerLandingMeters.z : lowerLandingMeters.x;
@@ -237,7 +245,7 @@ export class WalkableStructureGeometry {
           const riseMeters = upperElevation - lowerElevation;
           if (
             riseMeters > horizontalLengthMeters * MAXIMUM_STAIR_GRADE + EPSILON ||
-            riseMeters > stair.stepCount * MAXIMUM_TREAD_RISE_METERS + EPSILON
+            (!ramp && riseMeters > stepCount * MAXIMUM_TREAD_RISE_METERS + EPSILON)
           )
             throw new RangeError('Walkable stair grade or tread rise is too large.');
           const footprint: ArenaBoundsMeters =
@@ -261,6 +269,7 @@ export class WalkableStructureGeometry {
             throw new RangeError('Walkable stair footprints must remain inside the arena.');
           return Object.freeze({
             ...stair,
+            stepCount,
             lowerLandingMeters: freezePosition(lowerLandingMeters),
             upperLandingMeters: freezePosition(upperLandingMeters),
             axis,
@@ -304,7 +313,8 @@ export class WalkableStructureGeometry {
       ...this.connections.map((connection) => {
         const lower = connection.lowerLandingMeters;
         const upper = connection.upperLandingMeters;
-        const firstRaisedProgress = 1 / connection.stepCount;
+        const firstRaisedProgress =
+          connection.surfaceKind === 'ramp' ? 0 : 1 / connection.stepCount;
         const firstRaised = {
           x: lower.x + (upper.x - lower.x) * firstRaisedProgress,
           z: lower.z + (upper.z - lower.z) * firstRaisedProgress,
@@ -341,7 +351,8 @@ export class WalkableStructureGeometry {
         connection.fromSurfaceId === GROUND_SUPPORT_ID
           ? this.supportPose(
               GROUND_SUPPORT_ID,
-              connection.lowerLandingMeters,
+              this.rampToeGate(connection.lowerLandingMeters, CHARACTER_RADIUS_METERS) ??
+                connection.lowerLandingMeters,
               CHARACTER_RADIUS_METERS,
             )
           : undefined;
@@ -357,7 +368,11 @@ export class WalkableStructureGeometry {
           heightMeters: platform.thicknessMeters,
         }),
       ),
-      ...this.connections.flatMap((connection, index) => this.stairSolids(connection, index)),
+      ...this.connections.flatMap((connection, index) =>
+        connection.surfaceKind === 'ramp'
+          ? [this.rampSolid(connection, index)]
+          : this.stairSolids(connection, index),
+      ),
     ]);
   }
 
@@ -434,7 +449,14 @@ export class WalkableStructureGeometry {
     destination: SupportedPosition,
     radiusMeters = 0,
   ): readonly SurfaceRouteStep[] | undefined {
-    if (!this.matchesSupport(from, radiusMeters) || !this.matchesSupport(destination, radiusMeters))
+    const fromRampToe =
+      from.supportId === GROUND_SUPPORT_ID &&
+      this.rampToeGate(from.positionMeters, radiusMeters) !== undefined &&
+      this.matchesSupport(from, 0);
+    if (
+      (!this.matchesSupport(from, radiusMeters) && !fromRampToe) ||
+      !this.matchesSupport(destination, radiusMeters)
+    )
       return undefined;
     if (from.supportId === destination.supportId)
       return from.supportId === GROUND_SUPPORT_ID
@@ -477,7 +499,7 @@ export class WalkableStructureGeometry {
       if (!endpoint) return undefined;
       const approach =
         from.supportId === GROUND_SUPPORT_ID
-          ? this.groundRoute(from.positionMeters, endpoint, radiusMeters, 'approach')
+          ? this.groundRoute(from.positionMeters, endpoint, radiusMeters, 'approach', true)
           : Object.freeze([this.step(from.supportId, endpoint, 'approach')]);
       if (!approach) return undefined;
       return Object.freeze([
@@ -630,7 +652,7 @@ export class WalkableStructureGeometry {
     const exit = ascending ? connection.upperLandingMeters : connection.lowerLandingMeters;
     const approach =
       from.supportId === GROUND_SUPPORT_ID
-        ? this.groundRoute(from.positionMeters, entry, radiusMeters, 'approach')
+        ? this.groundRoute(from.positionMeters, entry, radiusMeters, 'approach', true)
         : Object.freeze([this.step(from.supportId, entry, 'approach')]);
     const departure =
       destination.supportId === GROUND_SUPPORT_ID
@@ -648,11 +670,32 @@ export class WalkableStructureGeometry {
     ]);
   }
 
+  /** The footprint-sized approach ends just outside the prism. The shared toe changes support. */
+  private rampToeGate(point: PositionMeters, radius: number): PositionMeters | undefined {
+    if (radius === 0) return undefined;
+    for (const connection of this.connections) {
+      if (connection.surfaceKind !== 'ramp') continue;
+      const { axis, lowerLandingMeters: lower, upperLandingMeters: upper } = connection;
+      const lateral = axis === 'x' ? 'z' : 'x';
+      const direction = Math.sign(upper[axis] - lower[axis]);
+      const along = (point[axis] - lower[axis]) * direction;
+      if (
+        Math.abs(point.y - lower.y) <= EPSILON &&
+        Math.abs(point[lateral] - lower[lateral]) <= EPSILON &&
+        along >= -radius + EPSILON &&
+        along <= EPSILON
+      )
+        return { ...lower, [axis]: lower[axis] - radius * direction };
+    }
+    return undefined;
+  }
+
   private groundRoute(
     from: PositionMeters,
     destination: PositionMeters,
     radiusMeters: number,
     finalKind: SurfaceRouteStep['kind'] = 'destination',
+    allowRampToe = false,
   ): readonly SurfaceRouteStep[] | undefined {
     const allowed = {
       minX: this.arena.minX + radiusMeters,
@@ -666,7 +709,21 @@ export class WalkableStructureGeometry {
       minZ: bounds.minZ - radiusMeters,
       maxZ: bounds.maxZ + radiusMeters,
     }));
-    return this.groundRouteWithin(from, destination, allowed, forbidden, finalKind);
+    const fromGate = this.rampToeGate(from, radiusMeters);
+    const destinationGate = allowRampToe ? this.rampToeGate(destination, radiusMeters) : undefined;
+    const route = this.groundRouteWithin(
+      fromGate ?? from,
+      destinationGate ?? destination,
+      allowed,
+      forbidden,
+      finalKind,
+    );
+    if (!route || (!fromGate && !destinationGate)) return route;
+    return Object.freeze([
+      ...(fromGate ? [this.step(GROUND_SUPPORT_ID, fromGate, 'approach')] : []),
+      ...route,
+      ...(destinationGate ? [this.step(GROUND_SUPPORT_ID, destination, finalKind)] : []),
+    ]);
   }
 
   private groundRouteWithin(
@@ -778,6 +835,32 @@ export class WalkableStructureGeometry {
     kind: SurfaceRouteStep['kind'],
   ): SurfaceRouteStep {
     return Object.freeze({ supportId, positionMeters: freezePosition(positionMeters), kind });
+  }
+
+  private rampSolid(connection: WalkableConnection, index: number): RampSolid {
+    const { axis, lowerLandingMeters: lower, upperLandingMeters: upper } = connection;
+    const halfWidth = connection.widthMeters / 2;
+    const boundsMeters =
+      axis === 'x'
+        ? {
+            minX: Math.min(lower.x, upper.x),
+            maxX: Math.max(lower.x, upper.x),
+            minZ: lower.z - halfWidth,
+            maxZ: lower.z + halfWidth,
+          }
+        : {
+            minX: lower.x - halfWidth,
+            maxX: lower.x + halfWidth,
+            minZ: Math.min(lower.z, upper.z),
+            maxZ: Math.max(lower.z, upper.z),
+          };
+    return Object.freeze({
+      obstacleId: `solid-r${index}`,
+      boundsMeters: freezeBounds(boundsMeters),
+      baseElevationMeters: lower.y,
+      heightMeters: connection.riseMeters,
+      ramp: Object.freeze({ axis, lowerCoordinate: lower[axis], upperCoordinate: upper[axis] }),
+    });
   }
 
   private stairSolids(

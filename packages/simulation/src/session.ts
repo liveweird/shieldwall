@@ -134,6 +134,7 @@ import {
   DROMEDARY_RULESET_ID,
   PACK_DELIVERY_RULESET_ID,
   OVERLAP_COMBAT_RULESET_ID,
+  OVERLAP_RAMP_RULESET_ID,
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
@@ -459,6 +460,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return OVERLAP_V2_SESSION_BUILD;
     case OVERLAP_COMBAT_RULESET_ID:
       return OVERLAP_COMBAT_RULESET_ID;
+    case OVERLAP_RAMP_RULESET_ID:
+      return OVERLAP_RAMP_RULESET_ID;
     case TOWER_RULESET_ID:
     case TOWER_COMPANIES_RULESET_ID:
       return rulesetId;
@@ -7965,6 +7968,7 @@ function validateScenarioReferences(
     if (
       (scenario.rulesetId === OVERLAP_RULESET_ID ||
         scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID ||
+        scenario.rulesetId === OVERLAP_RAMP_RULESET_ID ||
         scenario.rulesetId === TOWER_RULESET_ID) &&
       group.memberIds.length !== 1
     )
