@@ -13,6 +13,7 @@ import {
   staticSweepIsClear,
   type MovementPlanningQueries,
 } from './spatial.js';
+import type { ShiftingTerrainPassage } from './terrainBottlenecks.js';
 
 const MAXIMUM_GATE_WIDTH_METERS = 4;
 const STAGING_CLEARANCE_METERS = 1.5;
@@ -28,6 +29,24 @@ export interface NarrowGate {
   readonly lateralMax: number;
   readonly lengthwiseMin: number;
   readonly lengthwiseMax: number;
+  readonly passage?: ShiftingTerrainPassage;
+}
+
+function gateRegions(gate: NarrowGate, margin = 0): readonly ArenaBoundsMeters[] {
+  const regions = gate.passage?.slices ?? [gate.bounds];
+  if (!margin) return regions;
+  return regions.map((bounds) => ({
+    minX: bounds.minX - margin,
+    maxX: bounds.maxX + margin,
+    minZ: bounds.minZ - margin,
+    maxZ: bounds.maxZ + margin,
+  }));
+}
+
+export function gateContainsPoint(gate: NarrowGate, point: GroundPointMeters): boolean {
+  return gateRegions(gate, gate.passage ? CHARACTER_RADIUS_METERS : 0).some((bounds) =>
+    pointInside(bounds, point),
+  );
 }
 
 export interface TrafficGroup {
@@ -64,21 +83,18 @@ export function claimTrafficGates(
   const claims = new Set(routeGates);
   const starts = [origin, ...waypoints];
   for (const gate of gates) {
-    const footprintBounds = {
-      minX: gate.bounds.minX - CHARACTER_RADIUS_METERS,
-      maxX: gate.bounds.maxX + CHARACTER_RADIUS_METERS,
-      minZ: gate.bounds.minZ - CHARACTER_RADIUS_METERS,
-      maxZ: gate.bounds.maxZ + CHARACTER_RADIUS_METERS,
-    };
+    const footprintBounds = gateRegions(gate, CHARACTER_RADIUS_METERS);
     if (
       waypoints.some((to, index) =>
         offsets.some((offset) =>
-          segmentEntersBounds(
-            {
-              from: { x: starts[index].x + offset.x, z: starts[index].z + offset.z },
-              to: { x: to.x + offset.x, z: to.z + offset.z },
-            },
-            footprintBounds,
+          footprintBounds.some((bounds) =>
+            segmentEntersBounds(
+              {
+                from: { x: starts[index].x + offset.x, z: starts[index].z + offset.z },
+                to: { x: to.x + offset.x, z: to.z + offset.z },
+              },
+              bounds,
+            ),
           ),
         ),
       )
@@ -101,7 +117,9 @@ export function firstGateAlongRoute(
     const dz = to.z - from.z;
     const denominator = dx * dx + dz * dz;
     const crossed = gates
-      .filter((candidate) => segmentEntersBounds({ from, to }, candidate.bounds))
+      .filter((candidate) =>
+        gateRegions(candidate).some((bounds) => segmentEntersBounds({ from, to }, bounds)),
+      )
       .map((gate) => {
         const center = {
           x: (gate.bounds.minX + gate.bounds.maxX) / 2,
@@ -169,7 +187,11 @@ export function gateDirection(group: TrafficGroup, gate: NarrowGate): -1 | 0 | 1
   if (
     !points
       .slice(1)
-      .some((point, index) => segmentEntersBounds({ from: points[index], to: point }, gate.bounds))
+      .some((point, index) =>
+        gateRegions(gate).some((bounds) =>
+          segmentEntersBounds({ from: points[index], to: point }, bounds),
+        ),
+      )
   )
     return 0;
   if (from < lengthwiseMax && to > lengthwiseMax) return 1;
@@ -221,9 +243,12 @@ function stageRoute(
             Math.min(...offsets.map((offset) => offset[lengthwise])) +
             STAGING_CLEARANCE_METERS,
         );
+  const mouth = gate.passage?.slices.at(direction === 1 ? 0 : -1);
+  const mouthMin = mouth ? (lateral === 'x' ? mouth.minX : mouth.minZ) : gate.lateralMin;
+  const mouthMax = mouth ? (lateral === 'x' ? mouth.maxX : mouth.maxZ) : gate.lateralMax;
   const lateralCandidates = [
-    Math.min(gate.lateralMin, winnerMin) - maxOffset - STAGING_CLEARANCE_METERS,
-    Math.max(gate.lateralMax, winnerMax) - minOffset + STAGING_CLEARANCE_METERS,
+    Math.min(mouthMin, winnerMin) - maxOffset - STAGING_CLEARANCE_METERS,
+    Math.max(mouthMax, winnerMax) - minOffset + STAGING_CLEARANCE_METERS,
   ];
   const ownIds = new Set(loser.memberIds);
   const bystanders = [...friendlyPositions]
@@ -251,7 +276,7 @@ function stageRoute(
           (other) =>
             other.key !== gate.key &&
             offsets.some((offset) =>
-              pointInside(other.bounds, {
+              gateContainsPoint(other, {
                 x: destination.x + offset.x,
                 z: destination.z + offset.z,
               }),
@@ -346,10 +371,10 @@ export function planTrafficYield(
     const firstDistance = distanceToGate(first, gate);
     const secondDistance = distanceToGate(second, gate);
     const firstInside = first.memberIds.some((id) =>
-      pointInside(gate.bounds, friendlyPositions.get(id)!),
+      gateContainsPoint(gate, friendlyPositions.get(id)!),
     );
     const secondInside = second.memberIds.some((id) =>
-      pointInside(gate.bounds, friendlyPositions.get(id)!),
+      gateContainsPoint(gate, friendlyPositions.get(id)!),
     );
     const firstWins =
       firstInside !== secondInside

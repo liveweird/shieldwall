@@ -45,14 +45,12 @@ import {
   COMBINED_SKIRMISH_RULESET_ID,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
-  TERRAIN_GATES_V2_RULESET_ID,
-  supportsTerrainGateRuleset,
   supportsMoveDestinationOffsets,
   supportsPerceptionRuleset,
   supportsTerrainTrafficRuleset,
 } from './rulesets.js';
 import { TerrainModel } from './terrain.js';
-import { discoverTerrainGates } from './terrainBottlenecks.js';
+import { terrainGatesForRuleset } from './terrainBottlenecks.js';
 import { TerrainNavigation } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
 import { findNarrowGates, type NarrowGate } from './traffic.js';
@@ -1493,13 +1491,7 @@ export function decideAi(
           supportsTerrainTrafficRuleset(observation.rulesetId)
             ? uniqueGates(
                 findNarrowGates(obstacles),
-                supportsTerrainGateRuleset(observation.rulesetId)
-                  ? discoverTerrainGates(
-                      terrain,
-                      INFANTRY_TRAVERSAL_PROFILE,
-                      observation.rulesetId === TERRAIN_GATES_V2_RULESET_ID,
-                    )
-                  : [],
+                terrainGatesForRuleset(terrain, INFANTRY_TRAVERSAL_PROFILE, observation.rulesetId),
               )
             : [],
         )

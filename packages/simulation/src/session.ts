@@ -96,6 +96,7 @@ import {
   TERRAIN_TRAFFIC_RULESET_ID,
   TERRAIN_GATES_RULESET_ID,
   TERRAIN_GATES_V2_RULESET_ID,
+  TERRAIN_GATES_V3_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -122,7 +123,6 @@ import {
   PACK_DELIVERY_RULESET_ID,
   OVERLAP_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
-  supportsTerrainGateRuleset,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -170,7 +170,7 @@ import {
   type FireSightSource,
 } from './fireVision.js';
 import { TerrainModel, type TerrainSweep } from './terrain.js';
-import { discoverTerrainGates } from './terrainBottlenecks.js';
+import { terrainGatesForRuleset } from './terrainBottlenecks.js';
 import { TerrainNavigation, type TerrainNavigationDiagnostics } from './terrainNavigation.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from './terrainProfiles.js';
 import {
@@ -218,6 +218,7 @@ import {
   claimTrafficGates,
   findNarrowGates,
   firstGateAlongRoute,
+  gateContainsPoint,
   gateDirection,
   planTrafficYield,
   type NarrowGate,
@@ -242,6 +243,7 @@ export const TERRAIN_SESSION_BUILD = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_SESSION_BUILD = 'm3-terrain-traffic-v1';
 export const TERRAIN_GATES_SESSION_BUILD = TERRAIN_GATES_RULESET_ID;
 export const TERRAIN_GATES_V2_SESSION_BUILD = TERRAIN_GATES_V2_RULESET_ID;
+export const TERRAIN_GATES_V3_SESSION_BUILD = TERRAIN_GATES_V3_RULESET_ID;
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const WINTER_SESSION_BUILD = WINTER_RULESET_ID;
@@ -282,6 +284,7 @@ export {
   TERRAIN_TRAFFIC_RULESET_ID,
   TERRAIN_GATES_RULESET_ID,
   TERRAIN_GATES_V2_RULESET_ID,
+  TERRAIN_GATES_V3_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -335,6 +338,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_GATES_SESSION_BUILD;
     case TERRAIN_GATES_V2_RULESET_ID:
       return TERRAIN_GATES_V2_SESSION_BUILD;
+    case TERRAIN_GATES_V3_RULESET_ID:
+      return TERRAIN_GATES_V3_SESSION_BUILD;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
     case WEATHER_V2_RULESET_ID:
@@ -857,12 +862,11 @@ export class BattleSession {
       } catch (error) {
         invalidScenario(error instanceof Error ? error.message : 'Terrain data is invalid.');
       }
-      if (supportsTerrainGateRuleset(parsed.rulesetId))
-        this.naturalTerrainGates = discoverTerrainGates(
-          this.terrain,
-          INFANTRY_TRAVERSAL_PROFILE,
-          parsed.rulesetId === TERRAIN_GATES_V2_RULESET_ID,
-        );
+      this.naturalTerrainGates = terrainGatesForRuleset(
+        this.terrain,
+        INFANTRY_TRAVERSAL_PROFILE,
+        parsed.rulesetId,
+      );
       this.physicalLayout = this.createObstacleLayout(
         obstacles,
         uniqueGates(terrainGates, this.naturalTerrainGates),
@@ -4880,17 +4884,46 @@ export class BattleSession {
         (resuming || (winnerCurrent && winner.movement?.reason !== 'no-route')) &&
         loser.movement?.reason !== 'no-route' &&
         !stalled;
-      if (valid && !resuming && winner.movement?.status === 'arrived') {
+      const tailInside = (group: GroupState) =>
+        reservation.gate.passage &&
+        group.movementMemberIds.some((id) =>
+          gateContainsPoint(reservation.gate, this.entityById.get(id)!.positionMeters),
+        );
+      const winnerInside = tailInside(winner);
+      const loserInside = tailInside(loser);
+      if (
+        !resuming &&
+        !winnerInside &&
+        !loserInside &&
+        ((valid && winner.movement?.status === 'arrived') ||
+          (reservation.gate.passage && !valid && loserCurrent))
+      ) {
         // Keep the gate reserved until the yielding group also clears its original transit.
         this.resumeYieldingMove(reservation);
         reservation.resumeStartedTick = this.currentTick;
         continue;
       }
+      if (winnerInside || loserInside) continue;
       if (valid && (!resuming || loser.movement?.status !== 'arrived')) continue;
       this.trafficReservations.splice(index, 1);
       if (loserCurrent && !resuming) this.resumeYieldingMove(reservation);
       if (this.terrainTrafficEnabled) this.markTrafficPlanningDirty(winner.factionId);
     }
+  }
+
+  private assignedTrafficGroups(): Set<GroupState> {
+    return new Set(
+      this.trafficReservations.flatMap((reservation) => {
+        const { gate, winner, loser, resumeStartedTick, winnerCommandId, loserCommandId } =
+          reservation;
+        const staged = resumeStartedTick === undefined;
+        if (!gate.passage) return staged ? [winner, loser] : [loser];
+        return [
+          ...(staged && this.installedMoveMatches(winner, winnerCommandId) ? [winner] : []),
+          ...(this.installedMoveMatches(loser, loserCommandId) ? [loser] : []),
+        ];
+      }),
+    );
   }
 
   private terrainGateApproach(
@@ -4904,7 +4937,7 @@ export class BattleSession {
     const occupiedGates = new Set<string>();
     for (const gate of knownGates) {
       let direction = gateDirection(intent, gate);
-      if (group.movementMemberIds.some((id) => pointInside(gate.bounds, positions.get(id)!))) {
+      if (group.movementMemberIds.some((id) => gateContainsPoint(gate, positions.get(id)!))) {
         occupiedGates.add(gate.key);
         if (!direction) {
           const end = intent.destination[gate.lengthwise];
@@ -4932,11 +4965,7 @@ export class BattleSession {
         if (onlyFactions.has(group.factionId)) this.terrainTrafficWaiters.delete(group);
       }
     } else this.terrainTrafficWaiters.clear();
-    const assigned = new Set(
-      this.trafficReservations.flatMap(({ winner, loser, resumeStartedTick }) =>
-        resumeStartedTick === undefined ? [winner, loser] : [loser],
-      ),
-    );
+    const assigned = this.assignedTrafficGroups();
     for (const factionId of this.factionIds) {
       if (onlyFactions && !onlyFactions.has(factionId)) continue;
       const layout = this.trafficLayoutFor(factionId);
@@ -4961,7 +4990,7 @@ export class BattleSession {
         layout.gates.map((gate) => [
           gate.key,
           factionGroups.filter((group) =>
-            group.movementMemberIds.some((id) => pointInside(gate.bounds, startPositions.get(id)!)),
+            group.movementMemberIds.some((id) => gateContainsPoint(gate, startPositions.get(id)!)),
           ),
         ]),
       );
@@ -5117,7 +5146,7 @@ export class BattleSession {
             (group) =>
               group.factionId === factionId &&
               group.movementMemberIds.some((id) =>
-                pointInside(gate.bounds, startPositions.get(id)!),
+                gateContainsPoint(gate, startPositions.get(id)!),
               ),
           );
           let attempts = 0;
@@ -5173,7 +5202,7 @@ export class BattleSession {
         for (const { group } of transits) {
           if (
             assigned.has(group) ||
-            group.movementMemberIds.some((id) => pointInside(gate.bounds, startPositions.get(id)!))
+            group.movementMemberIds.some((id) => gateContainsPoint(gate, startPositions.get(id)!))
           )
             continue;
           reservation.waiters.set(group, group.movement?.commandId);
@@ -5190,17 +5219,21 @@ export class BattleSession {
     const waiting = new Set<GroupState>();
     const yielding = new Set<GroupState>();
     const stagingOffsets = new Map<GroupState, readonly GroundPointMeters[]>();
-    const assigned = new Set(
-      this.trafficReservations.flatMap(({ winner, loser, resumeStartedTick }) =>
-        resumeStartedTick === undefined ? [winner, loser] : [loser],
-      ),
-    );
+    const assigned = this.assignedTrafficGroups();
     for (const reservation of this.trafficReservations) {
       const { winner, loser } = reservation;
-      if (reservation.resumeStartedTick === undefined) {
+      if (
+        reservation.resumeStartedTick === undefined &&
+        (!reservation.gate.passage || this.installedMoveMatches(loser, reservation.loserCommandId))
+      ) {
         yielding.add(loser);
         if (reservation.stageOffsets) stagingOffsets.set(loser, reservation.stageOffsets);
-        waiting.add(loser.route.length > 0 ? winner : loser);
+        if (loser.route.length === 0) waiting.add(loser);
+        else if (
+          !reservation.gate.passage ||
+          this.installedMoveMatches(winner, reservation.winnerCommandId)
+        )
+          waiting.add(winner);
       }
       for (const [group, commandId] of reservation.waiters)
         if (!assigned.has(group) && this.installedMoveMatches(group, commandId)) waiting.add(group);

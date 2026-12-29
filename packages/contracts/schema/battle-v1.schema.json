@@ -2127,6 +2127,10 @@
           "else": { "properties": { "couriers": false } }
         },
         {
+          "if": { "properties": { "rulesetId": { "const": "l08-terrain-gates-v3" } } },
+          "then": { "required": ["terrain"] }
+        },
+        {
           "if": { "properties": { "rulesetId": { "const": "l09-winter-v1" } } },
           "then": {
             "required": ["terrain", "environment", "skirmish"],
@@ -3465,7 +3469,13 @@
         "required": ["rulesetId"],
         "properties": {
           "rulesetId": {
-            "enum": ["m3-weather-v2", "m4-cover-routing-v1", "l04-frankish-v1", "l05-footsteps-v1"]
+            "enum": [
+              "m3-weather-v2",
+              "m4-cover-routing-v1",
+              "l04-frankish-v1",
+              "l05-footsteps-v1",
+              "l08-terrain-gates-v3"
+            ]
           }
         }
       },

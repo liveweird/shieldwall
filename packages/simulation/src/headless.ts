@@ -128,6 +128,12 @@ import {
   type CourierYardLayout,
 } from './courierYardScenario.js';
 import {
+  createShiftingCrossingScenario,
+  SHIFTING_CROSSING_LAYOUTS,
+  shiftingCrossingOrders,
+  type ShiftingCrossingLayout,
+} from './shiftingCrossingScenario.js';
+import {
   createTerrainGateScenario,
   TERRAIN_GATE_LAYOUTS,
   terrainGateOrders,
@@ -791,6 +797,21 @@ export function shallowCrossingRun(layout: TerrainGateLayout): HeadlessRun {
   };
 }
 
+export function shiftingCrossingRun(layout: ShiftingCrossingLayout = 'shifting'): HeadlessRun {
+  const scenario = createShiftingCrossingScenario(layout);
+  const battleId = `${scenario.scenarioId}-exchange`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: shiftingCrossingOrders(layout).map(({ groupId, destinationMeters }) =>
+      issue(0, `cross-${groupId}`, groupId, 1, { kind: 'move', destinationMeters }),
+    ),
+    finalTick: 1_200,
+  };
+}
+
 export function winterMeadowRun(layout: WinterLayout): HeadlessRun {
   const scenario = createWinterScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -1387,6 +1408,19 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(shallowCrossingRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--shifting-crossing') {
+    const requested = process.argv[3] ?? 'shifting';
+    const layout = SHIFTING_CROSSING_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(
+        `Unknown Shifting Crossing layout. Choose ${SHIFTING_CROSSING_LAYOUTS.join(', ')}.`,
+      );
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(shiftingCrossingRun(layout), createRapierSpatialQueries))}\n`,
     );
     return;
   }
