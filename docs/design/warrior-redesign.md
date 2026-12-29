@@ -24,6 +24,8 @@ The Norse spearman’s proportions now carry through to spear, axe, sword and bo
 
 Select a friendly warrior and choose **Warrior angle** for a close view in the running game. Try [Frankish Estate](http://127.0.0.1:5173/?mode=command&arena=frankish-estate&renderer=webgl) for the segmented helmet, different beard cuts and longer tunic. Compare the [previous wool cap](reference/warrior-redesign/frankish-cloth-cap.png) with the [iron helmet in the same scene](reference/warrior-redesign/roster-frankish-retinue-leader.png). The current roster awaits the owner’s visual review.
 
+Commit `980a852` contains the complete S22b redesign, including the Norse and Frankish high- and low-detail models and the bow carry, draw and release. The remaining acceptance check is the owner's visual inspection of both rosters at formation distance and close range.
+
 ### Archer stance
 
 Compare the third figure in each row of the concept with the [old pose](reference/warrior-redesign/archer-old-carry.png), [current carry](reference/warrior-redesign/archer-carry.png), [bow side](reference/warrior-redesign/archer-carry-left.png), [drawing side](reference/warrior-redesign/archer-carry-side.png), [full draw](reference/warrior-redesign/archer-aiming-side.png) and [release](reference/warrior-redesign/archer-recovery.png). The game keeps the bow in the left hand. The free hand hangs by the hip and swings during a march. The lower tip angles forward to clear the boots.

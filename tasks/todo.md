@@ -222,11 +222,13 @@ Start by validating feasibility using a narrow stylized 3D prototype with readab
 <a id="s22b-warrior-model-redesign"></a>
 
 - [ ] **S22b — Warrior model redesign**
+  - Status: the redesign in commit `980a852` covers the implementation. The owner's visual acceptance remains pending.
   - Scope: an original stylized Norse and Frankish roster with grounded anatomy, layered period clothes, distinct weapon silhouettes and visibly different leaders and factions. Use Northgard and Age of Empires IV as broad visual references.
   - Acceptance: the owner can recognize spear, axe, bow and leader silhouettes at tactical distance, and see distinct garment, face and equipment details on inspection. Both cultures and factions have high- and low-detail models and maintain measured equipment spans, shared rig, and animation clips.
   - Verify: before/after battle captures at both camera distances, asset validation, browser rendering and cloak selection tests, and visual review of the revised roster. See the [warrior art direction](../docs/design/warrior-redesign.md).
   - The owner requested the full roster after inspecting the Norse spearman. Apply his wiry proportions, angular face, layered clothes, wrapped fingers and planted stance to both cultures and factions. Keep the Frankish helmet visibly metallic at both distances, with a segmented crown and open face. Use the concept sheet as the starting point for each role. Keep faces, hair and beards varied within a formation and consistent across detail changes and weapon switches. Compare the archer’s low one-handed carry, bent elbows, cheek anchor and release with the concept sheet in front and side views. Final visual review is pending.
   - Evidence: the [in-game views](../docs/design/warrior-redesign.md#roster-inspection) show the revised models at close range and in formation. The [appearance tests](../tests/battlefield/warriorAppearance.test.ts) check twelve profiles and both detail levels. The isolated spearman view remains available for checking grip, face, side, rear and marching poses.
+  - Coverage check: the redesign's recorded 941-test verification and production build passed. A fresh container run passed all six focused roster, Frankish Estate and spearman checks in `test-results/s22b-coverage-browser.log`.
 
 - [x] **S23 — Qualification and release**
   - Scope: performance fixture, calibration suite and AI tactical tuning, content/contract validation, browser production build, development and play documentation.
@@ -392,6 +394,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify observation-derived reference-footstep coverage for selected warriors and groups, using the authoritative weather and obstruction rules. [Reference-footstep checkpoint](../docs/development/l05-reference-footsteps-checkpoint.md).
   - [ ] Extend acoustic behavior, additional sound classes and CPU responses.
 - [ ] **L06 — Optional commander character and delayed orders**
+  - Status: in progress. Start with a moving-recipient pursuit drill under a separate ruleset so Messenger Gate recordings remain reproducible.
   - Scope: commander position, voice-based order range, localized orders, messengers, delivery and recipient lifecycle.
   - Acceptance: commander can give direct orders within effective voice conditions or send a messenger to a distant group. Messengers require actual travel and may be intercepted or killed, causing a failed delivery. Explicit pending/delivered/failed states and group-regroup policy. CPU opponent uses the same constraints if enabled.
   - Verify: audible/intelligible range, terrain/weather effects, delayed delivery and cancellation, messenger interception/death, leader loss, stale recipients, pause and speed invariance.
