@@ -199,12 +199,15 @@ import {
   COURIER_REASSIGN_DESTINATION,
   COURIER_SUCCESSION_STATION,
   COURIER_SUCCESSOR_GROUP_ID,
+  COURIER_CPU_LAYOUTS,
   COURIER_YARD_LAYOUTS,
+  createCourierCpuScenario,
   createCourierLifecycleScenario,
   createCourierPursuitScenario,
   createCourierRegroupScenario,
   createCourierSuccessionScenario,
   createCourierYardScenario,
+  type CourierCpuLayout,
   type CourierYardLayout,
 } from '../../packages/simulation/src/courierYardScenario.js';
 import {
@@ -312,7 +315,9 @@ const isDuelArena = query.get('arena') === 'duel';
 const isShieldwallArena = query.get('arena') === 'shieldwall';
 const isMoraleArena = query.get('arena') === 'morale';
 const isSkirmishArena = query.get('arena') === 'skirmish';
-const isSpectatorMode = !hasCampaignQuery && isSkirmishArena && query.get('spectate') === '1';
+const isMessengerCpuArena = query.get('arena') === 'messenger-cpu';
+const isSpectatorMode =
+  !hasCampaignQuery && (isMessengerCpuArena || (isSkirmishArena && query.get('spectate') === '1'));
 const isRangedDrill = query.get('arena') === 'ranged';
 const isRangedSkirmish = query.get('arena') === 'ranged-skirmish';
 const isPerceptionDrill = query.get('arena') === 'perception';
@@ -402,6 +407,13 @@ const voiceYardLayout: VoiceYardLayout =
   VOICE_YARD_LAYOUTS.find((layout) => layout === query.get('voice-layout')) ?? 'clear';
 const courierYardLayout: CourierYardLayout =
   COURIER_YARD_LAYOUTS.find((layout) => layout === query.get('courier-layout')) ?? 'clear';
+const courierCpuLayout =
+  COURIER_CPU_LAYOUTS.find((layout) => layout === query.get('cpu-layout')) ?? 'clear';
+const courierCpuLayoutLabels: Record<CourierCpuLayout, string> = {
+  clear: 'Clear call',
+  rain: 'Heavy rain',
+  screen: 'Screened receiver',
+};
 const messengerArenaSubtitle = isMessengerPursuitArena
   ? 'Marching recipient'
   : isMessengerLifecycleArena
@@ -504,6 +516,7 @@ const hasTerrain =
   isListeningYardArena ||
   isVoiceYardArena ||
   isMessengerArena ||
+  isMessengerCpuArena ||
   isCustomArena;
 const supportsPerception = isPerceptionDrill || isPerceptionSkirmish || hasTerrain;
 const supportsRanged =
@@ -567,6 +580,7 @@ const commandArenas = [
   'messenger-lifecycle',
   'messenger-regroup',
   'messenger-succession',
+  'messenger-cpu',
 ] as const;
 type CommandArena = (typeof commandArenas)[number];
 const currentArena = commandArenas.find((arena) => arena === query.get('arena'));
@@ -642,6 +656,8 @@ function commandArenaHref(
     params.set('voice-layout', voiceYardLayout);
   if (arena === 'messenger-gate' && courierYardLayout !== 'clear')
     params.set('courier-layout', courierYardLayout);
+  if (arena === 'messenger-cpu' && courierCpuLayout !== 'clear')
+    params.set('cpu-layout', courierCpuLayout);
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -696,6 +712,8 @@ function createCommandScenario() {
       return createCourierRegroupScenario();
     case 'messenger-succession':
       return createCourierSuccessionScenario();
+    case 'messenger-cpu':
+      return createCourierCpuScenario(courierCpuLayout);
     case 'frankish-estate':
       return createFrankishEstateScenario();
     case 'combined-skirmish':
@@ -977,6 +995,7 @@ function MessengerDeliveryList({
           data-command-id={delivery.commandId}
           data-delivery-kind="voice"
           data-delivery-status={delivery.status}
+          data-delivery-finished-tick={delivery.finishedTick}
         >
           <strong>Voice {delivery.status}</strong>
           <span>
@@ -1188,6 +1207,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Messenger Return', 'messenger-lifecycle', isMessengerLifecycleArena),
       scenario('Messenger Regroup', 'messenger-regroup', isMessengerRegroupArena),
       scenario('Messenger Succession', 'messenger-succession', isMessengerSuccessionArena),
+      scenario('CPU Messenger', 'messenger-cpu', isMessengerCpuArena),
       scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
     ],
   },
@@ -1788,7 +1808,9 @@ function CommandBattle({
     const scenario =
       campaignBattle?.scenario ??
       customBattle?.scenario ??
-      (isSpectatorMode ? createCpuSkirmishScenario(skirmishSize) : createCommandScenario());
+      (isSpectatorMode && !isMessengerCpuArena
+        ? createCpuSkirmishScenario(skirmishSize)
+        : createCommandScenario());
     const preparedScenario = campaignBattle
       ? scenario
       : {
@@ -2739,6 +2761,8 @@ function CommandBattle({
                 `Voice Yard · ${voiceYardLayout === 'clear' ? 'Clear call' : voiceYardLayout === 'rain' ? 'Heavy rain' : 'Screened receiver'}`
               ) : isMessengerArena ? (
                 `${messengerArenaTitle} · ${messengerArenaSubtitle}`
+              ) : isMessengerCpuArena ? (
+                `CPU Messenger · ${courierCpuLayoutLabels[courierCpuLayout]}`
               ) : isBarricadeTrial ? (
                 `Barricade Trial · ${barricadeLayoutLabels[barricadeLayout]}`
               ) : isDromedaryArena ? (
@@ -4405,6 +4429,48 @@ function CommandBattle({
                   ? 'The shifted shallow bed leaves one shared lane, so the lines must cross in turn.'
                   : 'The shallow terrain itself defines the available lanes.'}
               </span>
+            </section>
+          )}
+          {isMessengerCpuArena && (
+            <section
+              className="command-preview__panel command-preview__voice-channel"
+              aria-label="CPU messenger orders"
+            >
+              <div className="command-preview__panel-heading">
+                <h2>Messenger orders</h2>
+                <span>Tick {observation?.tick ?? '—'}</span>
+              </div>
+              <label htmlFor="courier-cpu-layout">
+                Order conditions
+                <select
+                  id="courier-cpu-layout"
+                  value={courierCpuLayout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('messenger-cpu'), window.location.origin);
+                    next.searchParams.set('cpu-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {COURIER_CPU_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {courierCpuLayoutLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {courierReturn && (
+                <p data-courier-return-status={courierReturn.status}>
+                  Runner {courierReturn.status}
+                </p>
+              )}
+              <MessengerDeliveryList
+                lifecycles={lifecycles}
+                pendingVoiceOrders={pendingVoiceOrders}
+                pendingCourierOrders={pendingCourierOrders}
+                voiceDeliveries={voiceDeliveries}
+                courierDeliveries={courierDeliveries}
+                rejectedCourierOrders={rejectedCourierOrders}
+              />
             </section>
           )}
           {isMessengerArena && (

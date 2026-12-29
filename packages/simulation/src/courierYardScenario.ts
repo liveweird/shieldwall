@@ -5,6 +5,7 @@ import {
   COURIER_PURSUIT_RULESET_ID,
   COURIER_REGROUP_RULESET_ID,
   COURIER_SUCCESSION_RULESET_ID,
+  COURIER_CPU_RULESET_ID,
 } from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 import { createVoiceYardScenario } from './voiceYardScenario.js';
@@ -30,6 +31,8 @@ export const COURIER_REGROUP_SPLIT_GROUP_ID = 'detachment-0-gate-line';
 export const COURIER_SUCCESSOR_ID = 'reed-gate-successor-1';
 export const COURIER_SUCCESSOR_GROUP_ID = 'reed-gate-successor';
 export const COURIER_SUCCESSION_STATION = { x: 7, z: 12 };
+export const COURIER_CPU_LAYOUTS = ['clear', 'rain', 'screen'] as const;
+export type CourierCpuLayout = (typeof COURIER_CPU_LAYOUTS)[number];
 
 const BOUNDS = { minX: -16, maxX: 16, minZ: -17, maxZ: 17 };
 
@@ -218,5 +221,32 @@ export function createCourierSuccessionScenario(): Scenario {
     commanderSuccessors: [
       { factionId: 'reed', groupId: COURIER_SUCCESSOR_GROUP_ID, entityId: successor.entityId },
     ],
+  };
+}
+
+export function createCourierCpuScenario(layout: CourierCpuLayout = 'clear'): Scenario {
+  const scenario = createCourierLifecycleScenario();
+  const line = scenario.groups.find(({ groupId }) => groupId === COURIER_RECEIVER_GROUP_ID)!;
+  for (const entity of scenario.entities) {
+    if (line.memberIds.includes(entity.entityId)) entity.positionMeters.z = -4;
+  }
+  if (layout === 'rain') scenario.environment!.keyframes[0].forcing.rainMillimetersPerHour = 35;
+  if (layout === 'screen')
+    scenario.obstacles!.push({
+      obstacleId: 'cpu-messenger-screen',
+      boundsMeters: { minX: -4, maxX: 4, minZ: 2, maxZ: 2.4 },
+      heightMeters: 3,
+    });
+  const reserve = scenario.groups.find(
+    ({ groupId }) => groupId === COURIER_LIFECYCLE_RESERVE_GROUP_ID,
+  )!;
+  return {
+    ...scenario,
+    scenarioId: `messenger-cpu-${layout}`,
+    rulesetId: COURIER_CPU_RULESET_ID,
+    commanderSuccessors: [
+      { factionId: reserve.factionId, groupId: reserve.groupId, entityId: reserve.memberIds[0] },
+    ],
+    skirmish: { ...scenario.skirmish!, aiFactionIds: ['reed', 'hill'] },
   };
 }

@@ -2112,7 +2112,8 @@
                   "l06-courier-orders-v2",
                   "l06-courier-lifecycle-v1",
                   "l06-courier-regroup-v1",
-                  "l06-courier-succession-v1"
+                  "l06-courier-succession-v1",
+                  "l06-courier-cpu-v1"
                 ]
               }
             }
@@ -2139,7 +2140,8 @@
                   "l06-courier-orders-v2",
                   "l06-courier-lifecycle-v1",
                   "l06-courier-regroup-v1",
-                  "l06-courier-succession-v1"
+                  "l06-courier-succession-v1",
+                  "l06-courier-cpu-v1"
                 ]
               }
             }
@@ -2148,7 +2150,11 @@
           "else": { "properties": { "couriers": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l06-courier-succession-v1" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l06-courier-succession-v1", "l06-courier-cpu-v1"] }
+            }
+          },
           "then": {
             "required": ["commanderSuccessors"],
             "properties": { "commanderSuccessors": true }
@@ -3206,7 +3212,8 @@
                   "l06-courier-orders-v2",
                   "l06-courier-lifecycle-v1",
                   "l06-courier-regroup-v1",
-                  "l06-courier-succession-v1"
+                  "l06-courier-succession-v1",
+                  "l06-courier-cpu-v1"
                 ]
               }
             }
@@ -3227,7 +3234,8 @@
                   "l06-courier-orders-v2",
                   "l06-courier-lifecycle-v1",
                   "l06-courier-regroup-v1",
-                  "l06-courier-succession-v1"
+                  "l06-courier-succession-v1",
+                  "l06-courier-cpu-v1"
                 ]
               }
             }
@@ -3246,7 +3254,8 @@
                 "enum": [
                   "l06-courier-lifecycle-v1",
                   "l06-courier-regroup-v1",
-                  "l06-courier-succession-v1"
+                  "l06-courier-succession-v1",
+                  "l06-courier-cpu-v1"
                 ]
               }
             }
@@ -3258,7 +3267,13 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l06-courier-regroup-v1", "l06-courier-succession-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l06-courier-regroup-v1",
+                  "l06-courier-succession-v1",
+                  "l06-courier-cpu-v1"
+                ]
+              }
             }
           },
           "else": {
@@ -3280,7 +3295,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l06-courier-succession-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l06-courier-succession-v1", "l06-courier-cpu-v1"] }
+            }
           },
           "then": {
             "if": {

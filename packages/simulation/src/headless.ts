@@ -128,6 +128,7 @@ import {
   createCourierPursuitScenario,
   createCourierRegroupScenario,
   createCourierSuccessionScenario,
+  createCourierCpuScenario,
   createCourierYardScenario,
   COURIER_DRILL_DESTINATION,
   COURIER_COMMANDER_GROUP_ID,
@@ -139,6 +140,8 @@ import {
   COURIER_REGROUP_SPLIT_GROUP_ID,
   COURIER_REGROUP_SPLIT_MEMBER_ID,
   COURIER_SUCCESSION_STATION,
+  COURIER_CPU_LAYOUTS,
+  type CourierCpuLayout,
   COURIER_RECEIVER_GROUP_ID,
   COURIER_YARD_LAYOUTS,
   type CourierYardLayout,
@@ -914,6 +917,11 @@ export function courierSuccessionRun(): HeadlessRun {
   };
 }
 
+export function courierCpuRun(layout: CourierCpuLayout): HeadlessRun {
+  const scenario = createCourierCpuScenario(layout);
+  return { schemaVersion: 1, battleId: scenario.scenarioId, scenario, finalTick: 750 };
+}
+
 export function shallowCrossingRun(layout: TerrainGateLayout): HeadlessRun {
   const scenario = createTerrainGateScenario(layout);
   const battleId = `${scenario.scenarioId}-exchange`;
@@ -1552,6 +1560,17 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(courierSuccessionRun(), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--messenger-cpu') {
+    const requested = process.argv[3] ?? 'clear';
+    const layout = COURIER_CPU_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown Messenger CPU layout. Choose ${COURIER_CPU_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(courierCpuRun(layout), createRapierSpatialQueries))}\n`,
     );
     return;
   }

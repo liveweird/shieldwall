@@ -38,8 +38,12 @@ Unfinished speech and packets still awaiting handoff end when their original iss
 
 The owning faction sees who holds command, the latest loss and its tick. Authored command and courier groups retain their memberships. [Messenger Succession checkpoint](../development/l06-messenger-succession-checkpoint.md)
 
+## CPU delegation
+
+With the optional CPU commander rules, tactical groups use the same timed voice calls and physical courier handoffs as player groups. The CPU chooses a candidate from its faction observation and checks voice range, bearing and interruptions against its known map and weather. It can turn or reposition its commander, bring the runner closer, or wait for a pending delivery to resolve. A local staging instruction leaves the tactical order available for the next decision.
+
+The commander, runner and authored successors keep their service roles. The CPU uses the current commander association after battlefield succession. The normal submission and delivery rules handle acknowledgements, failures and return. [CPU Messenger checkpoint](../development/l06-cpu-messenger-checkpoint.md)
+
 ## Drill controls
 
 Try a direct call from the starting post, then send the runner across the gate. The **Guarded** version puts an engaging enemy watch at the opening. The same normal melee and morale systems determine interception. A conscious runner can be moved back to the command post with a local order after completion.
-
-The remaining L06 work covers CPU planning.

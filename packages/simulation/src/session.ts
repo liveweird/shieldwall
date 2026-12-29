@@ -111,6 +111,7 @@ import {
   COURIER_LIFECYCLE_RULESET_ID,
   COURIER_REGROUP_RULESET_ID,
   COURIER_SUCCESSION_RULESET_ID,
+  COURIER_CPU_RULESET_ID,
   FIRE_RULESET_ID,
   FREE_ANIMALS_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -377,6 +378,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return COURIER_LIFECYCLE_SESSION_BUILD;
     case COURIER_REGROUP_RULESET_ID:
     case COURIER_SUCCESSION_RULESET_ID:
+    case COURIER_CPU_RULESET_ID:
       return rulesetId;
     case FIRE_RULESET_ID:
       return FIRE_SESSION_BUILD;
@@ -2466,6 +2468,11 @@ export class BattleSession {
         feedback,
         this.terrain && memoNavigation
           ? { model: this.terrain, navigation: memoNavigation }
+          : undefined,
+        this.scenario.rulesetId === COURIER_CPU_RULESET_ID
+          ? this.scenario
+              .commanderSuccessors!.filter((candidate) => candidate.factionId === factionId)
+              .map(({ groupId }) => groupId)
           : undefined,
       );
       controller.routeMemo.completeDecision(decision.decisions.length > 0);

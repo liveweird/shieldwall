@@ -16,6 +16,7 @@ import type {
   VehicleContact,
 } from '../../contracts/src/index.js';
 import { selectCoverRoute, type CoverRouteSelection } from './aiRoutes.js';
+import { planCommandDelivery, type CommandDeliveryGeometry } from './commanderCommunication.js';
 import { getWeaponProfile } from './equipment.js';
 import { createFormationPlan } from './formation.js';
 import { bodyWithinReach, handPosition, signedFacingDelta } from './meleeGeometry.js';
@@ -42,6 +43,7 @@ import {
 } from './perception.js';
 import {
   COVER_ROUTING_RULESET_ID,
+  COURIER_CPU_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -109,6 +111,12 @@ export interface AiCommanderState {
   readonly reserveReleased: boolean;
   readonly groups: readonly GroupCommitment[];
   readonly ferryContested?: FerryContestedAiState;
+  readonly communicationStage?: {
+    readonly recipientGroupId: string;
+    readonly recipientRevision: number;
+    readonly groupId: string;
+    readonly commandId: string;
+  };
 }
 
 interface GroupMetrics {
@@ -158,6 +166,22 @@ interface KnownMap {
 interface KnownTerrain {
   readonly model: TerrainModel;
   readonly navigation: MovementPlanningQueries;
+}
+
+function commandDeliveryGeometry(
+  observation: FactionObservation,
+  map: KnownMap,
+): CommandDeliveryGeometry | undefined {
+  const { arenaBoundsMeters, obstacles = [] } = observation;
+  const { terrain, sight, planning } = map;
+  if (!arenaBoundsMeters || !terrain || !sight || !planning) return undefined;
+  return {
+    blocksVision: (from, to) => sight.blocksVision(from, to),
+    elevationAt: (point) => terrain.sample(point)?.heightMeters ?? Number.NaN,
+    canMove: (from, to) =>
+      planFormationRoute(from, to, [{ x: 0, z: 0 }], arenaBoundsMeters, obstacles, planning) !==
+      undefined,
+  };
 }
 
 export function createAiCommanderState(): AiCommanderState {
@@ -1459,6 +1483,7 @@ export function decideAi(
   previous: AiCommanderState,
   feedback: readonly CommandOutcome[],
   knownTerrain?: KnownTerrain,
+  commanderReserveGroups: readonly string[] = [],
 ): {
   state: AiCommanderState;
   commands: readonly Command[];
@@ -1476,6 +1501,10 @@ export function decideAi(
   }
   if (prior.lastDecisionTick === observation.tick) {
     return { state: prior, commands: [], decisions: [] };
+  }
+  const communication = observation.rulesetId === COURIER_CPU_RULESET_ID;
+  if (communication && feedback.some(({ status }) => status === 'accepted')) {
+    return { state: { ...prior, lastDecisionTick: observation.tick }, commands: [], decisions: [] };
   }
 
   const obstacles = observation.obstacles ?? [];
@@ -1527,8 +1556,18 @@ export function decideAi(
       : {}),
   };
   const ferry = decideFerryContestedOrders(observation, prior.ferryContested, feedback, terrain);
+  const communicationGeometry = communication
+    ? commandDeliveryGeometry(observation, map)
+    : undefined;
+  const serviceGroups = communication
+    ? new Set([
+        observation.commander?.groupId,
+        observation.courier?.groupId,
+        ...commanderReserveGroups,
+      ])
+    : undefined;
   const groups = observation.ownGroups
-    .filter((group) => !ferry.claimed.includes(group.groupId))
+    .filter((group) => !ferry.claimed.includes(group.groupId) && !serviceGroups?.has(group.groupId))
     .sort((left, right) => compareIdentifiers(left.groupId, right.groupId));
   const previousByGroup = new Map(prior.groups.map((group) => [group.groupId, group]));
   const visible = visibleContacts(observation);
@@ -1720,6 +1759,16 @@ export function decideAi(
     const old = previousByGroup.get(group.groupId);
     if (old) nextGroups.set(group.groupId, old);
   }
+  const stage = prior.communicationStage;
+  const isStagedRecipient = (group: ObservedGroup) =>
+    stage?.recipientGroupId === group.groupId && stage.recipientRevision === group.revision;
+  let nextStage: AiCommanderState['communicationStage'];
+  if (communication)
+    evaluations.sort(
+      (left, right) =>
+        Number(isStagedRecipient(right.group)) - Number(isStagedRecipient(left.group)) ||
+        right.candidate.score - left.candidate.score,
+    );
   for (const evaluation of evaluations) {
     const { candidate, group, previous: old } = evaluation;
     const key = orderKey(candidate.order);
@@ -1735,6 +1784,57 @@ export function decideAi(
         evaluation.invalidated ||
         previousOutcome?.status === 'executed');
     const commandId = shouldCommand ? `ai-${observation.tick}-${commands.length}` : undefined;
+    let delivery: Command['delivery'];
+    if (communication) {
+      if (!commandId || !communicationGeometry) continue;
+      const step = planCommandDelivery(
+        observation,
+        group,
+        communicationGeometry,
+        isStagedRecipient(group) ? stage : undefined,
+      );
+      if (step.kind === 'wait') continue;
+      if (step.kind === 'staging') {
+        nextStage = isStagedRecipient(group) ? stage : undefined;
+        break;
+      }
+      if (step.kind === 'local') {
+        const action = step.order.kind === 'form' ? 'form' : 'advance';
+        commands.push({
+          schemaVersion: 1,
+          commandId,
+          issuerFactionId: observation.factionId,
+          groupId: step.group.groupId,
+          groupRevision: step.group.revision,
+          order: step.order,
+          battleId: observation.battleId,
+        });
+        decisions.push({
+          tick: observation.tick,
+          factionId: observation.factionId,
+          groupId: step.group.groupId,
+          groupRevision: step.group.revision,
+          plan: evaluation.plan,
+          action,
+          score: candidate.score,
+          reason:
+            action === 'form'
+              ? 'face the recipient before speaking'
+              : 'reposition for order delivery',
+          committedUntilTick: observation.tick,
+          candidates: [{ action, score: candidate.score, feasible: true }],
+          commandId,
+        });
+        nextStage = {
+          recipientGroupId: group.groupId,
+          recipientRevision: group.revision,
+          groupId: step.group.groupId,
+          commandId,
+        };
+        break;
+      }
+      if (step.kind === 'courier') delivery = 'courier';
+    }
     if (candidate.order && commandId) {
       commands.push({
         schemaVersion: 1,
@@ -1744,6 +1844,7 @@ export function decideAi(
         groupRevision: group.revision,
         order: candidate.order,
         battleId: observation.battleId,
+        ...(delivery ? { delivery } : {}),
       });
     }
     const committedUntilTick =
@@ -1810,6 +1911,7 @@ export function decideAi(
           ? { pendingCommandId: old.pendingCommandId }
           : {}),
     });
+    if (communication) break;
   }
 
   return {
@@ -1823,6 +1925,7 @@ export function decideAi(
         compareIdentifiers(left.groupId, right.groupId),
       ),
       ...(ferry.state ? { ferryContested: ferry.state } : {}),
+      ...(nextStage ? { communicationStage: nextStage } : {}),
     },
     commands,
     decisions,

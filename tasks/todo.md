@@ -393,8 +393,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify the quiet and rain Listening Yard drill with movement-derived footstep reports, hidden-source privacy and deterministic expiry. [Listening Yard checkpoint](../docs/development/l05-listening-yard-checkpoint.md).
   - [x] Qualify observation-derived reference-footstep coverage for selected warriors and groups, using the authoritative weather and obstruction rules. [Reference-footstep checkpoint](../docs/development/l05-reference-footsteps-checkpoint.md).
   - [ ] Extend acoustic behavior, additional sound classes and CPU responses.
-- [ ] **L06 — Optional commander character and delayed orders**
-  - Status: in progress. Pursuit, return, recall, reassignment, delayed regrouping and commander succession are qualified. CPU planning is next.
+- [x] **L06 — Optional commander character and delayed orders**
   - Scope: commander position, voice-based order range, localized orders, messengers, delivery and recipient lifecycle.
   - Acceptance: commander can give direct orders within effective voice conditions or send a messenger to a distant group. Messengers require actual travel and may be intercepted or killed, causing a failed delivery. Explicit pending/delivered/failed states and group-regroup policy. CPU opponent uses the same constraints if enabled.
   - Verify: audible/intelligible range, terrain/weather effects, delayed delivery and cancellation, messenger interception/death, leader loss, stale recipients, pause and speed invariance.
@@ -405,7 +404,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify automatic return, recall and reassignment through a fresh physical handoff. [Messenger Return checkpoint](../docs/development/l06-messenger-return-checkpoint.md).
   - [x] Deliver split and merge orders through the delayed command channel, preserving revision checks and atomic execution. [Messenger Regroup checkpoint](../docs/development/l06-messenger-regroup-checkpoint.md).
   - [x] Qualify commander succession and the treatment of pending speech, unhanded packets and orders already with the runner. [Messenger Succession checkpoint](../docs/development/l06-messenger-succession-checkpoint.md).
-  - [ ] Exercise CPU planning through the same voice, courier, return and succession rules.
+  - [x] Exercise CPU planning through the same voice, courier, return and succession rules. [CPU Messenger checkpoint](../docs/development/l06-cpu-messenger-checkpoint.md).
 - [ ] **L07 — Campaign**
   - Scope: persistent strategic progression and linked skirmishes, with design and historical setting to be specified after the sandbox.
   - Acceptance: agreed campaign scenario sequence uses the qualified battle simulation and preserves the relevant outcomes between battles.
