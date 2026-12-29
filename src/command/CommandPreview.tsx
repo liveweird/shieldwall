@@ -196,6 +196,14 @@ import {
   type EngagementStanceLayout,
 } from '../../packages/simulation/src/engagementStanceScenario.js';
 import {
+  createLocalGuardScenario,
+  LOCAL_GUARD_DEFENDER_ID,
+  LOCAL_GUARD_LAYOUTS,
+  LOCAL_GUARD_LEFT_ID,
+  LOCAL_GUARD_RIGHT_ID,
+  type LocalGuardLayout,
+} from '../../packages/simulation/src/localGuardScenario.js';
+import {
   createFireScenario,
   FIRE_PRESETS,
   type FirePreset,
@@ -400,6 +408,7 @@ const isRaisedDeckArena =
 const isClearanceTrial = query.get('arena') === 'clearance-trial';
 const isFormationContactArena = query.get('arena') === 'formation-contact';
 const isEngagementStanceArena = query.get('arena') === 'engagement-stance';
+const isLocalGuardArena = query.get('arena') === 'guard-trial';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
@@ -543,6 +552,22 @@ const engagementLayoutLabels: Record<EngagementStanceLayout, string> = {
   depleted: 'Out of arrows',
   bow: 'Bow range',
 };
+const guardLayout =
+  LOCAL_GUARD_LAYOUTS.find((layout) => layout === query.get('guard-layout')) ?? 'side-lone';
+const guardLayoutLabels: Record<LocalGuardLayout, string> = {
+  'front-lone': 'Front, lone defender',
+  'side-lone': 'Side, lone defender',
+  'rear-lone': 'Rear, lone defender',
+  'front-line': 'Front, shield line',
+  'side-line': 'Side, shield line',
+  'rear-line': 'Rear, shield line',
+  'rear-warning': 'Rear, ally warning',
+};
+const guardWarriors = new Map([
+  [LOCAL_GUARD_DEFENDER_ID, 'Defender'],
+  [LOCAL_GUARD_LEFT_ID, 'Left ally'],
+  [LOCAL_GUARD_RIGHT_ID, 'Right ally'],
+]);
 const engagementStanceLabels = {
   'attack-on-sight': 'Attack on sight',
   'attack-when-engaged': 'Attack when engaged',
@@ -592,6 +617,7 @@ const hasTerrain =
   isClearanceTrial ||
   isFormationContactArena ||
   isEngagementStanceArena ||
+  isLocalGuardArena ||
   isFireArena ||
   isStructuresArena ||
   isFlankingTrial ||
@@ -666,6 +692,7 @@ const commandArenas = [
   'clearance-trial',
   'formation-contact',
   'engagement-stance',
+  'guard-trial',
   'fire',
   'structures',
   'custom',
@@ -735,6 +762,8 @@ function commandArenaHref(
     if (formationContactLayout !== 'open') params.set('contact-layout', formationContactLayout);
     if (!formationContactFootwork) params.set('footwork', 'fixed');
   }
+  if (arena === 'guard-trial' && guardLayout !== 'side-lone')
+    params.set('guard-layout', guardLayout);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
     params.set('defense-layout', engagementStanceLayout);
   if (arena === 'fire') params.set('fire', selectedFire);
@@ -829,6 +858,8 @@ function createCommandScenario() {
       return createFormationContactScenario(formationContactLayout, formationContactFootwork);
     case 'engagement-stance':
       return createEngagementStanceScenario(undefined, engagementStanceLayout);
+    case 'guard-trial':
+      return createLocalGuardScenario(guardLayout);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
     case 'shifting-crossing':
@@ -1353,6 +1384,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Clearance Trial', 'clearance-trial', isClearanceTrial),
       scenario('Formation Contact', 'formation-contact', isFormationContactArena),
       scenario('Engagement Stances', 'engagement-stance', isEngagementStanceArena),
+      scenario('Guard Trial', 'guard-trial', isLocalGuardArena),
     ],
   },
   {
@@ -2875,6 +2907,7 @@ function CommandBattle({
                       isClearanceTrial ||
                       isFormationContactArena ||
                       isEngagementStanceArena ||
+                      isLocalGuardArena ||
                       isFireArena ||
                       isStructuresArena ||
                       isRidgeFenceArena ||
@@ -2931,6 +2964,8 @@ function CommandBattle({
                 `Formation Contact · ${formationContactLabels[formationContactLayout]}`
               ) : isEngagementStanceArena ? (
                 `Engagement Stances · ${engagementLayoutLabels[engagementStanceLayout]}`
+              ) : isLocalGuardArena ? (
+                `Guard Trial · ${guardLayoutLabels[guardLayout]}`
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
@@ -3243,33 +3278,35 @@ function CommandBattle({
                           ? 'Formation Contact tactical arena'
                           : isEngagementStanceArena
                             ? 'Engagement Stances tactical arena'
-                            : isCrossingArena
-                              ? `${crossingTitle} tactical arena`
-                            : isListeningYardArena
-                              ? 'Listening Yard tactical arena'
-                              : isFrankishEstateArena
-                                ? 'Frankish Estate tactical arena'
-                                : isStructuresArena
-                                  ? 'Timber Gate tactical arena'
-                                  : isFireArena
-                                    ? 'Fire tactical arena'
-                                    : supportsRanged
-                                      ? 'Ranged tactical arena'
-                                      : isCombinedSkirmishArena
-                                        ? 'Combined skirmish tactical arena'
-                                        : isSkirmishArena
-                                          ? 'Skirmish tactical arena'
-                                          : isMoraleArena
-                                            ? 'Morale tactical arena'
-                                            : isShieldwallArena
-                                              ? 'Shieldwall tactical arena'
-                                              : isDuelArena
-                                                ? 'Melee duel tactical arena'
-                                                : isTrafficArena
-                                                  ? 'Traffic tactical arena'
-                                                  : isChokepointArena
-                                                    ? 'Chokepoint tactical arena'
-                                                    : 'Condition drill tactical arena'
+                            : isLocalGuardArena
+                              ? 'Guard Trial tactical arena'
+                              : isCrossingArena
+                                ? `${crossingTitle} tactical arena`
+                                : isListeningYardArena
+                                  ? 'Listening Yard tactical arena'
+                                  : isFrankishEstateArena
+                                    ? 'Frankish Estate tactical arena'
+                                    : isStructuresArena
+                                      ? 'Timber Gate tactical arena'
+                                      : isFireArena
+                                        ? 'Fire tactical arena'
+                                        : supportsRanged
+                                          ? 'Ranged tactical arena'
+                                          : isCombinedSkirmishArena
+                                            ? 'Combined skirmish tactical arena'
+                                            : isSkirmishArena
+                                              ? 'Skirmish tactical arena'
+                                              : isMoraleArena
+                                                ? 'Morale tactical arena'
+                                                : isShieldwallArena
+                                                  ? 'Shieldwall tactical arena'
+                                                  : isDuelArena
+                                                    ? 'Melee duel tactical arena'
+                                                    : isTrafficArena
+                                                      ? 'Traffic tactical arena'
+                                                      : isChokepointArena
+                                                        ? 'Chokepoint tactical arena'
+                                                        : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -4009,6 +4046,44 @@ function CommandBattle({
                 </select>
               </label>
               <span>Choose Engage nearby to let the Reed line fight. Hold fixes its position.</span>
+            </section>
+          )}
+
+          {isLocalGuardArena && (
+            <section className="command-preview__weather-bar" aria-label="Guard inspection">
+              <label>
+                Encounter
+                <select
+                  value={guardLayout}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('guard-trial'), window.location.origin);
+                    next.searchParams.set('guard-layout', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {LOCAL_GUARD_LAYOUTS.map((layout) => (
+                    <option key={layout} value={layout}>
+                      {guardLayoutLabels[layout]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <ul>
+                {observation?.ownEntities
+                  .filter(({ entityId }) => guardWarriors.has(entityId))
+                  .map((entity) => (
+                    <li
+                      key={entity.entityId}
+                      data-guard-warrior={entity.entityId}
+                      data-facing-radians={entity.facingRadians}
+                      data-shield-braced={entity.shieldBraced === true}
+                    >
+                      {guardWarriors.get(entity.entityId)} · Facing{' '}
+                      {Math.round((entity.facingRadians * 180) / Math.PI) % 360}°{' · '}
+                      {entity.shieldBraced ? 'Braced in shieldwall' : 'Unbraced'}
+                    </li>
+                  ))}
+              </ul>
             </section>
           )}
 

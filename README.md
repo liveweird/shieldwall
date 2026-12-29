@@ -192,6 +192,8 @@ Open [Formation Contact](http://127.0.0.1:5173/?mode=command&arena=formation-con
 
 Open [Engagement Stances](http://127.0.0.1:5173/?mode=command&arena=engagement-stance) to compare Attack on sight, Attack when engaged and Remain passive under Hold or explicit orders. [Engagement Stances checkpoint](docs/development/l13b-engagement-stance-checkpoint.md).
 
+Open [Guard Trial](http://127.0.0.1:5173/?mode=command&arena=guard-trial) to compare front, flank, rear and warned rear approaches. The guard inspection shows each warrior's facing and brace. [Guard Trial checkpoint](docs/development/l13c-local-guard-checkpoint.md).
+
 The runner accepts a versioned `HeadlessRun` JSON document through standard input. See the [battle protocol](docs/architecture/battle-protocol.md) and [schema](packages/contracts/schema/battle-v1.schema.json) for the formats. When changing the schema, regenerate the checked-in types with a writable bind for the generated source directory:
 
 ```sh

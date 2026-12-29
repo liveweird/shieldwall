@@ -150,6 +150,7 @@ import {
   supportsFormationContact,
   supportsMeleeClearance,
   ENGAGEMENT_STANCE_RULESET_ID,
+  LOCAL_GUARD_RULESET_ID,
   supportsEngagementStance,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
@@ -181,6 +182,7 @@ import {
   DEFAULT_ENGAGEMENT_STANCE,
   type AutomaticCombatIntent,
 } from './engagementStance.js';
+import { LocalGuard } from './localGuard.js';
 import {
   VOICE_ORDER_FACING_HALF_ANGLE_RADIANS,
   VOICE_ORDER_MAXIMUM_RANGE_METERS,
@@ -486,7 +488,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case FORMATION_CONTACT_RULESET_ID:
       return FORMATION_CONTACT_RULESET_ID;
     case ENGAGEMENT_STANCE_RULESET_ID:
-      return ENGAGEMENT_STANCE_RULESET_ID;
+    case LOCAL_GUARD_RULESET_ID:
+      return rulesetId;
     case STRUCTURES_RULESET_ID:
       return STRUCTURES_SESSION_BUILD;
     case STRUCTURES_V3_RULESET_ID:
@@ -814,6 +817,7 @@ export class BattleSession {
   private readonly characterConditionEnabled: boolean;
   private readonly shieldwallEnabled: boolean;
   private readonly rangedEnabled: boolean;
+  private readonly localGuard?: LocalGuard;
   private readonly terrain?: TerrainModel;
   private readonly walkableStructure?: WalkableStructureGeometry;
   private readonly surfaceAssignments?: Map<Identifier, SurfaceAssignment>;
@@ -1348,6 +1352,7 @@ export class BattleSession {
     if (!supportsCourierRuleset(this.scenario.rulesetId) && this.scenario.couriers !== undefined)
       invalidScenario('Couriers require the courier-orders ruleset.');
     this.validateCommanderSuccessors();
+    if (this.scenario.rulesetId === LOCAL_GUARD_RULESET_ID) this.localGuard = new LocalGuard();
     this.refreshShieldBraces();
     this.refreshMoraleProjection();
     this.publishPerception();
@@ -7466,6 +7471,28 @@ export class BattleSession {
     };
   }
 
+  private advanceLocalGuard(sight: VisualFrame): boolean {
+    const defenders: LivingEntity[] = [];
+    for (const group of this.groups.values()) {
+      if (
+        group.activeOrder.kind !== 'engage' &&
+        (group.activeOrder.kind !== 'hold' || group.engagementStance === 'remain-passive')
+      )
+        continue;
+      for (const id of group.movementMemberIds) {
+        const entity = this.entityById.get(id)!;
+        if (
+          entity.equipment?.shieldProfileId &&
+          canFollowOrders(entity) &&
+          entity.meleeState?.phase !== 'wind-up' &&
+          (entity.weaponState === undefined || entity.weaponState.mode === 'melee')
+        )
+          defenders.push(entity);
+      }
+    }
+    return this.localGuard!.advance(sight, this.entities, defenders, this.visibilityGeometry!);
+  }
+
   /** One combat snapshot and damage commit for mounted contact, melee and arrow flight. */
   private advancePerceivedBattle(
     startPositions: ReadonlyMap<string, PositionMeters>,
@@ -7491,7 +7518,11 @@ export class BattleSession {
     this.acoustics?.advance(tick, this.entities, startPositions, this.environment!.current);
     const priorAutomaticCombat = this.automaticCombatIntents();
     melee.prepareTick(tick, this.entities, this.engagedEntityIds(priorAutomaticCombat));
-    const actionSight = this.makePerceptionFrame();
+    let actionSight = this.makePerceptionFrame();
+    if (this.localGuard && actionSight && this.advanceLocalGuard(actionSight)) {
+      this.refreshShieldBraces();
+      actionSight = this.makePerceptionFrame();
+    }
     if (actionSight) this.perceptionMemory!.capture(actionSight, this.entities);
     const horseHits: HorseCombatHit[] = [];
     const mountedCombat =

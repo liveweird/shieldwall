@@ -218,6 +218,11 @@ import {
   type EngagementStanceLayout,
 } from './engagementStanceScenario.js';
 import {
+  createLocalGuardScenario,
+  LOCAL_GUARD_LAYOUTS,
+  type LocalGuardLayout,
+} from './localGuardScenario.js';
+import {
   createMountedScenario,
   MOUNTED_GROUP_ID,
   MOUNTED_HORSE_ID,
@@ -1155,6 +1160,11 @@ export function engagementStanceRun(
   };
 }
 
+export function localGuardRun(layout: LocalGuardLayout): HeadlessRun {
+  const scenario = createLocalGuardScenario(layout);
+  return { schemaVersion: 1, battleId: `${scenario.scenarioId}-drill`, scenario, finalTick: 90 };
+}
+
 export function ridgeFenceRun(line: RidgeFenceLinePreset = 'intact'): HeadlessRun {
   const scenario = createRidgeFenceScenario(line);
   const battleId = `ridge-fence-${line}-battle`;
@@ -1874,6 +1884,17 @@ async function main(): Promise<void> {
     await initializeRapier();
     const run = formationContactRun(layout, movement !== 'fixed', movement === 'interrupt');
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--guard-trial') {
+    const requested = process.argv[3] ?? 'side-lone';
+    const layout = LOCAL_GUARD_LAYOUTS.find((value) => value === requested);
+    if (!layout)
+      throw new Error(`Unknown Guard Trial layout. Choose ${LOCAL_GUARD_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(localGuardRun(layout), createRapierSpatialQueries))}\n`,
+    );
     return;
   }
   if (process.argv[2] === '--engagement-stance') {

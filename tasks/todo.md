@@ -469,9 +469,10 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Verify matched approaches under all three stances, including an unseen attacker, idle defense, Hold, withdrawal, an explicit attack order, a depleted archer, and shaken or routing warriors. Check that target detection, suitable equipment, reach, space and morale still govern each reaction.
   - Evidence: playable stance comparison, a response before the first hit, a passive shield interception, independent stance and withdrawal orders, and legacy observation compatibility. [Engagement Stances checkpoint](../docs/development/l13b-engagement-stance-checkpoint.md).
 
-- [ ] **L13c — Flank and rear protection**
+- [x] **L13c — Flank and rear protection**
   - Extend the existing facing and shield geometry with local reactions to perceived threats from the side or rear. Evaluate nearby allies covering different directions. Turning can expose the original frontage, and a stowed shield retains only its physical coverage.
   - Verify matched front, side and rear contacts against a lone warrior and a line. Include an unseen approach and a case where an ally observes the threat. Depend on L13b for the local reaction and order rules.
+  - Evidence: playable frontal, flank, unseen rear and locally warned rear comparisons, with complementary guard directions and physical shield facing. [Guard Trial checkpoint](../docs/development/l13c-local-guard-checkpoint.md).
 
 - [ ] **L13d — Active shield defense and weapon parries**
   - Test a wider shield-side interception against a narrower, timed weapon parry. Use actual equipment contact, reach, orientation, readiness and clear space to resolve both actions. Calibrate their relative effectiveness in a matched duel.
