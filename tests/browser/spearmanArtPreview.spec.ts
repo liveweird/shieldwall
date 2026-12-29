@@ -58,17 +58,18 @@ test('loads Green Pike during close inspection in a regular 12v12 skirmish', asy
     await inspect.selectOption('reed-wall-1', { timeout: 45_000 });
     await page.getByRole('button', { name: 'Overlook' }).click();
     await expect(spearman).toHaveAttribute('data-warrior-detail', 'low');
-    await expect(spearman).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(spearman).toHaveAttribute('data-warrior-art', 'green-pike');
     expect(assetRequests).toBe(0);
 
     await close.click();
-    await expect(spearman).toHaveAttribute('data-warrior-detail', 'high');
-    await expect(spearman).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(spearman).toHaveAttribute('data-warrior-detail', 'low');
+    await expect(spearman).toHaveAttribute('data-warrior-art', 'green-pike');
     await expect.poll(() => assetRequests).toBe(1);
   } finally {
     releaseAsset();
   }
-  await expect(spearman).toHaveAttribute('data-warrior-art', 'green-pike', { timeout: 60_000 });
+  await expect(spearman).toHaveAttribute('data-warrior-detail', 'high', { timeout: 60_000 });
+  await expect(spearman).toHaveAttribute('data-warrior-art', 'green-pike');
   await inspect.selectOption('reed-wall-5');
   await close.click();
   const leader = page.locator('output[data-entity-id="reed-wall-5"]');
@@ -88,6 +89,7 @@ test('uses the stock high-detail warrior when Green Pike cannot load', async ({ 
     if (new URL(response.url()).pathname === greenPikeAsset) assetResponses.push(response.status());
   });
   await page.route(`**${greenPikeAsset}`, (route) => route.fulfill({ status: 404 }));
+  await page.route('**/assets/green-pike-low.glb', (route) => route.fulfill({ status: 404 }));
   await page.goto('/?mode=command&arena=shieldwall&renderer=webgl');
   await page.getByLabel('Inspect warrior').selectOption('reed-wall-1', { timeout: 45_000 });
   await page.getByRole('button', { name: 'Close inspection' }).click();

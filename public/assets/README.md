@@ -46,7 +46,7 @@ The owner supplied `green_pike.glb` for adaptation in Shieldwall. The source ide
 
 Run `sh tools/assets/import-green-pike.sh ~/Downloads/green_pike.glb` from the repository root. The [wrapper](../../tools/assets/import-green-pike.sh) mounts the input read-only and installs pinned meshoptimizer and sharp versions inside a disposable asset container. The [adapter](../../tools/assets/import-green-pike.mjs) checks the source hash, simplifies the textured surface, fits the common rig and clips, separates the measured spear and shield, and adds a gilt leader clasp. It writes the self-contained `green-pike.glb` with embedded JPEG base color, packed occlusion/roughness/metallic and normal maps. The source-specific cuts and bone landmarks need refitting for any other sculpt.
 
-Only close Reed Norse spear-and-shield infantry use this file. The battlefield loads it on demand, retaining the regular kit while pending or on failure. The `Body` extras include strand indices for the twelve appearance profiles. The other nodes are `Shield`, `Spear` and `LeaderCloak`. Dropping the spear or changing to another kit switches back to the full roster asset. The [Green Pike checks](../../tests/battlefield/greenPike.test.ts) cover validation, budget, grip seams, appearance and animation.
+Reed Norse spear-and-shield infantry use this sculpt. The `Body` extras include strand indices for the twelve appearance profiles. The other nodes are `Shield`, `Spear` and `LeaderCloak`. Dropping the spear or changing to another kit switches back to the full roster asset. The [Green Pike checks](../../tests/battlefield/greenPike.test.ts) cover validation, budget, grip seams, appearance and animation.
 
 ## Green Axe
 
@@ -54,11 +54,21 @@ The owner supplied `green_axe.glb` for adaptation in Shieldwall. The source iden
 
 Run `sh tools/assets/import-green-axe.sh ~/Downloads/green_axe.glb` from the repository root. The [shared importer](../../tools/assets/import-sculpt.mjs) verifies and simplifies the source, fits the rig and packages the embedded maps. The [axeman adapter](../../tools/assets/import-green-axe.mjs) corrects the eyes, knee fabric and cloak tint on the supplied surface, separates the axe at the grip and fits the animation tracks. The shield and leader clasp come from Shieldwall. The resulting `green-axe.glb` supplies `Body`, `Axe`, `Shield` and `LeaderCloak`. Its close-view and equipment fallback rules match Green Pike’s for the corresponding loadout.
 
+## Green Sword
+
+The owner supplied `green_sword.glb` for adaptation in Shieldwall. The ComfyUI source has SHA-256 `19d5349c4f1b06781fa08b3e50a0da0cb506686e87207405ceedbc2006e6e8b5`. Keep that file outside the bundle. As with the other supplied sculpts, no separate redistribution license was supplied. Confirm rights before external distribution.
+
+Run `sh tools/assets/import-green-sword.sh ~/Downloads/green_sword.glb`, then `sh tools/assets/generate-imported-warrior-lods.sh sword` from the repository root. The [adapter](../../tools/assets/import-green-sword.mjs) fits the sword and original round shield, weights the cloak, and adds a leader clasp. The [material definitions](../../tools/assets/sword-materials.mjs) and [texture baker](../../tools/assets/bake-sculpt.mjs) restore the damaged side of the sculpt and rebuild its surface maps. The fitted and reduced files contain `Body`, `Shield`, `Sword` and `LeaderCloak`. See the [art comparison](../../docs/design/warrior-redesign.md#green-sword).
+
 ## Green Bow
 
 The owner supplied `green_bow.glb` for adaptation in Shieldwall. The source identifies ComfyUI as the generator. Its SHA-256 is `cf4fbe3cdec2ede18ee7f85318fb9625be1679b51547604bb60839d612f11caa`. Keep the original file outside the bundle. As with the other supplied sculpts, no separate redistribution license was supplied. Confirm rights before external distribution.
 
-Run `sh tools/assets/import-green-bow.sh ~/Downloads/green_bow.glb` from the repository root. The [archer adapter](../../tools/assets/import-green-bow.mjs) fits the supplied tunic, cap, bow and quiver to the common skeleton. It uses Shieldwall’s [bow pose solver](../../tools/assets/bow-pose.mjs) and replaces the baked cord with a string that follows `BowNock`. The fitted shield, scabbard and leader clasp are Shieldwall geometry. The resulting `green-bow.glb` contains `Body`, `Bow`, `Quiver`, `StowedShield`, `StowedSword` and `LeaderCloak`. Only close Reed Norse bow users load this file. The stock kit covers other weapons and distances.
+Run `sh tools/assets/import-green-bow.sh ~/Downloads/green_bow.glb` from the repository root. The [archer adapter](../../tools/assets/import-green-bow.mjs) fits the supplied tunic, cap, bow and quiver to the common skeleton. It uses Shieldwall’s [bow pose solver](../../tools/assets/bow-pose.mjs) and replaces the baked cord with a string that follows `BowNock`. The fitted shield, scabbard and leader clasp are Shieldwall geometry. The resulting `green-bow.glb` contains `Body`, `Bow`, `Quiver`, `StowedShield`, `StowedSword` and `LeaderCloak`. Reed Norse bow users load this sculpt with the bow in hand. The stock kit covers other weapons.
+
+## Fitted distance variants
+
+Run `sh tools/assets/generate-imported-warrior-lods.sh pike axe bow sword` to regenerate the reduced models from the fitted GLBs. The generator simplifies the meshes, bakes the source base colors into vertices and preserves the skeleton, fitted equipment and animation clips. Each `green-*-low.glb` records the SHA-256 of its fitted input. Regenerate it when the fitted source changes. The game loads the reduced asset at formation distance and keeps it visible while the close asset loads.
 
 ## Procedural inspection baseline
 

@@ -43,7 +43,8 @@ async function expectStableShadowMap(page: Page) {
 test('keeps the selected warrior in high detail during dense close inspection', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  // Full shadows can make the 200-warrior camera cycle slow in software WebGL.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
@@ -70,8 +71,11 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await overlook.click();
   await expect(visual).toHaveAttribute('data-low-detail-warriors', '200');
   await expect(simplerShadows).toHaveAttribute('aria-pressed', 'false');
-  // 1,802 non-cloak casters plus three primitives for the one visible friendly leader cloak.
-  await expect.poll(casterCount).toBe(1805);
+  // The 75 fitted Reed infantry register four meshes each, the 75 stock Hill infantry
+  // register eight, and the 50 stock archers register twelve. Also count two terrain
+  // casters and the Reed leader clasp.
+  const fullShadowCasters = 75 * 4 + 75 * 8 + 50 * 12 + 2 + 1;
+  await expect.poll(casterCount, { timeout: 45_000 }).toBe(fullShadowCasters);
   const enemyMeshes = (await visual.getAttribute('data-enemy-meshes'))!;
   const fogEndMeters = (await visual.getAttribute('data-fog-end-meters'))!;
   await expectStableShadowMap(page);
@@ -129,11 +133,11 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await expect.poll(casterCount).toBe(202);
   await simplerShadows.click();
   await expect(simplerShadows).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(casterCount).toBe(1805);
+  await expect.poll(casterCount).toBe(fullShadowCasters);
   await expect(visual).toHaveAttribute('data-enemy-meshes', enemyMeshes);
   await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
   await close.click();
-  await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'high', { timeout: 45_000 });
 
   await resetShadowDiagnostics(page);
   await page.getByRole('button', { name: '1×', exact: true }).click();

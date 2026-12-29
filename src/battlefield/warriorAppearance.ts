@@ -286,14 +286,21 @@ function fittedGeometry(
 function fittedSculpt(source: Geometry, strands: readonly number[], index: number, axe: boolean) {
   const profile = profiles[index];
   const positions = new Float32Array(source.getVerticesData(VertexBuffer.PositionKind)!);
-  const colors = new Float32Array((positions.length / 3) * 4).fill(1);
+  const sourceColors = source.getVerticesData(VertexBuffer.ColorKind);
+  const stride = source.getVertexBuffer(VertexBuffer.ColorKind)?.getSize() ?? 4;
+  const colors = sourceColors
+    ? new Float32Array(sourceColors)
+    : new Float32Array((positions.length / 3) * stride).fill(1);
   // Match each profile to the sculpt's own base shade, once per cached variant.
   const baseHair: Tint = axe ? [0.21, 0.095, 0.046] : profiles[0].hair;
   const tint = profile.hair.map((value, c) => {
     const ratio = value / baseHair[c];
     return axe ? Math.min(3.2, Math.pow(ratio, 0.72)) : Math.min(1.75, ratio);
   });
-  for (const i of strands) colors.set(tint, i * 4);
+  for (const vertex of strands) {
+    for (let channel = 0; channel < tint.length; channel++)
+      colors[vertex * stride + channel] *= tint[channel];
+  }
   for (let i = 0; i < positions.length; i += 3) {
     const x = positions[i] - (axe ? 0.041 : 0.012),
       y = positions[i + 1] - (axe ? 0.049 : 0),
@@ -315,7 +322,7 @@ function fittedSculpt(source: Geometry, strands: readonly number[], index: numbe
   }
   const copy = source.copy(source.id + (axe ? '-green-axe-' : '-green-pike-') + index);
   copy.setVerticesData(VertexBuffer.PositionKind, positions, false, 3);
-  copy.setVerticesData(VertexBuffer.ColorKind, colors, false, 4);
+  copy.setVerticesData(VertexBuffer.ColorKind, colors, false, stride);
   return copy;
 }
 

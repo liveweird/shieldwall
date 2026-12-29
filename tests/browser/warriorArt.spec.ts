@@ -42,9 +42,7 @@ async function playUntilArcherState(page: Page, label: string, expected: string)
   );
 }
 
-test('loads Green Axe for close inspection and restores stock art at distance', async ({
-  page,
-}) => {
+test('switches Green Axe between inspection and formation details', async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript(() => {
@@ -83,17 +81,18 @@ test('loads Green Axe for close inspection and restores stock art at distance', 
     await inspectWarrior.selectOption('reed-axemen-1', { timeout: 45_000 });
     await overlook.click();
     await expect(leader).toHaveAttribute('data-warrior-detail', 'low');
-    await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(leader).toHaveAttribute('data-warrior-art', 'green-axe');
     expect(requests).toBe(0);
 
     await close.click();
-    await expect(leader).toHaveAttribute('data-warrior-detail', 'high');
-    await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(leader).toHaveAttribute('data-warrior-detail', 'low');
+    await expect(leader).toHaveAttribute('data-warrior-art', 'green-axe');
     await expect.poll(() => requests).toBe(1);
   } finally {
     releaseAsset();
   }
-  await expect(leader).toHaveAttribute('data-warrior-art', 'green-axe', { timeout: 45_000 });
+  await expect(leader).toHaveAttribute('data-warrior-detail', 'high', { timeout: 45_000 });
+  await expect(leader).toHaveAttribute('data-warrior-art', 'green-axe');
   await expect(leader).toHaveAttribute('data-weapon-kind', 'axe');
   await expect(page.locator('[data-friendly-cloaks]')).toHaveAttribute('data-friendly-cloaks', '1');
 
@@ -105,10 +104,102 @@ test('loads Green Axe for close inspection and restores stock art at distance', 
   }
   await overlook.click();
   await expect(leader).toHaveAttribute('data-warrior-detail', 'low');
-  await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(leader).toHaveAttribute('data-warrior-art', 'green-axe');
   await close.click();
+  await expect(leader).toHaveAttribute('data-warrior-detail', 'high');
   await expect(leader).toHaveAttribute('data-warrior-art', 'green-axe');
   expect(requests).toBe(1);
+});
+
+test('switches Green Sword between inspection and formation details for a Norse leader', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  let releaseAsset!: () => void;
+  const assetGate = new Promise<void>((resolve) => {
+    releaseAsset = resolve;
+  });
+  let requests = 0;
+  await page.route('**/assets/green-sword.glb', async (route) => {
+    requests++;
+    await assetGate;
+    await route.continue();
+  });
+  await page.route('**/assets/green-sword-low.glb', async (route) => {
+    await assetGate;
+    await route.continue();
+  });
+  const leader = page.locator('output[data-entity-id="reed-reserve-3"]');
+  const close = page.getByRole('button', { name: 'Close inspection' });
+  const overlook = page.getByRole('button', { name: 'Overlook' });
+  const angle = page.getByLabel('Warrior angle');
+  const capture = async (label: string, view?: string) => {
+    if (view) await angle.selectOption(view);
+    await page.evaluate(() => new Promise<void>((ready) => requestAnimationFrame(() => ready())));
+    const clip = await page.getByLabel('Tactical battlefield', { exact: true }).boundingBox();
+    if (!clip) throw new Error('Missing tactical canvas');
+    await page.screenshot({ clip, path: test.info().outputPath(`green-sword-${label}.png`) });
+  };
+  try {
+    await page.goto('/?mode=command&arena=skirmish&renderer=webgl');
+    await page.getByLabel('Selected group').selectOption('reed-reserve', { timeout: 45_000 });
+    await page.getByLabel('Inspect warrior').selectOption('reed-reserve-3');
+    await overlook.click();
+    await expect(leader).toHaveAttribute('data-warrior-detail', 'low');
+    await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(leader).toHaveAttribute('data-weapon-kind', 'sword');
+    expect(requests).toBe(0);
+
+    await close.click();
+    await expect(leader).toHaveAttribute('data-warrior-detail', 'high');
+    await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+    await expect.poll(() => requests).toBe(1);
+  } finally {
+    releaseAsset();
+  }
+  await expect(leader).toHaveAttribute('data-warrior-art', 'green-sword', { timeout: 45_000 });
+  await expect(leader).toHaveAttribute('data-warrior-detail', 'high', { timeout: 45_000 });
+  await expect(leader).toHaveAttribute('data-weapon-kind', 'sword');
+  await expect(page.locator('[data-friendly-cloaks]')).toHaveAttribute('data-friendly-cloaks', '2');
+  await capture('three-quarter', 'three-quarter');
+
+  await overlook.click();
+  await expect(leader).toHaveAttribute('data-warrior-detail', 'low');
+  await expect(leader).toHaveAttribute('data-warrior-art', 'green-sword');
+  await capture('formation');
+  await close.click();
+  await expect(leader).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(leader).toHaveAttribute('data-warrior-art', 'green-sword');
+  expect(requests).toBe(1);
+});
+
+test('switches to Green Sword when a spearman draws his spare and back to stock when he drops it', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto('/?mode=command&arena=weapon-loss&renderer=webgl');
+  await inspect(page, 'reed-stance-defender', 'reed-stance-defender-1', 'spear');
+  const defender = page.locator('output[data-entity-id="reed-stance-defender-1"]');
+  await expect(defender).toHaveAttribute('data-warrior-art', 'green-pike', { timeout: 45_000 });
+  const drop = page.getByRole('button', { name: 'Drop weapon' });
+  const play = page.getByRole('button', { name: '1×', exact: true });
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  const weapons = page.getByRole('list', { name: 'Visible weapons on the ground' });
+
+  await drop.click();
+  await play.click();
+  await expect(weapons.getByRole('listitem')).toContainText('Norse spear');
+  await pause.click();
+  await expect(defender).toHaveAttribute('data-weapon-kind', 'sword');
+  await expect(defender).toHaveAttribute('data-warrior-art', 'green-sword', { timeout: 45_000 });
+
+  await drop.click();
+  await play.click();
+  await expect(weapons.getByRole('listitem').filter({ hasText: 'Norse sword' })).toBeVisible();
+  await pause.click();
+  await expect(defender).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(defender).toHaveAttribute('data-warrior-art', 'stock');
 });
 
 test('loads Green Bow for a close archer and restores stock when he draws his sword', async ({
@@ -161,17 +252,18 @@ test('loads Green Bow for a close archer and restores stock when he draws his sw
     await page.getByRole('button', { name: 'Shoot visible targets' }).click();
     await playUntilArcherState(page, 'Ranged phase', 'drawing');
     await expect(archer).toHaveAttribute('data-weapon-kind', 'bow');
-    await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
     expect(requests).toBe(0);
 
     await close.click();
-    await expect(archer).toHaveAttribute('data-warrior-detail', 'high');
-    await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
+    await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
     await expect.poll(() => requests).toBe(1);
   } finally {
     releaseAsset();
   }
-  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow', { timeout: 45_000 });
+  await expect(archer).toHaveAttribute('data-warrior-detail', 'high', { timeout: 45_000 });
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
   await expect(page.locator('[data-friendly-cloaks]')).toHaveAttribute('data-friendly-cloaks', '1');
   const angle = page.getByLabel('Warrior angle');
   const clip = await page.getByLabel('Tactical battlefield', { exact: true }).boundingBox();
@@ -194,8 +286,9 @@ test('loads Green Bow for a close archer and restores stock when he draws his sw
 
   await overlook.click();
   await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
-  await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
   await close.click();
+  await expect(archer).toHaveAttribute('data-warrior-detail', 'high');
   await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
 
   await page.getByRole('button', { name: 'Engage nearby' }).click();

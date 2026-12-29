@@ -233,7 +233,8 @@ export interface RoutePreviewTelemetry {
 }
 
 type WarriorDetail = 'high' | 'low';
-type ImportedWarriorArt = 'green-pike' | 'green-axe' | 'green-bow';
+type ImportedWarriorArt = 'green-pike' | 'green-axe' | 'green-bow' | 'green-sword';
+type ImportedWarriorAsset = ImportedWarriorArt | `${ImportedWarriorArt}-low`;
 type WarriorArt = 'stock' | ImportedWarriorArt;
 export type WarriorCulture = 'norse' | 'frankish';
 type WarriorContainers = Readonly<Record<'reed' | 'hill', Record<WarriorDetail, AssetContainer>>>;
@@ -538,7 +539,7 @@ export class BattlefieldScene {
   private currentObstacleKey = '';
   private disposed = false;
   private readonly importedWarriorAssets = new Map<
-    ImportedWarriorArt,
+    ImportedWarriorAsset,
     { request: AbortController; container?: AssetContainer }
   >();
   private pointerDown: PointerPress | null = null;
@@ -1197,6 +1198,7 @@ export class BattlefieldScene {
   }
 
   setCameraPreset(preset: BattlefieldCameraPreset): void {
+    this.figureDetailDirty = true;
     this.camera.movement.resetZoomVelocity();
     this.camera.movement.resetRotationVelocity();
     this.camera.movement.resetPanVelocity();
@@ -2481,6 +2483,7 @@ export class BattlefieldScene {
     equipment: EquipmentLoadout | undefined,
     weaponState?: WeaponState,
     leader = false,
+    mounted = false,
   ): Figure {
     const root = new TransformNode(`figure-${entityId}`, this.scene);
     const reedKit = this.observation?.factionId === 'hill' ? !own : own;
@@ -2492,7 +2495,7 @@ export class BattlefieldScene {
     const figure: Figure = {
       entityId,
       root,
-      skin: this.createFigureSkin(root, entityId, own, kitFaction, leader, 'low', visible),
+      skin: this.createFigureSkin(root, entityId, own, kitFaction, leader, 'low', visible, mounted),
       own,
       kitFaction,
       leader,
@@ -2501,7 +2504,7 @@ export class BattlefieldScene {
       ...(stowedGear ? { stowedGear } : {}),
       pose: initialWarriorPoseState(),
       lastPoseTick: -1,
-      mounted: false,
+      mounted,
     };
     this.setStowedGear(figure);
     this.syncFigureShadowCasters(figure);
@@ -2509,12 +2512,12 @@ export class BattlefieldScene {
     return figure;
   }
 
-  private async loadWarriorArt(art: ImportedWarriorArt): Promise<void> {
+  private async loadWarriorArt(filename: ImportedWarriorAsset): Promise<void> {
     const request = new AbortController();
     const asset: { request: AbortController; container?: AssetContainer } = { request };
-    this.importedWarriorAssets.set(art, asset);
+    this.importedWarriorAssets.set(filename, asset);
     try {
-      const response = await fetch(`/assets/${art}.glb`, { signal: request.signal });
+      const response = await fetch(`/assets/${filename}.glb`, { signal: request.signal });
       if (!response.ok) return;
       const bytes = await response.arrayBuffer();
       if (this.disposed) return;
@@ -2526,19 +2529,24 @@ export class BattlefieldScene {
       asset.container = container;
       this.figureDetailDirty = true;
     } catch {
-      // The stock skin remains available while loading and after a failed request.
+      // The figure keeps an available skin when this asset cannot load.
     }
+  }
+
+  private warriorArtContainer(art: ImportedWarriorArt, detail: WarriorDetail) {
+    const filename: ImportedWarriorAsset = detail === 'low' ? `${art}-low` : art;
+    if (!this.importedWarriorAssets.has(filename)) void this.loadWarriorArt(filename);
+    return this.importedWarriorAssets.get(filename)?.container;
   }
 
   private importedWarriorArtFor(
     entityId: string,
     own: boolean,
     kitFaction: keyof WarriorContainers,
-    detail: WarriorDetail,
     visible: Figure['visibleGear'],
+    mounted: boolean,
   ): ImportedWarriorArt | undefined {
-    if (detail !== 'high' || this.warriorCulture !== 'norse' || kitFaction !== 'reed')
-      return undefined;
+    if (this.warriorCulture !== 'norse' || kitFaction !== 'reed') return undefined;
     const gear = visible.nodes;
     if (!this.spearmanArtPreview && gear.has('Quiver') && gear.has('Bow')) return 'green-bow';
     if (!gear.has('Shield') || gear.has('Quiver')) return undefined;
@@ -2546,6 +2554,7 @@ export class BattlefieldScene {
       return own && entityId === 'reed-wall-1' && gear.has('Spear') ? 'green-pike' : undefined;
     if (gear.has('Spear')) return 'green-pike';
     if (gear.has('Axe')) return 'green-axe';
+    if (!mounted && gear.has('Sword')) return 'green-sword';
     return undefined;
   }
 
@@ -2557,10 +2566,10 @@ export class BattlefieldScene {
     leader: boolean,
     detail: WarriorDetail,
     visible: Figure['visibleGear'],
+    mounted = false,
   ): FigureSkin {
-    const art = this.importedWarriorArtFor(entityId, own, kitFaction, detail, visible);
-    if (art && !this.importedWarriorAssets.has(art)) void this.loadWarriorArt(art);
-    const imported = art ? this.importedWarriorAssets.get(art)?.container : undefined;
+    const art = this.importedWarriorArtFor(entityId, own, kitFaction, visible, mounted);
+    const imported = art ? this.warriorArtContainer(art, detail) : undefined;
     const container = imported ?? this.warriorContainers[kitFaction][detail];
     const prefix = `${own ? 'own' : 'contact'}-${entityId}-${detail}-`;
     const instance = container.instantiateModelsToScene(
@@ -2605,7 +2614,10 @@ export class BattlefieldScene {
         // A held weapon can leave its bind-pose bounds in a close view.
         if (
           belongsToSourceNode(mesh, 'Spear') ||
-          (imported && (belongsToSourceNode(mesh, 'Axe') || belongsToSourceNode(mesh, 'Bow')))
+          (imported &&
+            (belongsToSourceNode(mesh, 'Axe') ||
+              belongsToSourceNode(mesh, 'Bow') ||
+              belongsToSourceNode(mesh, 'Sword')))
         )
           mesh.alwaysSelectAsActiveMesh = true;
       }
@@ -2652,7 +2664,7 @@ export class BattlefieldScene {
       }
     }
     setLeaderCloakVisibility(skin, own, leader);
-    if (detail === 'low') {
+    if (detail === 'low' && !imported) {
       const rigidShield = this.rigidShieldBatches.attach(kitFaction, skin);
       if (rigidShield) skin.rigidShield = rigidShield;
     }
@@ -2682,6 +2694,8 @@ export class BattlefieldScene {
 
   private updateFigureDetails(): void {
     if (!this.figureDetailDirty) return;
+    // ArcRotateCamera computes its position from the pending preset on demand.
+    this.camera.getViewMatrix();
     this.figureDetailDirty = false;
     const candidates: { figure: Figure; distance: number }[] = [];
     for (const figure of this.figures.values()) {
@@ -2699,27 +2713,30 @@ export class BattlefieldScene {
       candidates.slice(0, HIGH_DETAIL_WARRIOR_LIMIT).map(({ figure }) => figure),
     );
     const changes: { figure: Figure; detail: WarriorDetail }[] = [];
-    for (const figure of this.figures.values()) {
-      if (figure.skin.detail === 'high' && !close.has(figure))
-        changes.push({ figure, detail: 'low' });
-    }
-    for (const figure of close) {
-      if (figure.skin.detail === 'low') {
-        changes.push({ figure, detail: 'high' });
-        continue;
-      }
-      if (figure.skin.art !== 'stock') continue;
+    const queueChange = (figure: Figure, detail: WarriorDetail) => {
       const art = this.importedWarriorArtFor(
         figure.entityId,
         figure.own,
         figure.kitFaction,
-        'high',
         figure.visibleGear,
+        figure.mounted,
       );
-      if (!art) continue;
-      const asset = this.importedWarriorAssets.get(art);
-      if (!asset) void this.loadWarriorArt(art);
-      else if (asset.container) changes.push({ figure, detail: 'high' });
+      let imported = art ? this.warriorArtContainer(art, detail) : undefined;
+      if (art && detail === 'high' && !imported) {
+        // Keep the fitted silhouette while the inspection asset loads.
+        imported = this.warriorArtContainer(art, 'low');
+        if (imported) detail = 'low';
+      }
+      const nextArt = (imported && art) || 'stock';
+      if (figure.skin.detail !== detail || figure.skin.art !== nextArt)
+        changes.push({ figure, detail });
+    };
+    for (const figure of this.figures.values()) {
+      if (figure.skin.detail === 'high' && !close.has(figure)) queueChange(figure, 'low');
+    }
+    for (const figure of close) queueChange(figure, 'high');
+    for (const figure of this.figures.values()) {
+      if (figure.skin.detail === 'low' && !close.has(figure)) queueChange(figure, 'low');
     }
     this.figureDetailDirty = changes.length > DETAIL_CHANGES_PER_FRAME;
     for (const { figure, detail } of changes.slice(0, DETAIL_CHANGES_PER_FRAME))
@@ -2730,7 +2747,7 @@ export class BattlefieldScene {
     }
   }
 
-  private replaceFigureSkin(figure: Figure, detail: WarriorDetail): void {
+  private replaceFigureSkin(figure: Figure, detail: WarriorDetail, mounted = figure.mounted): void {
     const previous = figure.skin;
     figure.skin = this.createFigureSkin(
       figure.root,
@@ -2740,6 +2757,7 @@ export class BattlefieldScene {
       figure.leader,
       detail,
       figure.visibleGear,
+      mounted,
     );
     // A fitted sculpt has different bind landmarks from the stock models.
     if (figure.skin.art !== previous.art) delete figure.poseTransition;
@@ -2821,16 +2839,17 @@ export class BattlefieldScene {
   private updateFigureEquipment(
     figure: Figure,
     equipment: EquipmentLoadout | undefined,
-    weaponState?: WeaponState,
+    weaponState: WeaponState | undefined,
+    mounted: boolean,
   ): void {
     const visible = visibleEquipment(equipment, weaponState);
-    if (figure.equipmentKey === visible.key) return;
+    if (figure.equipmentKey === visible.key && figure.mounted === mounted) return;
     const art = this.importedWarriorArtFor(
       figure.entityId,
       figure.own,
       figure.kitFaction,
-      figure.skin.detail,
       visible,
+      mounted,
     );
     // Stock skins omit the dagger unless the loadout includes one.
     const rebuild =
@@ -2839,7 +2858,7 @@ export class BattlefieldScene {
     figure.equipmentKey = visible.key;
     figure.visibleGear = visible;
     if (rebuild) {
-      this.replaceFigureSkin(figure, figure.skin.detail);
+      this.replaceFigureSkin(figure, figure.skin.detail, mounted);
       return;
     }
     if (art && figure.skin.art === 'stock') this.figureDetailDirty = true;
@@ -2867,6 +2886,7 @@ export class BattlefieldScene {
         entity.equipment,
         entity.weaponState,
         leader,
+        mounted,
       );
     }
     if (figure.leader !== leader) {
@@ -2875,7 +2895,7 @@ export class BattlefieldScene {
       this.syncFigureShadowCasters(figure);
       this.invalidateShadows();
     }
-    this.updateFigureEquipment(figure, entity.equipment, entity.weaponState);
+    this.updateFigureEquipment(figure, entity.equipment, entity.weaponState, mounted);
     figure.root.position.set(
       entity.positionMeters.x,
       entity.positionMeters.y,
@@ -2920,9 +2940,16 @@ export class BattlefieldScene {
     let figure = this.figures.get(contact.entityId);
     if (!figure || figure.own) {
       if (figure) this.disposeFigure(figure);
-      figure = this.createFigure(contact.entityId, false, contact.equipment, contact.weaponState);
+      figure = this.createFigure(
+        contact.entityId,
+        false,
+        contact.equipment,
+        contact.weaponState,
+        false,
+        mounted,
+      );
     }
-    this.updateFigureEquipment(figure, contact.equipment, contact.weaponState);
+    this.updateFigureEquipment(figure, contact.equipment, contact.weaponState, mounted);
     figure.root.position.set(
       contact.positionMeters.x,
       contact.positionMeters.y,
