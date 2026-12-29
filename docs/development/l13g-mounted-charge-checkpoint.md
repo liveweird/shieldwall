@@ -17,6 +17,8 @@ The matched approaches are `open`, `short`, `shield` and `blocked`. Rider varian
 
 Speed is sampled from the actual canter, aligned to the impact point, and must be at least 3 m/s with a facing error within π/10. Effective moving mass uses a provisional 360 kg horse plus the actual rider, equipment and authored carried load. Rider weapon control comes from the existing equipment and condition system. The normalized charge contribution multiplies aligned speed by a mass scale and a separate rider control scale, with a maximum of 0.22 severity. These are game calibration parameters. The existing first geometric contact determines whether a weapon hits a body or encounters clearance geometry, a shield or empty space. A correctly aligned canter adds severity only after a physical body hit. Factions can view normal witnessed contact events and only the rider's side receives the charge measurements.
 
+An active calibrated canter projects the release point from current movement. If its rolled aim is out of weapon reach at that point, the rider tries a torso aim with the same dispersion or waits for a new opening. Weapon contact at release still uses the actual committed ray. Shield interception, obstruction and a target stepping clear can prevent a body hit. With Charge received at each tick from 25 through 80, all 168 open trials across the three rider variants reached a boosted first hit. The original tick 30 measurements below still apply.
+
 | Matched case | First rider contact | Speed (m/s) | Moving mass (kg) | Weapon control | Severity bonus |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Open, standard | Torso, tick 171 | 4.677 | 438.35 | 0.929 | +0.157 |
@@ -37,3 +39,4 @@ The headless replay reconstructs exact new traces, and the 1× and 4× Worker cl
 - Matched measurements in `test-results/l13g-metrics.ndjson`.
 - S25 baseline and current exports in `test-results/l13g-s25-*-baseline.json` and `test-results/l13g-s25-*-current.json`.
 - Focused container results in `test-results/l13g-focused.log` and `test-results/l13g-browser.log`.
+- Receipt-tick comparison in `test-results/l13g-receipt-matrix.ndjson` and `test-results/l13g-receipt-matrix-fixed.ndjson`. Late-receipt regressions and repeated Chromium qualification in `test-results/l13g-race-focused.log` and `test-results/l13g-race-browser.log`.
