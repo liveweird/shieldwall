@@ -115,6 +115,7 @@ import {
   TERRAIN_GATES_V6_RULESET_ID,
   TERRAIN_GATES_V7_RULESET_ID,
   TERRAIN_GATES_V8_RULESET_ID,
+  TERRAIN_GATES_V9_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -356,6 +357,7 @@ export {
   TERRAIN_GATES_V6_RULESET_ID,
   TERRAIN_GATES_V7_RULESET_ID,
   TERRAIN_GATES_V8_RULESET_ID,
+  TERRAIN_GATES_V9_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -426,6 +428,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case TERRAIN_GATES_V7_RULESET_ID:
       return TERRAIN_GATES_V7_SESSION_BUILD;
     case TERRAIN_GATES_V8_RULESET_ID:
+    case TERRAIN_GATES_V9_RULESET_ID:
       return rulesetId;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
@@ -1673,9 +1676,41 @@ export class BattleSession {
       if (this.trafficReservations[index].winner.factionId === factionId)
         this.trafficReservations.splice(index, 1);
     }
+    this.clearFactionTrafficWaiters(factionId);
+  }
+
+  private clearFactionTrafficWaiters(factionId: Identifier): void {
     for (const group of this.terrainTrafficWaiters.keys()) {
       if (group.factionId === factionId) this.terrainTrafficWaiters.delete(group);
     }
+  }
+
+  /** An opening may improve pending routes but cannot withdraw ownership from an occupied lane. */
+  private retainOccupiedTrafficForOpening(factionId: Identifier): ReadonlySet<GroupState> {
+    const continuing = new Set<GroupState>();
+    for (let index = this.trafficReservations.length - 1; index >= 0; index--) {
+      const reservation = this.trafficReservations[index];
+      const { winner, loser, follower } = reservation;
+      if (winner.factionId !== factionId) continue;
+      if (
+        !this.trafficOccupiesClaim(reservation, winner) &&
+        !this.trafficOccupiesClaim(reservation, loser) &&
+        !(follower && this.trafficOccupiesClaim(reservation, follower.group))
+      ) {
+        this.trafficReservations.splice(index, 1);
+        continue;
+      }
+      if (this.installedMoveMatches(winner, reservation.winnerCommandId)) continuing.add(winner);
+      if (this.installedMoveMatches(loser, reservation.loserCommandId)) continuing.add(loser);
+      if (
+        follower &&
+        !follower.withdrawn &&
+        this.installedMoveMatches(follower.group, follower.commandId)
+      )
+        continuing.add(follower.group);
+    }
+    this.clearFactionTrafficWaiters(factionId);
+    return continuing;
   }
 
   private markTrafficPlanningDirty(factionId: Identifier): void {
@@ -1697,7 +1732,11 @@ export class BattleSession {
       for (const group of movers) {
         const commandId = group.movement?.commandId;
         const intent = this.trafficIntent(group);
-        if (commandId && intent && gateDirection(intent, gate)) moves.set(group, commandId);
+        if (!commandId || !intent) continue;
+        const crosses = intent.checkedRoutes
+          ? gateEntriesOnRoutes(intent.checkedRoutes, [gate]).length > 0
+          : gateDirection(intent, gate) !== 0;
+        if (crosses) moves.set(group, commandId);
       }
       for (const reservation of this.trafficReservations) {
         if (
@@ -1748,7 +1787,11 @@ export class BattleSession {
         : this.createObstacleLayout(obstacles);
     this.retainTrafficDuringWidening(factionId, layout);
     this.knownLayouts.set(factionId, layout);
-    this.clearFactionTraffic(factionId);
+    const continuing =
+      this.scenario.rulesetId === TERRAIN_GATES_V9_RULESET_ID
+        ? this.retainOccupiedTrafficForOpening(factionId)
+        : undefined;
+    if (!continuing) this.clearFactionTraffic(factionId);
     this.markTrafficPlanningDirty(factionId);
     for (const entityId of this.routingPlans.keys()) {
       if (this.entityById.get(entityId)!.factionId === factionId)
@@ -1758,6 +1801,7 @@ export class BattleSession {
       const { movement, activeOrder } = group;
       if (
         group.factionId === factionId &&
+        !continuing?.has(group) &&
         group.movementMemberIds.length > 0 &&
         movement?.commandId !== undefined &&
         movement.status !== 'arrived' &&
@@ -5522,6 +5566,19 @@ export class BattleSession {
     );
   }
 
+  private trafficOccupiesClaim(reservation: TrafficReservation, group: GroupState): boolean {
+    const ids =
+      reservation.winnerDirection === undefined ? group.movementMemberIds : group.memberIds;
+    return (
+      (reservation.gate.passage !== undefined || reservation.routeAware === true) &&
+      ids.some((id) =>
+        (reservation.occupiedGates ?? [reservation.gate]).some((gate) =>
+          gateContainsPoint(gate, this.entityById.get(id)!.positionMeters),
+        ),
+      )
+    );
+  }
+
   private releaseTrafficReservations(): void {
     for (let index = this.trafficReservations.length - 1; index >= 0; index--) {
       const reservation = this.trafficReservations[index];
@@ -5548,13 +5605,7 @@ export class BattleSession {
       const tailRelease = reservation.winnerDirection !== undefined;
       const occupiedIds = (group: GroupState) =>
         tailRelease ? group.memberIds : group.movementMemberIds;
-      const tailInside = (group: GroupState) =>
-        (reservation.gate.passage || reservation.routeAware) &&
-        occupiedIds(group).some((id) =>
-          (reservation.occupiedGates ?? [reservation.gate]).some((gate) =>
-            gateContainsPoint(gate, this.entityById.get(id)!.positionMeters),
-          ),
-        );
+      const tailInside = (group: GroupState) => this.trafficOccupiesClaim(reservation, group);
       const clearedExit = (group: GroupState, direction: -1 | 1 | undefined) => {
         if (reservation.routeAware)
           return (

@@ -2189,6 +2189,13 @@
           "then": { "required": ["terrain", "environment"] }
         },
         {
+          "if": { "properties": { "rulesetId": { "const": "l08-terrain-gates-v9" } } },
+          "then": {
+            "required": ["terrain", "environment", "fire", "structures"],
+            "properties": { "terrain": true, "environment": true, "fire": true, "structures": true }
+          }
+        },
+        {
           "if": { "properties": { "rulesetId": { "const": "l09-winter-v1" } } },
           "then": {
             "required": ["terrain", "environment", "skirmish"],
@@ -3858,7 +3865,8 @@
               "l08-terrain-gates-v5",
               "l08-terrain-gates-v6",
               "l08-terrain-gates-v7",
-              "l08-terrain-gates-v8"
+              "l08-terrain-gates-v8",
+              "l08-terrain-gates-v9"
             ]
           }
         }

@@ -50,6 +50,11 @@ import {
   RETURN_CROSSING_ORDERS,
 } from '../../packages/simulation/src/returnCrossingScenario.js';
 import {
+  createOpeningPassageScenario,
+  OPENING_PASSAGE_ORDERS,
+  TIMBER_FORD_BARRIER_ID,
+} from '../../packages/simulation/src/openingPassageScenario.js';
+import {
   createTerrainGateScenario,
   TERRAIN_GATE_LAYOUTS,
   terrainGateOrders,
@@ -378,6 +383,7 @@ const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
 const isShiftingCrossingArena = query.get('arena') === 'shifting-crossing';
 const isShiftingTrafficArena = query.get('arena') === 'shifting-traffic';
 const isReturnCrossingArena = query.get('arena') === 'return-crossing';
+const isTimberFordArena = query.get('arena') === 'timber-ford';
 const shiftingTrafficModes = ['tail', 'convoy', 'opposing-first'] as const;
 const shiftingTrafficMode =
   shiftingTrafficModes.find((mode) => mode === query.get('traffic-policy')) ?? 'tail';
@@ -388,21 +394,26 @@ const shiftingTrafficLabels = {
 } as const;
 const isShiftingConvoyDrill = isShiftingTrafficArena && shiftingTrafficMode !== 'tail';
 const isBendingFordArena =
-  isShiftingCrossingArena || isShiftingTrafficArena || isReturnCrossingArena;
+  isShiftingCrossingArena || isShiftingTrafficArena || isReturnCrossingArena || isTimberFordArena;
 const isCrossingArena = isShallowCrossingArena || isBendingFordArena;
-const crossingTitle = isReturnCrossingArena
-  ? 'Return Crossing'
-  : isShiftingTrafficArena
-    ? 'Shifting Traffic'
-    : isShiftingCrossingArena
-      ? 'Shifting Crossing'
-      : 'Shallow Crossing';
+const crossingTitle = isTimberFordArena
+  ? 'Timber Ford'
+  : isReturnCrossingArena
+    ? 'Return Crossing'
+    : isShiftingTrafficArena
+      ? 'Shifting Traffic'
+      : isShiftingCrossingArena
+        ? 'Shifting Crossing'
+        : 'Shallow Crossing';
 const shiftingOrderLabels: Record<string, string> = {
   'reed-north-line': 'Prepare north line',
   'reed-south-line': 'Prepare south line',
   'reed-south-followers': 'Prepare south followers',
   'reed-west-return': 'Prepare west line',
   'reed-east-return': 'Prepare east line',
+  ...Object.fromEntries(
+    OPENING_PASSAGE_ORDERS.map(({ groupId, label }) => [groupId, `Prepare ${label}`]),
+  ),
 };
 const isWeatherArena = query.get('arena') === 'weather';
 const isWeatherFordArena = query.get('arena') === 'weather-ford';
@@ -492,13 +503,15 @@ const terrainGateLayoutLabels: Record<TerrainGateLayout, string> = {
   wide: 'Wide shallows',
   single: 'Single lane',
 };
-const terrainGateOpeningOrders = isReturnCrossingArena
-  ? RETURN_CROSSING_ORDERS
-  : isShiftingTrafficArena
-    ? shiftingTrafficOrders(shiftingTrafficMode)
-    : isShiftingCrossingArena
-      ? shiftingCrossingOrders()
-      : terrainGateOrders();
+const terrainGateOpeningOrders = isTimberFordArena
+  ? OPENING_PASSAGE_ORDERS
+  : isReturnCrossingArena
+    ? RETURN_CROSSING_ORDERS
+    : isShiftingTrafficArena
+      ? shiftingTrafficOrders(shiftingTrafficMode)
+      : isShiftingCrossingArena
+        ? shiftingCrossingOrders()
+        : terrainGateOrders();
 const voiceYardLayout: VoiceYardLayout =
   VOICE_YARD_LAYOUTS.find((layout) => layout === query.get('voice-layout')) ?? 'clear';
 const courierYardLayout: CourierYardLayout =
@@ -699,6 +712,7 @@ const commandArenas = [
   'shallow-crossing',
   'shifting-crossing',
   'return-crossing',
+  'timber-ford',
   'shifting-traffic',
   'weather',
   'weather-ford',
@@ -885,6 +899,8 @@ function createCommandScenario() {
       return createLocalGuardScenario(guardLayout);
     case 'shallow-crossing':
       return createTerrainGateScenario(terrainGateLayout);
+    case 'timber-ford':
+      return createOpeningPassageScenario();
     case 'return-crossing':
       return createReturnCrossingScenario();
     case 'shifting-crossing':
@@ -1426,6 +1442,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Shallow Crossing', 'shallow-crossing', isShallowCrossingArena),
       scenario('Shifting Crossing', 'shifting-crossing', isShiftingCrossingArena),
       scenario('Return Crossing', 'return-crossing', isReturnCrossingArena),
+      scenario('Timber Ford', 'timber-ford', isTimberFordArena),
       scenario('Shifting Traffic', 'shifting-traffic', isShiftingTrafficArena),
       scenario('Weather field', 'weather', isWeatherArena, 'Restart weather field'),
       scenario('Weather ford', 'weather-ford', isWeatherFordArena, 'Restart weather ford'),
@@ -3001,7 +3018,7 @@ function CommandBattle({
               ) : isTerrainTrafficArena ? (
                 'Stone Gates · Coordinated passage drill'
               ) : isCrossingArena ? (
-                `${crossingTitle} · ${isReturnCrossingArena ? 'Two fords' : isShiftingConvoyDrill ? shiftingTrafficLabels[shiftingTrafficMode] : isBendingFordArena ? 'Bending ford' : terrainGateLayoutLabels[terrainGateLayout]}`
+                `${crossingTitle} · ${isTimberFordArena ? 'Opening passage' : isReturnCrossingArena ? 'Two fords' : isShiftingConvoyDrill ? shiftingTrafficLabels[shiftingTrafficMode] : isBendingFordArena ? 'Bending ford' : terrainGateLayoutLabels[terrainGateLayout]}`
               ) : isFordArena ? (
                 'Reedwater Ford · CPU skirmish'
               ) : isTerrainSightArena ? (
@@ -4885,14 +4902,26 @@ function CommandBattle({
                 </label>
               )}
               <span>
-                {isReturnCrossingArena
-                  ? 'Issue either line’s move first. Advance briefly, pause, then issue the other move. Both routes return to the south bank through the second ford.'
-                  : isShiftingConvoyDrill
-                    ? `While paused, issue the south line's move. Play briefly at 1× and pause before issuing the ${shiftingTrafficMode === 'convoy' ? 'south followers' : 'north line'} move. Repeat for the last line, then resume.`
-                    : isShiftingTrafficArena
-                      ? 'Prepare and issue the three moves while paused, then start the clock.'
-                      : 'Prepare both bank-to-bank moves while paused, then start the clock.'}
+                {isTimberFordArena
+                  ? 'Issue the crossing moves while paused. The east lines wait for the timber barrier to fall. The open west ford keeps its turn.'
+                  : isReturnCrossingArena
+                    ? 'Issue either line’s move first. Advance briefly, pause, then issue the other move. Both routes return to the south bank through the second ford.'
+                    : isShiftingConvoyDrill
+                      ? `While paused, issue the south line's move. Play briefly at 1× and pause before issuing the ${shiftingTrafficMode === 'convoy' ? 'south followers' : 'north line'} move. Repeat for the last line, then resume.`
+                      : isShiftingTrafficArena
+                        ? 'Prepare and issue the three moves while paused, then start the clock.'
+                        : 'Prepare both bank-to-bank moves while paused, then start the clock.'}
               </span>
+              {isTimberFordArena && (
+                <output>
+                  {observation?.structures?.some(
+                    ({ obstacle, status }) =>
+                      obstacle.obstacleId === TIMBER_FORD_BARRIER_ID && status === 'destroyed',
+                  )
+                    ? 'East ford open'
+                    : 'East ford blocked by timber'}
+                </output>
+              )}
               <div className="command-preview__order-actions">
                 {terrainGateOpeningOrders.map(({ groupId, destinationMeters }) => (
                   <button

@@ -250,6 +250,12 @@ import {
   WAR_DOG_LAYOUTS,
 } from './warDogScenario.js';
 import { createReturnCrossingScenario, RETURN_CROSSING_ORDERS } from './returnCrossingScenario.js';
+import {
+  createOpeningPassageScenario,
+  OPENING_PASSAGE_CASES,
+  OPENING_PASSAGE_ORDERS,
+  type OpeningPassageCase,
+} from './openingPassageScenario.js';
 import { MAX_HEADLESS_TICKS, replayTrace } from './replay.js';
 import {
   BattleSession,
@@ -999,6 +1005,32 @@ export function shiftingCrossingRun(layout: ShiftingCrossingLayout = 'shifting')
     ),
     finalTick: 1_200,
   };
+}
+
+export function openingPassageRun(control: OpeningPassageCase = 'opening'): HeadlessRun {
+  const scenario = createOpeningPassageScenario(control);
+  const battleId = `${scenario.scenarioId}-exchange`;
+  const issue = trainingCommander(battleId);
+  const commands = OPENING_PASSAGE_ORDERS.map(({ groupId, destinationMeters, tick }) =>
+    issue(tick, `cross-${groupId}`, groupId, 1, { kind: 'move', destinationMeters }),
+  );
+  if (control === 'held') {
+    const lead = OPENING_PASSAGE_ORDERS[0];
+    const waiter = OPENING_PASSAGE_ORDERS[2];
+    commands.push(
+      issue(130, 'hold-west-lead', lead.groupId, 1, { kind: 'hold' }),
+      issue(155, 'hold-west-waiter', waiter.groupId, 1, { kind: 'hold' }),
+      issue(220, 'resume-west-lead', lead.groupId, 1, {
+        kind: 'move',
+        destinationMeters: lead.destinationMeters,
+      }),
+      issue(550, 'resume-west-waiter', waiter.groupId, 1, {
+        kind: 'move',
+        destinationMeters: waiter.destinationMeters,
+      }),
+    );
+  }
+  return { schemaVersion: 1, battleId, scenario, commands, finalTick: 1_800 };
 }
 
 export function returnCrossingRun(routeAware = true, eastFirst = false): HeadlessRun {
@@ -1782,6 +1814,16 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(shiftingCrossingRun(layout), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--timber-ford') {
+    const request = process.argv[3] ?? 'opening';
+    const control = OPENING_PASSAGE_CASES.find((entry) => entry === request);
+    if (!control) throw new Error('Unknown Timber Ford case. Choose opening, closed, or held.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(openingPassageRun(control), createRapierSpatialQueries))}\n`,
     );
     return;
   }
