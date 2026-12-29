@@ -124,6 +124,48 @@ describe('L13g mounted charge', () => {
     });
   });
 
+  it.each([45, 50])(
+    'lands the reachable body strike when Charge is received at tick %i',
+    (tick) => {
+      const input = mountedChargeRun('open', 'ballast');
+      input.commands![1].receivedTick = tick;
+      const trace = runHeadless(input, createRapierSpatialQueries);
+      const reed = trace.finalObservations!.find(({ factionId }) => factionId === 'reed')!;
+      expect(reedImpact(reed)).toMatchObject({
+        result: 'hit',
+        tick: tick + 145,
+        region: 'torso',
+        mountedCharge: { speedMetersPerSecond: expect.any(Number) },
+      });
+      expect(reedImpact(reed)?.mountedCharge?.speedMetersPerSecond).toBeGreaterThan(4);
+    },
+  );
+
+  it('still misses if the target steps clear of the committed mounted strike', () => {
+    const input = mountedChargeRun('open', 'ballast');
+    input.commands![1].receivedTick = 45;
+    input.commands!.push({
+      receivedTick: 180,
+      boundFactionId: 'hill',
+      command: {
+        schemaVersion: 1,
+        battleId: input.battleId,
+        commandId: 'step-clear-of-charge',
+        issuerFactionId: 'hill',
+        groupId: 'hill-foot',
+        groupRevision: 1,
+        order: { kind: 'move', destinationMeters: { x: 5, z: -8 } },
+      },
+    });
+    const trace = runHeadless({ ...input, finalTick: 190 }, createRapierSpatialQueries);
+    const reed = trace.finalObservations!.find(({ factionId }) => factionId === 'reed')!;
+    const hill = trace.finalObservations!.find(({ factionId }) => factionId === 'hill')!;
+    expect(hill.ownEntities[0].positionMeters.x).toBeGreaterThan(0.35);
+    expect(hill.ownEntities[0].condition?.wounds).toEqual([]);
+    expect(reedImpact(reed)).toMatchObject({ result: 'miss', tick: 190 });
+    expect(reedImpact(reed)?.mountedCharge).toBeUndefined();
+  });
+
   it('makes carried load slower to accelerate and harder to brake at a matched speed', () => {
     const standard = brakeAtMatchedSpeed('standard');
     const ballast = brakeAtMatchedSpeed('ballast');
