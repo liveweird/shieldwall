@@ -3225,7 +3225,10 @@
       "type": "object",
       "allOf": [
         {
-          "if": { "properties": { "rulesetId": { "const": "l13-engagement-stance-v1" } } },
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l13-engagement-stance-v1" } }
+          },
           "then": {
             "properties": {
               "ownGroups": {
