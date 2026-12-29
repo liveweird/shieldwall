@@ -98,6 +98,7 @@ import {
   TERRAIN_GATES_V2_RULESET_ID,
   TERRAIN_GATES_V3_RULESET_ID,
   TERRAIN_GATES_V4_RULESET_ID,
+  TERRAIN_GATES_V5_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -134,6 +135,7 @@ import {
   supportsStructuresRuleset,
   supportsTerrainRuleset,
   supportsTerrainTrafficRuleset,
+  supportsTailClearanceRuleset,
   supportsWeatherRuleset,
   supportsMoveDestinationOffsets,
 } from './rulesets.js';
@@ -246,6 +248,7 @@ export const TERRAIN_GATES_SESSION_BUILD = TERRAIN_GATES_RULESET_ID;
 export const TERRAIN_GATES_V2_SESSION_BUILD = TERRAIN_GATES_V2_RULESET_ID;
 export const TERRAIN_GATES_V3_SESSION_BUILD = TERRAIN_GATES_V3_RULESET_ID;
 export const TERRAIN_GATES_V4_SESSION_BUILD = TERRAIN_GATES_V4_RULESET_ID;
+export const TERRAIN_GATES_V5_SESSION_BUILD = TERRAIN_GATES_V5_RULESET_ID;
 export const WEATHER_SESSION_BUILD = 'm3-weather-v1';
 export const WEATHER_V2_SESSION_BUILD = 'm3-weather-v2';
 export const WINTER_SESSION_BUILD = WINTER_RULESET_ID;
@@ -288,6 +291,7 @@ export {
   TERRAIN_GATES_V2_RULESET_ID,
   TERRAIN_GATES_V3_RULESET_ID,
   TERRAIN_GATES_V4_RULESET_ID,
+  TERRAIN_GATES_V5_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -345,6 +349,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return TERRAIN_GATES_V3_SESSION_BUILD;
     case TERRAIN_GATES_V4_RULESET_ID:
       return TERRAIN_GATES_V4_SESSION_BUILD;
+    case TERRAIN_GATES_V5_RULESET_ID:
+      return TERRAIN_GATES_V5_SESSION_BUILD;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
     case WEATHER_V2_RULESET_ID:
@@ -438,6 +444,7 @@ interface TrafficReservation {
   readonly stageOffsets?: readonly GroundPointMeters[];
   readonly winnerDirection?: -1 | 1;
   readonly loserDirection?: -1 | 1;
+  follower?: { readonly group: GroupState; readonly commandId: Identifier; withdrawn?: true };
   crossingStartedTick?: Tick;
   resumeStartedTick?: Tick;
   readonly waiters: Map<GroupState, Identifier | undefined>;
@@ -479,6 +486,7 @@ function uniqueGates(...lists: readonly (readonly NarrowGate[])[]): NarrowGate[]
 
 const TRAFFIC_RETRY_LIMIT_TICKS = 300;
 const TERRAIN_TRAFFIC_REPLAN_TICKS = 18;
+const SHIFTING_CONVOY_HEADWAY_METERS = 1.2;
 const MAXIMUM_TRAFFIC_STAGE_ATTEMPTS_PER_GATE = 4;
 const ROUTING_RETRY_TICKS = 45;
 const ROUTING_REPLAN_BUDGET = 4;
@@ -3168,7 +3176,7 @@ export class BattleSession {
   }
 
   private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
-    if (this.scenario.rulesetId === TERRAIN_GATES_V4_RULESET_ID)
+    if (supportsTailClearanceRuleset(this.scenario.rulesetId))
       group.trafficReadyTick = order.kind === 'move' ? this.currentTick : undefined;
     if (this.walkableStructure) {
       this.installSurfaceMovementOrder(group, order, commandId);
@@ -4917,6 +4925,28 @@ export class BattleSession {
           )
         );
       };
+      const follower = reservation.follower;
+      const followerInside = follower && tailInside(follower.group);
+      if (
+        follower &&
+        !follower.withdrawn &&
+        !followerInside &&
+        follower.group.movement?.status === 'blocked' &&
+        this.currentTick - follower.group.movement.changedTick >= TRAFFIC_RETRY_LIMIT_TICKS
+      ) {
+        // A stalled follower that never entered no longer holds the turn open.
+        follower.withdrawn = true;
+        this.markTrafficPlanningDirty(follower.group.factionId);
+      }
+      const followerPending =
+        follower &&
+        (followerInside ||
+          (!follower.withdrawn &&
+            this.installedMoveMatches(follower.group, follower.commandId) &&
+            follower.group.movement?.status !== 'arrived' &&
+            follower.group.movement?.reason !== 'no-route' &&
+            !clearedExit(follower.group, reservation.winnerDirection)));
+      if (followerPending) continue;
       const winnerInside = tailInside(winner);
       const loserInside = tailInside(loser);
       if (
@@ -4955,6 +4985,11 @@ export class BattleSession {
         return [
           ...(staged && this.installedMoveMatches(winner, winnerCommandId) ? [winner] : []),
           ...(this.installedMoveMatches(loser, loserCommandId) ? [loser] : []),
+          ...(reservation.follower &&
+          !reservation.follower.withdrawn &&
+          this.installedMoveMatches(reservation.follower.group, reservation.follower.commandId)
+            ? [reservation.follower.group]
+            : []),
         ];
       }),
     );
@@ -4986,6 +5021,67 @@ export class BattleSession {
       knownGates.filter(({ key }) => gates.has(key)),
     )?.key;
     return { group, intent, gates, occupiedGates, entryGateKey };
+  }
+
+  private convoyHasHeadway(reservation: TrafficReservation, follower: GroupState): boolean {
+    const direction = reservation.winnerDirection!;
+    const axis = reservation.gate.lengthwise;
+    const position = (id: Identifier) => this.entityById.get(id)!.positionMeters[axis] * direction;
+    const leadTail = Math.min(...reservation.winner.memberIds.map(position));
+    const followerHead = Math.max(...follower.movementMemberIds.map(position));
+    return leadTail - followerHead >= SHIFTING_CONVOY_HEADWAY_METERS;
+  }
+
+  private admitTerrainConvoy(
+    factionId: Identifier,
+    approaches: readonly GateApproach[],
+    assigned: Set<GroupState>,
+  ): void {
+    if (this.scenario.rulesetId !== TERRAIN_GATES_V5_RULESET_ID) return;
+    for (const reservation of this.trafficReservations) {
+      const { winner, loser, gate, winnerDirection } = reservation;
+      if (
+        winner.factionId !== factionId ||
+        winnerDirection === undefined ||
+        reservation.follower ||
+        reservation.resumeStartedTick !== undefined ||
+        reservation.claimedGateKeys?.size !== 1 ||
+        loser.route.length > 0 ||
+        winner.passage ||
+        winner.reformation ||
+        winner.route.length === 0 ||
+        !this.installedMoveMatches(winner, reservation.winnerCommandId) ||
+        !this.installedMoveMatches(loser, reservation.loserCommandId)
+      )
+        continue;
+
+      const ready = (group: GroupState) => group.trafficReadyTick ?? this.currentTick;
+      const oldestOpposing = Math.min(
+        ready(loser),
+        ...approaches
+          .filter(({ gates }) => gates.get(gate.key) === -winnerDirection)
+          .map(({ group }) => ready(group)),
+      );
+      const candidate = approaches
+        .filter(
+          ({ group, intent, gates, occupiedGates }) =>
+            !assigned.has(group) &&
+            intent.aligned &&
+            !group.passage &&
+            !group.reformation &&
+            gates.size === 1 &&
+            gates.get(gate.key) === winnerDirection &&
+            occupiedGates.size === 0 &&
+            ready(group) < oldestOpposing &&
+            this.convoyHasHeadway(reservation, group),
+        )
+        .sort((left, right) => ready(left.group) - ready(right.group))[0];
+      const commandId = candidate?.group.movement?.commandId;
+      if (candidate && commandId) {
+        reservation.follower = { group: candidate.group, commandId };
+        assigned.add(candidate.group);
+      }
+    }
   }
 
   /** Reserve all interacting openings for a transit pair before either side advances. */
@@ -5043,7 +5139,7 @@ export class BattleSession {
             gates.has(gate.key) &&
             ![...gates.keys()].some((key) => claimed.has(key)),
         );
-        if (gate.passage && this.scenario.rulesetId === TERRAIN_GATES_V4_RULESET_ID)
+        if (gate.passage && supportsTailClearanceRuleset(this.scenario.rulesetId))
           available.sort(
             (left, right) =>
               (left.group.trafficReadyTick ?? this.currentTick) -
@@ -5085,6 +5181,7 @@ export class BattleSession {
           }
         }
       }
+      this.admitTerrainConvoy(factionId, approaches, assigned);
       for (const { group, gates, occupiedGates } of approaches) {
         if (assigned.has(group) || occupiedGates.size > 0) continue;
         if ([...gates.keys()].some((key) => claimed.has(key) || conflicting.has(key)))
@@ -5103,7 +5200,7 @@ export class BattleSession {
     assigned: Set<GroupState>,
     layout: ObstacleLayout,
   ): boolean {
-    const tailRelease = gate.passage && this.scenario.rulesetId === TERRAIN_GATES_V4_RULESET_ID;
+    const tailRelease = gate.passage && supportsTailClearanceRuleset(this.scenario.rulesetId);
     const plan = planTrafficYield(
       first.intent,
       second.intent,
@@ -5265,13 +5362,24 @@ export class BattleSession {
     waiting: ReadonlySet<GroupState>;
     yielding: ReadonlySet<GroupState>;
     stagingOffsets: ReadonlyMap<GroupState, readonly GroundPointMeters[]>;
+    followers: ReadonlySet<GroupState>;
   } {
     const waiting = new Set<GroupState>();
     const yielding = new Set<GroupState>();
+    const followers = new Set<GroupState>();
     const stagingOffsets = new Map<GroupState, readonly GroundPointMeters[]>();
     const assigned = this.assignedTrafficGroups();
     for (const reservation of this.trafficReservations) {
-      const { winner, loser } = reservation;
+      const { winner, loser, follower } = reservation;
+      if (
+        follower &&
+        !follower.withdrawn &&
+        follower.group.movement?.status !== 'arrived' &&
+        this.installedMoveMatches(follower.group, follower.commandId)
+      ) {
+        followers.add(follower.group);
+        if (!this.convoyHasHeadway(reservation, follower.group)) waiting.add(follower.group);
+      }
       if (
         reservation.resumeStartedTick === undefined &&
         (!reservation.gate.passage || this.installedMoveMatches(loser, reservation.loserCommandId))
@@ -5290,7 +5398,7 @@ export class BattleSession {
     }
     for (const [group, commandId] of this.terrainTrafficWaiters)
       if (!assigned.has(group) && this.installedMoveMatches(group, commandId)) waiting.add(group);
-    return { waiting, yielding, stagingOffsets };
+    return { waiting, yielding, stagingOffsets, followers };
   }
 
   private advanceSurfaceMovement(): void {
@@ -5586,7 +5694,10 @@ export class BattleSession {
       Identifier,
       ReadonlyMap<Identifier, GroundPointMeters>
     >();
-    for (const group of orderedGroups) {
+    const movementOrder = traffic.followers.size
+      ? [...orderedGroups.filter((group) => !traffic.followers.has(group)), ...traffic.followers]
+      : orderedGroups;
+    for (const group of movementOrder) {
       if (group.movementMemberIds.length === 0 || this.awaitingTopologyReplan(group)) continue;
       if (traffic.waiting.has(group)) {
         this.updateMovement(group, {

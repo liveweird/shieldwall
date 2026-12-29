@@ -129,7 +129,7 @@ import {
 } from './courierYardScenario.js';
 import {
   createShiftingTrafficScenario,
-  SHIFTING_TRAFFIC_ORDERS,
+  shiftingTrafficOrders,
   SHIFTING_TRAFFIC_POLICIES,
   type ShiftingTrafficPolicy,
 } from './shiftingTrafficScenario.js';
@@ -826,7 +826,7 @@ export function shiftingTrafficRun(policy: ShiftingTrafficPolicy = 'tail'): Head
     schemaVersion: 1,
     battleId,
     scenario,
-    commands: SHIFTING_TRAFFIC_ORDERS.map(({ tick, groupId, destinationMeters }) =>
+    commands: shiftingTrafficOrders(policy).map(({ tick, groupId, destinationMeters }) =>
       issue(tick, `cross-${groupId}`, groupId, 1, { kind: 'move', destinationMeters }),
     ),
     finalTick: 2_400,

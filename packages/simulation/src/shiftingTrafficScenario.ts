@@ -1,8 +1,14 @@
 import type { Scenario } from '../../contracts/src/index.js';
-import { TERRAIN_GATES_V4_RULESET_ID } from './rulesets.js';
+import { TERRAIN_GATES_V4_RULESET_ID, TERRAIN_GATES_V5_RULESET_ID } from './rulesets.js';
 import { createShiftingCrossingScenario } from './shiftingCrossingScenario.js';
 
-export const SHIFTING_TRAFFIC_POLICIES = ['arrival', 'tail'] as const;
+export const SHIFTING_TRAFFIC_POLICIES = [
+  'arrival',
+  'tail',
+  'serial',
+  'convoy',
+  'opposing-first',
+] as const;
 export type ShiftingTrafficPolicy = (typeof SHIFTING_TRAFFIC_POLICIES)[number];
 
 export const SHIFTING_TRAFFIC_ORDERS = [
@@ -10,6 +16,12 @@ export const SHIFTING_TRAFFIC_ORDERS = [
   { tick: 6, groupId: 'reed-north-line', destinationMeters: { x: -3.5, z: -16 } },
   { tick: 9, groupId: 'reed-south-followers', destinationMeters: { x: 7, z: 15 } },
 ] as const;
+
+export function shiftingTrafficOrders(policy: ShiftingTrafficPolicy) {
+  if (policy !== 'serial' && policy !== 'convoy') return SHIFTING_TRAFFIC_ORDERS;
+  const [lead, opposing, follower] = SHIFTING_TRAFFIC_ORDERS;
+  return [lead, { ...follower, tick: 2 }, opposing];
+}
 
 /** The same neck and banks, extended so arrivals cannot stand in for passage clearance. */
 export function createShiftingTrafficScenario(policy: ShiftingTrafficPolicy = 'tail'): Scenario {
@@ -34,7 +46,12 @@ export function createShiftingTrafficScenario(policy: ShiftingTrafficPolicy = 't
   return {
     ...scenario,
     scenarioId: `shifting-traffic-${policy}`,
-    rulesetId: policy === 'tail' ? TERRAIN_GATES_V4_RULESET_ID : scenario.rulesetId,
+    rulesetId:
+      policy === 'arrival'
+        ? scenario.rulesetId
+        : policy === 'convoy' || policy === 'opposing-first'
+          ? TERRAIN_GATES_V5_RULESET_ID
+          : TERRAIN_GATES_V4_RULESET_ID,
     arenaBoundsMeters: { ...scenario.arenaBoundsMeters, minZ: -20, maxZ: 20 },
     terrain: {
       ...terrain,

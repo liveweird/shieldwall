@@ -6,6 +6,7 @@ export const TERRAIN_GATES_RULESET_ID = 'l08-terrain-gates-v1';
 export const TERRAIN_GATES_V2_RULESET_ID = 'l08-terrain-gates-v2';
 export const TERRAIN_GATES_V3_RULESET_ID = 'l08-terrain-gates-v3';
 export const TERRAIN_GATES_V4_RULESET_ID = 'l08-terrain-gates-v4';
+export const TERRAIN_GATES_V5_RULESET_ID = 'l08-terrain-gates-v5';
 export const WEATHER_RULESET_ID = 'm3-weather-v1';
 export const WEATHER_V2_RULESET_ID = 'm3-weather-v2';
 export const WINTER_RULESET_ID = 'l09-winter-v1';
@@ -106,7 +107,11 @@ export function supportsTerrainTrafficRuleset(rulesetId: string | undefined): bo
 }
 
 export function supportsShiftingTerrainGateRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === TERRAIN_GATES_V3_RULESET_ID || rulesetId === TERRAIN_GATES_V4_RULESET_ID;
+  return rulesetId === TERRAIN_GATES_V3_RULESET_ID || supportsTailClearanceRuleset(rulesetId);
+}
+
+export function supportsTailClearanceRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === TERRAIN_GATES_V4_RULESET_ID || rulesetId === TERRAIN_GATES_V5_RULESET_ID;
 }
 
 export function supportsTerrainGateRuleset(rulesetId: string | undefined): boolean {
