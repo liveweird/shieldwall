@@ -49,20 +49,19 @@ test('switches to the bow, freezes visible flight during pause and exhausts fini
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: test.info().outputPath('archery-draw.png') });
 
-  // Use the rendered mesh telemetry to pause immediately when a release frame appears.
-  await page.evaluate(() => {
-    const output = document.querySelector('[data-projectile-count]');
+  // Pause on the first observation containing live flight, then inspect the rendered mesh at that tick.
+  await flight.evaluate((output) => {
     const pauseButton = [...document.querySelectorAll('button')].find(
       (button) => button.textContent?.trim() === 'Pause',
     );
-    if (!output || !pauseButton) throw new Error('Missing battlefield controls');
+    if (!pauseButton) throw new Error('Missing pause control');
     const observer = new MutationObserver(() => {
-      if (Number(output.getAttribute('data-projectile-count')) > 0) {
+      if (Number(output.textContent) > 0) {
         observer.disconnect();
         pauseButton.click();
       }
     });
-    observer.observe(output, { attributes: true });
+    observer.observe(output, { childList: true, subtree: true, characterData: true });
   });
   await normalRate.click();
   await expect
