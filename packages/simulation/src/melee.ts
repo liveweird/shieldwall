@@ -159,6 +159,10 @@ export class MeleeCombat {
     reserveFireWound = false,
     private readonly weaponClearanceEnabled = false,
     private readonly varyMeleeCadence = false,
+    private readonly canAcquireHumanTarget?: (
+      attacker: LivingEntity,
+      target: LivingEntity,
+    ) => boolean,
   ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Melee seed must be a safe integer.');
     this.damage = new CombatDamage(seed, reserveFireWound);
@@ -186,9 +190,10 @@ export class MeleeCombat {
     obstacles: readonly ArenaObstacle[],
     reconcileEngagements?: (incapacitatedIds: readonly string[]) => ReadonlySet<string>,
     afterImpacts?: (incapacitatedIds: readonly string[]) => ReadonlySet<string>,
+    orderedTargets?: ReadonlyMap<string, string>,
   ): readonly string[] {
     const newlyIncapacitated = new Set(this.damage.beginTick(tick, entities));
-    this.prepareTick(tick, entities, engagingIds);
+    this.prepareTick(tick, entities, engagingIds, orderedTargets);
     const proposals = this.resolveDueImpacts(tick, entities, obstacles);
     for (const entityId of this.damage.applyImpacts(tick, entities, proposals)) {
       newlyIncapacitated.add(entityId);
@@ -199,12 +204,28 @@ export class MeleeCombat {
         ? reconcileEngagements(incapacitatedIds)
         : engagingIds;
     const currentEngagingIds = afterImpacts?.(incapacitatedIds) ?? reconciledEngagingIds;
-    this.acquireAttacks(tick, entities, currentEngagingIds, contactPolicy);
+    const allowedTargets =
+      orderedTargets &&
+      new Map([...orderedTargets].map(([id, targetId]) => [id, new Set([targetId])]));
+    this.acquireAttacks(
+      tick,
+      entities,
+      currentEngagingIds,
+      contactPolicy,
+      undefined,
+      undefined,
+      allowedTargets,
+    );
 
     return incapacitatedIds;
   }
 
-  prepareTick(tick: number, entities: LivingEntity[], engagingIds: ReadonlySet<string>): void {
+  prepareTick(
+    tick: number,
+    entities: LivingEntity[],
+    engagingIds: ReadonlySet<string>,
+    orderedTargets?: ReadonlyMap<string, string>,
+  ): void {
     this.validateTick(tick);
     for (const entity of [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId))) {
       if (!entity.meleeState) entity.meleeState = { phase: 'ready', phaseStartedTick: tick };
@@ -216,7 +237,12 @@ export class MeleeCombat {
         continue;
       }
       const state = entity.meleeState;
-      if (state.phase === 'wind-up' && !engagingIds.has(entity.entityId)) {
+      const targetId = orderedTargets?.get(entity.entityId);
+      if (
+        state.phase === 'wind-up' &&
+        (!engagingIds.has(entity.entityId) ||
+          (targetId !== undefined && this.pending.get(entity.entityId)?.targetId !== targetId))
+      ) {
         this.cancelWindUp(entity, tick);
       } else if (
         (state.phase === 'recovery' || isDefensePhase(state)) &&
@@ -331,6 +357,7 @@ export class MeleeCombat {
     sight?: VisualFrame,
     mounted?: MountedCombatContext,
     allowedTargets?: ReadonlyMap<string, ReadonlySet<string>>,
+    orderedTargets?: ReadonlyMap<string, string>,
   ): void {
     this.validateTick(tick);
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -358,6 +385,7 @@ export class MeleeCombat {
           sight,
           mounted,
           allowedTargets?.get(entity.entityId),
+          orderedTargets?.get(entity.entityId),
         );
       }
     }
@@ -400,6 +428,7 @@ export class MeleeCombat {
     sight?: VisualFrame,
     mounted?: MountedCombatContext,
     allowedTargets?: ReadonlySet<string>,
+    orderedTarget?: string,
   ): void {
     if (!attacker.equipment || attacker.equipment.weaponMissing || !attacker.condition) return;
     const equipment = resolveEquipment(attacker.equipment);
@@ -430,7 +459,8 @@ export class MeleeCombat {
           !isIncapacitated(candidate.condition ?? { stamina: 1, wounds: [] }) &&
           bodyWithinReach(acquisitionHand, candidate, equipment.weapon.reachMeters) &&
           Math.abs(signedFacingDelta(attacker, candidate.positionMeters)) <= acquisitionHalfArc &&
-          (!sight || sight.canSeeEntity(attacker.entityId, candidate.entityId)),
+          (!sight || sight.canSeeEntity(attacker.entityId, candidate.entityId)) &&
+          (this.canAcquireHumanTarget?.(attacker, candidate) ?? true),
       )
       .sort((a, b) => {
         const distance =
@@ -442,6 +472,7 @@ export class MeleeCombat {
       .filter(
         (candidate) =>
           candidate.factionId !== undefined &&
+          (orderedTarget === undefined || candidate.state.entityId === orderedTarget) &&
           candidate.factionId !== attacker.factionId &&
           candidate.state.activity !== 'incapacitated' &&
           candidate.riderEntityId !== attacker.entityId &&

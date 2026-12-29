@@ -34,6 +34,12 @@ function expectVerticalLine(points: readonly GroundPoint[], expectedCenter: Grou
   expect(center(points).z).toBeCloseTo(expectedCenter.z, 2);
 }
 
+function rankWidths(points: readonly GroundPoint[]): number[] {
+  const rows = new Map<number, number>();
+  for (const point of points) rows.set(point.z, (rows.get(point.z) ?? 0) + 1);
+  return [...rows].sort(([first], [second]) => second - first).map(([, width]) => width);
+}
+
 test('forms an authoritative column and rotated line through the real worker', async ({ page }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
@@ -137,4 +143,65 @@ test('forms an authoritative column and rotated line through the real worker', a
   await expect(lifecycle.getByText('cancelled', { exact: true })).toBeVisible();
   await expect(tick).toHaveText(lineTick!);
   expect(errors).toEqual([]);
+});
+
+test('forms the requested rows and a centered wedge through the real worker', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/?mode=command&renderer=webgl');
+  const movement = detail(page, 'Movement');
+  const preferred = detail(page, 'Preferred formation');
+  const tick = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  const fastForward = page.getByRole('button', { name: '4×', exact: true });
+  const form = page.getByRole('button', { name: 'Form formation' });
+  await expect(page.getByLabel('Selected group')).toHaveValue('reed-line', { timeout: 45_000 });
+  await page.getByText('Formation', { exact: true }).click();
+  await page.getByText('Manage groups', { exact: true }).click();
+  const original = await rosterPositions(page);
+  expect(original).toHaveLength(8);
+
+  await page.getByLabel('Rows', { exact: true }).fill('5');
+  await page.getByLabel('Facing (degrees)').fill('0');
+  await expect(page.getByLabel('Files per rank')).toHaveValue('2');
+  await form.click();
+  await expect(tick).toHaveText('0');
+  expect(await rosterPositions(page)).toEqual(original);
+  await fastForward.click();
+  await expect(preferred).toHaveText('5 rows · facing 0°');
+  await expect(movement).toHaveText('arrived', { timeout: 45_000 });
+  expect(rankWidths(await rosterPositions(page))).toEqual([2, 2, 2, 1, 1]);
+
+  await pause.click();
+  await page.getByRole('button', { name: 'Wedge', exact: true }).click();
+  await expect(page.getByLabel('Rows', { exact: true })).toHaveValue('3');
+  await form.click();
+  await fastForward.click();
+  await expect(preferred).toHaveText('Wedge · 3 rows · facing 0°');
+  await expect(movement).toHaveText('arrived', { timeout: 45_000 });
+  const wedge = await rosterPositions(page);
+  expect(rankWidths(wedge)).toEqual([1, 3, 4]);
+  expect(Math.abs(center(wedge).x - center(original).x)).toBeLessThan(0.01);
+  expect(Math.abs(center(wedge).z - center(original).z)).toBeLessThan(0.01);
+
+  await pause.click();
+  await page.getByRole('button', { name: 'Focus group' }).click();
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  await canvas.scrollIntoViewIfNeeded();
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error('The tactical camera did not produce a canvas.');
+  const anchor = { x: bounds.x + bounds.width / 2 + 38, y: bounds.y + bounds.height / 2 + 42 };
+  await page.keyboard.down('Control');
+  await page.mouse.move(anchor.x, anchor.y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(anchor.x + 42, anchor.y - 20, { steps: 4 });
+  await page.mouse.up({ button: 'right' });
+  await page.keyboard.up('Control');
+  const latest = page.getByRole('region', { name: 'Command lifecycle' }).locator('li').first();
+  await expect(latest).toContainText('face');
+  await expect(latest.getByText('accepted', { exact: true })).toBeVisible();
+  const heading = (await latest.textContent())?.match(/face ([\d.]+)° on arrival/)?.[1];
+  if (!heading) throw new Error('The directed move has no facing.');
+  await fastForward.click();
+  await expect(preferred).toHaveText(`Wedge · 3 rows · facing ${heading}°`, { timeout: 45_000 });
+  await expect(page.getByLabel('Facing (degrees)')).toHaveValue(heading);
 });

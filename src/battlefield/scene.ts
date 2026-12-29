@@ -20,7 +20,10 @@ import {
   Viewport,
   Matrix,
   VertexBuffer,
+  VertexData,
+  type AbstractMesh,
   type AnimationGroup,
+  type Ray,
   type Skeleton,
 } from '@babylonjs/core';
 import type {
@@ -28,6 +31,7 @@ import type {
   ArenaObstacle,
   EnemyContact,
   EquipmentLoadout,
+  FacingRadians,
   FactionObservation,
   GroundPointMeters,
   LivingEntity,
@@ -45,6 +49,7 @@ import {
 } from '../../packages/simulation/src/equipment.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import {
+  FRANKISH_ARCHERS_RULESET_ID,
   FRANKISH_RULESET_ID,
   supportsMeleeCadence,
 } from '../../packages/simulation/src/rulesets.js';
@@ -64,6 +69,7 @@ import {
 } from './terrainMesh.js';
 import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js';
 import { createFrankishEstateArt, isFrankishEstateObstacle } from './frankishEstateArt.js';
+import { BattlefieldKeyboardCamera } from './keyboardCamera.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
@@ -89,7 +95,7 @@ import {
 export type { StructureVisualTelemetry } from './timberStructureVisuals.js';
 export type { AnimalVisualTelemetry } from './animalVisuals.js';
 export type { WalkableStructureVisualTelemetry } from './walkableStructureVisuals.js';
-import type { RoutePreview } from '../command/routePreview.js';
+import type { RoutePreview, RoutePreviewPoint } from '../command/routePreview.js';
 import { createGraphicsEngine } from '../graphics/engine.js';
 import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDiagnostics.js';
 import type { FoleyListener } from './foley/index.js';
@@ -105,10 +111,28 @@ export type { HeardSoundVisualTelemetry } from './heardSoundVisuals.js';
 
 const GUARD_OFFSET = -0.058;
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
+export interface BattlefieldCommandInput {
+  readonly contextual: boolean;
+  readonly selectedGroupIds: readonly string[];
+  readonly canPlaceWaypoint: boolean;
+  readonly canSetFacing: boolean;
+  readonly canAttack: boolean;
+}
+
+const INSPECTION_INPUT: BattlefieldCommandInput = {
+  contextual: false,
+  selectedGroupIds: [],
+  canPlaceWaypoint: false,
+  canSetFacing: false,
+  canAttack: false,
+};
 
 interface BattlefieldCallbacks {
   onSelectEntity(entityId: string): void;
-  onMove(destination: BattlefieldMoveTarget): void;
+  onSelectEntities(entityIds: readonly string[]): void;
+  onAttackEntity(entityId: string): void;
+  onMove(destination: BattlefieldMoveTarget, gesture?: BattlefieldMoveGesture): void;
+  onRemoveWaypoint(index: number, preview: RoutePreview): void;
   onProjectedOwnEntity(projection: ProjectedOwnEntity | null): void;
   onProjectedMoveDestination(destination: BattlefieldMoveTarget | null): void;
   onRoutePreviewTelemetry(telemetry: RoutePreviewTelemetry | null): void;
@@ -130,6 +154,38 @@ export interface BattlefieldMoveTarget extends GroundPointMeters {
   y?: number;
   surfaceId?: string;
 }
+
+export interface BattlefieldMoveGesture {
+  readonly appendWaypoint?: boolean;
+  readonly facingRadians?: FacingRadians;
+}
+
+interface WaypointHit {
+  index: number;
+  editKey: string;
+  preview: RoutePreview;
+}
+
+interface PointerPress {
+  x: number;
+  y: number;
+  button: number;
+  id: number;
+  dragged: boolean;
+  appendWaypoint: boolean;
+  plainLeft: boolean;
+  shiftedGround: boolean;
+  reserved: boolean;
+  marquee: boolean;
+  waypointHit?: WaypointHit;
+  facingAnchor?: BattlefieldMoveTarget & { y: number };
+}
+
+type PointerTarget =
+  | { kind: 'friendly' | 'enemy'; entityId: string }
+  | { kind: 'waypoint'; waypoint: WaypointHit }
+  | { kind: 'surface' }
+  | { kind: 'blocked' };
 
 export interface ProjectedOwnEntity {
   entityId: string;
@@ -153,6 +209,7 @@ export interface ContactVisualTelemetry {
   enemyMeshes: number;
   enemyShadowCasters: number;
   pickableContacts: number;
+  firstVisibleEnemy?: { entityId: string; xRatio: number; yRatio: number };
   friendlyCloaks: number;
   highDetailWarriors: number;
   lowDetailWarriors: number;
@@ -171,6 +228,7 @@ export interface TerrainVisualTelemetry {
 export interface RoutePreviewTelemetry {
   kind: RoutePreview['kind'];
   waypointCount: number;
+  facingArrowCount: number;
   endpoint: RoutePreview['destination'];
 }
 
@@ -228,14 +286,20 @@ interface Figure {
 const FALLBACK_BOUNDS: ArenaBoundsMeters = { minX: -40, maxX: 40, minZ: -30, maxZ: 30 };
 const DRAG_THRESHOLD_PIXELS = 6;
 const ROUTE_HEIGHT_METERS = 0.11;
+const WAYPOINT_DIAMETER_METERS = 1.15;
+const WAYPOINT_RING_THICKNESS_METERS = 0.14;
+const DESTINATION_MATCH_TOLERANCE_METERS = 0.01;
 const ROUTE_POINT_EPSILON_SQUARED = 0.0025;
+const FACING_ARROW_HEIGHT_METERS = 0.3;
 const HIGH_DETAIL_ENTER_METERS = 18;
 const HIGH_DETAIL_EXIT_METERS = 24;
 const HIGH_DETAIL_WARRIOR_LIMIT = 24;
 const DETAIL_CHANGES_PER_FRAME = 6;
 const POSE_BLEND_TICKS = 4;
 export function warriorCultureForRuleset(rulesetId?: string): WarriorCulture {
-  return rulesetId === FRANKISH_RULESET_ID ? 'frankish' : 'norse';
+  return rulesetId === FRANKISH_RULESET_ID || rulesetId === FRANKISH_ARCHERS_RULESET_ID
+    ? 'frankish'
+    : 'norse';
 }
 
 export function warriorCultureForObservation(
@@ -379,6 +443,7 @@ export class BattlefieldScene {
   private readonly engine: import('@babylonjs/core').AbstractEngine;
   private readonly scene: Scene;
   private readonly camera: ArcRotateCamera;
+  private readonly keyboardCamera: BattlefieldKeyboardCamera;
   private readonly figures = new Map<string, Figure>();
   private readonly lastSeen = new Map<string, Mesh>();
   private readonly impactMarkers = new Map<string, Mesh>();
@@ -388,6 +453,9 @@ export class BattlefieldScene {
   private readonly obstacleRoot: TransformNode;
   private readonly selectedMaterial: StandardMaterial;
   private readonly groupMaterial: StandardMaterial;
+  private readonly hoverRing: Mesh;
+  private readonly friendlyHoverMaterial: StandardMaterial;
+  private readonly attackMaterial: StandardMaterial;
   private readonly routingMaterial: StandardMaterial;
   private readonly recoveryMaterial: StandardMaterial;
   private readonly gearWood: StandardMaterial;
@@ -397,6 +465,8 @@ export class BattlefieldScene {
   private readonly routeRoot: TransformNode;
   private readonly formationRouteMaterial: StandardMaterial;
   private readonly singleFileRouteMaterial: StandardMaterial;
+  private readonly blockedWaypointMaterial: StandardMaterial;
+  private readonly facingArrow: Mesh;
   private readonly shadows: ShadowGenerator;
   private readonly rigidShieldBatches: RigidShieldBatches;
   private readonly weather: WeatherEffects;
@@ -427,6 +497,7 @@ export class BattlefieldScene {
   private moveDestination: BattlefieldMoveTarget | null = null;
   private projectileTelemetry: ProjectileVisualTelemetry = { count: 0 };
   private routeGeometryKey = '';
+  private readonly waypointMarkers = new Map<AbstractMesh, number>();
   private terrain: Mesh | null = null;
   private terrainModel?: TerrainModel;
   private vegetationMeshes: readonly Mesh[] = [];
@@ -460,7 +531,11 @@ export class BattlefieldScene {
   private arenaArt: ArenaArtKind = 'meadow';
   private currentObstacleKey = '';
   private disposed = false;
-  private pointerDown: { x: number; y: number; button: number } | null = null;
+  private pointerDown: PointerPress | null = null;
+  private commandInput = INSPECTION_INPUT;
+  private readonly marquee: HTMLDivElement;
+  private hoverPointer: { x: number; y: number } | null = null;
+  private hoverUpdatePending = false;
   private projectionPending = false;
   private figureDetailDirty = false;
   private foleyListenerDirty = true;
@@ -476,6 +551,8 @@ export class BattlefieldScene {
   ) {
     this.scene = warriorContainers.reed.low.scene;
     this.engine = this.scene.getEngine();
+    this.scene.doNotHandleCursors = true;
+    this.scene.skipPointerMovePicking = true;
     if (qualificationHost) {
       this.qualificationHost = qualificationHost;
       this.renderDiagnostics = new RenderDiagnostics();
@@ -547,6 +624,7 @@ export class BattlefieldScene {
       this.foleyListenerDirty = true;
       this.weatherVisual = this.weather.adaptToCamera(this.cameraClearanceMeters());
       this.fireVisual = this.fire.adaptToCamera(this.camera.radius);
+      this.queueHoverUpdate();
       this.queueProjection();
     });
     this.engine.onContextRestoredObservable.add(() => {
@@ -560,6 +638,21 @@ export class BattlefieldScene {
     this.selectedMaterial.emissiveColor = new Color3(0.65, 0.38, 0.02);
     this.groupMaterial = material(this.scene, 'group-ring', new Color3(0.32, 0.77, 1));
     this.groupMaterial.emissiveColor = new Color3(0.04, 0.26, 0.5);
+    this.hoverRing = MeshBuilder.CreateTorus(
+      'hovered-warrior-ring',
+      { diameter: 1.67, thickness: 0.12, tessellation: 24 },
+      this.scene,
+    );
+    const hoverMaterial = material(this.scene, 'hover-ring', new Color3(1, 0.98, 0.78));
+    hoverMaterial.disableLighting = true;
+    hoverMaterial.emissiveColor = new Color3(1, 0.98, 0.78);
+    this.friendlyHoverMaterial = hoverMaterial;
+    this.attackMaterial = material(this.scene, 'attack-marker', new Color3(1, 0.43, 0.32));
+    this.attackMaterial.disableLighting = true;
+    this.attackMaterial.emissiveColor = new Color3(1, 0.43, 0.32);
+    this.hoverRing.material = hoverMaterial;
+    this.hoverRing.isPickable = false;
+    this.hoverRing.setEnabled(false);
     this.routingMaterial = material(this.scene, 'routing-marker', new Color3(0.96, 0.34, 0.12));
     this.routingMaterial.emissiveColor = new Color3(0.5, 0.12, 0.04);
     this.recoveryMaterial = material(this.scene, 'recovery-marker', new Color3(0.36, 0.8, 0.61));
@@ -582,11 +675,26 @@ export class BattlefieldScene {
       new Color3(0.22, 0.9, 1),
     );
     this.singleFileRouteMaterial.emissiveColor = new Color3(0.03, 0.42, 0.55);
+    this.blockedWaypointMaterial = material(
+      this.scene,
+      'blocked-waypoint',
+      new Color3(1, 0.24, 0.14),
+    );
+    this.blockedWaypointMaterial.emissiveColor = new Color3(0.6, 0.09, 0.03);
+    this.facingArrow = this.createFacingArrow('move-facing-gesture', hoverMaterial);
+    this.facingArrow.setEnabled(false);
 
+    this.keyboardCamera = new BattlefieldKeyboardCamera(this.canvas, this.camera);
+    this.marquee = document.createElement('div');
+    this.marquee.className = 'shieldwall-battlefield__marquee';
+    this.marquee.hidden = true;
+    this.marquee.setAttribute('aria-hidden', 'true');
+    this.canvas.after(this.marquee);
     this.installPointerControls();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.canvas);
     this.engine.runRenderLoop(() => {
+      this.keyboardCamera.update(this.engine.getDeltaTime());
       const diagnostics = this.renderDiagnostics;
       if (!diagnostics) {
         this.updateFigureDetails();
@@ -829,6 +937,7 @@ export class BattlefieldScene {
       }
     }
     this.updateSelectionRings();
+    this.queueHoverUpdate();
     this.updateImpactMarkers(observation);
     this.updateProjectiles(observation);
     this.invalidateShadows();
@@ -964,6 +1073,7 @@ export class BattlefieldScene {
   }
 
   setSelection(groupId: string, entityId: string | null): void {
+    if (groupId !== this.selectedGroupId) this.cancelPointerPress();
     this.selectedGroupId = groupId;
     this.selectedEntityId = entityId;
     this.figureDetailDirty = true;
@@ -981,7 +1091,28 @@ export class BattlefieldScene {
     if (this.disposed) return;
     this.routePreview = preview ?? null;
     this.updateRouteGeometry();
+    this.queueHoverUpdate();
     this.queueProjection();
+  }
+
+  setCommandInput(input: BattlefieldCommandInput): void {
+    const previous = this.commandInput;
+    const selectionChanged =
+      input.selectedGroupIds.length !== previous.selectedGroupIds.length ||
+      input.selectedGroupIds.some((id, index) => id !== previous.selectedGroupIds[index]);
+    if (
+      selectionChanged ||
+      input.contextual !== previous.contextual ||
+      input.canPlaceWaypoint !== previous.canPlaceWaypoint ||
+      input.canSetFacing !== previous.canSetFacing ||
+      input.canAttack !== previous.canAttack
+    ) {
+      this.cancelPointerPress();
+      this.commandInput = input;
+      if (selectionChanged || input.contextual !== previous.contextual) this.updateSelectionRings();
+      if (input.contextual !== previous.contextual) this.queueProjection();
+      this.queueHoverUpdate();
+    }
   }
 
   setMoveDestination(destination: BattlefieldMoveTarget | null | undefined): void {
@@ -989,6 +1120,7 @@ export class BattlefieldScene {
     this.moveDestination = destination ?? null;
     if (!destination) {
       this.destinationMarker.setEnabled(false);
+      this.queueHoverUpdate();
       this.queueProjection();
       return;
     }
@@ -998,6 +1130,7 @@ export class BattlefieldScene {
       destination.z,
     );
     this.destinationMarker.setEnabled(true);
+    this.queueHoverUpdate();
     this.queueProjection();
   }
 
@@ -1199,6 +1332,8 @@ export class BattlefieldScene {
   resize(): void {
     this.engine.resize();
     this.invalidateShadows();
+    this.queueHoverUpdate();
+    this.queueProjection();
   }
 
   private invalidateShadows(): void {
@@ -1263,9 +1398,19 @@ export class BattlefieldScene {
     this.disposed = true;
     this.unpublishRenderDiagnostics();
     this.resizeObserver.disconnect();
+    this.keyboardCamera.dispose();
     window.removeEventListener('resize', this.resizeHandler);
-    this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
-    this.canvas.removeEventListener('pointerup', this.pointerUpHandler);
+    window.removeEventListener('blur', this.cancelPointerPress);
+    this.canvas.removeEventListener('blur', this.cancelPointerPress);
+    this.canvas.removeEventListener('pointerdown', this.pointerDownHandler, true);
+    this.canvas.removeEventListener('pointermove', this.pointerMoveHandler, true);
+    this.canvas.removeEventListener('pointerup', this.pointerUpHandler, true);
+    this.canvas.removeEventListener('pointerleave', this.pointerLeaveHandler);
+    this.canvas.removeEventListener('pointercancel', this.pointerCancelHandler);
+    this.canvas.removeEventListener('lostpointercapture', this.lostPointerCaptureHandler);
+    this.cancelPointerPress();
+    this.clearHover();
+    this.marquee.remove();
     this.canvas.removeEventListener('contextmenu', this.contextMenuHandler);
     for (const figure of this.figures.values()) this.disposeFigure(figure);
     this.figures.clear();
@@ -1312,100 +1457,488 @@ export class BattlefieldScene {
 
   private readonly resizeHandler = () => this.resize();
   private readonly contextMenuHandler = (event: Event) => event.preventDefault();
+  private get hasCommandSelection(): boolean {
+    return this.commandInput.contextual && this.commandInput.selectedGroupIds.length > 0;
+  }
+
   private readonly pointerDownHandler = (event: PointerEvent) => {
-    this.pointerDown = { x: event.clientX, y: event.clientY, button: event.button };
-  };
-  private readonly pointerUpHandler = (event: PointerEvent) => {
-    const down = this.pointerDown;
-    this.pointerDown = null;
-    if (!down || down.button !== event.button) return;
-    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAG_THRESHOLD_PIXELS) return;
-    const canvasBounds = this.canvas.getBoundingClientRect();
-    const pointerX =
-      ((event.clientX - canvasBounds.left) * this.engine.getRenderWidth()) / canvasBounds.width;
-    const pointerY =
-      ((event.clientY - canvasBounds.top) * this.engine.getRenderHeight()) / canvasBounds.height;
-    const pointerPicks = this.scene.multiPick(pointerX, pointerY) ?? [];
-    const surfacePick =
-      event.button === 2
-        ? pointerPicks.find(({ pickedMesh }) => pickedMesh?.metadata?.moveSurfaceId !== undefined)
-        : undefined;
-    const surfaceRay =
-      event.button === 2 && !surfacePick
-        ? (() => {
-            const near = Vector3.Unproject(
-              new Vector3(pointerX, pointerY, 0),
-              this.engine.getRenderWidth(),
-              this.engine.getRenderHeight(),
-              Matrix.IdentityReadOnly,
-              this.camera.getViewMatrix(),
-              this.camera.getProjectionMatrix(),
-            );
-            const far = Vector3.Unproject(
-              new Vector3(pointerX, pointerY, 1),
-              this.engine.getRenderWidth(),
-              this.engine.getRenderHeight(),
-              Matrix.IdentityReadOnly,
-              this.camera.getViewMatrix(),
-              this.camera.getProjectionMatrix(),
-            );
-            return { origin: near, direction: far.subtract(near).normalize() };
-          })()
-        : undefined;
-    const authoredSurfacePick = surfaceRay
-      ? this.observation?.walkableStructure?.platforms.flatMap((platform) => {
-          if (Math.abs(surfaceRay.direction.y) < 1e-8) return [];
-          const distance =
-            (platform.elevationMeters - surfaceRay.origin.y) / surfaceRay.direction.y;
-          if (distance < 0) return [];
-          const point = surfaceRay.origin.add(surfaceRay.direction.scale(distance));
-          return point.x >= platform.boundsMeters.minX &&
-            point.x <= platform.boundsMeters.maxX &&
-            point.z >= platform.boundsMeters.minZ &&
-            point.z <= platform.boundsMeters.maxZ
-            ? [{ platform, point }]
-            : [];
-        })[0]
-      : undefined;
-    const pick = surfacePick ?? this.scene.pick(pointerX, pointerY);
-    if (authoredSurfacePick) {
-      this.callbacks.onMove({
-        x: authoredSurfacePick.point.x,
-        y: authoredSurfacePick.platform.elevationMeters,
-        z: authoredSurfacePick.point.z,
-        surfaceId: authoredSurfacePick.platform.surfaceId,
-      });
+    if (!event.isPrimary) {
+      if (event.pointerType === 'touch') this.cancelPointerPress();
       return;
     }
-    if (!pick?.hit || !pick.pickedMesh) return;
-    if (event.button === 0) {
-      const entityId = pick.pickedMesh.metadata?.ownEntityId as string | undefined;
-      if (entityId) this.callbacks.onSelectEntity(entityId);
-    } else if (event.button === 2 && pick.pickedPoint) {
-      const surfaceId = pick.pickedMesh.metadata?.moveSurfaceId as string | undefined;
-      if (pick.pickedMesh === this.terrain) {
-        this.callbacks.onMove({
-          x: pick.pickedPoint.x,
-          z: pick.pickedPoint.z,
-          surfaceId: 'ground',
-        });
-      } else if (surfaceId) {
-        this.callbacks.onMove({
-          x: pick.pickedPoint.x,
-          y:
-            (pick.pickedMesh.metadata?.moveSurfaceElevationMeters as number | undefined) ??
-            pick.pickedPoint.y,
-          z: pick.pickedPoint.z,
-          surfaceId,
-        });
+    if (event.button !== 0 && event.button !== 2) return;
+    this.cancelPointerPress();
+    const plainLeft = event.button === 0 && !this.hasOrderModifier(event);
+    const shiftedLeft =
+      this.hasCommandSelection &&
+      event.button === 0 &&
+      event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey;
+    const legacyFacing = event.button === 2 && event.ctrlKey;
+    const down: PointerPress = {
+      x: event.clientX,
+      y: event.clientY,
+      button: event.button,
+      id: event.pointerId,
+      dragged: false,
+      plainLeft,
+      shiftedGround: false,
+      appendWaypoint: shiftedLeft || (event.button === 2 && event.shiftKey),
+      reserved:
+        this.commandInput.contextual && event.pointerType !== 'touch' && (plainLeft || shiftedLeft),
+      marquee:
+        this.commandInput.contextual &&
+        event.pointerType !== 'touch' &&
+        !this.hasCommandSelection &&
+        plainLeft,
+    };
+    if (
+      (plainLeft && this.hasCommandSelection && this.waypointMarkers.size) ||
+      (shiftedLeft && this.commandInput.canPlaceWaypoint) ||
+      (legacyFacing && this.commandInput.canSetFacing)
+    ) {
+      const ray = this.pointerRay(down.x, down.y);
+      if (ray) {
+        const target = legacyFacing ? undefined : this.pickPointerTarget(ray);
+        if (plainLeft && target?.kind === 'waypoint') down.waypointHit = target.waypoint;
+        if ((shiftedLeft && target?.kind === 'surface') || legacyFacing) {
+          const destination = this.pickMoveDestination(ray, true);
+          if (destination?.surfaceId === 'ground' && destination.y !== undefined) {
+            down.shiftedGround = shiftedLeft;
+            if (this.commandInput.canSetFacing) {
+              down.facingAnchor = { ...destination, y: destination.y };
+              down.reserved = true;
+            }
+          }
+        }
       }
+    }
+    this.pointerDown = down;
+    this.clearHover();
+    if (down.reserved) {
+      // Keep Babylon from starting a concurrent camera gesture.
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      this.canvas.focus({ preventScroll: true });
+      if (event.isTrusted) this.canvas.setPointerCapture(event.pointerId);
+      this.camera.movement.resetPanVelocity();
+      this.camera.movement.resetRotationVelocity();
     }
   };
 
+  private readonly pointerMoveHandler = (event: PointerEvent) => {
+    const down = this.pointerDown;
+    if (down?.id === event.pointerId) {
+      down.dragged ||= this.exceedsDragThreshold(event, down);
+      if (down.reserved) {
+        event.stopImmediatePropagation();
+        const pressedButton = down.button === 0 ? 1 : 2;
+        if (!(event.buttons & pressedButton)) {
+          this.cancelPointerPress();
+        } else if (down.dragged && down.marquee) {
+          this.showMarquee(this.marqueeBounds(event, down));
+        } else if (down.dragged && down.facingAnchor) {
+          const facing = this.facingFromPointer(event, down.facingAnchor);
+          if (facing !== undefined)
+            this.positionFacingArrow(this.facingArrow, down.facingAnchor, facing);
+          this.setFacingArrowVisible(facing !== undefined);
+        }
+        return;
+      }
+    }
+    this.trackHover(event);
+  };
+
+  private readonly pointerUpHandler = (event: PointerEvent) => {
+    const down = this.pointerDown;
+    if (down?.id !== event.pointerId || down.button !== event.button) return;
+    this.cancelPointerPress();
+    this.trackHover(event);
+    if (down.reserved) event.stopImmediatePropagation();
+    const dragged = down.dragged || this.exceedsDragThreshold(event, down);
+    if (dragged) {
+      if (down.marquee) {
+        this.selectMarquee(this.marqueeBounds(event, down));
+      } else if (down.facingAnchor) {
+        const facing = this.facingFromPointer(event, down.facingAnchor);
+        if (facing !== undefined) {
+          this.callbacks.onMove(down.facingAnchor, {
+            ...(down.appendWaypoint ? { appendWaypoint: true } : {}),
+            facingRadians: facing,
+          });
+        }
+      }
+      return;
+    }
+    const ray = this.pointerRay(event.clientX, event.clientY);
+    if (!ray) return;
+    if (event.button === 2) {
+      const destination = this.pickMoveDestination(ray);
+      if (destination)
+        this.callbacks.onMove(
+          destination,
+          down.appendWaypoint ? { appendWaypoint: true } : undefined,
+        );
+      return;
+    }
+    if (!down.shiftedGround && (!down.plainLeft || this.hasOrderModifier(event))) return;
+    const target = this.pickPointerTarget(ray);
+    if (down.shiftedGround) {
+      if (target.kind !== 'surface' || !this.commandInput.canPlaceWaypoint) return;
+      const destination = this.pickMoveDestination(ray);
+      if (destination?.surfaceId === 'ground') {
+        this.callbacks.onMove(destination, { appendWaypoint: true });
+      }
+      return;
+    }
+    if (down.waypointHit) {
+      if (target.kind === 'waypoint' && target.waypoint.editKey === down.waypointHit.editKey) {
+        this.callbacks.onRemoveWaypoint(target.waypoint.index, target.waypoint.preview);
+      }
+      return;
+    }
+    if (target.kind === 'friendly') {
+      this.callbacks.onSelectEntity(target.entityId);
+    } else if (target.kind === 'enemy' && this.commandInput.canAttack) {
+      this.callbacks.onAttackEntity(target.entityId);
+    } else if (
+      target.kind === 'surface' &&
+      this.hasCommandSelection &&
+      this.commandInput.canPlaceWaypoint
+    ) {
+      const destination = this.pickMoveDestination(ray);
+      if (destination) this.callbacks.onMove(destination, { appendWaypoint: true });
+    }
+  };
+
+  private marqueeBounds(event: PointerEvent, down: PointerPress) {
+    const canvas = this.canvas.getBoundingClientRect();
+    const clampX = (x: number) => Math.min(canvas.width, Math.max(0, x - canvas.left));
+    const clampY = (y: number) => Math.min(canvas.height, Math.max(0, y - canvas.top));
+    const startX = clampX(down.x);
+    const startY = clampY(down.y);
+    const endX = clampX(event.clientX);
+    const endY = clampY(event.clientY);
+    return {
+      canvas,
+      left: Math.min(startX, endX),
+      top: Math.min(startY, endY),
+      right: Math.max(startX, endX),
+      bottom: Math.max(startY, endY),
+    };
+  }
+
+  private showMarquee({
+    left,
+    top,
+    right,
+    bottom,
+  }: ReturnType<BattlefieldScene['marqueeBounds']>): void {
+    this.marquee.style.left = `${left}px`;
+    this.marquee.style.top = `${top}px`;
+    this.marquee.style.width = `${right - left}px`;
+    this.marquee.style.height = `${bottom - top}px`;
+    this.marquee.hidden = false;
+  }
+
+  private selectMarquee({
+    canvas,
+    left,
+    top,
+    right,
+    bottom,
+  }: ReturnType<BattlefieldScene['marqueeBounds']>): void {
+    const renderWidth = this.engine.getRenderWidth();
+    const renderHeight = this.engine.getRenderHeight();
+    const viewport = this.camera.viewport.toGlobal(renderWidth, renderHeight);
+    const transform = this.scene.getTransformMatrix();
+    const memberIds = new Set(this.observation?.ownGroups.flatMap((group) => group.memberIds));
+    const selected: string[] = [];
+    for (const entity of this.observation?.ownEntities ?? []) {
+      if (!memberIds.has(entity.entityId) || entity.condition?.incapacitated) continue;
+      const position = this.figures.get(entity.entityId)?.root.position;
+      if (!position) continue;
+      const center = position.add(new Vector3(0, 0.9, 0));
+      const projected = Vector3.Project(center, Matrix.IdentityReadOnly, transform, viewport);
+      const x = (projected.x / renderWidth) * canvas.width;
+      const y = (projected.y / renderHeight) * canvas.height;
+      if (projected.z < 0 || projected.z > 1 || x < left || x > right || y < top || y > bottom)
+        continue;
+      const ray = this.pointerRay(canvas.left + x, canvas.top + y);
+      if (!ray) continue;
+      const occluder = this.scene.pickWithRay(ray, this.isMovePickMesh);
+      if (occluder?.hit && occluder.distance < Vector3.Distance(ray.origin, center)) continue;
+      selected.push(entity.entityId);
+    }
+    if (selected.length) this.callbacks.onSelectEntities(selected);
+  }
+
+  private readonly pointerLeaveHandler = (event: PointerEvent) => {
+    const down = this.pointerDown;
+    if (
+      down?.id === event.pointerId &&
+      down.reserved &&
+      !this.canvas.hasPointerCapture(event.pointerId)
+    ) {
+      this.cancelPointerPress();
+    }
+    this.clearHover();
+  };
+
+  private readonly pointerCancelHandler = (event: PointerEvent) => {
+    if (this.pointerDown?.id === event.pointerId) this.cancelPointerPress();
+    this.clearHover();
+  };
+
+  private readonly lostPointerCaptureHandler = (event: PointerEvent) => {
+    if (this.pointerDown?.id === event.pointerId) this.pointerCancelHandler(event);
+  };
+
+  private readonly cancelPointerPress = () => {
+    const down = this.pointerDown;
+    if (!down) return;
+    this.pointerDown = null;
+    this.setFacingArrowVisible(false);
+    this.marquee.hidden = true;
+    if (down.reserved && this.canvas.hasPointerCapture(down.id)) {
+      this.canvas.releasePointerCapture(down.id);
+    }
+  };
+
+  private hasOrderModifier(event: PointerEvent): boolean {
+    return event.shiftKey || event.ctrlKey || event.metaKey || event.altKey;
+  }
+
+  private setFacingArrowVisible(visible: boolean): void {
+    if (this.facingArrow.isEnabled() === visible) return;
+    this.facingArrow.setEnabled(visible);
+    this.canvas.toggleAttribute('data-facing-gesture', visible);
+  }
+
+  private facingFromPointer(
+    event: PointerEvent,
+    anchor: GroundPointMeters & { y: number },
+  ): FacingRadians | undefined {
+    const ray = this.pointerRay(event.clientX, event.clientY);
+    if (!ray || Math.abs(ray.direction.y) < 1e-8) return undefined;
+    const distance = (anchor.y - ray.origin.y) / ray.direction.y;
+    if (distance <= 0) return undefined;
+    const x = ray.origin.x + ray.direction.x * distance - anchor.x;
+    const z = ray.origin.z + ray.direction.z * distance - anchor.z;
+    if (Math.hypot(x, z) < 1e-6) return undefined;
+    return (Math.atan2(x, z) + 2 * Math.PI) % (2 * Math.PI);
+  }
+
+  private exceedsDragThreshold(event: PointerEvent, down: { x: number; y: number }): boolean {
+    return Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAG_THRESHOLD_PIXELS;
+  }
+
+  private pointerRay(clientX: number, clientY: number): Ray | null {
+    const bounds = this.canvas.getBoundingClientRect();
+    const x = clientX - bounds.left;
+    const y = clientY - bounds.top;
+    if (x < 0 || y < 0 || x >= bounds.width || y >= bounds.height) return null;
+    // Babylon applies hardware scaling inside createPickingRay. Supply its input
+    // coordinates using the actual render size, including any fractional CSS resize.
+    const scale = this.engine.getHardwareScalingLevel();
+    return this.scene.createPickingRay(
+      (x / bounds.width) * this.engine.getRenderWidth() * scale,
+      (y / bounds.height) * this.engine.getRenderHeight() * scale,
+      null,
+      this.camera,
+    );
+  }
+
+  private pickPointerTarget(ray: Ray): PointerTarget {
+    const pick = this.scene.pickWithRay(
+      ray,
+      (mesh) =>
+        mesh.isEnabled() &&
+        mesh.isVisible &&
+        (mesh.isPickable ||
+          (this.hasCommandSelection && mesh.metadata?.contactEntityId !== undefined)),
+    );
+    const waypoint = this.hasCommandSelection
+      ? this.pickWaypointMarker(ray, pick?.hit ? pick.distance : Infinity)
+      : undefined;
+    if (waypoint) return { kind: 'waypoint', waypoint };
+    const friendlyId = pick?.pickedMesh?.metadata?.ownEntityId as string | undefined;
+    if (
+      friendlyId &&
+      this.figures.get(friendlyId)?.own &&
+      this.observation?.ownGroups.some(({ memberIds }) => memberIds.includes(friendlyId))
+    ) {
+      return { kind: 'friendly', entityId: friendlyId };
+    }
+    const enemyId = pick?.pickedMesh?.metadata?.contactEntityId as string | undefined;
+    if (
+      enemyId &&
+      this.observation?.enemyContacts.some(
+        ({ entityId, visibility, meleeState }) =>
+          entityId === enemyId && visibility === 'visible' && meleeState?.phase !== 'incapacitated',
+      )
+    ) {
+      return { kind: 'enemy', entityId: enemyId };
+    }
+    return friendlyId || enemyId ? { kind: 'blocked' } : { kind: 'surface' };
+  }
+
+  private pickWaypointMarker(ray: Ray, occluderDistance: number): WaypointHit | undefined {
+    const preview = this.routePreview;
+    if (!preview || !this.waypointMarkers.size) return undefined;
+    const destinationIndex = this.editableDestinationIndex(preview);
+    const marker = this.scene.pickWithRay(
+      ray,
+      (mesh) =>
+        this.waypointMarkers.has(mesh) ||
+        (destinationIndex !== undefined &&
+          mesh.parent === this.destinationMarker &&
+          mesh.isVisible &&
+          mesh.isEnabled()),
+    );
+    if (!marker?.pickedMesh || occluderDistance < marker.distance) return undefined;
+    const index = this.waypointMarkers.get(marker.pickedMesh) ?? destinationIndex;
+    if (index === undefined) return undefined;
+    const editKey = preview.waypointEditKeys?.[index];
+    return editKey === undefined ? undefined : { index, editKey, preview };
+  }
+
+  private editableDestinationIndex(preview: RoutePreview): number | undefined {
+    const destination = this.moveDestination;
+    if (!destination || (destination.surfaceId && destination.surfaceId !== 'ground')) return;
+    const candidates = preview.stops?.flatMap((stop, index) => {
+      const tolerance = DESTINATION_MATCH_TOLERANCE_METERS;
+      return preview.waypointEditKeys?.[index] !== undefined &&
+        Math.abs(stop.x - destination.x) <= tolerance &&
+        Math.abs(stop.z - destination.z) <= tolerance &&
+        (destination.y === undefined ||
+          Math.abs(destination.y - this.terrainMarkerHeight(stop)) <= tolerance)
+        ? [index]
+        : [];
+    });
+    return candidates?.length === 1 ? candidates[0] : undefined;
+  }
+
+  private readonly isMovePickMesh = (mesh: AbstractMesh): boolean =>
+    mesh.metadata?.ownEntityId === undefined &&
+    mesh.isEnabled() &&
+    mesh.isVisible &&
+    mesh.isPickable;
+
+  private pickMoveDestination(
+    ray: Ray,
+    includeGroundElevation = false,
+  ): BattlefieldMoveTarget | undefined {
+    const pick = this.scene.pickWithRay(ray, this.isMovePickMesh);
+    const point = pick?.pickedPoint;
+    const surfaceId = pick?.pickedMesh?.metadata?.moveSurfaceId as string | undefined;
+    if (point && surfaceId) {
+      return {
+        x: point.x,
+        y:
+          (pick?.pickedMesh?.metadata?.moveSurfaceElevationMeters as number | undefined) ?? point.y,
+        z: point.z,
+        surfaceId,
+      };
+    }
+
+    // Some raised supports have a shaped render mesh. Fall back to the
+    // authored top when the pointer ray reaches it before the ground.
+    let nearestDistance = point ? Vector3.Distance(ray.origin, point) : ray.length;
+    let raised: BattlefieldMoveTarget | undefined;
+    if (Math.abs(ray.direction.y) >= 1e-8) {
+      for (const platform of this.observation?.walkableStructure?.platforms ?? []) {
+        const distance = (platform.elevationMeters - ray.origin.y) / ray.direction.y;
+        if (distance < 0 || distance >= nearestDistance) continue;
+        const top = ray.origin.add(ray.direction.scale(distance));
+        const bounds = platform.boundsMeters;
+        if (
+          top.x < bounds.minX ||
+          top.x > bounds.maxX ||
+          top.z < bounds.minZ ||
+          top.z > bounds.maxZ
+        )
+          continue;
+        nearestDistance = distance;
+        raised = { x: top.x, y: platform.elevationMeters, z: top.z, surfaceId: platform.surfaceId };
+      }
+    }
+    return (
+      raised ??
+      (point && pick?.pickedMesh === this.terrain
+        ? {
+            x: point.x,
+            z: point.z,
+            surfaceId: 'ground',
+            ...(includeGroundElevation ? { y: point.y } : {}),
+          }
+        : undefined)
+    );
+  }
+
+  private trackHover(event: PointerEvent): void {
+    if (event.pointerType === 'touch' || event.buttons !== 0) return;
+    this.hoverPointer = { x: event.clientX, y: event.clientY };
+    this.queueHoverUpdate();
+  }
+
+  private queueHoverUpdate(): void {
+    if (!this.hoverPointer || this.hoverUpdatePending) return;
+    this.hoverUpdatePending = true;
+    this.scene.onAfterRenderObservable.addOnce(() => {
+      this.hoverUpdatePending = false;
+      const pointer = this.hoverPointer;
+      if (!pointer) return;
+      const ray = this.pointerRay(pointer.x, pointer.y);
+      const target = ray ? this.pickPointerTarget(ray) : undefined;
+      const attacking = target?.kind === 'enemy' && this.commandInput.canAttack;
+      const entity =
+        target?.kind === 'friendly' || attacking ? this.figures.get(target.entityId) : undefined;
+      this.hoverRing.setEnabled(entity !== undefined);
+      if (entity) {
+        const position = entity.root.position;
+        const height =
+          this.observation?.ownEntities.find((candidate) => candidate.entityId === entity.entityId)
+            ?.positionMeters.y ?? position.y;
+        this.hoverRing.position.set(position.x, height + 0.095, position.z);
+        this.hoverRing.material = attacking ? this.attackMaterial : this.friendlyHoverMaterial;
+      }
+      let action: 'select' | 'remove-waypoint' | 'attack' | 'waypoint' | undefined;
+      if (target?.kind === 'friendly') action = 'select';
+      else if (target?.kind === 'waypoint') action = 'remove-waypoint';
+      else if (attacking) action = 'attack';
+      else if (
+        target?.kind === 'surface' &&
+        ray &&
+        this.hasCommandSelection &&
+        this.commandInput.canPlaceWaypoint &&
+        this.pickMoveDestination(ray)
+      ) {
+        action = 'waypoint';
+      }
+      if (action) this.canvas.dataset.pointerAction = action;
+      else this.canvas.removeAttribute('data-pointer-action');
+    });
+  }
+
+  private clearHover(): void {
+    this.hoverPointer = null;
+    this.hoverRing.setEnabled(false);
+    this.canvas.removeAttribute('data-pointer-action');
+  }
+
   private installPointerControls(): void {
     window.addEventListener('resize', this.resizeHandler);
-    this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
-    this.canvas.addEventListener('pointerup', this.pointerUpHandler);
+    window.addEventListener('blur', this.cancelPointerPress);
+    this.canvas.addEventListener('blur', this.cancelPointerPress);
+    this.canvas.addEventListener('pointerdown', this.pointerDownHandler, true);
+    this.canvas.addEventListener('pointermove', this.pointerMoveHandler, true);
+    this.canvas.addEventListener('pointerup', this.pointerUpHandler, true);
+    this.canvas.addEventListener('pointerleave', this.pointerLeaveHandler);
+    this.canvas.addEventListener('pointercancel', this.pointerCancelHandler);
+    this.canvas.addEventListener('lostpointercapture', this.lostPointerCaptureHandler);
     this.canvas.addEventListener('contextmenu', this.contextMenuHandler);
   }
 
@@ -1452,16 +1985,103 @@ export class BattlefieldScene {
     if (geometryKey === this.routeGeometryKey) return;
     this.routeGeometryKey = geometryKey;
     for (const child of this.routeRoot.getChildren()) child.dispose(false, false);
-    if (!preview || preview.kind === 'unreachable') return;
+    this.waypointMarkers.clear();
+    if (!preview) return;
+    if (preview.legs && preview.stops) {
+      for (const leg of preview.legs) this.drawRouteLeg(leg.points, leg.kind, false, false);
+      for (const [index, stop] of preview.stops.entries()) {
+        const attack = preview.waypointKinds?.[index] === 'attack';
+        const marker = MeshBuilder.CreateTorus(
+          `planned-${attack ? 'attack' : 'waypoint'}-${index}`,
+          {
+            diameter: WAYPOINT_DIAMETER_METERS,
+            thickness: WAYPOINT_RING_THICKNESS_METERS,
+            tessellation: attack ? 4 : 24,
+          },
+          this.scene,
+        );
+        marker.position.set(stop.x, this.terrainMarkerHeight(stop) + ROUTE_HEIGHT_METERS, stop.z);
+        if (attack) marker.rotation.y = Math.PI / 4;
+        const markerMaterial =
+          index === preview.blockedWaypointIndex
+            ? this.blockedWaypointMaterial
+            : attack
+              ? this.attackMaterial
+              : this.formationRouteMaterial;
+        marker.material = markerMaterial;
+        this.configureRouteMesh(marker);
+        if (preview.waypointEditKeys?.[index] !== undefined) {
+          this.waypointMarkers.set(marker, index);
+          // Make the ring center clickable only for waypoint edits.
+          const hitDisc = MeshBuilder.CreateDisc(
+            `planned-waypoint-hit-${index}`,
+            { radius: (WAYPOINT_DIAMETER_METERS + WAYPOINT_RING_THICKNESS_METERS) / 2 },
+            this.scene,
+          );
+          hitDisc.position.copyFrom(marker.position);
+          hitDisc.rotation.x = Math.PI / 2;
+          hitDisc.isVisible = false;
+          this.configureRouteMesh(hitDisc);
+          this.waypointMarkers.set(hitDisc, index);
+        }
+        if (stop.facingRadians !== undefined) {
+          const arrow = this.createFacingArrow(`planned-waypoint-facing-${index}`, markerMaterial);
+          this.positionFacingArrow(arrow, stop, stop.facingRadians);
+          this.configureRouteMesh(arrow);
+          if (preview.waypointEditKeys?.[index] !== undefined)
+            this.waypointMarkers.set(arrow, index);
+        }
+      }
+    } else if (preview.kind !== 'unreachable') {
+      this.drawRouteLeg(preview.points, preview.kind, Boolean(preview.destinationSurfaceId), true);
+    }
+  }
 
+  private createFacingArrow(name: string, arrowMaterial: StandardMaterial): Mesh {
+    const arrow = new Mesh(name, this.scene);
+    const shape = new VertexData();
+    const points = [
+      [-0.15, 0],
+      [0.15, 0],
+      [-0.15, 1.85],
+      [0.15, 1.85],
+      [-0.48, 1.85],
+      [0.48, 1.85],
+      [0, 2.55],
+    ];
+    shape.positions = points.flatMap(([x, z]) => [x, 0, z]);
+    shape.indices = [0, 1, 2, 1, 3, 2, 4, 5, 6];
+    shape.normals = [];
+    VertexData.ComputeNormals(shape.positions, shape.indices, shape.normals);
+    shape.applyToMesh(arrow);
+    arrow.material = arrowMaterial;
+    arrow.isPickable = false;
+    return arrow;
+  }
+
+  private positionFacingArrow(arrow: Mesh, point: GroundPointMeters, facing: FacingRadians): void {
+    arrow.position.set(
+      point.x,
+      this.terrainMarkerHeight(point) + FACING_ARROW_HEIGHT_METERS,
+      point.z,
+    );
+    arrow.rotation.y = facing;
+  }
+
+  private drawRouteLeg(
+    route: readonly RoutePreviewPoint[],
+    kind: 'formation' | 'single-file',
+    hasSurface: boolean,
+    showDetourMarkers: boolean,
+  ): void {
     const displayPoints =
-      this.terrainModel && !preview.destinationSurfaceId
-        ? preview.points
+      this.terrainModel && !hasSurface
+        ? route
             .slice(1)
             .flatMap((point, index) =>
-              this.terrainModel!.splitGroundSegment({ from: preview.points[index], to: point }),
+              this.terrainModel!.splitGroundSegment({ from: route[index], to: point }),
             )
-        : preview.points;
+        : route;
     const points = displayPoints.reduce<Vector3[]>((route, point) => {
       const next = new Vector3(
         point.x,
@@ -1475,20 +2095,20 @@ export class BattlefieldScene {
     }, []);
     if (points.length < 2) return;
 
-    if (preview.kind === 'formation') {
+    if (kind === 'formation') {
       this.createRouteTube('formation-route-line', points, 0.11, this.formationRouteMaterial);
     } else {
       this.createDashedRoute(points);
     }
-    const waypointPoints =
-      this.terrainModel && !preview.destinationSurfaceId ? preview.points : points;
+    if (!showDetourMarkers) return;
+    const waypointPoints = this.terrainModel && !hasSurface ? route : points;
     for (const [index, point] of waypointPoints.slice(1, -1).entries()) {
       const waypoint = MeshBuilder.CreateCylinder(
         `route-waypoint-${index}`,
         {
           height: 0.075,
-          diameter: preview.kind === 'single-file' ? 0.72 : 0.58,
-          tessellation: preview.kind === 'single-file' ? 4 : 20,
+          diameter: kind === 'single-file' ? 0.72 : 0.58,
+          tessellation: kind === 'single-file' ? 4 : 20,
         },
         this.scene,
       );
@@ -1497,9 +2117,9 @@ export class BattlefieldScene {
         (point.y ?? this.terrainMarkerHeight(point)) + ROUTE_HEIGHT_METERS,
         point.z,
       );
-      waypoint.rotation.y = preview.kind === 'single-file' ? Math.PI / 4 : 0;
+      waypoint.rotation.y = kind === 'single-file' ? Math.PI / 4 : 0;
       waypoint.material =
-        preview.kind === 'single-file' ? this.singleFileRouteMaterial : this.formationRouteMaterial;
+        kind === 'single-file' ? this.singleFileRouteMaterial : this.formationRouteMaterial;
       this.configureRouteMesh(waypoint);
     }
   }
@@ -2398,8 +3018,13 @@ export class BattlefieldScene {
 
   private updateSelectionRings(): void {
     const selectedMembers = new Set(
-      this.observation?.ownGroups.find((group) => group.groupId === this.selectedGroupId)
-        ?.memberIds ?? [],
+      this.observation?.ownGroups
+        .filter((group) =>
+          this.commandInput.contextual
+            ? this.commandInput.selectedGroupIds.includes(group.groupId)
+            : group.groupId === this.selectedGroupId,
+        )
+        .flatMap((group) => group.memberIds),
     );
     const expected = new Set<string>();
     for (const entity of this.observation?.ownEntities ?? []) {
@@ -2480,6 +3105,8 @@ export class BattlefieldScene {
           ? {
               kind: preview.kind,
               waypointCount: preview.points.length,
+              facingArrowCount:
+                preview.stops?.filter((stop) => stop.facingRadians !== undefined).length ?? 0,
               endpoint: { ...preview.destination },
             }
           : null,
@@ -2497,6 +3124,8 @@ export class BattlefieldScene {
       } else {
         this.callbacks.onProjectedMoveDestination(null);
       }
+      const width = this.engine.getRenderWidth();
+      const height = this.engine.getRenderHeight();
       this.callbacks.onVisibleCount(this.figures.size);
       if (this.observation) {
         const contactMeshes = this.scene.meshes.filter((mesh) => mesh.metadata?.contactEntityId);
@@ -2509,7 +3138,31 @@ export class BattlefieldScene {
           if (skin.detail === 'high') highDetailWarriors++;
           if (pose.pose.clip === 'Fall') fallenWarriors++;
         }
+        const visibleEnemy = this.commandInput.contextual
+          ? this.observation.enemyContacts.find(({ visibility }) => visibility === 'visible')
+          : undefined;
+        const enemyProjection = visibleEnemy
+          ? Vector3.Project(
+              new Vector3(
+                visibleEnemy.positionMeters.x,
+                visibleEnemy.positionMeters.y + 1.15,
+                visibleEnemy.positionMeters.z,
+              ),
+              Matrix.IdentityReadOnly,
+              this.scene.getTransformMatrix(),
+              new Viewport(0, 0, width, height),
+            )
+          : undefined;
         this.callbacks.onContactVisual({
+          ...(visibleEnemy && enemyProjection
+            ? {
+                firstVisibleEnemy: {
+                  entityId: visibleEnemy.entityId,
+                  xRatio: enemyProjection.x / width,
+                  yRatio: enemyProjection.y / height,
+                },
+              }
+            : {}),
           lastSeen: this.lastSeen.size,
           enemyMeshes: contactMeshes.length,
           enemyShadowCasters: shadowCasters.filter((mesh) => mesh.metadata?.contactEntityId).length,
@@ -2535,8 +3188,6 @@ export class BattlefieldScene {
         diagnostics?.recordTiming('projection', performance.now() - startedAt);
         return;
       }
-      const width = this.engine.getRenderWidth();
-      const height = this.engine.getRenderHeight();
       const figure = this.figures.get(entity.entityId);
       const projected = Vector3.Project(
         new Vector3(

@@ -5,6 +5,7 @@ import type {
   GroundPointMeters,
 } from '../../contracts/src/index.js';
 import { TICK_HZ } from '../../contracts/src/index.js';
+import { formationRankWidths } from './formationRanks.js';
 import { GROUP_SPEED_METERS_PER_SECOND } from './movement.js';
 import {
   CHARACTER_RADIUS_METERS,
@@ -187,11 +188,45 @@ function buildPlan(
   };
 }
 
+export function usesExplicitFormationRanks(spec: FormationSpec): boolean {
+  return spec.rankCount !== undefined || spec.shape !== undefined;
+}
+
+export function validFormationRanks(spec: FormationSpec, memberCount: number): boolean {
+  if (!usesExplicitFormationRanks(spec)) return true;
+  const ranks = spec.rankCount;
+  if (ranks === undefined || !Number.isInteger(ranks) || ranks < 1 || ranks > memberCount)
+    return false;
+  if (
+    spec.shape === 'wedge' &&
+    (ranks < 2 || ranks === memberCount || spec.stance === 'shieldwall')
+  )
+    return false;
+  return spec.filesPerRank === Math.max(...formationRankWidths(memberCount, ranks, spec.shape));
+}
+
+/** Recompute rank widths when planning with fewer active members or retaining survivors. */
+export function formationForRoster(spec: FormationSpec, memberCount: number): FormationSpec {
+  const { rankCount, shape, ...base } = spec;
+  if (rankCount === undefined)
+    return { ...base, filesPerRank: Math.min(base.filesPerRank, memberCount) };
+  if (shape === 'wedge' && memberCount < 3)
+    return { ...base, filesPerRank: memberCount, rankCount: 1 };
+  const ranks = Math.min(rankCount, shape === 'wedge' ? memberCount - 1 : memberCount);
+  return {
+    ...base,
+    filesPerRank: Math.max(...formationRankWidths(memberCount, ranks, shape)),
+    rankCount: ranks,
+    ...(shape ? { shape } : {}),
+  };
+}
+
 function formationSlots(memberCount: number, spec: FormationSpec): GroundPointMeters[] | undefined {
   if (
     !Number.isInteger(spec.filesPerRank) ||
     spec.filesPerRank <= 0 ||
-    !Number.isFinite(spec.facingRadians)
+    !Number.isFinite(spec.facingRadians) ||
+    !validFormationRanks(spec, memberCount)
   )
     return undefined;
   const files = Math.min(memberCount, spec.filesPerRank);
@@ -201,8 +236,13 @@ function formationSlots(memberCount: number, spec: FormationSpec): GroundPointMe
   const lateral = { x: Math.cos(spec.facingRadians), z: -Math.sin(spec.facingRadians) };
   const forward = { x: Math.sin(spec.facingRadians), z: Math.cos(spec.facingRadians) };
   const slots: GroundPointMeters[] = [];
-  for (let rank = 0; slots.length < memberCount; rank += 1) {
-    const count = Math.min(files, memberCount - slots.length);
+  const widths =
+    spec.rankCount === undefined
+      ? Array.from({ length: Math.ceil(memberCount / files) }, (_, rank) =>
+          Math.min(files, memberCount - rank * files),
+        )
+      : formationRankWidths(memberCount, spec.rankCount, spec.shape);
+  for (const [rank, count] of widths.entries()) {
     for (let file = 0; file < count; file += 1) {
       const lateralMeters = (file - (count - 1) / 2) * lateralPitchMeters;
       slots.push({

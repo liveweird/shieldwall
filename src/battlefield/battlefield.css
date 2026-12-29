@@ -21,6 +21,29 @@
   outline-offset: -3px;
 }
 
+.shieldwall-battlefield canvas[data-pointer-action='select'] {
+  cursor: pointer;
+}
+
+.shieldwall-battlefield canvas[data-pointer-action='remove-waypoint'] {
+  cursor: no-drop;
+}
+
+.shieldwall-battlefield canvas[data-pointer-action='attack'] {
+  cursor: crosshair;
+}
+
+.shieldwall-battlefield canvas[data-pointer-action='waypoint'] {
+  cursor: cell;
+}
+
+.shieldwall-battlefield__marquee {
+  position: absolute;
+  border: 1px solid #9de0ff;
+  background: rgb(77 157 201 / 22%);
+  pointer-events: none;
+}
+
 .shieldwall-battlefield__view-tools {
   position: absolute;
   z-index: 1;
@@ -69,6 +92,16 @@
 .shieldwall-battlefield__camera-controls select {
   width: auto;
   max-width: 13rem;
+}
+
+.shieldwall-battlefield__camera-help {
+  justify-self: end;
+  margin: 0;
+  padding: 0.25rem 0.4rem;
+  border-radius: 0.25rem;
+  color: #fff8df;
+  background: rgb(25 31 26 / 88%);
+  font-size: 0.75rem;
 }
 
 .shieldwall-battlefield__sight {

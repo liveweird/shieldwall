@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ClockStatus, FactionObservation } from '../../packages/contracts/src/index.js';
 import type { RoutePreview } from '../command/routePreview.js';
 import {
@@ -16,7 +16,9 @@ import {
   BattlefieldScene,
   type AnimalVisualTelemetry,
   type BattlefieldCameraPreset,
+  type BattlefieldMoveGesture,
   type BattlefieldMoveTarget,
+  type BattlefieldCommandInput,
   type ContactVisualTelemetry,
   type HeardSoundVisualTelemetry,
   type ProjectedOwnEntity,
@@ -82,10 +84,14 @@ export interface BattlefieldViewProps {
   selectedEntityId: string | null;
   moveDestination?: BattlefieldMoveTarget | null;
   routePreview?: RoutePreview | null;
+  commandInput: BattlefieldCommandInput;
   initialSimplerDistantShadows?: boolean;
   spearmanArtPreview?: boolean;
   onSelectEntity(entityId: string): void;
-  onMove(destination: BattlefieldMoveTarget): void;
+  onSelectEntities(entityIds: readonly string[]): void;
+  onAttackEntity(entityId: string): void;
+  onMove(destination: BattlefieldMoveTarget, gesture?: BattlefieldMoveGesture): void;
+  onRemoveWaypoint?(index: number, preview: RoutePreview): void;
 }
 
 export function BattlefieldView({
@@ -95,12 +101,17 @@ export function BattlefieldView({
   selectedEntityId,
   moveDestination = null,
   routePreview = null,
+  commandInput,
   initialSimplerDistantShadows = false,
   spearmanArtPreview = false,
   onSelectEntity,
+  onSelectEntities,
+  onAttackEntity,
   onMove,
+  onRemoveWaypoint,
 }: BattlefieldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const keyboardHelpId = useId();
   const sceneRef = useRef<BattlefieldScene | null>(null);
   const foleyRef = useRef<BattlefieldFoley | null>(null);
   const foleyListenerRef = useRef<FoleyListener | null>(null);
@@ -112,8 +123,12 @@ export function BattlefieldView({
   const selectedEntityRef = useRef(selectedEntityId);
   const moveDestinationRef = useRef(moveDestination);
   const routePreviewRef = useRef(routePreview);
+  const commandInputRef = useRef(commandInput);
   const selectRef = useRef(onSelectEntity);
+  const selectEntitiesRef = useRef(onSelectEntities);
+  const attackRef = useRef(onAttackEntity);
   const moveRef = useRef(onMove);
+  const removeWaypointRef = useRef(onRemoveWaypoint);
   const [reducedEffects, setReducedEffects] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
@@ -303,6 +318,11 @@ export function BattlefieldView({
   }, [routePreview]);
 
   useEffect(() => {
+    commandInputRef.current = commandInput;
+    sceneRef.current?.setCommandInput(commandInput);
+  }, [commandInput]);
+
+  useEffect(() => {
     const generation = sightGenerationRef.current + 1;
     sightGenerationRef.current = generation;
     sightJobActiveRef.current = false;
@@ -383,11 +403,17 @@ export function BattlefieldView({
 
   useEffect(() => {
     selectRef.current = onSelectEntity;
-  }, [onSelectEntity]);
+    selectEntitiesRef.current = onSelectEntities;
+    attackRef.current = onAttackEntity;
+  }, [onSelectEntity, onSelectEntities, onAttackEntity]);
 
   useEffect(() => {
     moveRef.current = onMove;
   }, [onMove]);
+
+  useEffect(() => {
+    removeWaypointRef.current = onRemoveWaypoint;
+  }, [onRemoveWaypoint]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -401,7 +427,10 @@ export function BattlefieldView({
       canvas,
       {
         onSelectEntity: (entityId) => selectRef.current(entityId),
-        onMove: (destination) => moveRef.current(destination),
+        onSelectEntities: (entityIds) => selectEntitiesRef.current(entityIds),
+        onAttackEntity: (entityId) => attackRef.current(entityId),
+        onMove: (destination, gesture) => moveRef.current(destination, gesture),
+        onRemoveWaypoint: (index, preview) => removeWaypointRef.current?.(index, preview),
         onVisibleCount: setVisibleCount,
         onTerrainVisual: setTerrainVisual,
         onWeatherVisual: setWeatherVisual,
@@ -481,7 +510,10 @@ export function BattlefieldView({
             current.lowDetailWarriors === next.lowDetailWarriors &&
             current.highDetailWarriors === next.highDetailWarriors &&
             current.fallenWarriors === next.fallenWarriors &&
-            current.pickableContacts === next.pickableContacts
+            current.pickableContacts === next.pickableContacts &&
+            current.firstVisibleEnemy?.entityId === next.firstVisibleEnemy?.entityId &&
+            current.firstVisibleEnemy?.xRatio === next.firstVisibleEnemy?.xRatio &&
+            current.firstVisibleEnemy?.yRatio === next.firstVisibleEnemy?.yRatio
               ? current
               : next,
           ),
@@ -528,6 +560,7 @@ export function BattlefieldView({
           setRoutePreviewTelemetry((current) =>
             current?.kind === next?.kind &&
             current?.waypointCount === next?.waypointCount &&
+            current?.facingArrowCount === next?.facingArrowCount &&
             current?.endpoint.x === next?.endpoint.x &&
             current?.endpoint.y === next?.endpoint.y &&
             current?.endpoint.z === next?.endpoint.z
@@ -552,6 +585,7 @@ export function BattlefieldView({
         created.setSelection(selectedGroupRef.current, selectedEntityRef.current);
         created.setMoveDestination(moveDestinationRef.current);
         created.setRoutePreview(routePreviewRef.current);
+        created.setCommandInput(commandInputRef.current);
         created.setSightEstimate(estimateOverlayInput(sightEstimateRef.current));
         setReady(true);
       })
@@ -659,9 +693,24 @@ export function BattlefieldView({
     ?.filter(({ expiresTick }) => expiresTick > observation.tick)
     .sort((left, right) => right.observedTick - left.observedTick);
 
+  const firstVisibleEnemy = contactVisual.firstVisibleEnemy;
+  const projectedEnemy =
+    commandInput.contextual &&
+    observation?.enemyContacts.some(
+      ({ entityId, visibility }) =>
+        visibility === 'visible' && entityId === firstVisibleEnemy?.entityId,
+    )
+      ? firstVisibleEnemy
+      : undefined;
+
   return (
     <section className="shieldwall-battlefield" aria-label="Battlefield view">
-      <canvas ref={canvasRef} aria-label="Tactical battlefield" tabIndex={0} />
+      <canvas
+        ref={canvasRef}
+        aria-label="Tactical battlefield"
+        aria-describedby={keyboardHelpId}
+        tabIndex={0}
+      />
       <div className="shieldwall-battlefield__view-tools">
         <div className="shieldwall-battlefield__camera-controls" aria-label="Camera views">
           <button type="button" disabled={!ready} onClick={() => setCamera('overview')}>
@@ -713,6 +762,10 @@ export function BattlefieldView({
             </select>
           )}
         </div>
+        <p id={keyboardHelpId} className="shieldwall-battlefield__camera-help">
+          Click or Tab into the battlefield. <kbd>WASD</kbd> pans. <kbd>Q</kbd> rotates left and{' '}
+          <kbd>E</kbd> rotates right.
+        </p>
         <details className="shieldwall-battlefield__sight">
           <summary>Perception</summary>
           <section
@@ -917,6 +970,9 @@ export function BattlefieldView({
         aria-live="polite"
         data-last-seen-count={contactVisual.lastSeen}
         data-enemy-meshes={contactVisual.enemyMeshes}
+        data-enemy-entity-id={projectedEnemy?.entityId}
+        data-enemy-x-ratio={projectedEnemy?.xRatio}
+        data-enemy-y-ratio={projectedEnemy?.yRatio}
         data-enemy-shadow-casters={contactVisual.enemyShadowCasters}
         data-pickable-contacts={contactVisual.pickableContacts}
         data-friendly-cloaks={contactVisual.friendlyCloaks}
@@ -1043,6 +1099,7 @@ export function BattlefieldView({
         data-route-preview-scene
         data-kind={routePreviewTelemetry?.kind}
         data-waypoint-count={routePreviewTelemetry?.waypointCount}
+        data-facing-arrow-count={routePreviewTelemetry?.facingArrowCount}
         data-endpoint-x={routePreviewTelemetry?.endpoint.x}
         data-endpoint-y={routePreviewTelemetry?.endpoint.y}
         data-endpoint-z={routePreviewTelemetry?.endpoint.z}

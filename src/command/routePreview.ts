@@ -4,6 +4,7 @@ import type {
   FactionObservation,
   GroundPointMeters,
   LivingEntity,
+  MoveWaypoint,
   ObservedGroup,
 } from '../../packages/contracts/src/index.js';
 import { createAdaptivePlan } from '../../packages/simulation/src/adaptiveMovement.js';
@@ -43,6 +44,16 @@ export interface RoutePreview {
   readonly destinationSurfaceId?: string;
   readonly terrainCostMeters?: number;
   readonly reason?: 'mixed-mounts' | 'unaligned-formation' | 'in-transit';
+  readonly stops?: readonly MoveWaypoint[];
+  readonly waypointEditKeys?: readonly string[];
+  readonly waypointKinds?: readonly ('move' | 'attack')[];
+  readonly legs?: readonly RoutePreviewLeg[];
+  readonly blockedWaypointIndex?: number;
+}
+
+interface RoutePreviewLeg {
+  readonly kind: 'formation' | 'single-file';
+  readonly points: readonly RoutePreviewPoint[];
 }
 
 export interface RoutePreviewPoint extends GroundPointMeters {
@@ -82,6 +93,16 @@ function finitePoint(point: GroundPointMeters): boolean {
 function selectedMembers(observation: FactionObservation, group: ObservedGroup) {
   const memberIds = new Set(group.movementMemberIds ?? group.memberIds);
   return observation.ownEntities.filter((entity) => memberIds.has(entity.entityId));
+}
+
+function memberCentroid(members: readonly LivingEntity[]): GroundPointMeters {
+  return members.reduce(
+    (centroid, member) => ({
+      x: centroid.x + member.positionMeters.x / members.length,
+      z: centroid.z + member.positionMeters.z / members.length,
+    }),
+    { x: 0, z: 0 },
+  );
 }
 
 function completeRoute(
@@ -182,13 +203,7 @@ export function calculateRoutePreview(
     return { kind: 'unreachable', points: [], destination: copiedDestination };
   }
 
-  const centroid = members.reduce(
-    (centroid, member) => ({
-      x: centroid.x + member.positionMeters.x / members.length,
-      z: centroid.z + member.positionMeters.z / members.length,
-    }),
-    { x: 0, z: 0 },
-  );
+  const centroid = memberCentroid(members);
   const shifting = supportsShiftingTerrainGateRuleset(observation.rulesetId);
   const observedOffsets = shifting ? group.moveDestinationOffsetsMeters : undefined;
   const offsets =
@@ -485,5 +500,136 @@ export function calculateRoutePreview(
       snowCoverFraction,
       profile,
     ),
+  };
+}
+
+/**
+ * Estimate an ordered ground march assuming the group reforms at each stop.
+ * The same observed conditions apply to every leg. A single-file leg may depict
+ * a member's path, so render legs separately when their displayed endpoints differ.
+ */
+export function calculateWaypointRoutePreview(
+  observation: FactionObservation,
+  groupId: string,
+  destinations: readonly MoveWaypoint[],
+): RoutePreview | null {
+  const group = observation.ownGroups.find((candidate) => candidate.groupId === groupId);
+  if (
+    !group ||
+    !destinations.length ||
+    !observation.arenaBoundsMeters ||
+    observation.walkableStructure
+  )
+    return null;
+
+  const groupMemberIds = new Set(group.memberIds);
+  if (
+    observation.mounts?.some(({ riderEntityId }) => groupMemberIds.has(riderEntityId)) ||
+    observation.harnesses?.some(({ driverEntityId }) => groupMemberIds.has(driverEntityId)) ||
+    observation.ferryContacts?.some(({ ownState }) => ownState?.manifest?.groupId === groupId)
+  ) {
+    return null;
+  }
+
+  const members = selectedMembers(observation, group);
+  const centroid = memberCentroid(members);
+  const memberIds = group.movementMemberIds ?? group.memberIds;
+  const observedOffsets = supportsShiftingTerrainGateRuleset(observation.rulesetId)
+    ? group.moveDestinationOffsetsMeters
+    : undefined;
+  const endpointOffsets = new Map(
+    members.map(
+      ({ entityId, positionMeters }) =>
+        [
+          entityId,
+          observedOffsets?.[memberIds.indexOf(entityId)] ?? {
+            x: positionMeters.x - centroid.x,
+            z: positionMeters.z - centroid.z,
+          },
+        ] as const,
+    ),
+  );
+  let frameFacing =
+    group.moveFrameFacingRadians ??
+    group.formation?.facingRadians ??
+    members.find(({ entityId }) => entityId === memberIds[0])?.facingRadians ??
+    0;
+  const stops = destinations.map((point) => ({ ...point }));
+  const legs: RoutePreviewLeg[] = [];
+  const points: RoutePreviewPoint[] = [];
+  let kind: RoutePreviewLeg['kind'] = 'formation';
+  let totalCost: number | undefined = 0;
+  let source = observation;
+
+  for (const [index, stop] of stops.entries()) {
+    const leg = calculateRoutePreview(source, groupId, { x: stop.x, z: stop.z });
+    if (!leg) return null;
+    if (leg.kind === 'unreachable') {
+      return { ...leg, points, legs, stops, blockedWaypointIndex: index };
+    }
+
+    legs.push({ kind: leg.kind, points: leg.points });
+    for (const point of leg.points) {
+      const previous = points.at(-1);
+      if (!previous || Math.hypot(previous.x - point.x, previous.z - point.z) > 1e-9) {
+        points.push(point);
+      }
+    }
+    if (leg.kind === 'single-file') kind = 'single-file';
+    totalCost =
+      totalCost === undefined || leg.terrainCostMeters === undefined
+        ? undefined
+        : totalCost + leg.terrainCostMeters;
+
+    if (index + 1 < stops.length) {
+      let projectedGroups = source.ownGroups;
+      if (stop.facingRadians !== undefined) {
+        const rotation = stop.facingRadians - frameFacing;
+        const sine = Math.sin(rotation);
+        const cosine = Math.cos(rotation);
+        frameFacing = stop.facingRadians;
+        for (const [id, { x, z }] of endpointOffsets) {
+          endpointOffsets.set(id, { x: x * cosine + z * sine, z: z * cosine - x * sine });
+        }
+        projectedGroups = source.ownGroups.map((candidate) =>
+          candidate.groupId === groupId
+            ? {
+                ...candidate,
+                ...(candidate.formation
+                  ? { formation: { ...candidate.formation, facingRadians: frameFacing } }
+                  : {}),
+                ...(observedOffsets?.length === memberIds.length
+                  ? {
+                      moveDestinationOffsetsMeters: memberIds.map((id) => endpointOffsets.get(id)!),
+                    }
+                  : {}),
+              }
+            : candidate,
+        );
+      }
+      source = {
+        ...source,
+        ownGroups: projectedGroups,
+        ownEntities: members.map((member) => {
+          const offset = endpointOffsets.get(member.entityId)!;
+          return {
+            ...member,
+            positionMeters: {
+              ...member.positionMeters,
+              x: stop.x + offset.x,
+              z: stop.z + offset.z,
+            },
+          };
+        }),
+      };
+    }
+  }
+  return {
+    kind,
+    points,
+    destination: { x: stops[stops.length - 1].x, z: stops[stops.length - 1].z },
+    legs,
+    stops,
+    ...(totalCost === undefined ? {} : { terrainCostMeters: totalCost }),
   };
 }

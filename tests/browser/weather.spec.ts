@@ -26,15 +26,19 @@ async function pauseWhenText(locator: ReturnType<Page['locator']>, text: string)
 
 async function moveCamera(page: Page) {
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  await canvas.press('Escape');
+  await canvas.scrollIntoViewIfNeeded();
   const bounds = await canvas.boundingBox();
   if (!bounds) throw new Error('Missing tactical canvas');
   const x = bounds.x + bounds.width / 2;
   const y = bounds.y + bounds.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, -420);
+  await page.keyboard.down('Shift');
   await page.mouse.down();
   await page.mouse.move(x + 135, y + 55, { steps: 8 });
   await page.mouse.up();
+  await page.keyboard.up('Shift');
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(x + 175, y + 90, { steps: 7 });
   await page.mouse.up({ button: 'right' });

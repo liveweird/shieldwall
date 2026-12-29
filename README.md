@@ -58,6 +58,8 @@ Open [Cliff Hamlet](http://localhost:5173/?mode=command&arena=cliff-hamlet) to a
 
 Open [Frankish Estate](http://localhost:5173/?mode=command&arena=frankish-estate) for a 12v12 Carolingian farmstead skirmish. Reed wall can move up the west track to X −6, Z 3. Reed reserve can go around the barn to X 19, Z −6. Use **Close inspection** on the retinue leader to see the Carolingian sword and round shield. [Frankish Estate design](docs/design/frankish-estate.md)
 
+Open [Frankish Estate Archers](http://localhost:5173/?mode=command&arena=frankish-archers) for the same estate with three foot archers per retinue. Select Reed archers to issue **Shoot visible targets** or inspect a warrior's twelve-arrow quiver. Use **Hill CPU doctrine** to restart with shared CPU behavior or bow support. Pass `--frankish-archers shared` or `--frankish-archers bow-support` to the headless runner with an optional seed. [Frankish Estate Archers design](docs/design/frankish-estate.md#frankish-estate-archers)
+
 In the [Sight Drill](http://localhost:5173/?mode=command&arena=perception), choose **Warrior** or **Group** under **Estimated sight** to see sampled coverage using known terrain and observed effects. The overlay is available while paused. [Estimated sight checkpoint](docs/development/l05-estimated-sight-checkpoint.md)
 
 Open [Barricade Trial](http://localhost:5173/?mode=command&arena=barricade-trial) to compare an open approach with a solid timber obstacle. Switch **Approach layout** to restart with the same deployment, then preview and issue the prefilled move to see the detour. [Barricade Trial checkpoint](docs/development/m4-barricade-trial-checkpoint.md).
@@ -65,6 +67,12 @@ Open [Barricade Trial](http://localhost:5173/?mode=command&arena=barricade-trial
 Open the [Free Animals drill](http://localhost:5173/?mode=command&arena=free-animals) to watch a horse cross behind a screen and a dog use the narrower paddock gate. Move the Reed observer to change what the faction can see. Use **Inspect animal** for a close view of a visible animal. The [fire exercise](http://localhost:5173/?mode=command&arena=free-animals&animal-drill=hazard) demonstrates fear, withdrawal and injury. [Animal design](docs/design/animals.md).
 
 All training arenas support splitting and merging friendly groups. Open **Manage groups** under the order panel, select a subset of warriors and issue Split, or choose another friendly group and issue Merge. The affected groups hold once the next battle tick executes the order. The selected group's move destination is marked on the 3D terrain. Enter coordinates and choose **Preview route** to see a terrain-only estimate before issuing an order. Amber shows formation-width travel, cyan shows a single-file corridor, and an unreachable destination gets an explicit status. The estimate uses friendly observations and known static terrain.
+
+Left-click a friendly warrior to select its group. With the selection cleared, drag a box to select several groups or **Shift–left-drag** to rotate the camera. **Esc** clears selection while existing orders continue.
+
+With a group selected, left-click the ground to queue a stop or **Shift–left-drag** from the stop to set its facing. Click a marked stop again to remove it. In combat battles, click a visible enemy to queue an attack in route order. Right-click the ground for a quick move that replaces the route. **Plan waypoints** opens an editable draft. Use **Issue route** to submit the draft. Select remote groups individually to issue orders for voice or courier delivery.
+
+Click the battlefield or tab to it, then hold **W/A/S/D** to pan or **Q/E** to orbit left and right. Open **Formation** to choose an on-foot group’s **Rows**, set its **Facing**, or select **Wedge**, then click **Form formation**. The order executes once battle time advances.
 
 Open **Formation** to choose a line or column preset, set the number of files per rank and facing in degrees, then issue the formation order. Warriors physically reform around their current centroid. Facing 0° points along +Z and 90° along +X. The group shows its preferred formation and progress; subsequent movement retains the assigned formation where space permits.
 
@@ -191,6 +199,8 @@ Open [Raised Deck Ramp](http://127.0.0.1:5173/?mode=command&arena=raised-deck-ra
 Open [Clearance Trial](http://127.0.0.1:5173/?mode=command&arena=clearance-trial) and compare the spear, sword and axe groups with **Side posts** and **Axe lane open**. Pass `--clearance-trial open`, `--clearance-trial posts`, or `--clearance-trial gap` for the matched exercises. [Clearance Trial checkpoint](docs/development/l13-clearance-trial-checkpoint.md).
 
 Open [Formation Contact](http://127.0.0.1:5173/?mode=command&arena=formation-contact) to compare individual steps with fixed places, or choose **Wounded flank** to inspect a front warrior and reserve exchanging places. [Formation Contact checkpoint](docs/development/l13a-formation-contact-checkpoint.md).
+
+For directly controlled infantry, choose **Preserve formation** or **Engage at will** beside **Engage nearby**. Preserve keeps the warriors in their current positions. At will lets individuals step out of the ranks toward nearby opponents they perceive. **Hold position** stops the approach. [Combat formation design](docs/design/shieldwall.md#combat-formation-preference).
 
 Open [Engagement Stances](http://127.0.0.1:5173/?mode=command&arena=engagement-stance) to compare Attack on sight, Attack when engaged and Remain passive under Hold or explicit orders. [Engagement Stances checkpoint](docs/development/l13b-engagement-stance-checkpoint.md).
 

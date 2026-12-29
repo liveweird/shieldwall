@@ -5,7 +5,10 @@ import {
   type WorkerRequestPayload,
   type WorkerResponse,
 } from '../../packages/contracts/src/index.js';
-import { createDemoScenario } from '../../packages/simulation/src/demoScenario.js';
+import {
+  createDemoScenario,
+  createTacticalScenario,
+} from '../../packages/simulation/src/demoScenario.js';
 import { FixedTickScheduler } from '../../packages/simulation/src/clock.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
 import { WorkerSession } from '../../packages/simulation/src/workerSession.js';
@@ -35,6 +38,53 @@ function harness() {
 }
 
 describe('shared worker session adapter', () => {
+  it('exposes an opted-in formation frame without substituting a warrior’s travel heading', () => {
+    const { worker, send } = harness();
+    try {
+      const initialization = {
+        kind: 'initialize',
+        battleId: 'battle-1',
+        scenario: createTacticalScenario(),
+        playerFactionId: 'reed',
+        initialRate: 0,
+      } as const;
+      const legacy = send(initialization);
+      expect(legacy?.kind).toBe('ready');
+      if (legacy?.kind === 'ready')
+        expect(legacy.observation.ownGroups[0]).not.toHaveProperty('moveFrameFacingRadians');
+      worker.dispose();
+
+      const ready = send({ ...initialization, includeMoveFrameFacing: true });
+      expect(ready).toMatchObject({
+        kind: 'ready',
+        observation: {
+          ownGroups: expect.arrayContaining([
+            expect.objectContaining({ groupId: 'reed-line', moveFrameFacingRadians: Math.PI }),
+          ]),
+        },
+      });
+      send({
+        kind: 'submit-command',
+        command: { ...move, order: { kind: 'move', destinationMeters: { x: -3, z: 8 } } },
+      });
+      send({ kind: 'set-rate', rate: 1 });
+      worker.pulse(100);
+      expect(send({ kind: 'observe' }, 100)).toMatchObject({
+        kind: 'frame',
+        observation: {
+          ownGroups: expect.arrayContaining([
+            expect.objectContaining({ groupId: 'reed-line', moveFrameFacingRadians: Math.PI }),
+          ]),
+          ownEntities: expect.arrayContaining([
+            expect.objectContaining({ entityId: 'reed-1', facingRadians: Math.PI / 2 }),
+          ]),
+        },
+      });
+    } finally {
+      worker.dispose();
+    }
+  });
+
   it('disposes the failed battle and accepts a retry when sending ready throws', () => {
     const responses: WorkerResponse[] = [];
     const dispose = vi.spyOn(BattleSession.prototype, 'dispose');
@@ -200,6 +250,155 @@ describe('shared worker session adapter', () => {
     });
     worker.pulse(100_010);
     expect(send({ kind: 'observe' }, 100_010)).toMatchObject({ observation: { tick: 2 } });
+  });
+
+  it.each([1, 3])(
+    'executes %i paused waypoint clicks in sequence on the first resumed tick',
+    (count) => {
+      const scenario = createTacticalScenario();
+      const { worker, responses, send } = harness();
+      try {
+        const ready = send({
+          kind: 'initialize',
+          battleId: 'battle-1',
+          scenario,
+          playerFactionId: 'reed',
+          initialRate: 0,
+        });
+        if (ready?.kind !== 'ready') throw new Error('Expected the initial observation.');
+        const waypoints = [
+          { x: 1, z: 8 },
+          { x: 1, z: 10, facingRadians: 0 },
+          { x: 2, z: 10 },
+        ].slice(0, count);
+        for (const [index, waypoint] of waypoints.entries()) {
+          expect(
+            send({
+              kind: 'submit-command',
+              command: {
+                ...move,
+                commandId: `stop-${index}`,
+                order: { kind: 'queue-waypoint', waypoint },
+              },
+            }),
+          ).toMatchObject({
+            kind: 'command-outcome',
+            outcome: { status: 'accepted', executeTick: 1, sequence: index },
+          });
+        }
+        worker.pulse(120);
+        const paused = send({ kind: 'observe' }, 120);
+        expect(paused).toMatchObject({ kind: 'frame', observation: ready.observation });
+        expect(send({ kind: 'set-rate', rate: 1 }, 5000)).toMatchObject({
+          observation: { tick: 0 },
+        });
+        worker.pulse(5034);
+        expect(send({ kind: 'observe' }, 5034)).toMatchObject({
+          observation: {
+            tick: 1,
+            ownGroups: expect.arrayContaining([
+              expect.objectContaining({
+                groupId: 'reed-line',
+                activeOrder: {
+                  kind: 'move',
+                  destinationMeters: waypoints[0],
+                  ...(count > 1 ? { remainingWaypointsMeters: waypoints.slice(1) } : {}),
+                },
+                movement: { status: 'moving', commandId: 'stop-0', changedTick: 1 },
+              }),
+            ]),
+          },
+        });
+        expect(
+          responses.flatMap(({ payload }) =>
+            payload.kind === 'command-outcome' && payload.outcome.status === 'executed'
+              ? [payload.outcome.commandId]
+              : [],
+          ),
+        ).toEqual(waypoints.map((_waypoint, index) => `stop-${index}`));
+      } finally {
+        worker.dispose();
+      }
+    },
+  );
+
+  it('executes paused removals by reference and publishes the remaining route on resume', () => {
+    const { worker, send } = harness();
+    try {
+      expect(
+        send({
+          kind: 'initialize',
+          battleId: 'battle-1',
+          scenario: createTacticalScenario(),
+          playerFactionId: 'reed',
+          initialRate: 1,
+          includeMoveWaypointRefs: true,
+        }),
+      ).toMatchObject({ kind: 'ready' });
+      expect(
+        send({
+          kind: 'submit-command',
+          command: {
+            ...move,
+            order: {
+              kind: 'move',
+              destinationMeters: { x: 1, z: 8 },
+              remainingWaypointsMeters: [
+                { x: 1, z: 10 },
+                { x: 2, z: 10 },
+              ],
+            },
+          },
+        }),
+      ).toMatchObject({ outcome: { status: 'accepted' } });
+      worker.pulse(34);
+      const paused = send({ kind: 'set-rate', rate: 0 }, 34);
+      expect(paused).toMatchObject({
+        observation: {
+          tick: 1,
+          ownGroups: expect.arrayContaining([
+            expect.objectContaining({
+              groupId: 'reed-line',
+              moveWaypointRefs: [0, 1, 2].map((index) => ({ commandId: move.commandId, index })),
+            }),
+          ]),
+        },
+      });
+      if (paused?.kind !== 'frame') throw new Error('Expected the paused observation.');
+      const remove = (index: number) =>
+        send(
+          {
+            kind: 'submit-command',
+            command: {
+              ...move,
+              commandId: `remove-${index}`,
+              order: { kind: 'remove-waypoint', target: { commandId: move.commandId, index } },
+            },
+          },
+          34,
+        );
+      expect(remove(1)).toMatchObject({ outcome: { status: 'accepted', executeTick: 2 } });
+      expect(remove(0)).toMatchObject({ outcome: { status: 'accepted', executeTick: 2 } });
+      worker.pulse(1000);
+      expect(send({ kind: 'observe' }, 1000)).toMatchObject({ observation: paused.observation });
+      send({ kind: 'set-rate', rate: 1 }, 1000);
+      worker.pulse(1034);
+      expect(send({ kind: 'observe' }, 1034)).toMatchObject({
+        observation: {
+          tick: 2,
+          ownGroups: expect.arrayContaining([
+            expect.objectContaining({
+              groupId: 'reed-line',
+              activeOrder: { kind: 'move', destinationMeters: { x: 2, z: 10 } },
+              movement: { commandId: move.commandId, changedTick: 2, status: 'moving' },
+              moveWaypointRefs: [{ commandId: move.commandId, index: 2 }],
+            }),
+          ]),
+        },
+      });
+    } finally {
+      worker.dispose();
+    }
   });
 
   it('contains malformed and unauthorized requests at the controller boundary', () => {

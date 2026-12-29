@@ -19,7 +19,7 @@ The experience should reward observing terrain, protecting flanks, preserving re
 - Start at 12 versus 12 for gameplay iteration, expand to 40 versus 40 and qualify up to 100 versus 100.
 - Three candidate arenas: open coastal grassland, a stream ford with mud and slopes, and a wooded ridge. Reuse an art kit with different tactical geometry.
 - Scenarios: meet and force an opposing warband to retreat, defend the ford, and ambush or escape across the wooded area. Offer scenario setup, player-controlled roster selection, AI opponents, victory/defeat and restart with a chosen seed.
-- Real-time combat with active pause and adjustable speed, move/face, hold, advance, attack or engage, disengage, rally, fire at will/hold fire, and split/join. Line, shieldwall, loose and column formations are proposed.
+- Real-time combat with active pause and adjustable speed, move/face, hold, advance, attack or engage, disengage, rally, fire at will/hold fire, and split/join. Infantry can form lines, columns, shieldwalls, rectangles of a chosen depth and wedges. Loose formation spacing is proposed. [Formation source notes](../docs/design/shieldwall.md#rank-depth-and-the-infantry-wedge)
 - Terrain and weather affect movement, visibility and combat. The initial ford uses basic depth-aware wading; advanced mounted crossings and boat/ferry transport are follow-on features. Begin with dry daylight, then add dark, foggy and wet conditions, with snow after the baseline is calibrated. Fire is an environmental hazard that can injure warriors, affect morale, spread through combustible material and damage or destroy structures.
 - Tactical UI exposes orders and observable readiness, casualties, ammunition, morale/cohesion and last-seen contacts. Include a diagnostic view of causes for development and tuning.
 
@@ -29,7 +29,7 @@ Campaigns, additional cultures, multiplayer, naval battles, sieges and detailed 
 
 Use real-world units, credible ranges and distributions, individually modeled consequences and explainable behavior. Model uncertainty explicitly. For example, an injured arm affects weapon handling, an exhausted warrior slows down, and a leader can help maintain order but cannot guarantee obedience. A retreat can be a rational response. Active pause helps the player manage tactical complexity. Faster battle speeds shorten the wait during long maneuvers while in-world travel time and combat physics remain the same.
 
-Formation orders specify the spacing, facing and stance a group should try to hold. Each warrior's actual position, condition and ability to brace determine how well that line works. Wounds can slow a fighter or weaken shield coverage. Casualties and warriors who leave the line can open gaps. Terrain and obstructions can bend, stretch or compress ranks. Closing a gap takes space, time and warriors who can move through it. [Shieldwall design](../docs/design/shieldwall.md#formation-under-pressure).
+Formation orders specify the spacing, facing and stance a group should try to hold. A separate combat formation preference lets a group preserve its positions or gives individual warriors room to leave the line and engage nearby opponents. Each warrior's actual position, condition and ability to brace determine how well that line works. Wounds can slow a fighter or weaken shield coverage. Casualties and warriors who leave the line can open gaps. Terrain and obstructions can bend, stretch or compress ranks. Closing a gap takes space, time and warriors who can move through it. [Shieldwall design](../docs/design/shieldwall.md#combat-formation-preference).
 
 Arenas should offer meaningful choices between open ground, crests, slopes and lower approaches, with isolated trees, buildings, fences and barricades where appropriate. An elevated position can improve sight, reach or firing lanes and force an opponent to climb into contact. A low fence can protect part of an archer's body while leaving a viable shot. The value of each position comes from the actual slope, footing, exposure, geometry and available routes. Players and the CPU use terrain they know and the contacts their warriors can sense. [Terrain design](../docs/design/terrain.md#tactical-ground-and-cover).
 
@@ -249,9 +249,31 @@ The player can move seamlessly through three useful viewing distances using the 
 
 Use smooth continuous zoom, inverted/adjustable input preferences during usability tuning, pan and orbit controls, and a camera focus that follows the cursor or selected friendly character as appropriate. Provide a quick framing action for the map and for the selected character/group. Adjust pan speed to the current zoom, limit camera height and terrain penetration, and keep selection and issued commands consistent through transitions. The camera remains fully controllable during active pause. Close inspection is observational and does not change the game into direct character control.
 
+The focused battlefield supports WASD for camera-relative pan and Q/E for horizontal orbit. Hover shows the action available under the pointer. Right-click sends a quick move. The explicit planner lets the player edit and preview stops before issuing them, including for courier or voice delivery. The simulation follows the stops in issue order and waits on the current leg if travel or the requested turn is blocked.
+
 Establish near and far limits using the actual first arena and character scale. At the far limit the whole arena and its tactical markers must fit; at the near limit two engaged warriors and their weapons must be clearly readable. Tune intermediate distances and pitch for control rather than picking a fixed isometric angle. Keep zoom continuous without loading a separate scene or changing simulation state.
 
 Fog of war is determined exclusively by the simulation's faction observations, including last-seen data. Moving the camera over a ridge, lowering it behind opposing lines, rotating it or zooming into forest cover cannot reveal unobserved enemies, their current movements, equipment, shadows, combat effects or targeting information. Camera-specific terrain/vegetation fading may improve sightlines to known entities while preserving the authoritative visibility mask. Use the same observation restrictions for map markers, tooltips, audio and effects at every viewing distance. Test zoom and camera movement during pause with obscured enemies.
+
+### Proposed battlefield controls
+
+Use the selection and the target under the pointer to interpret ordinary battlefield gestures.
+
+| Selection | Gesture | Result |
+|---|---|---|
+| None | Left-click a friendly unit | Select its group |
+| None | Left-drag a rectangle | Select the friendly groups whose visible warriors are inside the box |
+| None | Shift–left-drag | Rotate the camera |
+| One or more groups | Left-click a friendly unit | Select its group |
+| One or more groups | Esc | Clear the selection while issued orders continue |
+| One or more groups | Left-click open ground | Queue a waypoint |
+| One or more groups | Shift–left-drag from open ground | Queue a waypoint at the press position and face toward the release position |
+| One or more groups | Left-click an editable waypoint marker | Remove that stop |
+| One or more groups | Left-click a visible enemy | Queue an attack on that target in route order |
+
+Selection does not merge groups. Moving several groups keeps their relative spacing at the clicked destination and resolves each group's path separately. Automatic detours are drawn as part of the path to the clicked stop. Waypoint markers identify the stops the player can edit. A genuinely unreachable stop is reported. Use hover and cursor feedback to distinguish selecting a friendly, setting a stop, removing a stop, and ordering an attack. WASD pan and Q/E orbit remain available with either selection state.
+
+The target must be visible to the issuing faction and legal for the group. Resolve the attack when its turn in the route arrives, using the group's weapon and perception rules. The queue advances if the target is defeated, ceases to be a valid contact, or the group loses its last usable weapon. Directly controlled orders use the normal battle clock. Select remote groups individually for explicit voice or courier delivery.
 
 ### Tactical HUD
 
@@ -349,6 +371,8 @@ Ember Meadow adds combustible fuel, wind-driven smoke, burn injuries and fire-in
 Timber Gate adds structural failure and changes cover, collision and traversability at the same tick. Factions can take advantage of the breach once their warriors see the cleared ground. The [battlefield checkpoint](../docs/development/m3-battlefield-gate.md) records the open-field, ford, fire and burning-structure scenarios used at the M3 gate.
 
 Frankish Estate introduces the first regional kit and arena outside the Norse drills. Two six-warrior groups per side use the established infantry rules on the west track and around the farm buildings. [Frankish Estate checkpoint](../docs/development/l04-frankish-estate-checkpoint.md)
+
+Frankish Estate Archers puts three Carolingian foot archers in each retinue and compares the shared CPU with a bow-support policy under matched conditions. [Frankish Estate Archers checkpoint](../docs/development/l04-frankish-archers-checkpoint.md)
 
 ### Rugged terrain and formation contact
 

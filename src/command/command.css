@@ -649,6 +649,13 @@
   flex: 1;
 }
 
+.command-preview__waypoints {
+  margin: 0.75rem 0 0;
+  padding-left: 1.5rem;
+  color: #e8d4a0;
+  font-variant-numeric: tabular-nums;
+}
+
 .command-preview__route-status {
   display: grid;
   gap: 0.5rem;

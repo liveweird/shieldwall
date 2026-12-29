@@ -162,6 +162,7 @@ export class RangedCombat {
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
     sight?: VisualFrame,
     dispersionScale = 1,
+    orderedTargets?: ReadonlyMap<string, string>,
   ): readonly ArrowLaunch[] {
     this.validateTick(tick);
     const launches: ArrowLaunch[] = [];
@@ -181,7 +182,8 @@ export class RangedCombat {
         continue;
       }
       const target = this.committedTarget(entity, contacts, sight);
-      if (!target) {
+      const orderedTarget = orderedTargets?.get(entity.entityId);
+      if (!target || (orderedTarget !== undefined && target.entityId !== orderedTarget)) {
         this.cancelAttack(tick, entity);
         continue;
       }
@@ -228,6 +230,7 @@ export class RangedCombat {
     shootIds: ReadonlySet<string>,
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
     sight?: VisualFrame,
+    orderedTargets?: ReadonlyMap<string, string>,
   ): void {
     this.validateTick(tick);
     const consciousIds = sight
@@ -270,6 +273,7 @@ export class RangedCombat {
         continue;
       }
       if (!this.canAcquire(entity, shootIds)) continue;
+      const orderedTarget = orderedTargets?.get(entity.entityId);
       const friendlyCommitments = commitments?.get(entity.factionId);
       if (friendlyCommitments && drawPoses) {
         const remaining = this.comparableArrowTargets(
@@ -279,6 +283,7 @@ export class RangedCombat {
           consciousIds,
           drawPoses,
           friendlyCommitments,
+          orderedTarget,
         );
         const first = remaining.next().value;
         if (!first) continue;
@@ -294,7 +299,7 @@ export class RangedCombat {
         else this.beginDraw(tick, entity, first, friendlyCommitments);
         continue;
       }
-      const target = this.selectTarget(entity, contacts, sight, consciousIds);
+      const target = this.selectTarget(entity, contacts, sight, consciousIds, orderedTarget);
       if (!target) continue;
       if (drawPoses) {
         const lane = nominalArrowLane(entity.positionMeters, target.positionMeters);
@@ -386,6 +391,7 @@ export class RangedCombat {
     consciousIds: ReadonlySet<string> | undefined,
     drawPoses: readonly LivingEntity[],
     commitments: ReadonlyMap<string, number>,
+    orderedTarget?: string,
   ): Generator<EnemyContact, void, number | undefined> {
     const available =
       sight?.contactsForFaction(archer.factionId) ?? contacts.get(archer.factionId) ?? [];
@@ -393,6 +399,7 @@ export class RangedCombat {
     let comparableRange = 0;
     let commitmentLimit: number | undefined;
     for (const { target, distance } of rankArrowTargets(archer.positionMeters, available)) {
+      if (orderedTarget !== undefined && target.entityId !== orderedTarget) continue;
       if (
         bestObservedTick !== undefined &&
         (target.observedTick !== bestObservedTick || distance > comparableRange)
@@ -536,6 +543,7 @@ export class RangedCombat {
     contacts: ReadonlyMap<string, readonly EnemyContact[]>,
     sight?: VisualFrame,
     consciousIds?: ReadonlySet<string>,
+    orderedTarget?: string,
   ): EnemyContact | undefined {
     const world = this.laneWorld;
     if (world) {
@@ -545,6 +553,7 @@ export class RangedCombat {
         entity.positionMeters,
         available,
         (candidate) =>
+          (orderedTarget === undefined || candidate.entityId === orderedTarget) &&
           (!consciousIds || consciousIds.has(candidate.entityId)) &&
           (!sight || sight.canSeeEntity(entity.entityId, candidate.entityId)),
         world.obstaclesForFaction(entity.factionId),
@@ -552,7 +561,11 @@ export class RangedCombat {
       );
     }
     return this.visibleContacts(entity, contacts, sight)
-      .filter((candidate) => !consciousIds || consciousIds.has(candidate.entityId))
+      .filter(
+        (candidate) =>
+          (orderedTarget === undefined || candidate.entityId === orderedTarget) &&
+          (!consciousIds || consciousIds.has(candidate.entityId)),
+      )
       .sort((a, b) => {
         const recency = b.observedTick - a.observedTick;
         if (recency !== 0) return recency;

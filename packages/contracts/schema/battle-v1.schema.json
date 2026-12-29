@@ -98,6 +98,25 @@
         }
       }
     },
+    "MoveWaypointRef": {
+      "type": "object",
+      "required": ["commandId", "index"],
+      "additionalProperties": false,
+      "properties": {
+        "commandId": { "$ref": "#/$defs/Identifier" },
+        "index": { "type": "integer", "minimum": 0, "maximum": 7 }
+      }
+    },
+    "MoveWaypoint": {
+      "type": "object",
+      "required": ["x", "z"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "z": { "type": "number" },
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" }
+      }
+    },
     "ArenaBoundsMeters": {
       "type": "object",
       "required": ["minX", "maxX", "minZ", "maxZ"],
@@ -152,6 +171,27 @@
         }
       }
     },
+    "FrankishArcherCombatantFields": {
+      "type": "object",
+      "properties": {
+        "leadershipRoleId": { "const": "frankish-retinue-leader" },
+        "equipment": {
+          "type": "object",
+          "properties": {
+            "weaponProfileId": { "enum": ["frankish-spear-v1", "frankish-sword-v1"] },
+            "shieldProfileId": { "const": "frankish-round-shield-v1" },
+            "ranged": {
+              "type": "object",
+              "properties": {
+                "bowProfileId": { "const": "frankish-yew-bow-v1" },
+                "arrowProfileId": { "const": "norse-iron-arrow" },
+                "quiverProfileId": { "const": "frankish-quiver-v1" }
+              }
+            }
+          }
+        }
+      }
+    },
     "EarlierCombatantFields": {
       "type": "object",
       "properties": {
@@ -160,7 +200,14 @@
           "type": "object",
           "properties": {
             "weaponProfileId": { "not": { "enum": ["frankish-spear-v1", "frankish-sword-v1"] } },
-            "shieldProfileId": { "not": { "const": "frankish-round-shield-v1" } }
+            "shieldProfileId": { "not": { "const": "frankish-round-shield-v1" } },
+            "ranged": {
+              "type": "object",
+              "properties": {
+                "bowProfileId": { "not": { "const": "frankish-yew-bow-v1" } },
+                "quiverProfileId": { "not": { "const": "frankish-quiver-v1" } }
+              }
+            }
           }
         }
       }
@@ -505,6 +552,9 @@
     },
     "EngagementStance": {
       "enum": ["attack-on-sight", "attack-when-engaged", "remain-passive"]
+    },
+    "CombatFormationPolicy": {
+      "enum": ["preserve-formation", "engage-at-will"]
     },
     "MeleeState": {
       "oneOf": [
@@ -936,7 +986,8 @@
         },
         "timeLimitTicks": { "type": "integer", "minimum": 30, "maximum": 18000 },
         "breakGraceTicks": { "type": "integer", "minimum": 1, "maximum": 1800 },
-        "breakSteadyFraction": { "type": "number", "minimum": 0, "maximum": 0.5 }
+        "breakSteadyFraction": { "type": "number", "minimum": 0, "maximum": 0.5 },
+        "aiDoctrine": { "enum": ["bow-support"] }
       }
     },
     "BattleOutcome": {
@@ -2671,7 +2722,9 @@
           "else": { "properties": { "dogHandlers": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l04-frankish-v1" } } },
+          "if": {
+            "properties": { "rulesetId": { "enum": ["l04-frankish-v1", "l04-frankish-v2"] } }
+          },
           "then": {
             "required": ["terrain", "environment", "skirmish"],
             "properties": {
@@ -2680,7 +2733,7 @@
               "entities": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/FrankishCombatantFields",
+                  "$ref": "#/$defs/FrankishArcherCombatantFields",
                   "type": "object",
                   "required": ["equipment"],
                   "properties": { "equipment": true }
@@ -2691,6 +2744,25 @@
           "else": {
             "properties": {
               "entities": { "type": "array", "items": { "$ref": "#/$defs/EarlierCombatantFields" } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l04-frankish-v1" } } },
+          "then": {
+            "properties": {
+              "entities": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/FrankishCombatantFields" }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l04-frankish-v2" } } },
+          "else": {
+            "properties": {
+              "skirmish": { "type": "object", "properties": { "aiDoctrine": false } }
             }
           }
         }
@@ -2859,6 +2931,8 @@
       "properties": {
         "filesPerRank": { "type": "integer", "minimum": 1, "maximum": 200 },
         "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "rankCount": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "shape": { "const": "wedge" },
         "stance": { "const": "shieldwall" }
       }
     },
@@ -2874,6 +2948,13 @@
             },
             "destinationMeters": {
               "$ref": "#/$defs/GroundPointMeters"
+            },
+            "destinationFacingRadians": { "$ref": "#/$defs/FacingRadians" },
+            "remainingWaypointsMeters": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 7,
+              "items": { "$ref": "#/$defs/MoveWaypoint" }
             },
             "destinationSurfaceId": { "$ref": "#/$defs/Identifier" },
             "style": {
@@ -2953,6 +3034,33 @@
         { "$ref": "#/$defs/WarDogOrder" },
         {
           "type": "object",
+          "required": ["kind", "waypoint"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "queue-waypoint" },
+            "waypoint": { "$ref": "#/$defs/MoveWaypoint" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "targetEntityId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "queue-attack" },
+            "targetEntityId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "target"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "remove-waypoint" },
+            "target": { "$ref": "#/$defs/MoveWaypointRef" }
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "entityId"],
           "additionalProperties": false,
           "properties": {
@@ -2977,6 +3085,15 @@
           "properties": {
             "kind": { "const": "set-engagement-stance" },
             "stance": { "$ref": "#/$defs/EngagementStance" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "policy"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "set-combat-formation" },
+            "policy": { "$ref": "#/$defs/CombatFormationPolicy" }
           }
         },
         {
@@ -3120,6 +3237,9 @@
         "wrong-battle",
         "unknown-faction",
         "unsupported-order",
+        "waypoint-queue-full",
+        "waypoint-unavailable",
+        "target-unavailable",
         "invalid-membership",
         "group-id-unavailable",
         "invalid-formation",
@@ -3247,7 +3367,14 @@
                 "receiver-unavailable",
                 "delivery-unavailable",
                 "delivery-failed",
-                "delivery-cancelled"
+                "delivery-cancelled",
+                "unsupported-order",
+                "waypoint-queue-full",
+                "waypoint-unavailable",
+                "target-unavailable",
+                "outside-arena",
+                "impassable-terrain",
+                "courier-busy"
               ]
             },
             "schemaVersion": {
@@ -3310,6 +3437,30 @@
           "$ref": "#/$defs/FormationSpec"
         },
         "engagementStance": { "$ref": "#/$defs/EngagementStance" },
+        "combatFormation": { "$ref": "#/$defs/CombatFormationPolicy" },
+        "moveFrameFacingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "moveWaypointRefs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/MoveWaypointRef" }
+        },
+        "attackWaypoints": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": ["ref", "targetEntityId"],
+            "additionalProperties": false,
+            "properties": {
+              "ref": { "$ref": "#/$defs/MoveWaypointRef" },
+              "targetEntityId": { "$ref": "#/$defs/Identifier" }
+            }
+          }
+        },
         "leaderEntityId": { "$ref": "#/$defs/Identifier" },
         "movementMemberIds": {
           "type": "array",
@@ -3898,17 +4049,17 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l04-frankish-v1" } }
+            "properties": { "rulesetId": { "enum": ["l04-frankish-v1", "l04-frankish-v2"] } }
           },
           "then": {
             "properties": {
               "ownEntities": {
                 "type": "array",
-                "items": { "$ref": "#/$defs/FrankishCombatantFields" }
+                "items": { "$ref": "#/$defs/FrankishArcherCombatantFields" }
               },
               "enemyContacts": {
                 "type": "array",
-                "items": { "$ref": "#/$defs/FrankishCombatantFields" }
+                "items": { "$ref": "#/$defs/FrankishArcherCombatantFields" }
               }
             }
           },
@@ -3921,6 +4072,24 @@
               "enemyContacts": {
                 "type": "array",
                 "items": { "$ref": "#/$defs/EarlierCombatantFields" }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l04-frankish-v1" } }
+          },
+          "then": {
+            "properties": {
+              "ownEntities": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/FrankishCombatantFields" }
+              },
+              "enemyContacts": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/FrankishCombatantFields" }
               }
             }
           }
@@ -4199,6 +4368,7 @@
               "m3-weather-v2",
               "m4-cover-routing-v1",
               "l04-frankish-v1",
+              "l04-frankish-v2",
               "l05-footsteps-v1",
               "l08-terrain-gates-v3",
               "l08-terrain-gates-v4",
@@ -4477,6 +4647,8 @@
             "playerFactionId": {
               "$ref": "#/$defs/Identifier"
             },
+            "includeMoveFrameFacing": { "const": true },
+            "includeMoveWaypointRefs": { "const": true },
             "initialRate": {
               "$ref": "#/$defs/BattleRate"
             }
