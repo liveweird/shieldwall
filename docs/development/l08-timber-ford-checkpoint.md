@@ -24,7 +24,9 @@ The held trial issues Hold to the west lead at tick 131 inside the west neck and
 waiter's move with Hold at tick 156. The west claim remains physically owned through collapse
 and ends at tick 395, after the replacement lead order has moved its last body clear. The
 canceled waiter remains at its staged position until its new order at tick 551. All four
-formations arrive in the held trial, and all three traces replay exactly.
+formations arrive in the held trial, and all three traces replay exactly. The ownership regressions
+also hold a lead inside a rectangular obstacle gap and replace its waiter's order with a move
+away from the gap. That replacement arrives while the held lead still owns the opening.
 
 ```sh
 docker compose run --build --rm -T tools pnpm test tests/simulation/openingPassage.test.ts
