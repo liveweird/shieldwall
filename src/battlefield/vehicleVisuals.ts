@@ -8,12 +8,33 @@ import {
   StandardMaterial,
   TransformNode,
   Vector3,
+  type AssetContainer,
+  type Observer,
 } from '@babylonjs/core';
 import type {
   AnimalContact,
   HarnessAssociation,
   VehicleContact,
 } from '../../packages/contracts/src/index.js';
+import { loadWarriorContainer } from './warriorRig.js';
+
+type CartDetail = 'high' | 'low';
+const CART_INSPECTION_METERS = 12;
+const CART_FORMATION_METERS = 15;
+const CART_PARTS = ['CartBody', 'Wheel.L', 'Wheel.R', 'Shaft.L', 'Shaft.R'] as const;
+type CartPart = (typeof CART_PARTS)[number];
+
+interface LoadedCart {
+  container: AssetContainer;
+  parts: ReadonlyMap<CartPart, Mesh>;
+}
+
+interface FittedCart {
+  detail: CartDetail;
+  meshes: Mesh[];
+  wheels: Mesh[];
+  shafts: VehicleShaft[];
+}
 
 interface VehicleShaft {
   front: Mesh;
@@ -21,6 +42,8 @@ interface VehicleShaft {
   side: number;
   anchor: Vector3;
   parkedTip: Vector3;
+  /** Position of the mesh origin on its local zero-to-one pole span. */
+  origin: number;
 }
 
 interface VehicleVisual {
@@ -29,6 +52,9 @@ interface VehicleVisual {
   wheelSpins: TransformNode[];
   cargo: Mesh[];
   shafts: VehicleShaft[];
+  fitted?: FittedCart;
+  contact: VehicleContact;
+  hitch?: { horse: AnimalContact; bobMeters: number };
   wheelAngle: number;
   lastPosition?: { x: number; z: number };
 }
@@ -66,9 +92,15 @@ const TUG_X = 0.315;
 const TUG_Y = 0.94;
 const TUG_Z = 0.015;
 
-function poseShaftSection(mesh: Mesh, start: Vector3, end: Vector3, overlap = 0): void {
+function poseShaftSection(
+  mesh: Mesh,
+  start: Vector3,
+  end: Vector3,
+  origin: number,
+  overlap = 0,
+): void {
   const delta = end.subtract(start);
-  mesh.position.copyFrom(Vector3.Center(start, end));
+  Vector3.LerpToRef(start, end, origin, mesh.position);
   mesh.rotation.set(
     -Math.atan2(delta.y, Math.hypot(delta.x, delta.z)),
     Math.atan2(delta.x, delta.z),
@@ -110,7 +142,7 @@ function coupleShafts(
       ),
       worldToVehicle,
     );
-  for (const { front, rear, side, anchor } of visual.shafts) {
+  for (const { front, rear, side, anchor, origin } of visual.fitted?.shafts ?? visual.shafts) {
     const tip = atHorse(side * TUG_X, TUG_Y, TUG_Z);
     const start = Vector3.TransformCoordinates(anchor, vehicleWorld);
     const lateral = cos * (start.x - x) - sin * (start.z - z);
@@ -125,9 +157,9 @@ function coupleShafts(
       const fraction = (TUG_Z - bendZ) / (TUG_Z - lengthwise);
       const bendY = TUG_Y + (start.y - y - bobMeters - TUG_Y) * fraction;
       const bend = atHorse(side * 0.36, bendY, bendZ);
-      poseShaftSection(rear, anchor, bend, 0.025);
-      poseShaftSection(front, bend, tip);
-    } else poseShaftSection(front, anchor, tip);
+      poseShaftSection(rear, anchor, bend, 0.5, 0.025);
+      poseShaftSection(front, bend, tip, origin);
+    } else poseShaftSection(front, anchor, tip, origin);
   }
   return true;
 }
@@ -142,10 +174,14 @@ export class VehicleVisuals {
   private readonly iron: StandardMaterial;
   private readonly cargo: StandardMaterial;
   private readonly marker: StandardMaterial;
+  private readonly cartAssets = new Map<CartDetail, LoadedCart | undefined>();
+  private readonly cartRequest = new AbortController();
+  private readonly beforeRender: Observer<Scene>;
 
   constructor(
     private readonly scene: Scene,
     private readonly shadows: ShadowGenerator,
+    onCartArtChange?: () => void,
   ) {
     this.root = new TransformNode('observed-draft-vehicles', scene);
     this.timber = createMaterial(scene, 'vehicle-oak', new Color3(0.39, 0.22, 0.095));
@@ -154,6 +190,13 @@ export class VehicleVisuals {
     this.cargo = createMaterial(scene, 'vehicle-cargo', new Color3(0.48, 0.39, 0.24));
     this.marker = createMaterial(scene, 'vehicle-last-seen', new Color3(0.76, 0.54, 0.23));
     this.marker.emissiveColor = new Color3(0.18, 0.1, 0.025);
+    this.beforeRender = this.scene.onBeforeRenderObservable.add(() => {
+      if (this.updateCartDetails()) onCartArtChange?.();
+    });
+  }
+
+  hasFittedCart(vehicleId: string): boolean {
+    return this.vehicles.get(vehicleId)?.fitted !== undefined;
   }
 
   update(
@@ -186,18 +229,10 @@ export class VehicleVisuals {
           visual = this.createVehicle(contact);
           this.vehicles.set(contact.vehicleId, visual);
         }
-        this.poseVehicle(visual, contact);
         const horse = teams.get(contact.vehicleId);
-        if (
-          contact.status === 'intact' &&
-          horse &&
-          coupleShafts(visual, contact, horse, horseBobMeters(horse.entityId))
-        )
-          continue;
-        for (const { rear, front, anchor, parkedTip } of visual.shafts) {
-          rear.setEnabled(false);
-          poseShaftSection(front, anchor, parkedTip);
-        }
+        visual.contact = contact;
+        visual.hitch = horse && { horse, bobMeters: horseBobMeters(horse.entityId) };
+        this.poseVehicle(visual);
       } else {
         remembered.add(contact.vehicleId);
         this.removeVehicle(contact.vehicleId);
@@ -209,8 +244,12 @@ export class VehicleVisuals {
   }
 
   dispose(): void {
+    this.scene.onBeforeRenderObservable.remove(this.beforeRender);
+    this.cartRequest.abort();
     for (const id of [...this.vehicles.keys()]) this.removeVehicle(id);
     for (const id of [...this.lastSeen.keys()]) this.removeMarker(id);
+    for (const asset of this.cartAssets.values()) asset?.container.dispose();
+    this.cartAssets.clear();
     this.root.dispose(false, false);
     this.timber.dispose();
     this.darkTimber.dispose();
@@ -408,12 +447,13 @@ export class VehicleVisuals {
       const anchor = new Vector3(side * width * 0.32, bedHeight - 0.08, length * 0.34);
       const parkedTip = anchor.add(new Vector3(0, 0, shaftLength));
       meshes.push(front, rear);
-      return { front, rear, side, anchor, parkedTip };
+      return { front, rear, side, anchor, parkedTip, origin: 0.5 };
     });
-    return { root, meshes, wheelSpins, cargo, shafts, wheelAngle: 0 };
+    return { root, meshes, wheelSpins, cargo, shafts, contact, wheelAngle: 0 };
   }
 
-  private poseVehicle(visual: VehicleVisual, contact: VehicleContact): void {
+  private poseVehicle(visual: VehicleVisual): void {
+    const { contact, hitch, fitted } = visual;
     visual.root.position.set(
       contact.positionMeters.x,
       contact.positionMeters.y,
@@ -429,10 +469,126 @@ export class VehicleVisuals {
     }
     visual.lastPosition = { x: contact.positionMeters.x, z: contact.positionMeters.z };
     for (const wheelSpin of visual.wheelSpins) wheelSpin.rotation.y = visual.wheelAngle;
+    for (const wheel of fitted?.wheels ?? []) wheel.rotation.x = visual.wheelAngle;
     const hasCargo = (contact.ownVehicleCondition?.cargoMassKilograms ?? 1) > 0;
     for (const mesh of visual.cargo) mesh.setEnabled(hasCargo);
-    for (const mesh of visual.meshes) mesh.visibility = contact.status === 'intact' ? 1 : 0.58;
-    visual.root.rotation.z = contact.status === 'intact' ? 0 : 0.09;
+    const intact = contact.status === 'intact';
+    for (const mesh of visual.meshes) mesh.visibility = intact ? 1 : 0.58;
+    for (const mesh of fitted?.meshes ?? []) mesh.visibility = intact ? 1 : 0.58;
+    visual.root.rotation.z = intact ? 0 : 0.09;
+    if (intact && hitch && coupleShafts(visual, contact, hitch.horse, hitch.bobMeters)) return;
+    for (const { rear, front, anchor, parkedTip, origin } of fitted?.shafts ?? visual.shafts) {
+      rear.setEnabled(false);
+      poseShaftSection(front, anchor, parkedTip, origin);
+    }
+  }
+
+  private async loadCart(detail: CartDetail): Promise<void> {
+    this.cartAssets.set(detail, undefined);
+    const signal = this.cartRequest.signal;
+    try {
+      const suffix = detail === 'low' ? '-low' : '';
+      const response = await fetch(`/assets/two-wheeled-cart${suffix}.glb`, { signal });
+      if (!response.ok) return;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (signal.aborted) return;
+      const container = await loadWarriorContainer(bytes, this.scene);
+      const meshes = container.meshes.filter((mesh) => mesh.getTotalVertices() > 0);
+      const parts = new Map<CartPart, Mesh>();
+      for (const name of CART_PARTS) {
+        const mesh = meshes.find((part) => part.name === name);
+        if (mesh instanceof Mesh && !mesh.skeleton) parts.set(name, mesh);
+      }
+      if (
+        signal.aborted ||
+        meshes.length !== CART_PARTS.length ||
+        parts.size !== CART_PARTS.length
+      ) {
+        container.dispose();
+        return;
+      }
+      this.cartAssets.set(detail, { container, parts });
+    } catch {
+      // Keep stock or the other detail level when the request or GLB fails.
+    }
+  }
+
+  private updateCartDetails(): boolean {
+    const camera = this.scene.activeCamera;
+    if (!camera) return false;
+    let changed = false;
+    let activated = false;
+    for (const visual of this.vehicles.values()) {
+      if (visual.contact.profileId !== 'cart-v1') continue;
+      const threshold =
+        visual.fitted?.detail === 'high' ? CART_FORMATION_METERS : CART_INSPECTION_METERS;
+      const preferred =
+        Vector3.DistanceSquared(camera.globalPosition, visual.root.position) <= threshold ** 2
+          ? 'high'
+          : 'low';
+      if (!this.cartAssets.has(preferred)) void this.loadCart(preferred);
+      const alternate = preferred === 'high' ? 'low' : 'high';
+      const detail = this.cartAssets.get(preferred) ? preferred : alternate;
+      const asset = this.cartAssets.get(detail);
+      if (asset && visual.fitted?.detail !== detail) {
+        activated ||= visual.fitted === undefined;
+        this.fitCart(visual, detail, asset);
+        this.poseVehicle(visual);
+        changed = true;
+      }
+    }
+    if (changed) this.shadows.getShadowMap()?.resetRefreshCounter();
+    return activated;
+  }
+
+  private fitCart(visual: VehicleVisual, detail: CartDetail, asset: LoadedCart): void {
+    this.removeFittedCart(visual);
+    const prefix = `vehicle-${visual.contact.vehicleId}-cart-${detail}-`;
+    const parts = new Map<CartPart, Mesh>();
+    for (const [name, source] of asset.parts) {
+      const mesh = source.clone(prefix + name, visual.root, true);
+      mesh.rotationQuaternion = null;
+      mesh.isPickable = false;
+      mesh.checkCollisions = false;
+      mesh.receiveShadows = true;
+      this.shadows.addShadowCaster(mesh, false);
+      parts.set(name, mesh);
+    }
+    // Keep the cargo bundles and the short shaft section used when a hitch sits off-centre.
+    for (const mesh of visual.meshes) {
+      if (visual.cargo.includes(mesh) || visual.shafts.some(({ rear }) => rear === mesh)) continue;
+      mesh.setEnabled(false);
+      this.shadows.removeShadowCaster(mesh, false);
+    }
+    for (const [index, bundle] of visual.cargo.entries()) {
+      bundle.position.set(
+        index === 0 ? -0.23 : 0.23,
+        0.59 + 0.17 * visual.contact.body.widthMeters,
+        index === 0 ? -0.53 : 0.02,
+      );
+    }
+    const shafts = visual.shafts.map(({ rear, side }) => ({
+      front: parts.get(side === 1 ? 'Shaft.L' : 'Shaft.R')!,
+      rear,
+      side,
+      anchor: new Vector3(side * 0.4, 0.48, 1.02),
+      parkedTip: new Vector3(side * 0.36, 0.5, 2.55),
+      origin: 0,
+    }));
+    visual.fitted = {
+      detail,
+      meshes: [...parts.values()],
+      wheels: [parts.get('Wheel.L')!, parts.get('Wheel.R')!],
+      shafts,
+    };
+  }
+
+  private removeFittedCart(visual: VehicleVisual): void {
+    for (const mesh of visual.fitted?.meshes ?? []) {
+      this.shadows.removeShadowCaster(mesh, false);
+      mesh.dispose(false, false);
+    }
+    visual.fitted = undefined;
   }
 
   private updateMarker(contact: VehicleContact): void {
@@ -464,9 +620,11 @@ export class VehicleVisuals {
   private removeVehicle(id: string): void {
     const visual = this.vehicles.get(id);
     if (!visual) return;
+    this.removeFittedCart(visual);
     for (const mesh of visual.meshes) {
       this.shadows.removeShadowCaster(mesh);
-      mesh.dispose(false, true);
+      // Stock materials are shared with other vehicles.
+      mesh.dispose(false, false);
     }
     visual.root.dispose(false, false);
     this.vehicles.delete(id);

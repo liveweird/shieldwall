@@ -7,6 +7,7 @@ import {
   type AnimationGroup,
   type Scene,
 } from '@babylonjs/core';
+import { CART_DRIVER_OFFSETS } from './cartDriver.js';
 
 interface Joint {
   readonly name: string;
@@ -154,6 +155,14 @@ export class WarriorRig {
     };
   }
 
+  cartReinGrip(side: 'L' | 'R'): Vector3 | undefined {
+    const hand = this.joints.find(({ name }) => name === `Hand.${side}`)?.node;
+    if (!hand) return undefined;
+    // The stock hand joint is at the grip after the sculpt's arm-length
+    // correction. End just inside the curled fingers on the horse side.
+    return Vector3.TransformCoordinates(new Vector3(0, 0.025, 0), hand.computeWorldMatrix(true));
+  }
+
   apply(
     name: string,
     progress: number,
@@ -163,6 +172,7 @@ export class WarriorRig {
     bowInHand = false,
     defenseYawRadians = 0,
     ridingHorse = false,
+    drivingCart = false,
   ): void {
     const clip = this.clips.get(name);
     const frame = clip ? clip.firstFrame + progress * clip.frames : 0;
@@ -202,15 +212,22 @@ export class WarriorRig {
         }
       }
       const seatedOffset = seatedOffsets?.get(jointName);
+      const driverOffset = drivingCart ? CART_DRIVER_OFFSETS.get(jointName) : undefined;
       // Lower-body joints use a stable straddling pose while the sampled clip continues
       // to drive the torso, arms, weapon and reactions.
-      const rotation = seatedOffset
-        ? rest.multiply(seatedOffset)
-        : sample instanceof Quaternion
-          ? sample
-          : rest;
+      const rotation = drivingCart
+        ? driverOffset
+          ? rest.multiply(driverOffset)
+          : rest
+        : seatedOffset
+          ? rest.multiply(seatedOffset)
+          : sample instanceof Quaternion
+            ? sample
+            : rest;
       const aimed =
-        defenseTurn && jointName === 'Chest' ? defenseTurn.multiply(rotation) : rotation;
+        !drivingCart && defenseTurn && jointName === 'Chest'
+          ? defenseTurn.multiply(rotation)
+          : rotation;
       const from = mix < 1 ? previous?.rotations.get(jointName) : undefined;
       const target = node.rotationQuaternion!;
       if (from) Quaternion.SlerpToRef(from, aimed, mix, target);

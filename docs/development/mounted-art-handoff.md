@@ -32,7 +32,7 @@ Run `sh tools/assets/import-saddled-horse.sh "$HOME/Downloads/saddled_horse.glb"
 | [Inspection](../../public/assets/riding-tack.glb) | 15,876 | Embedded 1024 px color map |
 | [Formation](../../public/assets/riding-tack-low.glb) | 1,488 | Vertex colors sampled from the inspection model |
 
-Each file adds one skinned `RidingTack` mesh. Its first 16 joints share the horse's bind pose. The head drives the bridle and bit. Four additional joints turn and advance the two irons, gather the rein ends toward the shield hand, and lift the far rein over the mane. The [rider pose](../../src/battlefield/warriorRig.ts) uses calibrated thigh, shin and boot rotations. Cart and carriage drivers keep their previous seated pose.
+Each file adds one skinned `RidingTack` mesh. Its first 16 joints share the horse's bind pose. The head drives the bridle and bit. Four additional joints turn and advance the two irons, gather the rein ends toward the shield hand, and lift the far rein over the mane. The [rider pose](../../src/battlefield/warriorRig.ts) uses calibrated thigh, shin and boot rotations. The two-wheeled cart has its own driver pose. Carriages keep the original seated pose.
 
 | Landmark in horse space (metres) | X | Y | Z |
 | --- | ---: | ---: | ---: |
@@ -57,11 +57,32 @@ Run `sh tools/assets/import-draft-horse.sh "$HOME/Downloads/draft-horse.glb"` fr
 | [Inspection](../../public/assets/draft-harness.glb) | 12,246 | Embedded 1024 px color map |
 | [Formation](../../public/assets/draft-harness-low.glb) | 1,944 | Simplified strap sections with vertex colors from the same material swatches |
 
-Each asset adds one skinned `DraftHarness` mesh on the body's 16 joints. The head carries the bit and bridle, and the neck moves the upper collar and hames. The tug loops stay fixed to the barrel. In horse space the trace rings are at approximately (±0.290, 0.977, 0.498) m and the shaft centres at (±0.315, 0.940, 0.015) m. The [vehicle renderer](../../src/battlefield/vehicleVisuals.ts) fits the shafts to those loops while a visible, intact team is hitched. The driver's pose and vehicle bodies remain provisional. The reins stay gathered at the backband, including while hauling.
+Each asset adds one skinned `DraftHarness` mesh on the body's 16 joints. The head carries the bit and bridle, and the neck moves the upper collar and hames. The tug loops stay fixed to the barrel. In horse space the trace rings are at approximately (±0.290, 0.977, 0.498) m and the shaft centres at (±0.315, 0.940, 0.015) m. The [vehicle renderer](../../src/battlefield/vehicleVisuals.ts) fits the shafts to those loops while a visible, intact team is hitched. On the fitted two-wheeled cart, a second pair of rein segments connects the backband to the driver's hands. The provisional carriage still uses reins gathered at the backband.
 
 Open the [cart drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport&draft-profile=cart-v1&draft-load=loaded&draft-layout=lane&renderer=webgl) or [carriage drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport&draft-profile=carriage-v1&draft-load=loaded&draft-layout=lane&renderer=webgl). Choose **Inspect animal → draft-horse-1**. Use **Harness horse** and **1×** to hitch the vehicle, then **Drive to marker**. Designated draft horses keep their harness between hitches. The [asset and joint checks](../../tests/battlefield/draftHarness.test.ts), [shaft checks](../../tests/battlefield/vehicleShafts.test.ts) and [browser checks](../../tests/browser/draftHarness.spec.ts) cover both distances, vehicle alignment, role changes and failed loads.
 
-Compare the [concept and in-game horse](reference/mounted/draft-horse-concept.png), [both sides](reference/mounted/draft-horse-both-sides.png) and [front](reference/mounted/draft-horse-front.png). The WebGL portraits hide the driver, vehicle and order markers to isolate the harness. The [hitched teams](reference/mounted/draft-horse-hitched.png) show the fit with the current cart and carriage.
+Compare the [concept and in-game horse](reference/mounted/draft-horse-concept.png), [both sides](reference/mounted/draft-horse-both-sides.png) and [front](reference/mounted/draft-horse-front.png). The WebGL portraits hide the driver, vehicle and order markers to isolate the harness. The [hitched teams](reference/mounted/draft-horse-hitched.png) show the original harness fit with both procedural vehicles.
+
+## Two-wheeled cart
+
+Use the [revised empty cart](../design/reference/mounted/two-wheeled-cart-v2.png) for the timberwork, bench, iron bindings and footboard. Use the [hitched study](../design/reference/mounted/cart-team.png) for the driver's posture and the relationship between the shafts and harness.
+
+Run `sh tools/assets/import-two-wheeled-cart.sh "$HOME/Downloads/two-wheeled-cart.glb"` from the repository root. The [importer](../../tools/assets/import-two-wheeled-cart.mjs) checks the owner's original single-view sculpt against SHA-256 `070f1554bd9aa640d020b44be8711c6657e6deab94273c93f55481564df8cae2`. Keep that file outside Git. Its 699,660 triangles form a single surface. The importer straightens the tapered bed and front boards, separates the moving parts and reuses the wood grain, bindings and ironwork from the embedded color map. The far wheel was missing a spoke and had a stray loop. Both wheels use the intact side, with the tyre made circular around its hub. The two shafts share the better-preserved end ring.
+
+| Asset | Triangles | Surface |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/two-wheeled-cart.glb) | 36,100 | Embedded 2048 px color map |
+| [Formation](../../public/assets/two-wheeled-cart-low.glb) | 4,484 | Vertex colors sampled before welding the UV seams |
+
+Each file has five rigid meshes in metres with Y up and +Z forward. `CartBody` carries a 0.59 m load floor, a bench at about 0.89 m and a footboard at 0.49 m. The 0.48 m radius wheels `Wheel.L` and `Wheel.R` rotate about local X at (±0.565, 0.48, −0.23) m. The hub pins project slightly past the tyre edges. The [vehicle profile](../../packages/simulation/src/vehicleProfiles.ts) still owns clearance and movement.
+
+The [vehicle renderer](../../src/battlefield/vehicleVisuals.ts) places `Shaft.L` and `Shaft.R` at (±0.40, 0.48, 1.02) m. Local Z = 1 corresponds to the tug loop. The parked targets are (±0.36, 0.50, 2.55) m. The shafts are longer than in the standalone study to reach the draft horse at the simulated hitch spacing. An off-centre hitch can use a short extra timber section behind the horse. The original cart covers loading and failed requests. Cargo and damage still follow the observed vehicle.
+
+The [driver pose](../../src/battlefield/cartDriver.ts) uses the standard faction rig while seated. The fitted Green Pike shield is fused to the arm along part of its cut, which distorts the sleeve when both hands reach for the reins. The driver's infantry appearance returns on release. The four-wheeled carriage keeps its existing body and driver.
+
+Open the [empty cart drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport&draft-profile=cart-v1&draft-load=empty&draft-layout=lane&renderer=webgl) and inspect **draft-horse-1**. Choose **Harness horse**, **1×** and **Drive to marker**. Compare the [concept and in-game cart](reference/mounted/two-wheeled-cart-concept.png), [both sides](reference/mounted/two-wheeled-cart-both-sides.png), [front and rear](reference/mounted/two-wheeled-cart-front-rear.png), [hitched team](reference/mounted/two-wheeled-cart-hitched.png) and [team in motion](reference/mounted/two-wheeled-cart-motion.png). The parked captures hide the horse, driver and order markers. See the [inspection](reference/mounted/two-wheeled-cart-inspection.png) and [formation](reference/mounted/two-wheeled-cart-formation.png) comparisons for the previous and fitted models.
+
+[Geometry checks](../../tests/battlefield/twoWheeledCart.test.ts) measure the rolling radius and supporting planks. [Shaft tests](../../tests/battlefield/vehicleShafts.test.ts), [driver checks](../../tests/battlefield/cartDriver.test.ts) and [WebGL tests](../../tests/browser/twoWheeledCart.spec.ts) exercise hitching, driving, unhitching, asset failure, camera changes and damage.
 
 ## Existing assets and playtests
 

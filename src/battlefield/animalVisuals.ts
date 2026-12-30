@@ -318,6 +318,10 @@ export class AnimalVisuals {
     return this.animals.get(entityId)?.horse?.bobMeters ?? 0;
   }
 
+  hasFittedDraftHarness(entityId: string): boolean {
+    return this.animals.get(entityId)?.horse?.fitted?.tack?.role === 'draft';
+  }
+
   private createAnimal(contact: AnimalContact): AnimalVisual {
     if (contact.species === 'horse') return this.createHorse(contact);
     if (contact.species === 'dromedary') return this.createDromedary(contact);

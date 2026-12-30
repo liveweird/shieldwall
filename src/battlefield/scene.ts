@@ -77,6 +77,16 @@ import { AnimalVisuals, type AnimalVisualTelemetry, type HorseTackRole } from '.
 import { GroundPackVisuals } from './groundPackVisuals.js';
 import { GroundWeaponVisuals } from './groundWeaponVisuals.js';
 import { VehicleVisuals } from './vehicleVisuals.js';
+import {
+  CART_DRIVER_ROOT_Y,
+  CART_DRIVER_ROOT_Z,
+  CART_REIN_SIDES,
+  CartDrivingReins,
+  cartLocalPoint,
+  cartReinPath,
+  visibleCartDrivers,
+  type CartDriverSeat,
+} from './cartDriver.js';
 import { FerryVisuals } from './ferryVisuals.js';
 import {
   WalkableStructureVisuals,
@@ -314,6 +324,8 @@ interface Figure {
   lastPoseTick: number;
   mounted: boolean;
   ridingHorse: boolean;
+  cartDriver?: CartDriverSeat;
+  cartReins?: CartDrivingReins;
   leaderMarker?: Mesh;
   moraleMarker?: Mesh;
 }
@@ -437,15 +449,27 @@ function belongsToSourceNode(node: Node, name: string): boolean {
 function visibleEquipment(
   equipment: EquipmentLoadout | undefined,
   weaponState?: WeaponState,
+  drivingCart = false,
 ): {
   key: string;
   nodes: ReadonlySet<string>;
   stowMelee: boolean;
   stowBow: boolean;
   stowWeapon: boolean;
+  drivingCart: boolean;
   dagger: boolean;
   arrowLength?: number;
 } {
+  if (drivingCart)
+    return {
+      key: 'cart-driver',
+      nodes: new Set(['Body']),
+      stowMelee: false,
+      stowBow: false,
+      stowWeapon: false,
+      drivingCart,
+      dagger: false,
+    };
   const weapon = equipment ? getWeaponProfile(equipment.weaponProfileId) : undefined;
   const shield = equipment ? getShieldProfile(equipment.shieldProfileId) : undefined;
   const weaponNode = weapon ? `${weapon.kind[0].toUpperCase()}${weapon.kind.slice(1)}` : 'Spear';
@@ -471,6 +495,7 @@ function visibleEquipment(
     stowMelee,
     stowBow,
     stowWeapon,
+    drivingCart,
     dagger: weapon?.kind === 'dagger',
     ...(equipment?.ranged
       ? { arrowLength: getArrowProfile(equipment.ranged.arrowProfileId)?.lengthMeters ?? 0.78 }
@@ -737,6 +762,7 @@ export class BattlefieldScene {
     this.installPointerControls();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.canvas);
+    this.scene.onBeforeRenderObservable.add(() => this.refreshCartReins());
     this.engine.runRenderLoop(() => {
       this.keyboardCamera.update(this.engine.getDeltaTime());
       const diagnostics = this.renderDiagnostics;
@@ -888,7 +914,9 @@ export class BattlefieldScene {
       this.groundWeapons.update(observation.groundWeapons);
     }
     if (observation?.vehicleContacts !== undefined) {
-      this.vehicles ??= new VehicleVisuals(this.scene, this.shadows);
+      this.vehicles ??= new VehicleVisuals(this.scene, this.shadows, () => {
+        queueMicrotask(() => this.setObservation(this.observation));
+      });
       this.vehicles.update(
         observation.vehicleContacts,
         observation.animalContacts ?? [],
@@ -945,6 +973,10 @@ export class BattlefieldScene {
         return bob ? [[riderEntityId, bob] as const] : [];
       }),
     );
+    const cartDrivers = visibleCartDrivers(
+      observation,
+      (id) => this.vehicles?.hasFittedCart(id) === true,
+    );
     const settled =
       observation?.battleOutcome !== undefined && observation.battleOutcome.status !== 'ongoing';
     const expectedFigures = new Set<string>();
@@ -958,6 +990,7 @@ export class BattlefieldScene {
         mountedRiderIds.has(entity.entityId),
         horseRiderIds.has(entity.entityId),
         mountedRiderBob.get(entity.entityId) ?? 0,
+        cartDrivers.get(entity.entityId),
         cadenceStrikes,
       );
     }
@@ -971,6 +1004,7 @@ export class BattlefieldScene {
           mountedRiderIds.has(contact.entityId),
           horseRiderIds.has(contact.entityId),
           mountedRiderBob.get(contact.entityId) ?? 0,
+          cartDrivers.get(contact.entityId),
           cadenceStrikes,
         );
       } else {
@@ -2527,11 +2561,12 @@ export class BattlefieldScene {
     weaponState?: WeaponState,
     leader = false,
     mounted = false,
+    drivingCart = false,
   ): Figure {
     const root = new TransformNode(`figure-${entityId}`, this.scene);
     const reedKit = this.observation?.factionId === 'hill' ? !own : own;
     const kitFaction = reedKit ? 'reed' : 'hill';
-    const visible = visibleEquipment(equipment, weaponState);
+    const visible = visibleEquipment(equipment, weaponState, drivingCart);
     const stowedGear = equipment?.ranged ? this.createStowedGear(root, equipment) : undefined;
     if (stowedGear)
       for (const mesh of Object.values(stowedGear)) this.setupWarriorMesh(mesh, entityId, own);
@@ -2590,7 +2625,7 @@ export class BattlefieldScene {
     visible: Figure['visibleGear'],
     mounted: boolean,
   ): ImportedWarriorArt | undefined {
-    if (this.warriorCulture !== 'norse') return undefined;
+    if (this.warriorCulture !== 'norse' || visible.drivingCart) return undefined;
     const gear = visible.nodes;
     if (!this.spearmanArtPreview && gear.has('Quiver') && gear.has('Bow')) {
       if (kitFaction === 'reed') return 'green-bow';
@@ -2895,8 +2930,9 @@ export class BattlefieldScene {
     equipment: EquipmentLoadout | undefined,
     weaponState: WeaponState | undefined,
     mounted: boolean,
+    drivingCart = false,
   ): void {
-    const visible = visibleEquipment(equipment, weaponState);
+    const visible = visibleEquipment(equipment, weaponState, drivingCart);
     if (figure.equipmentKey === visible.key && figure.mounted === mounted) return;
     const art = this.importedWarriorArtFor(
       figure.entityId,
@@ -2929,9 +2965,16 @@ export class BattlefieldScene {
     mounted: boolean,
     ridingHorse: boolean,
     mountedBobMeters: number,
+    cartDriver: CartDriverSeat | undefined,
     cadenceStrikes?: ReadonlyMap<string, number>,
   ): void {
     const leader = (entity.leadershipExpertise ?? 0) > 0;
+    if (
+      entity.condition?.incapacitated ||
+      entity.meleeState?.phase === 'incapacitated' ||
+      entity.rangedState?.phase === 'incapacitated'
+    )
+      cartDriver = undefined;
     let figure = this.figures.get(entity.entityId);
     if (!figure || !figure.own) {
       if (figure) this.disposeFigure(figure);
@@ -2942,6 +2985,7 @@ export class BattlefieldScene {
         entity.weaponState,
         leader,
         mounted,
+        !!cartDriver,
       );
     }
     if (figure.leader !== leader) {
@@ -2950,32 +2994,36 @@ export class BattlefieldScene {
       this.syncFigureShadowCasters(figure);
       this.invalidateShadows();
     }
-    this.updateFigureEquipment(figure, entity.equipment, entity.weaponState, mounted);
+    this.updateFigureEquipment(figure, entity.equipment, entity.weaponState, mounted, !!cartDriver);
     figure.root.position.set(
       entity.positionMeters.x,
       entity.positionMeters.y,
       entity.positionMeters.z,
     );
     figure.root.rotation.y = entity.facingRadians;
-    this.updateObservedPose(figure, {
-      positionMeters: entity.positionMeters,
-      facingRadians: entity.facingRadians,
-      tick: this.observation?.tick ?? 0,
-      weaponKind: getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
-      ...(entity.meleeState ? { meleeState: entity.meleeState } : {}),
-      ...(entity.weaponState ? { weaponState: entity.weaponState } : {}),
-      ...(entity.rangedState ? { rangedState: entity.rangedState } : {}),
-      shieldBraced: entity.shieldBraced === true,
-      incapacitated: entity.condition?.incapacitated === true,
-      ...(reaction ? { reaction } : {}),
-      ...(cadenceStrikes
-        ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(entity.entityId) }
-        : {}),
-      mounted,
-      ridingHorse,
-      mountedBobMeters,
-      settled,
-    });
+    this.updateObservedPose(
+      figure,
+      {
+        positionMeters: entity.positionMeters,
+        facingRadians: entity.facingRadians,
+        tick: this.observation?.tick ?? 0,
+        weaponKind: getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
+        ...(entity.meleeState ? { meleeState: entity.meleeState } : {}),
+        ...(entity.weaponState ? { weaponState: entity.weaponState } : {}),
+        ...(entity.rangedState ? { rangedState: entity.rangedState } : {}),
+        shieldBraced: entity.shieldBraced === true,
+        incapacitated: entity.condition?.incapacitated === true,
+        ...(reaction ? { reaction } : {}),
+        ...(cadenceStrikes
+          ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(entity.entityId) }
+          : {}),
+        mounted,
+        ridingHorse,
+        mountedBobMeters,
+        settled,
+      },
+      cartDriver,
+    );
     this.updateMoraleMarkers(
       figure,
       leader,
@@ -2992,8 +3040,14 @@ export class BattlefieldScene {
     mounted: boolean,
     ridingHorse: boolean,
     mountedBobMeters: number,
+    cartDriver: CartDriverSeat | undefined,
     cadenceStrikes?: ReadonlyMap<string, number>,
   ): void {
+    if (
+      contact.meleeState?.phase === 'incapacitated' ||
+      contact.rangedState?.phase === 'incapacitated'
+    )
+      cartDriver = undefined;
     let figure = this.figures.get(contact.entityId);
     if (!figure || figure.own) {
       if (figure) this.disposeFigure(figure);
@@ -3004,33 +3058,44 @@ export class BattlefieldScene {
         contact.weaponState,
         false,
         mounted,
+        !!cartDriver,
       );
     }
-    this.updateFigureEquipment(figure, contact.equipment, contact.weaponState, mounted);
+    this.updateFigureEquipment(
+      figure,
+      contact.equipment,
+      contact.weaponState,
+      mounted,
+      !!cartDriver,
+    );
     figure.root.position.set(
       contact.positionMeters.x,
       contact.positionMeters.y,
       contact.positionMeters.z,
     );
     figure.root.rotation.y = contact.facingRadians ?? 0;
-    this.updateObservedPose(figure, {
-      positionMeters: contact.positionMeters,
-      facingRadians: contact.facingRadians,
-      tick: contact.observedTick,
-      weaponKind: getWeaponProfile(contact.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
-      ...(contact.meleeState ? { meleeState: contact.meleeState } : {}),
-      ...(contact.weaponState ? { weaponState: contact.weaponState } : {}),
-      ...(contact.rangedState ? { rangedState: contact.rangedState } : {}),
-      shieldBraced: contact.shieldBraced === true,
-      ...(reaction ? { reaction } : {}),
-      ...(cadenceStrikes
-        ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(contact.entityId) }
-        : {}),
-      mounted,
-      ridingHorse,
-      mountedBobMeters,
-      settled,
-    });
+    this.updateObservedPose(
+      figure,
+      {
+        positionMeters: contact.positionMeters,
+        facingRadians: contact.facingRadians,
+        tick: contact.observedTick,
+        weaponKind: getWeaponProfile(contact.equipment?.weaponProfileId ?? '')?.kind ?? 'spear',
+        ...(contact.meleeState ? { meleeState: contact.meleeState } : {}),
+        ...(contact.weaponState ? { weaponState: contact.weaponState } : {}),
+        ...(contact.rangedState ? { rangedState: contact.rangedState } : {}),
+        shieldBraced: contact.shieldBraced === true,
+        ...(reaction ? { reaction } : {}),
+        ...(cadenceStrikes
+          ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(contact.entityId) }
+          : {}),
+        mounted,
+        ridingHorse,
+        mountedBobMeters,
+        settled,
+      },
+      cartDriver,
+    );
     this.updateMoraleMarkers(
       figure,
       false,
@@ -3114,6 +3179,7 @@ export class BattlefieldScene {
   }
 
   private disposeFigure(figure: Figure): void {
+    figure.cartReins?.dispose();
     this.disposeFigureSkin(figure.skin);
     for (const mesh of Object.values(figure.stowedGear ?? {}))
       this.shadows.removeShadowCaster(mesh, false);
@@ -3128,7 +3194,11 @@ export class BattlefieldScene {
     for (const root of skin.rootNodes) root.dispose(false, false);
   }
 
-  private updateObservedPose(figure: Figure, input: WarriorPoseInput): void {
+  private updateObservedPose(
+    figure: Figure,
+    input: WarriorPoseInput,
+    cartDriver?: CartDriverSeat,
+  ): void {
     const diagnostics = this.renderDiagnostics;
     const startedAt = diagnostics ? performance.now() : 0;
     const previous = figure.pose.pose;
@@ -3140,8 +3210,14 @@ export class BattlefieldScene {
       input.positionMeters.y + pose.heightMeters + (input.mountedBobMeters ?? 0);
     const mounted = input.mounted === true;
     const ridingHorse = input.ridingHorse === true;
+    const cartSeatChanged = !!figure.cartDriver !== !!cartDriver;
     const mountedChanged = figure.mounted !== mounted || figure.ridingHorse !== ridingHorse;
-    if (figure.lastPoseTick >= 0 && (previous.clip !== pose.clip || mountedChanged)) {
+    if (
+      figure.lastPoseTick >= 0 &&
+      !cartSeatChanged &&
+      !cartDriver &&
+      (previous.clip !== pose.clip || mountedChanged)
+    ) {
       figure.poseTransition = {
         from: figure.skin.rig.capture(),
         ...(!figure.mounted && previous.clip === 'Guard' ? { guardOffset: GUARD_OFFSET } : {}),
@@ -3150,10 +3226,26 @@ export class BattlefieldScene {
     }
     figure.mounted = mounted;
     figure.ridingHorse = ridingHorse;
+    if (cartDriver) {
+      figure.cartDriver = cartDriver;
+      const { vehicle } = cartDriver;
+      figure.root.position.copyFrom(
+        cartLocalPoint(
+          vehicle.positionMeters,
+          vehicle.facingRadians,
+          0,
+          CART_DRIVER_ROOT_Y,
+          CART_DRIVER_ROOT_Z,
+        ),
+      );
+      figure.root.rotation.set(0, vehicle.facingRadians, 0);
+    } else delete figure.cartDriver;
+    if (cartSeatChanged || cartDriver) delete figure.poseTransition;
     if (showingContact || (input.settled && pose.clip === 'Fall')) delete figure.poseTransition;
     if (
       input.tick !== figure.lastPoseTick ||
       mountedChanged ||
+      cartSeatChanged ||
       previous.clip !== pose.clip ||
       previous.progress !== pose.progress ||
       previous.defenseYawRadians !== pose.defenseYawRadians
@@ -3190,6 +3282,7 @@ export class BattlefieldScene {
       carryBow,
       defenseYawRadians,
       figure.ridingHorse,
+      figure.cartDriver !== undefined,
     );
     figure.skin.nockedArrow?.setEnabled(
       gear.nodes.has('Bow') && clip === 'Bow' && progress >= 0.215 && progress < 0.72,
@@ -3200,6 +3293,24 @@ export class BattlefieldScene {
     for (const root of figure.skin.rootNodes) {
       if (root instanceof TransformNode)
         root.position.y = crouch * mix + (transition?.guardOffset ?? 0) * (1 - mix);
+    }
+  }
+
+  private refreshCartReins(): void {
+    for (const figure of this.figures.values()) {
+      if (!figure.cartDriver && !figure.cartReins) continue;
+      const horse = figure.cartDriver?.horse;
+      if (!horse || !this.animals?.hasFittedDraftHarness(horse.entityId)) {
+        figure.cartReins?.dispose();
+        delete figure.cartReins;
+        continue;
+      }
+      figure.cartReins ??= new CartDrivingReins(this.scene, this.gearLeather, figure.entityId);
+      const bob = this.animals.horseBobMeters(horse.entityId);
+      for (const side of CART_REIN_SIDES) {
+        const grip = figure.skin.rig.cartReinGrip(side);
+        if (grip) figure.cartReins.update(side, cartReinPath(horse, bob, side, grip));
+      }
     }
   }
 

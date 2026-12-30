@@ -1,0 +1,154 @@
+import {
+  Curve3,
+  Mesh,
+  MeshBuilder,
+  Quaternion,
+  Vector3,
+  type Scene,
+  type StandardMaterial,
+} from '@babylonjs/core';
+import type {
+  AnimalContact,
+  FactionObservation,
+  PositionMeters,
+  VehicleContact,
+} from '../../packages/contracts/src/index.js';
+
+export const CART_DRIVER_ROOT_Y = 0.012;
+export const CART_DRIVER_ROOT_Z = 0.54;
+export const CART_REIN_SIDES = ['L', 'R'] as const;
+type ReinSide = (typeof CART_REIN_SIDES)[number];
+
+export interface CartDriverSeat {
+  vehicle: VehicleContact;
+  horse?: AnimalContact;
+}
+
+export function visibleCartDrivers(
+  observation: Pick<FactionObservation, 'harnesses' | 'vehicleContacts' | 'animalContacts'> | null,
+  hasFittedCart: (vehicleId: string) => boolean,
+): ReadonlyMap<string, CartDriverSeat> {
+  const drivers = new Map<string, CartDriverSeat>();
+  for (const { driverEntityId, vehicleId, horseEntityId, phase } of observation?.harnesses ?? []) {
+    if (phase !== 'harnessed' && phase !== 'unharnessing') continue;
+    const vehicle = observation?.vehicleContacts?.find(
+      (contact) =>
+        contact.vehicleId === vehicleId &&
+        contact.profileId === 'cart-v1' &&
+        contact.visibility === 'visible' &&
+        contact.status === 'intact',
+    );
+    if (!vehicle || !hasFittedCart(vehicleId)) continue;
+    const horse = observation?.animalContacts?.find(
+      (contact) =>
+        contact.entityId === horseEntityId &&
+        contact.species === 'horse' &&
+        contact.visibility === 'visible' &&
+        contact.activity !== 'incapacitated',
+    );
+    drivers.set(driverEntityId, { vehicle, ...(horse ? { horse } : {}) });
+  }
+  return drivers;
+}
+
+export function cartLocalPoint(
+  origin: PositionMeters,
+  facing: number,
+  x: number,
+  y: number,
+  z: number,
+): Vector3 {
+  const sin = Math.sin(facing);
+  const cos = Math.cos(facing);
+  return new Vector3(origin.x + cos * x + sin * z, origin.y + y, origin.z - sin * x + cos * z);
+}
+
+const DRIVER_JOINTS = [
+  'UpperLeg.L',
+  'LowerLeg.L',
+  'Foot.L',
+  'UpperArm.L',
+  'LowerArm.L',
+  'Hand.L',
+  'UpperLeg.R',
+  'LowerLeg.R',
+  'Foot.R',
+  'UpperArm.R',
+  'LowerArm.R',
+  'Hand.R',
+] as const;
+
+// Local thigh, shin, boot, arm, elbow and wrist rotations fitted to the
+// stock body's measured bind joints. Both boots rest on the cross-board,
+// with one hand above each knee.
+const DRIVER_ANGLES = [
+  [-1.454, 2.822, -2.857],
+  [1.287, 3.001, 3.018],
+  [-0.169, -0.061, 0.025],
+  [-0.381, 0.156, 0.418],
+  [-0.913, 1.019, -0.041],
+  [0.222, -2.974, -2.085],
+  [-1.454, -2.822, 2.857],
+  [1.287, -3.001, -3.018],
+  [-0.169, 0.061, -0.025],
+  [-0.381, -0.156, -0.418],
+  [-0.913, -1.019, 0.041],
+  [0.222, 2.974, 2.085],
+] as const;
+
+export const CART_DRIVER_OFFSETS = new Map<string, Quaternion>(
+  DRIVER_ANGLES.map(([x, y, z], i) => [DRIVER_JOINTS[i], Quaternion.FromEulerAngles(x, y, z)]),
+);
+
+/** The rein leaves the backband, clears the horse's croup and sags toward the hand. */
+export function cartReinPath(
+  horse: AnimalContact,
+  bob: number,
+  side: ReinSide,
+  grip: Vector3,
+): Vector3[] {
+  const sign = side === 'L' ? -1 : 1;
+  const point = (x: number, y: number, z: number) =>
+    cartLocalPoint(horse.positionMeters, horse.facingRadians, sign * x, y + bob, z);
+  const crown = point(0.18, 1.37, -0.43);
+  const tail = point(0.205, 1.34, -0.75);
+  const slack = Vector3.Lerp(tail, grip, 0.5);
+  slack.y -= 0.024;
+  return [point(0.132, 1.31, -0.084), crown, tail, slack, grip];
+}
+
+/** Reuse the two lines and keep their material shared with the existing leather kit. */
+export class CartDrivingReins {
+  private readonly lines = new Map<ReinSide, { mesh: Mesh; path: Vector3[] }>();
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly leather: StandardMaterial,
+    private readonly driverId: string,
+  ) {}
+
+  update(side: ReinSide, path: Vector3[]): void {
+    const line = this.lines.get(side);
+    if (line && path.every((point, index) => point.equalsWithEpsilon(line.path[index], 0.0001)))
+      return;
+    const curve = Curve3.CreateCatmullRomSpline(path, 4).getPoints();
+    if (line) {
+      MeshBuilder.CreateTube(line.mesh.name, { path: curve, instance: line.mesh }, this.scene);
+      line.path = path;
+      return;
+    }
+    const created = MeshBuilder.CreateTube(
+      `cart-driving-rein-${this.driverId}-${side}`,
+      { path: curve, radius: 0.0065, updatable: true, tessellation: 5 },
+      this.scene,
+    );
+    created.material = this.leather;
+    created.isPickable = false;
+    this.lines.set(side, { mesh: created, path });
+  }
+
+  dispose(): void {
+    for (const { mesh } of this.lines.values()) mesh.dispose();
+    this.lines.clear();
+  }
+}
