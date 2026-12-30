@@ -78,3 +78,11 @@ Wooded Gorge uses hills and high banks to divide a dry valley floor from a longe
 The heightfield supports those ground forms wherever each horizontal position has one elevation. It can make steep, impassable faces. A true vertical wall or a rock overhang requires additional geometry, and caves or navigable ground above navigable ground require explicit connected supports. The [Raised Deck drill](../development/l10-raised-deck-checkpoint.md) qualifies stairs and an overlapping platform for individual warriors. Group combat on overlapping supports remains part of L10.
 
 Use woodland cells for traversable foliage, concealment and slower movement. Author solid trunk obstacles where trees constrain passage or intercept shots. The camera must make cliff edges, viable slopes, occupied forest gaps and routes legible at both scales. Compare seeded route and defense trials with the same forces. Measure formation compression and reformation, observed contacts, shot paths, simulation tick cost and frame pacing with dense vegetation before increasing map size or detail.
+
+## Arena worldbuilding
+
+Start each arena with a recognizable place and a reason for its layout. Paths connect doors, gates, wells, crossings and working yards. Put service buildings, fences and clutter where people would use them. Ground cover changes with slope, wear and moisture. Group trees of different shapes, heights and shades around woodland edges, shelter and drainage, with shorter grass on traveled ground and tall grass or scrub along verges.
+
+The first art pass uses the existing Cliff Hamlet battle. Its valley settlement and tower courtyard provide close and formation views around an existing playable ascent. Keep its known movement, footing, sight and obstacle geometry while dressing the buildings, tracks and landscape. Use new authored layouts when introducing wells, fences, gates, moats, palisades or trees that materially change cover or movement.
+
+The roster covers a knight’s tower, tiny hamlet, crossroads inn, bridge and shallow river pass, marsh, abandoned village, old cemetery, inhabited village, and riverbank port. Use chapel grounds, utility buildings, forts or fortifications where they fit the place. Qualify specific terrain features in the arenas where they matter to play. [Arena backlog](../../tasks/todo.md#l20-arena-worldbuilding)

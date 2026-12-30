@@ -586,3 +586,44 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 - [ ] **L18 — Qualify arrow effectiveness in combat**
   - The owner reports that arrows feel ineffective in combat. Reproduce the report in a mixed battle and use matched exposed and shielded targets to distinguish poor firing opportunities, misses, interceptions and limited effect after a body hit.
   - Record shots released, contact outcomes, wounds and time to incapacity across fixed seeds. Use those results to decide whether aiming, firing opportunities, damage or feedback needs a follow-up. Preserve exact replay behavior for existing rulesets. [Ranged design](../docs/design/ranged.md#arrow-effectiveness-in-combat).
+
+<a id="l19-wound-effects-and-visible-bleeding"></a>
+
+- [ ] **L19 — Wound effects and visible bleeding**
+  - Extend the existing individual wounds from S11 and S12. Distinguish immediate death from incapacity and account for critical internal injuries, physical shock, pain and ongoing bleeding.
+  - Give disabling wounds consequences for movement, weapon and shield control, action coordination and morale. Extend the L13h grip-loss behavior to cover the affected hand and its weapon or shield. Keep persistent equipment identity when an item drops.
+  - Show wound marks and active bleeding on the injured body region. Bleeding warriors leave blood marks on the ground at their location and along their path. Let severity, including wound depth where modeled, affect the active bleeding that drives mark intensity. Apply faction observation limits to the marks and preserve replay and pause behavior.
+  - Verify matched fatal and nonfatal impacts, bleeding progression, arm and leg impairment, morale and grip changes, and faint and heavy trails. Compare exposed melee and arrow hits through the same wound rules. L18 can supply the ranged baseline. [Wound design](../docs/design/equipment-and-condition.md#wound-effects-and-visible-bleeding).
+
+<a id="l20-arena-worldbuilding"></a>
+
+- [ ] **L20 — Arena worldbuilding**
+  - Author lived-in places with uneven relief, connected paths, believable clutter, diverse vegetation, dry and wet ground, and defensive structures appropriate to the site. [Arena design](../docs/design/terrain.md#arena-worldbuilding).
+  - Qualify playable routes, obstacles, sight, projectile cover and camera readability. Keep the existing replay layouts stable. Verify performance and inspect each site at formation and close camera scales.
+
+- [ ] **L20a — Tiny hamlet**
+  - Start with a Cliff Hamlet art pass. Dress the existing cottages, tower, cart tracks and landscape at both camera scales. Extend the settlement with a well, working yards and fences in a playable layout whose physical cover and routes match the art.
+
+- [ ] **L20b — Knight’s tower**
+  - Build a fortified tower with grounds, a defensible gateway and believable service buildings. Provide an accessible upper position, a constrained entrance and room to contest the grounds. Build on L10 walkable structures.
+
+- [ ] **L20c — Inn at the crossroads**
+  - Build a roadside inn, stables, a yard and a well where distinct routes meet. Give the inn approach and the yard exit different frontage, concealment and room to form up.
+
+- [ ] **L20d — Bridge and shallow river pass**
+  - Offer a bridge and a ford on the same reach. Use wet banks, sandbars and approach tracks to make the two crossings legible and tactically distinct. Build on L08 shallow crossings and L10 connected supports.
+
+- [ ] **L20e — Marsh and morass**
+  - Author a wetland basin with firm rises, mud, pools, reeds and scrub. Provide a narrow dry route and a slower, more exposed wet approach with readable wading limits.
+
+- [ ] **L20f — Abandoned village**
+  - Use collapsed buildings, regrowth, ruined fences and overgrown lanes to change cover and create gaps. Keep intact walls, rubble, apertures and accessible yards consistent with the physical layout.
+
+- [ ] **L20g — Old cemetery**
+  - Build a chapel and churchyard with graves, a wall, trees and paths. Keep the main approaches readable and qualify when the wall, gate and denser grave rows change movement and cover.
+
+- [ ] **L20h — Inhabited village**
+  - Combine a working square, chapel, wells, homes, utility buildings and fenced plots. Arrange lanes, gates and open yards for distinct approaches with room for larger formations.
+
+- [ ] **L20i — Riverbank and port**
+  - Build a waterfront with a landing, tracks, storage buildings and approaches along the banks. Distinguish quays, sand, mud and water limits. Connect to L02 transport where the layout supports it.
