@@ -839,7 +839,7 @@ export class BattlefieldScene {
         .map(({ horseEntityId }) => horseEntityId) ?? []),
     ]);
     if (observation?.animalContacts !== undefined) {
-      this.animals ??= new AnimalVisuals(this.scene, this.shadows);
+      this.animals ??= new AnimalVisuals(this.scene, this.shadows, this.callbacks.onAnimalVisual);
       this.callbacks.onAnimalVisual(
         this.animals.update(observation.animalContacts, mountedHorseIds),
       );
@@ -900,15 +900,8 @@ export class BattlefieldScene {
     const mountedRiderBob = new Map(
       (observation?.mounts ?? []).flatMap(({ riderEntityId, horseEntityId, phase }) => {
         if (phase !== 'mounted' && phase !== 'dismounting') return [];
-        const horse = observation?.animalContacts?.find(
-          ({ entityId, visibility }) => entityId === horseEntityId && visibility === 'visible',
-        );
-        if (!horse || horse.gait === 'stand' || horse.speedMetersPerSecond <= 0.01) return [];
-        const cadence = horse.gait === 'canter' ? 2.25 : horse.gait === 'trot' ? 1.9 : 1.15;
-        const speedFactor = Math.max(0.55, Math.min(1.7, horse.speedMetersPerSecond));
-        const phaseRadians =
-          ((horse.observedTick / 30) * cadence * speedFactor * Math.PI * 2) % (Math.PI * 2);
-        return [[riderEntityId, Math.abs(Math.sin(phaseRadians * 2)) * 0.025] as const];
+        const bob = this.animals?.horseBobMeters(horseEntityId) ?? 0;
+        return bob ? [[riderEntityId, bob] as const] : [];
       }),
     );
     const settled =

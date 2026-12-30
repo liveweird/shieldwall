@@ -6,6 +6,7 @@ import { BinaryStore, encodeGlb } from './generate-warriors.mjs';
 
 const assets = new URL('../../public/assets/', import.meta.url);
 const sourceAssets = {
+  horse: 'bare-horse',
   pike: 'green-pike',
   axe: 'green-axe',
   bow: 'green-bow',
@@ -17,6 +18,7 @@ const sourceAssets = {
 };
 const defaultSelections = ['pike', 'axe', 'bow'];
 const triangleTargets = {
+  HorseBody: 3600,
   Body: 1800,
   Spear: 220,
   Axe: 300,
@@ -316,7 +318,9 @@ async function generate(asset) {
   console.log(`${asset}:`);
   const store = new BinaryStore();
   const nodes = structuredClone(gltf.nodes);
-  const body = gltf.meshes.find(({ name }) => name === 'Body');
+  const body = gltf.meshes.find(
+    ({ name }) => name === (asset === 'bare-horse' ? 'HorseBody' : 'Body'),
+  );
   if (!body) throw new Error('The fitted model needs a Body mesh.');
   const bodyPoints = pointsFor(positionsFor(body, model));
   const seams = new Set(
@@ -372,7 +376,7 @@ async function generate(asset) {
     ...skin,
     inverseBindMatrices: copyAccessor(skin.inverseBindMatrices),
   }));
-  const animations = gltf.animations.map((animation) => ({
+  const animations = gltf.animations?.map((animation) => ({
     ...animation,
     samplers: animation.samplers.map((sampler) => ({
       ...sampler,

@@ -1,5 +1,6 @@
 import {
   Color3,
+  LoadAssetContainerAsync,
   Mesh,
   MeshBuilder,
   Scene,
@@ -7,9 +8,13 @@ import {
   StandardMaterial,
   TransformNode,
   Vector3,
+  type AssetContainer,
+  type InstantiatedEntries,
+  type Observer,
 } from '@babylonjs/core';
 import type { AnimalContact } from '../../packages/contracts/src/index.js';
 import { ANIMAL_LOW_POSE_DROP_FRACTION } from '../../packages/simulation/src/animalProfiles.js';
+import { HorseRig, HorseStepCycle } from './horseRig.js';
 
 export interface AnimalVisualTelemetry {
   visible: number;
@@ -19,6 +24,7 @@ export interface AnimalVisualTelemetry {
   markerMeshes: number;
   shadowCasters: number;
   pickableMeshes: number;
+  horseDetail?: HorseDetail | 'stock';
   first?: {
     entityId: string;
     species: AnimalContact['species'];
@@ -29,6 +35,15 @@ export interface AnimalVisualTelemetry {
   };
 }
 
+type HorseDetail = 'high' | 'low';
+
+interface FittedHorse {
+  readonly detail: HorseDetail;
+  readonly instance: InstantiatedEntries;
+  readonly mesh: Mesh;
+  readonly rig: HorseRig;
+}
+
 interface AnimalVisual {
   root: TransformNode;
   meshes: Mesh[];
@@ -37,6 +52,12 @@ interface AnimalVisual {
   legs: AnimalLeg[];
   head: TransformNode;
   tail: TransformNode;
+  horse?: {
+    stock: readonly Mesh[];
+    steps: HorseStepCycle;
+    bobMeters: number;
+    fitted?: FittedHorse;
+  };
 }
 
 interface AnimalLeg {
@@ -50,6 +71,8 @@ interface LastSeenVisual {
 }
 
 const TICK_HZ = 30;
+const HORSE_INSPECTION_METERS = 12;
+const HORSE_FORMATION_METERS = 15;
 
 function animalMaterial(scene: Scene, name: string, color: Color3): StandardMaterial {
   const value = new StandardMaterial(name, scene);
@@ -87,11 +110,16 @@ export class AnimalVisuals {
   private readonly dromedaryCoat: StandardMaterial;
   private readonly dromedaryDark: StandardMaterial;
   private readonly marker: StandardMaterial;
+  private readonly horseAssets = new Map<HorseDetail, AssetContainer | undefined>();
+  private readonly horseRequest = new AbortController();
+  private readonly beforeRender: Observer<Scene>;
   private latest: readonly AnimalContact[] = [];
+  private associatedHorseIds: ReadonlySet<string> = new Set();
 
   constructor(
     private readonly scene: Scene,
     private readonly shadows: ShadowGenerator,
+    onHorseDetailChange?: (telemetry: AnimalVisualTelemetry) => void,
   ) {
     this.root = new TransformNode('observed-free-animals', scene);
     this.horseCoat = animalMaterial(scene, 'animal-horse-coat', new Color3(0.38, 0.28, 0.2));
@@ -111,6 +139,9 @@ export class AnimalVisuals {
     );
     this.marker = animalMaterial(scene, 'animal-last-seen', new Color3(0.76, 0.54, 0.23));
     this.marker.emissiveColor = new Color3(0.18, 0.1, 0.025);
+    this.beforeRender = this.scene.onBeforeRenderObservable.add(() => {
+      if (this.updateHorseDetails()) onHorseDetailChange?.(this.telemetry());
+    });
   }
 
   update(
@@ -118,6 +149,7 @@ export class AnimalVisuals {
     associatedHorseIds: ReadonlySet<string> = new Set(),
   ): AnimalVisualTelemetry {
     this.latest = contacts;
+    this.associatedHorseIds = associatedHorseIds;
     const expectedVisible = new Set<string>();
     const expectedLastSeen = new Set<string>();
     for (const contact of contacts) {
@@ -146,11 +178,16 @@ export class AnimalVisuals {
   }
 
   telemetry(): AnimalVisualTelemetry {
-    const meshes = [...this.animals.values()].flatMap((visual) => visual.meshes);
+    const meshes = [...this.animals.values()].flatMap((visual) =>
+      visual.horse?.fitted ? [visual.horse.fitted.mesh, ...visual.tack] : visual.meshes,
+    );
     const markerMeshes = [...this.lastSeen.values()].flatMap((visual) => visual.meshes);
     const allMeshes = [...meshes, ...markerMeshes];
     const shadowList = this.shadows.getShadowMap()?.renderList ?? [];
     const firstContact = this.latest.find(({ visibility }) => visibility === 'visible');
+    const firstHorse = this.latest.find(
+      ({ species, visibility }) => species === 'horse' && visibility === 'visible',
+    );
     return {
       visible: this.animals.size,
       lastSeen: this.lastSeen.size,
@@ -159,6 +196,9 @@ export class AnimalVisuals {
       markerMeshes: markerMeshes.length,
       shadowCasters: meshes.filter((mesh) => shadowList.includes(mesh)).length,
       pickableMeshes: allMeshes.filter((mesh) => mesh.isPickable).length,
+      ...(firstHorse
+        ? { horseDetail: this.animals.get(firstHorse.entityId)?.horse?.fitted?.detail ?? 'stock' }
+        : {}),
       ...(firstContact
         ? {
             first: {
@@ -167,7 +207,9 @@ export class AnimalVisuals {
               gait: firstContact.gait,
               activity: firstContact.activity,
               observedTick: firstContact.observedTick,
-              gaitPhase: this.gaitPhase(firstContact),
+              gaitPhase:
+                this.animals.get(firstContact.entityId)?.horse?.steps.phase ??
+                this.gaitPhase(firstContact),
             },
           }
         : {}),
@@ -175,7 +217,11 @@ export class AnimalVisuals {
   }
 
   dispose(): void {
+    this.scene.onBeforeRenderObservable.remove(this.beforeRender);
+    this.horseRequest.abort();
     for (const entityId of [...this.animals.keys()]) this.removeAnimal(entityId);
+    for (const container of this.horseAssets.values()) container?.dispose();
+    this.horseAssets.clear();
     for (const entityId of [...this.lastSeen.keys()]) this.removeLastSeen(entityId);
     this.root.dispose(false, false);
     for (const value of [
@@ -189,6 +235,10 @@ export class AnimalVisuals {
       this.marker,
     ])
       value.dispose();
+  }
+
+  horseBobMeters(entityId: string): number {
+    return this.animals.get(entityId)?.horse?.bobMeters ?? 0;
   }
 
   private createAnimal(contact: AnimalContact): AnimalVisual {
@@ -552,8 +602,106 @@ export class AnimalVisuals {
 
     const legs = this.createLegs(contact, root, meshes, this.horseDark, 0.15, 0.16);
     const tail = this.createTail(contact, root, meshes, this.horseDark, 0.45, 0.84);
+    const stock = [...meshes];
     const tack = this.createHorseTack(contact, root, meshes);
-    return { root, meshes, tack, packLoad: [], legs, head, tail };
+    return {
+      root,
+      meshes,
+      tack,
+      packLoad: [],
+      legs,
+      head,
+      tail,
+      horse: { stock, steps: new HorseStepCycle(), bobMeters: 0 },
+    };
+  }
+
+  private async loadHorseDetail(detail: HorseDetail): Promise<void> {
+    this.horseAssets.set(detail, undefined);
+    const signal = this.horseRequest.signal;
+    const file = detail === 'high' ? 'bare-horse.glb' : 'bare-horse-low.glb';
+    try {
+      const response = await fetch(`/assets/${file}`, { signal });
+      if (!response.ok) return;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const { GLTFLoaderAnimationStartMode } = await import('@babylonjs/loaders/glTF');
+      if (signal.aborted) return;
+      const container = await LoadAssetContainerAsync(bytes, this.scene, {
+        pluginExtension: '.glb',
+        pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } },
+      });
+      const meshes = container.meshes.filter((mesh) => mesh.getTotalVertices() > 0);
+      const mesh = meshes[0];
+      if (
+        signal.aborted ||
+        meshes.length !== 1 ||
+        mesh?.name !== 'HorseBody' ||
+        mesh.skeleton?.name !== 'HorseRig' ||
+        !HorseRig.bind(mesh.skeleton)
+      ) {
+        container.dispose();
+        return;
+      }
+      this.horseAssets.set(detail, container);
+    } catch {
+      // Requests, textures and other parse failures leave the available body in place.
+    }
+  }
+
+  private updateHorseDetails(): boolean {
+    const camera = this.scene.activeCamera;
+    if (!camera) return false;
+    let changed = false;
+    for (const contact of this.latest) {
+      if (contact.species !== 'horse' || contact.visibility !== 'visible') continue;
+      const visual = this.animals.get(contact.entityId);
+      const horse = visual?.horse;
+      if (!visual || !horse) continue;
+      const distance =
+        horse.fitted?.detail === 'high' ? HORSE_FORMATION_METERS : HORSE_INSPECTION_METERS;
+      const detail =
+        Vector3.DistanceSquared(camera.globalPosition, visual.root.position) <= distance ** 2
+          ? 'high'
+          : 'low';
+      if (horse.fitted?.detail === detail) continue;
+      if (!this.horseAssets.has(detail)) void this.loadHorseDetail(detail);
+      const alternate = detail === 'high' ? 'low' : 'high';
+      const chosen = this.horseAssets.get(detail) ? detail : alternate;
+      const container = this.horseAssets.get(chosen);
+      if (!container || horse.fitted?.detail === chosen) continue;
+      const prefix = `horse-${contact.entityId}-${chosen}-`;
+      const instance = container.instantiateModelsToScene((name) => prefix + name);
+      for (const node of instance.rootNodes) node.parent = visual.root;
+      const mesh = visual.root.getChildMeshes().find((node) => node.name === prefix + 'HorseBody');
+      const rig = mesh?.skeleton && HorseRig.bind(mesh.skeleton);
+      if (!(mesh instanceof Mesh) || !rig) {
+        instance.dispose();
+        continue;
+      }
+      if (horse.fitted) this.disposeFittedHorse(horse.fitted);
+      else {
+        for (const mesh of horse.stock) {
+          mesh.setEnabled(false);
+          this.shadows.removeShadowCaster(mesh, false);
+        }
+      }
+      mesh.isPickable = false;
+      mesh.checkCollisions = false;
+      mesh.receiveShadows = true;
+      // Striding and folded legs can extend past the rest bounds.
+      mesh.alwaysSelectAsActiveMesh = true;
+      this.shadows.addShadowCaster(mesh, false);
+      horse.fitted = { detail: chosen, instance, mesh, rig };
+      this.poseAnimal(visual, contact, this.associatedHorseIds.has(contact.entityId));
+      changed = true;
+    }
+    if (changed) this.shadows.getShadowMap()?.resetRefreshCounter();
+    return changed;
+  }
+
+  private disposeFittedHorse(fitted: FittedHorse): void {
+    this.shadows.removeShadowCaster(fitted.mesh, false);
+    fitted.instance.dispose();
   }
 
   private createDog(contact: AnimalContact): AnimalVisual {
@@ -857,7 +1005,8 @@ export class AnimalVisuals {
   private poseAnimal(visual: AnimalVisual, contact: AnimalContact, associated: boolean): void {
     const incapacitated = contact.activity === 'incapacitated';
     const attacking = contact.activity === 'attacking';
-    const phase = this.gaitPhase(contact) * Math.PI * 2;
+    const gaitPhase = visual.horse?.steps.sample(contact) ?? this.gaitPhase(contact);
+    const phase = gaitPhase * Math.PI * 2;
     const moving = contact.gait !== 'stand' && contact.speedMetersPerSecond > 0.01;
     const activeMotion = moving || attacking;
     const rawStride = activeMotion
@@ -879,20 +1028,26 @@ export class AnimalVisuals {
     // Drop the body to the ground as the legs fold under the torso.
     const bodyDrop = contact.body.withersHeightMeters * ANIMAL_LOW_POSE_DROP_FRACTION;
     const kneeling = packGear?.posture === 'kneeling';
+    const rootOffsetY =
+      incapacitated || kneeling
+        ? -bodyDrop
+        : attacking
+          ? Math.max(0, Math.sin(phase)) * contact.body.withersHeightMeters * 0.08
+          : moving
+            ? Math.abs(Math.sin(phase * 2)) * 0.025
+            : 0;
     visual.root.position.set(
       contact.positionMeters.x,
-      contact.positionMeters.y +
-        (incapacitated || kneeling
-          ? -bodyDrop
-          : attacking
-            ? Math.max(0, Math.sin(phase)) * contact.body.withersHeightMeters * 0.08
-            : moving
-              ? Math.abs(Math.sin(phase * 2)) * 0.025
-              : 0),
+      contact.positionMeters.y + rootOffsetY,
       contact.positionMeters.z,
     );
     visual.root.rotation.y = contact.facingRadians;
     visual.root.rotation.z = incapacitated ? 0.1 : 0;
+    if (visual.horse) visual.horse.bobMeters = incapacitated ? 0 : rootOffsetY;
+    if (visual.horse?.fitted) {
+      visual.horse.fitted.rig.apply(contact, gaitPhase, rootOffsetY);
+      return;
+    }
     for (const [index, { hip, knee }] of visual.legs.entries()) {
       const diagonal =
         contact.species === 'dromedary'
@@ -990,6 +1145,7 @@ export class AnimalVisuals {
   private removeAnimal(entityId: string): void {
     const visual = this.animals.get(entityId);
     if (!visual) return;
+    if (visual.horse?.fitted) this.disposeFittedHorse(visual.horse.fitted);
     for (const mesh of visual.meshes) this.shadows.removeShadowCaster(mesh, false);
     visual.root.dispose(false, false);
     this.animals.delete(entityId);
