@@ -1,6 +1,6 @@
 // Measured in thousandths of the supplied red_pike.glb's local unit.
 import kit from '../../packages/simulation/src/equipmentMeasurements.json' with { type: 'json' };
-import { importSculpt, smooth } from './import-sculpt.mjs';
+import { importSculpt, smooth, smoothCloth } from './import-sculpt.mjs';
 import { fitPikeClip } from './pike-pose.mjs';
 import { paintSurface } from './paint-surface.mjs';
 
@@ -143,19 +143,7 @@ function segment(indices, point) {
     ({ fixed, p: [x, y, z] }) =>
       !fixed && y > -371 && y < 244 && !(x < -129 && z > 97 && y > 39 && y < 127),
   );
-  for (let pass = 0; pass < 14; pass++) {
-    const next = cloth.map(({ weights, neighbors }) => {
-      const result = { ...weights };
-      for (const n of neighbors)
-        for (const [bone, w] of Object.entries(n.weights))
-          if (w > 0.001) result[bone] = (result[bone] ?? 0) + w / neighbors.size;
-      for (const bone of Object.keys(result)) result[bone] *= 0.5;
-      return result;
-    });
-    cloth.forEach((v, i) => {
-      v.weights = next[i];
-    });
-  }
+  smoothCloth(cloth, 14);
   return vertices;
 }
 

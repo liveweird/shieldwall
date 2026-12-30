@@ -71,10 +71,10 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await overlook.click();
   await expect(visual).toHaveAttribute('data-low-detail-warriors', '200');
   await expect(simplerShadows).toHaveAttribute('aria-pressed', 'false');
-  // The 125 fitted infantry register four meshes each, the 25 stock Hill axemen
-  // register eight, and the 50 stock archers register twelve. Also count two
-  // terrain casters and the Reed leader clasp.
-  const fullShadowCasters = 125 * 4 + 25 * 8 + 50 * 12 + 2 + 1;
+  // The 150 fitted spear and axe infantry register four meshes each,
+  // and the 50 stock archers register twelve. Also count two terrain
+  // casters and the Reed leader clasp.
+  const fullShadowCasters = 150 * 4 + 50 * 12 + 2 + 1;
   await expect.poll(casterCount, { timeout: 45_000 }).toBe(fullShadowCasters);
   const enemyMeshes = (await visual.getAttribute('data-enemy-meshes'))!;
   const fogEndMeters = (await visual.getAttribute('data-fog-end-meters'))!;

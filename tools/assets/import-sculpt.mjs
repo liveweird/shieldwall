@@ -18,6 +18,24 @@ export function smooth(v) {
   const a = Math.max(0, Math.min(1, v));
   return a * a * (3 - 2 * a);
 }
+
+// Diffuse bone influences along welded cloth edges. Keep fixed neighbours
+// in the average without changing their own rigid weights.
+export function smoothCloth(cloth, passes) {
+  for (let pass = 0; pass < passes; pass++) {
+    const next = cloth.map(({ weights, neighbors }) => {
+      const result = { ...weights };
+      for (const n of neighbors)
+        for (const [bone, w] of Object.entries(n.weights))
+          if (w > 0.001) result[bone] = (result[bone] ?? 0) + w / neighbors.size;
+      for (const bone of Object.keys(result)) result[bone] *= 0.5;
+      return result;
+    });
+    cloth.forEach((v, i) => {
+      v.weights = next[i];
+    });
+  }
+}
 export async function importSculpt({
   sha256,
   name,
@@ -221,7 +239,7 @@ export async function importSculpt({
   ];
   if (makeShield || stowedGear) {
     materials.push({
-      name: makeShield ? 'ReedShield' : 'StowedGear',
+      name: makeShield ? (faction === 'hill' ? 'HillShield' : 'ReedShield') : 'StowedGear',
       doubleSided: true,
       pbrMetallicRoughness: { metallicFactor: 0.13, roughnessFactor: 0.64 },
     });

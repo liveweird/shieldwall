@@ -40,6 +40,18 @@ Each fitted warrior has a reduced version derived from the same model for format
 
 Use **Overlook** and **Close inspection** on the same warrior to check the silhouette and colors in both directions. Equipment changes still follow the observed loadout, including an archer drawing a sword or a spearman losing his spear.
 
+## Red Axe
+
+Open the [12v12 spectator view](http://127.0.0.1:5173/?mode=command&arena=skirmish&spectate=1&renderer=webgl) and choose Hill under **View faction**. Select `hill-reserve`, inspect `hill-reserve-4` and choose **Close inspection** for an unobstructed look at the axe. Select `hill-reserve-2` to compare the middle of the line with the previous [inspection](reference/warrior-redesign/red-axe-before-high.png) and [formation](reference/warrior-redesign/red-axe-before-low.png) views.
+
+The [source sculpt](reference/warrior-redesign/red-axe-source.png) preserves the bare head, heavy brow, thick beard, asymmetrical red mantle and broad blade of the [concept sheet](reference/warrior-redesign.png). Both eye sockets were blank and the back of the mantle carried a patch of misplaced leg-wrap texture. The [importer](../../public/assets/README.md#red-axe) paints the eyes under the brow, repairs the wool and maps hair and beard together for the twelve appearance profiles. The concept shows a free offhand. The game equips these axemen with shields, so the offhand carries a 0.90 m round shield with the same stepped cross as Red Pike.
+
+The [pose study](reference/warrior-redesign/red-axe-poses.png) shows idle, guard, block and march above the windup and contact of regular and guarded axe swings. The 0.75 m axe follows the closed fist. Blended weights around the sleeves and hem keep the cloak from stretching toward the blade. The inspection asset has 47,260 triangles including the leader clasp. The formation asset has 3,123.
+
+[Grip](reference/warrior-redesign/red-axe-grip.png) · [Weapon side](reference/warrior-redesign/red-axe-side.png) · [Face](reference/warrior-redesign/red-axe-face.png) · [Front](reference/warrior-redesign/red-axe-front.png) · [Three-quarter view](reference/warrior-redesign/red-axe-three-quarter.png) · [Formation](reference/warrior-redesign/red-axe-formation.png)
+
+Both assets passed glTF validation without errors or warnings. The production build and 78 battlefield tests passed, including checks for a rigid axe grip and stretched edges during block, windup and contact. With longer software rendering timeouts, the Red Axe browser check passed. The Red Pike switch to a Hill axeman and the 200-warrior camera cycle each passed on a separate retry. The regenerated Green Axe, Green Bow and Red Pike models matched their previous files byte for byte. Local logs are under `test-results/red-axe/` in `gltf7.log`, `verify7.log`, `browser8.log`, `pike-final.log`, `dense-final.log` and `compat-*.log`.
+
 ## Red Pike
 
 In the [12v12 spectator view](http://127.0.0.1:5173/?mode=command&arena=skirmish&spectate=1&renderer=webgl), set **View faction** to Hill, select `hill-wall` and inspect `hill-wall-8`. Choose **Close inspection** and the front angle to see the spear hand at the end of the line. Compare `hill-wall-1` at both zoom levels with the previous [inspection](reference/warrior-redesign/red-pike-before-high.png) and [formation](reference/warrior-redesign/red-pike-before-low.png) views.

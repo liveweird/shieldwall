@@ -2,7 +2,7 @@
 import kit from '../../packages/simulation/src/equipmentMeasurements.json' with { type: 'json' };
 import { importSculpt, smooth } from './import-sculpt.mjs';
 import { bowTracks } from './bow-pose.mjs';
-import { tube, makeReedShield, emptyPrimitive, ellipsoid } from './generate-warriors.mjs';
+import { tube, makeFittedShield, emptyPrimitive, ellipsoid } from './generate-warriors.mjs';
 
 const c = Math.cos(0.164),
   s = Math.sin(0.164);
@@ -231,7 +231,7 @@ function finish({ parts, origins, nodeByJoint }) {
 // Fasten the board on the outside of the quiver. Chest rotation carries the
 // board through the draw, while the sheathed sword stays with the belt.
 function stowedGear(nodeByJoint) {
-  const board = makeReedShield();
+  const board = makeFittedShield('reed');
   for (let i = 0; i < board.positions.length; i += 3) {
     board.positions[i] = -0.19 - board.positions[i];
     board.positions[i + 1] += 1.07;

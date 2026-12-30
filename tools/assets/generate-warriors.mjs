@@ -1751,10 +1751,37 @@ function detailShield(geometry, ids, { culture, faction, center: fittedCenter })
   }
 }
 
-// Grip-relative Reed shield for the imported axeman. Share the rim, boss,
+// Match the ivory stepped cross on the Hill spearman's shield. Build one
+// quadrant in board radii, then reflect it around the boss.
+function hillCross(paint, front, radius) {
+  const corner = [
+    [0, 0.81],
+    [0.205, 0.81],
+    [0.205, 0.505],
+    [0.505, 0.505],
+    [0.505, 0.205],
+    [0.81, 0.205],
+    [0.81, 0],
+  ];
+  const inset = corner.map(([x, y]) => [Math.max(0, x - 0.139), Math.max(0, y - 0.139)]);
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1]) {
+      for (let i = 1; i < corner.length; i++) {
+        const strip = [corner[i - 1], corner[i], inset[i], inset[i - 1]];
+        shieldPaint(
+          paint,
+          [0, 0, front + 0.002],
+          radius,
+          strip.map(([x, y]) => [sx * x, sy * y]),
+        );
+      }
+    }
+}
+
+// Grip-relative shield for the imported axemen. Share the rim, boss,
 // rivets and emblem with the detailed roster asset, and bake the board and
 // hardware finishes into vertex colors so the shield draws as one primitive.
-function makeReedShield() {
+function makeFittedShield(faction) {
   const { boardThicknessMeters, diameterMeters } = measurements.roundShield;
   const front = 0.105;
   const back = front - boardThicknessMeters;
@@ -1764,7 +1791,7 @@ function makeReedShield() {
   const paint = emptyPrimitive(3);
   const geometry = { Shield: [board, null, grip, paint] };
 
-  const boardColor = [0.036, 0.119, 0.128];
+  const boardColor = faction === 'hill' ? [0.158, 0.029, 0.025] : [0.036, 0.119, 0.128];
   const segments = 80;
   tube(board, [0, 0, back], [0, 0, front], radius, 'Hand.L', segments, false);
   board.colors = [];
@@ -1809,19 +1836,27 @@ function makeReedShield() {
   tube(grip, [0, -0.115, 0], [0, 0.115, 0], 0.017, 'Hand.L', 12);
   for (const y of [-0.105, 0.105]) tube(grip, [0, y, -0.009], [0, y, back], 0.018, 'Hand.L', 12);
 
+  if (faction === 'hill') hillCross(paint, front, radius);
   detailShield(
     geometry,
     { Iron: 1, SpearIronDark: 4, SpearIronEdge: 5 },
-    { culture: 'norse', faction: 'reed', center: [0, 0, front] },
+    { culture: 'norse', faction, center: [0, 0, front] },
   );
   const palette = [
     boardColor,
     [0.21, 0.21, 0.2],
     [0.12, 0.06, 0.03],
-    [0.72, 0.43, 0.115],
+    faction === 'hill' ? [0.607, 0.422, 0.252] : [0.72, 0.43, 0.115],
     [0.12, 0.122, 0.117],
     [0.24, 0.239, 0.224],
   ];
+  // Keep the back of the domed boss inside the board, clear of the grip.
+  if (faction === 'hill') {
+    const boss = geometry.Shield[5];
+    for (let i = 2; i < boss.positions.length; i += 3) {
+      if (boss.positions[i] < front) boss.positions[i] = front + (boss.positions[i] - front) * 0.08;
+    }
+  }
   const merged = emptyPrimitive(2);
   merged.colors = [];
   for (const part of geometry.Shield) {
@@ -2095,7 +2130,7 @@ export {
   encodeGlb,
   encodePrimitive,
   makeAnimations,
-  makeReedShield,
+  makeFittedShield,
   tube,
 };
 

@@ -298,16 +298,16 @@ function fittedSculpt(
     ? new Float32Array(sourceColors)
     : new Float32Array((positions.length / 3) * stride).fill(1);
   // Match each profile to the sculpt's own base shade, once per cached variant.
-  // Red Pike's chestnut hair and beard share an sRGB base of (100, 65, 43).
-  const redPike = material === 'RedPike';
-  const baseHair: Tint = redPike
+  // Both Hill sculpts use the same chestnut hair and beard base in sRGB.
+  const chestnutHair = material === 'RedPike' || material === 'RedAxe';
+  const baseHair: Tint = chestnutHair
     ? [0.127, 0.053, 0.024]
     : axe
       ? [0.21, 0.095, 0.046]
       : profiles[0].hair;
   const tint = profile.hair.map((value, c) => {
     const ratio = value / baseHair[c];
-    if (redPike) return Math.pow(ratio, 0.73);
+    if (chestnutHair) return Math.pow(ratio, 0.73);
     return axe ? Math.min(3.2, Math.pow(ratio, 0.72)) : Math.min(1.75, ratio);
   });
   for (const vertex of strands) {

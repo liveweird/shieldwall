@@ -29,6 +29,7 @@ const importedWarriors = [
     entity: 'hill-wall-3',
     binaryBudgetMiB: 7,
   },
+  { asset: 'red-axe', weapon: 'Axe', faction: 'hill', entity: 'hill-wall-3', binaryBudgetMiB: 7 },
 ] as const;
 
 function belongsTo(mesh: Mesh, name: string, prefix: string): boolean {
@@ -263,9 +264,9 @@ function checkGuardStance(body: Mesh, prefix: string): void {
   }
 }
 
-// A seam can be welded correctly while a strip of the shield rim is still
+// A seam can be welded correctly while part of the weapon or rim is still
 // bound to the tunic. Look for individual edges pulled out as the arm rises.
-function checkShieldBlock(body: Mesh) {
+function checkEdgeStretch(body: Mesh, pose: string) {
   body.skeleton!.prepare(true);
   const rest = body.getVerticesData(VertexBuffer.PositionKind)!;
   const posed = body.getPositionData(true)!;
@@ -278,7 +279,7 @@ function checkShieldBlock(body: Mesh) {
       Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]);
     extension = Math.max(extension, span(posed) - span(rest));
   }
-  expect(extension, 'maximum edge stretch in Block, metres').toBeLessThan(0.08);
+  expect(extension, `maximum edge stretch in ${pose}, metres`).toBeLessThan(0.08);
 }
 
 // UV and normal pairs identify vertices duplicated at the cuts in the source.
@@ -409,7 +410,7 @@ describe.each(importedWarriors)(
           for (const [index, mesh] of equipment.entries())
             expect(mesh.geometry).toBe(gearGeometries[index]);
           const colors = body.getVerticesData(VertexBuffer.ColorKind)!;
-          if (asset === 'red-pike') {
+          if (faction === 'hill') {
             // Hill's third profile cools the chestnut base, darkening red and lifting blue.
             expect(colors.some((value) => value < 0.7)).toBe(true);
             expect(colors.some((value) => value > 1)).toBe(true);
@@ -449,9 +450,9 @@ describe.each(importedWarriors)(
           const measure =
             weapon === 'Spear' ? measureSpear : weapon === 'Axe' ? measureAxe : measureSword;
           const tip = measure(bladeVertices);
-          if (asset === 'red-pike') {
+          if (faction === 'hill') {
             rig.apply('Block', 0.27);
-            checkShieldBlock(body);
+            checkEdgeStretch(body, 'Block');
           }
           rig.apply('Guard', 0);
           checkGuardStance(body, prefix);
@@ -464,8 +465,10 @@ describe.each(importedWarriors)(
             const length = Vector3.Distance(tip.local, butt.local);
             for (const clip of ['Melee', 'GuardMelee']) {
               rig.apply(clip, 0.32);
+              if (faction === 'hill') checkEdgeStretch(body, clip + ' windup');
               const raised = skinnedPoint(tip);
               rig.apply(clip, 0.65);
+              if (faction === 'hill') checkEdgeStretch(body, clip + ' contact');
               const strike = skinnedPoint(tip);
               expect(
                 Vector3.Distance(strike, raised),

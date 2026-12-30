@@ -26,6 +26,7 @@ it.each([
   { asset: 'green-bow', faction: 'reed' },
   { asset: 'green-sword', faction: 'reed' },
   { asset: 'red-pike', faction: 'hill' },
+  { asset: 'red-axe', faction: 'hill' },
 ])('keeps the fitted $asset rig in a reduced asset', async ({ asset, faction }) => {
   const [highBytes, lowBytes] = await Promise.all([
     readFile(new URL(`${asset}.glb`, assets)),
@@ -55,44 +56,48 @@ it.each([
 });
 
 it.each([
-  { asset: 'green-pike-low', entity: 'reed-wall-2' },
-  { asset: 'red-pike-low', entity: 'hill-wall-3' },
-])('preserves baked costume colors while varying hair in $asset', async ({ asset, entity }) => {
-  const bytes = await readFile(new URL(`${asset}.glb`, assets));
-  const strands = new Set(
-    fittedModel(bytes).nodes.find(({ name }) => name === 'Body')?.extras?.strands,
-  );
-  expect(strands.size).toBeGreaterThan(0);
-  const engine = new NullEngine();
-  const scene = new Scene(engine);
-  try {
-    const container = await loadWarriorContainer(new Uint8Array(bytes), scene);
-    const instance = container.instantiateModelsToScene((name) => `distant-${name}`, false);
+  { asset: 'green-pike-low', entity: 'reed-wall-2', role: 'infantry' },
+  { asset: 'red-pike-low', entity: 'hill-wall-3', role: 'infantry' },
+  { asset: 'red-axe-low', entity: 'hill-reserve-2', role: 'axe' },
+] as const)(
+  'preserves baked costume colors while varying hair in $asset',
+  async ({ asset, entity, role }) => {
+    const bytes = await readFile(new URL(`${asset}.glb`, assets));
+    const strands = new Set(
+      fittedModel(bytes).nodes.find(({ name }) => name === 'Body')?.extras?.strands,
+    );
+    expect(strands.size).toBeGreaterThan(0);
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
     try {
-      const body = instance.rootNodes
-        .flatMap((node) => [node, ...node.getDescendants(false)])
-        .find((node): node is Mesh => node instanceof Mesh && node.name === 'distant-Body');
-      if (!body) throw new Error('Missing low-detail Body mesh');
-      const readColors = () => {
-        const colors = body.getVerticesData(VertexBuffer.ColorKind);
-        if (!colors) throw new Error('Missing baked costume colors');
-        return [...colors];
-      };
-      const stride = body.getVertexBuffer(VertexBuffer.ColorKind)!.getSize();
-      const original = readColors();
-      applyWarriorAppearance(container, [body], entity);
-      const varied = readColors();
-      expect(varied).not.toEqual(original);
-      for (let offset = 0; offset < original.length; offset++) {
-        if (!strands.has(Math.floor(offset / stride)))
-          expect(varied[offset]).toBe(original[offset]);
+      const container = await loadWarriorContainer(new Uint8Array(bytes), scene);
+      const instance = container.instantiateModelsToScene((name) => `distant-${name}`, false);
+      try {
+        const body = instance.rootNodes
+          .flatMap((node) => [node, ...node.getDescendants(false)])
+          .find((node): node is Mesh => node instanceof Mesh && node.name === 'distant-Body');
+        if (!body) throw new Error('Missing low-detail Body mesh');
+        const readColors = () => {
+          const colors = body.getVerticesData(VertexBuffer.ColorKind);
+          if (!colors) throw new Error('Missing baked costume colors');
+          return [...colors];
+        };
+        const stride = body.getVertexBuffer(VertexBuffer.ColorKind)!.getSize();
+        const original = readColors();
+        applyWarriorAppearance(container, [body], entity, role);
+        const varied = readColors();
+        expect(varied).not.toEqual(original);
+        for (let offset = 0; offset < original.length; offset++) {
+          if (!strands.has(Math.floor(offset / stride)))
+            expect(varied[offset]).toBe(original[offset]);
+        }
+      } finally {
+        instance.dispose();
+        container.dispose();
       }
     } finally {
-      instance.dispose();
-      container.dispose();
+      scene.dispose();
+      engine.dispose();
     }
-  } finally {
-    scene.dispose();
-    engine.dispose();
-  }
-});
+  },
+);

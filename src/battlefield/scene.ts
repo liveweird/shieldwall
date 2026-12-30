@@ -233,7 +233,8 @@ export interface RoutePreviewTelemetry {
 }
 
 type WarriorDetail = 'high' | 'low';
-type ImportedWarriorArt = 'green-pike' | 'green-axe' | 'green-bow' | 'green-sword' | 'red-pike';
+type ImportedWarriorArt =
+  'green-pike' | 'green-axe' | 'green-bow' | 'green-sword' | 'red-pike' | 'red-axe';
 type ImportedWarriorAsset = ImportedWarriorArt | `${ImportedWarriorArt}-low`;
 type WarriorArt = 'stock' | ImportedWarriorArt;
 export type WarriorCulture = 'norse' | 'frankish';
@@ -2554,7 +2555,12 @@ export class BattlefieldScene {
       return own && kitFaction === 'reed' && entityId === 'reed-wall-1' && gear.has('Spear')
         ? 'green-pike'
         : undefined;
-    if (kitFaction === 'hill') return !mounted && gear.has('Spear') ? 'red-pike' : undefined;
+    if (kitFaction === 'hill') {
+      if (mounted) return undefined;
+      if (gear.has('Spear')) return 'red-pike';
+      if (gear.has('Axe')) return 'red-axe';
+      return undefined;
+    }
     if (gear.has('Spear')) return 'green-pike';
     if (gear.has('Axe')) return 'green-axe';
     if (!mounted && gear.has('Sword')) return 'green-sword';

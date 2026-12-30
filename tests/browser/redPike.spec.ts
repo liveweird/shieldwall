@@ -69,5 +69,9 @@ test('uses Red Pike for Hill spearmen at both camera distances', async ({ page }
   await group.selectOption('hill-reserve');
   await inspect.selectOption('hill-reserve-2');
   await expect(projection('hill-reserve-2')).toHaveAttribute('data-weapon-kind', 'axe');
-  await expect(projection('hill-reserve-2')).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(projection('hill-reserve-2')).toHaveAttribute(
+    'data-warrior-art',
+    'red-axe',
+    assetTimeout,
+  );
 });
