@@ -32,7 +32,7 @@ Run `sh tools/assets/import-saddled-horse.sh "$HOME/Downloads/saddled_horse.glb"
 | [Inspection](../../public/assets/riding-tack.glb) | 15,876 | Embedded 1024 px color map |
 | [Formation](../../public/assets/riding-tack-low.glb) | 1,488 | Vertex colors sampled from the inspection model |
 
-Each file adds one skinned `RidingTack` mesh. Its first 16 joints share the horse's bind pose. The head drives the bridle and bit. Four additional joints turn and advance the two irons, gather the rein ends toward the shield hand, and lift the far rein over the mane. The [rider pose](../../src/battlefield/warriorRig.ts) uses calibrated thigh, shin and boot rotations. The two-wheeled cart has its own driver pose. Carriages keep the original seated pose.
+Each file adds one skinned `RidingTack` mesh. Its first 16 joints share the horse's bind pose. The head drives the bridle and bit. Four additional joints turn and advance the two irons, gather the rein ends toward the shield hand, and lift the far rein over the mane. The [rider pose](../../src/battlefield/warriorRig.ts) uses calibrated thigh, shin and boot rotations. The cart and carriage share a [driver pose](../../src/battlefield/cartDriver.ts) with separate offsets for their benches and footboards.
 
 | Landmark in horse space (metres) | X | Y | Z |
 | --- | ---: | ---: | ---: |
@@ -57,7 +57,7 @@ Run `sh tools/assets/import-draft-horse.sh "$HOME/Downloads/draft-horse.glb"` fr
 | [Inspection](../../public/assets/draft-harness.glb) | 12,246 | Embedded 1024 px color map |
 | [Formation](../../public/assets/draft-harness-low.glb) | 1,944 | Simplified strap sections with vertex colors from the same material swatches |
 
-Each asset adds one skinned `DraftHarness` mesh on the body's 16 joints. The head carries the bit and bridle, and the neck moves the upper collar and hames. The tug loops stay fixed to the barrel. In horse space the trace rings are at approximately (±0.290, 0.977, 0.498) m and the shaft centres at (±0.315, 0.940, 0.015) m. The [vehicle renderer](../../src/battlefield/vehicleVisuals.ts) fits the shafts to those loops while a visible, intact team is hitched. On the fitted two-wheeled cart, a second pair of rein segments connects the backband to the driver's hands. The provisional carriage still uses reins gathered at the backband.
+Each asset adds one skinned `DraftHarness` mesh on the body's 16 joints. The head carries the bit and bridle, and the neck moves the upper collar and hames. The tug loops stay fixed to the barrel. In horse space the trace rings are at approximately (±0.290, 0.977, 0.498) m and the shaft centres at (±0.315, 0.940, 0.015) m. The [vehicle renderer](../../src/battlefield/vehicleVisuals.ts) fits the shafts to those loops while a visible, intact team is hitched. On both fitted vehicles, a second pair of rein segments connects the backband to the driver's hands.
 
 Open the [cart drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport&draft-profile=cart-v1&draft-load=loaded&draft-layout=lane&renderer=webgl) or [carriage drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport&draft-profile=carriage-v1&draft-load=loaded&draft-layout=lane&renderer=webgl). Choose **Inspect animal → draft-horse-1**. Use **Harness horse** and **1×** to hitch the vehicle, then **Drive to marker**. Designated draft horses keep their harness between hitches. The [asset and joint checks](../../tests/battlefield/draftHarness.test.ts), [shaft checks](../../tests/battlefield/vehicleShafts.test.ts) and [browser checks](../../tests/browser/draftHarness.spec.ts) cover both distances, vehicle alignment, role changes and failed loads.
 
@@ -78,11 +78,32 @@ Each file has five rigid meshes in metres with Y up and +Z forward. `CartBody` c
 
 The [vehicle renderer](../../src/battlefield/vehicleVisuals.ts) places `Shaft.L` and `Shaft.R` at (±0.40, 0.48, 1.02) m. Local Z = 1 corresponds to the tug loop. The parked targets are (±0.36, 0.50, 2.55) m. The shafts are longer than in the standalone study to reach the draft horse at the simulated hitch spacing. An off-centre hitch can use a short extra timber section behind the horse. The original cart covers loading and failed requests. Cargo and damage still follow the observed vehicle.
 
-The [driver pose](../../src/battlefield/cartDriver.ts) uses the standard faction rig while seated. The fitted Green Pike shield is fused to the arm along part of its cut, which distorts the sleeve when both hands reach for the reins. The driver's infantry appearance returns on release. The four-wheeled carriage keeps its existing body and driver.
+The [driver pose](../../src/battlefield/cartDriver.ts) uses the standard faction rig while seated. The fitted Green Pike shield is fused to the arm along part of its cut, which distorts the sleeve when both hands reach for the reins. The driver's infantry appearance returns on release.
 
 Open the [empty cart drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport&draft-profile=cart-v1&draft-load=empty&draft-layout=lane&renderer=webgl) and inspect **draft-horse-1**. Choose **Harness horse**, **1×** and **Drive to marker**. Compare the [concept and in-game cart](reference/mounted/two-wheeled-cart-concept.png), [both sides](reference/mounted/two-wheeled-cart-both-sides.png), [front and rear](reference/mounted/two-wheeled-cart-front-rear.png), [hitched team](reference/mounted/two-wheeled-cart-hitched.png) and [team in motion](reference/mounted/two-wheeled-cart-motion.png). The parked captures hide the horse, driver and order markers. See the [inspection](reference/mounted/two-wheeled-cart-inspection.png) and [formation](reference/mounted/two-wheeled-cart-formation.png) comparisons for the previous and fitted models.
 
 [Geometry checks](../../tests/battlefield/twoWheeledCart.test.ts) measure the rolling radius and supporting planks. [Shaft tests](../../tests/battlefield/vehicleShafts.test.ts), [driver checks](../../tests/battlefield/cartDriver.test.ts) and [WebGL tests](../../tests/browser/twoWheeledCart.spec.ts) exercise hitching, driving, unhitching, asset failure, camera changes and damage.
+
+## Four-wheeled carriage
+
+Use the [revised raised-canopy study](../design/reference/mounted/four-wheeled-carriage-v2.png) for the timber frame, arched linen, side openings and front step. The [hitched study](../design/reference/mounted/carriage-team.png) shows the scale of the roof against the horse and seated driver.
+
+Run `sh tools/assets/import-four-wheeled-carriage.sh "$HOME/Downloads/four-wheeled-cart.glb"` from the repository root. The [importer](../../tools/assets/import-four-wheeled-carriage.mjs) verifies the 699,642-triangle source against SHA-256 `e519105aaf89a2dbd68dc079020e013f336b1f2eb43a9d8a1cd9ad9223f6c048`. Keep the original file outside Git.
+
+The [rear comparison](reference/mounted/four-wheeled-carriage-repair.png) shows the original on the left and the repair on the right. The single-view sculpt had a bowed frame, a partial fifth wheel under the rear axle, a solid white protrusion behind the tailgate and blocked openings on the far side. The importer straightens the rails, levels the canopy and mirrors the intact half through the centre brace. It transfers linen from the side to the wood-textured rear curtain and uses the sound rear wheel as a circular pattern for all four wheels.
+
+| Model | Triangles | Surface |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/four-wheeled-carriage.glb) | 53,882 | Embedded 2048 px color map |
+| [Formation](../../public/assets/four-wheeled-carriage-low.glb) | 7,136 | Vertex colors sampled before welding the UV seams |
+
+Each file has seven rigid meshes in metres with Y up and +Z forward. `CarriageBody` carries a floor at 0.80 m, a bench at 1.19 m and a footboard at 0.79 m. The standard faction driver sits higher and farther forward than on the cart. The canopy reaches about 2.43 m. The [simulation profile](../../packages/simulation/src/vehicleProfiles.ts) retains its 1.65 m body height, 2.80 × 1.50 m footprint and 2.95 m hitch offset.
+
+The 0.62 m radius wheels `Wheel.Front.L`, `Wheel.Front.R`, `Wheel.Rear.L` and `Wheel.Rear.R` turn around local X at (±0.679, 0.620, 0.553) m in front and (±0.679, 0.620, −0.806) m at the rear. `Shaft.L` and `Shaft.R` pivot at (±0.452, 0.641, 1.296) m. Their parked targets are (±0.38, 0.72, 2.90) m. Both vehicles use the [same loader](../../src/battlefield/vehicleVisuals.ts), with separate assets and a procedural fallback for each profile.
+
+Open the [empty carriage drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport&draft-profile=carriage-v1&draft-load=empty&draft-layout=lane&renderer=webgl) and inspect **draft-horse-1**. Choose **Harness horse**, **1×** and **Drive to marker**. Compare the [concept and in-game carriage](reference/mounted/four-wheeled-carriage-concept.png), [both sides](reference/mounted/four-wheeled-carriage-both-sides.png), [front and rear](reference/mounted/four-wheeled-carriage-front-rear.png), [rear quarter](reference/mounted/four-wheeled-carriage-reverse.png), [hitched team](reference/mounted/four-wheeled-carriage-hitched.png) and [team in motion](reference/mounted/four-wheeled-carriage-motion.png). The [inspection](reference/mounted/four-wheeled-carriage-inspection.png) and [formation](reference/mounted/four-wheeled-carriage-formation.png) comparisons show the previous and fitted models.
+
+The [geometry tests](../../tests/battlefield/twoWheeledCart.test.ts) check both models for clear rear openings, undercarriage clearance, rolling radius and driver support. The [WebGL tests](../../tests/browser/twoWheeledCart.spec.ts) cover both profiles, including all four carriage wheels in motion, harness alignment and fallback on failed requests.
 
 ## Existing assets and playtests
 

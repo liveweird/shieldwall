@@ -78,11 +78,9 @@ import { GroundPackVisuals } from './groundPackVisuals.js';
 import { GroundWeaponVisuals } from './groundWeaponVisuals.js';
 import { VehicleVisuals } from './vehicleVisuals.js';
 import {
-  CART_DRIVER_ROOT_Y,
-  CART_DRIVER_ROOT_Z,
   CART_REIN_SIDES,
   CartDrivingReins,
-  cartLocalPoint,
+  cartDriverPosition,
   cartReinPath,
   visibleCartDrivers,
   type CartDriverSeat,
@@ -3229,15 +3227,7 @@ export class BattlefieldScene {
     if (cartDriver) {
       figure.cartDriver = cartDriver;
       const { vehicle } = cartDriver;
-      figure.root.position.copyFrom(
-        cartLocalPoint(
-          vehicle.positionMeters,
-          vehicle.facingRadians,
-          0,
-          CART_DRIVER_ROOT_Y,
-          CART_DRIVER_ROOT_Z,
-        ),
-      );
+      figure.root.position.copyFrom(cartDriverPosition(vehicle));
       figure.root.rotation.set(0, vehicle.facingRadians, 0);
     } else delete figure.cartDriver;
     if (cartSeatChanged || cartDriver) delete figure.poseTransition;

@@ -12,12 +12,18 @@ import type {
   FactionObservation,
   PositionMeters,
   VehicleContact,
+  VehicleProfileId,
 } from '../../packages/contracts/src/index.js';
 
-export const CART_DRIVER_ROOT_Y = 0.012;
-export const CART_DRIVER_ROOT_Z = 0.54;
 export const CART_REIN_SIDES = ['L', 'R'] as const;
 type ReinSide = (typeof CART_REIN_SIDES)[number];
+
+// Root offsets align the shared seated pose with each vehicle's bench
+// and footboard, in metres above and ahead of the vehicle origin.
+const DRIVER_ROOTS: Record<VehicleProfileId, { y: number; z: number }> = {
+  'cart-v1': { y: 0.012, z: 0.54 },
+  'carriage-v1': { y: 0.312, z: 0.84 },
+};
 
 export interface CartDriverSeat {
   vehicle: VehicleContact;
@@ -34,7 +40,6 @@ export function visibleCartDrivers(
     const vehicle = observation?.vehicleContacts?.find(
       (contact) =>
         contact.vehicleId === vehicleId &&
-        contact.profileId === 'cart-v1' &&
         contact.visibility === 'visible' &&
         contact.status === 'intact',
     );
@@ -51,7 +56,7 @@ export function visibleCartDrivers(
   return drivers;
 }
 
-export function cartLocalPoint(
+function cartLocalPoint(
   origin: PositionMeters,
   facing: number,
   x: number,
@@ -61,6 +66,13 @@ export function cartLocalPoint(
   const sin = Math.sin(facing);
   const cos = Math.cos(facing);
   return new Vector3(origin.x + cos * x + sin * z, origin.y + y, origin.z - sin * x + cos * z);
+}
+
+export function cartDriverPosition(
+  vehicle: Pick<VehicleContact, 'profileId' | 'positionMeters' | 'facingRadians'>,
+): Vector3 {
+  const { y, z } = DRIVER_ROOTS[vehicle.profileId];
+  return cartLocalPoint(vehicle.positionMeters, vehicle.facingRadians, 0, y, z);
 }
 
 const DRIVER_JOINTS = [

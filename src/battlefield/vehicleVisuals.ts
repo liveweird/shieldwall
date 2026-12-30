@@ -3,6 +3,7 @@ import {
   Matrix,
   Mesh,
   MeshBuilder,
+  Quaternion,
   Scene,
   ShadowGenerator,
   StandardMaterial,
@@ -18,19 +19,47 @@ import type {
 } from '../../packages/contracts/src/index.js';
 import { loadWarriorContainer } from './warriorRig.js';
 
-type CartDetail = 'high' | 'low';
-const CART_INSPECTION_METERS = 12;
-const CART_FORMATION_METERS = 15;
-const CART_PARTS = ['CartBody', 'Wheel.L', 'Wheel.R', 'Shaft.L', 'Shaft.R'] as const;
-type CartPart = (typeof CART_PARTS)[number];
+type VehicleDetail = 'high' | 'low';
+const VEHICLE_INSPECTION_METERS = 12;
+const VEHICLE_FORMATION_METERS = 15;
+const SHAFT_NAMES = ['Shaft.L', 'Shaft.R'] as const;
+const FITTED_VEHICLES = {
+  'cart-v1': {
+    asset: 'two-wheeled-cart',
+    meshTag: 'cart',
+    body: 'CartBody',
+    wheels: ['Wheel.L', 'Wheel.R'],
+    floorHeight: 0.59,
+    cargo: [
+      [-0.23, -0.53],
+      [0.23, 0.02],
+    ],
+  },
+  'carriage-v1': {
+    asset: 'four-wheeled-carriage',
+    meshTag: 'carriage',
+    body: 'CarriageBody',
+    wheels: ['Wheel.Front.L', 'Wheel.Front.R', 'Wheel.Rear.L', 'Wheel.Rear.R'],
+    floorHeight: 0.8,
+    cargo: [
+      [-0.235, -0.72],
+      [0.235, -0.09],
+    ],
+  },
+} as const;
+type FittedVehicleArt = (typeof FITTED_VEHICLES)[VehicleContact['profileId']];
 
-interface LoadedCart {
-  container: AssetContainer;
-  parts: ReadonlyMap<CartPart, Mesh>;
+function vehicleAssetPath(art: FittedVehicleArt, detail: VehicleDetail): string {
+  return `/assets/${art.asset}${detail === 'low' ? '-low' : ''}.glb`;
 }
 
-interface FittedCart {
-  detail: CartDetail;
+interface LoadedVehicle {
+  container: AssetContainer;
+  parts: ReadonlyMap<string, Mesh>;
+}
+
+interface FittedVehicle {
+  detail: VehicleDetail;
   meshes: Mesh[];
   wheels: Mesh[];
   shafts: VehicleShaft[];
@@ -52,7 +81,7 @@ interface VehicleVisual {
   wheelSpins: TransformNode[];
   cargo: Mesh[];
   shafts: VehicleShaft[];
-  fitted?: FittedCart;
+  fitted?: FittedVehicle;
   contact: VehicleContact;
   hitch?: { horse: AnimalContact; bobMeters: number };
   wheelAngle: number;
@@ -174,14 +203,14 @@ export class VehicleVisuals {
   private readonly iron: StandardMaterial;
   private readonly cargo: StandardMaterial;
   private readonly marker: StandardMaterial;
-  private readonly cartAssets = new Map<CartDetail, LoadedCart | undefined>();
-  private readonly cartRequest = new AbortController();
+  private readonly fittedAssets = new Map<string, LoadedVehicle | undefined>();
+  private readonly assetRequest = new AbortController();
   private readonly beforeRender: Observer<Scene>;
 
   constructor(
     private readonly scene: Scene,
     private readonly shadows: ShadowGenerator,
-    onCartArtChange?: () => void,
+    onVehicleArtChange?: () => void,
   ) {
     this.root = new TransformNode('observed-draft-vehicles', scene);
     this.timber = createMaterial(scene, 'vehicle-oak', new Color3(0.39, 0.22, 0.095));
@@ -191,7 +220,7 @@ export class VehicleVisuals {
     this.marker = createMaterial(scene, 'vehicle-last-seen', new Color3(0.76, 0.54, 0.23));
     this.marker.emissiveColor = new Color3(0.18, 0.1, 0.025);
     this.beforeRender = this.scene.onBeforeRenderObservable.add(() => {
-      if (this.updateCartDetails()) onCartArtChange?.();
+      if (this.updateVehicleDetails()) onVehicleArtChange?.();
     });
   }
 
@@ -245,11 +274,11 @@ export class VehicleVisuals {
 
   dispose(): void {
     this.scene.onBeforeRenderObservable.remove(this.beforeRender);
-    this.cartRequest.abort();
+    this.assetRequest.abort();
     for (const id of [...this.vehicles.keys()]) this.removeVehicle(id);
     for (const id of [...this.lastSeen.keys()]) this.removeMarker(id);
-    for (const asset of this.cartAssets.values()) asset?.container.dispose();
-    this.cartAssets.clear();
+    for (const asset of this.fittedAssets.values()) asset?.container.dispose();
+    this.fittedAssets.clear();
     this.root.dispose(false, false);
     this.timber.dispose();
     this.darkTimber.dispose();
@@ -483,56 +512,54 @@ export class VehicleVisuals {
     }
   }
 
-  private async loadCart(detail: CartDetail): Promise<void> {
-    this.cartAssets.set(detail, undefined);
-    const signal = this.cartRequest.signal;
+  private async loadVehicle(path: string, art: FittedVehicleArt): Promise<void> {
+    this.fittedAssets.set(path, undefined);
+    const signal = this.assetRequest.signal;
     try {
-      const suffix = detail === 'low' ? '-low' : '';
-      const response = await fetch(`/assets/two-wheeled-cart${suffix}.glb`, { signal });
+      const response = await fetch(path, { signal });
       if (!response.ok) return;
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (signal.aborted) return;
       const container = await loadWarriorContainer(bytes, this.scene);
       const meshes = container.meshes.filter((mesh) => mesh.getTotalVertices() > 0);
-      const parts = new Map<CartPart, Mesh>();
-      for (const name of CART_PARTS) {
+      const names = [art.body, ...art.wheels, ...SHAFT_NAMES];
+      const parts = new Map<string, Mesh>();
+      for (const name of names) {
         const mesh = meshes.find((part) => part.name === name);
         if (mesh instanceof Mesh && !mesh.skeleton) parts.set(name, mesh);
       }
-      if (
-        signal.aborted ||
-        meshes.length !== CART_PARTS.length ||
-        parts.size !== CART_PARTS.length
-      ) {
+      if (signal.aborted || meshes.length !== names.length || parts.size !== names.length) {
         container.dispose();
         return;
       }
-      this.cartAssets.set(detail, { container, parts });
+      this.fittedAssets.set(path, { container, parts });
     } catch {
       // Keep stock or the other detail level when the request or GLB fails.
     }
   }
 
-  private updateCartDetails(): boolean {
+  private updateVehicleDetails(): boolean {
     const camera = this.scene.activeCamera;
     if (!camera) return false;
     let changed = false;
     let activated = false;
     for (const visual of this.vehicles.values()) {
-      if (visual.contact.profileId !== 'cart-v1') continue;
+      const art = FITTED_VEHICLES[visual.contact.profileId];
       const threshold =
-        visual.fitted?.detail === 'high' ? CART_FORMATION_METERS : CART_INSPECTION_METERS;
+        visual.fitted?.detail === 'high' ? VEHICLE_FORMATION_METERS : VEHICLE_INSPECTION_METERS;
       const preferred =
         Vector3.DistanceSquared(camera.globalPosition, visual.root.position) <= threshold ** 2
           ? 'high'
           : 'low';
-      if (!this.cartAssets.has(preferred)) void this.loadCart(preferred);
+      const preferredPath = vehicleAssetPath(art, preferred);
+      if (!this.fittedAssets.has(preferredPath)) void this.loadVehicle(preferredPath, art);
       const alternate = preferred === 'high' ? 'low' : 'high';
-      const detail = this.cartAssets.get(preferred) ? preferred : alternate;
-      const asset = this.cartAssets.get(detail);
+      const preferredAsset = this.fittedAssets.get(preferredPath);
+      const detail = preferredAsset ? preferred : alternate;
+      const asset = preferredAsset ?? this.fittedAssets.get(vehicleAssetPath(art, alternate));
       if (asset && visual.fitted?.detail !== detail) {
         activated ||= visual.fitted === undefined;
-        this.fitCart(visual, detail, asset);
+        this.fitVehicle(visual, detail, asset, art);
         this.poseVehicle(visual);
         changed = true;
       }
@@ -541,10 +568,15 @@ export class VehicleVisuals {
     return activated;
   }
 
-  private fitCart(visual: VehicleVisual, detail: CartDetail, asset: LoadedCart): void {
-    this.removeFittedCart(visual);
-    const prefix = `vehicle-${visual.contact.vehicleId}-cart-${detail}-`;
-    const parts = new Map<CartPart, Mesh>();
+  private fitVehicle(
+    visual: VehicleVisual,
+    detail: VehicleDetail,
+    asset: LoadedVehicle,
+    art: FittedVehicleArt,
+  ): void {
+    this.removeFittedVehicle(visual);
+    const prefix = `vehicle-${visual.contact.vehicleId}-${art.meshTag}-${detail}-`;
+    const parts = new Map<string, Mesh>();
     for (const [name, source] of asset.parts) {
       const mesh = source.clone(prefix + name, visual.root, true);
       mesh.rotationQuaternion = null;
@@ -554,36 +586,45 @@ export class VehicleVisuals {
       this.shadows.addShadowCaster(mesh, false);
       parts.set(name, mesh);
     }
-    // Keep the cargo bundles and the short shaft section used when a hitch sits off-centre.
+    // Keep the cargo and the short shaft section used when a hitch sits off-centre.
     for (const mesh of visual.meshes) {
       if (visual.cargo.includes(mesh) || visual.shafts.some(({ rear }) => rear === mesh)) continue;
       mesh.setEnabled(false);
       this.shadows.removeShadowCaster(mesh, false);
     }
-    for (const [index, bundle] of visual.cargo.entries()) {
-      bundle.position.set(
-        index === 0 ? -0.23 : 0.23,
-        0.59 + 0.17 * visual.contact.body.widthMeters,
-        index === 0 ? -0.53 : 0.02,
-      );
+    for (const [index, cargo] of visual.cargo.entries()) {
+      const [x, z] = art.cargo[index];
+      const { minimum } = cargo.getBoundingInfo().boundingBox;
+      cargo.position.set(x, art.floorHeight - minimum.y, z);
     }
-    const shafts = visual.shafts.map(({ rear, side }) => ({
-      front: parts.get(side === 1 ? 'Shaft.L' : 'Shaft.R')!,
-      rear,
-      side,
-      anchor: new Vector3(side * 0.4, 0.48, 1.02),
-      parkedTip: new Vector3(side * 0.36, 0.5, 2.55),
-      origin: 0,
-    }));
+    const shafts = visual.shafts.map(({ rear, side }) => {
+      const name = side === 1 ? 'Shaft.L' : 'Shaft.R';
+      const source = asset.parts.get(name)!;
+      // The GLB nodes give the parked pose. Each mesh starts at its local
+      // origin and reaches the matching tug loop at local Z = 1.
+      const parked = Matrix.Compose(
+        source.scaling,
+        source.rotationQuaternion ?? Quaternion.FromEulerVector(source.rotation),
+        source.position,
+      );
+      return {
+        front: parts.get(name)!,
+        rear,
+        side,
+        anchor: source.position.clone(),
+        parkedTip: Vector3.TransformCoordinates(new Vector3(0, 0, 1), parked),
+        origin: 0,
+      };
+    });
     visual.fitted = {
       detail,
       meshes: [...parts.values()],
-      wheels: [parts.get('Wheel.L')!, parts.get('Wheel.R')!],
+      wheels: art.wheels.map((name) => parts.get(name)!),
       shafts,
     };
   }
 
-  private removeFittedCart(visual: VehicleVisual): void {
+  private removeFittedVehicle(visual: VehicleVisual): void {
     for (const mesh of visual.fitted?.meshes ?? []) {
       this.shadows.removeShadowCaster(mesh, false);
       mesh.dispose(false, false);
@@ -620,7 +661,7 @@ export class VehicleVisuals {
   private removeVehicle(id: string): void {
     const visual = this.vehicles.get(id);
     if (!visual) return;
-    this.removeFittedCart(visual);
+    this.removeFittedVehicle(visual);
     for (const mesh of visual.meshes) {
       this.shadows.removeShadowCaster(mesh);
       // Stock materials are shared with other vehicles.
