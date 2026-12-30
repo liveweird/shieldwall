@@ -21,9 +21,34 @@ The [concept comparison](reference/mounted/bare-horse-concept.png) shows a darke
 
 The [close view](reference/mounted/bare-horse-portrait.png) shows the face and coat. The [mounted canter](reference/mounted/bare-horse-canter.png) shows the rider on the new body with the provisional saddle. The stepping test measures hoof placement on a straight, level path. Turning and uneven ground still need visual qualification with the riding and draft gear.
 
+## Riding tack
+
+The [riding horse concept](../design/reference/mounted/riding-horse.png) shows an ochre pad, carved leather saddle, girth, stirrups, bridle and loose reins. The owner's single-view `saddled_horse.glb` supplied one continuous mesh. It had a twisted seat, one stirrup and a rein embedded in the far shoulder. Keeping the corrected bare horse underneath the separate equipment preserves the same gait and proportions through mounting and dismounting.
+
+Run `sh tools/assets/import-saddled-horse.sh "$HOME/Downloads/saddled_horse.glb"` from the repository root. The [importer](../../tools/assets/import-saddled-horse.mjs) checks the source SHA-256 `d9d38d2bf894359e0dbf2386a5f8be35f7be2b3372ffcb850907b70111dc1bd3`. It extracts and mirrors the intact iron. The [surface projection](../../tools/assets/riding-surface.mjs) measures saddle depth around the barrel and transfers the original leather and wool from the embedded color map. The [fit](../../tools/assets/riding-tack.mjs) straightens the seat, mirrors the intact skirt, and rebuilds the straps, buckles and rings around the fitted body. The stitched leather uses the saddle's grain.
+
+| Asset | Additional triangles | Surface |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/riding-tack.glb) | 15,876 | Embedded 1024 px color map |
+| [Formation](../../public/assets/riding-tack-low.glb) | 1,488 | Vertex colors sampled from the inspection model |
+
+Each file adds one skinned `RidingTack` mesh. Its first 16 joints share the horse's bind pose. The head drives the bridle and bit. Four additional joints turn and advance the two irons, gather the rein ends toward the shield hand, and lift the far rein over the mane. The [rider pose](../../src/battlefield/warriorRig.ts) uses calibrated thigh, shin and boot rotations. Cart and carriage drivers keep their previous seated pose.
+
+| Landmark in horse space (metres) | X | Y | Z |
+| --- | ---: | ---: | ---: |
+| Seated hips | 0 | 1.410 | 0 |
+| Hanging iron tread | ±0.303 | 0.665 | −0.050 |
+| Occupied iron tread | ±0.340 | 0.665 | 0.145 |
+| Loose rein ends | 0 | 1.355 | 0.124 |
+| Gathered rein ends | −0.216 | 1.455 | 0.339 |
+
+In the [mounted approach drill](http://127.0.0.1:5173/?mode=command&arena=mounted-horses&mounted-layout=open&renderer=webgl), choose **Inspect animal → reed-mount-1** to view the unoccupied saddle. Use **Mount horse** and **1×** to seat the rider. The [asset and attachment tests](../../tests/battlefield/ridingTack.test.ts), [boot checks](../../tests/battlefield/warriorRig.test.ts) and [browser checks](../../tests/browser/ridingTack.spec.ts) cover the fitted equipment. The rein endpoint is a fixed grip target. Hand contact in every attack and turn still needs visual qualification.
+
+The [concept comparison](reference/mounted/riding-horse-concept.png) shows the darker coat under battlefield lighting and the shorter drop of the empty reins. Compare the hanging irons from [both sides](reference/mounted/riding-horse-both-sides.png) and [the front](reference/mounted/riding-horse-front.png), then check the occupied treads [with Green Pike seated](reference/mounted/riding-horse-seated.png) and [at a canter](reference/mounted/riding-horse-canter.png). The WebGL captures hide order markers and the nearby standing rider for clarity.
+
 ## Existing assets and playtests
 
-- The stock horse, saddle and girth are built in TypeScript. The fitted body shares the existing tack wherever an association calls for it. [Horse and tack source](../../src/battlefield/animalVisuals.ts)
+- The stock horse, saddle and girth are built in TypeScript. They cover loading and failed requests. Free horses stay bare and draft horses retain their provisional equipment. [Horse and tack source](../../src/battlefield/animalVisuals.ts)
 - The current rider uses the existing warrior skin and mounted pose. The relevant fallback body files are [Reed Norse inspection](../../public/assets/warrior-reed-high.glb), [Reed Norse formation](../../public/assets/warrior-reed-low.glb), [Hill Norse inspection](../../public/assets/warrior-hill-high.glb), and [Hill Norse formation](../../public/assets/warrior-hill-low.glb). [Rider pose source](../../src/battlefield/warriorPose.ts) · [Battlefield placement](../../src/battlefield/scene.ts)
 - Draft transport uses the cart and carriage meshes. [Vehicle visual source](../../src/battlefield/vehicleVisuals.ts) · [Horse profile and dimensions](../../packages/simulation/src/animalProfiles.ts)
 - Run the existing scenarios and capture each camera distance before replacing the art. [Mounted trial](http://127.0.0.1:5173/?mode=command&arena=mounted-horses&renderer=webgl) · [Mounted Charge](http://127.0.0.1:5173/?mode=command&arena=mounted-charge&renderer=webgl) · [Mounted Ford](http://127.0.0.1:5173/?mode=command&arena=mounted-ford&renderer=webgl) · [Mounted checkpoint](m5-mounted-checkpoint.md)

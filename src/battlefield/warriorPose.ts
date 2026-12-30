@@ -45,6 +45,7 @@ export interface WarriorPoseInput {
   preserveMeleeMotion?: boolean;
   observedStrikeTick?: number;
   mounted?: boolean;
+  ridingHorse?: boolean;
   mountedBobMeters?: number;
 }
 

@@ -7,6 +7,7 @@ import { BinaryStore, encodeGlb } from './generate-warriors.mjs';
 const assets = new URL('../../public/assets/', import.meta.url);
 const sourceAssets = {
   horse: 'bare-horse',
+  tack: 'riding-tack',
   pike: 'green-pike',
   axe: 'green-axe',
   bow: 'green-bow',
@@ -19,6 +20,7 @@ const sourceAssets = {
 const defaultSelections = ['pike', 'axe', 'bow'];
 const triangleTargets = {
   HorseBody: 3600,
+  RidingTack: 1500,
   Body: 1800,
   Spear: 220,
   Axe: 300,
@@ -260,7 +262,7 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
     lockedVertices(attributes.POSITION, seams),
     Math.min(target * 3, indices.length),
     0.095,
-    mesh.name === 'Body' ? ['Prune'] : [],
+    mesh.name === 'Body' || mesh.name === 'RidingTack' ? ['Prune'] : [],
   );
   const remap = new Map();
   const compact = Uint16Array.from(simplified, (vertex) => {
@@ -318,9 +320,8 @@ async function generate(asset) {
   console.log(`${asset}:`);
   const store = new BinaryStore();
   const nodes = structuredClone(gltf.nodes);
-  const body = gltf.meshes.find(
-    ({ name }) => name === (asset === 'bare-horse' ? 'HorseBody' : 'Body'),
-  );
+  const primaryMesh = { 'bare-horse': 'HorseBody', 'riding-tack': 'RidingTack' }[asset] ?? 'Body';
+  const body = gltf.meshes.find(({ name }) => name === primaryMesh);
   if (!body) throw new Error('The fitted model needs a Body mesh.');
   const bodyPoints = pointsFor(positionsFor(body, model));
   const seams = new Set(

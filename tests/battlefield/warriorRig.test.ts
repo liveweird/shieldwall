@@ -6,12 +6,72 @@ import {
   Quaternion,
   Scene,
   TransformNode,
-  type Vector3,
+  Vector3,
 } from '@babylonjs/core';
 import { describe, expect, it } from 'vitest';
+import { SEATED_ELEVATION_METERS } from '../../packages/simulation/src/mounts.js';
 import { loadWarriorContainer, WarriorRig } from '../../src/battlefield/warriorRig.js';
 
 describe('observed warrior rig', () => {
+  it('plants both riding boots on the stirrup treads through the mounted clips', async () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    scene.useRightHandedSystem = true;
+    const cases = [
+      ['stock', 'warrior-reed-high', [-0.037, -0.079, 0.133], [0.037, -0.079, 0.133]],
+      ['green-pike', 'green-pike', [-0.077, -0.11, 0.177], [0.054, -0.116, 0.163]],
+      ['green-pike', 'green-pike-low', [-0.077, -0.11, 0.177], [0.054, -0.116, 0.163]],
+    ] as const;
+    try {
+      for (const [art, asset, left, right] of cases) {
+        const bytes = await readFile(new URL(`../../public/assets/${asset}.glb`, import.meta.url));
+        const container = await loadWarriorContainer(bytes, scene);
+        const instance = container.instantiateModelsToScene((name) => `riding-${name}`, false);
+        try {
+          const rig = new WarriorRig(instance.animationGroups, 'riding-', art);
+          for (const [clip, progress] of [
+            ['Guard', 0],
+            ['GuardMarch', 0.65],
+            ['Thrust', 0.4],
+          ] as const) {
+            rig.apply(clip, progress, 1, undefined, true);
+            const driver = rig.capture();
+            rig.apply(clip, progress, 1, undefined, true, false, 0, true);
+            const rider = rig.capture();
+            for (const name of ['Hips', 'Chest', 'Hand.L', 'Hand.R'])
+              expect(rider.rotations.get(name), `${asset} ${clip} ${name}`).toEqual(
+                driver.rotations.get(name),
+              );
+            for (const [side, landmark] of [
+              ['L', left],
+              ['R', right],
+            ] as const) {
+              const foot = scene.getTransformNodeByName(`riding-Foot.${side}`)!;
+              const tread = Vector3.TransformCoordinates(
+                new Vector3(...landmark),
+                foot.computeWorldMatrix(true),
+              );
+              const target = new Vector3(
+                side === 'L' ? -0.34 : 0.34,
+                0.665 - SEATED_ELEVATION_METERS,
+                0.145,
+              );
+              expect(Vector3.Distance(tread, target), `${asset} ${clip} ${side} boot`).toBeLessThan(
+                0.004,
+              );
+            }
+          }
+        } finally {
+          instance.dispose();
+          container.dispose();
+        }
+      }
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
   it('loads the asset rigs idle and retains actual joint rotations between detail levels', async () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);

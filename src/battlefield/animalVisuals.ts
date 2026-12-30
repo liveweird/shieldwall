@@ -1,8 +1,8 @@
 import {
   Color3,
-  LoadAssetContainerAsync,
   Mesh,
   MeshBuilder,
+  Quaternion,
   Scene,
   ShadowGenerator,
   StandardMaterial,
@@ -11,10 +11,12 @@ import {
   type AssetContainer,
   type InstantiatedEntries,
   type Observer,
+  type Skeleton,
 } from '@babylonjs/core';
 import type { AnimalContact } from '../../packages/contracts/src/index.js';
 import { ANIMAL_LOW_POSE_DROP_FRACTION } from '../../packages/simulation/src/animalProfiles.js';
 import { HorseRig, HorseStepCycle } from './horseRig.js';
+import { loadWarriorContainer } from './warriorRig.js';
 
 export interface AnimalVisualTelemetry {
   visible: number;
@@ -25,6 +27,7 @@ export interface AnimalVisualTelemetry {
   shadowCasters: number;
   pickableMeshes: number;
   horseDetail?: HorseDetail | 'stock';
+  horseTack?: HorseDetail | 'stock' | 'none';
   first?: {
     entityId: string;
     species: AnimalContact['species'];
@@ -36,12 +39,39 @@ export interface AnimalVisualTelemetry {
 }
 
 type HorseDetail = 'high' | 'low';
+export type HorseTackRole = 'riding' | 'draft' | 'none';
+type HorseAsset = 'body' | 'tack';
+
+const HORSE_ASSETS = {
+  body: { file: 'bare-horse', mesh: 'HorseBody' },
+  tack: { file: 'riding-tack', mesh: 'RidingTack' },
+} as const;
+
+interface LoadedHorseAsset {
+  readonly detail: HorseDetail;
+  readonly container: AssetContainer;
+  readonly mesh: Mesh;
+}
+
+interface FittedTack {
+  readonly detail: HorseDetail;
+  readonly instance: InstantiatedEntries;
+  readonly mesh: Mesh;
+  readonly adjustedJoints: readonly {
+    readonly node: TransformNode;
+    readonly rest: Vector3;
+    readonly offset: Vector3;
+    readonly mountedRotation: Quaternion;
+  }[];
+}
 
 interface FittedHorse {
   readonly detail: HorseDetail;
   readonly instance: InstantiatedEntries;
   readonly mesh: Mesh;
+  readonly skeleton: Skeleton;
   readonly rig: HorseRig;
+  tack?: FittedTack;
 }
 
 interface AnimalVisual {
@@ -56,6 +86,8 @@ interface AnimalVisual {
     stock: readonly Mesh[];
     steps: HorseStepCycle;
     bobMeters: number;
+    tackRole: HorseTackRole;
+    seated: boolean;
     fitted?: FittedHorse;
   };
 }
@@ -73,6 +105,12 @@ interface LastSeenVisual {
 const TICK_HZ = 30;
 const HORSE_INSPECTION_METERS = 12;
 const HORSE_FORMATION_METERS = 15;
+const SEATED_TACK_OFFSETS = [
+  { name: 'Iron.L', x: 0.037, y: 0, z: 0.195, yaw: 1.38 },
+  { name: 'Iron.R', x: -0.037, y: 0, z: 0.195, yaw: -1.38 },
+  { name: 'Rein', x: -0.216, y: 0.1, z: 0.215, yaw: 0 },
+  { name: 'Crest', x: 0, y: 0.48, z: -0.095, yaw: 0 },
+] as const;
 
 function animalMaterial(scene: Scene, name: string, color: Color3): StandardMaterial {
   const value = new StandardMaterial(name, scene);
@@ -110,11 +148,12 @@ export class AnimalVisuals {
   private readonly dromedaryCoat: StandardMaterial;
   private readonly dromedaryDark: StandardMaterial;
   private readonly marker: StandardMaterial;
-  private readonly horseAssets = new Map<HorseDetail, AssetContainer | undefined>();
+  private readonly horseAssets: Record<HorseAsset, Map<HorseDetail, LoadedHorseAsset | undefined>> =
+    { body: new Map(), tack: new Map() };
+  private readonly incompatibleTack = new WeakSet<LoadedHorseAsset>();
   private readonly horseRequest = new AbortController();
   private readonly beforeRender: Observer<Scene>;
   private latest: readonly AnimalContact[] = [];
-  private associatedHorseIds: ReadonlySet<string> = new Set();
 
   constructor(
     private readonly scene: Scene,
@@ -146,10 +185,10 @@ export class AnimalVisuals {
 
   update(
     contacts: readonly AnimalContact[],
-    associatedHorseIds: ReadonlySet<string> = new Set(),
+    horseTackRoles?: ReadonlyMap<string, HorseTackRole>,
+    seatedHorseIds?: ReadonlySet<string>,
   ): AnimalVisualTelemetry {
     this.latest = contacts;
-    this.associatedHorseIds = associatedHorseIds;
     const expectedVisible = new Set<string>();
     const expectedLastSeen = new Set<string>();
     for (const contact of contacts) {
@@ -161,7 +200,16 @@ export class AnimalVisuals {
           visual = this.createAnimal(contact);
           this.animals.set(contact.entityId, visual);
         }
-        this.poseAnimal(visual, contact, associatedHorseIds.has(contact.entityId));
+        if (visual.horse) {
+          visual.horse.tackRole =
+            horseTackRoles?.get(contact.entityId) ??
+            (contact.activity === 'ridden' ? 'riding' : 'none');
+          visual.horse.seated =
+            contact.activity === 'ridden' || seatedHorseIds?.has(contact.entityId) === true;
+          if (visual.horse.tackRole !== 'riding' && visual.horse.fitted)
+            this.removeFittedTack(visual.horse.fitted);
+        }
+        this.poseAnimal(visual, contact);
       } else {
         expectedLastSeen.add(contact.entityId);
         this.removeAnimal(contact.entityId);
@@ -178,9 +226,13 @@ export class AnimalVisuals {
   }
 
   telemetry(): AnimalVisualTelemetry {
-    const meshes = [...this.animals.values()].flatMap((visual) =>
-      visual.horse?.fitted ? [visual.horse.fitted.mesh, ...visual.tack] : visual.meshes,
-    );
+    const meshes = [...this.animals.values()].flatMap((visual) => {
+      const fitted = visual.horse?.fitted;
+      if (!fitted) return visual.meshes;
+      return fitted.tack
+        ? [fitted.mesh, fitted.tack.mesh]
+        : [fitted.mesh, ...visual.tack.filter((mesh) => mesh.isEnabled())];
+    });
     const markerMeshes = [...this.lastSeen.values()].flatMap((visual) => visual.meshes);
     const allMeshes = [...meshes, ...markerMeshes];
     const shadowList = this.shadows.getShadowMap()?.renderList ?? [];
@@ -188,6 +240,7 @@ export class AnimalVisuals {
     const firstHorse = this.latest.find(
       ({ species, visibility }) => species === 'horse' && visibility === 'visible',
     );
+    const horse = firstHorse && this.animals.get(firstHorse.entityId)?.horse;
     return {
       visible: this.animals.size,
       lastSeen: this.lastSeen.size,
@@ -196,8 +249,12 @@ export class AnimalVisuals {
       markerMeshes: markerMeshes.length,
       shadowCasters: meshes.filter((mesh) => shadowList.includes(mesh)).length,
       pickableMeshes: allMeshes.filter((mesh) => mesh.isPickable).length,
-      ...(firstHorse
-        ? { horseDetail: this.animals.get(firstHorse.entityId)?.horse?.fitted?.detail ?? 'stock' }
+      ...(horse
+        ? {
+            horseDetail: horse.fitted?.detail ?? 'stock',
+            horseTack:
+              horse.tackRole === 'riding' ? (horse.fitted?.tack?.detail ?? 'stock') : 'none',
+          }
         : {}),
       ...(firstContact
         ? {
@@ -220,8 +277,10 @@ export class AnimalVisuals {
     this.scene.onBeforeRenderObservable.remove(this.beforeRender);
     this.horseRequest.abort();
     for (const entityId of [...this.animals.keys()]) this.removeAnimal(entityId);
-    for (const container of this.horseAssets.values()) container?.dispose();
-    this.horseAssets.clear();
+    for (const assets of Object.values(this.horseAssets)) {
+      for (const asset of assets.values()) asset?.container.dispose();
+      assets.clear();
+    }
     for (const entityId of [...this.lastSeen.keys()]) this.removeLastSeen(entityId);
     this.root.dispose(false, false);
     for (const value of [
@@ -612,40 +671,55 @@ export class AnimalVisuals {
       legs,
       head,
       tail,
-      horse: { stock, steps: new HorseStepCycle(), bobMeters: 0 },
+      horse: { stock, steps: new HorseStepCycle(), bobMeters: 0, tackRole: 'none', seated: false },
     };
   }
 
-  private async loadHorseDetail(detail: HorseDetail): Promise<void> {
-    this.horseAssets.set(detail, undefined);
+  private async loadHorseAsset(kind: HorseAsset, detail: HorseDetail): Promise<void> {
+    const assets = this.horseAssets[kind];
+    assets.set(detail, undefined);
     const signal = this.horseRequest.signal;
-    const file = detail === 'high' ? 'bare-horse.glb' : 'bare-horse-low.glb';
+    const { file, mesh: expectedName } = HORSE_ASSETS[kind];
     try {
-      const response = await fetch(`/assets/${file}`, { signal });
+      const response = await fetch(`/assets/${file}${detail === 'low' ? '-low' : ''}.glb`, {
+        signal,
+      });
       if (!response.ok) return;
       const bytes = new Uint8Array(await response.arrayBuffer());
-      const { GLTFLoaderAnimationStartMode } = await import('@babylonjs/loaders/glTF');
       if (signal.aborted) return;
-      const container = await LoadAssetContainerAsync(bytes, this.scene, {
-        pluginExtension: '.glb',
-        pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } },
-      });
+      const container = await loadWarriorContainer(bytes, this.scene);
       const meshes = container.meshes.filter((mesh) => mesh.getTotalVertices() > 0);
       const mesh = meshes[0];
       if (
         signal.aborted ||
         meshes.length !== 1 ||
-        mesh?.name !== 'HorseBody' ||
+        !(mesh instanceof Mesh) ||
+        mesh.name !== expectedName ||
         mesh.skeleton?.name !== 'HorseRig' ||
-        !HorseRig.bind(mesh.skeleton)
+        !HorseRig.bind(mesh.skeleton) ||
+        (kind === 'tack' &&
+          SEATED_TACK_OFFSETS.some(
+            ({ name }) =>
+              !mesh.skeleton?.bones.find((bone) => bone.name === name)?.getTransformNode(),
+          ))
       ) {
         container.dispose();
         return;
       }
-      this.horseAssets.set(detail, container);
+      assets.set(detail, { detail, container, mesh });
     } catch {
       // Requests, textures and other parse failures leave the available body in place.
     }
+  }
+
+  private horseAsset(kind: HorseAsset, preferred: HorseDetail) {
+    const assets = this.horseAssets[kind];
+    if (!assets.has(preferred)) void this.loadHorseAsset(kind, preferred);
+    const alternate = preferred === 'high' ? 'low' : 'high';
+    const first = assets.get(preferred);
+    if (first && !this.incompatibleTack.has(first)) return first;
+    const second = assets.get(alternate);
+    return second && !this.incompatibleTack.has(second) ? second : undefined;
   }
 
   private updateHorseDetails(): boolean {
@@ -663,43 +737,132 @@ export class AnimalVisuals {
         Vector3.DistanceSquared(camera.globalPosition, visual.root.position) <= distance ** 2
           ? 'high'
           : 'low';
-      if (horse.fitted?.detail === detail) continue;
-      if (!this.horseAssets.has(detail)) void this.loadHorseDetail(detail);
-      const alternate = detail === 'high' ? 'low' : 'high';
-      const chosen = this.horseAssets.get(detail) ? detail : alternate;
-      const container = this.horseAssets.get(chosen);
-      if (!container || horse.fitted?.detail === chosen) continue;
-      const prefix = `horse-${contact.entityId}-${chosen}-`;
-      const instance = container.instantiateModelsToScene((name) => prefix + name);
-      for (const node of instance.rootNodes) node.parent = visual.root;
-      const mesh = visual.root.getChildMeshes().find((node) => node.name === prefix + 'HorseBody');
-      const rig = mesh?.skeleton && HorseRig.bind(mesh.skeleton);
-      if (!(mesh instanceof Mesh) || !rig) {
-        instance.dispose();
-        continue;
+      const bodyAsset = this.horseAsset('body', detail);
+      const tackAsset = horse.tackRole === 'riding' ? this.horseAsset('tack', detail) : undefined;
+      const bodyChanged =
+        !!bodyAsset && bodyAsset.detail !== horse.fitted?.detail
+          ? this.swapHorseBody(visual, horse, contact.entityId, bodyAsset)
+          : false;
+      const tackChanged =
+        !!tackAsset && !!horse.fitted && horse.fitted.tack?.detail !== tackAsset.detail
+          ? this.attachRidingTack(visual.root, horse.fitted, contact.entityId, tackAsset)
+          : false;
+      if (bodyChanged || tackChanged) {
+        this.poseAnimal(visual, contact);
+        changed = true;
       }
-      if (horse.fitted) this.disposeFittedHorse(horse.fitted);
-      else {
-        for (const mesh of horse.stock) {
-          mesh.setEnabled(false);
-          this.shadows.removeShadowCaster(mesh, false);
-        }
-      }
-      mesh.isPickable = false;
-      mesh.checkCollisions = false;
-      mesh.receiveShadows = true;
-      // Striding and folded legs can extend past the rest bounds.
-      mesh.alwaysSelectAsActiveMesh = true;
-      this.shadows.addShadowCaster(mesh, false);
-      horse.fitted = { detail: chosen, instance, mesh, rig };
-      this.poseAnimal(visual, contact, this.associatedHorseIds.has(contact.entityId));
-      changed = true;
     }
     if (changed) this.shadows.getShadowMap()?.resetRefreshCounter();
     return changed;
   }
 
+  private swapHorseBody(
+    visual: AnimalVisual,
+    horse: NonNullable<AnimalVisual['horse']>,
+    entityId: string,
+    { detail, container }: LoadedHorseAsset,
+  ): boolean {
+    const prefix = `horse-${entityId}-${detail}-`;
+    const instance = container.instantiateModelsToScene((name) => prefix + name);
+    for (const node of instance.rootNodes) node.parent = visual.root;
+    const mesh = visual.root.getChildMeshes().find((node) => node.name === prefix + 'HorseBody');
+    const skeleton = mesh?.skeleton;
+    const rig = skeleton && HorseRig.bind(skeleton);
+    if (!(mesh instanceof Mesh) || !skeleton || !rig) {
+      instance.dispose();
+      return false;
+    }
+    if (horse.fitted) this.disposeFittedHorse(horse.fitted);
+    else {
+      for (const mesh of horse.stock) {
+        mesh.setEnabled(false);
+        this.shadows.removeShadowCaster(mesh, false);
+      }
+    }
+    this.configureFittedMesh(mesh);
+    horse.fitted = { detail, instance, mesh, skeleton, rig };
+    return true;
+  }
+
+  private attachRidingTack(
+    root: TransformNode,
+    fitted: FittedHorse,
+    entityId: string,
+    asset: LoadedHorseAsset,
+  ): boolean {
+    const { detail, container, mesh: source } = asset;
+    const horseBones = fitted.skeleton.bones;
+    const sourceBones = source.skeleton?.bones;
+    if (
+      !sourceBones ||
+      sourceBones.length !== horseBones.length + SEATED_TACK_OFFSETS.length ||
+      horseBones.some((bone, index) => {
+        const other = sourceBones[index];
+        return (
+          bone.name !== other.name ||
+          bone.getIndex() !== other.getIndex() ||
+          !bone.getBindMatrix().equalsWithEpsilon(other.getBindMatrix())
+        );
+      })
+    ) {
+      this.incompatibleTack.add(asset);
+      return false;
+    }
+
+    const prefix = `horse-${entityId}-${detail}-tack-`;
+    const instance = container.instantiateModelsToScene((name) => prefix + name);
+    for (const node of instance.rootNodes) node.parent = root;
+    const mesh = root.getChildMeshes().find((node) => node.name === prefix + 'RidingTack');
+    const skeleton = mesh?.skeleton;
+    if (!(mesh instanceof Mesh) || !skeleton) {
+      instance.dispose();
+      this.incompatibleTack.add(asset);
+      return false;
+    }
+    const adjustedJoints: FittedTack['adjustedJoints'][number][] = [];
+    for (const { name, x, y, z, yaw } of SEATED_TACK_OFFSETS) {
+      const node = skeleton.bones.find((bone) => bone.name === name)?.getTransformNode();
+      if (!node) {
+        instance.dispose();
+        this.incompatibleTack.add(asset);
+        return false;
+      }
+      adjustedJoints.push({
+        node,
+        rest: node.position.clone(),
+        offset: new Vector3(x, y, z),
+        mountedRotation: Quaternion.RotationYawPitchRoll(yaw, 0, 0),
+      });
+    }
+    this.configureFittedMesh(mesh);
+    this.removeFittedTack(fitted);
+    // Both assets share the body's bind pose. Drive the bridle and the bit ends
+    // of the reins directly from its animated joints.
+    for (const [index, bone] of horseBones.entries())
+      skeleton.bones[index].linkTransformNode(bone.getTransformNode());
+    fitted.tack = { detail, instance, mesh, adjustedJoints };
+    return true;
+  }
+
+  private configureFittedMesh(mesh: Mesh): void {
+    mesh.isPickable = false;
+    mesh.checkCollisions = false;
+    mesh.receiveShadows = true;
+    // Striding, folded legs and the bridle can extend past the rest bounds.
+    mesh.alwaysSelectAsActiveMesh = true;
+    this.shadows.addShadowCaster(mesh, false);
+  }
+
+  private removeFittedTack(fitted: FittedHorse): void {
+    if (!fitted.tack) return;
+    const { instance, mesh } = fitted.tack;
+    this.shadows.removeShadowCaster(mesh, false);
+    instance.dispose();
+    fitted.tack = undefined;
+  }
+
   private disposeFittedHorse(fitted: FittedHorse): void {
+    this.removeFittedTack(fitted);
     this.shadows.removeShadowCaster(fitted.mesh, false);
     fitted.instance.dispose();
   }
@@ -1002,7 +1165,7 @@ export class AnimalVisuals {
     return tail;
   }
 
-  private poseAnimal(visual: AnimalVisual, contact: AnimalContact, associated: boolean): void {
+  private poseAnimal(visual: AnimalVisual, contact: AnimalContact): void {
     const incapacitated = contact.activity === 'incapacitated';
     const attacking = contact.activity === 'attacking';
     const gaitPhase = visual.horse?.steps.sample(contact) ?? this.gaitPhase(contact);
@@ -1022,8 +1185,10 @@ export class AnimalVisuals {
       : 0;
     const stride = contact.species === 'dromedary' ? Math.min(rawStride, 0.46) : rawStride;
     const packGear = contact.packGear;
-    for (const mesh of visual.tack)
-      mesh.setEnabled(contact.activity === 'ridden' || associated || packGear !== undefined);
+    const stockTack = visual.horse
+      ? visual.horse.tackRole !== 'none' && !visual.horse.fitted?.tack
+      : packGear !== undefined;
+    for (const mesh of visual.tack) mesh.setEnabled(stockTack);
     for (const mesh of visual.packLoad) mesh.setEnabled(packGear?.loaded === true);
     // Drop the body to the ground as the legs fold under the torso.
     const bodyDrop = contact.body.withersHeightMeters * ANIMAL_LOW_POSE_DROP_FRACTION;
@@ -1046,6 +1211,15 @@ export class AnimalVisuals {
     if (visual.horse) visual.horse.bobMeters = incapacitated ? 0 : rootOffsetY;
     if (visual.horse?.fitted) {
       visual.horse.fitted.rig.apply(contact, gaitPhase, rootOffsetY);
+      for (const { node, rest, offset, mountedRotation } of visual.horse.fitted.tack
+        ?.adjustedJoints ?? []) {
+        node.position.copyFrom(rest);
+        const rotation = (node.rotationQuaternion ??= Quaternion.Identity());
+        if (visual.horse.seated) {
+          node.position.addInPlace(offset);
+          rotation.copyFrom(mountedRotation);
+        } else rotation.set(0, 0, 0, 1);
+      }
       return;
     }
     for (const [index, { hip, knee }] of visual.legs.entries()) {

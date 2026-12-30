@@ -35,6 +35,63 @@ const SEATED_OFFSETS = new Map<string, Quaternion>([
   ['Foot.R', Quaternion.FromEulerAngles(-0.3, 0, 0)],
 ]);
 
+// Angles in radians for the thigh, shin and boot, fitted to the stirrup
+// treads at ±0.34 X, 0.665 Y and 0.145 Z in the horse's frame. The imported
+// boots start at asymmetric positions and angles in their bind poses.
+const RIDING_LEG_ANGLES = {
+  stock: [
+    [-0.715, -0.309, -0.342],
+    [1.483, 0, 0],
+    [-0.662, 0.711, -0.236],
+    [-0.715, 0.309, 0.342],
+    [1.483, 0, 0],
+    [-0.662, -0.711, 0.236],
+  ],
+  'green-pike': [
+    [-0.323, -0.411, -0.145],
+    [1.279, -0.701, -0.549],
+    [-0.69, 1.104, -0.661],
+    [-0.649, 0.365, 0.128],
+    [1.337, 0.777, 0.738],
+    [-0.602, -0.775, 0.323],
+  ],
+  'green-axe': [
+    [-0.63, -0.427, -0.025],
+    [1.383, -1.389, -1.309],
+    [-0.62, 0.945, -0.583],
+    [-0.643, 0.376, 0.098],
+    [1.374, 1.396, 1.297],
+    [-0.682, -0.827, 0.456],
+  ],
+  'green-bow': [
+    [-0.839, -0.273, -0.235],
+    [1.409, -1.392, -1.216],
+    [-0.341, 1.125, -0.483],
+    [-0.708, 0.232, 0.285],
+    [1.363, 1.192, 0.948],
+    [-0.548, -0.774, 0.332],
+  ],
+} as const;
+const RIDING_LEG_JOINTS = [
+  'UpperLeg.L',
+  'LowerLeg.L',
+  'Foot.L',
+  'UpperLeg.R',
+  'LowerLeg.R',
+  'Foot.R',
+] as const;
+const RIDING_OFFSETS = new Map(
+  Object.entries(RIDING_LEG_ANGLES).map(([art, angles]) => [
+    art,
+    new Map([
+      ['Hips', SEATED_OFFSETS.get('Hips')!],
+      ...angles.map(
+        ([x, y, z], i) => [RIDING_LEG_JOINTS[i], Quaternion.FromEulerAngles(x, y, z)] as const,
+      ),
+    ]),
+  ]),
+);
+
 export async function loadWarriorContainer(source: string | Uint8Array, scene: Scene) {
   const { GLTFLoaderAnimationStartMode } = await import('@babylonjs/loaders/glTF');
   return LoadAssetContainerAsync(source, scene, {
@@ -49,7 +106,11 @@ export class WarriorRig {
   private readonly string?: { node: TransformNode; rest: Vector3; track: Animation };
   private readonly clips: ReadonlyMap<string, Clip>;
 
-  constructor(groups: readonly AnimationGroup[], instancePrefix: string) {
+  constructor(
+    groups: readonly AnimationGroup[],
+    instancePrefix: string,
+    private readonly art = 'stock',
+  ) {
     const joints = new Map<TransformNode, Joint>();
     const clips = new Map<string, Clip>();
     for (const group of groups) {
@@ -101,6 +162,7 @@ export class WarriorRig {
     seated = false,
     bowInHand = false,
     defenseYawRadians = 0,
+    ridingHorse = false,
   ): void {
     const clip = this.clips.get(name);
     const frame = clip ? clip.firstFrame + progress * clip.frames : 0;
@@ -111,6 +173,11 @@ export class WarriorRig {
     // small chest and head movement of the underlying locomotion clip.
     const carry =
       bowInHand && (name === 'Idle' || name === 'March') ? this.clips.get('Bow') : undefined;
+    const seatedOffsets = seated
+      ? ridingHorse
+        ? (RIDING_OFFSETS.get(this.art) ?? RIDING_OFFSETS.get('stock'))
+        : SEATED_OFFSETS
+      : undefined;
     if (this.string) {
       const point: unknown = name === 'Bow' ? this.string.track.evaluate(frame) : undefined;
       const target = point instanceof Vector3 ? point : this.string.rest;
@@ -134,7 +201,7 @@ export class WarriorRig {
             sample = Quaternion.Slerp(rest, base, 0.4).multiply(held);
         }
       }
-      const seatedOffset = seated ? SEATED_OFFSETS.get(jointName) : undefined;
+      const seatedOffset = seatedOffsets?.get(jointName);
       // Lower-body joints use a stable straddling pose while the sampled clip continues
       // to drive the torso, arms, weapon and reactions.
       const rotation = seatedOffset

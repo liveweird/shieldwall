@@ -73,7 +73,7 @@ import { BattlefieldKeyboardCamera } from './keyboardCamera.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
-import { AnimalVisuals, type AnimalVisualTelemetry } from './animalVisuals.js';
+import { AnimalVisuals, type AnimalVisualTelemetry, type HorseTackRole } from './animalVisuals.js';
 import { GroundPackVisuals } from './groundPackVisuals.js';
 import { GroundWeaponVisuals } from './groundWeaponVisuals.js';
 import { VehicleVisuals } from './vehicleVisuals.js';
@@ -110,6 +110,22 @@ import { HeardSoundVisuals, type HeardSoundVisualTelemetry } from './heardSoundV
 export type { HeardSoundVisualTelemetry } from './heardSoundVisuals.js';
 
 const GUARD_OFFSET = -0.058;
+
+/** Art assignments for built-in drills with a designated, initially unmounted horse. */
+function hasAuthoredRidingTack(scenarioId: string, horseId: string): boolean {
+  if (scenarioId.startsWith('m5-combined-skirmish-'))
+    return horseId === 'reed-mount-1' || horseId === 'hill-mount-1';
+  if (scenarioId.startsWith('mounted-passage-'))
+    return horseId === 'reed-south-horse' || horseId === 'reed-north-horse';
+  return (
+    horseId === 'reed-mount-1' &&
+    (scenarioId.startsWith('mounted-horses-') ||
+      scenarioId.startsWith('mounted-charge-') ||
+      scenarioId === 'mounted-ford' ||
+      scenarioId.startsWith('mounted-ford-'))
+  );
+}
+
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
 export interface BattlefieldCommandInput {
   readonly contextual: boolean;
@@ -290,6 +306,7 @@ interface Figure {
   poseTransition?: { from: WarriorRigSnapshot; tick: number; guardOffset?: number };
   lastPoseTick: number;
   mounted: boolean;
+  ridingHorse: boolean;
   leaderMarker?: Mesh;
   moraleMarker?: Mesh;
 }
@@ -832,16 +849,26 @@ export class BattlefieldScene {
       observation?.scenarioId === 'split-rock-shelter',
     );
     this.updateHeardSounds();
-    const mountedHorseIds = new Set([
-      ...(observation?.mounts?.map(({ horseEntityId }) => horseEntityId) ?? []),
-      ...(observation?.harnesses
-        ?.filter(({ phase }) => phase !== 'awaiting-landing')
-        .map(({ horseEntityId }) => horseEntityId) ?? []),
-    ]);
     if (observation?.animalContacts !== undefined) {
+      const tackRoles = new Map<string, HorseTackRole>();
+      const seatedHorseIds = new Set<string>();
+      for (const { entityId, species, visibility } of observation.animalContacts) {
+        if (
+          species === 'horse' &&
+          visibility === 'visible' &&
+          hasAuthoredRidingTack(observation.scenarioId, entityId)
+        )
+          tackRoles.set(entityId, 'riding');
+      }
+      for (const { horseEntityId, phase } of observation.mounts ?? []) {
+        tackRoles.set(horseEntityId, 'riding');
+        if (phase === 'mounted' || phase === 'dismounting') seatedHorseIds.add(horseEntityId);
+      }
+      for (const { horseEntityId, phase } of observation.harnesses ?? [])
+        if (phase !== 'awaiting-landing') tackRoles.set(horseEntityId, 'draft');
       this.animals ??= new AnimalVisuals(this.scene, this.shadows, this.callbacks.onAnimalVisual);
       this.callbacks.onAnimalVisual(
-        this.animals.update(observation.animalContacts, mountedHorseIds),
+        this.animals.update(observation.animalContacts, tackRoles, seatedHorseIds),
       );
     }
     if (observation?.groundPackContacts !== undefined) {
@@ -888,11 +915,12 @@ export class BattlefieldScene {
       observation && supportsMeleeCadence(observation.rulesetId)
         ? new Map(observation.meleeEvents?.map(({ attackerId, tick }) => [attackerId, tick]))
         : undefined;
-    const mountedRiderIds = new Set(
+    const horseRiderIds = new Set(
       (observation?.mounts ?? [])
         .filter(({ phase }) => phase === 'mounted' || phase === 'dismounting')
         .map(({ riderEntityId }) => riderEntityId),
     );
+    const mountedRiderIds = new Set(horseRiderIds);
     for (const { driverEntityId, phase } of observation?.harnesses ?? []) {
       if (phase === 'harnessed' || phase === 'unharnessing' || phase === 'awaiting-landing')
         mountedRiderIds.add(driverEntityId);
@@ -915,6 +943,7 @@ export class BattlefieldScene {
         reactions.get(entity.entityId),
         settled,
         mountedRiderIds.has(entity.entityId),
+        horseRiderIds.has(entity.entityId),
         mountedRiderBob.get(entity.entityId) ?? 0,
         cadenceStrikes,
       );
@@ -927,6 +956,7 @@ export class BattlefieldScene {
           reactions.get(contact.entityId),
           settled,
           mountedRiderIds.has(contact.entityId),
+          horseRiderIds.has(contact.entityId),
           mountedRiderBob.get(contact.entityId) ?? 0,
           cadenceStrikes,
         );
@@ -2505,6 +2535,7 @@ export class BattlefieldScene {
       pose: initialWarriorPoseState(),
       lastPoseTick: -1,
       mounted,
+      ridingHorse: false,
     };
     this.setStowedGear(figure);
     this.syncFigureShadowCasters(figure);
@@ -2644,7 +2675,7 @@ export class BattlefieldScene {
       equipmentNodes,
       meshes,
       leaderCloakMeshes,
-      rig: new WarriorRig(instance.animationGroups, prefix),
+      rig: new WarriorRig(instance.animationGroups, prefix, (imported && art) || 'stock'),
     };
     if (detail === 'high' && visible.arrowLength) {
       // Parent the display shaft to the skinned string. Flight belongs to
@@ -2883,6 +2914,7 @@ export class BattlefieldScene {
     reaction: ObservedReaction | undefined,
     settled: boolean,
     mounted: boolean,
+    ridingHorse: boolean,
     mountedBobMeters: number,
     cadenceStrikes?: ReadonlyMap<string, number>,
   ): void {
@@ -2927,6 +2959,7 @@ export class BattlefieldScene {
         ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(entity.entityId) }
         : {}),
       mounted,
+      ridingHorse,
       mountedBobMeters,
       settled,
     });
@@ -2944,6 +2977,7 @@ export class BattlefieldScene {
     reaction: ObservedReaction | undefined,
     settled: boolean,
     mounted: boolean,
+    ridingHorse: boolean,
     mountedBobMeters: number,
     cadenceStrikes?: ReadonlyMap<string, number>,
   ): void {
@@ -2980,6 +3014,7 @@ export class BattlefieldScene {
         ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(contact.entityId) }
         : {}),
       mounted,
+      ridingHorse,
       mountedBobMeters,
       settled,
     });
@@ -3091,7 +3126,8 @@ export class BattlefieldScene {
     figure.root.position.y =
       input.positionMeters.y + pose.heightMeters + (input.mountedBobMeters ?? 0);
     const mounted = input.mounted === true;
-    const mountedChanged = figure.mounted !== mounted;
+    const ridingHorse = input.ridingHorse === true;
+    const mountedChanged = figure.mounted !== mounted || figure.ridingHorse !== ridingHorse;
     if (figure.lastPoseTick >= 0 && (previous.clip !== pose.clip || mountedChanged)) {
       figure.poseTransition = {
         from: figure.skin.rig.capture(),
@@ -3100,9 +3136,11 @@ export class BattlefieldScene {
       };
     }
     figure.mounted = mounted;
+    figure.ridingHorse = ridingHorse;
     if (showingContact || (input.settled && pose.clip === 'Fall')) delete figure.poseTransition;
     if (
       input.tick !== figure.lastPoseTick ||
+      mountedChanged ||
       previous.clip !== pose.clip ||
       previous.progress !== pose.progress ||
       previous.defenseYawRadians !== pose.defenseYawRadians
@@ -3138,6 +3176,7 @@ export class BattlefieldScene {
       figure.mounted,
       carryBow,
       defenseYawRadians,
+      figure.ridingHorse,
     );
     figure.skin.nockedArrow?.setEnabled(
       gear.nodes.has('Bow') && clip === 'Bow' && progress >= 0.215 && progress < 0.72,

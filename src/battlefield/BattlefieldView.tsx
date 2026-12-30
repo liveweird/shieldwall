@@ -473,6 +473,7 @@ export function BattlefieldView({
             current.shadowCasters === next.shadowCasters &&
             current.pickableMeshes === next.pickableMeshes &&
             current.horseDetail === next.horseDetail &&
+            current.horseTack === next.horseTack &&
             current.first?.entityId === next.first?.entityId &&
             current.first?.species === next.first?.species &&
             current.first?.gait === next.first?.gait &&
@@ -1043,6 +1044,7 @@ export function BattlefieldView({
           data-animal-observed-tick={animalVisual.first?.observedTick}
           data-animal-gait-phase={animalVisual.first?.gaitPhase}
           data-animal-horse-detail={animalVisual.horseDetail}
+          data-animal-horse-tack={animalVisual.horseTack}
         >
           Observed animals: {animalVisual.visible} visible, {animalVisual.lastSeen} last seen
         </p>
