@@ -1,19 +1,34 @@
 import {
   Color3,
+  Matrix,
   Mesh,
   MeshBuilder,
   Scene,
   ShadowGenerator,
   StandardMaterial,
   TransformNode,
+  Vector3,
 } from '@babylonjs/core';
-import type { VehicleContact } from '../../packages/contracts/src/index.js';
+import type {
+  AnimalContact,
+  HarnessAssociation,
+  VehicleContact,
+} from '../../packages/contracts/src/index.js';
+
+interface VehicleShaft {
+  front: Mesh;
+  rear: Mesh;
+  side: number;
+  anchor: Vector3;
+  parkedTip: Vector3;
+}
 
 interface VehicleVisual {
   root: TransformNode;
   meshes: Mesh[];
   wheelSpins: TransformNode[];
   cargo: Mesh[];
+  shafts: VehicleShaft[];
   wheelAngle: number;
   lastPosition?: { x: number; z: number };
 }
@@ -46,6 +61,77 @@ function configure(
   return mesh;
 }
 
+// Centres of the paired tug loops on the fitted draft harness (metres).
+const TUG_X = 0.315;
+const TUG_Y = 0.94;
+const TUG_Z = 0.015;
+
+function poseShaftSection(mesh: Mesh, start: Vector3, end: Vector3, overlap = 0): void {
+  const delta = end.subtract(start);
+  mesh.position.copyFrom(Vector3.Center(start, end));
+  mesh.rotation.set(
+    -Math.atan2(delta.y, Math.hypot(delta.x, delta.z)),
+    Math.atan2(delta.x, delta.z),
+    0,
+  );
+  mesh.scaling.z = delta.length() + overlap;
+}
+
+function coupleShafts(
+  visual: VehicleVisual,
+  contact: VehicleContact,
+  horse: AnimalContact,
+  bobMeters: number,
+): boolean {
+  const { x, y, z } = horse.positionMeters;
+  const sin = Math.sin(horse.facingRadians);
+  const cos = Math.cos(horse.facingRadians);
+  const offset = contact.body.hitchOffsetMeters;
+  const separationError = Math.hypot(
+    x - contact.positionMeters.x - sin * offset,
+    z - contact.positionMeters.z - cos * offset,
+  );
+  // Avoid drawing shafts across an already separated team during a contact transition.
+  if (
+    separationError > 0.55 ||
+    Math.cos(contact.facingRadians - horse.facingRadians) < Math.cos(0.17) ||
+    Math.abs(y - contact.positionMeters.y) > 1
+  )
+    return false;
+
+  const vehicleWorld = visual.root.computeWorldMatrix(true);
+  const worldToVehicle = Matrix.Invert(vehicleWorld);
+  const atHorse = (lateral: number, height: number, forward: number) =>
+    Vector3.TransformCoordinates(
+      new Vector3(
+        x + cos * lateral + sin * forward,
+        y + bobMeters + height,
+        z - sin * lateral + cos * forward,
+      ),
+      worldToVehicle,
+    );
+  for (const { front, rear, side, anchor } of visual.shafts) {
+    const tip = atHorse(side * TUG_X, TUG_Y, TUG_Z);
+    const start = Vector3.TransformCoordinates(anchor, vehicleWorld);
+    const lateral = cos * (start.x - x) - sin * (start.z - z);
+    const lengthwise = sin * (start.x - x) + cos * (start.z - z);
+    // A horse can hitch slightly off-centre. Bow an inner shaft out behind
+    // the rump when its straight path would otherwise cut through the flank.
+    const flank = (TUG_Z + 0.55) / (TUG_Z - lengthwise);
+    const bends = TUG_X + (side * lateral - TUG_X) * flank < 0.32;
+    rear.setEnabled(bends);
+    if (bends) {
+      const bendZ = -0.78;
+      const fraction = (TUG_Z - bendZ) / (TUG_Z - lengthwise);
+      const bendY = TUG_Y + (start.y - y - bobMeters - TUG_Y) * fraction;
+      const bend = atHorse(side * 0.36, bendY, bendZ);
+      poseShaftSection(rear, anchor, bend, 0.025);
+      poseShaftSection(front, bend, tip);
+    } else poseShaftSection(front, anchor, tip);
+  }
+  return true;
+}
+
 /** Observation-only cart and carriage presentation. Simulation remains authoritative. */
 export class VehicleVisuals {
   private readonly root: TransformNode;
@@ -70,9 +156,27 @@ export class VehicleVisuals {
     this.marker.emissiveColor = new Color3(0.18, 0.1, 0.025);
   }
 
-  update(contacts: readonly VehicleContact[]): void {
+  update(
+    contacts: readonly VehicleContact[],
+    animals: readonly AnimalContact[] = [],
+    harnesses: readonly HarnessAssociation[] = [],
+    horseBobMeters: (horseEntityId: string) => number = () => 0,
+  ): void {
     const visible = new Set<string>();
     const remembered = new Set<string>();
+    const horses = new Map(
+      animals
+        .filter(
+          ({ species, visibility, activity }) =>
+            species === 'horse' && visibility === 'visible' && activity !== 'incapacitated',
+        )
+        .map((horse) => [horse.entityId, horse]),
+    );
+    const teams = new Map(
+      harnesses
+        .filter(({ phase }) => phase === 'harnessed' || phase === 'unharnessing')
+        .map(({ vehicleId, horseEntityId }) => [vehicleId, horses.get(horseEntityId)]),
+    );
     for (const contact of contacts) {
       if (contact.visibility === 'visible') {
         visible.add(contact.vehicleId);
@@ -83,6 +187,17 @@ export class VehicleVisuals {
           this.vehicles.set(contact.vehicleId, visual);
         }
         this.poseVehicle(visual, contact);
+        const horse = teams.get(contact.vehicleId);
+        if (
+          contact.status === 'intact' &&
+          horse &&
+          coupleShafts(visual, contact, horse, horseBobMeters(horse.entityId))
+        )
+          continue;
+        for (const { rear, front, anchor, parkedTip } of visual.shafts) {
+          rear.setEnabled(false);
+          poseShaftSection(front, anchor, parkedTip);
+        }
       } else {
         remembered.add(contact.vehicleId);
         this.removeVehicle(contact.vehicleId);
@@ -274,22 +389,28 @@ export class VehicleVisuals {
       }
     }
 
-    for (const side of [-1, 1]) {
-      const shaftLength = Math.max(0.35, contact.body.hitchOffsetMeters - length * 0.36 - 0.7);
-      const shaft = configure(
-        MeshBuilder.CreateBox(
-          'vehicle-' + contact.vehicleId + '-shaft-' + side,
-          { width: 0.07, height: 0.07, depth: shaftLength },
-          this.scene,
-        ),
-        root,
-        this.darkTimber,
-        this.shadows,
-      );
-      shaft.position.set(side * width * 0.32, bedHeight * 0.82, length * 0.34 + shaftLength / 2);
-      meshes.push(shaft);
-    }
-    return { root, meshes, wheelSpins, cargo, wheelAngle: 0 };
+    const shaftLength = Math.max(0.35, contact.body.hitchOffsetMeters - length * 0.36 - 0.7);
+    const shafts = [-1, 1].map((side) => {
+      const createSection = (part: string) =>
+        configure(
+          MeshBuilder.CreateBox(
+            'vehicle-' + contact.vehicleId + '-shaft-' + part + side,
+            { width: 0.05, height: 0.05, depth: 1 },
+            this.scene,
+          ),
+          root,
+          this.darkTimber,
+          this.shadows,
+        );
+      const front = createSection('');
+      const rear = createSection('rear-');
+      // Seat the shaft in the underside of the 16 cm bed at both wheel heights.
+      const anchor = new Vector3(side * width * 0.32, bedHeight - 0.08, length * 0.34);
+      const parkedTip = anchor.add(new Vector3(0, 0, shaftLength));
+      meshes.push(front, rear);
+      return { front, rear, side, anchor, parkedTip };
+    });
+    return { root, meshes, wheelSpins, cargo, shafts, wheelAngle: 0 };
   }
 
   private poseVehicle(visual: VehicleVisual, contact: VehicleContact): void {

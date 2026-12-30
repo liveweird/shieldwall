@@ -126,6 +126,13 @@ function hasAuthoredRidingTack(scenarioId: string, horseId: string): boolean {
   );
 }
 
+/** Draft horses keep their collar and traces between hitches. */
+function hasAuthoredDraftHarness(scenarioId: string, horseId: string): boolean {
+  if (scenarioId.startsWith('m5-combined-skirmish-'))
+    return horseId === 'reed-cart-horse' || horseId === 'hill-carriage-horse';
+  return scenarioId.startsWith('draft-') && horseId === 'draft-horse-1';
+}
+
 export type BattlefieldCameraPreset = 'overview' | 'focus' | 'close';
 export interface BattlefieldCommandInput {
   readonly contextual: boolean;
@@ -852,13 +859,14 @@ export class BattlefieldScene {
     if (observation?.animalContacts !== undefined) {
       const tackRoles = new Map<string, HorseTackRole>();
       const seatedHorseIds = new Set<string>();
-      for (const { entityId, species, visibility } of observation.animalContacts) {
-        if (
-          species === 'horse' &&
-          visibility === 'visible' &&
-          hasAuthoredRidingTack(observation.scenarioId, entityId)
-        )
+      for (const { entityId, species, visibility, activity } of observation.animalContacts) {
+        if (species !== 'horse' || visibility !== 'visible') continue;
+        if (activity === 'ridden') tackRoles.set(entityId, 'riding');
+        else if (activity === 'pulling') tackRoles.set(entityId, 'draft');
+        else if (hasAuthoredRidingTack(observation.scenarioId, entityId))
           tackRoles.set(entityId, 'riding');
+        else if (hasAuthoredDraftHarness(observation.scenarioId, entityId))
+          tackRoles.set(entityId, 'draft');
       }
       for (const { horseEntityId, phase } of observation.mounts ?? []) {
         tackRoles.set(horseEntityId, 'riding');
@@ -881,7 +889,12 @@ export class BattlefieldScene {
     }
     if (observation?.vehicleContacts !== undefined) {
       this.vehicles ??= new VehicleVisuals(this.scene, this.shadows);
-      this.vehicles.update(observation.vehicleContacts);
+      this.vehicles.update(
+        observation.vehicleContacts,
+        observation.animalContacts ?? [],
+        observation.harnesses ?? [],
+        (id) => this.animals?.horseBobMeters(id) ?? 0,
+      );
     }
     if (observation?.ferryContacts !== undefined) {
       this.ferries ??= new FerryVisuals(this.scene, this.shadows);

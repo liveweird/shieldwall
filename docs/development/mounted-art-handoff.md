@@ -46,9 +46,26 @@ In the [mounted approach drill](http://127.0.0.1:5173/?mode=command&arena=mounte
 
 The [concept comparison](reference/mounted/riding-horse-concept.png) shows the darker coat under battlefield lighting and the shorter drop of the empty reins. Compare the hanging irons from [both sides](reference/mounted/riding-horse-both-sides.png) and [the front](reference/mounted/riding-horse-front.png), then check the occupied treads [with Green Pike seated](reference/mounted/riding-horse-seated.png) and [at a canter](reference/mounted/riding-horse-canter.png). The WebGL captures hide order markers and the nearby standing rider for clarity.
 
+## Draft harness
+
+The [draft horse concept](../design/reference/mounted/draft-horse.png) shows the same bay wearing a fleece-lined collar, curved wooden hames, paired traces, backband, girth and breeching. The owner's `draft-horse.glb` combines these with the body in a single sculpt. Parts of the offside trace, shoulder, reins and girth run together. Keeping the corrected [bare horse](#bare-horse) preserves its proportions and planted hooves in all three roles.
+
+Run `sh tools/assets/import-draft-horse.sh "$HOME/Downloads/draft-horse.glb"` from the repository root. The [importer](../../tools/assets/import-draft-horse.mjs) checks the source SHA-256 `0c8bd575dcf3e710619517781fe465aa28c86748619b09ce56969b4ffa0145ab`. It isolates the near iron ring and hanger, pairs the casting, and projects the original leather, wood and wool from the embedded color map. The [harness fit](../../tools/assets/draft-harness.mjs) uses the measured leather relief across the collar and rebuilds the straps around the shoulders, barrel and hindquarters. Both types of tack use the [same fitted bridle](../../tools/assets/tack-geometry.mjs).
+
+| Asset | Additional triangles | Surface |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/draft-harness.glb) | 12,246 | Embedded 1024 px color map |
+| [Formation](../../public/assets/draft-harness-low.glb) | 1,944 | Simplified strap sections with vertex colors from the same material swatches |
+
+Each asset adds one skinned `DraftHarness` mesh on the body's 16 joints. The head carries the bit and bridle, and the neck moves the upper collar and hames. The tug loops stay fixed to the barrel. In horse space the trace rings are at approximately (±0.290, 0.977, 0.498) m and the shaft centres at (±0.315, 0.940, 0.015) m. The [vehicle renderer](../../src/battlefield/vehicleVisuals.ts) fits the shafts to those loops while a visible, intact team is hitched. The driver's pose and vehicle bodies remain provisional. The reins stay gathered at the backband, including while hauling.
+
+Open the [cart drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport&draft-profile=cart-v1&draft-load=loaded&draft-layout=lane&renderer=webgl) or [carriage drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport&draft-profile=carriage-v1&draft-load=loaded&draft-layout=lane&renderer=webgl). Choose **Inspect animal → draft-horse-1**. Use **Harness horse** and **1×** to hitch the vehicle, then **Drive to marker**. Designated draft horses keep their harness between hitches. The [asset and joint checks](../../tests/battlefield/draftHarness.test.ts), [shaft checks](../../tests/battlefield/vehicleShafts.test.ts) and [browser checks](../../tests/browser/draftHarness.spec.ts) cover both distances, vehicle alignment, role changes and failed loads.
+
+Compare the [concept and in-game horse](reference/mounted/draft-horse-concept.png), [both sides](reference/mounted/draft-horse-both-sides.png) and [front](reference/mounted/draft-horse-front.png). The WebGL portraits hide the driver, vehicle and order markers to isolate the harness. The [hitched teams](reference/mounted/draft-horse-hitched.png) show the fit with the current cart and carriage.
+
 ## Existing assets and playtests
 
-- The stock horse, saddle and girth are built in TypeScript. They cover loading and failed requests. Free horses stay bare and draft horses retain their provisional equipment. [Horse and tack source](../../src/battlefield/animalVisuals.ts)
+- The stock horse, saddle, girth and draft collar are built in TypeScript. They cover loading and failed requests. Free horses stay bare. [Horse and tack source](../../src/battlefield/animalVisuals.ts)
 - The current rider uses the existing warrior skin and mounted pose. The relevant fallback body files are [Reed Norse inspection](../../public/assets/warrior-reed-high.glb), [Reed Norse formation](../../public/assets/warrior-reed-low.glb), [Hill Norse inspection](../../public/assets/warrior-hill-high.glb), and [Hill Norse formation](../../public/assets/warrior-hill-low.glb). [Rider pose source](../../src/battlefield/warriorPose.ts) · [Battlefield placement](../../src/battlefield/scene.ts)
 - Draft transport uses the cart and carriage meshes. [Vehicle visual source](../../src/battlefield/vehicleVisuals.ts) · [Horse profile and dimensions](../../packages/simulation/src/animalProfiles.ts)
 - Run the existing scenarios and capture each camera distance before replacing the art. [Mounted trial](http://127.0.0.1:5173/?mode=command&arena=mounted-horses&renderer=webgl) · [Mounted Charge](http://127.0.0.1:5173/?mode=command&arena=mounted-charge&renderer=webgl) · [Mounted Ford](http://127.0.0.1:5173/?mode=command&arena=mounted-ford&renderer=webgl) · [Mounted checkpoint](m5-mounted-checkpoint.md)
