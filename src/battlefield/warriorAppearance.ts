@@ -283,7 +283,13 @@ function fittedGeometry(
 
 // The imported head is a continuous surface. Blend the jaw and beard into
 // the neck without removing triangles, and tint only the mapped strands.
-function fittedSculpt(source: Geometry, strands: readonly number[], index: number, axe: boolean) {
+function fittedSculpt(
+  source: Geometry,
+  strands: readonly number[],
+  index: number,
+  axe: boolean,
+  material: string,
+) {
   const profile = profiles[index];
   const positions = new Float32Array(source.getVerticesData(VertexBuffer.PositionKind)!);
   const sourceColors = source.getVerticesData(VertexBuffer.ColorKind);
@@ -292,9 +298,16 @@ function fittedSculpt(source: Geometry, strands: readonly number[], index: numbe
     ? new Float32Array(sourceColors)
     : new Float32Array((positions.length / 3) * stride).fill(1);
   // Match each profile to the sculpt's own base shade, once per cached variant.
-  const baseHair: Tint = axe ? [0.21, 0.095, 0.046] : profiles[0].hair;
+  // Red Pike's chestnut hair and beard share an sRGB base of (100, 65, 43).
+  const redPike = material === 'RedPike';
+  const baseHair: Tint = redPike
+    ? [0.127, 0.053, 0.024]
+    : axe
+      ? [0.21, 0.095, 0.046]
+      : profiles[0].hair;
   const tint = profile.hair.map((value, c) => {
     const ratio = value / baseHair[c];
+    if (redPike) return Math.pow(ratio, 0.73);
     return axe ? Math.min(3.2, Math.pow(ratio, 0.72)) : Math.min(1.75, ratio);
   });
   for (const vertex of strands) {
@@ -320,7 +333,7 @@ function fittedSculpt(source: Geometry, strands: readonly number[], index: numbe
       jaw * chin * (1 - profile.beard) * 0.05 +
       hair * (1 - profile.length) * 0.033 * clamp((y - 1.46) / 0.045);
   }
-  const copy = source.copy(source.id + (axe ? '-green-axe-' : '-green-pike-') + index);
+  const copy = source.copy(source.id + '-' + material + '-' + index);
   copy.setVerticesData(VertexBuffer.PositionKind, positions, false, 3);
   copy.setVerticesData(VertexBuffer.ColorKind, colors, false, stride);
   return copy;
@@ -367,7 +380,7 @@ export function applyWarriorAppearance(
     let geometry = cache.get(key);
     if (!geometry || geometry.isDisposed()) {
       geometry = strands
-        ? fittedSculpt(source, strands, index, role === 'axe')
+        ? fittedSculpt(source, strands, index, role === 'axe', material)
         : fittedGeometry(source, appearance!, regions, role, index, material === 'LowBodyPalette');
       cache.set(key, geometry);
     }

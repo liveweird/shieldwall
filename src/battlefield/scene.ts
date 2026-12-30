@@ -233,7 +233,7 @@ export interface RoutePreviewTelemetry {
 }
 
 type WarriorDetail = 'high' | 'low';
-type ImportedWarriorArt = 'green-pike' | 'green-axe' | 'green-bow' | 'green-sword';
+type ImportedWarriorArt = 'green-pike' | 'green-axe' | 'green-bow' | 'green-sword' | 'red-pike';
 type ImportedWarriorAsset = ImportedWarriorArt | `${ImportedWarriorArt}-low`;
 type WarriorArt = 'stock' | ImportedWarriorArt;
 export type WarriorCulture = 'norse' | 'frankish';
@@ -2545,12 +2545,16 @@ export class BattlefieldScene {
     visible: Figure['visibleGear'],
     mounted: boolean,
   ): ImportedWarriorArt | undefined {
-    if (this.warriorCulture !== 'norse' || kitFaction !== 'reed') return undefined;
+    if (this.warriorCulture !== 'norse') return undefined;
     const gear = visible.nodes;
-    if (!this.spearmanArtPreview && gear.has('Quiver') && gear.has('Bow')) return 'green-bow';
+    if (!this.spearmanArtPreview && kitFaction === 'reed' && gear.has('Quiver') && gear.has('Bow'))
+      return 'green-bow';
     if (!gear.has('Shield') || gear.has('Quiver')) return undefined;
     if (this.spearmanArtPreview)
-      return own && entityId === 'reed-wall-1' && gear.has('Spear') ? 'green-pike' : undefined;
+      return own && kitFaction === 'reed' && entityId === 'reed-wall-1' && gear.has('Spear')
+        ? 'green-pike'
+        : undefined;
+    if (kitFaction === 'hill') return !mounted && gear.has('Spear') ? 'red-pike' : undefined;
     if (gear.has('Spear')) return 'green-pike';
     if (gear.has('Axe')) return 'green-axe';
     if (!mounted && gear.has('Sword')) return 'green-sword';

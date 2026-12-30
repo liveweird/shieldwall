@@ -22,6 +22,7 @@ export async function importSculpt({
   sha256,
   name,
   role,
+  faction = 'reed',
   output,
   world,
   leveled,
@@ -296,7 +297,7 @@ export async function importSculpt({
       extras: {
         shieldwall: {
           sourceSha256: sha,
-          faction: 'reed',
+          faction,
           culture: 'norse',
           quality: 'high',
           role,

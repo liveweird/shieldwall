@@ -2,6 +2,7 @@
 import kit from '../../packages/simulation/src/equipmentMeasurements.json' with { type: 'json' };
 import { importSculpt, smooth } from './import-sculpt.mjs';
 import { makeReedShield } from './generate-warriors.mjs';
+import { paintSurface } from './paint-surface.mjs';
 
 const c = Math.cos(0.2),
   s = Math.sin(0.2);
@@ -154,8 +155,11 @@ function skinWeights([x, y, z], region) {
 
 // Correct the projected silver on the trousers and paint both eyes in head
 // coordinates. Rasterize the original UVs so the corrections cross atlas seams.
-function paint({ albedo, info, uv, point, faces }) {
-  const { width, height } = info;
+function paint(source) {
+  const {
+    albedo,
+    info: { width },
+  } = source;
   for (let i = 0; i < albedo.length; i += 3) {
     const r = albedo[i],
       g = albedo[i + 1],
@@ -191,39 +195,13 @@ function paint({ albedo, info, uv, point, faces }) {
             : [r * 0.8, g * 0.75, b * 0.68];
     albedo.set(Math.hypot(u + 0.85, v - 1.08) < 0.57 ? [224, 214, 188] : iris, i);
   }
-  for (let j = 0; j < faces.length; j += 3) {
-    const a = faces[j],
-      b = faces[j + 1],
-      d = faces[j + 2];
-    const A = point(a),
-      [x, y, z] = A;
-    if (
-      !(y > 392 && y < 441 && x > -6 && x < 85 && z > -30) &&
-      !(y < -190 && y > -322 && x < 15 && z < 0)
-    )
-      continue;
-    const B = point(b),
-      D = point(d);
-    const u = uv[2 * a] * width - 0.5,
-      v = uv[2 * a + 1] * height - 0.5;
-    const bu = (uv[2 * b] - uv[2 * a]) * width,
-      bv = (uv[2 * b + 1] - uv[2 * a + 1]) * height;
-    const du = (uv[2 * d] - uv[2 * a]) * width,
-      dv = (uv[2 * d + 1] - uv[2 * a + 1]) * height;
-    const det = bu * dv - bv * du;
-    if (!det) continue;
-    for (let row = Math.ceil(v + Math.min(0, bv, dv)); row <= v + Math.max(0, bv, dv); row++) {
-      for (let col = Math.ceil(u + Math.min(0, bu, du)); col <= u + Math.max(0, bu, du); col++) {
-        const t = ((col - u) * dv - (row - v) * du) / det,
-          h = ((row - v) * bu - (col - u) * bv) / det;
-        if (t < 0 || h < 0 || t + h > 1) continue;
-        correct(
-          3 * (row * width + col),
-          ...A.map((value, k) => value * (1 - t - h) + t * B[k] + h * D[k]),
-        );
-      }
-    }
-  }
+  paintSurface(
+    source,
+    (x, y, z) =>
+      (y > 392 && y < 441 && x > -6 && x < 85 && z > -30) ||
+      (y > -322 && y < -190 && x < 15 && z < 0),
+    correct,
+  );
   // Extend the cloth correction into UV padding sampled by mipmapping.
   for (const i of knee) {
     for (let row = -2; row <= 2; row++)

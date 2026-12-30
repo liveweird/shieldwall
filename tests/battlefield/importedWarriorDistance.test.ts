@@ -8,7 +8,7 @@ import { loadWarriorContainer } from '../../src/battlefield/warriorRig.js';
 const assets = new URL('../../public/assets/', import.meta.url);
 
 interface FittedModel {
-  extras: { shieldwall: { fittedSourceSha256?: string; quality?: string } };
+  extras: { shieldwall: { fittedSourceSha256?: string; quality?: string; faction?: string } };
   nodes: { name: string; extras?: { strands?: number[] } }[];
   meshes: { name: string; primitives: { indices: number }[] }[];
   accessors: { count: number }[];
@@ -20,37 +20,45 @@ function fittedModel(bytes: Buffer): FittedModel {
   return JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))) as FittedModel;
 }
 
-it.each(['pike', 'axe', 'bow', 'sword'])(
-  'keeps the fitted %s rig in a reduced asset',
-  async (role) => {
-    const [highBytes, lowBytes] = await Promise.all([
-      readFile(new URL(`green-${role}.glb`, assets)),
-      readFile(new URL(`green-${role}-low.glb`, assets)),
-    ]);
-    const high = fittedModel(highBytes);
-    const low = fittedModel(lowBytes);
-    expect(low.extras.shieldwall).toMatchObject({
-      quality: 'low',
-      fittedSourceSha256: createHash('sha256').update(highBytes).digest('hex'),
-    });
-    expect(low.nodes.map(({ name }) => name)).toEqual(high.nodes.map(({ name }) => name));
-    expect(low.meshes.map(({ name }) => name)).toEqual(high.meshes.map(({ name }) => name));
-    expect(low.skins.map(({ joints, skeleton }) => ({ joints, skeleton }))).toEqual(
-      high.skins.map(({ joints, skeleton }) => ({ joints, skeleton })),
-    );
-    expect(low.animations.map(({ name, channels }) => ({ name, channels }))).toEqual(
-      high.animations.map(({ name, channels }) => ({ name, channels })),
-    );
-    const triangles = low.meshes
-      .flatMap(({ primitives }) => primitives)
-      .reduce((count, { indices }) => count + low.accessors[indices].count / 3, 0);
-    expect(triangles).toBeLessThanOrEqual(5_000);
-    expect(lowBytes.length).toBeLessThan(highBytes.length / 8);
-  },
-);
+it.each([
+  { asset: 'green-pike', faction: 'reed' },
+  { asset: 'green-axe', faction: 'reed' },
+  { asset: 'green-bow', faction: 'reed' },
+  { asset: 'green-sword', faction: 'reed' },
+  { asset: 'red-pike', faction: 'hill' },
+])('keeps the fitted $asset rig in a reduced asset', async ({ asset, faction }) => {
+  const [highBytes, lowBytes] = await Promise.all([
+    readFile(new URL(`${asset}.glb`, assets)),
+    readFile(new URL(`${asset}-low.glb`, assets)),
+  ]);
+  const high = fittedModel(highBytes);
+  const low = fittedModel(lowBytes);
+  expect(high.extras.shieldwall.faction).toBe(faction);
+  expect(low.extras.shieldwall).toMatchObject({
+    faction,
+    quality: 'low',
+    fittedSourceSha256: createHash('sha256').update(highBytes).digest('hex'),
+  });
+  expect(low.nodes.map(({ name }) => name)).toEqual(high.nodes.map(({ name }) => name));
+  expect(low.meshes.map(({ name }) => name)).toEqual(high.meshes.map(({ name }) => name));
+  expect(low.skins.map(({ joints, skeleton }) => ({ joints, skeleton }))).toEqual(
+    high.skins.map(({ joints, skeleton }) => ({ joints, skeleton })),
+  );
+  expect(low.animations.map(({ name, channels }) => ({ name, channels }))).toEqual(
+    high.animations.map(({ name, channels }) => ({ name, channels })),
+  );
+  const triangles = low.meshes
+    .flatMap(({ primitives }) => primitives)
+    .reduce((count, { indices }) => count + low.accessors[indices].count / 3, 0);
+  expect(triangles).toBeLessThanOrEqual(5_000);
+  expect(lowBytes.length).toBeLessThan(highBytes.length / 8);
+});
 
-it('preserves baked costume colors while varying the imported distance-model hair', async () => {
-  const bytes = await readFile(new URL('green-pike-low.glb', assets));
+it.each([
+  { asset: 'green-pike-low', entity: 'reed-wall-2' },
+  { asset: 'red-pike-low', entity: 'hill-wall-3' },
+])('preserves baked costume colors while varying hair in $asset', async ({ asset, entity }) => {
+  const bytes = await readFile(new URL(`${asset}.glb`, assets));
   const strands = new Set(
     fittedModel(bytes).nodes.find(({ name }) => name === 'Body')?.extras?.strands,
   );
@@ -72,7 +80,7 @@ it('preserves baked costume colors while varying the imported distance-model hai
       };
       const stride = body.getVertexBuffer(VertexBuffer.ColorKind)!.getSize();
       const original = readColors();
-      applyWarriorAppearance(container, [body], 'reed-wall-2');
+      applyWarriorAppearance(container, [body], entity);
       const varied = readColors();
       expect(varied).not.toEqual(original);
       for (let offset = 0; offset < original.length; offset++) {

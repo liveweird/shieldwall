@@ -36,9 +36,21 @@ The [animation source](../../tools/assets/bow-pose.mjs) sets hand positions and 
 
 ## Distance variants
 
-Each fitted Green warrior has a reduced version derived from the same model for formation views. It retains the silhouette, faction colors, equipment, skeleton, animation and appearance profile. The camera loads the fitted inspection asset on demand and keeps the reduced version visible while it loads. The regular kit covers incompatible equipment and missing assets. The battlefield still limits how many figures receive inspection detail at once.
+Each fitted warrior has a reduced version derived from the same model for formation views. It retains the silhouette, faction colors, equipment, skeleton, animation and appearance profile. The camera loads the fitted inspection asset on demand and keeps the reduced version visible while it loads. The regular kit covers incompatible equipment and missing assets. The battlefield still limits how many figures receive inspection detail at once.
 
 Use **Overlook** and **Close inspection** on the same warrior to check the silhouette and colors in both directions. Equipment changes still follow the observed loadout, including an archer drawing a sword or a spearman losing his spear.
+
+## Red Pike
+
+In the [12v12 spectator view](http://127.0.0.1:5173/?mode=command&arena=skirmish&spectate=1&renderer=webgl), set **View faction** to Hill, select `hill-wall` and inspect `hill-wall-8`. Choose **Close inspection** and the front angle to see the spear hand at the end of the line. Compare `hill-wall-1` at both zoom levels with the previous [inspection](reference/warrior-redesign/red-pike-before-high.png) and [formation](reference/warrior-redesign/red-pike-before-low.png) views.
+
+The [supplied sculpt](reference/warrior-redesign/red-pike-source.png) matches the lower-left figure on the [concept sheet](reference/warrior-redesign.png) closely, down to the riveted helmet, ivory edging on the red mantle, leg wraps and stepped cross around the shield boss. The eyes were pale and blank. The [importer](../../public/assets/README.md#red-pike) restores the gaze, evens the beard and reduces discoloration on the cloak. The twelve appearance profiles tint the hair and beard together using the sculpt's chestnut base.
+
+The 2.20 m spear and 0.90 m shield move with the hands. The [pose study](reference/warrior-redesign/red-pike-poses.png) shows idle, guard, block and march above the windup and contact of regular and guarded thrusts. The shield rim moves independently of the sleeve. The cloak remains joined to the tunic and legs, so it follows their movement. The inspection model has 43,350 triangles including the leader clasp and the formation model has 2,552.
+
+[Front](reference/warrior-redesign/red-pike-front.png) · [Face](reference/warrior-redesign/red-pike-face.png) · [Three-quarter view](reference/warrior-redesign/red-pike-three-quarter.png) · [Formation](reference/warrior-redesign/red-pike-formation.png)
+
+Both assets passed glTF validation without errors or warnings. The production build, 74 battlefield tests and the Red Pike browser check passed. The 200-warrior browser check also passed with a fixed source snapshot and longer software WebGL timeouts. It verified the 24-warrior inspection limit and both shadow modes. Local logs are under `test-results/red-pike/` in `gltf.log`, `verify3.log`, `browser4.log` and `dense4.log`.
 
 ## Green Sword
 

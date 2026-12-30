@@ -5,8 +5,14 @@ import sharp from 'sharp';
 import { BinaryStore, encodeGlb } from './generate-warriors.mjs';
 
 const assets = new URL('../../public/assets/', import.meta.url);
-const roles = ['pike', 'axe', 'bow', 'sword'];
-const defaultRoles = ['pike', 'axe', 'bow'];
+const sourceAssets = {
+  pike: 'green-pike',
+  axe: 'green-axe',
+  bow: 'green-bow',
+  sword: 'green-sword',
+  'red-pike': 'red-pike',
+};
+const defaultSelections = ['pike', 'axe', 'bow'];
 const triangleTargets = {
   Body: 1800,
   Spear: 220,
@@ -298,13 +304,13 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
   };
 }
 
-async function generate(role) {
-  const original = await readFile(new URL(`green-${role}.glb`, assets));
+async function generate(asset) {
+  const original = await readFile(new URL(`${asset}.glb`, assets));
   const model = openModel(original);
   const { gltf } = model;
   if (gltf.skins.length !== 1 || gltf.extras?.shieldwall?.quality !== 'high')
-    throw new Error(`Expected the fitted high-detail Green ${role} model.`);
-  console.log(`Green ${role}:`);
+    throw new Error(`Expected the fitted high-detail ${asset} model.`);
+  console.log(`${asset}:`);
   const store = new BinaryStore();
   const nodes = structuredClone(gltf.nodes);
   const body = gltf.meshes.find(({ name }) => name === 'Body');
@@ -346,7 +352,7 @@ async function generate(role) {
     return result.mesh;
   });
   if (triangles > 4500)
-    throw new Error(`The Green ${role} distance model exceeds its 4,500-triangle budget.`);
+    throw new Error(`The ${asset} distance model exceeds its 4,500-triangle budget.`);
 
   const copied = new Map();
   function copyAccessor(index) {
@@ -407,13 +413,13 @@ async function generate(role) {
     },
     binary,
   );
-  await writeFile(new URL(`green-${role}-low.glb`, assets), result);
+  await writeFile(new URL(`${asset}-low.glb`, assets), result);
   console.log(`  Total: ${triangles} triangles, ${result.length} bytes.`);
 }
 
-const requestedRoles = process.argv.slice(2);
-const selectedRoles = requestedRoles.length ? requestedRoles : defaultRoles;
-if (selectedRoles.some((role) => !roles.includes(role)))
-  throw new Error('Expected pike, axe, bow or sword.');
+const requestedSelections = process.argv.slice(2);
+const selections = requestedSelections.length ? requestedSelections : defaultSelections;
+if (selections.some((selection) => !Object.hasOwn(sourceAssets, selection)))
+  throw new Error('Expected pike, axe, bow, sword or red-pike.');
 await MeshoptSimplifier.ready;
-for (const role of new Set(selectedRoles)) await generate(role);
+for (const selection of new Set(selections)) await generate(sourceAssets[selection]);

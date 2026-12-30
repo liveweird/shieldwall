@@ -6,10 +6,29 @@ import { applyWarriorAppearance } from '../../src/battlefield/warriorAppearance.
 import { loadWarriorContainer, WarriorRig } from '../../src/battlefield/warriorRig.js';
 
 const importedWarriors = [
-  { asset: 'green-pike', weapon: 'Spear', binaryBudgetMiB: 6 },
-  { asset: 'green-axe', weapon: 'Axe', binaryBudgetMiB: 7 },
-  { asset: 'green-bow', weapon: 'Bow', binaryBudgetMiB: 7 },
-  { asset: 'green-sword', weapon: 'Sword', binaryBudgetMiB: 7 },
+  {
+    asset: 'green-pike',
+    weapon: 'Spear',
+    faction: 'reed',
+    entity: 'reed-wall-2',
+    binaryBudgetMiB: 6,
+  },
+  { asset: 'green-axe', weapon: 'Axe', faction: 'reed', entity: 'reed-wall-2', binaryBudgetMiB: 7 },
+  { asset: 'green-bow', weapon: 'Bow', faction: 'reed', entity: 'reed-wall-2', binaryBudgetMiB: 7 },
+  {
+    asset: 'green-sword',
+    weapon: 'Sword',
+    faction: 'reed',
+    entity: 'reed-wall-2',
+    binaryBudgetMiB: 7,
+  },
+  {
+    asset: 'red-pike',
+    weapon: 'Spear',
+    faction: 'hill',
+    entity: 'hill-wall-3',
+    binaryBudgetMiB: 7,
+  },
 ] as const;
 
 function belongsTo(mesh: Mesh, name: string, prefix: string): boolean {
@@ -244,6 +263,24 @@ function checkGuardStance(body: Mesh, prefix: string): void {
   }
 }
 
+// A seam can be welded correctly while a strip of the shield rim is still
+// bound to the tunic. Look for individual edges pulled out as the arm rises.
+function checkShieldBlock(body: Mesh) {
+  body.skeleton!.prepare(true);
+  const rest = body.getVerticesData(VertexBuffer.PositionKind)!;
+  const posed = body.getPositionData(true)!;
+  const indices = body.getIndices()!;
+  let extension = 0;
+  for (let i = 0; i < indices.length; i++) {
+    const a = 3 * indices[i];
+    const b = 3 * indices[i % 3 === 2 ? i - 2 : i + 1];
+    const span = (p: ArrayLike<number>) =>
+      Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]);
+    extension = Math.max(extension, span(posed) - span(rest));
+  }
+  expect(extension, 'maximum edge stretch in Block, metres').toBeLessThan(0.08);
+}
+
 // UV and normal pairs identify vertices duplicated at the cuts in the source.
 function checkGrip(body: Mesh, equipment: Mesh) {
   function attributes(mesh: Mesh) {
@@ -278,7 +315,7 @@ function checkGrip(body: Mesh, equipment: Mesh) {
 
 describe.each(importedWarriors)(
   '$asset imported warrior asset',
-  ({ asset, weapon, binaryBudgetMiB }) => {
+  ({ asset, weapon, faction, entity, binaryBudgetMiB }) => {
     const source = new URL(`../../public/assets/${asset}.glb`, import.meta.url);
     const prefix = asset + '-';
     it('passes glTF validation and fits the binary budget', async () => {
@@ -303,7 +340,9 @@ describe.each(importedWarriors)(
       scene.useRightHandedSystem = true;
       try {
         const stock = await loadWarriorContainer(
-          await readFile(new URL('../../public/assets/warrior-reed-high.glb', import.meta.url)),
+          await readFile(
+            new URL(`../../public/assets/warrior-${faction}-high.glb`, import.meta.url),
+          ),
           scene,
         );
         const referenceJoints = stock.skeletons[0].bones.map(({ name }) => name).sort();
@@ -363,14 +402,18 @@ describe.each(importedWarriors)(
           applyWarriorAppearance(
             container,
             meshes,
-            'reed-wall-2',
+            entity,
             weapon === 'Bow' ? 'archer' : weapon === 'Axe' ? 'axe' : 'infantry',
           );
           expect(body.geometry).not.toBe(original);
           for (const [index, mesh] of equipment.entries())
             expect(mesh.geometry).toBe(gearGeometries[index]);
           const colors = body.getVerticesData(VertexBuffer.ColorKind)!;
-          expect(colors.some((value) => value < 0.5)).toBe(true);
+          if (asset === 'red-pike') {
+            // Hill's third profile cools the chestnut base, darkening red and lifting blue.
+            expect(colors.some((value) => value < 0.7)).toBe(true);
+            expect(colors.some((value) => value > 1)).toBe(true);
+          } else expect(colors.some((value) => value < 0.5)).toBe(true);
           expect(original?.isVerticesDataPresent(VertexBuffer.ColorKind)).toBe(false);
           checkGrip(body, weaponParts[0]);
           if (weapon === 'Spear') checkGrip(body, supportParts[0]);
@@ -406,6 +449,10 @@ describe.each(importedWarriors)(
           const measure =
             weapon === 'Spear' ? measureSpear : weapon === 'Axe' ? measureAxe : measureSword;
           const tip = measure(bladeVertices);
+          if (asset === 'red-pike') {
+            rig.apply('Block', 0.27);
+            checkShieldBlock(body);
+          }
           rig.apply('Guard', 0);
           checkGuardStance(body, prefix);
           if (weapon === 'Spear') {
