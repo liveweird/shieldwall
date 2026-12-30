@@ -20,6 +20,8 @@ import {
   type ArenaAppearance,
   type ArenaArtKind,
 } from './arenaArt.js';
+import { createHamletGroundGrain, hamletGroundColor, hamletRoadWear } from './cliffHamletGround.js';
+import { createCliffHamletLandscape } from './cliffHamletLandscape.js';
 export {
   ARENA_APPEARANCES,
   ARENA_ART_DETAIL_BUDGET,
@@ -103,6 +105,44 @@ function addCrossedQuads(
       whiteVertex(data, x - dx, y + height, z - dz),
     ];
     data.indices.push(indices[0], indices[1], indices[2], indices[0], indices[2], indices[3]);
+  }
+}
+
+const HAMLET_GRASS_COLORS = [
+  new Color3(0.33, 0.41, 0.16),
+  new Color3(0.42, 0.45, 0.2),
+  new Color3(0.48, 0.44, 0.21),
+  new Color3(0.27, 0.34, 0.14),
+];
+
+function addHamletGrass(
+  data: MeshData,
+  model: TerrainModel,
+  point: GroundPointMeters,
+  seed: number,
+  height: number,
+): void {
+  for (let blade = 0; blade < 5; blade += 1) {
+    const angle = seed * 0.71 + blade * 2.4;
+    const spread = 0.06 + ((seed * 3 + blade * 13) % 17) * 0.009;
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    const x = point.x + dx * spread;
+    const z = point.z + dz * spread;
+    const y = model.sample({ x, z })?.heightMeters;
+    if (y === undefined) continue;
+    const length = height * (0.53 + ((seed + blade * 7) % 20) / 32);
+    const width = 0.017 + length * 0.058;
+    const color = HAMLET_GRASS_COLORS[(seed + blade * 7) % HAMLET_GRASS_COLORS.length];
+    const footA = vertex(data, { x: x - dz * width, y, z: z + dx * width }, color.scale(0.61));
+    const footB = vertex(data, { x: x + dz * width, y, z: z - dx * width }, color.scale(0.66));
+    const bend = vertex(data, { x: x + dx * 0.05, y: y + length * 0.57, z: z + dz * 0.05 }, color);
+    const tip = vertex(
+      data,
+      { x: x + dx * 0.15, y: y + length, z: z + dz * 0.15 },
+      color.scale(1.13),
+    );
+    data.indices.push(footA, footB, bend, footA, bend, tip);
   }
 }
 
@@ -490,21 +530,15 @@ function buildArtDetails(
       }
     }
     if (art === 'cliff-hamlet') {
+      const verge = 0.52 + 0.3 * Math.sin(point.x * 0.7 - point.z * 0.42);
       if (
-        organicClusters < ARENA_ART_DETAIL_BUDGET.organicClusters &&
+        organicClusters < 320 &&
         cell.surface === 'grass' &&
         !cell.vegetation &&
-        hash < 16
+        hash < 16 + 30 * verge &&
+        hamletRoadWear(point) < 0.28
       ) {
-        addCrossedQuads(
-          organic,
-          point.x,
-          sample.heightMeters + 0.008,
-          point.z,
-          0.2,
-          0.3 + (hash % 4) * 0.04,
-          index * 0.47,
-        );
+        addHamletGrass(organic, model, point, index, 0.11 + 0.34 * verge + (hash % 5) * 0.055);
         organicClusters += 1;
       }
       if (
@@ -525,27 +559,11 @@ function buildArtDetails(
         );
         mineralClusters += 1;
       }
-      if (
-        groundMarks < ARENA_ART_DETAIL_BUDGET.groundMarks &&
-        (cell.surface === 'earth' || cell.surface === 'mud') &&
-        hash < 38
-      ) {
-        addGroundMark(
-          marks,
-          point.x,
-          sample.heightMeters + 0.012,
-          point.z,
-          0.52 + (hash % 4) * 0.11,
-          0.065,
-          (index % 5) * 0.08,
-        );
-        groundMarks += 1;
-      }
     }
   }
   const result: Mesh[] = [];
   for (const [name, data, color] of [
-    [`${art}-organic-detail`, organic, appearance.detail],
+    [`${art}-organic-detail`, organic, art === 'cliff-hamlet' ? Color3.White() : appearance.detail],
     [`${art}-stone-detail`, mineral, appearance.stoneDetail],
     [`${art}-ground-scars`, marks, appearance.detail],
   ] as const) {
@@ -578,13 +596,6 @@ export function createTerrainMeshes(
       const corners = model.cellCorners(x, z);
       const groundColor = appearance.ground[cell.surface];
       const shadeAt = (corner: PositionMeters) => {
-        if (art === 'cliff-hamlet') {
-          return (
-            0.94 +
-            0.065 * Math.sin(corner.x * 0.18 + corner.z * 0.13) +
-            0.025 * Math.cos(corner.x * 0.41 - corner.z * 0.27)
-          );
-        }
         if (art === 'barricade-trial') {
           return (
             0.96 +
@@ -631,7 +642,7 @@ export function createTerrainMeshes(
             const triangleIndices = triangle.map((cornerIndex) => {
               const corner = corners[cornerIndex];
               const color = blendedCornerColor(specification, appearance, x, z, cornerIndex);
-              return vertex(groundData, corner, color.scale(shadeAt(corner)));
+              return vertex(groundData, corner, hamletGroundColor(color, corner));
             });
             groundData.indices.push(...triangleIndices);
           }
@@ -665,6 +676,16 @@ export function createTerrainMeshes(
   const ground = createMesh('heightfield-ground', scene, root, groundData);
   const groundMaterial = material(scene, `terrain-surface-${art}`, Color3.White());
   groundMaterial.emissiveColor = appearance.groundEmissive;
+  if (art === 'cliff-hamlet') {
+    const uv = new Float32Array((groundData.positions.length / 3) * 2);
+    for (let index = 0; index < groundData.positions.length / 3; index += 1) {
+      uv[index * 2] = groundData.positions[index * 3] / 3.2;
+      uv[index * 2 + 1] =
+        (groundData.positions[index * 3 + 2] + groundData.positions[index * 3 + 1] * 0.42) / 3.2;
+    }
+    ground.setVerticesData(VertexBuffer.UVKind, uv, false, 2);
+    groundMaterial.diffuseTexture = createHamletGroundGrain(scene);
+  }
   ground.material = groundMaterial;
   const groundBaseColors = Float32Array.from(groundData.colors);
   const groundSnowColors = Float32Array.from(groundData.colors);
@@ -728,6 +749,7 @@ export function createTerrainMeshes(
     vegetation: [
       ...buildVegetation(scene, root, model, specification, art, appearance, suppressedCellIndices),
       ...buildArtDetails(scene, root, model, specification, art, appearance),
+      ...(art === 'cliff-hamlet' ? createCliffHamletLandscape(scene, root, model) : []),
     ],
     waterTriangles: waterData.indices.length / 3,
     updateSnowCover,

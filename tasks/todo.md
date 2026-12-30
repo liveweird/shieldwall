@@ -627,3 +627,12 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 
 - [ ] **L20i — Riverbank and port**
   - Build a waterfront with a landing, tracks, storage buildings and approaches along the banks. Distinguish quays, sand, mud and water limits. Connect to L02 transport where the layout supports it.
+
+- [ ] **L20j — Battlefield shadows**
+  - Qualify readable, consistent terrain shadows from warriors, buildings and varied vegetation. Compare clear, overcast and low-light arenas at close and formation views. Check contact grounding, fog-of-war visibility and frame cost with dense scenes.
+
+- [ ] **L20k — Fire and battlefield lighting**
+  - Build on S19a fire and S19b structures. Show localized light from burning buildings, objects and vegetation on nearby ground and warriors. Tie intensity, smoke and extinguishing to the visible fire state. Verify overlapping fires and day, dusk and night scenes.
+
+- [ ] **L20l — Environmental detail and materials**
+  - Raise the arena detail standard substantially. Author varied building and plant silhouettes, layered ground materials, weathered timber and masonry, and clutter that explains how the site is used. Compare reference captures at close and formation distances and check physical cover and frame cost.

@@ -8,6 +8,12 @@ The 48 × 56 m arena uses the existing one-metre terrain lattice. A 3 m central 
 
 The cottage and tower exteriors derive from known obstacle footprints, base elevations, and heights. Flat roof caps fill the same blocking shape used by sight and movement. A mesh-ray test checks the roof surfaces at the corners and center of each building. The scenario uses the existing weather, perception, and movement ruleset and leaves its replay contract intact. The [L10 backlog](../../tasks/todo.md) covers enterable floors, stairs and overlaid paths.
 
+## First arena art pass
+
+The lower hamlet has thatched, timber-framed cottages, a boarded utility shed, stone footings and doors facing the branching lane. The upper tower has courses of weathered masonry, arrow slits and a detailed crown. Textured ground, grass clumps of varied height and a woodland apron extend the landscape past the playable valley. Only nearby woodland casts the new tree shadows. The cottages and tower retain their five original collider volumes and the roadway follows the existing pickable heightfield.
+
+The browser check captures Overlook and Close inspection and issues the climb order through the Worker. Headless checks compare the visible roofs and ground picking against the authoritative geometry, then verify the route, sight and formation transitions. The larger hamlet layout with additional physical props and the other sites are tracked under [arena worldbuilding](../../tasks/todo.md#l20-arena-worldbuilding).
+
 ## Characters and levels of detail
 
 The original Norse kit adds more distinct spearheads, bearded axes, round shield rims, bows, quivers, and leader cloaks. Reed uses teal and ochre. Hill uses oxblood and blue-grey. Both factions retain the 20-joint rig, 12 animations, equipment dimensions and low-detail body batching.

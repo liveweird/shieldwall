@@ -7,7 +7,8 @@ function metric(page: Page, name: string) {
 test('shows Cliff Hamlet at both camera scales and orders the line up the path', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  // Both full canvas captures run through the software renderer in CI.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
