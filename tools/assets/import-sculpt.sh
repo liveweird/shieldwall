@@ -3,8 +3,8 @@
 set -eu
 case "$1" in
   pike|axe|bow|sword) role=green-$1 ;;
-  red-pike|red-axe|red-bow) role=$1 ;;
-  *) echo "Expected pike, axe, bow, sword, red-pike, red-axe or red-bow" >&2; exit 1 ;;
+  red-pike|red-axe|red-bow|red-sword) role=$1 ;;
+  *) echo "Expected pike, axe, bow, sword, red-pike, red-axe, red-bow or red-sword" >&2; exit 1 ;;
 esac
 source_file=${2:?Supply the original sculpt}
 test -f "$source_file" || { echo "Missing file: $source_file" >&2; exit 1; }

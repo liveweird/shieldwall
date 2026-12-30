@@ -28,6 +28,7 @@ it.each([
   { asset: 'red-pike', faction: 'hill' },
   { asset: 'red-axe', faction: 'hill' },
   { asset: 'red-bow', faction: 'hill' },
+  { asset: 'red-sword', faction: 'hill' },
 ])('keeps the fitted $asset rig in a reduced asset', async ({ asset, faction }) => {
   const [highBytes, lowBytes] = await Promise.all([
     readFile(new URL(`${asset}.glb`, assets)),
@@ -61,6 +62,7 @@ it.each([
   { asset: 'red-pike-low', entity: 'hill-wall-3', role: 'infantry' },
   { asset: 'red-axe-low', entity: 'hill-reserve-2', role: 'axe' },
   { asset: 'red-bow-low', entity: 'hill-bowmen-1', role: 'archer' },
+  { asset: 'red-sword-low', entity: 'hill-reserve-2', role: 'infantry' },
 ] as const)(
   'preserves baked costume colors while varying hair in $asset',
   async ({ asset, entity, role }) => {

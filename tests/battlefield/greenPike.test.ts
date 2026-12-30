@@ -31,6 +31,13 @@ const importedWarriors = [
   },
   { asset: 'red-axe', weapon: 'Axe', faction: 'hill', entity: 'hill-wall-3', binaryBudgetMiB: 7 },
   { asset: 'red-bow', weapon: 'Bow', faction: 'hill', entity: 'hill-wall-3', binaryBudgetMiB: 7 },
+  {
+    asset: 'red-sword',
+    weapon: 'Sword',
+    faction: 'hill',
+    entity: 'hill-wall-3',
+    binaryBudgetMiB: 7,
+  },
 ] as const;
 
 function belongsTo(mesh: Mesh, name: string, prefix: string): boolean {
@@ -418,7 +425,7 @@ describe.each(importedWarriors)(
           } else expect(colors.some((value) => value < 0.5)).toBe(true);
           expect(original?.isVerticesDataPresent(VertexBuffer.ColorKind)).toBe(false);
           checkGrip(body, weaponParts[0]);
-          if (weapon === 'Spear') checkGrip(body, supportParts[0]);
+          if (weapon === 'Spear' || asset === 'red-sword') checkGrip(body, supportParts[0]);
 
           const rig = new WarriorRig(instance.animationGroups, prefix);
           const jointPosition = (name: string) => {
@@ -460,7 +467,31 @@ describe.each(importedWarriors)(
             weapon === 'Spear' ? measureSpear : weapon === 'Axe' ? measureAxe : measureSword;
           const tip = measure(bladeVertices);
           if (faction === 'hill') {
-            rig.apply('Block', 0.27);
+            if (weapon === 'Sword') {
+              const shieldVertices = rigidVertices(supportParts, prefix, 'Hand.L');
+              const rim = farthestVertex(shieldVertices, Vector3.Zero());
+              const opposite = farthestVertex(shieldVertices, rim.local);
+              rig.apply('Block', 0);
+              // The upper rim can sit on the shoulder's rotation axis.
+              // Measure the shield center across two opposing rim points.
+              const center = () => Vector3.Center(skinnedPoint(rim), skinnedPoint(opposite));
+              const before = center();
+              rig.apply('Block', 0.27);
+              const braced = skinnedPoint(rim);
+              const grip = jointPosition('Hand.L');
+              expect(
+                Vector3.Distance(before, center()),
+                'shield center moves into the block',
+              ).toBeGreaterThan(0.04);
+              expect(
+                Vector3.Distance(braced, grip),
+                'rim stays fixed relative to the grip',
+              ).toBeCloseTo(rim.local.length(), 4);
+              expect(
+                Vector3.Distance(braced, skinnedPoint(opposite)),
+                'shield stays rigid',
+              ).toBeCloseTo(Vector3.Distance(rim.local, opposite.local), 4);
+            } else rig.apply('Block', 0.27);
             checkEdgeStretch(body, 'Block');
           }
           rig.apply('Guard', 0);

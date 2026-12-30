@@ -40,6 +40,12 @@ The generator creates all mesh geometry, rigging, animation keyframes, colors, m
 
 The [S22b art direction and concept](../../docs/design/warrior-redesign.md) record the roster design and the concept image provenance.
 
+## Red Sword
+
+The owner supplied `red_sword.glb` for adaptation in Shieldwall. The ComfyUI source has SHA-256 `ff93785dd29a9172e70ffd596e51ed511e6723c03a1c8435b782f19e685b93dc`. Keep the original outside the web bundle. No separate redistribution license was supplied. Confirm rights before external distribution.
+
+Run `sh tools/assets/import-red-sword.sh ~/Downloads/red_sword.glb` followed by `sh tools/assets/generate-imported-warrior-lods.sh red-sword` from the repository root. The [adapter](../../tools/assets/import-red-sword.mjs) fits the supplied sword and shield to the [shared sword rig](../../tools/assets/sword-rig.mjs). The [surface corrections](../../tools/assets/red-sword-materials.mjs) repair the face and clothing and restore the ivory shield emblem. Both detail levels use `Body`, `Sword`, `Shield` and `LeaderCloak`. See the [in-game comparison](../../docs/design/warrior-redesign.md#red-sword).
+
 ## Red Bow
 
 The owner supplied `red_bow.glb` for adaptation in Shieldwall. The ComfyUI source has SHA-256 `3ca4c90b3591bcae7a9f30057619878bfb92f08b0ed6f2fa30196f80547650b8`. Keep the original outside the web bundle. No separate redistribution license was supplied. Confirm rights before external distribution.
@@ -86,7 +92,7 @@ Run `sh tools/assets/import-green-bow.sh ~/Downloads/green_bow.glb` from the rep
 
 ## Fitted distance variants
 
-Run `sh tools/assets/generate-imported-warrior-lods.sh pike axe bow sword red-pike red-axe red-bow` to regenerate the reduced models from the fitted GLBs. The generator simplifies the meshes, bakes the source base colors into vertices and preserves the skeleton, fitted equipment and animation clips. Each reduced GLB records the SHA-256 of its fitted input. Regenerate it when the fitted source changes. The game loads the reduced asset at formation distance and keeps it visible while the close asset loads.
+Run `sh tools/assets/generate-imported-warrior-lods.sh pike axe bow sword red-pike red-axe red-bow red-sword` to regenerate the reduced models from the fitted GLBs. The generator simplifies the meshes, bakes the source base colors into vertices and preserves the skeleton, fitted equipment and animation clips. Each reduced GLB records the SHA-256 of its fitted input. Regenerate it when the fitted source changes. The game loads the reduced asset at formation distance and keeps it visible while the close asset loads.
 
 ## Procedural inspection baseline
 

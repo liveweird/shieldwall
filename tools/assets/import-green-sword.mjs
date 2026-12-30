@@ -1,5 +1,5 @@
 // Landmarks in thousandths of the supplied sculpt's unit, after leveling the boots.
-import kit from '../../packages/simulation/src/equipmentMeasurements.json' with { type: 'json' };
+import { swordRig, fitSwordClip } from './sword-rig.mjs';
 import { importSculpt, smooth } from './import-sculpt.mjs';
 import { paintSword, strands } from './sword-materials.mjs';
 const c = Math.cos(0.201),
@@ -34,22 +34,18 @@ function partAt([x, y, z]) {
     return 'Shield';
   return 'Body';
 }
-function fitEquipment(name, p, xyz, lo, hi) {
-  if (name === 'Sword') {
-    const d = along(xyz);
-    // Preserve both cuts beside the fist. Scale the steel beyond the crossguard.
-    const delta =
-      d < 49
-        ? (49 - d) * (1 - 0.04 / ((49 - lo) * scale))
-        : Math.max(0, d - 128) *
-          ((kit.sword.lengthMeters - 0.04 - (128 - 49) * scale) / ((hi - 128) * scale) - 1);
-    for (let k = 0; k < 3; k++) p[k] += (k === 0 ? -1 : 1) * axis[k] * scale * delta;
-  } else {
-    const center = world([166, -7, 36]);
-    const factor = kit.roundShield.diameterMeters / (scale * (hi - lo));
-    for (let k = 0; k < 3; k++) p[k] = center[k] + (p[k] - center[k]) * factor;
-  }
-}
+const { segment, fitEquipment } = swordRig({
+  axis,
+  along,
+  scale,
+  shieldCenter: world([166, -7, 36]),
+  gripStart: 49,
+  gripEnd: 128,
+  partAt,
+  weightsAt,
+  seed: (x, y, z) => x < -215 && y < -50 && y > -83 && z > -45 && z < 0,
+  accept: (_, y) => y < 10,
+});
 // The hanging corner of the cloak runs behind the sword arm and both calves.
 function mantle(x, y, z) {
   if (y < -350) return false;
@@ -67,67 +63,6 @@ function mantle(x, y, z) {
     (x > 136 && z < -112) ||
     (y > 55 && z < -121)
   );
-}
-// Flood along the welded surface below the cuff to distinguish the hand
-// and pommel from the adjacent folds of wool, including across UV islands.
-function segment(indices, point) {
-  const nodes = new Map(),
-    vertices = new Map();
-  for (const i of indices) {
-    if (vertices.has(i)) continue;
-    const xyz = point(i),
-      key = xyz.join();
-    if (!nodes.has(key)) nodes.set(key, { xyz, neighbors: new Set() });
-    vertices.set(i, nodes.get(key));
-  }
-  for (let i = 0; i < indices.length; i += 3) {
-    const a = vertices.get(indices[i]),
-      b = vertices.get(indices[i + 1]),
-      c = vertices.get(indices[i + 2]);
-    const part = partAt(a.xyz.map((v, k) => (v + b.xyz[k] + c.xyz[k]) / 3));
-    for (const [first, second] of [
-      [a, b],
-      [b, c],
-      [c, a],
-    ]) {
-      first.neighbors.add(second);
-      second.neighbors.add(first);
-      if (part !== 'Body') first.part = part;
-    }
-  }
-  const queue = [...nodes.values()].filter(
-    ({ xyz: [x, y, z] }) => x < -215 && y < -50 && y > -83 && z > -45 && z < 0,
-  );
-  while (queue.length) {
-    const node = queue.pop();
-    if (node.grip || node.xyz[1] >= 10) continue;
-    node.grip = true;
-    queue.push(...node.neighbors);
-  }
-  for (const node of nodes.values()) {
-    node.weights = node.part
-      ? { [node.part === 'Sword' ? 'Hand.R' : 'Hand.L']: 1 }
-      : weightsAt(node.xyz, node.grip);
-  }
-  // The cloak is welded to both calves and one shoulder. Diffuse the
-  // influences across the cloth while preserving boot soles and rigid cuts.
-  const cloth = [...nodes.values()].filter(
-    ({ xyz: [, y], part, grip }) => !part && (!grip || y > -25) && y > -382 && y < 359,
-  );
-  for (let pass = 0; pass < 18; pass++) {
-    const next = cloth.map(({ weights, neighbors }) => {
-      const result = { ...weights };
-      for (const n of neighbors)
-        for (const [joint, w] of Object.entries(n.weights))
-          if (w > 0.001) result[joint] = (result[joint] ?? 0) + w / neighbors.size;
-      for (const joint of Object.keys(result)) result[joint] *= 0.5;
-      return result;
-    });
-    cloth.forEach((v, i) => {
-      v.weights = next[i];
-    });
-  }
-  return vertices;
 }
 function weightsAt([x, y, z], grip) {
   if (grip) {
@@ -194,73 +129,6 @@ function hairMask(body) {
   }
   return indices;
 }
-function fitClip({ name, tracks }) {
-  const pitch = [1, 0, 0],
-    yaw = [0, 1, 0],
-    hold = (a, b) => [
-      [0, a, b],
-      [1, a, b],
-    ];
-  tracks.Neck = hold([-0.24, 1, 0.18], 0.52);
-  if (name === 'Fall' || name === 'Bow') return;
-  for (const key of Object.keys(tracks))
-    if (
-      key.includes('Arm.') ||
-      key.startsWith('Hand.') ||
-      (name === 'Idle' && (key.includes('Leg.') || key.startsWith('Foot.')))
-    )
-      delete tracks[key];
-  const guard = name.startsWith('Guard') || name === 'Block';
-  if (name === 'Guard') {
-    for (const [side, sign] of [
-      ['.L', 1],
-      ['.R', -1],
-    ]) {
-      tracks['UpperLeg' + side] = hold([-0.34, 0, -0.2 * sign], 0.395);
-      tracks['LowerLeg' + side] = hold(pitch, 0.4);
-      tracks['Foot' + side] = hold([-0.06, 0, 0.2 * sign], 0.209);
-    }
-  }
-  if (name === 'GuardMarch')
-    for (const key of ['UpperLeg.L', 'UpperLeg.R', 'Foot.L', 'Foot.R'])
-      tracks[key] = tracks[key].map(([time, a]) => [time, pitch, a[0]]);
-  const lift = guard ? -0.28 : -0.07,
-    elbow = guard ? -0.55 : -0.09;
-  tracks['UpperArm.L'] = hold(pitch, guard ? -0.18 : -0.045);
-  tracks['LowerArm.L'] = hold(pitch, guard ? -0.21 : -0.05);
-  tracks['Hand.L'] = hold([0.85, 1, 0], guard ? 0.52 : 0.08);
-  if (name === 'Block')
-    tracks['UpperArm.L'] = [
-      [0, pitch, -0.18],
-      [0.27, pitch, -0.43],
-      [1, pitch, -0.18],
-    ];
-  tracks['UpperArm.R'] = hold(pitch, lift);
-  tracks['LowerArm.R'] = hold(pitch, elbow);
-  tracks['Hand.R'] = hold(yaw, guard ? 0.5 : 0.03);
-  if (name === 'March' || name === 'GuardMarch')
-    tracks['UpperArm.R'] = [
-      [0, pitch, lift + 0.16],
-      [0.5, pitch, lift - 0.16],
-      [1, pitch, lift + 0.16],
-    ];
-  if (name.includes('Melee') || name.includes('Thrust')) {
-    const swing = (start, windup, strike) => [
-      [0, pitch, start],
-      [0.32, pitch, windup],
-      [0.65, pitch, strike],
-      [1, pitch, start],
-    ];
-    tracks['UpperArm.R'] = swing(lift, -0.87, -1.23);
-    tracks['LowerArm.R'] = swing(elbow, -1.24, -0.19);
-    tracks['Hand.R'] = [
-      [0, yaw, guard ? 0.5 : 0.03],
-      [0.32, yaw, 0.69],
-      [0.65, [0.91, 0.73, -0.35], 1.22],
-      [1, yaw, guard ? 0.5 : 0.03],
-    ];
-  }
-}
 await importSculpt({
   sha256: '19d5349c4f1b06781fa08b3e50a0da0cb506686e87207405ceedbc2006e6e8b5',
   name: 'Green Sword',
@@ -275,7 +143,7 @@ await importSculpt({
   skinWeights: (_, region) => region.weights,
   measure: (xyz, name) => (name === 'Sword' ? along(xyz) : xyz[1]),
   fitEquipment,
-  fitClip,
+  fitClip: (clip) => fitSwordClip(clip, [-0.24, 1, 0.18], 0.52),
   claspPoint: [-70, 216, 39],
   hairMask,
   paint: (args) => paintSword(args, partAt, along, mantle),

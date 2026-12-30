@@ -234,7 +234,14 @@ export interface RoutePreviewTelemetry {
 
 type WarriorDetail = 'high' | 'low';
 type ImportedWarriorArt =
-  'green-pike' | 'green-axe' | 'green-bow' | 'green-sword' | 'red-pike' | 'red-axe' | 'red-bow';
+  | 'green-pike'
+  | 'green-axe'
+  | 'green-bow'
+  | 'green-sword'
+  | 'red-pike'
+  | 'red-axe'
+  | 'red-bow'
+  | 'red-sword';
 type ImportedWarriorAsset = ImportedWarriorArt | `${ImportedWarriorArt}-low`;
 type WarriorArt = 'stock' | ImportedWarriorArt;
 export type WarriorCulture = 'norse' | 'frankish';
@@ -2561,6 +2568,7 @@ export class BattlefieldScene {
       if (mounted) return undefined;
       if (gear.has('Spear')) return 'red-pike';
       if (gear.has('Axe')) return 'red-axe';
+      if (gear.has('Sword')) return 'red-sword';
       return undefined;
     }
     if (gear.has('Spear')) return 'green-pike';

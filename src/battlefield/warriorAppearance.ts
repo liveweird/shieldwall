@@ -299,7 +299,11 @@ function fittedSculpt(
     : new Float32Array((positions.length / 3) * stride).fill(1);
   // Match each profile to the sculpt's own base shade, once per cached variant.
   // The fitted Hill warriors share a chestnut hair and beard base in sRGB.
-  const chestnutHair = material === 'RedPike' || material === 'RedAxe' || material === 'RedBow';
+  const chestnutHair =
+    material === 'RedPike' ||
+    material === 'RedAxe' ||
+    material === 'RedBow' ||
+    material === 'RedSword';
   const baseHair: Tint = chestnutHair
     ? [0.127, 0.053, 0.024]
     : axe
@@ -307,6 +311,9 @@ function fittedSculpt(
       : profiles[0].hair;
   const tint = profile.hair.map((value, c) => {
     const ratio = value / baseHair[c];
+    // The full beard on Red Sword shares its edge with the cheek.
+    // Keep the lighter variants close to the warm base in the concept.
+    if (material === 'RedSword' && ratio > 1) return Math.pow(ratio, 0.44);
     if (chestnutHair) return Math.pow(ratio, 0.73);
     return axe ? Math.min(3.2, Math.pow(ratio, 0.72)) : Math.min(1.75, ratio);
   });
