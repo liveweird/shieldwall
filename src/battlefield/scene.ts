@@ -234,7 +234,7 @@ export interface RoutePreviewTelemetry {
 
 type WarriorDetail = 'high' | 'low';
 type ImportedWarriorArt =
-  'green-pike' | 'green-axe' | 'green-bow' | 'green-sword' | 'red-pike' | 'red-axe';
+  'green-pike' | 'green-axe' | 'green-bow' | 'green-sword' | 'red-pike' | 'red-axe' | 'red-bow';
 type ImportedWarriorAsset = ImportedWarriorArt | `${ImportedWarriorArt}-low`;
 type WarriorArt = 'stock' | ImportedWarriorArt;
 export type WarriorCulture = 'norse' | 'frankish';
@@ -2548,8 +2548,10 @@ export class BattlefieldScene {
   ): ImportedWarriorArt | undefined {
     if (this.warriorCulture !== 'norse') return undefined;
     const gear = visible.nodes;
-    if (!this.spearmanArtPreview && kitFaction === 'reed' && gear.has('Quiver') && gear.has('Bow'))
-      return 'green-bow';
+    if (!this.spearmanArtPreview && gear.has('Quiver') && gear.has('Bow')) {
+      if (kitFaction === 'reed') return 'green-bow';
+      if (!mounted) return 'red-bow';
+    }
     if (!gear.has('Shield') || gear.has('Quiver')) return undefined;
     if (this.spearmanArtPreview)
       return own && kitFaction === 'reed' && entityId === 'reed-wall-1' && gear.has('Spear')
@@ -2836,8 +2838,8 @@ export class BattlefieldScene {
     const { visibleGear: visible, skin } = figure;
     const hasFittedGear = (name: string) =>
       visible.nodes.has(name) && skin.equipmentNodes.some((node) => sourceName(node.name) === name);
-    const stowShield =
-      skin.art === 'green-bow' ? visible.nodes.has('StowedShield') : visible.stowMelee;
+    const fittedBow = skin.art === 'green-bow' || skin.art === 'red-bow';
+    const stowShield = fittedBow ? visible.nodes.has('StowedShield') : visible.stowMelee;
     gear.shield.setEnabled(stowShield && !hasFittedGear('StowedShield'));
     gear.sidearm.setEnabled(visible.stowWeapon && !hasFittedGear('StowedSword'));
     gear.bow.setEnabled(visible.stowBow);

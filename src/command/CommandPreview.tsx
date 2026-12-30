@@ -629,11 +629,12 @@ const isDuelArena = query.get('arena') === 'duel';
 const isShieldwallArena = query.get('arena') === 'shieldwall';
 const isMoraleArena = query.get('arena') === 'morale';
 const isSkirmishArena = query.get('arena') === 'skirmish';
+const isRangedSkirmish = query.get('arena') === 'ranged-skirmish';
 const isMessengerCpuArena = query.get('arena') === 'messenger-cpu';
 const isSpectatorMode =
-  !hasCampaignQuery && (isMessengerCpuArena || (isSkirmishArena && query.get('spectate') === '1'));
+  !hasCampaignQuery &&
+  (isMessengerCpuArena || ((isSkirmishArena || isRangedSkirmish) && query.get('spectate') === '1'));
 const isRangedDrill = query.get('arena') === 'ranged';
-const isRangedSkirmish = query.get('arena') === 'ranged-skirmish';
 const isPerceptionDrill = query.get('arena') === 'perception';
 const isPerceptionSkirmish = query.get('arena') === 'perception-skirmish';
 const isFordArena = query.get('arena') === 'ford';
@@ -1182,7 +1183,8 @@ function commandArenaHref(
   const params = new URLSearchParams({ mode: 'command' });
   if (arena) params.set('arena', arena);
   if (arena === 'skirmish' && size === 40) params.set('size', '40');
-  if (arena === 'skirmish' && isSpectatorMode) params.set('spectate', '1');
+  if ((arena === 'skirmish' || arena === 'ranged-skirmish') && isSpectatorMode)
+    params.set('spectate', '1');
   if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
   if (arena === 'winter-meadow' && winterLayout !== 'dry')
     params.set('winter-layout', winterLayout);
@@ -1432,8 +1434,16 @@ function createCommandScenario() {
       return createPerceptionSkirmishScenario();
     case 'ranged':
       return createRangedScenario();
-    case 'ranged-skirmish':
-      return createRangedSkirmishScenario();
+    case 'ranged-skirmish': {
+      const scenario = createRangedSkirmishScenario();
+      if (isSpectatorMode && scenario.skirmish) {
+        return {
+          ...scenario,
+          skirmish: { ...scenario.skirmish, aiFactionIds: [...scenario.factionIds] },
+        };
+      }
+      return scenario;
+    }
     case 'skirmish':
       return createSkirmishScenario(skirmishSize);
     case 'morale':
@@ -2753,7 +2763,7 @@ function CommandBattle({
     const scenario =
       campaignBattle?.scenario ??
       customBattle?.scenario ??
-      (isSpectatorMode && !isMessengerCpuArena
+      (isSpectatorMode && isSkirmishArena
         ? createCpuSkirmishScenario(skirmishSize)
         : createCommandScenario());
     const preparedScenario = campaignBattle
@@ -5327,7 +5337,9 @@ function CommandBattle({
                                                 : isRangedDrill
                                                   ? 'Select Reed archers, issue Shoot visible targets and resume. Inspect the weapon switch, draw, aim and finite quivers. Hold cancels preparations while a released arrow continues in flight.'
                                                   : isRangedSkirmish
-                                                    ? 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
+                                                    ? isSpectatorMode
+                                                      ? 'Choose a faction and inspect an archer in its reserve. Resume to watch both commanders issue orders. Pause during a volley to see the draw and release.'
+                                                      : 'Use Shoot visible targets with the bow-equipped reserve and Engage nearby with the shieldwall. Arrows can hit intervening allies, shields or terrain. Orders and exhaustion affect both forces.'
                                                     : isSkirmishArena
                                                       ? 'Reduce Hill to a quarter of its starting combat-ready warriors for 15 seconds while keeping your own force above that threshold, or incapacitate all of its warriors. Use Engage nearby to fight and rally in safety.'
                                                       : isMoraleArena

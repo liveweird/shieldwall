@@ -12,6 +12,7 @@ const sourceAssets = {
   sword: 'green-sword',
   'red-pike': 'red-pike',
   'red-axe': 'red-axe',
+  'red-bow': 'red-bow',
 };
 const defaultSelections = ['pike', 'axe', 'bow'];
 const triangleTargets = {
@@ -421,6 +422,6 @@ async function generate(asset) {
 const requestedSelections = process.argv.slice(2);
 const selections = requestedSelections.length ? requestedSelections : defaultSelections;
 if (selections.some((selection) => !Object.hasOwn(sourceAssets, selection)))
-  throw new Error('Expected pike, axe, bow, sword, red-pike or red-axe.');
+  throw new Error('Expected pike, axe, bow, sword, red-pike, red-axe or red-bow.');
 await MeshoptSimplifier.ready;
 for (const selection of new Set(selections)) await generate(sourceAssets[selection]);

@@ -298,8 +298,8 @@ function fittedSculpt(
     ? new Float32Array(sourceColors)
     : new Float32Array((positions.length / 3) * stride).fill(1);
   // Match each profile to the sculpt's own base shade, once per cached variant.
-  // Both Hill sculpts use the same chestnut hair and beard base in sRGB.
-  const chestnutHair = material === 'RedPike' || material === 'RedAxe';
+  // The fitted Hill warriors share a chestnut hair and beard base in sRGB.
+  const chestnutHair = material === 'RedPike' || material === 'RedAxe' || material === 'RedBow';
   const baseHair: Tint = chestnutHair
     ? [0.127, 0.053, 0.024]
     : axe

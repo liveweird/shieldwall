@@ -30,6 +30,7 @@ const importedWarriors = [
     binaryBudgetMiB: 7,
   },
   { asset: 'red-axe', weapon: 'Axe', faction: 'hill', entity: 'hill-wall-3', binaryBudgetMiB: 7 },
+  { asset: 'red-bow', weapon: 'Bow', faction: 'hill', entity: 'hill-wall-3', binaryBudgetMiB: 7 },
 ] as const;
 
 function belongsTo(mesh: Mesh, name: string, prefix: string): boolean {
@@ -444,6 +445,14 @@ describe.each(importedWarriors)(
 
           if (weapon === 'Bow') {
             checkBowPose(rig, jointPosition, weaponParts, prefix);
+            if (faction === 'hill') {
+              // A rigid stave can still leave pieces of the original bow on the
+              // sleeve. Check the body while the arms are in their farthest poses.
+              sample('Bow', 0.55);
+              checkEdgeStretch(body, 'bow draw');
+              sample('Bow', 0.78);
+              checkEdgeStretch(body, 'bow release');
+            }
             return;
           }
           const bladeVertices = rigidVertices(weaponParts, prefix, 'Hand.R');
