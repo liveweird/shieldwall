@@ -908,6 +908,8 @@ export class BattlefieldScene {
       }
       for (const { horseEntityId, phase } of observation.harnesses ?? [])
         if (phase !== 'awaiting-landing') tackRoles.set(horseEntityId, 'draft');
+      const collaredDogs =
+        observation.warDogs && new Set(observation.warDogs.map(({ dogEntityId }) => dogEntityId));
       this.animals ??= new AnimalVisuals(
         this.scene,
         this.shadows,
@@ -916,7 +918,7 @@ export class BattlefieldScene {
           this.figures.get(riderId)?.skin.reinGrip?.computeWorldMatrix(true).getTranslation(),
       );
       this.callbacks.onAnimalVisual(
-        this.animals.update(observation.animalContacts, tackRoles, seatedRiders),
+        this.animals.update(observation.animalContacts, tackRoles, seatedRiders, collaredDogs),
       );
     }
     if (observation?.groundPackContacts !== undefined) {

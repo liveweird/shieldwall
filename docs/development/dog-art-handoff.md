@@ -1,6 +1,6 @@
-# Bare dog
+# Dog and collar
 
-The [bare-dog concept](../design/reference/animals/bare-dog.png) shows an alert Nordic dog with a cream chest, one ear folded and a curved brush tail. The [collar and handler studies](../design/reference/animals/README.md) show how the dog scales beside a warrior. Free and trained dogs currently share the bare body. The collar and lead are separate design studies.
+The [bare-dog concept](../design/reference/animals/bare-dog.png) shows an alert Nordic dog with a cream chest, one ear folded and a curved brush tail. The [collar and handler studies](../design/reference/animals/README.md) show how the dog scales beside a warrior. Free and trained dogs share the same body. The viewing faction's trained dogs wear a [separate leather collar](#leather-collar). The lead remains a design study.
 
 ## Rebuild the models
 
@@ -24,3 +24,20 @@ In the [war dog drill](http://127.0.0.1:5173/?mode=command&arena=war-dogs&render
 Compare the [concept and in-game model](reference/animals/bare-dog-concept.png), [previous and fitted dog](reference/animals/bare-dog-before-after.png), [both sides](reference/animals/bare-dog-both-sides.png), [front and rear](reference/animals/bare-dog-front-rear.png), [portrait](reference/animals/bare-dog-portrait.png), [formation distance](reference/animals/bare-dog-formation.png) and [handler and movement views](reference/animals/bare-dog-team-motion.png). The WebGL studies use fixed camera angles and hide unrelated actors for comparison. The in-game coat reads darker than the painted study.
 
 The [pose sheet](reference/animals/bare-dog-poses.png) shows standing, walking, trotting and incapacitated poses from three angles. [Asset tests](../../tests/battlefield/bareDog.test.ts) check glTF validity, dimensions, paw placement and detail budgets. [Rig tests](../../tests/battlefield/dogRig.test.ts) cover stance on level ground, the trot, pause and the lowered pose. [Browser tests](../../tests/browser/bareDog.spec.ts) cover camera changes, missing models and release in the war dog drill.
+
+## Leather collar
+
+The [collared-dog concept](../design/reference/animals/collared-dog.png) adds one worn chestnut strap with an iron buckle and a ring at the throat. The generated sculpt has uneven paws, a twisted head, breaks around the muzzle and a second buckle on the far side. Keeping the fitted dog underneath preserves its face, scale and gait.
+
+Run `sh tools/assets/import-collared-dog.sh "$HOME/Downloads/collared-dog.glb"` from the repository root. The [importer](../../tools/assets/import-collared-dog.mjs) checks the source SHA-256 `e7d637c0770e312cc63a33c5d4a1adfffbaf2cf8b38ada1b2eee338b73ef8b02`. Keep the original 699,600-triangle GLB outside Git.
+
+The importer projects the leather grain between the rivets and buckle and isolates the original iron ring in its tilted plane. The [collar geometry](../../tools/assets/dog-collar.mjs) follows two measured sections through the ruff. The 4 cm strap flares over the chest, with a single shaped buckle, prong, keeper, riveted plate and connecting link. The ring follows the throat without an independent swing.
+
+| Asset | Triangles | Surface |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/dog-collar.glb) | 2,763 | Chestnut grain, rubbed seams, punched holes and worn iron on an embedded 2048 × 160 texture |
+| [Formation](../../public/assets/dog-collar-low.glb) | 200 | Vertex colors on a simplified band, buckle, link and open ring |
+
+Each file supplies one `DogCollar` mesh with the same 20-joint bind pose as `DogBody`. The renderer links the collar bones to the animated dog and uses the same camera thresholds. It only requests a collar for a visible dog listed in the faction's `warDogs` observations. Opposing handler associations are private. Losing sight removes the mesh and shadow. If neither collar file loads, the fitted body stays visible.
+
+Inspect **reed-war-dog-1** in the [war dog drill](http://127.0.0.1:5173/?mode=command&arena=war-dogs&renderer=webgl). Compare the [concept and game](reference/animals/collared-dog-concept.png), [bare and equipped dog](reference/animals/collared-dog-before-after.png), [buckle and throat ring](reference/animals/collared-dog-hardware.png), [both profiles](reference/animals/collared-dog-both-sides.png), [front and rear](reference/animals/collared-dog-front-rear.png), [formation distance](reference/animals/collared-dog-formation.png) and [handler and release](reference/animals/collared-dog-team-motion.png). [Collar tests](../../tests/battlefield/dogCollar.test.ts) check both assets, the ring opening, joint compatibility and removal. The [browser tests](../../tests/browser/bareDog.spec.ts) check detail changes, motion, free dogs and missing files.

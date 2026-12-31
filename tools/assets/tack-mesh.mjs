@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { BinaryStore, emptyPrimitive, encodeGlb, encodePrimitive } from './generate-warriors.mjs';
-import { pivots } from './horse-fit.mjs';
+import { pivots as horsePivots } from './horse-fit.mjs';
 
 export async function readTack(path, expectedHash) {
   const bytes = await readFile(path);
@@ -29,7 +29,19 @@ export async function readTack(path, expectedHash) {
     image: view(input.images[0].bufferView),
   };
 }
-export function createTack({ sha, atlas, role, mesh, width, height, extraJoints = {}, formation }) {
+export function createTack({
+  sha,
+  atlas,
+  role,
+  mesh,
+  width,
+  height,
+  extraJoints = {},
+  formation,
+  pivots = horsePivots,
+  rig = 'HorseRig',
+  secondaryJoint = 'Crest',
+}) {
   const store = new BinaryStore();
   const nodes = [],
     inverseBind = [];
@@ -43,7 +55,7 @@ export function createTack({ sha, atlas, role, mesh, width, height, extraJoints 
     inverseBind.push(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1);
   }
   const skin = {
-    name: 'HorseRig',
+    name: rig,
     skeleton: 0,
     joints: names.map((_, i) => i),
     inverseBindMatrices: store.accessor(new Float32Array(inverseBind), 5126, 'MAT4'),
@@ -62,7 +74,12 @@ export function createTack({ sha, atlas, role, mesh, width, height, extraJoints 
       }
     }
     part.normals.push(0, 0, 0);
-    part.joints.push(influence ? names.indexOf(joint) : 0, lift ? names.indexOf('Crest') : 0, 0, 0);
+    part.joints.push(
+      influence ? names.indexOf(joint) : 0,
+      lift ? names.indexOf(secondaryJoint) : 0,
+      0,
+      0,
+    );
     part.weights.push(influence, lift, Math.max(0, 1 - influence - lift), 0);
     return index;
   }

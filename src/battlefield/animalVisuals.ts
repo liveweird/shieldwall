@@ -44,11 +44,12 @@ export interface AnimalVisualTelemetry {
 type AnimalDetail = 'high' | 'low';
 type FittedTackRole = 'riding' | 'draft';
 export type HorseTackRole = FittedTackRole | 'none';
-type AnimalAsset = 'body' | 'dog' | FittedTackRole;
+type AnimalAsset = 'body' | 'dog' | 'dogCollar' | FittedTackRole;
 
 const ANIMAL_ASSETS = {
   body: { file: 'bare-horse', mesh: 'HorseBody' },
   dog: { file: 'bare-dog', mesh: 'DogBody' },
+  dogCollar: { file: 'dog-collar', mesh: 'DogCollar' },
   riding: { file: 'riding-tack', mesh: 'RidingTack' },
   draft: { file: 'draft-harness', mesh: 'DraftHarness' },
 } as const;
@@ -81,11 +82,16 @@ interface FittedHorse {
   tack?: FittedTack;
 }
 
-interface FittedDog {
+interface FittedAnimalMesh {
   readonly detail: AnimalDetail;
   readonly instance: InstantiatedEntries;
   readonly mesh: Mesh;
+}
+
+interface FittedDog extends FittedAnimalMesh {
+  readonly skeleton: Skeleton;
   readonly rig: DogRig;
+  collar?: FittedAnimalMesh;
 }
 
 interface AnimalVisual {
@@ -96,7 +102,7 @@ interface AnimalVisual {
   legs: AnimalLeg[];
   head: TransformNode;
   tail: TransformNode;
-  dog?: { steps: DogStepCycle; fitted?: FittedDog };
+  dog?: { steps: DogStepCycle; collared: boolean; fitted?: FittedDog };
   horse?: {
     stock: readonly Mesh[];
     steps: HorseStepCycle;
@@ -170,7 +176,13 @@ export class AnimalVisuals {
   private readonly animalAssets: Record<
     AnimalAsset,
     Map<AnimalDetail, LoadedAnimalAsset | undefined>
-  > = { body: new Map(), dog: new Map(), riding: new Map(), draft: new Map() };
+  > = {
+    body: new Map(),
+    dog: new Map(),
+    dogCollar: new Map(),
+    riding: new Map(),
+    draft: new Map(),
+  };
   private readonly incompatibleAssets = new WeakSet<LoadedAnimalAsset>();
   private readonly assetRequest = new AbortController();
   private readonly beforeRender: Observer<Scene>;
@@ -214,6 +226,7 @@ export class AnimalVisuals {
     contacts: readonly AnimalContact[],
     horseTackRoles?: ReadonlyMap<string, HorseTackRole>,
     seatedRiders?: ReadonlyMap<string, string>,
+    collaredDogs?: ReadonlySet<string>,
   ): AnimalVisualTelemetry {
     this.latest = contacts;
     const expectedVisible = new Set<string>();
@@ -226,6 +239,10 @@ export class AnimalVisuals {
         if (!visual) {
           visual = this.createAnimal(contact);
           this.animals.set(contact.entityId, visual);
+        }
+        if (visual.dog) {
+          visual.dog.collared = collaredDogs?.has(contact.entityId) ?? false;
+          if (!visual.dog.collared && visual.dog.fitted) this.removeDogCollar(visual.dog.fitted);
         }
         const horse = visual.horse;
         if (horse) {
@@ -261,7 +278,8 @@ export class AnimalVisuals {
 
   telemetry(): AnimalVisualTelemetry {
     const meshes = [...this.animals.values()].flatMap((visual) => {
-      if (visual.dog?.fitted) return [visual.dog.fitted.mesh];
+      const dog = visual.dog?.fitted;
+      if (dog) return dog.collar ? [dog.mesh, dog.collar.mesh] : [dog.mesh];
       const fitted = visual.horse?.fitted;
       if (!fitted) return visual.meshes;
       if (fitted.tack) return [fitted.mesh, fitted.tack.mesh];
@@ -745,7 +763,7 @@ export class AnimalVisuals {
         !(mesh instanceof Mesh) ||
         mesh.name !== expectedName ||
         !skeleton ||
-        (kind === 'dog'
+        (kind === 'dog' || kind === 'dogCollar'
           ? skeleton.name !== 'DogRig' || !DogRig.bind(skeleton)
           : skeleton.name !== 'HorseRig' || !HorseRig.bind(skeleton)) ||
         (kind === 'riding' &&
@@ -830,30 +848,98 @@ export class AnimalVisuals {
           ? 'high'
           : 'low';
       const asset = this.animalAsset('dog', detail);
-      if (!asset || asset.detail === dog.fitted?.detail) continue;
-      const prefix = `dog-${contact.entityId}-${asset.detail}-`;
-      const instance = asset.container.instantiateModelsToScene((name) => prefix + name);
-      for (const node of instance.rootNodes) node.parent = visual.root;
-      const mesh = visual.root.getChildMeshes().find((node) => node.name === prefix + 'DogBody');
-      const rig = mesh?.skeleton && DogRig.bind(mesh.skeleton);
-      if (!(mesh instanceof Mesh) || !rig) {
-        instance.dispose();
-        this.incompatibleAssets.add(asset);
-        continue;
+      const bodyChanged =
+        !!asset && asset.detail !== dog.fitted?.detail
+          ? this.swapDogBody(visual, dog, contact.entityId, asset)
+          : false;
+      const collarAsset = dog.collared ? this.animalAsset('dogCollar', detail) : undefined;
+      const collarChanged =
+        !!dog.fitted &&
+        !!collarAsset &&
+        dog.fitted.collar?.detail !== collarAsset.detail &&
+        this.attachDogCollar(visual.root, dog.fitted, contact.entityId, collarAsset);
+      if (bodyChanged || collarChanged) {
+        this.poseAnimal(visual, contact);
+        changed = true;
       }
-      if (dog.fitted) this.disposeFittedDog(dog.fitted);
-      else {
-        for (const stock of visual.meshes) {
-          stock.setEnabled(false);
-          this.shadows.removeShadowCaster(stock, false);
-        }
-      }
-      this.configureFittedMesh(mesh);
-      dog.fitted = { detail: asset.detail, instance, mesh, rig };
-      this.poseAnimal(visual, contact);
-      changed = true;
     }
     return changed;
+  }
+
+  private swapDogBody(
+    visual: AnimalVisual,
+    dog: NonNullable<AnimalVisual['dog']>,
+    entityId: string,
+    asset: LoadedAnimalAsset,
+  ): boolean {
+    const { detail, container } = asset;
+    const prefix = `dog-${entityId}-${detail}-`;
+    const instance = container.instantiateModelsToScene((name) => prefix + name);
+    for (const node of instance.rootNodes) node.parent = visual.root;
+    const mesh = visual.root.getChildMeshes().find((node) => node.name === prefix + 'DogBody');
+    const skeleton = mesh?.skeleton;
+    const rig = skeleton && DogRig.bind(skeleton);
+    if (!(mesh instanceof Mesh) || !skeleton || !rig) {
+      instance.dispose();
+      this.incompatibleAssets.add(asset);
+      return false;
+    }
+    if (dog.fitted) this.disposeFittedDog(dog.fitted);
+    else {
+      for (const stock of visual.meshes) {
+        stock.setEnabled(false);
+        this.shadows.removeShadowCaster(stock, false);
+      }
+    }
+    this.configureFittedMesh(mesh);
+    dog.fitted = { detail, instance, mesh, skeleton, rig };
+    return true;
+  }
+
+  private attachDogCollar(
+    root: TransformNode,
+    body: FittedDog,
+    entityId: string,
+    asset: LoadedAnimalAsset,
+  ): boolean {
+    const { detail, container, mesh: source } = asset;
+    const bodyBones = body.skeleton.bones;
+    const collarBones = source.skeleton?.bones;
+    if (
+      !collarBones ||
+      collarBones.length !== bodyBones.length ||
+      bodyBones.some((bone, index) => {
+        const other = collarBones[index];
+        return (
+          bone.name !== other.name ||
+          bone.getIndex() !== other.getIndex() ||
+          !bone.getBindMatrix().equalsWithEpsilon(other.getBindMatrix())
+        );
+      })
+    ) {
+      this.incompatibleAssets.add(asset);
+      return false;
+    }
+
+    const prefix = `dog-${entityId}-${detail}-`;
+    const meshName = ANIMAL_ASSETS.dogCollar.mesh;
+    const instance = container.instantiateModelsToScene((name) =>
+      name === meshName ? prefix + name : prefix + 'collar-' + name,
+    );
+    for (const node of instance.rootNodes) node.parent = root;
+    const mesh = root.getChildMeshes().find((node) => node.name === prefix + meshName);
+    if (!(mesh instanceof Mesh) || !mesh.skeleton) {
+      instance.dispose();
+      this.incompatibleAssets.add(asset);
+      return false;
+    }
+    // Skin the collar with the same animated transforms as the neck and ruff.
+    for (const [index, bone] of bodyBones.entries())
+      mesh.skeleton.bones[index].linkTransformNode(bone.getTransformNode());
+    this.removeDogCollar(body);
+    this.configureFittedMesh(mesh);
+    body.collar = { detail, instance, mesh };
+    return true;
   }
 
   private updateRidingRein(horse: NonNullable<AnimalVisual['horse']>): void {
@@ -991,7 +1077,16 @@ export class AnimalVisuals {
     fitted.instance.dispose();
   }
 
+  private removeDogCollar(fitted: FittedDog): void {
+    if (!fitted.collar) return;
+    const { instance, mesh } = fitted.collar;
+    this.shadows.removeShadowCaster(mesh, false);
+    instance.dispose();
+    fitted.collar = undefined;
+  }
+
   private disposeFittedDog(fitted: FittedDog): void {
+    this.removeDogCollar(fitted);
     this.shadows.removeShadowCaster(fitted.mesh, false);
     fitted.instance.dispose();
   }
@@ -1124,7 +1219,7 @@ export class AnimalVisuals {
       legs,
       head,
       tail,
-      dog: { steps: new DogStepCycle() },
+      dog: { steps: new DogStepCycle(), collared: false },
     };
   }
 
