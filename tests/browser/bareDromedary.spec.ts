@@ -176,6 +176,9 @@ test('keeps the fitted body and separate saddle as the camel kneels and takes bo
   page,
 }) => {
   test.setTimeout(140_000);
+  await page.route(/\/assets\/dromedary-(?:harness|water)(?:-low)?\.glb$/, (route) =>
+    route.fulfill({ status: 404 }),
+  );
   const delivery = page.getByRole('status', { name: 'Water delivery status' });
   await page.goto(deliveryUrl);
   await animalPicker(page).selectOption(deliveryId, assetTimeout);

@@ -47,13 +47,16 @@ export interface AnimalVisualTelemetry {
 type AnimalDetail = 'high' | 'low';
 type FittedTackRole = 'riding' | 'draft';
 export type HorseTackRole = FittedTackRole | 'none';
-type AnimalAsset = 'body' | 'dog' | 'dogCollar' | 'dromedary' | FittedTackRole;
+type DromedaryPackAsset = 'dromedaryHarness' | 'dromedaryWater';
+type AnimalAsset = 'body' | 'dog' | 'dogCollar' | 'dromedary' | DromedaryPackAsset | FittedTackRole;
 
 const ANIMAL_ASSETS = {
   body: { file: 'bare-horse', mesh: 'HorseBody' },
   dog: { file: 'bare-dog', mesh: 'DogBody' },
   dogCollar: { file: 'dog-collar', mesh: 'DogCollar' },
   dromedary: { file: 'bare-dromedary', mesh: 'DromedaryBody' },
+  dromedaryHarness: { file: 'dromedary-harness', mesh: 'DromedaryHarness' },
+  dromedaryWater: { file: 'dromedary-water', mesh: 'DromedaryWater' },
   riding: { file: 'riding-tack', mesh: 'RidingTack' },
   draft: { file: 'draft-harness', mesh: 'DraftHarness' },
 } as const;
@@ -100,6 +103,8 @@ interface FittedDog extends FittedAnimalMesh {
 
 interface FittedDromedary extends FittedAnimalMesh {
   readonly rig: DromedaryRig;
+  readonly skeleton: Skeleton;
+  readonly pack: Partial<Record<DromedaryPackAsset, FittedAnimalMesh>>;
 }
 
 interface AnimalVisual {
@@ -196,6 +201,8 @@ export class AnimalVisuals {
     dog: new Map(),
     dogCollar: new Map(),
     dromedary: new Map(),
+    dromedaryHarness: new Map(),
+    dromedaryWater: new Map(),
     riding: new Map(),
     draft: new Map(),
   };
@@ -261,6 +268,7 @@ export class AnimalVisuals {
           visual.dog.collared = collaredDogs?.has(contact.entityId) ?? false;
           if (!visual.dog.collared && visual.dog.fitted) this.removeDogCollar(visual.dog.fitted);
         }
+        if (visual.dromedary) this.updateDromedaryPackState(visual, contact);
         const horse = visual.horse;
         if (horse) {
           horse.tackRole =
@@ -301,6 +309,7 @@ export class AnimalVisuals {
       if (dromedary) {
         return [
           dromedary.mesh,
+          ...Object.values(dromedary.pack).map((part) => part.mesh),
           ...visual.tack.filter((mesh) => mesh.isEnabled()),
           ...visual.packLoad.filter((mesh) => mesh.isEnabled()),
         ];
@@ -579,52 +588,61 @@ export class AnimalVisuals {
     });
     const tail = this.createTail(contact, root, meshes, this.dromedaryDark, 0.38, 0.45);
     const stock = [...meshes];
-    const tack: Mesh[] = [];
-    const packLoad: Mesh[] = [];
-    if (contact.packGear) {
-      const saddle = configureMesh(
+    return {
+      root,
+      meshes,
+      tack: [],
+      packLoad: [],
+      legs,
+      head,
+      tail,
+      dromedary: { stock, steps: new DromedaryStepCycle() },
+    };
+  }
+
+  private updateDromedaryPackState(visual: AnimalVisual, contact: AnimalContact): void {
+    const body = visual.dromedary?.fitted;
+    if (body && !contact.packGear?.loaded) this.removeDromedaryPackPart(body, 'dromedaryWater');
+    if (body && !contact.packGear) this.removeDromedaryPackPart(body, 'dromedaryHarness');
+    if (contact.packGear && !visual.tack.length) this.createStockDromedaryPack(visual, contact);
+  }
+
+  private createStockDromedaryPack(
+    { root, meshes, tack, packLoad }: AnimalVisual,
+    { body, entityId }: AnimalContact,
+  ): void {
+    const saddle = configureMesh(
+      MeshBuilder.CreateBox(
+        `dromedary-${entityId}-pack-saddle`,
+        {
+          width: body.pelvisWidthMeters * 1.15,
+          height: 0.16,
+          depth: body.torsoLengthMeters * 0.58,
+        },
+        this.scene,
+      ),
+      root,
+      this.horseTack,
+      this.shadows,
+    );
+    saddle.position.set(0, body.withersHeightMeters * 1.02, -body.torsoLengthMeters * 0.08);
+    meshes.push(saddle);
+    tack.push(saddle);
+    for (const side of [-1, 1]) {
+      const pack = configureMesh(
         MeshBuilder.CreateBox(
-          `dromedary-${contact.entityId}-pack-saddle`,
-          {
-            width: body.pelvisWidthMeters * 1.15,
-            height: 0.16,
-            depth: body.torsoLengthMeters * 0.58,
-          },
+          `dromedary-${entityId}-water-pack-${side}`,
+          { width: 0.62, height: 0.72, depth: 0.88 },
           this.scene,
         ),
         root,
         this.horseTack,
         this.shadows,
       );
-      saddle.position.set(0, body.withersHeightMeters * 1.02, -body.torsoLengthMeters * 0.08);
-      meshes.push(saddle);
-      tack.push(saddle);
-      for (const side of [-1, 1]) {
-        const pack = configureMesh(
-          MeshBuilder.CreateBox(
-            `dromedary-${contact.entityId}-water-pack-${side}`,
-            { width: 0.62, height: 0.72, depth: 0.88 },
-            this.scene,
-          ),
-          root,
-          this.horseTack,
-          this.shadows,
-        );
-        pack.position.set(side * 0.64, body.withersHeightMeters * 0.84, -0.12);
-        meshes.push(pack);
-        packLoad.push(pack);
-      }
+      pack.position.set(side * 0.64, body.withersHeightMeters * 0.84, -0.12);
+      meshes.push(pack);
+      packLoad.push(pack);
     }
-    return {
-      root,
-      meshes,
-      tack,
-      packLoad,
-      legs,
-      head,
-      tail,
-      dromedary: { stock, steps: new DromedaryStepCycle() },
-    };
   }
 
   private createHorse(contact: AnimalContact): AnimalVisual {
@@ -828,7 +846,7 @@ export class AnimalVisuals {
   }
 
   private hasAnimalRig(kind: AnimalAsset, skeleton: Skeleton): boolean {
-    if (kind === 'dromedary')
+    if (kind === 'dromedary' || kind === 'dromedaryHarness' || kind === 'dromedaryWater')
       return skeleton.name === 'DromedaryRig' && DromedaryRig.bind(skeleton) !== undefined;
     if (kind === 'dog' || kind === 'dogCollar')
       return skeleton.name === 'DogRig' && DogRig.bind(skeleton) !== undefined;
@@ -938,32 +956,115 @@ export class AnimalVisuals {
           ? 'high'
           : 'low';
       const asset = this.animalAsset('dromedary', detail);
-      if (!asset || asset.detail === dromedary.fitted?.detail) continue;
-      const prefix = `dromedary-${contact.entityId}-${asset.detail}-`;
-      const instance = asset.container.instantiateModelsToScene((name) => prefix + name);
-      for (const node of instance.rootNodes) node.parent = visual.root;
-      const mesh = visual.root
-        .getChildMeshes()
-        .find((node) => node.name === prefix + 'DromedaryBody');
-      const rig = mesh?.skeleton && DromedaryRig.bind(mesh.skeleton);
-      if (!(mesh instanceof Mesh) || !rig) {
-        instance.dispose();
-        this.incompatibleAssets.add(asset);
-        continue;
+      const harness = contact.packGear ? this.animalAsset('dromedaryHarness', detail) : undefined;
+      const water = contact.packGear?.loaded
+        ? this.animalAsset('dromedaryWater', detail)
+        : undefined;
+      const { entityId } = contact;
+      const bodyChanged =
+        !!asset &&
+        dromedary.fitted?.detail !== asset.detail &&
+        this.swapDromedaryBody(visual, dromedary, entityId, asset);
+      const fitted = dromedary.fitted;
+      if (!fitted) continue;
+      const harnessChanged =
+        !!harness &&
+        fitted.pack.dromedaryHarness?.detail !== harness.detail &&
+        this.attachDromedaryPackPart(visual.root, fitted, entityId, 'dromedaryHarness', harness);
+      const waterChanged =
+        !!water &&
+        !!fitted.pack.dromedaryHarness &&
+        fitted.pack.dromedaryWater?.detail !== water.detail &&
+        this.attachDromedaryPackPart(visual.root, fitted, entityId, 'dromedaryWater', water);
+      if (bodyChanged || harnessChanged || waterChanged) {
+        this.poseAnimal(visual, contact);
+        changed = true;
       }
-      if (dromedary.fitted) this.disposeFittedMesh(dromedary.fitted);
-      else {
-        for (const stock of dromedary.stock) {
-          stock.setEnabled(false);
-          this.shadows.removeShadowCaster(stock, false);
-        }
-      }
-      this.configureFittedMesh(mesh);
-      dromedary.fitted = { detail: asset.detail, instance, mesh, rig };
-      this.poseAnimal(visual, contact);
-      changed = true;
     }
     return changed;
+  }
+
+  private instantiateDromedaryMesh(
+    root: TransformNode,
+    entityId: string,
+    kind: 'dromedary' | DromedaryPackAsset,
+    asset: LoadedAnimalAsset,
+  ): (FittedAnimalMesh & { skeleton: Skeleton }) | undefined {
+    const { detail, container } = asset;
+    const prefix = `dromedary-${entityId}-${detail}-`;
+    const meshName = ANIMAL_ASSETS[kind].mesh;
+    const instance = container.instantiateModelsToScene((name) =>
+      name === meshName || kind === 'dromedary' ? prefix + name : prefix + kind + '-' + name,
+    );
+    for (const node of instance.rootNodes) node.parent = root;
+    const mesh = root.getChildMeshes().find((node) => node.name === prefix + meshName);
+    if (!(mesh instanceof Mesh) || !mesh.skeleton) {
+      instance.dispose();
+      this.incompatibleAssets.add(asset);
+      return;
+    }
+    return { detail, instance, mesh, skeleton: mesh.skeleton };
+  }
+
+  private swapDromedaryBody(
+    visual: AnimalVisual,
+    body: NonNullable<AnimalVisual['dromedary']>,
+    entityId: string,
+    asset: LoadedAnimalAsset,
+  ): boolean {
+    const model = this.instantiateDromedaryMesh(visual.root, entityId, 'dromedary', asset);
+    if (!model) return false;
+    const rig = DromedaryRig.bind(model.skeleton);
+    if (!rig) {
+      model.instance.dispose();
+      this.incompatibleAssets.add(asset);
+      return false;
+    }
+    if (body.fitted) this.disposeFittedDromedary(body.fitted);
+    else {
+      for (const stock of body.stock) {
+        stock.setEnabled(false);
+        this.shadows.removeShadowCaster(stock, false);
+      }
+    }
+    this.configureFittedMesh(model.mesh);
+    body.fitted = { ...model, rig, pack: {} };
+    return true;
+  }
+
+  private attachDromedaryPackPart(
+    root: TransformNode,
+    body: FittedDromedary,
+    entityId: string,
+    kind: DromedaryPackAsset,
+    asset: LoadedAnimalAsset,
+  ): boolean {
+    const bodyBones = body.skeleton.bones;
+    const gearBones = asset.mesh.skeleton?.bones;
+    if (
+      !gearBones ||
+      gearBones.length !== bodyBones.length ||
+      bodyBones.some((bone, index) => {
+        const other = gearBones[index];
+        return (
+          bone.name !== other.name ||
+          bone.getIndex() !== other.getIndex() ||
+          !bone.getBindMatrix().equalsWithEpsilon(other.getBindMatrix())
+        );
+      })
+    ) {
+      this.incompatibleAssets.add(asset);
+      return false;
+    }
+    const model = this.instantiateDromedaryMesh(root, entityId, kind, asset);
+    if (!model) return false;
+    // The halter follows the same neck and head poses as the coat.
+    for (const [index, bone] of bodyBones.entries())
+      model.skeleton.bones[index].linkTransformNode(bone.getTransformNode());
+    this.removeDromedaryPackPart(body, kind);
+    this.configureFittedMesh(model.mesh);
+    body.pack[kind] = model;
+    return true;
   }
 
   private swapDogBody(
@@ -1187,6 +1288,19 @@ export class AnimalVisuals {
   private disposeFittedDog(fitted: FittedDog): void {
     this.removeDogCollar(fitted);
     this.disposeFittedMesh(fitted);
+  }
+
+  private removeDromedaryPackPart(body: FittedDromedary, kind: DromedaryPackAsset): void {
+    const part = body.pack[kind];
+    if (!part) return;
+    this.disposeFittedMesh(part);
+    delete body.pack[kind];
+  }
+
+  private disposeFittedDromedary(body: FittedDromedary): void {
+    this.removeDromedaryPackPart(body, 'dromedaryWater');
+    this.removeDromedaryPackPart(body, 'dromedaryHarness');
+    this.disposeFittedMesh(body);
   }
 
   private disposeFittedMesh(fitted: FittedAnimalMesh): void {
@@ -1550,13 +1664,17 @@ export class AnimalVisuals {
     const stride = contact.species === 'dromedary' ? Math.min(rawStride, 0.46) : rawStride;
     const packGear = contact.packGear;
     const horse = visual.horse;
-    const stockTack = horse ? horse.tackRole === 'riding' && !horse.fitted?.tack : !!packGear;
+    const dromedary = visual.dromedary?.fitted;
+    const stockTack = horse
+      ? horse.tackRole === 'riding' && !horse.fitted?.tack
+      : !!packGear && !dromedary?.pack.dromedaryHarness;
     for (const mesh of visual.tack) mesh.setEnabled(stockTack);
     horse?.draftCollar?.setEnabled(horse.tackRole === 'draft' && !horse.fitted?.tack);
-    for (const mesh of visual.packLoad) mesh.setEnabled(packGear?.loaded === true);
-    if (visual.dromedary?.fitted && dromedaryPose) {
+    for (const mesh of visual.packLoad)
+      mesh.setEnabled(packGear?.loaded === true && !dromedary?.pack.dromedaryWater);
+    if (dromedary && dromedaryPose) {
       this.placeAnimal(visual.root, contact, dromedaryPose.offsetY, 0);
-      visual.dromedary.fitted.rig.apply(contact, dromedaryPose);
+      dromedary.rig.apply(contact, dromedaryPose);
       return;
     }
     // Drop the body to the ground as the legs fold under the torso.
@@ -1691,7 +1809,7 @@ export class AnimalVisuals {
     if (!visual) return;
     if (visual.horse?.fitted) this.disposeFittedHorse(visual.horse.fitted);
     if (visual.dog?.fitted) this.disposeFittedDog(visual.dog.fitted);
-    if (visual.dromedary?.fitted) this.disposeFittedMesh(visual.dromedary.fitted);
+    if (visual.dromedary?.fitted) this.disposeFittedDromedary(visual.dromedary.fitted);
     for (const mesh of visual.meshes) this.shadows.removeShadowCaster(mesh, false);
     visual.root.dispose(false, false);
     this.animals.delete(entityId);
