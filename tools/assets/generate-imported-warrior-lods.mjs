@@ -12,6 +12,7 @@ const sourceAssets = {
   pike: 'green-pike',
   'mounted-green-pike': 'mounted-green-pike',
   'mounted-red-pike': 'mounted-red-pike',
+  'cart-driver': 'cart-driver',
   axe: 'green-axe',
   bow: 'green-bow',
   sword: 'green-sword',
@@ -238,6 +239,7 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
   // Retain the painted reeds or stepped cross and the thin, angled rim.
   const mountedShield = mesh.name === 'Shield' && model.asset.startsWith('mounted-');
   const redRider = model.asset === 'mounted-red-pike';
+  const driver = model.asset === 'cart-driver';
   const target = mountedShield ? 790 : triangleTargets[mesh.name];
   if (!target || mesh.primitives.length !== 1)
     throw new Error(`Unexpected fitted mesh ${mesh.name}.`);
@@ -261,7 +263,7 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
   const shield = mountedShield && redRider ? redFormationShield(welded, indices) : undefined;
   const attributes = shield?.attributes ?? welded;
   const { values, stride, weights } = simplificationAttributes(attributes, jointCount, strands);
-  if (redRider && mesh.name === 'Body') weights.fill(0.165, 3, 6);
+  if ((redRider || driver) && mesh.name === 'Body') weights.fill(0.165, 3, 6);
   if (mountedShield) weights.fill(0.42, 3, 6);
   // Preserve the cut edges the body shares with independent fitted gear and
   // the extremities of the original silhouette. Other open edges can simplify.
@@ -285,13 +287,16 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
     // boots, and reconstructed cloth. Give each a share of the budget
     // so the dense seams can't crowd out the face or stirrup contacts.
     const groups = { torso: [], head: [], boots: [], repairs: [] };
-    const budgets = { torso: 1510, head: 700, boots: 390, repairs: 760 };
+    if (driver) groups.grips = [];
+    const budgets = driver
+      ? { torso: 1220, head: 775, boots: 395, repairs: 1360, grips: 530 }
+      : { torso: 1510, head: 700, boots: 390, repairs: 760 };
     for (let i = 0; i < indices.length; i += 3) {
       const a = indices[i],
         offset = 2 * representatives[a];
       const u = sourceAttributes.TEXCOORD_0[offset],
         v = sourceAttributes.TEXCOORD_0[offset + 1];
-      const region =
+      let region =
         u < 2 / 3
           ? 'torso'
           : v > 0.5
@@ -314,6 +319,10 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
             s + (x * ac[(k + 1) % 3] - ac[k] * ab[(k + 1) % 3]) * n[3 * a + ((k + 2) % 3)],
           0,
         );
+        // Keep the fingers and the short loop of rein between the hands
+        // readable, even when the much larger lap and cuffs simplify.
+        if (driver && p[a * 3 + 1] > 1.09 && (v < 2 / 3 || (v < 5 / 6 && u < 7 / 9)))
+          region = 'grips';
         if (winding < 0) [b, c] = [c, b];
       }
       groups[region].push(a, b, c);
@@ -324,7 +333,7 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
       // Each closure bridges a gap in the sculpt. Simplify these small
       // components by shape without pruning away an entire joint.
       const [triangles, error] =
-        region === 'repairs'
+        region === 'repairs' || region === 'grips'
           ? MeshoptSimplifier.simplify(
               Uint32Array.from(group),
               attributes.POSITION,
@@ -341,7 +350,7 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
   }
   const [simplified, error] = shield
     ? [shield.indices, 0]
-    : redRider && mesh.name === 'Body'
+    : (redRider || driver) && mesh.name === 'Body'
       ? simplifyRider()
       : simplify(indices, target);
   const remap = new Map();

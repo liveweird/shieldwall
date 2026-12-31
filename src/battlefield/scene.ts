@@ -78,6 +78,7 @@ import { GroundPackVisuals } from './groundPackVisuals.js';
 import { GroundWeaponVisuals } from './groundWeaponVisuals.js';
 import { VehicleVisuals } from './vehicleVisuals.js';
 import {
+  CART_DRIVER_IDLE_CYCLE_TICKS,
   CART_REIN_SIDES,
   CartDrivingReins,
   cartDriverPosition,
@@ -274,7 +275,8 @@ type ImportedWarriorArt =
   | 'mounted-red-pike'
   | 'red-axe'
   | 'red-bow'
-  | 'red-sword';
+  | 'red-sword'
+  | 'cart-driver';
 type ImportedWarriorAsset = ImportedWarriorArt | `${ImportedWarriorArt}-low`;
 type WarriorArt = 'stock' | ImportedWarriorArt;
 const MOUNTED_WARRIOR_FALLBACK: Partial<Record<ImportedWarriorArt, ImportedWarriorArt>> = {
@@ -2665,7 +2667,8 @@ export class BattlefieldScene {
     mounted: boolean,
     ridingHorse: boolean,
   ): ImportedWarriorArt | undefined {
-    if (this.warriorCulture !== 'norse' || visible.drivingCart) return undefined;
+    if (this.warriorCulture !== 'norse') return undefined;
+    if (visible.drivingCart) return kitFaction === 'reed' ? 'cart-driver' : undefined;
     const gear = visible.nodes;
     if (!this.spearmanArtPreview && gear.has('Quiver') && gear.has('Bow')) {
       if (kitFaction === 'reed') return 'green-bow';
@@ -3347,25 +3350,29 @@ export class BattlefieldScene {
     const mix = part * part * (3 - 2 * part);
     if (part === 1) delete figure.poseTransition;
     const gear = figure.visibleGear;
+    const drivingCart = figure.cartDriver !== undefined;
+    const fittedDriver = drivingCart && figure.skin.art === 'cart-driver';
     // Relax the arms as soon as the sword and shield are put away.
     const carryBow = gear.nodes.has('Bow') || (gear.stowMelee && gear.stowBow);
     figure.skin.rig.apply(
-      clip,
-      progress,
+      fittedDriver ? 'Idle' : clip,
+      fittedDriver
+        ? (Math.max(0, tick) % CART_DRIVER_IDLE_CYCLE_TICKS) / CART_DRIVER_IDLE_CYCLE_TICKS
+        : progress,
       mix,
       transition?.from,
       figure.mounted,
       carryBow,
       defenseYawRadians,
       figure.ridingHorse,
-      figure.cartDriver !== undefined,
+      drivingCart,
     );
     figure.skin.nockedArrow?.setEnabled(
       gear.nodes.has('Bow') && clip === 'Bow' && progress >= 0.215 && progress < 0.72,
     );
     // The guard flexes both knees. Lower the visual rig by the
     // lost leg height while the feet are planted, leaving world state alone.
-    const crouch = clip === 'Guard' && !figure.mounted ? GUARD_OFFSET : 0;
+    const crouch = clip === 'Guard' && !figure.mounted && !drivingCart ? GUARD_OFFSET : 0;
     for (const root of figure.skin.rootNodes) {
       if (root instanceof TransformNode)
         root.position.y = crouch * mix + (transition?.guardOffset ?? 0) * (1 - mix);

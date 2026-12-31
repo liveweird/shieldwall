@@ -105,7 +105,7 @@ export async function importSculpt({
     2,
     [0.05, 0.05],
     null,
-    42000 * 3,
+    Math.min(42000 * 3, selected.length),
     0.012,
     ['Prune'],
   );

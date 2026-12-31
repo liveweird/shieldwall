@@ -7,6 +7,7 @@ import {
   type Scene,
   type StandardMaterial,
 } from '@babylonjs/core';
+import { TICK_HZ } from '../../packages/contracts/src/index.js';
 import type {
   AnimalContact,
   FactionObservation,
@@ -16,6 +17,7 @@ import type {
 } from '../../packages/contracts/src/index.js';
 
 export const CART_REIN_SIDES = ['L', 'R'] as const;
+export const CART_DRIVER_IDLE_CYCLE_TICKS = 2.4 * TICK_HZ;
 type ReinSide = (typeof CART_REIN_SIDES)[number];
 
 // Root offsets align the shared seated pose with each vehicle's bench

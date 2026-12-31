@@ -172,6 +172,7 @@ export class WarriorRig {
   cartReinGrip(side: 'L' | 'R'): Vector3 | undefined {
     const hand = this.joints.find(({ name }) => name === `Hand.${side}`)?.node;
     if (!hand) return undefined;
+    if (this.art === 'cart-driver') return hand.computeWorldMatrix(true).getTranslation();
     // The stock hand joint is at the grip after the sculpt's arm-length
     // correction. End just inside the curled fingers on the horse side.
     return Vector3.TransformCoordinates(new Vector3(0, 0.025, 0), hand.computeWorldMatrix(true));
@@ -197,11 +198,15 @@ export class WarriorRig {
     // small chest and head movement of the underlying locomotion clip.
     const carry =
       bowInHand && (name === 'Idle' || name === 'March') ? this.clips.get('Bow') : undefined;
-    const seatedOffsets = seated
-      ? ridingHorse
-        ? (RIDING_OFFSETS.get(this.art) ?? RIDING_OFFSETS.get('stock'))
-        : SEATED_OFFSETS
-      : undefined;
+    // The fitted driver clip starts at the seated bind pose. Only the
+    // stock fallback needs the standing rig's rotated limbs.
+    const stockDriver = drivingCart && this.art !== 'cart-driver';
+    const seatedOffsets =
+      seated && !drivingCart
+        ? ridingHorse
+          ? (RIDING_OFFSETS.get(this.art) ?? RIDING_OFFSETS.get('stock'))
+          : SEATED_OFFSETS
+        : undefined;
     if (this.string) {
       const point: unknown = name === 'Bow' ? this.string.track.evaluate(frame) : undefined;
       const target = point instanceof Vector3 ? point : this.string.rest;
@@ -226,10 +231,10 @@ export class WarriorRig {
         }
       }
       const seatedOffset = seatedOffsets?.get(jointName);
-      const driverOffset = drivingCart ? CART_DRIVER_OFFSETS.get(jointName) : undefined;
+      const driverOffset = stockDriver ? CART_DRIVER_OFFSETS.get(jointName) : undefined;
       // Lower-body joints use a stable straddling pose while the sampled clip continues
       // to drive the torso, arms, weapon and reactions.
-      const rotation = drivingCart
+      const rotation = stockDriver
         ? driverOffset
           ? rest.multiply(driverOffset)
           : rest
