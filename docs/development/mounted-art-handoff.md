@@ -42,7 +42,7 @@ Each file adds one skinned `RidingTack` mesh. Its first 16 joints share the hors
 | Loose rein ends | 0 | 1.355 | 0.124 |
 | Gathered rein ends | −0.216 | 1.455 | 0.339 |
 
-In the [mounted approach drill](http://127.0.0.1:5173/?mode=command&arena=mounted-horses&mounted-layout=open&renderer=webgl), choose **Inspect animal → reed-mount-1** to view the unoccupied saddle. Use **Mount horse** and **1×** to seat the rider. The [asset and attachment tests](../../tests/battlefield/ridingTack.test.ts), [boot checks](../../tests/battlefield/warriorRig.test.ts) and [browser checks](../../tests/browser/ridingTack.spec.ts) cover the fitted equipment. Mounted Green Pike supplies an animated rein grip. Other riders use the fixed target above. Hand contact in every attack and turn still needs visual qualification.
+In the [mounted approach drill](http://127.0.0.1:5173/?mode=command&arena=mounted-horses&mounted-layout=open&renderer=webgl), choose **Inspect animal → reed-mount-1** to view the unoccupied saddle. Use **Mount horse** and **1×** to seat the rider. The [asset and attachment tests](../../tests/battlefield/ridingTack.test.ts), [boot checks](../../tests/battlefield/warriorRig.test.ts) and [browser checks](../../tests/browser/ridingTack.spec.ts) cover the fitted equipment. Mounted Green Pike and Red Pike each supply an animated rein grip. Other riders use the fixed target above. Hand contact in every attack and turn still needs visual qualification.
 
 The [concept comparison](reference/mounted/riding-horse-concept.png) shows the darker coat under battlefield lighting and the shorter drop of the empty reins. Compare the hanging irons from [both sides](reference/mounted/riding-horse-both-sides.png) and [the front](reference/mounted/riding-horse-front.png), then check the occupied treads [with the earlier Green Pike pose](reference/mounted/riding-horse-seated.png) and [at a canter](reference/mounted/riding-horse-canter.png). The WebGL captures hide order markers and the nearby standing rider for clarity.
 
@@ -62,6 +62,23 @@ The [equipment fit](../../tools/assets/mounted-pike-gear.mjs) restores a 0.90 m 
 Compare the [concept and game](reference/mounted/mounted-green-pike-concept.png), [previous and current riders](reference/mounted/mounted-green-pike-before-after.png), [portrait](reference/mounted/mounted-green-pike-portrait.png), [both sides](reference/mounted/mounted-green-pike-both-sides.png) and [front and rear](reference/mounted/mounted-green-pike-front-rear.png). Check the silhouette [at formation distance](reference/mounted/mounted-green-pike-formation.png) and the seat [at a canter](reference/mounted/mounted-green-pike-canter.png).
 
 The [pose tests](../../tests/battlefield/mountedGreenPike.test.ts) check both boots, hit recoil and spear reach at both detail levels. The [WebGL tests](../../tests/browser/mountedGreenPike.spec.ts) cover the rein grip, detail changes, dismounting and fallback to the infantry model if the mounted files cannot load. The rider fit leaves simulation reach, movement and contact rules unchanged.
+
+## Mounted Red Pike
+
+The [mounted Red Pike concept](../design/reference/mounted/red-pike.png) shows a riveted helmet, a wine-red cloak with cream edging, an olive tunic and a stepped cross on the shield. The supplied `mounted_red_pike.glb` combines the horse, tack, rider and weapons into one mesh. Its head faces almost sideways, the eyes are indistinct and the far knee merges with the tunic. The spear disappears into the saddle.
+
+Run `sh tools/assets/import-mounted-red-pike.sh "$HOME/Downloads/mounted_red_pike.glb"` from the repository root. The [importer](../../tools/assets/import-mounted-red-pike.mjs) checks SHA-256 `da9320f1711b732ee3436995eeb3b53d45b67792678638be70b524b41624d0d1`. It keeps the mounted torso, cloak, arms and hands. The [infantry Red Pike](../../public/assets/red-pike.glb) supplies the head, boots and leg wraps. The [shared fitting code](../../tools/assets/mounted-pike-fit.mjs) places the rider on the same seat, stirrups and grip points as Green Pike. The combined atlas includes the two source textures and small generated swatches for the cuff, clasp, knee and clothing repairs.
+
+The [equipment fitter](../../tools/assets/mounted-pike-gear.mjs) preserves the painted cross and spearhead, straightens the shaft to 2.20 m and fits the 0.90 m shield to the left arm. At formation distance, the [detail generator](../../tools/assets/generate-imported-warrior-lods.mjs) gives the head and boots separate triangle budgets. The cross has explicit edges to keep the steps legible.
+
+| Asset | Triangles including leader clasp | Surface |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/mounted-red-pike.glb) | 56,812 | Embedded color, material and normal maps |
+| [Formation](../../public/assets/mounted-red-pike-low.glb) | 4,475 | Vertex colors and a 740-triangle shield |
+
+In the [combined skirmish](http://127.0.0.1:5173/?mode=command&arena=combined-skirmish&size=24&renderer=webgl), run at **1×** until just past tick 26, pause and select **Inspect animal → Horse · hill-mount-1**. The Hill CPU mounts the rider. The [browser checks](../../tests/browser/mountedRedPike.spec.ts) verify both distances, rein alignment and the fitted infantry fallback. The [pose tests](../../tests/battlefield/mountedGreenPike.test.ts) cover both riders, including boot contact, recoil and spear travel, and sample the colors of the Red formation shield.
+
+Compare the [concept and game](reference/mounted/mounted-red-pike-concept.png), [before and after](reference/mounted/mounted-red-pike-before-after.png), [portrait](reference/mounted/mounted-red-pike-portrait.png), [both sides](reference/mounted/mounted-red-pike-both-sides.png), [front and rear](reference/mounted/mounted-red-pike-front-rear.png) and [formation view](reference/mounted/mounted-red-pike-formation.png). The stills isolate the rider in Reed's tick-26 observation. For the [canter views](reference/mounted/mounted-red-pike-canter.png), the browser fixture gave Hill player controls to issue the normal mount and charge orders in that scenario.
 
 ## Draft harness
 
@@ -125,7 +142,7 @@ The [geometry tests](../../tests/battlefield/twoWheeledCart.test.ts) check both 
 ## Existing assets and playtests
 
 - The stock horse, saddle, girth and draft collar are built in TypeScript. They cover loading and failed requests. Free horses stay bare. [Horse and tack source](../../src/battlefield/animalVisuals.ts)
-- Mounted Green Pike has a dedicated seated skin. Other riders use the existing warrior skins and mounted pose. The relevant fallback body files are [Reed Norse inspection](../../public/assets/warrior-reed-high.glb), [Reed Norse formation](../../public/assets/warrior-reed-low.glb), [Hill Norse inspection](../../public/assets/warrior-hill-high.glb), and [Hill Norse formation](../../public/assets/warrior-hill-low.glb). [Rider pose source](../../src/battlefield/warriorPose.ts) · [Battlefield placement](../../src/battlefield/scene.ts)
+- Mounted Green Pike and Red Pike have dedicated seated skins. Other riders use the existing warrior skins and mounted pose. The relevant fallback body files are [Reed Norse inspection](../../public/assets/warrior-reed-high.glb), [Reed Norse formation](../../public/assets/warrior-reed-low.glb), [Hill Norse inspection](../../public/assets/warrior-hill-high.glb), and [Hill Norse formation](../../public/assets/warrior-hill-low.glb). [Rider pose source](../../src/battlefield/warriorPose.ts) · [Battlefield placement](../../src/battlefield/scene.ts)
 - Draft transport uses the cart and carriage meshes. [Vehicle visual source](../../src/battlefield/vehicleVisuals.ts) · [Horse profile and dimensions](../../packages/simulation/src/animalProfiles.ts)
 - Run the existing scenarios and capture each camera distance before replacing the art. [Mounted trial](http://127.0.0.1:5173/?mode=command&arena=mounted-horses&renderer=webgl) · [Mounted Charge](http://127.0.0.1:5173/?mode=command&arena=mounted-charge&renderer=webgl) · [Mounted Ford](http://127.0.0.1:5173/?mode=command&arena=mounted-ford&renderer=webgl) · [Mounted checkpoint](m5-mounted-checkpoint.md)
 

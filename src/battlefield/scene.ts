@@ -271,11 +271,16 @@ type ImportedWarriorArt =
   | 'green-bow'
   | 'green-sword'
   | 'red-pike'
+  | 'mounted-red-pike'
   | 'red-axe'
   | 'red-bow'
   | 'red-sword';
 type ImportedWarriorAsset = ImportedWarriorArt | `${ImportedWarriorArt}-low`;
 type WarriorArt = 'stock' | ImportedWarriorArt;
+const MOUNTED_WARRIOR_FALLBACK: Partial<Record<ImportedWarriorArt, ImportedWarriorArt>> = {
+  'mounted-green-pike': 'green-pike',
+  'mounted-red-pike': 'red-pike',
+};
 export type WarriorCulture = 'norse' | 'frankish';
 type WarriorContainers = Readonly<Record<'reed' | 'hill', Record<WarriorDetail, AssetContainer>>>;
 type RenderQualificationHost = {
@@ -2638,7 +2643,8 @@ export class BattlefieldScene {
 
   private availableWarriorSkin(art: ImportedWarriorArt | undefined, detail: WarriorDetail) {
     if (!art) return undefined;
-    const candidates = art === 'mounted-green-pike' ? ([art, 'green-pike'] as const) : [art];
+    const fallback = MOUNTED_WARRIOR_FALLBACK[art];
+    const candidates = fallback ? [art, fallback] : [art];
     for (const candidate of candidates) {
       const container = this.warriorArtContainer(candidate, detail);
       if (container) return { art: candidate, detail, container };
@@ -2671,6 +2677,7 @@ export class BattlefieldScene {
         ? 'green-pike'
         : undefined;
     if (kitFaction === 'hill') {
+      if (ridingHorse && gear.has('Spear')) return 'mounted-red-pike';
       if (mounted) return undefined;
       if (gear.has('Spear')) return 'red-pike';
       if (gear.has('Axe')) return 'red-axe';
@@ -2758,7 +2765,7 @@ export class BattlefieldScene {
     }
     const leaderCloakMeshes = meshes.filter((mesh) => belongsToSourceNode(mesh, 'LeaderCloak'));
     const reinGrip =
-      imported?.art === 'mounted-green-pike'
+      imported?.art === 'mounted-green-pike' || imported?.art === 'mounted-red-pike'
         ? nodes.find(
             (node): node is TransformNode =>
               node instanceof TransformNode && node.name === prefix + 'Hand.L',

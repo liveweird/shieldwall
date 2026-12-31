@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
+import { redFormationShield } from './mounted-pike-gear.mjs';
 import { BinaryStore, encodeGlb } from './generate-warriors.mjs';
 
 const assets = new URL('../../public/assets/', import.meta.url);
@@ -10,6 +11,7 @@ const sourceAssets = {
   tack: 'riding-tack',
   pike: 'green-pike',
   'mounted-green-pike': 'mounted-green-pike',
+  'mounted-red-pike': 'mounted-red-pike',
   axe: 'green-axe',
   bow: 'green-bow',
   sword: 'green-sword',
@@ -204,6 +206,7 @@ function weldMesh(attributes, indices, texture, strands) {
       JOINTS_0: compactAttribute(attributes.JOINTS_0, representatives, 4),
       WEIGHTS_0: compactAttribute(attributes.WEIGHTS_0, representatives, 4),
     },
+    representatives,
     indices: Uint32Array.from(triangles),
     strands: hair,
   };
@@ -232,8 +235,9 @@ function lockedVertices(positions, seams) {
 }
 
 function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, texture) {
-  // Retain the three painted reed heads and the thin, angled rim.
-  const mountedShield = mesh.name === 'Shield' && model.asset === 'mounted-green-pike';
+  // Retain the painted reeds or stepped cross and the thin, angled rim.
+  const mountedShield = mesh.name === 'Shield' && model.asset.startsWith('mounted-');
+  const redRider = model.asset === 'mounted-red-pike';
   const target = mountedShield ? 790 : triangleTargets[mesh.name];
   if (!target || mesh.primitives.length !== 1)
     throw new Error(`Unexpected fitted mesh ${mesh.name}.`);
@@ -246,28 +250,100 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
   // The original atlas places even adjacent faces on separate UV islands.
   // Baking its colors before welding allows those edges to simplify without
   // moving texture coordinates from one part of the costume to another.
-  const { attributes, indices, strands } = weldMesh(
-    sourceAttributes,
-    model.accessor(primitive.indices),
-    texture,
-    sourceStrands,
-  );
+  const {
+    attributes: welded,
+    representatives,
+    indices,
+    strands,
+  } = weldMesh(sourceAttributes, model.accessor(primitive.indices), texture, sourceStrands);
+  // Use explicit color boundaries for the stepped cross. Interpolating
+  // colors across a simplified disk turns the corners into spikes.
+  const shield = mountedShield && redRider ? redFormationShield(welded, indices) : undefined;
+  const attributes = shield?.attributes ?? welded;
   const { values, stride, weights } = simplificationAttributes(attributes, jointCount, strands);
+  if (redRider && mesh.name === 'Body') weights.fill(0.165, 3, 6);
   if (mountedShield) weights.fill(0.42, 3, 6);
   // Preserve the cut edges the body shares with independent fitted gear and
   // the extremities of the original silhouette. Other open edges can simplify.
-  const [simplified, error] = MeshoptSimplifier.simplifyWithAttributes(
-    indices,
-    attributes.POSITION,
-    3,
-    values,
-    stride,
-    weights,
-    lockedVertices(attributes.POSITION, seams),
-    Math.min(target * 3, indices.length),
-    0.095,
-    mesh.name === 'Body' || mesh.name === 'RidingTack' ? ['Prune'] : [],
-  );
+  function simplify(triangles, budget) {
+    return MeshoptSimplifier.simplifyWithAttributes(
+      triangles,
+      attributes.POSITION,
+      3,
+      values,
+      stride,
+      weights,
+      lockedVertices(attributes.POSITION, seams),
+      Math.min(budget * 3, triangles.length),
+      0.095,
+      mesh.name === 'Body' || mesh.name === 'RidingTack' ? ['Prune'] : [],
+    );
+  }
+
+  function simplifyRider() {
+    // The fitted atlas separates the source torso, infantry head and
+    // boots, and reconstructed cloth. Give each a share of the budget
+    // so the dense seams can't crowd out the face or stirrup contacts.
+    const groups = { torso: [], head: [], boots: [], repairs: [] };
+    const budgets = { torso: 1510, head: 700, boots: 390, repairs: 760 };
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i],
+        offset = 2 * representatives[a];
+      const u = sourceAttributes.TEXCOORD_0[offset],
+        v = sourceAttributes.TEXCOORD_0[offset + 1];
+      const region =
+        u < 2 / 3
+          ? 'torso'
+          : v > 0.5
+            ? 'repairs'
+            : attributes.POSITION[3 * a + 1] > 1.4
+              ? 'head'
+              : 'boots';
+      // Welding the cap and side vertices of a cuff exposes opposing
+      // winding at the rim. Orient the triangles by the surface normal
+      // so the simplifier sees a continuous closed sleeve.
+      let b = indices[i + 1],
+        c = indices[i + 2];
+      if (region === 'repairs') {
+        const p = attributes.POSITION,
+          n = attributes.NORMAL;
+        const ab = [0, 1, 2].map((k) => p[3 * b + k] - p[3 * a + k]);
+        const ac = [0, 1, 2].map((k) => p[3 * c + k] - p[3 * a + k]);
+        const winding = ab.reduce(
+          (s, x, k) =>
+            s + (x * ac[(k + 1) % 3] - ac[k] * ab[(k + 1) % 3]) * n[3 * a + ((k + 2) % 3)],
+          0,
+        );
+        if (winding < 0) [b, c] = [c, b];
+      }
+      groups[region].push(a, b, c);
+    }
+    const result = [];
+    let maxError = 0;
+    for (const [region, group] of Object.entries(groups)) {
+      // Each closure bridges a gap in the sculpt. Simplify these small
+      // components by shape without pruning away an entire joint.
+      const [triangles, error] =
+        region === 'repairs'
+          ? MeshoptSimplifier.simplify(
+              Uint32Array.from(group),
+              attributes.POSITION,
+              3,
+              budgets[region] * 3,
+              0.2,
+              [],
+            )
+          : simplify(Uint32Array.from(group), budgets[region]);
+      result.push(...triangles);
+      maxError = Math.max(error, maxError);
+    }
+    return [result, maxError];
+  }
+  const [simplified, error] = shield
+    ? [shield.indices, 0]
+    : redRider && mesh.name === 'Body'
+      ? simplifyRider()
+      : simplify(indices, target);
   const remap = new Map();
   const compact = Uint16Array.from(simplified, (vertex) => {
     if (!remap.has(vertex)) remap.set(vertex, remap.size);

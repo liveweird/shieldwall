@@ -56,6 +56,14 @@ const RIDING_LEG_ANGLES = {
     [1.337, 0.777, 0.738],
     [-0.602, -0.775, 0.323],
   ],
+  'red-pike': [
+    [-0.464, -0.468, -0.229],
+    [1.426, -0.213, 0.053],
+    [-0.611, 0.946, -0.654],
+    [-0.679, 0.332, 0.325],
+    [1.441, 0.043, -0.172],
+    [-0.539, -0.733, 0.382],
+  ],
   'green-axe': [
     [-0.63, -0.427, -0.025],
     [1.383, -1.389, -1.309],
@@ -92,11 +100,12 @@ const RIDING_OFFSETS = new Map(
     ]),
   ]),
 );
-// The dedicated Green Pike mesh already sits in the saddle in its bind pose.
-RIDING_OFFSETS.set(
-  'mounted-green-pike',
-  new Map(['Hips', ...RIDING_LEG_JOINTS].map((name) => [name, Quaternion.Identity()])),
+// The dedicated rider meshes already sit in the saddle in their bind poses.
+const SADDLE_BIND_OFFSETS = new Map(
+  ['Hips', ...RIDING_LEG_JOINTS].map((name) => [name, Quaternion.Identity()]),
 );
+RIDING_OFFSETS.set('mounted-green-pike', SADDLE_BIND_OFFSETS);
+RIDING_OFFSETS.set('mounted-red-pike', SADDLE_BIND_OFFSETS);
 
 export async function loadWarriorContainer(source: string | Uint8Array, scene: Scene) {
   const { GLTFLoaderAnimationStartMode } = await import('@babylonjs/loaders/glTF');

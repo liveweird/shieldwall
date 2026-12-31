@@ -41,10 +41,56 @@ function stirrupContact(parts: readonly Mesh[], tread: Vector3): number {
   return distance;
 }
 
-it.each(['high', 'low'])(
-  'fits the %s mounted Green Pike to the stirrups and keeps a rigid spear through the thrust',
-  async (detail) => {
-    const asset = detail === 'low' ? 'mounted-green-pike-low.glb' : 'mounted-green-pike.glb';
+// Sample the face in shield space before any clip rotates the left hand.
+function expectSteppedCross(mesh: Mesh) {
+  const centre = new Vector3(-0.505, 1.137, 0.005);
+  const normal = new Vector3(-0.982, 0.035, 0.19).normalize();
+  const forward = new Vector3(0.19, 0, 0.982).normalize();
+  const up = Vector3.Cross(normal, forward).normalize();
+  const colors = mesh.getVerticesData('color')!;
+  const stride = colors.length / mesh.getTotalVertices();
+  const positions = posedPositions(mesh);
+  const indices = mesh.getIndices()!;
+  function sample(u: number, v: number) {
+    const start = centre.add(forward.scale(u)).add(up.scale(v)).add(normal.scale(0.1));
+    const ray = new Ray(start, normal.negate());
+    let nearest = Infinity,
+      red = 0;
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i],
+        b = indices[i + 1],
+        c = indices[i + 2];
+      const hit = ray.intersectsTriangle(
+        Vector3.FromArray(positions, a * 3),
+        Vector3.FromArray(positions, b * 3),
+        Vector3.FromArray(positions, c * 3),
+      );
+      if (!hit || hit.bu === null || hit.bv === null || hit.distance >= nearest) continue;
+      nearest = hit.distance;
+      red =
+        colors[a * stride] * hit.bu +
+        colors[b * stride] * hit.bv +
+        colors[c * stride] * (1 - hit.bu - hit.bv);
+    }
+    expect(nearest).toBeLessThan(0.11);
+    return red;
+  }
+  for (const sign of [-1, 1]) {
+    expect(sample(0.31 * sign, 0.015)).toBeGreaterThan(2.5 * sample(0.25 * sign, 0.015));
+    expect(sample(0.015, 0.31 * sign)).toBeGreaterThan(2.5 * sample(0.015, 0.25 * sign));
+    expect(sample(0.14 * sign, 0.135)).toBeGreaterThan(2.5 * sample(0.22 * sign, 0.22));
+  }
+}
+
+it.each([
+  ['mounted-green-pike', 'high'],
+  ['mounted-green-pike', 'low'],
+  ['mounted-red-pike', 'high'],
+  ['mounted-red-pike', 'low'],
+] as const)(
+  'fits the %s %s rider to the stirrups and keeps a rigid spear through the thrust',
+  async (art, detail) => {
+    const asset = art + (detail === 'low' ? '-low.glb' : '.glb');
     const bytes = await readFile(new URL(`../../public/assets/${asset}`, import.meta.url));
     const { issues } = await validateBytes(bytes);
     expect(issues.numErrors + issues.numWarnings, JSON.stringify(issues.messages)).toBe(0);
@@ -82,7 +128,21 @@ it.each(['high', 'low'])(
         expect(Vector3.Distance(joint('Hand.R'), new Vector3(0.415, 1.41, 0.431))).toBeLessThan(
           0.015,
         );
-        const rig = new WarriorRig(instance.animationGroups, prefix, 'mounted-green-pike');
+        if (art === 'mounted-red-pike' && detail === 'low') {
+          // A single simplification pass used to spend nearly the whole
+          // budget on the seams and collapse the helmet to a point.
+          let helmetVertices = 0;
+          for (const mesh of body) {
+            const positions = posedPositions(mesh);
+            for (let i = 1; i < positions.length; i += 3) if (positions[i] > 1.77) helmetVertices++;
+          }
+          expect(helmetVertices).toBeGreaterThan(50);
+          expect(
+            parts.reduce((sum, mesh) => sum + mesh.getTotalIndices() / 3, 0),
+          ).toBeLessThanOrEqual(4500);
+          expectSteppedCross(belongingTo('Shield')[0]);
+        }
+        const rig = new WarriorRig(instance.animationGroups, prefix, art);
         const pose = (clip: string, progress: number) =>
           rig.apply(clip, progress, 1, undefined, true, false, 0, true);
         pose('Idle', 0);
