@@ -1455,14 +1455,29 @@ export class BattlefieldScene {
     this.camera.movement.resetPanVelocity();
     const { x, y, z } = contact.positionMeters;
     const dog = contact.species === 'dog';
-    const height = contact.body.withersHeightMeters * (dog ? 0.69 : 0.6);
-    this.camera.setTarget(new Vector3(x, y + height, z));
+    const camel = contact.species === 'dromedary';
+    const height = contact.body.withersHeightMeters * (dog || camel ? 0.69 : 0.6);
+    // Leave room for the long neck on the near side of the three-quarter view.
+    const forward = camel ? 0.26 : 0;
+    this.camera.setTarget(
+      new Vector3(
+        x + forward * Math.sin(contact.facingRadians),
+        y + height,
+        z + forward * Math.cos(contact.facingRadians),
+      ),
+    );
     if (dog) {
       // The standard five-metre zoom limit leaves a dog too small to inspect.
       this.camera.lowerRadiusLimit = 0.65;
       this.camera.minZ = 0.06;
       this.camera.radius = Math.max(1.55, 1.55 / this.engine.getAspectRatio(this.camera));
       this.camera.alpha = Math.PI / 2 - contact.facingRadians - 0.72;
+      this.camera.beta = 1.38;
+    } else if (camel) {
+      this.camera.lowerRadiusLimit = 1;
+      this.camera.minZ = 0.06;
+      this.camera.radius = Math.max(4.35, 4.5 / this.engine.getAspectRatio(this.camera));
+      this.camera.alpha = Math.PI / 2 - contact.facingRadians - 1.08;
       this.camera.beta = 1.38;
     } else {
       this.camera.lowerRadiusLimit = this.spearmanArtPreview ? 0.48 : 5;

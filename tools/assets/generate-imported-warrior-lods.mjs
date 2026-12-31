@@ -9,6 +9,7 @@ const assets = new URL('../../public/assets/', import.meta.url);
 const sourceAssets = {
   horse: 'bare-horse',
   dog: 'bare-dog',
+  dromedary: 'bare-dromedary',
   tack: 'riding-tack',
   pike: 'green-pike',
   'mounted-green-pike': 'mounted-green-pike',
@@ -28,6 +29,7 @@ const defaultSelections = ['pike', 'axe', 'bow'];
 const triangleTargets = {
   HorseBody: 3600,
   DogBody: 3200,
+  DromedaryBody: 3600,
   RidingTack: 1500,
   Body: 1800,
   Spear: 220,
@@ -417,8 +419,12 @@ async function generate(asset) {
   const store = new BinaryStore();
   const nodes = structuredClone(gltf.nodes);
   const primaryMesh =
-    { 'bare-dog': 'DogBody', 'bare-horse': 'HorseBody', 'riding-tack': 'RidingTack' }[asset] ??
-    'Body';
+    {
+      'bare-dog': 'DogBody',
+      'bare-dromedary': 'DromedaryBody',
+      'bare-horse': 'HorseBody',
+      'riding-tack': 'RidingTack',
+    }[asset] ?? 'Body';
   const body = gltf.meshes.find(({ name }) => name === primaryMesh);
   if (!body) throw new Error('The fitted model needs a Body mesh.');
   const bodyPoints = pointsFor(positionsFor(body, model));
