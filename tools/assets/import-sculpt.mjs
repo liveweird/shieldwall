@@ -56,6 +56,10 @@ export async function importSculpt({
   hairMask,
   measure = ([, y]) => y,
   segment,
+  prepare,
+  joinEquipment = true,
+  packTexture,
+  jointPosition = world,
   equipment = { Spear: 'Hand.R', Shield: 'Hand.L' },
   finish,
 }) {
@@ -82,8 +86,19 @@ export async function importSculpt({
     normal = attribute(NORMAL),
     tangent = attribute(TANGENT);
   await MeshoptSimplifier.ready;
+  const sourceIndices = attribute(primitive.indices, Uint32Array);
+  const selected = prepare
+    ? await prepare({
+        pos,
+        normal,
+        tangent,
+        uv,
+        faces: sourceIndices,
+        image: view(input.images[0].bufferView),
+      })
+    : sourceIndices;
   const [indices, error] = MeshoptSimplifier.simplifyWithAttributes(
-    attribute(primitive.indices, Uint32Array),
+    selected,
     pos,
     3,
     uv,
@@ -107,7 +122,7 @@ export async function importSculpt({
     inverseBind = [];
   for (const [name, parent, offset] of JOINTS) {
     const base = origins.get(parent) ?? [0, 0, 0];
-    const xyz = pivots[name] ? world(pivots[name]) : base.map((v, i) => v + offset[i]);
+    const xyz = pivots[name] ? jointPosition(pivots[name]) : base.map((v, i) => v + offset[i]);
     origins.set(name, xyz);
     nodeByJoint.set(name, nodes.length);
     if (parent) (nodes[nodeByJoint.get(parent)].children ??= []).push(nodes.length);
@@ -170,7 +185,7 @@ export async function importSculpt({
       const [x, y, z] = xyz;
       const key = xyz.join(',');
       const seam = seams.get(key);
-      if (name === 'Body' && seam) {
+      if (joinEquipment && name === 'Body' && seam) {
         part.positions.push(...seam.position);
         part.joints.splice(4 * i, 4, seam.bone, 0, 0, 0);
         part.weights.splice(4 * i, 4, 1, 0, 0, 0);
@@ -216,12 +231,12 @@ export async function importSculpt({
   const images = [];
   for (let i = 0; i < 3; i++) {
     const painted = i === 0 && paint ? albedo : surfaces?.[i];
-    const texture = await (
+    const layer = (
       painted
         ? sharp(painted, { raw: { width: info.width, height: info.height, channels: 3 } })
         : sharp(view(input.images[i].bufferView))
-    )
-      .resize(i === 0 ? 2048 : 1024)
+    ).resize(i === 0 ? 2048 : 1024);
+    const texture = await (packTexture ? await packTexture(layer, i) : layer)
       .jpeg({ quality: i === 0 ? 92 : 87, chromaSubsampling: '4:4:4' })
       .toBuffer();
     images.push({ bufferView: store.add(texture), mimeType: 'image/jpeg' });

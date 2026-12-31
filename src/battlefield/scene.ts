@@ -266,6 +266,7 @@ export interface RoutePreviewTelemetry {
 type WarriorDetail = 'high' | 'low';
 type ImportedWarriorArt =
   | 'green-pike'
+  | 'mounted-green-pike'
   | 'green-axe'
   | 'green-bow'
   | 'green-sword'
@@ -297,6 +298,7 @@ interface FigureSkin {
   rig: WarriorRig;
   nockedArrow?: Mesh;
   rigidShield?: RigidShieldHandle;
+  reinGrip?: TransformNode;
 }
 
 function setLeaderCloakVisibility(skin: FigureSkin, own: boolean, leader: boolean): void {
@@ -882,7 +884,7 @@ export class BattlefieldScene {
     this.updateHeardSounds();
     if (observation?.animalContacts !== undefined) {
       const tackRoles = new Map<string, HorseTackRole>();
-      const seatedHorseIds = new Set<string>();
+      const seatedRiders = new Map<string, string>();
       for (const { entityId, species, visibility, activity } of observation.animalContacts) {
         if (species !== 'horse' || visibility !== 'visible') continue;
         if (activity === 'ridden') tackRoles.set(entityId, 'riding');
@@ -892,15 +894,22 @@ export class BattlefieldScene {
         else if (hasAuthoredDraftHarness(observation.scenarioId, entityId))
           tackRoles.set(entityId, 'draft');
       }
-      for (const { horseEntityId, phase } of observation.mounts ?? []) {
+      for (const { horseEntityId, riderEntityId, phase } of observation.mounts ?? []) {
         tackRoles.set(horseEntityId, 'riding');
-        if (phase === 'mounted' || phase === 'dismounting') seatedHorseIds.add(horseEntityId);
+        if (phase === 'mounted' || phase === 'dismounting')
+          seatedRiders.set(horseEntityId, riderEntityId);
       }
       for (const { horseEntityId, phase } of observation.harnesses ?? [])
         if (phase !== 'awaiting-landing') tackRoles.set(horseEntityId, 'draft');
-      this.animals ??= new AnimalVisuals(this.scene, this.shadows, this.callbacks.onAnimalVisual);
+      this.animals ??= new AnimalVisuals(
+        this.scene,
+        this.shadows,
+        this.callbacks.onAnimalVisual,
+        (riderId) =>
+          this.figures.get(riderId)?.skin.reinGrip?.computeWorldMatrix(true).getTranslation(),
+      );
       this.callbacks.onAnimalVisual(
-        this.animals.update(observation.animalContacts, tackRoles, seatedHorseIds),
+        this.animals.update(observation.animalContacts, tackRoles, seatedRiders),
       );
     }
     if (observation?.groundPackContacts !== undefined) {
@@ -2560,6 +2569,7 @@ export class BattlefieldScene {
     leader = false,
     mounted = false,
     drivingCart = false,
+    ridingHorse = false,
   ): Figure {
     const root = new TransformNode(`figure-${entityId}`, this.scene);
     const reedKit = this.observation?.factionId === 'hill' ? !own : own;
@@ -2571,7 +2581,17 @@ export class BattlefieldScene {
     const figure: Figure = {
       entityId,
       root,
-      skin: this.createFigureSkin(root, entityId, own, kitFaction, leader, 'low', visible, mounted),
+      skin: this.createFigureSkin(
+        root,
+        entityId,
+        own,
+        kitFaction,
+        leader,
+        'low',
+        visible,
+        mounted,
+        ridingHorse,
+      ),
       own,
       kitFaction,
       leader,
@@ -2581,7 +2601,7 @@ export class BattlefieldScene {
       pose: initialWarriorPoseState(),
       lastPoseTick: -1,
       mounted,
-      ridingHorse: false,
+      ridingHorse,
     };
     this.setStowedGear(figure);
     this.syncFigureShadowCasters(figure);
@@ -2616,12 +2636,28 @@ export class BattlefieldScene {
     return this.importedWarriorAssets.get(filename)?.container;
   }
 
+  private availableWarriorSkin(art: ImportedWarriorArt | undefined, detail: WarriorDetail) {
+    if (!art) return undefined;
+    const candidates = art === 'mounted-green-pike' ? ([art, 'green-pike'] as const) : [art];
+    for (const candidate of candidates) {
+      const container = this.warriorArtContainer(candidate, detail);
+      if (container) return { art: candidate, detail, container };
+      if (detail === 'high') {
+        // Keep a fitted silhouette while the inspection asset loads.
+        const low = this.warriorArtContainer(candidate, 'low');
+        if (low) return { art: candidate, detail: 'low' as const, container: low };
+      }
+    }
+    return undefined;
+  }
+
   private importedWarriorArtFor(
     entityId: string,
     own: boolean,
     kitFaction: keyof WarriorContainers,
     visible: Figure['visibleGear'],
     mounted: boolean,
+    ridingHorse: boolean,
   ): ImportedWarriorArt | undefined {
     if (this.warriorCulture !== 'norse' || visible.drivingCart) return undefined;
     const gear = visible.nodes;
@@ -2641,7 +2677,7 @@ export class BattlefieldScene {
       if (gear.has('Sword')) return 'red-sword';
       return undefined;
     }
-    if (gear.has('Spear')) return 'green-pike';
+    if (gear.has('Spear')) return ridingHorse ? 'mounted-green-pike' : 'green-pike';
     if (gear.has('Axe')) return 'green-axe';
     if (!mounted && gear.has('Sword')) return 'green-sword';
     return undefined;
@@ -2656,10 +2692,19 @@ export class BattlefieldScene {
     detail: WarriorDetail,
     visible: Figure['visibleGear'],
     mounted = false,
+    ridingHorse = false,
   ): FigureSkin {
-    const art = this.importedWarriorArtFor(entityId, own, kitFaction, visible, mounted);
-    const imported = art ? this.warriorArtContainer(art, detail) : undefined;
-    const container = imported ?? this.warriorContainers[kitFaction][detail];
+    const art = this.importedWarriorArtFor(
+      entityId,
+      own,
+      kitFaction,
+      visible,
+      mounted,
+      ridingHorse,
+    );
+    const imported = this.availableWarriorSkin(art, detail);
+    detail = imported?.detail ?? detail;
+    const container = imported?.container ?? this.warriorContainers[kitFaction][detail];
     const prefix = `${own ? 'own' : 'contact'}-${entityId}-${detail}-`;
     const instance = container.instantiateModelsToScene(
       (name) => `${prefix}${name}`,
@@ -2712,8 +2757,15 @@ export class BattlefieldScene {
       }
     }
     const leaderCloakMeshes = meshes.filter((mesh) => belongsToSourceNode(mesh, 'LeaderCloak'));
+    const reinGrip =
+      imported?.art === 'mounted-green-pike'
+        ? nodes.find(
+            (node): node is TransformNode =>
+              node instanceof TransformNode && node.name === prefix + 'Hand.L',
+          )
+        : undefined;
     const skin: FigureSkin = {
-      art: (imported && art) || 'stock',
+      art: imported?.art ?? 'stock',
       detail,
       rootNodes: instance.rootNodes,
       animations: instance.animationGroups,
@@ -2721,7 +2773,8 @@ export class BattlefieldScene {
       equipmentNodes,
       meshes,
       leaderCloakMeshes,
-      rig: new WarriorRig(instance.animationGroups, prefix, (imported && art) || 'stock'),
+      rig: new WarriorRig(instance.animationGroups, prefix, imported?.art ?? 'stock'),
+      ...(reinGrip ? { reinGrip } : {}),
     };
     if (detail === 'high' && visible.arrowLength) {
       // Parent the display shaft to the skinned string. Flight belongs to
@@ -2807,15 +2860,13 @@ export class BattlefieldScene {
         figure.kitFaction,
         figure.visibleGear,
         figure.mounted,
+        figure.ridingHorse,
       );
-      let imported = art ? this.warriorArtContainer(art, detail) : undefined;
-      if (art && detail === 'high' && !imported) {
-        // Keep the fitted silhouette while the inspection asset loads.
-        imported = this.warriorArtContainer(art, 'low');
-        if (imported) detail = 'low';
-      }
-      const nextArt = (imported && art) || 'stock';
-      if (figure.skin.detail !== detail || figure.skin.art !== nextArt)
+      const imported = this.availableWarriorSkin(art, detail);
+      if (
+        figure.skin.detail !== (imported?.detail ?? detail) ||
+        figure.skin.art !== (imported?.art ?? 'stock')
+      )
         changes.push({ figure, detail });
     };
     for (const figure of this.figures.values()) {
@@ -2834,7 +2885,12 @@ export class BattlefieldScene {
     }
   }
 
-  private replaceFigureSkin(figure: Figure, detail: WarriorDetail, mounted = figure.mounted): void {
+  private replaceFigureSkin(
+    figure: Figure,
+    detail: WarriorDetail,
+    mounted = figure.mounted,
+    ridingHorse = figure.ridingHorse,
+  ): void {
     const previous = figure.skin;
     figure.skin = this.createFigureSkin(
       figure.root,
@@ -2845,6 +2901,7 @@ export class BattlefieldScene {
       detail,
       figure.visibleGear,
       mounted,
+      ridingHorse,
     );
     // A fitted sculpt has different bind landmarks from the stock models.
     if (figure.skin.art !== previous.art) delete figure.poseTransition;
@@ -2928,25 +2985,33 @@ export class BattlefieldScene {
     equipment: EquipmentLoadout | undefined,
     weaponState: WeaponState | undefined,
     mounted: boolean,
+    ridingHorse: boolean,
     drivingCart = false,
   ): void {
     const visible = visibleEquipment(equipment, weaponState, drivingCart);
-    if (figure.equipmentKey === visible.key && figure.mounted === mounted) return;
+    if (
+      figure.equipmentKey === visible.key &&
+      figure.mounted === mounted &&
+      figure.ridingHorse === ridingHorse
+    )
+      return;
     const art = this.importedWarriorArtFor(
       figure.entityId,
       figure.own,
       figure.kitFaction,
       visible,
       mounted,
+      ridingHorse,
     );
+    const imported = this.availableWarriorSkin(art, figure.skin.detail);
     // Stock skins omit the dagger unless the loadout includes one.
     const rebuild =
-      (figure.skin.art !== 'stock' && figure.skin.art !== art) ||
+      (figure.skin.art !== 'stock' && figure.skin.art !== (imported?.art ?? 'stock')) ||
       (visible.dagger && !figure.visibleGear.dagger);
     figure.equipmentKey = visible.key;
     figure.visibleGear = visible;
     if (rebuild) {
-      this.replaceFigureSkin(figure, figure.skin.detail, mounted);
+      this.replaceFigureSkin(figure, figure.skin.detail, mounted, ridingHorse);
       return;
     }
     if (art && figure.skin.art === 'stock') this.figureDetailDirty = true;
@@ -2984,6 +3049,7 @@ export class BattlefieldScene {
         leader,
         mounted,
         !!cartDriver,
+        ridingHorse,
       );
     }
     if (figure.leader !== leader) {
@@ -2992,7 +3058,14 @@ export class BattlefieldScene {
       this.syncFigureShadowCasters(figure);
       this.invalidateShadows();
     }
-    this.updateFigureEquipment(figure, entity.equipment, entity.weaponState, mounted, !!cartDriver);
+    this.updateFigureEquipment(
+      figure,
+      entity.equipment,
+      entity.weaponState,
+      mounted,
+      ridingHorse,
+      !!cartDriver,
+    );
     figure.root.position.set(
       entity.positionMeters.x,
       entity.positionMeters.y,
@@ -3057,6 +3130,7 @@ export class BattlefieldScene {
         false,
         mounted,
         !!cartDriver,
+        ridingHorse,
       );
     }
     this.updateFigureEquipment(
@@ -3064,6 +3138,7 @@ export class BattlefieldScene {
       contact.equipment,
       contact.weaponState,
       mounted,
+      ridingHorse,
       !!cartDriver,
     );
     figure.root.position.set(
@@ -3209,11 +3284,13 @@ export class BattlefieldScene {
     const mounted = input.mounted === true;
     const ridingHorse = input.ridingHorse === true;
     const cartSeatChanged = !!figure.cartDriver !== !!cartDriver;
-    const mountedChanged = figure.mounted !== mounted || figure.ridingHorse !== ridingHorse;
+    const ridingChanged = figure.ridingHorse !== ridingHorse;
+    const mountedChanged = figure.mounted !== mounted || ridingChanged;
     if (
       figure.lastPoseTick >= 0 &&
       !cartSeatChanged &&
       !cartDriver &&
+      !ridingChanged &&
       (previous.clip !== pose.clip || mountedChanged)
     ) {
       figure.poseTransition = {
@@ -3230,7 +3307,9 @@ export class BattlefieldScene {
       figure.root.position.copyFrom(cartDriverPosition(vehicle));
       figure.root.rotation.set(0, vehicle.facingRadians, 0);
     } else delete figure.cartDriver;
-    if (cartSeatChanged || cartDriver) delete figure.poseTransition;
+    // At the seating tick the figure jumps to its new origin and may also
+    // switch rigs. Mixing the old leg pose here can pull boots through the horse.
+    if (cartSeatChanged || cartDriver || ridingChanged) delete figure.poseTransition;
     if (showingContact || (input.settled && pose.clip === 'Fall')) delete figure.poseTransition;
     if (
       input.tick !== figure.lastPoseTick ||

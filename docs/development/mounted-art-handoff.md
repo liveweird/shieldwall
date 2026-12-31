@@ -42,9 +42,26 @@ Each file adds one skinned `RidingTack` mesh. Its first 16 joints share the hors
 | Loose rein ends | 0 | 1.355 | 0.124 |
 | Gathered rein ends | −0.216 | 1.455 | 0.339 |
 
-In the [mounted approach drill](http://127.0.0.1:5173/?mode=command&arena=mounted-horses&mounted-layout=open&renderer=webgl), choose **Inspect animal → reed-mount-1** to view the unoccupied saddle. Use **Mount horse** and **1×** to seat the rider. The [asset and attachment tests](../../tests/battlefield/ridingTack.test.ts), [boot checks](../../tests/battlefield/warriorRig.test.ts) and [browser checks](../../tests/browser/ridingTack.spec.ts) cover the fitted equipment. The rein endpoint is a fixed grip target. Hand contact in every attack and turn still needs visual qualification.
+In the [mounted approach drill](http://127.0.0.1:5173/?mode=command&arena=mounted-horses&mounted-layout=open&renderer=webgl), choose **Inspect animal → reed-mount-1** to view the unoccupied saddle. Use **Mount horse** and **1×** to seat the rider. The [asset and attachment tests](../../tests/battlefield/ridingTack.test.ts), [boot checks](../../tests/battlefield/warriorRig.test.ts) and [browser checks](../../tests/browser/ridingTack.spec.ts) cover the fitted equipment. Mounted Green Pike supplies an animated rein grip. Other riders use the fixed target above. Hand contact in every attack and turn still needs visual qualification.
 
-The [concept comparison](reference/mounted/riding-horse-concept.png) shows the darker coat under battlefield lighting and the shorter drop of the empty reins. Compare the hanging irons from [both sides](reference/mounted/riding-horse-both-sides.png) and [the front](reference/mounted/riding-horse-front.png), then check the occupied treads [with Green Pike seated](reference/mounted/riding-horse-seated.png) and [at a canter](reference/mounted/riding-horse-canter.png). The WebGL captures hide order markers and the nearby standing rider for clarity.
+The [concept comparison](reference/mounted/riding-horse-concept.png) shows the darker coat under battlefield lighting and the shorter drop of the empty reins. Compare the hanging irons from [both sides](reference/mounted/riding-horse-both-sides.png) and [the front](reference/mounted/riding-horse-front.png), then check the occupied treads [with the earlier Green Pike pose](reference/mounted/riding-horse-seated.png) and [at a canter](reference/mounted/riding-horse-canter.png). The WebGL captures hide order markers and the nearby standing rider for clarity.
+
+## Mounted Green Pike
+
+The [mounted concept](../design/reference/mounted/green-pike.png) sets the forward seat, green cloak, upright spear and gold reeds on a round shield. The supplied `mounted_green_pike.glb` combines rider, horse and tack in one mesh. The [importer](../../tools/assets/import-mounted-green-pike.mjs) isolates the seated rider so the existing horse and saddle can keep moving through mounting, riding and dismounting.
+
+Run `sh tools/assets/import-mounted-green-pike.sh "$HOME/Downloads/mounted_green_pike.glb"` from the repository root. The adapter checks SHA-256 `296244d5bd593de47add2134bc0566cef884f674193b903326aa669b98642c6a` and reads the fitted [infantry Green Pike](../../public/assets/green-pike.glb) for the head, boots and leg wraps. The source head faced sideways and had hollow eyes. Its boots included parts of the stirrups. The infantry parts keep the same soldier recognizable across the handoff, including his hair variation. The mounted sculpt supplies the torso, cloak, tunic, sleeves and hands. The adapter repairs the pale patches on the far side and closes the gaps at the seat and wrists.
+
+The [equipment fit](../../tools/assets/mounted-pike-gear.mjs) restores a 0.90 m round shield with the original painted reeds and a planked back. The source shaft stopped inside the horse. A continuous 2.20 m spear now crosses the right grip and clears the boot. The seated pose is built into both assets. In rider space the hips sit at Y 0.960 m, the left grip at (−0.216, 1.005, 0.339) and the spear grip at (0.415, 1.410, 0.431). Adding the 0.450 m seated elevation places the boots on the occupied treads. The reins follow the animated left hand.
+
+| Asset | Triangles including leader clasp | Surface |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/mounted-green-pike.glb) | 53,539 | Combined rider and infantry textures |
+| [Formation](../../public/assets/mounted-green-pike-low.glb) | 2,960 | Vertex colors sampled from the inspection model |
+
+Compare the [concept and game](reference/mounted/mounted-green-pike-concept.png), [previous and current riders](reference/mounted/mounted-green-pike-before-after.png), [portrait](reference/mounted/mounted-green-pike-portrait.png), [both sides](reference/mounted/mounted-green-pike-both-sides.png) and [front and rear](reference/mounted/mounted-green-pike-front-rear.png). Check the silhouette [at formation distance](reference/mounted/mounted-green-pike-formation.png) and the seat [at a canter](reference/mounted/mounted-green-pike-canter.png).
+
+The [pose tests](../../tests/battlefield/mountedGreenPike.test.ts) check both boots, hit recoil and spear reach at both detail levels. The [WebGL tests](../../tests/browser/mountedGreenPike.spec.ts) cover the rein grip, detail changes, dismounting and fallback to the infantry model if the mounted files cannot load. The rider fit leaves simulation reach, movement and contact rules unchanged.
 
 ## Draft harness
 
@@ -108,7 +125,7 @@ The [geometry tests](../../tests/battlefield/twoWheeledCart.test.ts) check both 
 ## Existing assets and playtests
 
 - The stock horse, saddle, girth and draft collar are built in TypeScript. They cover loading and failed requests. Free horses stay bare. [Horse and tack source](../../src/battlefield/animalVisuals.ts)
-- The current rider uses the existing warrior skin and mounted pose. The relevant fallback body files are [Reed Norse inspection](../../public/assets/warrior-reed-high.glb), [Reed Norse formation](../../public/assets/warrior-reed-low.glb), [Hill Norse inspection](../../public/assets/warrior-hill-high.glb), and [Hill Norse formation](../../public/assets/warrior-hill-low.glb). [Rider pose source](../../src/battlefield/warriorPose.ts) · [Battlefield placement](../../src/battlefield/scene.ts)
+- Mounted Green Pike has a dedicated seated skin. Other riders use the existing warrior skins and mounted pose. The relevant fallback body files are [Reed Norse inspection](../../public/assets/warrior-reed-high.glb), [Reed Norse formation](../../public/assets/warrior-reed-low.glb), [Hill Norse inspection](../../public/assets/warrior-hill-high.glb), and [Hill Norse formation](../../public/assets/warrior-hill-low.glb). [Rider pose source](../../src/battlefield/warriorPose.ts) · [Battlefield placement](../../src/battlefield/scene.ts)
 - Draft transport uses the cart and carriage meshes. [Vehicle visual source](../../src/battlefield/vehicleVisuals.ts) · [Horse profile and dimensions](../../packages/simulation/src/animalProfiles.ts)
 - Run the existing scenarios and capture each camera distance before replacing the art. [Mounted trial](http://127.0.0.1:5173/?mode=command&arena=mounted-horses&renderer=webgl) · [Mounted Charge](http://127.0.0.1:5173/?mode=command&arena=mounted-charge&renderer=webgl) · [Mounted Ford](http://127.0.0.1:5173/?mode=command&arena=mounted-ford&renderer=webgl) · [Mounted checkpoint](m5-mounted-checkpoint.md)
 

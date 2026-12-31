@@ -85,14 +85,17 @@ it('retains the bridle and two independently rigged stirrup irons at both distan
   }
 });
 
-it('gathers the reins over the neck, seats both irons and releases them on dismount', async () => {
+it('gathers the reins at the rider grip through a tack swap and releases them on dismount', async () => {
   const engine = new NullEngine();
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   const camera = new FreeCamera('view', new Vector3(0, 0, 4), scene);
   const light = new DirectionalLight('sun', new Vector3(-1, -2, 1), scene);
   const shadows = new ShadowGenerator(256, light);
-  const visuals = new AnimalVisuals(scene, shadows);
+  let grip: Vector3 | undefined;
+  const visuals = new AnimalVisuals(scene, shadows, undefined, (riderId) =>
+    riderId === 'reed-rider' ? grip : undefined,
+  );
   const contact: AnimalContact = {
     entityId: 'mount',
     profileId: 'horse-v1',
@@ -107,6 +110,7 @@ it('gathers the reins over the neck, seats both irons and releases them on dismo
     visibility: 'visible',
   };
   const roles = new Map([[contact.entityId, 'riding']] as const);
+  const seatedRiders = new Map([[contact.entityId, 'reed-rider']] as const);
   vi.stubGlobal('fetch', async (path: string) => {
     const bytes = await readFile(new URL('../../public' + path, import.meta.url));
     return new Response(new Uint8Array(bytes));
@@ -139,9 +143,46 @@ it('gathers the reins over the neck, seats both irons and releases them on dismo
     }
     expect(joint('Crest').position.y).toBeGreaterThan(1.8);
     expect(joint('Rein').position.equalsWithEpsilon(new Vector3(-0.216, 1.455, 0.339))).toBe(true);
+
+    grip = new Vector3(1.49, 1.74, 0.22);
+    visuals.update(
+      [
+        {
+          ...contact,
+          activity: 'ridden',
+          positionMeters: { x: 1.6, y: 0.25, z: 0.5 },
+          facingRadians: 0.8,
+          gait: 'canter',
+          speedMetersPerSecond: 3,
+          observedTick: 1,
+        },
+      ],
+      roles,
+      seatedRiders,
+    );
+    const expectGrip = () =>
+      expect(
+        joint('Rein').computeWorldMatrix(true).getTranslation().equalsWithEpsilon(grip!, 0.001),
+      ).toBe(true);
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expectGrip();
+    grip.set(1.64, 1.71, 0.28);
+    camera.position.z = 25;
+    await vi.waitFor(
+      () => {
+        camera.getViewMatrix(true);
+        scene.onBeforeRenderObservable.notifyObservers(scene);
+        expect(visuals.telemetry().horseTack).toBe('low');
+        expectGrip();
+      },
+      { timeout: 5000 },
+    );
+    const rein = joint('Rein');
     visuals.update([contact], roles);
+    scene.onBeforeRenderObservable.notifyObservers(scene);
     expect(joint('Iron.L').position.equalsWithEpsilon(rest)).toBe(true);
     expect(joint('Iron.L').rotationQuaternion!.w).toBeCloseTo(1);
+    expect(rein.position.equalsWithEpsilon(new Vector3(0, 1.355, 0.124))).toBe(true);
     visuals.update([{ ...contact, visibility: 'last-seen' }], roles);
     expect(mesh('RidingTack')).toBeUndefined();
     expect(mesh('HorseBody')).toBeUndefined();

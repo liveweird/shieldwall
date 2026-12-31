@@ -72,6 +72,51 @@ describe('observed warrior rig', () => {
     }
   });
 
+  it('holds a sculpted seated pose while its thrust rotates the chest and spear hand', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    try {
+      const joints = [
+        'Hips',
+        'UpperLeg.L',
+        'LowerLeg.L',
+        'Foot.L',
+        'UpperLeg.R',
+        'LowerLeg.R',
+        'Foot.R',
+        'Chest',
+        'Hand.R',
+      ].map((name) => new TransformNode(`rider-${name}`, scene));
+      const group = new AnimationGroup('rider-Thrust', scene);
+      const rest = Quaternion.FromEulerAngles(-0.15, 0.05, 0.08);
+      const thrust = Quaternion.FromEulerAngles(0.45, 0.25, 0.09);
+      for (const joint of joints) {
+        joint.rotationQuaternion = rest.clone();
+        const track = new Animation(
+          'thrust',
+          'rotationQuaternion',
+          30,
+          Animation.ANIMATIONTYPE_QUATERNION,
+        );
+        track.setKeys([
+          { frame: 0, value: rest },
+          { frame: 30, value: thrust },
+        ]);
+        group.addTargetedAnimation(track, joint);
+      }
+
+      const rig = new WarriorRig([group], 'rider-', 'mounted-green-pike');
+      rig.apply('Thrust', 1, 1, undefined, true, false, 0, true);
+      for (const joint of joints.slice(0, -2))
+        expect(joint.rotationQuaternion?.equalsWithEpsilon(rest), joint.name).toBe(true);
+      for (const joint of joints.slice(-2))
+        expect(joint.rotationQuaternion?.equalsWithEpsilon(thrust), joint.name).toBe(true);
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
   it('loads the asset rigs idle and retains actual joint rotations between detail levels', async () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);

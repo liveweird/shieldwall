@@ -92,6 +92,11 @@ const RIDING_OFFSETS = new Map(
     ]),
   ]),
 );
+// The dedicated Green Pike mesh already sits in the saddle in its bind pose.
+RIDING_OFFSETS.set(
+  'mounted-green-pike',
+  new Map(['Hips', ...RIDING_LEG_JOINTS].map((name) => [name, Quaternion.Identity()])),
+);
 
 export async function loadWarriorContainer(source: string | Uint8Array, scene: Scene) {
   const { GLTFLoaderAnimationStartMode } = await import('@babylonjs/loaders/glTF');

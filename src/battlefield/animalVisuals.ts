@@ -1,5 +1,6 @@
 import {
   Color3,
+  Matrix,
   Mesh,
   MeshBuilder,
   Quaternion,
@@ -93,6 +94,7 @@ interface AnimalVisual {
     tackRole: HorseTackRole;
     draftCollar?: Mesh;
     seated: boolean;
+    seatedRiderId?: string;
     fitted?: FittedHorse;
   };
 }
@@ -164,6 +166,7 @@ export class AnimalVisuals {
     private readonly scene: Scene,
     private readonly shadows: ShadowGenerator,
     onHorseDetailChange?: (telemetry: AnimalVisualTelemetry) => void,
+    private readonly ridingReinGrip?: (riderId: string) => Vector3 | undefined,
   ) {
     this.root = new TransformNode('observed-free-animals', scene);
     this.horseCoat = animalMaterial(scene, 'animal-horse-coat', new Color3(0.38, 0.28, 0.2));
@@ -191,7 +194,7 @@ export class AnimalVisuals {
   update(
     contacts: readonly AnimalContact[],
     horseTackRoles?: ReadonlyMap<string, HorseTackRole>,
-    seatedHorseIds?: ReadonlySet<string>,
+    seatedRiders?: ReadonlyMap<string, string>,
   ): AnimalVisualTelemetry {
     this.latest = contacts;
     const expectedVisible = new Set<string>();
@@ -214,8 +217,8 @@ export class AnimalVisuals {
               : contact.activity === 'pulling'
                 ? 'draft'
                 : 'none');
-          horse.seated =
-            contact.activity === 'ridden' || seatedHorseIds?.has(contact.entityId) === true;
+          horse.seatedRiderId = seatedRiders?.get(contact.entityId);
+          horse.seated = contact.activity === 'ridden' || horse.seatedRiderId !== undefined;
           if (horse.tackRole === 'draft')
             horse.draftCollar ??= this.createDraftCollar(contact, visual);
           if (horse.fitted?.tack && horse.fitted.tack.role !== horse.tackRole)
@@ -781,9 +784,29 @@ export class AnimalVisuals {
         this.poseAnimal(visual, contact);
         changed = true;
       }
+      this.updateRidingRein(horse);
     }
     if (changed) this.shadows.getShadowMap()?.resetRefreshCounter();
     return changed;
+  }
+
+  private updateRidingRein(horse: NonNullable<AnimalVisual['horse']>): void {
+    if (!horse.seated || !this.ridingReinGrip) return;
+    const tack = horse.fitted?.tack;
+    if (tack?.role !== 'riding') return;
+    const rein = tack.adjustedJoints.find(({ node }) => node.name.endsWith('-Rein'));
+    if (!rein) return;
+    const grip = horse.seatedRiderId ? this.ridingReinGrip(horse.seatedRiderId) : undefined;
+    const parent = rein.node.parent;
+    if (grip && parent instanceof TransformNode) {
+      // The rider and horse are siblings. Match their positions after both
+      // have been posed and after any tack change for the new camera distance.
+      Vector3.TransformCoordinatesToRef(
+        grip,
+        Matrix.Invert(parent.computeWorldMatrix(true)),
+        rein.node.position,
+      );
+    } else rein.rest.addToRef(rein.offset, rein.node.position);
   }
 
   private swapHorseBody(

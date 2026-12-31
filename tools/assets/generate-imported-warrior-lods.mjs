@@ -9,6 +9,7 @@ const sourceAssets = {
   horse: 'bare-horse',
   tack: 'riding-tack',
   pike: 'green-pike',
+  'mounted-green-pike': 'mounted-green-pike',
   axe: 'green-axe',
   bow: 'green-bow',
   sword: 'green-sword',
@@ -231,7 +232,9 @@ function lockedVertices(positions, seams) {
 }
 
 function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, texture) {
-  const target = triangleTargets[mesh.name];
+  // Retain the three painted reed heads and the thin, angled rim.
+  const mountedShield = mesh.name === 'Shield' && model.asset === 'mounted-green-pike';
+  const target = mountedShield ? 790 : triangleTargets[mesh.name];
   if (!target || mesh.primitives.length !== 1)
     throw new Error(`Unexpected fitted mesh ${mesh.name}.`);
   const [primitive] = mesh.primitives;
@@ -250,6 +253,7 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
     sourceStrands,
   );
   const { values, stride, weights } = simplificationAttributes(attributes, jointCount, strands);
+  if (mountedShield) weights.fill(0.42, 3, 6);
   // Preserve the cut edges the body shares with independent fitted gear and
   // the extremities of the original silhouette. Other open edges can simplify.
   const [simplified, error] = MeshoptSimplifier.simplifyWithAttributes(
@@ -313,7 +317,7 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
 
 async function generate(asset) {
   const original = await readFile(new URL(`${asset}.glb`, assets));
-  const model = openModel(original);
+  const model = { ...openModel(original), asset };
   const { gltf } = model;
   if (gltf.skins.length !== 1 || gltf.extras?.shieldwall?.quality !== 'high')
     throw new Error(`Expected the fitted high-detail ${asset} model.`);
