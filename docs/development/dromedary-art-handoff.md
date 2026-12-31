@@ -56,3 +56,20 @@ Run `sh tools/assets/import-green-axe-dromedary.sh "$HOME/Downloads/green_axe_dr
 Only Reed’s own `cairo-water-handler` in the three Water Delivery layouts wears this costume. The axe is cosmetic. His underlying archer loadout, abilities and path stay unchanged. The [lead](../../src/battlefield/dromedaryLead.ts) follows the posed hand and halter ring, passing outside the near flask. The observation exposes posture, cargo and activity, so the renderer uses those cues to release the lead after unloading or if the animal flees. The handler then lowers his free arm. The original handler remains available if the fitted asset fails to load.
 
 Compare [the previous and new handler](reference/animals/green-axe-dromedary-before-after.png), [both sides of the staged pair](reference/animals/green-axe-dromedary-both-sides.png), [face and grip](reference/animals/green-axe-dromedary-details.png), [kneeling and walking in the drill](reference/animals/green-axe-dromedary-gameplay.png) and [formation distance](reference/animals/green-axe-dromedary-formation.png). The WebGL captures use fixed cameras and hide unrelated actors and selection markers.
+
+## Red Axe dromedary handler
+
+Open [Water Delivery with Red Axe](http://127.0.0.1:5173/?mode=command&arena=water-delivery&water-delivery-layout=wide&renderer=webgl&water-delivery-handler=red), select **Inspect animal → Dromedary · cairo-water-camel** and press **1×**. The `water-delivery-handler=red` option changes the appearance of Reed’s existing handler in all three layouts. Green remains the default. Both costumes use the same path, archer loadout and moving lead. The handler walks behind the dromedary and lowers his arm after unloading.
+
+The [Red Axe study](../design/reference/animals/red-axe-dromedary-handler.png) places him by the muzzle. The [staged comparison](reference/animals/red-axe-dromedary-concept.png) uses that arrangement to check scale, the ivory border on the red cloak, the olive tunic and the low axe. The [kneeling and walking views](reference/animals/red-axe-dromedary-gameplay.png) show the actual positions in the drill.
+
+Run `sh tools/assets/import-red-axe-dromedary.sh "$HOME/Downloads/red_axe_dromedary.glb"` from the repository root. Keep the 699,692-triangle source outside Git. The [importer](../../tools/assets/import-red-axe-dromedary.mjs) checks SHA-256 `b6eb0d88b9f33cb63235cfd96e98fb1a59b772293208d61967b4ec4c997282c6`. The source animal lacks the far flask, so the game pairs the extracted handler with the fitted pack dromedary above.
+
+The importer straightens the splayed boots, levels the soles and brings the reaching arm closer to the body. It removes the fixed lead, a white spike at the wrist and a loose strap behind the arm. Shallow creases and shading separate the four curled fingers on the original closed fist. The importer also restores the eyes and moustache and fits the 0.75 m axe to the right hand. The two handlers share the [rigging code](../../tools/assets/dromedary-handler-rig.mjs) with separate joint positions and sleeve weights.
+
+| Asset | Triangles | Surface |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/red-axe-dromedary.glb) | 48,474 | Embedded textures on a 21-joint warrior rig |
+| [Formation](../../public/assets/red-axe-dromedary-low.glb) | 3,418 | Vertex colors on the same rig |
+
+Compare [Green and Red](reference/animals/red-axe-dromedary-green-and-red.png), [both sides of the pair](reference/animals/red-axe-dromedary-both-sides.png), [face and grip](reference/animals/red-axe-dromedary-details.png) and [formation distance](reference/animals/red-axe-dromedary-formation.png).

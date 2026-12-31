@@ -111,6 +111,11 @@ import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDia
 import type { FoleyListener } from './foley/index.js';
 import { RigidShieldBatches, type RigidShieldHandle } from './rigidShieldBatches.js';
 import { DogLead, holdsDogLead } from './dogLead.js';
+import {
+  dromedaryHandlerArt,
+  isDromedaryHandlerArt,
+  type DromedaryHandlerArt,
+} from './dromedaryHandlerArt.js';
 import { DromedaryLead, observedDromedaryTeam, usesDromedaryHandlerArt } from './dromedaryLead.js';
 import {
   type EstimateOverlayInput,
@@ -274,7 +279,7 @@ type ImportedWarriorArt =
   | 'green-pike'
   | 'mounted-green-pike'
   | 'green-axe'
-  | 'green-axe-dromedary'
+  | DromedaryHandlerArt
   | DogHandlerArt
   | 'green-bow'
   | 'green-sword'
@@ -291,6 +296,7 @@ const IMPORTED_WARRIOR_FALLBACK: Partial<Record<ImportedWarriorArt, ImportedWarr
   'mounted-red-pike': 'red-pike',
   'green-axe-handler': 'green-axe',
   'green-axe-dromedary': 'green-bow',
+  'red-axe-dromedary': 'green-bow',
   'red-axe-handler': 'red-axe',
 };
 export type WarriorCulture = 'norse' | 'frankish';
@@ -338,7 +344,7 @@ function showsWarriorGear(
   clip: WarriorClip = 'Idle',
 ): boolean {
   // The scripted Water Delivery costume includes a cosmetic axe.
-  if (art === 'green-axe-dromedary') return name === 'Body' || name === 'Axe';
+  if (isDromedaryHandlerArt(art)) return name === 'Body' || name === 'Axe';
   return gear.has(name) && (!isDogHandlerArt(art) || name !== 'Shield' || showsHandlerShield(clip));
 }
 
@@ -662,6 +668,7 @@ export class BattlefieldScene {
     private readonly callbacks: BattlefieldCallbacks,
     private readonly warriorCulture: WarriorCulture,
     private readonly spearmanArtPreview: boolean,
+    private readonly dromedaryHandlerArt: DromedaryHandlerArt,
     qualificationHost?: RenderQualificationHost,
   ) {
     this.scene = warriorContainers.reed.low.scene;
@@ -852,8 +859,8 @@ export class BattlefieldScene {
     spearmanArtPreview = false,
   ): Promise<BattlefieldScene> {
     const qualificationHost = (window as QualificationWindow).__shieldwallRenderQualification;
-    const preference =
-      new URLSearchParams(window.location.search).get('renderer') === 'webgl' ? 'webgl' : 'auto';
+    const query = new URLSearchParams(window.location.search);
+    const preference = query.get('renderer') === 'webgl' ? 'webgl' : 'auto';
     const { engine } = await createGraphicsEngine(canvas, preference);
     const scene = new Scene(engine);
     scene.useRightHandedSystem = true;
@@ -873,6 +880,7 @@ export class BattlefieldScene {
         callbacks,
         culture,
         spearmanArtPreview,
+        dromedaryHandlerArt(query),
         qualificationHost,
       );
       battlefield.resize();
@@ -2767,7 +2775,7 @@ export class BattlefieldScene {
       !ridingHorse &&
       usesDromedaryHandlerArt(this.observation?.scenarioId, entityId)
     )
-      return 'green-axe-dromedary';
+      return this.dromedaryHandlerArt;
     const gear = visible.nodes;
     if (
       !this.spearmanArtPreview &&
@@ -2856,12 +2864,13 @@ export class BattlefieldScene {
       node.setEnabled(showsWarriorGear(imported?.art, visible.nodes, name));
     }
     const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
+    const dromedaryHandler = isDromedaryHandlerArt(imported?.art);
     // The quiver stays equipped when an archer draws his sword.
     applyWarriorAppearance(
       container,
       meshes,
       entityId,
-      imported?.art === 'green-axe-dromedary'
+      dromedaryHandler
         ? 'axe'
         : visible.nodes.has('Quiver')
           ? 'archer'
@@ -2904,11 +2913,11 @@ export class BattlefieldScene {
       leaderCloakMeshes,
       rig: new WarriorRig(instance.animationGroups, prefix, imported?.art ?? 'stock'),
       ...(reinGrip ? { reinGrip } : {}),
-      ...((isDogHandlerArt(imported?.art) || imported?.art === 'green-axe-dromedary') && leftHand
+      ...((isDogHandlerArt(imported?.art) || dromedaryHandler) && leftHand
         ? { leadGrip: leftHand }
         : {}),
     };
-    if (detail === 'high' && visible.arrowLength && imported?.art !== 'green-axe-dromedary') {
+    if (detail === 'high' && visible.arrowLength && !dromedaryHandler) {
       // Parent the display shaft to the skinned string. Flight belongs to
       // observed projectiles and starts after this shaft disappears.
       const nock = nodes.find((node) => node.name === prefix + 'BowNock');
@@ -3103,7 +3112,7 @@ export class BattlefieldScene {
     const gear = figure.stowedGear;
     if (!gear) return;
     const { visibleGear: visible, skin } = figure;
-    if (skin.art === 'green-axe-dromedary') {
+    if (isDromedaryHandlerArt(skin.art)) {
       for (const mesh of Object.values(gear)) mesh.setEnabled(false);
       return;
     }
@@ -3482,10 +3491,10 @@ export class BattlefieldScene {
     const gear = figure.visibleGear;
     const drivingCart = figure.cartDriver !== undefined;
     const fittedDriver = drivingCart && figure.skin.art === 'cart-driver';
+    const dromedaryHandler = isDromedaryHandlerArt(figure.skin.art);
     // Relax the arms as soon as the sword and shield are put away.
     const carryBow =
-      figure.skin.art !== 'green-axe-dromedary' &&
-      (gear.nodes.has('Bow') || (gear.stowMelee && gear.stowBow));
+      !dromedaryHandler && (gear.nodes.has('Bow') || (gear.stowMelee && gear.stowBow));
     figure.skin.rig.apply(
       fittedDriver ? 'Idle' : clip,
       fittedDriver
@@ -3498,7 +3507,7 @@ export class BattlefieldScene {
       defenseYawRadians,
       figure.ridingHorse,
       drivingCart,
-      figure.skin.art === 'green-axe-dromedary' && !this.dromedaryTeam?.showLead,
+      dromedaryHandler && !this.dromedaryTeam?.showLead,
     );
     figure.skin.nockedArrow?.setEnabled(
       gear.nodes.has('Bow') && clip === 'Bow' && progress >= 0.215 && progress < 0.72,

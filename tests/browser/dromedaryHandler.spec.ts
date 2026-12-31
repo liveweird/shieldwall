@@ -4,7 +4,11 @@ const arena = '/?mode=command&arena=water-delivery&water-delivery-layout=wide&re
 const handler = 'cairo-water-handler';
 const camel = 'cairo-water-camel';
 const timeout = { timeout: 65_000 };
-const handlerAsset = /^\/assets\/green-axe-dromedary(?:-low)?\.glb$/;
+const handlerAsset = /^\/assets\/(?:green|red)-axe-dromedary(?:-low)?\.glb$/;
+const variants = [
+  { label: 'Green Axe', asset: 'green-axe-dromedary', url: arena },
+  { label: 'Red Axe', asset: 'red-axe-dromedary', url: arena + '&water-delivery-handler=red' },
+] as const;
 const control = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const delivery = (page: Page) => page.getByRole('status', { name: 'Water delivery status' });
 const animalPicker = (page: Page) => page.getByRole('combobox', { name: 'Inspect animal' });
@@ -77,110 +81,122 @@ async function expectHandler(page: Page, detail: 'high' | 'low') {
     });
 }
 
-test('animates the loaded fitted team and follows the delivery through unloading', async ({
-  page,
-}) => {
-  test.setTimeout(260_000);
-  const responses = new Map<string, number>();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('response', (response) => {
-    const path = new URL(response.url()).pathname;
-    if (handlerAsset.test(path)) responses.set(path, response.status());
+for (const { label, asset, url } of variants) {
+  test(`animates the ${label} handler from loading through unloading`, async ({ page }) => {
+    test.setTimeout(260_000);
+    const responses = new Map<string, number>();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('response', (response) => {
+      const path = new URL(response.url()).pathname;
+      if (handlerAsset.test(path)) responses.set(path, response.status());
+    });
+
+    await page.goto(url);
+    await animalPicker(page).selectOption(camel, timeout);
+    await expectHandler(page, 'high');
+    const high = await renderedTeam(page);
+    expect(responses.get(`/assets/${asset}.glb`)).toBe(200);
+    await expect(delivery(page)).toHaveAttribute('data-camel-posture', 'standing', timeout);
+    await expect(delivery(page)).toHaveAttribute('data-camel-loaded', 'false', timeout);
+    await expect
+      .poll(() => renderedTeam(page), timeout)
+      .toMatchObject({ lead: true, tail: true, renderedLeadCount: 1 });
+
+    await control(page, '1×').click();
+    await expect(delivery(page)).toHaveAttribute('data-camel-loaded', 'true', timeout);
+    await control(page, 'Pause').click();
+    await animalPicker(page).selectOption(camel, timeout);
+    await expect
+      .poll(() => renderedTeam(page), timeout)
+      .toMatchObject({
+        lead: true,
+        tail: true,
+        renderedLeadCount: 1,
+        leadPickable: false,
+        pack: `dromedary-${camel}-high-DromedaryWater`,
+      });
+    await expect
+      .poll(async () => (await renderedTeam(page))?.gripError ?? Infinity, timeout)
+      .toBeLessThan(0.01);
+
+    await control(page, 'Overlook').click();
+    await expectHandler(page, 'low');
+    expect(responses.get(`/assets/${asset}-low.glb`)).toBe(200);
+    const low = await renderedTeam(page);
+    expect(low!.bodyVertices).toBeLessThan(high!.bodyVertices);
+    await expect
+      .poll(async () => (await renderedTeam(page))?.gripError ?? Infinity, timeout)
+      .toBeLessThan(0.01);
+    await expect
+      .poll(() => renderedTeam(page), timeout)
+      .toMatchObject({
+        lead: true,
+        renderedLeadCount: 1,
+        pack: `dromedary-${camel}-low-DromedaryWater`,
+      });
+
+    await control(page, '4×').click();
+    await expect(delivery(page)).toHaveAttribute('data-ground-pack-location', 'destination', {
+      timeout: 115_000,
+    });
+    await control(page, 'Pause').click();
+    await animalPicker(page).selectOption(camel, timeout);
+    await expectHandler(page, 'high');
+    await expect
+      .poll(() => renderedTeam(page), timeout)
+      .toMatchObject({ lead: false, tail: false, renderedLeadCount: 0 });
+    expect([...responses.keys()].sort()).toEqual([
+      `/assets/${asset}-low.glb`,
+      `/assets/${asset}.glb`,
+    ]);
+    expect(errors).toEqual([]);
+
+    if (asset === 'red-axe-dromedary') {
+      await page.getByRole('combobox', { name: 'Delivery layout' }).selectOption('occupied');
+      await expect(page).toHaveURL(
+        (url) =>
+          url.searchParams.get('water-delivery-layout') === 'occupied' &&
+          url.searchParams.get('water-delivery-handler') === 'red',
+      );
+    }
   });
 
-  await page.goto(arena);
-  await animalPicker(page).selectOption(camel, timeout);
-  await expectHandler(page, 'high');
-  const high = await renderedTeam(page);
-  expect(responses.get('/assets/green-axe-dromedary.glb')).toBe(200);
-  await expect(delivery(page)).toHaveAttribute('data-camel-posture', 'standing', timeout);
-  await expect(delivery(page)).toHaveAttribute('data-camel-loaded', 'false', timeout);
-  await expect
-    .poll(() => renderedTeam(page), timeout)
-    .toMatchObject({ lead: true, tail: true, renderedLeadCount: 1 });
+  test(`uses the existing handler when the ${label} asset is unavailable`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const failed = new Set<string>();
+    await page.route(
+      (url) => handlerAsset.test(url.pathname),
+      async (route) => {
+        failed.add(new URL(route.request().url()).pathname);
+        await route.fulfill({ status: 404 });
+      },
+    );
 
-  await control(page, '1×').click();
-  await expect(delivery(page)).toHaveAttribute('data-camel-loaded', 'true', timeout);
-  await control(page, 'Pause').click();
-  await animalPicker(page).selectOption(camel, timeout);
-  await expect
-    .poll(() => renderedTeam(page), timeout)
-    .toMatchObject({
-      lead: true,
-      tail: true,
-      renderedLeadCount: 1,
-      leadPickable: false,
-      pack: `dromedary-${camel}-high-DromedaryWater`,
-    });
-  await expect
-    .poll(async () => (await renderedTeam(page))?.gripError ?? Infinity, timeout)
-    .toBeLessThan(0.01);
-
-  await control(page, 'Overlook').click();
-  await expectHandler(page, 'low');
-  expect(responses.get('/assets/green-axe-dromedary-low.glb')).toBe(200);
-  const low = await renderedTeam(page);
-  expect(low!.bodyVertices).toBeLessThan(high!.bodyVertices);
-  await expect
-    .poll(() => renderedTeam(page), timeout)
-    .toMatchObject({
-      lead: true,
-      renderedLeadCount: 1,
-      pack: `dromedary-${camel}-low-DromedaryWater`,
-    });
-
-  await control(page, '4×').click();
-  await expect(delivery(page)).toHaveAttribute('data-ground-pack-location', 'destination', {
-    timeout: 115_000,
+    await page.goto(url);
+    await animalPicker(page).selectOption(camel, timeout);
+    await expect.poll(() => failed.has(`/assets/${asset}.glb`), timeout).toBe(true);
+    await expect
+      .poll(async () => (await renderedTeam(page))?.bodyVertices, timeout)
+      .toBeGreaterThan(0);
+    await control(page, '2×').click();
+    await expect(delivery(page)).toHaveAttribute('data-camel-loaded', 'true', timeout);
+    await control(page, 'Pause').click();
+    await animalPicker(page).selectOption(camel, timeout);
+    await expect
+      .poll(() => renderedTeam(page), timeout)
+      .toMatchObject({
+        axe: false,
+        bow: true,
+        lead: false,
+        tail: false,
+        renderedLeadCount: 0,
+        pack: `dromedary-${camel}-high-DromedaryWater`,
+      });
   });
-  await control(page, 'Pause').click();
-  await animalPicker(page).selectOption(camel, timeout);
-  await expectHandler(page, 'high');
-  await expect
-    .poll(() => renderedTeam(page), timeout)
-    .toMatchObject({ lead: false, tail: false, renderedLeadCount: 0 });
-  expect(errors).toEqual([]);
-});
+}
 
-test('keeps the existing handler and loaded animal when the fitted warrior is unavailable', async ({
-  page,
-}) => {
-  test.setTimeout(150_000);
-  const failed = new Set<string>();
-  await page.route(
-    (url) => handlerAsset.test(url.pathname),
-    async (route) => {
-      failed.add(new URL(route.request().url()).pathname);
-      await route.fulfill({ status: 404 });
-    },
-  );
-
-  await page.goto(arena);
-  await animalPicker(page).selectOption(camel, timeout);
-  await expect.poll(() => failed.has('/assets/green-axe-dromedary.glb'), timeout).toBe(true);
-  await expect
-    .poll(async () => (await renderedTeam(page))?.bodyVertices, timeout)
-    .toBeGreaterThan(0);
-  await control(page, '2×').click();
-  await expect(delivery(page)).toHaveAttribute('data-camel-loaded', 'true', timeout);
-  await control(page, 'Pause').click();
-  await animalPicker(page).selectOption(camel, timeout);
-  await expect
-    .poll(() => renderedTeam(page), timeout)
-    .toMatchObject({
-      axe: false,
-      bow: true,
-      lead: false,
-      tail: false,
-      renderedLeadCount: 0,
-      pack: `dromedary-${camel}-high-DromedaryWater`,
-    });
-});
-
-test('leaves other visible dromedaries and nearby warriors outside the delivery presentation', async ({
-  page,
-}) => {
+test('ignores the Red Axe option in Dromedary Yard', async ({ page }) => {
   test.setTimeout(120_000);
   const requests: string[] = [];
   page.on('request', (request) => {
@@ -188,7 +204,9 @@ test('leaves other visible dromedaries and nearby warriors outside the delivery 
     if (handlerAsset.test(path)) requests.push(path);
   });
   const yardCamel = 'yard-dromedary';
-  await page.goto('/?mode=command&arena=dromedary&dromedary-layout=wide&renderer=webgl');
+  await page.goto(
+    '/?mode=command&arena=dromedary&dromedary-layout=wide&renderer=webgl&water-delivery-handler=red',
+  );
   await animalPicker(page).selectOption(yardCamel, timeout);
   const animalStatus = page.getByRole('status', { name: 'Observed animal status' });
   await expect(animalStatus).toHaveAttribute('data-animal-entity-id', yardCamel, timeout);

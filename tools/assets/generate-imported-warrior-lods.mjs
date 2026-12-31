@@ -15,6 +15,7 @@ const sourceAssets = {
   'mounted-green-pike': 'mounted-green-pike',
   'mounted-red-pike': 'mounted-red-pike',
   'cart-driver': 'cart-driver',
+  'red-axe-dromedary': 'red-axe-dromedary',
   'green-axe-dromedary': 'green-axe-dromedary',
   'green-axe-handler': 'green-axe-handler',
   'red-axe-handler': 'red-axe-handler',

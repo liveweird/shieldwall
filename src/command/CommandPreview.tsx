@@ -24,6 +24,7 @@ import {
   type WorkerRequestPayload,
 } from '../../packages/contracts/src/index.js';
 import { formationRankWidths } from '../../packages/simulation/src/formationRanks.js';
+import { WATER_DELIVERY_HANDLER_QUERY } from '../battlefield/dromedaryHandlerArt.js';
 import type { BattlefieldCommandInput, BattlefieldMoveGesture } from '../battlefield/scene.js';
 import {
   createChokepointScenario,
@@ -1233,8 +1234,11 @@ function commandArenaHref(
   if (arena === 'shallow-crossing' && terrainGateLayout !== 'narrow')
     params.set('crossing-layout', terrainGateLayout);
   if (arena === 'dromedary' && dromedaryLayout === 'wide') params.set('dromedary-layout', 'wide');
-  if (arena === 'water-delivery' && packDeliveryLayout !== 'narrow')
-    params.set('water-delivery-layout', packDeliveryLayout);
+  if (arena === 'water-delivery') {
+    if (packDeliveryLayout !== 'narrow') params.set('water-delivery-layout', packDeliveryLayout);
+    if (query.get(WATER_DELIVERY_HANDLER_QUERY) === 'red')
+      params.set(WATER_DELIVERY_HANDLER_QUERY, 'red');
+  }
   if (arena === 'mounted-horses') params.set('mounted-layout', mountedLayout);
   if (arena === 'mounted-charge') {
     params.set('charge-layout', mountedChargeLayout);

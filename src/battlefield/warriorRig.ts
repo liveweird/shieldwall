@@ -8,6 +8,7 @@ import {
   type Scene,
 } from '@babylonjs/core';
 import { CART_DRIVER_OFFSETS } from './cartDriver.js';
+import { isDromedaryHandlerArt } from './dromedaryHandlerArt.js';
 
 interface Joint {
   readonly name: string;
@@ -204,7 +205,7 @@ export class WarriorRig {
     const stockDriver = drivingCart && this.art !== 'cart-driver';
     const loweredLeadArm =
       releasedDromedaryLead &&
-      this.art === 'green-axe-dromedary' &&
+      isDromedaryHandlerArt(this.art) &&
       (name === 'Idle' || name === 'March')
         ? Quaternion.RotationAxis(Vector3.Right(), 0.95)
         : undefined;

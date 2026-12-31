@@ -20,6 +20,12 @@ const length = (p: ArrayLike<number>, a: number, b: number) =>
 
 describe.each([
   {
+    asset: 'red-axe-dromedary',
+    faction: 'hill',
+    sourceSha256: 'b6eb0d88b9f33cb63235cfd96e98fb1a59b772293208d61967b4ec4c997282c6',
+    axis: [171, -105, 114].map((v) => v / Math.hypot(171, 105, 114)),
+  },
+  {
     asset: 'green-axe-dromedary',
     faction: 'reed',
     sourceSha256: '01ffe97e3c1bb3d3e9d481ceb837b55f5465206e0f7633be8cc6c449fae6e699',

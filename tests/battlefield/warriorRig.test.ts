@@ -17,7 +17,11 @@ describe('observed warrior rig', () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     try {
-      for (const art of ['green-axe-dromedary', 'green-axe-handler']) {
+      for (const [art, lowersLead] of [
+        ['green-axe-dromedary', true],
+        ['red-axe-dromedary', true],
+        ['green-axe-handler', false],
+      ] as const) {
         const elbow = new TransformNode('handler-LowerArm.L', scene);
         const hand = new TransformNode('handler-Hand.L', scene);
         hand.parent = elbow;
@@ -44,7 +48,7 @@ describe('observed warrior rig', () => {
         const gripping = handHeight();
         update(true);
         const released = handHeight();
-        if (art === 'green-axe-dromedary') expect(gripping - released).toBeGreaterThan(0.2);
+        if (lowersLead) expect(gripping - released).toBeGreaterThan(0.2);
         else expect(released).toBeCloseTo(gripping);
         update(true);
         expect(handHeight()).toBeCloseTo(released);
