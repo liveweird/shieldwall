@@ -1424,9 +1424,22 @@ export class BattlefieldScene {
     this.camera.movement.resetRotationVelocity();
     this.camera.movement.resetPanVelocity();
     const { x, y, z } = contact.positionMeters;
-    this.camera.setTarget(new Vector3(x, y + contact.body.withersHeightMeters * 0.6, z));
-    this.camera.radius = Math.max(5, contact.body.torsoLengthMeters * 4.1);
-    this.camera.beta = 1.08;
+    const dog = contact.species === 'dog';
+    const height = contact.body.withersHeightMeters * (dog ? 0.69 : 0.6);
+    this.camera.setTarget(new Vector3(x, y + height, z));
+    if (dog) {
+      // The standard five-metre zoom limit leaves a dog too small to inspect.
+      this.camera.lowerRadiusLimit = 0.65;
+      this.camera.minZ = 0.06;
+      this.camera.radius = Math.max(1.55, 1.55 / this.engine.getAspectRatio(this.camera));
+      this.camera.alpha = Math.PI / 2 - contact.facingRadians - 0.72;
+      this.camera.beta = 1.38;
+    } else {
+      this.camera.lowerRadiusLimit = this.spearmanArtPreview ? 0.48 : 5;
+      this.camera.minZ = this.spearmanArtPreview ? 0.04 : 1;
+      this.camera.radius = Math.max(5, contact.body.torsoLengthMeters * 4.1);
+      this.camera.beta = 1.08;
+    }
     this.queueProjection();
   }
 

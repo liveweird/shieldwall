@@ -16,6 +16,7 @@ import {
 } from '@babylonjs/core';
 import type { AnimalContact } from '../../packages/contracts/src/index.js';
 import { ANIMAL_LOW_POSE_DROP_FRACTION } from '../../packages/simulation/src/animalProfiles.js';
+import { DogRig, DogStepCycle, dogRootPose } from './dogRig.js';
 import { HorseRig, HorseStepCycle } from './horseRig.js';
 import { loadWarriorContainer } from './warriorRig.js';
 
@@ -27,9 +28,9 @@ export interface AnimalVisualTelemetry {
   markerMeshes: number;
   shadowCasters: number;
   pickableMeshes: number;
-  horseDetail?: HorseDetail | 'stock';
-  horseTack?: HorseDetail | 'stock' | 'none';
-  draftHarness?: HorseDetail | 'stock' | 'none';
+  horseDetail?: AnimalDetail | 'stock';
+  horseTack?: AnimalDetail | 'stock' | 'none';
+  draftHarness?: AnimalDetail | 'stock' | 'none';
   first?: {
     entityId: string;
     species: AnimalContact['species'];
@@ -40,26 +41,27 @@ export interface AnimalVisualTelemetry {
   };
 }
 
-type HorseDetail = 'high' | 'low';
+type AnimalDetail = 'high' | 'low';
 type FittedTackRole = 'riding' | 'draft';
 export type HorseTackRole = FittedTackRole | 'none';
-type HorseAsset = 'body' | FittedTackRole;
+type AnimalAsset = 'body' | 'dog' | FittedTackRole;
 
-const HORSE_ASSETS = {
+const ANIMAL_ASSETS = {
   body: { file: 'bare-horse', mesh: 'HorseBody' },
+  dog: { file: 'bare-dog', mesh: 'DogBody' },
   riding: { file: 'riding-tack', mesh: 'RidingTack' },
   draft: { file: 'draft-harness', mesh: 'DraftHarness' },
 } as const;
 
-interface LoadedHorseAsset {
-  readonly detail: HorseDetail;
+interface LoadedAnimalAsset {
+  readonly detail: AnimalDetail;
   readonly container: AssetContainer;
   readonly mesh: Mesh;
 }
 
 interface FittedTack {
   readonly role: FittedTackRole;
-  readonly detail: HorseDetail;
+  readonly detail: AnimalDetail;
   readonly instance: InstantiatedEntries;
   readonly mesh: Mesh;
   readonly adjustedJoints: readonly {
@@ -71,12 +73,19 @@ interface FittedTack {
 }
 
 interface FittedHorse {
-  readonly detail: HorseDetail;
+  readonly detail: AnimalDetail;
   readonly instance: InstantiatedEntries;
   readonly mesh: Mesh;
   readonly skeleton: Skeleton;
   readonly rig: HorseRig;
   tack?: FittedTack;
+}
+
+interface FittedDog {
+  readonly detail: AnimalDetail;
+  readonly instance: InstantiatedEntries;
+  readonly mesh: Mesh;
+  readonly rig: DogRig;
 }
 
 interface AnimalVisual {
@@ -87,6 +96,7 @@ interface AnimalVisual {
   legs: AnimalLeg[];
   head: TransformNode;
   tail: TransformNode;
+  dog?: { steps: DogStepCycle; fitted?: FittedDog };
   horse?: {
     stock: readonly Mesh[];
     steps: HorseStepCycle;
@@ -112,6 +122,8 @@ interface LastSeenVisual {
 const TICK_HZ = 30;
 const HORSE_INSPECTION_METERS = 12;
 const HORSE_FORMATION_METERS = 15;
+const DOG_INSPECTION_METERS = 8;
+const DOG_FORMATION_METERS = 10;
 const SEATED_TACK_OFFSETS = [
   { name: 'Iron.L', x: 0.037, y: 0, z: 0.195, yaw: 1.38 },
   { name: 'Iron.R', x: -0.037, y: 0, z: 0.195, yaw: -1.38 },
@@ -155,17 +167,19 @@ export class AnimalVisuals {
   private readonly dromedaryCoat: StandardMaterial;
   private readonly dromedaryDark: StandardMaterial;
   private readonly marker: StandardMaterial;
-  private readonly horseAssets: Record<HorseAsset, Map<HorseDetail, LoadedHorseAsset | undefined>> =
-    { body: new Map(), riding: new Map(), draft: new Map() };
-  private readonly incompatibleTack = new WeakSet<LoadedHorseAsset>();
-  private readonly horseRequest = new AbortController();
+  private readonly animalAssets: Record<
+    AnimalAsset,
+    Map<AnimalDetail, LoadedAnimalAsset | undefined>
+  > = { body: new Map(), dog: new Map(), riding: new Map(), draft: new Map() };
+  private readonly incompatibleAssets = new WeakSet<LoadedAnimalAsset>();
+  private readonly assetRequest = new AbortController();
   private readonly beforeRender: Observer<Scene>;
   private latest: readonly AnimalContact[] = [];
 
   constructor(
     private readonly scene: Scene,
     private readonly shadows: ShadowGenerator,
-    onHorseDetailChange?: (telemetry: AnimalVisualTelemetry) => void,
+    onDetailChange?: (telemetry: AnimalVisualTelemetry) => void,
     private readonly ridingReinGrip?: (riderId: string) => Vector3 | undefined,
   ) {
     this.root = new TransformNode('observed-free-animals', scene);
@@ -187,7 +201,12 @@ export class AnimalVisuals {
     this.marker = animalMaterial(scene, 'animal-last-seen', new Color3(0.76, 0.54, 0.23));
     this.marker.emissiveColor = new Color3(0.18, 0.1, 0.025);
     this.beforeRender = this.scene.onBeforeRenderObservable.add(() => {
-      if (this.updateHorseDetails()) onHorseDetailChange?.(this.telemetry());
+      const horseChanged = this.updateHorseDetails();
+      const dogChanged = this.updateDogDetails();
+      if (horseChanged || dogChanged) {
+        this.shadows.getShadowMap()?.resetRefreshCounter();
+        onDetailChange?.(this.telemetry());
+      }
     });
   }
 
@@ -242,6 +261,7 @@ export class AnimalVisuals {
 
   telemetry(): AnimalVisualTelemetry {
     const meshes = [...this.animals.values()].flatMap((visual) => {
+      if (visual.dog?.fitted) return [visual.dog.fitted.mesh];
       const fitted = visual.horse?.fitted;
       if (!fitted) return visual.meshes;
       if (fitted.tack) return [fitted.mesh, fitted.tack.mesh];
@@ -256,6 +276,7 @@ export class AnimalVisuals {
     const allMeshes = [...meshes, ...markerMeshes];
     const shadowList = this.shadows.getShadowMap()?.renderList ?? [];
     const firstContact = this.latest.find(({ visibility }) => visibility === 'visible');
+    const firstVisual = firstContact && this.animals.get(firstContact.entityId);
     const firstHorse = this.latest.find(
       ({ species, visibility }) => species === 'horse' && visibility === 'visible',
     );
@@ -286,8 +307,10 @@ export class AnimalVisuals {
               activity: firstContact.activity,
               observedTick: firstContact.observedTick,
               gaitPhase:
-                this.animals.get(firstContact.entityId)?.horse?.steps.phase ??
-                this.gaitPhase(firstContact),
+                firstVisual?.horse?.steps.phase ??
+                (firstVisual?.dog?.fitted
+                  ? firstVisual.dog.steps.phase
+                  : this.gaitPhase(firstContact)),
             },
           }
         : {}),
@@ -296,9 +319,9 @@ export class AnimalVisuals {
 
   dispose(): void {
     this.scene.onBeforeRenderObservable.remove(this.beforeRender);
-    this.horseRequest.abort();
+    this.assetRequest.abort();
     for (const entityId of [...this.animals.keys()]) this.removeAnimal(entityId);
-    for (const assets of Object.values(this.horseAssets)) {
+    for (const assets of Object.values(this.animalAssets)) {
       for (const asset of assets.values()) asset?.container.dispose();
       assets.clear();
     }
@@ -700,11 +723,11 @@ export class AnimalVisuals {
     };
   }
 
-  private async loadHorseAsset(kind: HorseAsset, detail: HorseDetail): Promise<void> {
-    const assets = this.horseAssets[kind];
+  private async loadAnimalAsset(kind: AnimalAsset, detail: AnimalDetail): Promise<void> {
+    const assets = this.animalAssets[kind];
     assets.set(detail, undefined);
-    const signal = this.horseRequest.signal;
-    const { file, mesh: expectedName } = HORSE_ASSETS[kind];
+    const signal = this.assetRequest.signal;
+    const { file, mesh: expectedName } = ANIMAL_ASSETS[kind];
     try {
       const response = await fetch(`/assets/${file}${detail === 'low' ? '-low' : ''}.glb`, {
         signal,
@@ -715,13 +738,16 @@ export class AnimalVisuals {
       const container = await loadWarriorContainer(bytes, this.scene);
       const meshes = container.meshes.filter((mesh) => mesh.getTotalVertices() > 0);
       const mesh = meshes[0];
+      const skeleton = mesh?.skeleton;
       if (
         signal.aborted ||
         meshes.length !== 1 ||
         !(mesh instanceof Mesh) ||
         mesh.name !== expectedName ||
-        mesh.skeleton?.name !== 'HorseRig' ||
-        !HorseRig.bind(mesh.skeleton) ||
+        !skeleton ||
+        (kind === 'dog'
+          ? skeleton.name !== 'DogRig' || !DogRig.bind(skeleton)
+          : skeleton.name !== 'HorseRig' || !HorseRig.bind(skeleton)) ||
         (kind === 'riding' &&
           SEATED_TACK_OFFSETS.some(
             ({ name }) =>
@@ -737,14 +763,14 @@ export class AnimalVisuals {
     }
   }
 
-  private horseAsset(kind: HorseAsset, preferred: HorseDetail) {
-    const assets = this.horseAssets[kind];
-    if (!assets.has(preferred)) void this.loadHorseAsset(kind, preferred);
+  private animalAsset(kind: AnimalAsset, preferred: AnimalDetail) {
+    const assets = this.animalAssets[kind];
+    if (!assets.has(preferred)) void this.loadAnimalAsset(kind, preferred);
     const alternate = preferred === 'high' ? 'low' : 'high';
     const first = assets.get(preferred);
-    if (first && !this.incompatibleTack.has(first)) return first;
+    if (first && !this.incompatibleAssets.has(first)) return first;
     const second = assets.get(alternate);
-    return second && !this.incompatibleTack.has(second) ? second : undefined;
+    return second && !this.incompatibleAssets.has(second) ? second : undefined;
   }
 
   private updateHorseDetails(): boolean {
@@ -762,7 +788,7 @@ export class AnimalVisuals {
         Vector3.DistanceSquared(camera.globalPosition, visual.root.position) <= distance ** 2
           ? 'high'
           : 'low';
-      const bodyAsset = this.horseAsset('body', detail);
+      const bodyAsset = this.animalAsset('body', detail);
       const tackRole = horse.tackRole;
       const bodyChanged =
         !!bodyAsset && bodyAsset.detail !== horse.fitted?.detail
@@ -770,7 +796,7 @@ export class AnimalVisuals {
           : false;
       let tackChanged = false;
       if (tackRole !== 'none') {
-        const tackAsset = this.horseAsset(tackRole, detail);
+        const tackAsset = this.animalAsset(tackRole, detail);
         if (tackAsset && horse.fitted && horse.fitted.tack?.detail !== tackAsset.detail)
           tackChanged = this.attachFittedTack(
             visual.root,
@@ -786,7 +812,47 @@ export class AnimalVisuals {
       }
       this.updateRidingRein(horse);
     }
-    if (changed) this.shadows.getShadowMap()?.resetRefreshCounter();
+    return changed;
+  }
+
+  private updateDogDetails(): boolean {
+    const camera = this.scene.activeCamera;
+    if (!camera) return false;
+    let changed = false;
+    for (const contact of this.latest) {
+      if (contact.species !== 'dog' || contact.visibility !== 'visible') continue;
+      const visual = this.animals.get(contact.entityId);
+      const dog = visual?.dog;
+      if (!visual || !dog) continue;
+      const distance = dog.fitted?.detail === 'high' ? DOG_FORMATION_METERS : DOG_INSPECTION_METERS;
+      const detail =
+        Vector3.DistanceSquared(camera.globalPosition, visual.root.position) <= distance ** 2
+          ? 'high'
+          : 'low';
+      const asset = this.animalAsset('dog', detail);
+      if (!asset || asset.detail === dog.fitted?.detail) continue;
+      const prefix = `dog-${contact.entityId}-${asset.detail}-`;
+      const instance = asset.container.instantiateModelsToScene((name) => prefix + name);
+      for (const node of instance.rootNodes) node.parent = visual.root;
+      const mesh = visual.root.getChildMeshes().find((node) => node.name === prefix + 'DogBody');
+      const rig = mesh?.skeleton && DogRig.bind(mesh.skeleton);
+      if (!(mesh instanceof Mesh) || !rig) {
+        instance.dispose();
+        this.incompatibleAssets.add(asset);
+        continue;
+      }
+      if (dog.fitted) this.disposeFittedDog(dog.fitted);
+      else {
+        for (const stock of visual.meshes) {
+          stock.setEnabled(false);
+          this.shadows.removeShadowCaster(stock, false);
+        }
+      }
+      this.configureFittedMesh(mesh);
+      dog.fitted = { detail: asset.detail, instance, mesh, rig };
+      this.poseAnimal(visual, contact);
+      changed = true;
+    }
     return changed;
   }
 
@@ -813,7 +879,7 @@ export class AnimalVisuals {
     visual: AnimalVisual,
     horse: NonNullable<AnimalVisual['horse']>,
     entityId: string,
-    { detail, container }: LoadedHorseAsset,
+    { detail, container }: LoadedAnimalAsset,
   ): boolean {
     const prefix = `horse-${entityId}-${detail}-`;
     const instance = container.instantiateModelsToScene((name) => prefix + name);
@@ -842,7 +908,7 @@ export class AnimalVisuals {
     fitted: FittedHorse,
     entityId: string,
     role: FittedTackRole,
-    asset: LoadedHorseAsset,
+    asset: LoadedAnimalAsset,
   ): boolean {
     const { detail, container, mesh: source } = asset;
     const horseBones = fitted.skeleton.bones;
@@ -860,7 +926,7 @@ export class AnimalVisuals {
         );
       })
     ) {
-      this.incompatibleTack.add(asset);
+      this.incompatibleAssets.add(asset);
       return false;
     }
 
@@ -870,11 +936,11 @@ export class AnimalVisuals {
     for (const node of instance.rootNodes) node.parent = root;
     const mesh = root
       .getChildMeshes()
-      .find((node) => node.name === prefix + HORSE_ASSETS[role].mesh);
+      .find((node) => node.name === prefix + ANIMAL_ASSETS[role].mesh);
     const skeleton = mesh?.skeleton;
     if (!(mesh instanceof Mesh) || !skeleton) {
       instance.dispose();
-      this.incompatibleTack.add(asset);
+      this.incompatibleAssets.add(asset);
       return false;
     }
     const adjustedJoints: FittedTack['adjustedJoints'][number][] = [];
@@ -882,7 +948,7 @@ export class AnimalVisuals {
       const node = skeleton.bones.find((bone) => bone.name === name)?.getTransformNode();
       if (!node) {
         instance.dispose();
-        this.incompatibleTack.add(asset);
+        this.incompatibleAssets.add(asset);
         return false;
       }
       adjustedJoints.push({
@@ -921,6 +987,11 @@ export class AnimalVisuals {
 
   private disposeFittedHorse(fitted: FittedHorse): void {
     this.removeFittedTack(fitted);
+    this.shadows.removeShadowCaster(fitted.mesh, false);
+    fitted.instance.dispose();
+  }
+
+  private disposeFittedDog(fitted: FittedDog): void {
     this.shadows.removeShadowCaster(fitted.mesh, false);
     fitted.instance.dispose();
   }
@@ -1045,7 +1116,16 @@ export class AnimalVisuals {
     }
     const legs = this.createLegs(contact, root, meshes, this.dogDark, 0.19, 0.18);
     const tail = this.createTail(contact, root, meshes, this.dogCoat, 0.46, 1.02);
-    return { root, meshes, tack: [], packLoad: [], legs, head, tail };
+    return {
+      root,
+      meshes,
+      tack: [],
+      packLoad: [],
+      legs,
+      head,
+      tail,
+      dog: { steps: new DogStepCycle() },
+    };
   }
 
   private createHorseTack(contact: AnimalContact, root: TransformNode, meshes: Mesh[]): Mesh[] {
@@ -1245,6 +1325,14 @@ export class AnimalVisuals {
   private poseAnimal(visual: AnimalVisual, contact: AnimalContact): void {
     const incapacitated = contact.activity === 'incapacitated';
     const attacking = contact.activity === 'attacking';
+    const dogPhase = visual.dog?.steps.sample(contact) ?? 0;
+    const fittedDog = visual.dog?.fitted;
+    if (fittedDog) {
+      const { offsetY, roll } = dogRootPose(contact, dogPhase);
+      this.placeAnimal(visual.root, contact, offsetY, roll);
+      fittedDog.rig.apply(contact, dogPhase, offsetY);
+      return;
+    }
     const gaitPhase = visual.horse?.steps.sample(contact) ?? this.gaitPhase(contact);
     const phase = gaitPhase * Math.PI * 2;
     const moving = contact.gait !== 'stand' && contact.speedMetersPerSecond > 0.01;
@@ -1278,13 +1366,7 @@ export class AnimalVisuals {
           : moving
             ? Math.abs(Math.sin(phase * 2)) * 0.025
             : 0;
-    visual.root.position.set(
-      contact.positionMeters.x,
-      contact.positionMeters.y + rootOffsetY,
-      contact.positionMeters.z,
-    );
-    visual.root.rotation.y = contact.facingRadians;
-    visual.root.rotation.z = incapacitated ? 0.1 : 0;
+    this.placeAnimal(visual.root, contact, rootOffsetY, incapacitated ? 0.1 : 0);
     if (visual.horse) visual.horse.bobMeters = incapacitated ? 0 : rootOffsetY;
     if (visual.horse?.fitted) {
       visual.horse.fitted.rig.apply(contact, gaitPhase, rootOffsetY);
@@ -1325,6 +1407,13 @@ export class AnimalVisuals {
       : attacking
         ? Math.sin(phase + 0.7) * 0.06
         : Math.sin(phase + 0.7) * (moving ? 0.24 : 0.08);
+  }
+
+  private placeAnimal(root: TransformNode, contact: AnimalContact, offsetY: number, roll: number) {
+    const { x, y, z } = contact.positionMeters;
+    root.position.set(x, y + offsetY, z);
+    root.rotation.y = contact.facingRadians;
+    root.rotation.z = roll;
   }
 
   private gaitPhase(contact: AnimalContact): number {
@@ -1397,6 +1486,7 @@ export class AnimalVisuals {
     const visual = this.animals.get(entityId);
     if (!visual) return;
     if (visual.horse?.fitted) this.disposeFittedHorse(visual.horse.fitted);
+    if (visual.dog?.fitted) this.disposeFittedDog(visual.dog.fitted);
     for (const mesh of visual.meshes) this.shadows.removeShadowCaster(mesh, false);
     visual.root.dispose(false, false);
     this.animals.delete(entityId);
