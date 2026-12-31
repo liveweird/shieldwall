@@ -16,6 +16,7 @@ import {
 } from '@babylonjs/core';
 import type { AnimalContact } from '../../packages/contracts/src/index.js';
 import { ANIMAL_LOW_POSE_DROP_FRACTION } from '../../packages/simulation/src/animalProfiles.js';
+import { bindDogLeadRing, type DogLeadRing } from './dogLead.js';
 import { DogRig, DogStepCycle, dogRootPose } from './dogRig.js';
 import { HorseRig, HorseStepCycle } from './horseRig.js';
 import { loadWarriorContainer } from './warriorRig.js';
@@ -91,7 +92,7 @@ interface FittedAnimalMesh {
 interface FittedDog extends FittedAnimalMesh {
   readonly skeleton: Skeleton;
   readonly rig: DogRig;
-  collar?: FittedAnimalMesh;
+  collar?: FittedAnimalMesh & { readonly ring?: () => Vector3 };
 }
 
 interface AnimalVisual {
@@ -364,6 +365,13 @@ export class AnimalVisuals {
 
   hasFittedDraftHarness(entityId: string): boolean {
     return this.animals.get(entityId)?.horse?.fitted?.tack?.role === 'draft';
+  }
+
+  dogLeadRing(entityId: string): DogLeadRing | undefined {
+    const animal = this.animals.get(entityId);
+    const collar = animal?.dog?.fitted?.collar;
+    if (!animal || !collar?.ring || !collar.mesh.isEnabled(true)) return undefined;
+    return { point: collar.ring(), root: animal.root.computeWorldMatrix(true) };
   }
 
   private createAnimal(contact: AnimalContact): AnimalVisual {
@@ -938,7 +946,7 @@ export class AnimalVisuals {
       mesh.skeleton.bones[index].linkTransformNode(bone.getTransformNode());
     this.removeDogCollar(body);
     this.configureFittedMesh(mesh);
-    body.collar = { detail, instance, mesh };
+    body.collar = { detail, instance, mesh, ring: bindDogLeadRing(mesh) };
     return true;
   }
 

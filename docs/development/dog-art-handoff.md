@@ -1,6 +1,6 @@
 # Dog and collar
 
-The [bare-dog concept](../design/reference/animals/bare-dog.png) shows an alert Nordic dog with a cream chest, one ear folded and a curved brush tail. The [collar and handler studies](../design/reference/animals/README.md) show how the dog scales beside a warrior. Free and trained dogs share the same body. The viewing faction's trained dogs wear a [separate leather collar](#leather-collar). The lead remains a design study.
+The [bare-dog concept](../design/reference/animals/bare-dog.png) shows an alert Nordic dog with a cream chest, one ear folded and a curved brush tail. The [collar and handler studies](../design/reference/animals/README.md) show how the dog scales beside a warrior. Free and trained dogs share the same body. The viewing faction's trained dogs wear a [separate leather collar](#leather-collar). The [Green Axe handler](#green-axe-handler) holds a leather lead when his dog is nearby.
 
 ## Rebuild the models
 
@@ -41,3 +41,22 @@ The importer projects the leather grain between the rivets and buckle and isolat
 Each file supplies one `DogCollar` mesh with the same 20-joint bind pose as `DogBody`. The renderer links the collar bones to the animated dog and uses the same camera thresholds. It only requests a collar for a visible dog listed in the faction's `warDogs` observations. Opposing handler associations are private. Losing sight removes the mesh and shadow. If neither collar file loads, the fitted body stays visible.
 
 Inspect **reed-war-dog-1** in the [war dog drill](http://127.0.0.1:5173/?mode=command&arena=war-dogs&renderer=webgl). Compare the [concept and game](reference/animals/collared-dog-concept.png), [bare and equipped dog](reference/animals/collared-dog-before-after.png), [buckle and throat ring](reference/animals/collared-dog-hardware.png), [both profiles](reference/animals/collared-dog-both-sides.png), [front and rear](reference/animals/collared-dog-front-rear.png), [formation distance](reference/animals/collared-dog-formation.png) and [handler and release](reference/animals/collared-dog-team-motion.png). [Collar tests](../../tests/battlefield/dogCollar.test.ts) check both assets, the ring opening, joint compatibility and removal. The [browser tests](../../tests/browser/bareDog.spec.ts) check detail changes, motion, free dogs and missing files.
+
+## Green Axe handler
+
+The [Green Axe concept](../design/reference/animals/green-axe-handler.png) places the dog at the warrior's left hand. The axe hangs low in his right. The sculpt keeps the swept hair, bound beard, fur mantle and gold border on the green cloak. Its dog, lead and handler formed one connected mesh, with the lead passing through the muzzle. The game uses the existing collared dog so it can move and respond to commands independently.
+
+Run `sh tools/assets/import-green-axe-handler.sh "$HOME/Downloads/green_axe_handler.glb"` from the repository root. Keep the original 699,796-triangle ComfyUI sculpt outside Git. The [importer](../../tools/assets/import-green-axe-handler.mjs) checks SHA-256 `3971683dad89a664468a3b43ae0b98ed75be3da286f564ddbd6882ec20c1aa97`. It isolates the warrior, levels the soles, corrects the turned boot and restores the eyes. It separates the fingers and axe from the tunic, closes the cut surfaces and fits the haft to the 75 cm equipment profile.
+
+| Asset | Triangles including optional equipment | Use |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/green-axe-handler.glb) | 47,854 | Textured warrior, axe, shield and leader clasp |
+| [Formation](../../public/assets/green-axe-handler-low.glb) | 3,398 | Same 21-joint rig with baked vertex colors |
+
+The [battlefield](../../src/battlefield/scene.ts) selects this model for an on-foot Reed Norse axe warrior identified by a handler association in the viewing faction's observations. The standard Green Axe covers failed loads. A commanded release or recall keeps the handler's appearance. The shield appears for guard, block and attack poses when equipped.
+
+The [lead](../../src/battlefield/dogLead.ts) runs from the animated left hand to the moving throat ring. It appears during idle and march while the dog is following or holding within 2.4 m of the grip. The strap stays on the same flank while the chest obstructs a direct path. Release, recall, combat poses or a missing endpoint hide the strap. It has no effect on simulation, movement or sight.
+
+In the [war dog drill](http://127.0.0.1:5173/?mode=command&arena=war-dogs&renderer=webgl), inspect **reed-war-dog-1**, then try **Hold dog**, **Release dog** and **Recall dog** at **1×**. The [concept comparison](reference/animals/green-axe-handler-concept.png) stages the two game models side by side. The [previous and new handler](reference/animals/green-axe-handler-before-after.png), [both sides](reference/animals/green-axe-handler-both-sides.png), [formation and rear](reference/animals/green-axe-handler-formation-rear.png) and [release](reference/animals/green-axe-handler-gameplay.png) use the drill positions. See also the [face and grip](reference/animals/green-axe-handler-face-lead.png) and [rig poses](reference/animals/green-axe-handler-poses.png).
+
+[Model tests](../../tests/battlefield/greenAxeHandler.test.ts) check both GLBs, sole heights, axe length and skin stretch through the swing. [Lead tests](../../tests/battlefield/dogLead.test.ts) cover the collar attachment and routing. [Browser tests](../../tests/browser/greenAxeHandler.spec.ts) cover camera changes, handler selection, commands and fallback.

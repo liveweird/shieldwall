@@ -14,6 +14,7 @@ const sourceAssets = {
   'mounted-green-pike': 'mounted-green-pike',
   'mounted-red-pike': 'mounted-red-pike',
   'cart-driver': 'cart-driver',
+  'green-axe-handler': 'green-axe-handler',
   axe: 'green-axe',
   bow: 'green-bow',
   sword: 'green-sword',
@@ -242,7 +243,8 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
   const mountedShield = mesh.name === 'Shield' && model.asset.startsWith('mounted-');
   const redRider = model.asset === 'mounted-red-pike';
   const driver = model.asset === 'cart-driver';
-  const target = mountedShield ? 790 : triangleTargets[mesh.name];
+  const handlerBody = model.asset === 'green-axe-handler' && mesh.name === 'Body';
+  const target = mountedShield ? 790 : handlerBody ? 2100 : triangleTargets[mesh.name];
   if (!target || mesh.primitives.length !== 1)
     throw new Error(`Unexpected fitted mesh ${mesh.name}.`);
   const [primitive] = mesh.primitives;
@@ -265,6 +267,8 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
   const shield = mountedShield && redRider ? redFormationShield(welded, indices) : undefined;
   const attributes = shield?.attributes ?? welded;
   const { values, stride, weights } = simplificationAttributes(attributes, jointCount, strands);
+  // Keep the animated cuffs separate from the close-fitting tunic.
+  if (handlerBody) weights.fill(0.32, stride - jointCount - 1, stride - 1);
   if ((redRider || driver) && mesh.name === 'Body') weights.fill(0.165, 3, 6);
   if (mountedShield) weights.fill(0.42, 3, 6);
   // Preserve the cut edges the body shares with independent fitted gear and

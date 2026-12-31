@@ -43,6 +43,7 @@ export async function importSculpt({
   faction = 'reed',
   output,
   world,
+  mirrorX = true,
   leveled,
   pivots,
   skinWeights,
@@ -143,9 +144,9 @@ export async function importSculpt({
     const xyz = point(i);
     part.points.push(xyz);
     part.uvs.push(uv[i * 2], uv[i * 2 + 1]);
-    const vector = (v, k) => leveled(-v[k], v[k + 1], v[k + 2]);
+    const vector = (v, k) => leveled(mirrorX ? -v[k] : v[k], v[k + 1], v[k + 2]);
     part.normals.push(...vector(normal, i * 3));
-    part.tangents.push(...vector(tangent, i * 4), -tangent[i * 4 + 3]);
+    part.tangents.push(...vector(tangent, i * 4), (mirrorX ? -1 : 1) * tangent[i * 4 + 3]);
     const weights = name === 'Body' ? skinWeights(xyz, regions?.get(i)) : { [equipment[name]]: 1 };
     const pairs = Object.entries(weights)
       .filter(([, w]) => w > 0)
@@ -170,7 +171,9 @@ export async function importSculpt({
       regions?.get(a),
     );
     if (!name) continue;
-    parts.get(name).indices.push(append(name, a), append(name, d), append(name, b));
+    parts
+      .get(name)
+      .indices.push(append(name, a), append(name, mirrorX ? d : b), append(name, mirrorX ? b : d));
   }
   // UV islands can split one physical point into several indices. Give both sides of
   // each equipment cut the exact same fitted position and rigid hand influence.
