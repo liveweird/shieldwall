@@ -70,7 +70,7 @@ test('fits Red Bow to the Hill archer through the draw and release at both dista
   await overlook.click();
   await expect(archer).toHaveAttribute('data-warrior-detail', 'low', assetTimeout);
   await expect(archer).toHaveAttribute('data-weapon-kind', 'sword', assetTimeout);
-  await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(archer).toHaveAttribute('data-warrior-art', 'red-bow', assetTimeout);
 
   const arrows = warriorDetail(page, 'Arrows remaining');
   const initialAmmo = Number(await arrows.textContent());

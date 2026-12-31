@@ -230,7 +230,16 @@ function lockedVertices(positions, seams) {
   return locks;
 }
 
-function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, texture) {
+function simplifyMesh(
+  mesh,
+  model,
+  store,
+  jointCount,
+  sourceStrands,
+  seams,
+  texture,
+  lightlyFitted,
+) {
   const target = triangleTargets[mesh.name];
   if (!target || mesh.primitives.length !== 1)
     throw new Error(`Unexpected fitted mesh ${mesh.name}.`);
@@ -261,8 +270,8 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
     weights,
     lockedVertices(attributes.POSITION, seams),
     Math.min(target * 3, indices.length),
-    0.095,
-    mesh.name === 'Body' || mesh.name === 'RidingTack' ? ['Prune'] : [],
+    lightlyFitted ? 0.16 : 0.095,
+    mesh.name === 'Body' || mesh.name === 'RidingTack' || lightlyFitted ? ['Prune'] : [],
   );
   const remap = new Map();
   const compact = Uint16Array.from(simplified, (vertex) => {
@@ -346,6 +355,10 @@ async function generate(asset) {
   const meshes = gltf.meshes.map((mesh, index) => {
     const node = nodes.find(({ mesh }) => mesh === index);
     const strands = new Set(node?.extras?.strands);
+    // At formation distance the archer carries both held and stowed variants.
+    // Omit minor disconnected rivets and fittings to keep the full kit in budget.
+    const lightlyFitted =
+      asset.endsWith('-bow') && ['Shield', 'StowedShield', 'StowedSword'].includes(mesh.name);
     const result = simplifyMesh(
       mesh,
       model,
@@ -354,6 +367,7 @@ async function generate(asset) {
       strands,
       seams,
       textures[mesh.primitives[0].material],
+      lightlyFitted,
     );
     if (strands.size > 0) node.extras.strands = result.strands;
     triangles += result.triangles;

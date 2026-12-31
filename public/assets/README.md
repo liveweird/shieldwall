@@ -50,7 +50,7 @@ Run `sh tools/assets/import-red-sword.sh ~/Downloads/red_sword.glb` followed by 
 
 The owner supplied `red_bow.glb` for adaptation in Shieldwall. The ComfyUI source has SHA-256 `3ca4c90b3591bcae7a9f30057619878bfb92f08b0ed6f2fa30196f80547650b8`. Keep the original outside the web bundle. No separate redistribution license was supplied. Confirm rights before external distribution.
 
-Run `sh tools/assets/import-red-bow.sh ~/Downloads/red_bow.glb` followed by `sh tools/assets/generate-imported-warrior-lods.sh red-bow` from the repository root. The [adapter](../../tools/assets/import-red-bow.mjs) restores the eyes, masks the hair and separates the archer, bow and quiver. The [shared bow rig](../../tools/assets/bow-rig.mjs) fits the stave to the measured self bow, replaces the broken cord with a moving string and adds a stowed Hill shield and sheathed sword. See the [in-game comparison](../../docs/design/warrior-redesign.md#red-bow).
+Run `sh tools/assets/import-red-bow.sh ~/Downloads/red_bow.glb` followed by `sh tools/assets/generate-imported-warrior-lods.sh red-bow` from the repository root. The [adapter](../../tools/assets/import-red-bow.mjs) restores the eyes, masks the hair and separates the archer, bow and quiver. The [shared bow rig](../../tools/assets/bow-rig.mjs) fits the stave to the measured self bow, replaces the broken cord with a moving string and fits Hill’s shield and sword in both held and stowed positions. See the [in-game comparison](../../docs/design/warrior-redesign.md#red-bow).
 
 ## Red Axe
 
@@ -88,7 +88,7 @@ Run `sh tools/assets/import-green-sword.sh ~/Downloads/green_sword.glb`, then `s
 
 The owner supplied `green_bow.glb` for adaptation in Shieldwall. The source identifies ComfyUI as the generator. Its SHA-256 is `cf4fbe3cdec2ede18ee7f85318fb9625be1679b51547604bb60839d612f11caa`. Keep the original file outside the bundle. As with the other supplied sculpts, no separate redistribution license was supplied. Confirm rights before external distribution.
 
-Run `sh tools/assets/import-green-bow.sh ~/Downloads/green_bow.glb` from the repository root. The [archer adapter](../../tools/assets/import-green-bow.mjs) fits the supplied tunic, cap, bow and quiver to the common skeleton. It uses Shieldwall’s [bow pose solver](../../tools/assets/bow-pose.mjs) and replaces the baked cord with a string that follows `BowNock`. The fitted shield, scabbard and leader clasp are Shieldwall geometry. The resulting `green-bow.glb` contains `Body`, `Bow`, `Quiver`, `StowedShield`, `StowedSword` and `LeaderCloak`. Reed Norse bow users load this sculpt with the bow in hand. The stock kit covers other weapons.
+Run `sh tools/assets/import-green-bow.sh ~/Downloads/green_bow.glb` from the repository root. The [archer adapter](../../tools/assets/import-green-bow.mjs) fits the supplied tunic, cap, bow and quiver to the common skeleton. It uses Shieldwall’s [bow pose solver](../../tools/assets/bow-pose.mjs) and replaces the baked cord with a string that follows `BowNock`. The fitted shield, sword, scabbard and leader clasp are Shieldwall geometry. The resulting `green-bow.glb` contains `Body`, `Bow`, `Quiver`, `Shield`, `Sword`, `StowedShield`, `StowedSword` and `LeaderCloak`. Archers keep this body and quiver when switching between the bow and their standard melee kit.
 
 ## Fitted distance variants
 
