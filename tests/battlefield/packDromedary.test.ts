@@ -58,6 +58,7 @@ it.each(['Harness', 'Water'])(
           const joints = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind)!;
           const weights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind)!;
           const bindings = new Set<string>();
+          const bows = new Set<string>();
           const flanks = [new Set<string>(), new Set<string>()];
           let lowest = Infinity,
             highest = -Infinity,
@@ -68,6 +69,11 @@ it.each(['Harness', 'Water'])(
             const x = positions[i * 3],
               y = positions[i * 3 + 1],
               z = positions[i * 3 + 2];
+            // Both the wool and the timber must clear the centre of the hump.
+            if (part === 'Harness' && Math.abs(x) < 0.075 && y > 1.86) {
+              expect(z < -0.59 || z > 0.19).toBe(true);
+              if (y > 2.12 && z > -0.7 && z < 0.32) bows.add(z < 0 ? 'rear' : 'front');
+            }
             lowest = Math.min(lowest, y);
             highest = Math.max(highest, y);
             outer = Math.max(outer, Math.abs(x));
@@ -91,6 +97,7 @@ it.each(['Harness', 'Water'])(
             expect([...flanks[0]].filter((p) => !flanks[1].has(p)).length).toBe(0);
             expect(flanks[0].size).toBe(flanks[1].size);
           } else {
+            expect(bows).toEqual(new Set(['front', 'rear']));
             expect(bindings).toEqual(new Set(['Root', 'Neck', 'Head']));
             expect(outer).toBeLessThan(0.43);
             expect(lowest).toBeCloseTo(1.11, 1);

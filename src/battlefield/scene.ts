@@ -111,6 +111,7 @@ import { RenderDiagnostics, type RenderQualificationSnapshot } from './renderDia
 import type { FoleyListener } from './foley/index.js';
 import { RigidShieldBatches, type RigidShieldHandle } from './rigidShieldBatches.js';
 import { DogLead, holdsDogLead } from './dogLead.js';
+import { DromedaryLead, observedDromedaryTeam, usesDromedaryHandlerArt } from './dromedaryLead.js';
 import {
   type EstimateOverlayInput,
   SightOverlay,
@@ -273,6 +274,7 @@ type ImportedWarriorArt =
   | 'green-pike'
   | 'mounted-green-pike'
   | 'green-axe'
+  | 'green-axe-dromedary'
   | DogHandlerArt
   | 'green-bow'
   | 'green-sword'
@@ -288,6 +290,7 @@ const IMPORTED_WARRIOR_FALLBACK: Partial<Record<ImportedWarriorArt, ImportedWarr
   'mounted-green-pike': 'green-pike',
   'mounted-red-pike': 'red-pike',
   'green-axe-handler': 'green-axe',
+  'green-axe-dromedary': 'green-bow',
   'red-axe-handler': 'red-axe',
 };
 export type WarriorCulture = 'norse' | 'frankish';
@@ -326,6 +329,17 @@ function isDogHandlerArt(art: WarriorArt | undefined): boolean {
 
 function showsHandlerShield(clip: WarriorClip): boolean {
   return clip.startsWith('Guard') || clip === 'Melee' || clip === 'Thrust' || clip === 'Block';
+}
+
+function showsWarriorGear(
+  art: WarriorArt | undefined,
+  gear: ReadonlySet<string>,
+  name: string,
+  clip: WarriorClip = 'Idle',
+): boolean {
+  // The scripted Water Delivery costume includes a cosmetic axe.
+  if (art === 'green-axe-dromedary') return name === 'Body' || name === 'Axe';
+  return gear.has(name) && (!isDogHandlerArt(art) || name !== 'Shield' || showsHandlerShield(clip));
 }
 
 function setLeaderCloakVisibility(skin: FigureSkin, own: boolean, leader: boolean): void {
@@ -537,6 +551,8 @@ export class BattlefieldScene {
   private readonly keyboardCamera: BattlefieldKeyboardCamera;
   private readonly figures = new Map<string, Figure>();
   private readonly dogLeads = new Map<string, DogLead>();
+  private dromedaryLead?: DromedaryLead;
+  private dromedaryTeam?: ReturnType<typeof observedDromedaryTeam>;
   private ownedDogHandlers = new Set<string>();
   private readonly lastSeen = new Map<string, Mesh>();
   private readonly impactMarkers = new Map<string, Mesh>();
@@ -553,7 +569,7 @@ export class BattlefieldScene {
   private readonly recoveryMaterial: StandardMaterial;
   private readonly gearWood: StandardMaterial;
   private readonly gearLeather: StandardMaterial;
-  private dogLeadLeather?: StandardMaterial;
+  private leadLeather?: StandardMaterial;
   private readonly arrowMaterial: StandardMaterial;
   private readonly destinationMarker: TransformNode;
   private readonly routeRoot: TransformNode;
@@ -793,7 +809,10 @@ export class BattlefieldScene {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.canvas);
     this.scene.onBeforeRenderObservable.add(() => this.refreshCartReins());
-    this.scene.onBeforeActiveMeshesEvaluationObservable.add(() => this.refreshDogLeads());
+    this.scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
+      this.refreshDogLeads();
+      this.refreshDromedaryLead();
+    });
     this.engine.runRenderLoop(() => {
       this.keyboardCamera.update(this.engine.getDeltaTime());
       const diagnostics = this.renderDiagnostics;
@@ -872,6 +891,8 @@ export class BattlefieldScene {
     const startedAt = diagnostics ? performance.now() : 0;
     diagnostics?.beginPoseBatch();
     if (observation?.battleId !== this.observation?.battleId) {
+      this.dromedaryLead?.dispose();
+      this.dromedaryLead = undefined;
       for (const figure of this.figures.values()) this.disposeFigure(figure);
       this.figures.clear();
       this.animals?.dispose();
@@ -886,6 +907,7 @@ export class BattlefieldScene {
       this.ferries = undefined;
     }
     this.observation = observation;
+    this.dromedaryTeam = observedDromedaryTeam(observation);
     this.ownedDogHandlers = new Set(
       observation?.warDogs?.map(({ handlerEntityId }) => handlerEntityId),
     );
@@ -1068,6 +1090,7 @@ export class BattlefieldScene {
       }
     }
     this.refreshDogLeads();
+    this.refreshDromedaryLead();
     this.updateSelectionRings();
     this.queueHoverUpdate();
     this.updateImpactMarkers(observation);
@@ -1457,13 +1480,19 @@ export class BattlefieldScene {
     const dog = contact.species === 'dog';
     const camel = contact.species === 'dromedary';
     const height = contact.body.withersHeightMeters * (dog || camel ? 0.69 : 0.6);
+    const handler =
+      this.dromedaryTeam?.animal.entityId === entityId ? this.dromedaryTeam.handler : undefined;
     // Leave room for the long neck on the near side of the three-quarter view.
     const forward = camel ? 0.26 : 0;
     this.camera.setTarget(
       new Vector3(
-        x + forward * Math.sin(contact.facingRadians),
-        y + height,
-        z + forward * Math.cos(contact.facingRadians),
+        handler
+          ? (x + handler.positionMeters.x) / 2
+          : x + forward * Math.sin(contact.facingRadians),
+        y + height - (handler ? 0.16 : 0),
+        handler
+          ? (z + handler.positionMeters.z) / 2 + 0.23 * Math.cos(contact.facingRadians)
+          : z + forward * Math.cos(contact.facingRadians),
       ),
     );
     if (dog) {
@@ -1476,8 +1505,9 @@ export class BattlefieldScene {
     } else if (camel) {
       this.camera.lowerRadiusLimit = 1;
       this.camera.minZ = 0.06;
-      this.camera.radius = Math.max(4.35, 4.5 / this.engine.getAspectRatio(this.camera));
-      this.camera.alpha = Math.PI / 2 - contact.facingRadians - 1.08;
+      const aspect = this.engine.getAspectRatio(this.camera);
+      this.camera.radius = handler ? Math.max(6.7, 8.3 / aspect) : Math.max(4.35, 4.5 / aspect);
+      this.camera.alpha = Math.PI / 2 - contact.facingRadians - (handler ? 1.42 : 1.08);
       this.camera.beta = 1.38;
     } else {
       this.camera.lowerRadiusLimit = this.spearmanArtPreview ? 0.48 : 5;
@@ -1576,6 +1606,7 @@ export class BattlefieldScene {
     this.figures.clear();
     for (const lead of this.dogLeads.values()) lead.dispose();
     this.dogLeads.clear();
+    this.dromedaryLead?.dispose();
     this.rigidShieldBatches.dispose();
     for (const containers of Object.values(this.warriorContainers)) {
       containers.high.dispose();
@@ -2729,6 +2760,14 @@ export class BattlefieldScene {
   ): ImportedWarriorArt | undefined {
     if (this.warriorCulture !== 'norse') return undefined;
     if (visible.drivingCart) return kitFaction === 'reed' ? 'cart-driver' : undefined;
+    if (
+      own &&
+      kitFaction === 'reed' &&
+      !mounted &&
+      !ridingHorse &&
+      usesDromedaryHandlerArt(this.observation?.scenarioId, entityId)
+    )
+      return 'green-axe-dromedary';
     const gear = visible.nodes;
     if (
       !this.spearmanArtPreview &&
@@ -2814,9 +2853,7 @@ export class BattlefieldScene {
     );
     for (const node of equipmentNodes) {
       const name = sourceName(node.name);
-      node.setEnabled(
-        visible.nodes.has(name) && (!isDogHandlerArt(imported?.art) || name !== 'Shield'),
-      );
+      node.setEnabled(showsWarriorGear(imported?.art, visible.nodes, name));
     }
     const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
     // The quiver stays equipped when an archer draws his sword.
@@ -2824,7 +2861,13 @@ export class BattlefieldScene {
       container,
       meshes,
       entityId,
-      visible.nodes.has('Quiver') ? 'archer' : visible.nodes.has('Axe') ? 'axe' : 'infantry',
+      imported?.art === 'green-axe-dromedary'
+        ? 'axe'
+        : visible.nodes.has('Quiver')
+          ? 'archer'
+          : visible.nodes.has('Axe')
+            ? 'axe'
+            : 'infantry',
     );
     for (const mesh of meshes) {
       this.setupWarriorMesh(mesh, entityId, own);
@@ -2861,9 +2904,11 @@ export class BattlefieldScene {
       leaderCloakMeshes,
       rig: new WarriorRig(instance.animationGroups, prefix, imported?.art ?? 'stock'),
       ...(reinGrip ? { reinGrip } : {}),
-      ...(isDogHandlerArt(imported?.art) && leftHand ? { leadGrip: leftHand } : {}),
+      ...((isDogHandlerArt(imported?.art) || imported?.art === 'green-axe-dromedary') && leftHand
+        ? { leadGrip: leftHand }
+        : {}),
     };
-    if (detail === 'high' && visible.arrowLength) {
+    if (detail === 'high' && visible.arrowLength && imported?.art !== 'green-axe-dromedary') {
       // Parent the display shaft to the skinned string. Flight belongs to
       // observed projectiles and starts after this shaft disappears.
       const nock = nodes.find((node) => node.name === prefix + 'BowNock');
@@ -3058,6 +3103,10 @@ export class BattlefieldScene {
     const gear = figure.stowedGear;
     if (!gear) return;
     const { visibleGear: visible, skin } = figure;
+    if (skin.art === 'green-axe-dromedary') {
+      for (const mesh of Object.values(gear)) mesh.setEnabled(false);
+      return;
+    }
     const hasFittedGear = (name: string) =>
       visible.nodes.has(name) && skin.equipmentNodes.some((node) => sourceName(node.name) === name);
     const fittedBow = skin.art === 'green-bow' || skin.art === 'red-bow';
@@ -3105,10 +3154,7 @@ export class BattlefieldScene {
     for (const node of figure.skin.equipmentNodes) {
       const name = sourceName(node.name);
       node.setEnabled(
-        visible.nodes.has(name) &&
-          (!isDogHandlerArt(figure.skin.art) ||
-            name !== 'Shield' ||
-            showsHandlerShield(figure.pose.pose.clip)),
+        showsWarriorGear(figure.skin.art, visible.nodes, name, figure.pose.pose.clip),
       );
     }
     this.setStowedGear(figure);
@@ -3437,7 +3483,9 @@ export class BattlefieldScene {
     const drivingCart = figure.cartDriver !== undefined;
     const fittedDriver = drivingCart && figure.skin.art === 'cart-driver';
     // Relax the arms as soon as the sword and shield are put away.
-    const carryBow = gear.nodes.has('Bow') || (gear.stowMelee && gear.stowBow);
+    const carryBow =
+      figure.skin.art !== 'green-axe-dromedary' &&
+      (gear.nodes.has('Bow') || (gear.stowMelee && gear.stowBow));
     figure.skin.rig.apply(
       fittedDriver ? 'Idle' : clip,
       fittedDriver
@@ -3450,6 +3498,7 @@ export class BattlefieldScene {
       defenseYawRadians,
       figure.ridingHorse,
       drivingCart,
+      figure.skin.art === 'green-axe-dromedary' && !this.dromedaryTeam?.showLead,
     );
     figure.skin.nockedArrow?.setEnabled(
       gear.nodes.has('Bow') && clip === 'Bow' && progress >= 0.215 && progress < 0.72,
@@ -3508,15 +3557,7 @@ export class BattlefieldScene {
       if (!ring) continue;
       let lead = this.dogLeads.get(dog.dogEntityId);
       if (!lead) {
-        if (!this.dogLeadLeather) {
-          this.dogLeadLeather = material(
-            this.scene,
-            'dog-lead-leather',
-            new Color3(0.43, 0.23, 0.12),
-          );
-          this.dogLeadLeather.emissiveColor.set(0.035, 0.014, 0.005);
-        }
-        lead = new DogLead(this.scene, this.dogLeadLeather, dog.handlerEntityId);
+        lead = new DogLead(this.scene, this.getLeadLeather(), dog.handlerEntityId);
         this.dogLeads.set(dog.dogEntityId, lead);
       }
       const hand = grip.computeWorldMatrix(true).getTranslation();
@@ -3532,6 +3573,34 @@ export class BattlefieldScene {
       lead.dispose();
       this.dogLeads.delete(id);
     }
+  }
+
+  private refreshDromedaryLead(): void {
+    const team = this.dromedaryTeam;
+    const figure = team?.showLead ? this.figures.get(team.handler.entityId) : undefined;
+    const grip = figure?.skin.leadGrip;
+    const ring = team?.showLead ? this.animals?.dromedaryLeadRing(team.animal.entityId) : undefined;
+    if (!figure?.own || !grip?.isEnabled(true) || !ring || !handlingPose(figure.pose.pose.clip)) {
+      this.dromedaryLead?.dispose();
+      this.dromedaryLead = undefined;
+      return;
+    }
+    this.dromedaryLead ??= new DromedaryLead(this.scene, this.getLeadLeather(), figure.entityId);
+    const side = Vector3.TransformNormal(
+      Vector3.Right(),
+      figure.root.computeWorldMatrix(true),
+    ).normalize();
+    this.dromedaryLead.update(grip.computeWorldMatrix(true).getTranslation(), side, ring, (point) =>
+      this.terrainMarkerHeight(point),
+    );
+  }
+
+  private getLeadLeather(): StandardMaterial {
+    if (!this.leadLeather) {
+      this.leadLeather = material(this.scene, 'animal-lead-leather', new Color3(0.43, 0.23, 0.12));
+      this.leadLeather.emissiveColor.set(0.035, 0.014, 0.005);
+    }
+    return this.leadLeather;
   }
 
   private updateSelectionRings(): void {

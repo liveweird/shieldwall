@@ -19,6 +19,7 @@ import { ANIMAL_LOW_POSE_DROP_FRACTION } from '../../packages/simulation/src/ani
 import { bindDogLeadRing, type DogLeadRing } from './dogLead.js';
 import { DogRig, DogStepCycle, dogRootPose } from './dogRig.js';
 import { DromedaryRig, DromedaryStepCycle } from './dromedaryRig.js';
+import type { DromedaryLeadRing } from './dromedaryLead.js';
 import { HorseRig, HorseStepCycle } from './horseRig.js';
 import { loadWarriorContainer } from './warriorRig.js';
 
@@ -411,6 +412,24 @@ export class AnimalVisuals {
     const collar = animal?.dog?.fitted?.collar;
     if (!animal || !collar?.ring || !collar.mesh.isEnabled(true)) return undefined;
     return { point: collar.ring(), root: animal.root.computeWorldMatrix(true) };
+  }
+
+  dromedaryLeadRing(entityId: string): DromedaryLeadRing | undefined {
+    const animal = this.animals.get(entityId);
+    const harness = animal?.dromedary?.fitted?.pack.dromedaryHarness;
+    if (!animal || !harness?.mesh.isEnabled(true)) return undefined;
+    const head = harness.mesh.skeleton?.bones.find((bone) => bone.name === 'Head');
+    const transform = head?.getTransformNode();
+    if (!head || !transform) return undefined;
+    // Both harness detail levels put the cheek ring at the same head-space datum.
+    const local = Vector3.TransformCoordinates(
+      new Vector3(0.127, 2.244, 1.389),
+      head.getAbsoluteInverseBindMatrix(),
+    );
+    return {
+      point: Vector3.TransformCoordinates(local, transform.computeWorldMatrix(true)),
+      root: animal.root.computeWorldMatrix(true),
+    };
   }
 
   private createAnimal(contact: AnimalContact): AnimalVisual {

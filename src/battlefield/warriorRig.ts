@@ -188,6 +188,7 @@ export class WarriorRig {
     defenseYawRadians = 0,
     ridingHorse = false,
     drivingCart = false,
+    releasedDromedaryLead = false,
   ): void {
     const clip = this.clips.get(name);
     const frame = clip ? clip.firstFrame + progress * clip.frames : 0;
@@ -201,6 +202,12 @@ export class WarriorRig {
     // The fitted driver clip starts at the seated bind pose. Only the
     // stock fallback needs the standing rig's rotated limbs.
     const stockDriver = drivingCart && this.art !== 'cart-driver';
+    const loweredLeadArm =
+      releasedDromedaryLead &&
+      this.art === 'green-axe-dromedary' &&
+      (name === 'Idle' || name === 'March')
+        ? Quaternion.RotationAxis(Vector3.Right(), 0.95)
+        : undefined;
     const seatedOffsets =
       seated && !drivingCart
         ? ridingHorse
@@ -232,6 +239,8 @@ export class WarriorRig {
       }
       const seatedOffset = seatedOffsets?.get(jointName);
       const driverOffset = stockDriver ? CART_DRIVER_OFFSETS.get(jointName) : undefined;
+      const releasedElbow =
+        loweredLeadArm && jointName === 'LowerArm.L' ? rest.multiply(loweredLeadArm) : undefined;
       // Lower-body joints use a stable straddling pose while the sampled clip continues
       // to drive the torso, arms, weapon and reactions.
       const rotation = stockDriver
@@ -240,9 +249,7 @@ export class WarriorRig {
           : rest
         : seatedOffset
           ? rest.multiply(seatedOffset)
-          : sample instanceof Quaternion
-            ? sample
-            : rest;
+          : (releasedElbow ?? (sample instanceof Quaternion ? sample : rest));
       const aimed =
         !drivingCart && defenseTurn && jointName === 'Chest'
           ? defenseTurn.multiply(rotation)

@@ -4,12 +4,13 @@ import kit from '../../packages/simulation/src/equipmentMeasurements.json' with 
 
 const ramp = (x, a, b) => smooth((x - a) / (b - a));
 
-// Fit either sculpt to the same animated warrior and independent collar.
+// Fit each handler to the same animated warrior and independent animal.
 // Coordinates use thousandths of the source unit after levelling.
 export function handlerRig({
   faction,
   pitch,
   shift,
+  depth = 0.05,
   scale,
   cutLead,
   armRegion,
@@ -17,6 +18,9 @@ export function handlerRig({
   measure,
   axis,
   shapeStock,
+  leadSample = [193, -81, 35],
+  bracerSample,
+  sleeveSeed = (side) => (side === '.R' ? [-165, -30, 92] : [165, -32, 25]),
   elbowHeight = 12,
   sleeveDepth = (_x, _y, z) => ramp(z, -68, -28),
   tunicSample = () => [133, -76, 39],
@@ -31,8 +35,8 @@ export function handlerRig({
     const weld = new Map();
     for (let i = 0; i < parent.length; i++) {
       pos[i * 3] += shift;
-      pos[i * 3 + 1] -= 0.05 * s;
-      pos[i * 3 + 2] -= 0.05 * c;
+      pos[i * 3 + 1] -= depth * s;
+      pos[i * 3 + 2] -= depth * c;
       const p = leveled(...pos.subarray(i * 3, i * 3 + 3).map((v) => v * 1000));
       points.push(p);
       const key = p.join(',');
@@ -55,7 +59,7 @@ export function handlerRig({
       parent[root(d)] = r;
       selected.push(a, b, d);
     }
-    const top = points.findIndex(([, y]) => y > 400);
+    const top = points.findIndex(([, y], i) => !outside[i] && y > 400);
     const handler = root(top);
     return Uint32Array.from(selected.filter((i) => root(i) === handler));
   }
@@ -96,7 +100,7 @@ export function handlerRig({
         b.neighbors.add(a);
       }
     for (const side of ['.R', '.L']) {
-      const sleeve = side === '.R' ? [-165, -30, 92] : [165, -32, 25];
+      const sleeve = sleeveSeed(side);
       const queue = [...welded.values()].filter(
         ({ p }) => Math.hypot(...p.map((v, k) => v - sleeve[k])) < 23,
       );
@@ -187,13 +191,15 @@ export function handlerRig({
             ? [-213, -60, 28]
             : [-97, -148, 133]
           : x > 0
-            ? [193, -81, 35]
+            ? leadSample
             : [-176, -87, 102]
         : x < 0
           ? [-100, -99, 77]
           : z < -54
             ? [124, -96, -113]
-            : tunicSample(center[1] / scale);
+            : bracerSample && center[1] / scale > 419
+              ? bracerSample
+              : tunicSample(center[1] / scale);
       const dist = (i) => Math.hypot(...part.points[i].map((v, k) => v - sample[k]));
       let best = 0;
       for (let i = 1; i < part.points.length; i++) if (dist(i) < dist(best)) best = i;

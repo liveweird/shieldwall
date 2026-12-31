@@ -13,6 +13,50 @@ import { SEATED_ELEVATION_METERS } from '../../packages/simulation/src/mounts.js
 import { loadWarriorContainer, WarriorRig } from '../../src/battlefield/warriorRig.js';
 
 describe('observed warrior rig', () => {
+  it('lowers only the dromedary handler’s free forearm without accumulating rotation', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    try {
+      for (const art of ['green-axe-dromedary', 'green-axe-handler']) {
+        const elbow = new TransformNode('handler-LowerArm.L', scene);
+        const hand = new TransformNode('handler-Hand.L', scene);
+        hand.parent = elbow;
+        hand.position.set(0.06, 0, 0.32);
+        elbow.rotationQuaternion = Quaternion.Identity();
+        const track = new Animation(
+          'elbow',
+          'rotationQuaternion',
+          30,
+          Animation.ANIMATIONTYPE_QUATERNION,
+        );
+        track.setKeys([
+          { frame: 0, value: Quaternion.Identity() },
+          { frame: 30, value: Quaternion.Identity() },
+        ]);
+        // The fitted locomotion clips use the bind pose for the lead arm.
+        const group = new AnimationGroup('handler-Melee', scene);
+        group.addTargetedAnimation(track, elbow);
+        const rig = new WarriorRig([group], 'handler-', art);
+        const handHeight = () => hand.computeWorldMatrix(true).getTranslation().y;
+        const update = (released: boolean) =>
+          rig.apply('Idle', 0, 1, undefined, false, false, 0, false, false, released);
+        update(false);
+        const gripping = handHeight();
+        update(true);
+        const released = handHeight();
+        if (art === 'green-axe-dromedary') expect(gripping - released).toBeGreaterThan(0.2);
+        else expect(released).toBeCloseTo(gripping);
+        update(true);
+        expect(handHeight()).toBeCloseTo(released);
+        update(false);
+        expect(handHeight()).toBeCloseTo(gripping);
+      }
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
   it('plants both riding boots on the stirrup treads through the mounted clips', async () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);

@@ -90,11 +90,14 @@ it('keeps the fitted harness on the body while loading, kneeling, changing detai
     visuals.update([free]);
     await expectParts('high', PARTS.slice(0, 1));
     expect(view.request).toHaveBeenCalledTimes(1);
+    expect(visuals.dromedaryLeadRing(STANDING.entityId)).toBeUndefined();
 
     visuals.update([STANDING]);
     await expectParts('high', PARTS.slice(0, 2));
     expect(view.stock('pack-saddle')).toHaveLength(0);
     expect(view.stock('water-pack')).toHaveLength(0);
+    const standingRing = visuals.dromedaryLeadRing(STANDING.entityId);
+    expect(standingRing?.point.y).toBeGreaterThan(2.15);
 
     const loaded = {
       ...STANDING,
@@ -105,6 +108,8 @@ it('keeps the fitted harness on the body while loading, kneeling, changing detai
     await expectParts('high', PARTS);
     const high = PARTS.map((part) => view.fitted('high', part)!);
     const [body, harness, water] = high;
+    const kneelingRing = visuals.dromedaryLeadRing(STANDING.entityId);
+    expect(standingRing!.point.y - kneelingRing!.point.y).toBeGreaterThan(0.65);
     expect(view.stock('pack-saddle')).toHaveLength(0);
     expect(view.stock('water-pack')).toHaveLength(0);
     expect(visuals.telemetry()).toMatchObject({
@@ -125,6 +130,8 @@ it('keeps the fitted harness on the body while loading, kneeling, changing detai
 
     camera.position.set(6, 8, 24);
     await expectParts('low', PARTS);
+    const distantRing = visuals.dromedaryLeadRing(STANDING.entityId);
+    expect(distantRing?.point.equalsWithEpsilon(kneelingRing!.point, 0.001)).toBe(true);
     for (const mesh of high) {
       expect(mesh.isDisposed()).toBe(true);
       expect(shadows.getShadowMap()?.renderList).not.toContain(mesh);
@@ -142,6 +149,7 @@ it('keeps the fitted harness on the body while loading, kneeling, changing detai
 
     visuals.update([{ ...loaded, observedTick: 44, visibility: 'last-seen' }]);
     expect(visuals.telemetry()).toMatchObject({ liveMeshes: 0, lastSeen: 1 });
+    expect(visuals.dromedaryLeadRing(STANDING.entityId)).toBeUndefined();
     expect(view.fitted('low', 'DromedaryBody')).toBeNull();
     expect(lowHarness.isDisposed()).toBe(true);
     expect(shadows.getShadowMap()?.renderList).not.toContain(lowHarness);

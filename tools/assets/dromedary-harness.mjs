@@ -77,10 +77,21 @@ export function fitHarness(mesh) {
           0.793, 0.81, 0.834, 0.85, 0.882, 0.891, 0.927, 0.943, 0.965, 1,
         ]
       : sequence(46, (t) => t);
+    // The wool bridges the spine only under the two padded bows. Leave
+    // a real opening between them, including in the formation mesh.
+    const front = columns.findLastIndex((t) => t <= 0.195);
+    const rear = columns.findIndex((t) => t >= 0.9);
     let prev;
     for (const [x, y, v] of rows) {
-      const row = columns.map((t) => vertex(drape(t, x, y), [40 + 1120 * t, v]));
-      if (prev) join(prev, row, near);
+      const row = columns.map((t, i) => {
+        if (x === 0 && i > front && i < rear) return undefined;
+        const inset = x > 0 && x < 0.2 && i > front && i < rear;
+        return vertex(drape(t, inset ? (formation ? 0.202 : 0.187) : x, y), [40 + 1120 * t, v]);
+      });
+      if (prev && x <= 0.1) {
+        join(prev.slice(0, front + 1), row.slice(0, front + 1), near);
+        join(prev.slice(rear), row.slice(rear), near);
+      } else if (prev) join(prev, row, near);
       prev = row;
     }
     for (const edge of [0, 1]) {
@@ -130,14 +141,14 @@ export function fitHarness(mesh) {
     // Long split rails on the blanket rolls, capped with rounded end grain.
     const rail = (x, y) =>
       mirror([
-        [x, y, -0.624],
-        [x, y, -0.612],
+        [x, y, -0.708],
+        [x, y, -0.694],
         [x, y, 0.325],
         [x, y, 0.339],
       ]);
     tube(rail(0.259, 1.935), up, [0.021, 0.045, 0.045, 0.021], (t) => [591 + 35 * t, 155]);
     tube(
-      rail(0.257, 2.035).map(([x, y, z]) => [x, y, z * 0.876 - 0.014]),
+      rail(0.257, 2.035).map(([x, y, z]) => [x, y, z * 0.894 - 0.025]),
       up,
       0.019,
       cord,
@@ -151,7 +162,7 @@ export function fitHarness(mesh) {
             return [
               side * (0.257 + 0.014 * Math.cos(angle)),
               2.035 + 0.014 * Math.sin(angle),
-              -0.553 + t * 0.82,
+              -0.646 + t * 0.916,
             ];
           }),
           [0, 1, 0],
@@ -162,15 +173,17 @@ export function fitHarness(mesh) {
         );
     }
     tube(rail(0.31, 2.004), up, [0.033, 0.046, 0.046, 0.033], wood);
-    for (const z of [-0.55, 0.254]) {
+    for (const z of [-0.646, 0.254]) {
+      // Raise the rear crown over the steeper slope at the base of the hump.
+      const rise = z < 0 ? 0.025 : 0;
       // Padded bearing surface between the timber bow and the folded wool.
       tube(
         mirror([
           [0.297, 1.957, z],
           [0.221, 1.992, z],
           [0.149, 2.025, z],
-          [0.08, 2.039, z],
-          [0, 2.054, z],
+          [0.08, 2.039 + rise, z],
+          [0, 2.054 + rise, z],
         ]),
         [0, 0, 1],
         0.043,
@@ -181,8 +194,8 @@ export function fitHarness(mesh) {
           [0.31, 2.007, z],
           [0.264, 2.045, z],
           [0.184, 2.078, z],
-          [0.099, 2.102, z],
-          [0, 2.125, z],
+          [0.099, 2.102 + rise, z],
+          [0, 2.125 + rise, z],
         ]),
         [0, 0, 1],
         0.042,
