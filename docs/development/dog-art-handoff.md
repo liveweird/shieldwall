@@ -1,6 +1,6 @@
 # Dog and collar
 
-The [bare-dog concept](../design/reference/animals/bare-dog.png) shows an alert Nordic dog with a cream chest, one ear folded and a curved brush tail. The [collar and handler studies](../design/reference/animals/README.md) show how the dog scales beside a warrior. Free and trained dogs share the same body. The viewing faction's trained dogs wear a [separate leather collar](#leather-collar). The [Green Axe handler](#green-axe-handler) holds a leather lead when his dog is nearby.
+The [bare-dog concept](../design/reference/animals/bare-dog.png) shows an alert Nordic dog with a cream chest, one ear folded and a curved brush tail. The [collar and handler studies](../design/reference/animals/README.md) show how the dog scales beside a warrior. Free and trained dogs share the same body. The viewing faction's trained dogs wear a [separate leather collar](#leather-collar). The [Green Axe handler](#green-axe-handler) and [Red Axe handler](#red-axe-handler) hold a leather lead when their dog is nearby.
 
 ## Rebuild the models
 
@@ -59,4 +59,19 @@ The [lead](../../src/battlefield/dogLead.ts) runs from the animated left hand to
 
 In the [war dog drill](http://127.0.0.1:5173/?mode=command&arena=war-dogs&renderer=webgl), inspect **reed-war-dog-1**, then try **Hold dog**, **Release dog** and **Recall dog** at **1×**. The [concept comparison](reference/animals/green-axe-handler-concept.png) stages the two game models side by side. The [previous and new handler](reference/animals/green-axe-handler-before-after.png), [both sides](reference/animals/green-axe-handler-both-sides.png), [formation and rear](reference/animals/green-axe-handler-formation-rear.png) and [release](reference/animals/green-axe-handler-gameplay.png) use the drill positions. See also the [face and grip](reference/animals/green-axe-handler-face-lead.png) and [rig poses](reference/animals/green-axe-handler-poses.png).
 
-[Model tests](../../tests/battlefield/greenAxeHandler.test.ts) check both GLBs, sole heights, axe length and skin stretch through the swing. [Lead tests](../../tests/battlefield/dogLead.test.ts) cover the collar attachment and routing. [Browser tests](../../tests/browser/greenAxeHandler.spec.ts) cover camera changes, handler selection, commands and fallback.
+[Model tests](../../tests/battlefield/axeHandler.test.ts) check both factions at both detail levels, sole heights, axe length and skin stretch through the swing. [Lead tests](../../tests/battlefield/dogLead.test.ts) cover the collar attachment and routing. [Browser tests](../../tests/browser/greenAxeHandler.spec.ts) cover camera changes, handler selection, commands and fallback.
+
+## Red Axe handler
+
+The [Red Axe concept](../design/reference/animals/red-axe-handler.png) shows a cropped beard, a crimson mantle with cream edging, two belt pouches and a low axe. The dog stands beside the left hand. The supplied sculpt joined the dog and handle to the warrior, including a strip of leather fused to the tunic.
+
+Run `sh tools/assets/import-red-axe-handler.sh "$HOME/Downloads/red_axe_handler.glb"` from the repository root. Keep the 699,702-triangle ComfyUI source outside Git. The [importer](../../tools/assets/import-red-axe-handler.mjs) checks SHA-256 `a0a467ab3233d1c9a8a3be282dd9577d15f14e097500d3a8e5a0c672da2fffe0`. It levels the soles, rotates the splayed boot under the knee, reshapes the brow and restores the eyes. After cutting away the baked lead it rebuilds the thumb and the tunic border. The [shared handler rig](../../tools/assets/axe-handler-rig.mjs) separates the axe from the hand, fits the 75 cm haft and keeps the cloak clear of the swing.
+
+| Asset | Triangles including optional equipment | Use |
+| --- | ---: | --- |
+| [Inspection](../../public/assets/red-axe-handler.glb) | 48,436 | Textured warrior, axe, shield and leader clasp |
+| [Formation](../../public/assets/red-axe-handler-low.glb) | 3,424 | Same 21-joint rig with baked vertex colors |
+
+Open [Combined Skirmish in spectator mode](http://127.0.0.1:5173/?mode=command&arena=combined-skirmish&size=24&spectate=1&renderer=webgl). Choose **View faction → Hill**, **Selected group → hill-handler**, then inspect **hill-handler-1** or **hill-war-dog-1**. The optional `spectate=1` runs both sides under CPU control. Each view uses its own faction's observations. Only Hill sees the handler association, collar and lead for this pair. The normal Red Axe covers a failed model load. The [browser tests](../../tests/browser/redAxeHandler.spec.ts) check both camera distances, switching factions and fallback.
+
+The [concept comparison](reference/animals/red-axe-handler-concept.png) stages the animated dog beside the handler. In the [battlefield view](reference/animals/red-axe-handler-gameplay.png) the dog starts ahead of him. Compare the [previous and new handler](reference/animals/red-axe-handler-before-after.png), [both sides](reference/animals/red-axe-handler-both-sides.png), [formation and rear](reference/animals/red-axe-handler-formation-rear.png), [face and grip](reference/animals/red-axe-handler-face-lead.png) and [rig poses](reference/animals/red-axe-handler-poses.png). At close range the repaired side border has a smoother finish than the woven front panel.

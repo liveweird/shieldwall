@@ -267,11 +267,13 @@ export interface RoutePreviewTelemetry {
 }
 
 type WarriorDetail = 'high' | 'low';
+const DOG_HANDLER_ART = { reed: 'green-axe-handler', hill: 'red-axe-handler' } as const;
+type DogHandlerArt = (typeof DOG_HANDLER_ART)[keyof typeof DOG_HANDLER_ART];
 type ImportedWarriorArt =
   | 'green-pike'
   | 'mounted-green-pike'
   | 'green-axe'
-  | 'green-axe-handler'
+  | DogHandlerArt
   | 'green-bow'
   | 'green-sword'
   | 'red-pike'
@@ -286,6 +288,7 @@ const IMPORTED_WARRIOR_FALLBACK: Partial<Record<ImportedWarriorArt, ImportedWarr
   'mounted-green-pike': 'green-pike',
   'mounted-red-pike': 'red-pike',
   'green-axe-handler': 'green-axe',
+  'red-axe-handler': 'red-axe',
 };
 export type WarriorCulture = 'norse' | 'frankish';
 type WarriorContainers = Readonly<Record<'reed' | 'hill', Record<WarriorDetail, AssetContainer>>>;
@@ -315,6 +318,10 @@ interface FigureSkin {
 
 function handlingPose(clip: WarriorClip): boolean {
   return clip === 'Idle' || clip === 'March';
+}
+
+function isDogHandlerArt(art: WarriorArt | undefined): boolean {
+  return art === DOG_HANDLER_ART.reed || art === DOG_HANDLER_ART.hill;
 }
 
 function showsHandlerShield(clip: WarriorClip): boolean {
@@ -2713,12 +2720,11 @@ export class BattlefieldScene {
       !mounted &&
       !ridingHorse &&
       own &&
-      kitFaction === 'reed' &&
       gear.has('Axe') &&
       !gear.has('Quiver') &&
       this.ownedDogHandlers.has(entityId)
     )
-      return 'green-axe-handler';
+      return DOG_HANDLER_ART[kitFaction];
     if (!this.spearmanArtPreview && gear.has('Quiver') && gear.has('Bow')) {
       if (kitFaction === 'reed') return 'green-bow';
       if (!mounted) return 'red-bow';
@@ -2794,7 +2800,7 @@ export class BattlefieldScene {
     for (const node of equipmentNodes) {
       const name = sourceName(node.name);
       node.setEnabled(
-        visible.nodes.has(name) && (imported?.art !== 'green-axe-handler' || name !== 'Shield'),
+        visible.nodes.has(name) && (!isDogHandlerArt(imported?.art) || name !== 'Shield'),
       );
     }
     const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
@@ -2840,7 +2846,7 @@ export class BattlefieldScene {
       leaderCloakMeshes,
       rig: new WarriorRig(instance.animationGroups, prefix, imported?.art ?? 'stock'),
       ...(reinGrip ? { reinGrip } : {}),
-      ...(imported?.art === 'green-axe-handler' && leftHand ? { leadGrip: leftHand } : {}),
+      ...(isDogHandlerArt(imported?.art) && leftHand ? { leadGrip: leftHand } : {}),
     };
     if (detail === 'high' && visible.arrowLength) {
       // Parent the display shaft to the skinned string. Flight belongs to
@@ -3085,7 +3091,7 @@ export class BattlefieldScene {
       const name = sourceName(node.name);
       node.setEnabled(
         visible.nodes.has(name) &&
-          (figure.skin.art !== 'green-axe-handler' ||
+          (!isDogHandlerArt(figure.skin.art) ||
             name !== 'Shield' ||
             showsHandlerShield(figure.pose.pose.clip)),
       );
@@ -3433,7 +3439,7 @@ export class BattlefieldScene {
     figure.skin.nockedArrow?.setEnabled(
       gear.nodes.has('Bow') && clip === 'Bow' && progress >= 0.215 && progress < 0.72,
     );
-    if (figure.skin.art === 'green-axe-handler') {
+    if (isDogHandlerArt(figure.skin.art)) {
       const showShield = gear.nodes.has('Shield') && showsHandlerShield(clip);
       let changed = false;
       for (const node of figure.skin.equipmentNodes) {

@@ -15,6 +15,7 @@ const sourceAssets = {
   'mounted-red-pike': 'mounted-red-pike',
   'cart-driver': 'cart-driver',
   'green-axe-handler': 'green-axe-handler',
+  'red-axe-handler': 'red-axe-handler',
   axe: 'green-axe',
   bow: 'green-bow',
   sword: 'green-sword',
@@ -243,7 +244,7 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
   const mountedShield = mesh.name === 'Shield' && model.asset.startsWith('mounted-');
   const redRider = model.asset === 'mounted-red-pike';
   const driver = model.asset === 'cart-driver';
-  const handlerBody = model.asset === 'green-axe-handler' && mesh.name === 'Body';
+  const handlerBody = model.asset.endsWith('-axe-handler') && mesh.name === 'Body';
   const target = mountedShield ? 790 : handlerBody ? 2100 : triangleTargets[mesh.name];
   if (!target || mesh.primitives.length !== 1)
     throw new Error(`Unexpected fitted mesh ${mesh.name}.`);

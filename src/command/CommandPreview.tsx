@@ -630,10 +630,13 @@ const isShieldwallArena = query.get('arena') === 'shieldwall';
 const isMoraleArena = query.get('arena') === 'morale';
 const isSkirmishArena = query.get('arena') === 'skirmish';
 const isRangedSkirmish = query.get('arena') === 'ranged-skirmish';
+const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
 const isMessengerCpuArena = query.get('arena') === 'messenger-cpu';
 const isSpectatorMode =
   !hasCampaignQuery &&
-  (isMessengerCpuArena || ((isSkirmishArena || isRangedSkirmish) && query.get('spectate') === '1'));
+  (isMessengerCpuArena ||
+    ((isSkirmishArena || isRangedSkirmish || isCombinedSkirmishArena) &&
+      query.get('spectate') === '1'));
 const isRangedDrill = query.get('arena') === 'ranged';
 const isPerceptionDrill = query.get('arena') === 'perception';
 const isPerceptionSkirmish = query.get('arena') === 'perception-skirmish';
@@ -745,7 +748,6 @@ const isFerryCargoPresentation =
   isFerryContestedArena;
 const isFerryArena = isPassengerFerryArena || isFerryCargoPresentation;
 const isWarDogsArena = query.get('arena') === 'war-dogs';
-const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
 const isFrankishArchersArena = query.get('arena') === 'frankish-archers';
 const isFrankishEstateArena = query.get('arena') === 'frankish-estate' || isFrankishArchersArena;
 const frankishDoctrine = query.get('doctrine') === 'shared' ? 'shared' : 'bow-support';
@@ -1183,7 +1185,10 @@ function commandArenaHref(
   const params = new URLSearchParams({ mode: 'command' });
   if (arena) params.set('arena', arena);
   if (arena === 'skirmish' && size === 40) params.set('size', '40');
-  if ((arena === 'skirmish' || arena === 'ranged-skirmish') && isSpectatorMode)
+  if (
+    (arena === 'skirmish' || arena === 'ranged-skirmish' || arena === 'combined-skirmish') &&
+    isSpectatorMode
+  )
     params.set('spectate', '1');
   if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
   if (arena === 'winter-meadow' && winterLayout !== 'dry')
@@ -1287,6 +1292,7 @@ function combinedSkirmishHref(size: 24 | 80 | 200): string {
     arena: 'combined-skirmish',
     size: String(size),
   });
+  if (isSpectatorMode) params.set('spectate', '1');
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -1370,8 +1376,16 @@ function createCommandScenario() {
       return createFrankishEstateScenario();
     case 'frankish-archers':
       return createFrankishArchersScenario(frankishDoctrine);
-    case 'combined-skirmish':
-      return createCombinedSkirmishScenario(combinedSkirmishSize);
+    case 'combined-skirmish': {
+      const scenario = createCombinedSkirmishScenario(combinedSkirmishSize);
+      if (isSpectatorMode && scenario.skirmish) {
+        return {
+          ...scenario,
+          skirmish: { ...scenario.skirmish, aiFactionIds: [...scenario.factionIds] },
+        };
+      }
+      return scenario;
+    }
     case 'war-dogs':
       return createWarDogScenario(warDogLayout);
     case 'draft-transport':
@@ -4291,7 +4305,7 @@ function CommandBattle({
               ) : isWarDogsArena ? (
                 `War dog handling · ${warDogLayout === 'open' ? 'Open approach' : 'Sight screen'}`
               ) : isCombinedSkirmishArena ? (
-                `M5 combined skirmish · ${combinedSkirmishSize} actors · CPU opponent`
+                `M5 combined skirmish · ${combinedSkirmishSize} actors · ${isSpectatorMode ? 'CPU vs CPU' : 'CPU opponent'}`
               ) : isPerceptionDrill ? (
                 'Sight drill · Scout around cover'
               ) : isPerceptionSkirmish ? (
@@ -8101,6 +8115,8 @@ function CommandBattle({
                     ))}
                   </div>
                 </>
+              ) : isSpectatorMode ? (
+                <p>Select the handler's group to inspect the dog.</p>
               ) : (
                 <p>Select the handler's group to issue dog commands.</p>
               )}
