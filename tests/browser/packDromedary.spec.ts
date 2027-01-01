@@ -91,10 +91,12 @@ test('displays the fitted harness through kneeling, carrying, detail changes, an
       if (!pause) return;
       observer.disconnect();
       pause.click();
+      output.setAttribute('data-test-kneel-pause-requested', '');
     });
     observer.observe(animal, { attributes: true });
   });
   await control(page, '1×').click();
+  await expect(status).toHaveAttribute('data-test-kneel-pause-requested', '', timeout);
   await expect(control(page, 'Pause')).toHaveAttribute('aria-pressed', 'true', timeout);
   await expect(status).toHaveAttribute('data-camel-posture', 'kneeling');
   await expect
