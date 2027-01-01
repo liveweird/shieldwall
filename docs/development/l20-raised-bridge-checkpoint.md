@@ -42,3 +42,7 @@ docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulat
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --replay < bridge-company.json > bridge-company-replayed.json
 cmp bridge-company.json bridge-company-replayed.json
 ```
+
+## Ordinary battlefield movement
+
+Ordinary primary clicks pick the raised deck and the far bank. One Move carries the two-warrior rank across both ramps. Ground waypoints still guide both routes in Causeway and Ford. The Field briefing describes each route. Five focused browser cases passed on the extracted game files, and ten standard browser cases passed on the final archive. All five headless replays matched exactly. The full verification ran 1,528 tests and the local preview served all 139 game files with matching hashes. [Bridge and Ford prerelease](https://github.com/liveweird/shieldwall/releases/tag/bridge-and-ford).
