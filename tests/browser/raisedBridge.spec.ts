@@ -79,3 +79,45 @@ test('routes the same ground order through the ford while keeping the bridge dry
   await expect(detail(page, 'Group position')).toHaveText('X -6.00, Z 12.00 m · Y 0.00 m');
   expect(errors).toEqual([]);
 });
+
+test('takes a two-warrior rank across both bridge ramps with one order', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?mode=command&arena=raised-bridge-company&renderer=webgl');
+  await expect(page.getByText('Raised Bridge · Formation crossing')).toBeVisible(timeout);
+  await expect(page.getByLabel('Selected group')).toHaveValue('reed-bridge-company', timeout);
+  await expect(detail(page, 'Preferred formation')).toContainText('2 files');
+
+  await page.getByRole('button', { name: 'Preview route', exact: true }).click();
+  const route = page.locator('[data-route-preview-scene]');
+  await expect(route).toHaveAttribute('data-kind', 'single-file', timeout);
+  await expect(route).toHaveAttribute('data-endpoint-surface', 'ground');
+  await expect(route).toHaveAttribute('data-endpoint-x', '-6');
+  await expect(route).toHaveAttribute('data-endpoint-z', '12');
+
+  await page.getByRole('button', { name: 'Go to the north bank', exact: true }).click();
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1, timeout);
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  const level = detail(page, 'Current level');
+  await expect(level).toContainText('South ramp', timeout);
+  await expect(level).toContainText('Bridge deck', timeout);
+  await expect(level).toContainText('North ramp', timeout);
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Movement')).toHaveText('arrived', timeout);
+  await expect(level).toHaveText('Ground');
+  await expect(detail(page, 'Group position')).toHaveText('X -6.00, Z 12.00 m · Y 0.00 m');
+  await expect(lifecycle.getByText('executed', { exact: true })).toHaveCount(1);
+  const inspect = page.getByLabel('Inspect warrior');
+  await inspect.selectOption('reed-bridge-walker');
+  const walker = await detail(page, 'Selected warrior').textContent();
+  await inspect.selectOption('reed-bridge-partner');
+  const partner = await detail(page, 'Selected warrior').textContent();
+  expect(
+    [
+      walker?.match(/X (-[\d.]+), Z 12\.00 m/)?.[1],
+      partner?.match(/X (-[\d.]+), Z 12\.00 m/)?.[1],
+    ].sort(),
+  ).toEqual(['-5.50', '-6.50']);
+  expect(errors).toEqual([]);
+});

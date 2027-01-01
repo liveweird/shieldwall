@@ -1,10 +1,13 @@
 import type { Scenario } from '../../contracts/src/index.js';
 import { createPerceptionScenario } from './demoScenario.js';
-import { RAISED_BRIDGE_RULESET_ID } from './rulesets.js';
+import { RAISED_BRIDGE_COMPANIES_RULESET_ID, RAISED_BRIDGE_RULESET_ID } from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 import { GROUND_SUPPORT_ID } from './walkableStructure.js';
 
 export const RAISED_BRIDGE_SCENARIO_ID = 'raised-bridge';
+export const RAISED_BRIDGE_COMPANY_SCENARIO_ID = 'raised-bridge-company';
+export const RAISED_BRIDGE_COMPANY_GROUP_ID = 'reed-bridge-company';
+export const RAISED_BRIDGE_PARTNER_ID = 'reed-bridge-partner';
 export const RAISED_BRIDGE_GROUND_ID = GROUND_SUPPORT_ID;
 export const RAISED_BRIDGE_PLATFORM_ID = 'raised-platform';
 export const RAISED_BRIDGE_SOUTH_RAMP_ID = 'bridge-south-ramp';
@@ -110,6 +113,44 @@ export function createRaisedBridgeScenario(layout: RaisedBridgeLayout = 'open'):
       ],
     },
     surfaceAssignments: entities.map(({ entityId }) => ({
+      entityId,
+      supportId: RAISED_BRIDGE_GROUND_ID,
+    })),
+  };
+}
+
+/** A two-file rank takes the raised route between banks in one move order. */
+export function createRaisedBridgeCompanyScenario(
+  layout: RaisedBridgeLayout = 'blocked-ford',
+): Scenario {
+  const scenario = createRaisedBridgeScenario(layout);
+  const watch = scenario.entities.find(({ entityId }) => entityId === RAISED_BRIDGE_WATCH_ID)!;
+  const pair = [RAISED_BRIDGE_WALKER_ID, RAISED_BRIDGE_PARTNER_ID].map((entityId, index) => ({
+    ...structuredClone(watch),
+    entityId,
+    factionId: 'reed',
+    positionMeters: {
+      x: RAISED_BRIDGE_SOUTH_DESTINATION.x + index - 0.5,
+      y: 0,
+      z: RAISED_BRIDGE_SOUTH_DESTINATION.z,
+    },
+    facingRadians: 0,
+  }));
+  return {
+    ...scenario,
+    scenarioId: RAISED_BRIDGE_COMPANY_SCENARIO_ID,
+    rulesetId: RAISED_BRIDGE_COMPANIES_RULESET_ID,
+    entities: [...pair, watch],
+    groups: [
+      {
+        groupId: RAISED_BRIDGE_COMPANY_GROUP_ID,
+        factionId: 'reed',
+        memberIds: pair.map(({ entityId }) => entityId),
+        initialFormation: { filesPerRank: 2, facingRadians: 0 },
+      },
+      scenario.groups.find(({ groupId }) => groupId === RAISED_BRIDGE_WATCH_ID)!,
+    ],
+    surfaceAssignments: [...pair, watch].map(({ entityId }) => ({
       entityId,
       supportId: RAISED_BRIDGE_GROUND_ID,
     })),

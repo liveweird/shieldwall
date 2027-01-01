@@ -235,7 +235,9 @@ import {
   INHABITED_VILLAGE_SCENARIO_ID,
 } from '../../packages/simulation/src/inhabitedVillageScenario.js';
 import {
+  createRaisedBridgeCompanyScenario,
   createRaisedBridgeScenario,
+  RAISED_BRIDGE_COMPANY_SCENARIO_ID,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_NORTH_DESTINATION,
   RAISED_BRIDGE_NORTH_RAMP_ID,
@@ -782,7 +784,9 @@ const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
 const isRaisedDeckGroupsArena = query.get('arena') === 'raised-deck-groups';
 const isRaisedDeckStairArena = query.get('arena') === 'raised-deck-stair-exchange';
 const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
-const isRaisedBridgeArena = query.get('arena') === RAISED_BRIDGE_SCENARIO_ID;
+const isRaisedBridgeCompanyArena = query.get('arena') === RAISED_BRIDGE_COMPANY_SCENARIO_ID;
+const isRaisedBridgeArena =
+  query.get('arena') === RAISED_BRIDGE_SCENARIO_ID || isRaisedBridgeCompanyArena;
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isKnightsTowerArena = query.get('arena') === KNIGHTS_TOWER_SCENARIO_ID;
@@ -1197,7 +1201,7 @@ const supportsRanged =
   isRangedDrill ||
   isRangedSkirmish ||
   isRaisedDeckCombatArena ||
-  isRaisedBridgeArena ||
+  (isRaisedBridgeArena && !isRaisedBridgeCompanyArena) ||
   (supportsPerception && !isRaisedDeckArena);
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
 const isSpearmanArtPreview =
@@ -1249,6 +1253,7 @@ const commandArenas = [
   'winter-meadow',
   'raised-deck',
   RAISED_BRIDGE_SCENARIO_ID,
+  RAISED_BRIDGE_COMPANY_SCENARIO_ID,
   'raised-deck-groups',
   'raised-deck-stair-exchange',
   'raised-deck-ramp',
@@ -1474,6 +1479,8 @@ function createCommandScenario() {
       return createRaisedDeckScenario();
     case RAISED_BRIDGE_SCENARIO_ID:
       return createRaisedBridgeScenario();
+    case RAISED_BRIDGE_COMPANY_SCENARIO_ID:
+      return createRaisedBridgeCompanyScenario();
     case 'raised-deck-groups':
       return createRaisedDeckGroupsScenario();
     case 'raised-deck-stair-exchange':
@@ -2235,7 +2242,16 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Raised Deck formations', 'raised-deck-groups', isRaisedDeckGroupsArena),
       scenario('Raised Deck stair exchange', 'raised-deck-stair-exchange', isRaisedDeckStairArena),
       scenario('Raised Deck ramp', 'raised-deck-ramp', isRaisedDeckRampArena),
-      scenario('Raised Bridge', RAISED_BRIDGE_SCENARIO_ID, isRaisedBridgeArena),
+      scenario(
+        'Raised Bridge',
+        RAISED_BRIDGE_SCENARIO_ID,
+        isRaisedBridgeArena && !isRaisedBridgeCompanyArena,
+      ),
+      scenario(
+        'Raised Bridge formation',
+        RAISED_BRIDGE_COMPANY_SCENARIO_ID,
+        isRaisedBridgeCompanyArena,
+      ),
       scenario(
         'Raised Deck combat',
         'raised-deck-combat',
@@ -2554,7 +2570,12 @@ function CommandBattle({
   );
   const [destinationZ, setDestinationZ] = useState(
     isRaisedBridgeArena
-      ? String(RAISED_BRIDGE_DECK_DESTINATION.z)
+      ? String(
+          (isRaisedBridgeCompanyArena
+            ? RAISED_BRIDGE_NORTH_DESTINATION
+            : RAISED_BRIDGE_DECK_DESTINATION
+          ).z,
+        )
       : isRaisedDeckArena
         ? String(RAISED_DECK_DESTINATION.z)
         : isWinterMeadowArena
@@ -4467,7 +4488,11 @@ function CommandBattle({
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
               ) : isRaisedBridgeArena ? (
-                'Raised Bridge · Bridge deck and shallow ford'
+                isRaisedBridgeCompanyArena ? (
+                  'Raised Bridge · Formation crossing'
+                ) : (
+                  'Raised Bridge · Bridge deck and shallow ford'
+                )
               ) : isRaisedDeckArena ? (
                 isRockShelterArena ? (
                   'Split Rock Shelter'
@@ -6048,26 +6073,30 @@ function CommandBattle({
               aria-label="Raised Deck guidance"
             >
               <strong>
-                {isRaisedBridgeArena
-                  ? 'Two ways across the river'
-                  : 'Two levels, one horizontal destination'}
+                {isRaisedBridgeCompanyArena
+                  ? 'Crossing in formation'
+                  : isRaisedBridgeArena
+                    ? 'Two ways across the river'
+                    : 'Two levels, one horizontal destination'}
               </strong>
               <span>
-                {isRaisedBridgeArena
-                  ? 'Order the walker to the bridge deck and then to the far bank. A ground order to the far bank uses the ford.'
-                  : isRockShelterArena
-                    ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
-                    : isKnightsTowerArena
-                      ? 'Move through the courtyard gateway, then use the north doorway or the stair on the south side of the tower.'
-                      : isTowerArena
-                        ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
-                        : isRaisedDeckCombatArena
-                          ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
-                          : isRaisedDeckStairArena
-                            ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
-                            : isRaisedDeckGroupsArena
-                              ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
-                              : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
+                {isRaisedBridgeCompanyArena
+                  ? 'Order the rank to the far bank. The warriors cross both ramps and re-form on arrival.'
+                  : isRaisedBridgeArena
+                    ? 'Order the walker to the bridge deck and then to the far bank. A ground order to the far bank uses the ford.'
+                    : isRockShelterArena
+                      ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
+                      : isKnightsTowerArena
+                        ? 'Move through the courtyard gateway, then use the north doorway or the stair on the south side of the tower.'
+                        : isTowerArena
+                          ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
+                          : isRaisedDeckCombatArena
+                            ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
+                            : isRaisedDeckStairArena
+                              ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                              : isRaisedDeckGroupsArena
+                                ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                                : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}

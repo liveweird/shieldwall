@@ -28,3 +28,17 @@ docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulat
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --replay < bridge.json > bridge-replayed.json
 cmp bridge.json bridge-replayed.json
 ```
+
+## Formation crossing
+
+Open **Raised Bridge formation** and choose **Go to the north bank**. The two Reed warriors take the south ramp, cross the deck, and descend the north ramp under one Move order. They re-form at X −6.5 and −5.5, Z 12. The two-person fixture uses the `l20d-bridge-companies-v1` ruleset and supports Move and Hold. Larger formations remain open.
+
+Each warrior follows a supported path and can wait for an occupied ramp or landing. Hold preserves the current support, and a new Move starts from each warrior's actual location. The route preview shows the ramp even when the other warrior is still on the bank.
+
+The northbound Rapier trace arrived at tick 779 and replayed byte for byte. The original bridge and ford exports also matched their baseline files. Focused checks covered both directions, Hold and resume, an occupied far-bank slot, and rejection when only one destination slot fits. All three bridge browser cases passed with the real Worker. Logs are in `test-results/raised-bridge-formation/`.
+
+```sh
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --raised-bridge-company < /dev/null > bridge-company.json
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --replay < bridge-company.json > bridge-company-replayed.json
+cmp bridge-company.json bridge-company-replayed.json
+```

@@ -2349,7 +2349,8 @@
                   "l10-tower-companies-v1",
                   "l10-overlap-ramp-v1",
                   "l14a-rock-shelter-v1",
-                  "l20d-bridge-v1"
+                  "l20d-bridge-v1",
+                  "l20d-bridge-companies-v1"
                 ]
               }
             }
@@ -2384,7 +2385,8 @@
                   "l10-overlap-v2",
                   "l10-overlap-combat-v1",
                   "l10-overlap-ramp-v1",
-                  "l20d-bridge-v1"
+                  "l20d-bridge-v1",
+                  "l20d-bridge-companies-v1"
                 ]
               }
             }
@@ -2394,7 +2396,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l20d-bridge-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l20d-bridge-v1", "l20d-bridge-companies-v1"] }
+            }
           },
           "then": {
             "required": ["terrain"],
@@ -2414,7 +2418,12 @@
             "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
-                "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1", "l20d-bridge-v1"]
+                "enum": [
+                  "l10-overlap-ramp-v1",
+                  "l14a-rock-shelter-v1",
+                  "l20d-bridge-v1",
+                  "l20d-bridge-companies-v1"
+                ]
               }
             }
           },
@@ -4050,7 +4059,8 @@
                   "l10-tower-companies-v1",
                   "l10-overlap-ramp-v1",
                   "l14a-rock-shelter-v1",
-                  "l20d-bridge-v1"
+                  "l20d-bridge-v1",
+                  "l20d-bridge-companies-v1"
                 ]
               }
             }
@@ -4081,7 +4091,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l20d-bridge-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l20d-bridge-v1", "l20d-bridge-companies-v1"] }
+            }
           },
           "then": {
             "required": ["terrain"],
@@ -4101,7 +4113,12 @@
             "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
-                "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1", "l20d-bridge-v1"]
+                "enum": [
+                  "l10-overlap-ramp-v1",
+                  "l14a-rock-shelter-v1",
+                  "l20d-bridge-v1",
+                  "l20d-bridge-companies-v1"
+                ]
               }
             }
           },
@@ -4462,7 +4479,8 @@
               "l08-terrain-gates-v7",
               "l08-terrain-gates-v8",
               "l08-terrain-gates-v9",
-              "l08-terrain-gates-v10"
+              "l08-terrain-gates-v10",
+              "l20d-bridge-companies-v1"
             ]
           }
         }

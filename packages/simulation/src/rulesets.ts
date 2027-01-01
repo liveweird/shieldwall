@@ -51,6 +51,7 @@ export const OVERLAP_V2_RULESET_ID = 'l10-overlap-v2';
 export const ROCK_SHELTER_RULESET_ID = 'l14a-rock-shelter-v1';
 export const OVERLAP_RAMP_RULESET_ID = 'l10-overlap-ramp-v1';
 export const RAISED_BRIDGE_RULESET_ID = 'l20d-bridge-v1';
+export const RAISED_BRIDGE_COMPANIES_RULESET_ID = 'l20d-bridge-companies-v1';
 export const OVERLAP_COMBAT_RULESET_ID = 'l10-overlap-combat-v1';
 export const TOWER_RULESET_ID = 'l10-tower-v1';
 export const TOWER_COMPANIES_RULESET_ID = 'l10-tower-companies-v1';
@@ -219,6 +220,7 @@ export function supportsMoveDestinationOffsets(rulesetId: string | undefined): b
     rulesetId === FRANKISH_RULESET_ID ||
     rulesetId === FRANKISH_ARCHERS_RULESET_ID ||
     rulesetId === FOOTSTEPS_RULESET_ID ||
+    rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID ||
     supportsShiftingTerrainGateRuleset(rulesetId)
   );
 }
@@ -273,6 +275,7 @@ export function supportsOverlapRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === OVERLAP_RULESET_ID ||
     rulesetId === OVERLAP_V2_RULESET_ID ||
+    rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID ||
     supportsOverlapCombatRuleset(rulesetId)
   );
 }
@@ -284,6 +287,10 @@ export function supportsOverlapCombatRuleset(rulesetId: string | undefined): boo
     rulesetId === RAISED_BRIDGE_RULESET_ID ||
     supportsWalkablePerimeterRuleset(rulesetId)
   );
+}
+
+export function supportsRaisedBridgeRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === RAISED_BRIDGE_RULESET_ID || rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID;
 }
 
 export function supportsTowerRuleset(rulesetId: string | undefined): boolean {

@@ -119,7 +119,9 @@ import {
   INHABITED_VILLAGE_ROUTES,
 } from './inhabitedVillageScenario.js';
 import {
+  createRaisedBridgeCompanyScenario,
   createRaisedBridgeScenario,
+  RAISED_BRIDGE_COMPANY_GROUP_ID,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_GROUND_ID,
   RAISED_BRIDGE_NORTH_DESTINATION,
@@ -917,6 +919,24 @@ export function raisedBridgeRun(crossing: 'bridge' | 'ford'): HeadlessRun {
     }),
   );
   return { schemaVersion: 1, battleId, scenario, commands, finalTick: 900 };
+}
+
+export function raisedBridgeCompanyRun(): HeadlessRun {
+  const scenario = createRaisedBridgeCompanyScenario();
+  const battleId = 'raised-bridge-company';
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, 'take-the-bridge', RAISED_BRIDGE_COMPANY_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: RAISED_BRIDGE_NORTH_DESTINATION,
+        destinationSurfaceId: RAISED_BRIDGE_GROUND_ID,
+      }),
+    ],
+    finalTick: 1_200,
+  };
 }
 
 export function marshBasinRun(crossing: keyof typeof MARSH_BASIN_ROUTES): HeadlessRun {
@@ -2309,6 +2329,13 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(bridgeFordRun(crossing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--raised-bridge-company') {
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(raisedBridgeCompanyRun(), createRapierSpatialQueries))}\n`,
     );
     return;
   }
