@@ -54,6 +54,7 @@ import {
   supportsMeleeCadence,
 } from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
+import { CLIFF_HAMLET_HILLSIDE_SCENARIO_ID } from '../../packages/simulation/src/cliffHamletHillsideScenario.js';
 import { HAMLET_YARD_SCENARIO_ID } from '../../packages/simulation/src/hamletYardScenario.js';
 import {
   CROSSROADS_INN_BUILDING_ID,
@@ -1444,13 +1445,14 @@ export class BattlefieldScene {
     let target = new Vector3(center.x, this.terrainMarkerHeight(center), center.z);
     if (preset === 'overview') {
       const cliffHamlet = usesCliffHamletArt(this.observation?.scenarioId);
+      const hillside = this.observation?.scenarioId === CLIFF_HAMLET_HILLSIDE_SCENARIO_ID;
       this.camera.setTarget(target);
       this.camera.radius = Math.max(
         50,
         Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) *
-          (cliffHamlet ? 1.45 : 1.05),
+          (cliffHamlet ? 1.45 : hillside ? 1.28 : 1.05),
       );
-      this.camera.beta = cliffHamlet ? 0.68 : 0.72;
+      this.camera.beta = cliffHamlet ? 0.68 : hillside ? 0.61 : 0.72;
       if (cliffHamlet) {
         target.z -= 3;
         this.camera.setTarget(target);
@@ -2479,9 +2481,12 @@ export class BattlefieldScene {
     scenarioId?: string,
   ): void {
     const cliffHamlet = usesCliffHamletArt(scenarioId);
+    const hillside = scenarioId === CLIFF_HAMLET_HILLSIDE_SCENARIO_ID;
+    const hamletBuildings = cliffHamlet || hillside;
     const terrainKey = JSON.stringify([battleId, scenarioId, bounds, specification !== undefined]);
     if (terrainKey !== this.currentTerrainKey) {
       const enteringCliffHamlet = cliffHamlet && this.arenaArt !== 'cliff-hamlet';
+      const enteringHillside = hillside && this.arenaArt !== 'cliff-hamlet-hillside';
       this.currentTerrainKey = terrainKey;
       this.arenaArt = isRiverbankPort(scenarioId)
         ? 'riverbank-port'
@@ -2499,17 +2504,20 @@ export class BattlefieldScene {
                     ? 'frankish-estate'
                     : cliffHamlet
                       ? 'cliff-hamlet'
-                      : scenarioId === 'barricade-trial-open' ||
-                          scenarioId === 'barricade-trial-barricaded'
-                        ? 'barricade-trial'
-                        : structureIds.length > 0
-                          ? 'timber'
-                          : specification?.cells.some(
-                                ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
-                              )
-                            ? 'ford'
-                            : 'meadow';
+                      : hillside
+                        ? 'cliff-hamlet-hillside'
+                        : scenarioId === 'barricade-trial-open' ||
+                            scenarioId === 'barricade-trial-barricaded'
+                          ? 'barricade-trial'
+                          : structureIds.length > 0
+                            ? 'timber'
+                            : specification?.cells.some(
+                                  ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                                )
+                              ? 'ford'
+                              : 'meadow';
       if (enteringCliffHamlet) this.camera.alpha = -1.08;
+      if (enteringHillside) this.camera.alpha = -1.22;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
       this.terrainVisual = null;
@@ -2642,7 +2650,7 @@ export class BattlefieldScene {
       if (this.terrainVisual)
         this.terrainVisual = { ...this.terrainVisual, estateBuildings: estateObstacles.length };
     }
-    const cliffHamletObstacles = cliffHamlet
+    const cliffHamletObstacles = hamletBuildings
       ? observedObstacles.filter(({ obstacleId }) => isCliffHamletObstacle(obstacleId))
       : [];
     if (cliffHamletObstacles.length > 0) {
@@ -2688,9 +2696,9 @@ export class BattlefieldScene {
     const ordinaryObstacles = observedObstacles.filter(
       ({ obstacleId }) =>
         !isFrankishEstateObstacle(scenarioId, obstacleId) &&
-        (!cliffHamlet || !isCliffHamletObstacle(obstacleId)),
+        (!hamletBuildings || !isCliffHamletObstacle(obstacleId)),
     );
-    const hamletYard = scenarioId === HAMLET_YARD_SCENARIO_ID;
+    const hamletYard = hillside || scenarioId === HAMLET_YARD_SCENARIO_ID;
     const knightsTower = scenarioId === KNIGHTS_TOWER_SCENARIO_ID;
     const abandonedVillage = scenarioId === ABANDONED_VILLAGE_SCENARIO_ID;
     for (const obstacle of ordinaryObstacles) {

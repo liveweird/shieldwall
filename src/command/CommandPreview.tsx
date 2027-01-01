@@ -191,6 +191,13 @@ import {
   createCliffHamletScenario,
 } from '../../packages/simulation/src/cliffHamletScenario.js';
 import {
+  CLIFF_HAMLET_HILLSIDE_DESTINATION,
+  CLIFF_HAMLET_HILLSIDE_GROUP_ID,
+  CLIFF_HAMLET_HILLSIDE_ROUTES,
+  CLIFF_HAMLET_HILLSIDE_SCENARIO_ID,
+  createCliffHamletHillsideScenario,
+} from '../../packages/simulation/src/cliffHamletHillsideScenario.js';
+import {
   createHamletYardScenario,
   hamletYardGateDestination,
   hamletYardOpenDestination,
@@ -734,6 +741,7 @@ const isWoodedGorgeArena = query.get('arena') === 'wooded-gorge';
 const isFlankingTrial = query.get('arena') === 'flanking-trial';
 const isCoverRouteTrial = query.get('arena') === 'cover-route';
 const isCliffHamletArena = query.get('arena') === 'cliff-hamlet';
+const isCliffHamletHillsideArena = query.get('arena') === CLIFF_HAMLET_HILLSIDE_SCENARIO_ID;
 const isHamletYardArena = query.get('arena') === HAMLET_YARD_SCENARIO_ID;
 const isCrossroadsInnArena = query.get('arena') === CROSSROADS_INN_SCENARIO_ID;
 const isBridgeFordArena = query.get('arena') === BRIDGE_FORD_SCENARIO_ID;
@@ -1172,6 +1180,7 @@ const hasTerrain =
   isFlankingTrial ||
   isCoverRouteTrial ||
   isCliffHamletArena ||
+  isCliffHamletHillsideArena ||
   isHamletYardArena ||
   isCrossroadsInnArena ||
   isBridgeFordArena ||
@@ -1235,6 +1244,7 @@ const commandArenas = [
   'flanking-trial',
   'cover-route',
   'cliff-hamlet',
+  CLIFF_HAMLET_HILLSIDE_SCENARIO_ID,
   HAMLET_YARD_SCENARIO_ID,
   CROSSROADS_INN_SCENARIO_ID,
   BRIDGE_FORD_SCENARIO_ID,
@@ -1609,6 +1619,8 @@ function createCommandScenario() {
       return createBarricadeScenario(barricadeLayout);
     case 'cliff-hamlet':
       return createCliffHamletScenario();
+    case CLIFF_HAMLET_HILLSIDE_SCENARIO_ID:
+      return createCliffHamletHillsideScenario();
     case HAMLET_YARD_SCENARIO_ID:
       return createHamletYardScenario();
     case CROSSROADS_INN_SCENARIO_ID:
@@ -2163,6 +2175,11 @@ const scenarioGroups: ScenarioGroup[] = [
       ),
       scenario('Frankish Estate Archers', 'frankish-archers', isFrankishArchersArena),
       scenario('Cliff Hamlet', 'cliff-hamlet', isCliffHamletArena),
+      scenario(
+        'Cliff Hamlet Hillside',
+        CLIFF_HAMLET_HILLSIDE_SCENARIO_ID,
+        isCliffHamletHillsideArena,
+      ),
       scenario('Hamlet Yard', HAMLET_YARD_SCENARIO_ID, isHamletYardArena),
       scenario('Crossroads Inn', CROSSROADS_INN_SCENARIO_ID, isCrossroadsInnArena),
       scenario('Causeway and Ford', BRIDGE_FORD_SCENARIO_ID, isBridgeFordArena),
@@ -4473,6 +4490,7 @@ function CommandBattle({
                       isFlankingTrial ||
                       isCoverRouteTrial ||
                       isCliffHamletArena ||
+                      isCliffHamletHillsideArena ||
                       isHamletYardArena ||
                       isCrossroadsInnArena ||
                       isBridgeFordArena ||
@@ -4584,6 +4602,8 @@ function CommandBattle({
                 `Flanking Trial · ${flankingApproach === 'open' ? 'Open approach' : 'Sheltered approach'}`
               ) : isCoverRouteTrial ? (
                 `Cover Route Trial · Reed archers ${coverRouteArchers === 'visible' ? 'visible to Hill at opening' : coverRouteArchers === 'hidden' ? 'hidden from Hill at opening' : 'absent at Hill opening'}`
+              ) : isCliffHamletHillsideArena ? (
+                'Cliff Hamlet Hillside'
               ) : isCliffHamletArena ? (
                 'Cliff Hamlet'
               ) : isHamletYardArena ? (
@@ -4940,7 +4960,9 @@ function CommandBattle({
                                                                 ? 'Traffic tactical arena'
                                                                 : isChokepointArena
                                                                   ? 'Chokepoint tactical arena'
-                                                                  : 'Condition drill tactical arena'
+                                                                  : isCliffHamletHillsideArena
+                                                                    ? 'Cliff Hamlet Hillside tactical arena'
+                                                                    : 'Condition drill tactical arena'
           }
         >
           <Suspense fallback={<p role="status">Preparing the tactical arena…</p>}>
@@ -5034,6 +5056,47 @@ function CommandBattle({
               </div>
             )}
           </section>
+          {isCliffHamletHillsideArena && (
+            <section className="command-preview__panel" aria-labelledby="hillside-approach-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="hillside-approach-title">Approach to the tower</h2>
+              </div>
+              <p id="cliff-hamlet-hillside-help">
+                The switchback climbs gently in the open. Trees screen the shorter, steeper climb.
+                Both approaches lead to the tower courtyard.
+              </p>
+              {[
+                {
+                  label: 'Take the switchback',
+                  route: CLIFF_HAMLET_HILLSIDE_ROUTES.switchback,
+                },
+                {
+                  label: 'Take the screened climb',
+                  route: CLIFF_HAMLET_HILLSIDE_ROUTES.screened,
+                },
+              ].map(({ label, route: [first, ...remainingWaypointsMeters] }) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-describedby="cliff-hamlet-hillside-help"
+                  disabled={
+                    ordersDisabled || selectedGroup?.groupId !== CLIFF_HAMLET_HILLSIDE_GROUP_ID
+                  }
+                  onClick={() => {
+                    setDestinationX(String(CLIFF_HAMLET_HILLSIDE_DESTINATION.x));
+                    setDestinationZ(String(CLIFF_HAMLET_HILLSIDE_DESTINATION.z));
+                    submitOrder({
+                      kind: 'move',
+                      destinationMeters: { x: first.x, z: first.z },
+                      remainingWaypointsMeters,
+                    });
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </section>
+          )}
           {showRiderPanel && (
             <section className="command-preview__panel" aria-labelledby="mount-title">
               <div className="command-preview__panel-heading">
