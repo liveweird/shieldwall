@@ -1,8 +1,52 @@
-import { expect, test, type Page } from '@playwright/test';
-import { completeFerryTransfer } from './ferryActions.js';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const FERRY_ID = 'reed-ferry';
 const CARGO_ID = 'reed-supply-crate';
+
+async function issueMove(page: Page, x: string, z: string) {
+  await page.getByLabel('Destination X').fill(x);
+  await page.getByLabel('Destination Z').fill(z);
+  await page.getByRole('button', { name: 'Issue move' }).click();
+}
+
+async function finishPreparation(
+  page: Page,
+  status: Locator,
+  expected: string,
+  attribute?: 'data-transfer-phase' | 'data-cargo-location',
+) {
+  // Park the Worker on the observed milestone before browser input latency spends fire time.
+  await status.evaluate(
+    (field, { expected, attribute }) => {
+      const pause = [...document.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Pause',
+      );
+      if (!pause) throw new Error('Missing pause control');
+      const value = () => (attribute ? field.getAttribute(attribute) : field.textContent?.trim());
+      if (value() === expected) throw new Error(`Preparation already shows ${expected}`);
+      const observer = new MutationObserver(() => {
+        if (value() !== expected) return;
+        observer.disconnect();
+        pause.click();
+      });
+      observer.observe(
+        field,
+        attribute
+          ? { attributes: true, attributeFilter: [attribute] }
+          : { childList: true, subtree: true, characterData: true },
+      );
+    },
+    { expected, attribute },
+  );
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  const ready = { timeout: 60_000 };
+  if (attribute) await expect(status).toHaveAttribute(attribute, expected, ready);
+  else await expect(status).toHaveText(expected, ready);
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+}
 
 async function moveSelectedGroup(
   page: Page,
@@ -10,14 +54,14 @@ async function moveSelectedGroup(
   z: string,
   beforePause?: () => Promise<void>,
 ) {
-  await page.getByLabel('Destination X').fill(x);
-  await page.getByLabel('Destination Z').fill(z);
-  await page.getByRole('button', { name: 'Issue move' }).click();
+  await issueMove(page, x, z);
   await page.getByRole('button', { name: '4×', exact: true }).click();
   await beforePause?.();
   const movement = page.getByText('Movement', { exact: true }).locator('..').locator('dd');
   await expect(movement).toHaveText('arrived', { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  await pause.click();
+  await expect(pause).toHaveAttribute('aria-pressed', 'true');
 }
 
 test('evacuates the crew from a blocked quay-fire wreck while cargo remains aboard', async ({
@@ -40,14 +84,20 @@ test('evacuates the crew from a blocked quay-fire wreck while cargo remains aboa
   await expect(conditionStatus).toContainText('Moored for evacuation');
   await expect(page.getByRole('button', { name: 'Cross to other landing' })).toBeDisabled();
 
+  const movement = page.getByText('Movement', { exact: true }).locator('..').locator('dd');
   await page.getByLabel('Selected group').selectOption('reed-ferry-crew');
-  await moveSelectedGroup(page, '0', '8');
-  await completeFerryTransfer(page, 'Board ferry', FERRY_ID);
-  await completeFerryTransfer(page, 'Load cargo', FERRY_ID);
+  await issueMove(page, '0', '8');
+  await finishPreparation(page, movement, 'arrived');
+  await page.getByRole('button', { name: 'Board ferry', exact: true }).click();
+  await finishPreparation(page, ferryStatus, 'aboard', 'data-transfer-phase');
+  await page.getByRole('button', { name: 'Load cargo', exact: true }).click();
+  await finishPreparation(page, cargoStatus, `aboard:${FERRY_ID}`, 'data-cargo-location');
   await expect(cargoStatus).toHaveAttribute('data-cargo-id', CARGO_ID);
 
   await page.getByLabel('Selected group').selectOption('reed-landing-guard');
-  await moveSelectedGroup(page, '-1.5', '8');
+  await issueMove(page, '-1.5', '8');
+  await finishPreparation(page, movement, 'arrived');
+  await expect(conditionStatus).toHaveAttribute('data-ferry-status', 'intact');
   await page.getByRole('button', { name: '4×', exact: true }).click();
   await expect(conditionStatus).toHaveAttribute('data-ferry-status', 'destroyed', {
     timeout: 60_000,
