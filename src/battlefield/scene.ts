@@ -127,6 +127,7 @@ import {
 } from './frankishEstateArt.js';
 import { createFieldstoneWallArt } from './fieldstoneWallArt.js';
 import { createOldCemeteryArt } from './oldCemeteryArt.js';
+import { createRockShelterObstacleArt } from './rockShelterArt.js';
 import { createTimberCausewayArt, createTimberCausewayParapetArt } from './bridgeFordArt.js';
 import { createStoneWellArt, createTimberBarrierArt } from './arenaProps.js';
 import { BattlefieldKeyboardCamera } from './keyboardCamera.js';
@@ -2686,6 +2687,13 @@ export class BattlefieldScene {
     const knightsTower = scenarioId === KNIGHTS_TOWER_SCENARIO_ID;
     const abandonedVillage = scenarioId === ABANDONED_VILLAGE_SCENARIO_ID;
     for (const obstacle of ordinaryObstacles) {
+      if (scenarioId === 'split-rock-shelter') {
+        const art = createRockShelterObstacleArt(this.scene, this.obstacleRoot, obstacle);
+        if (art) {
+          this.shadows.addShadowCaster(art.rock, false);
+          continue;
+        }
+      }
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
       if (crossroadsBuildings.includes(obstacle) || warehouses.includes(obstacle)) continue;
