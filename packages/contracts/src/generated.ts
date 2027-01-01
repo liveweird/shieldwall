@@ -175,6 +175,10 @@ export type CommandOrder =
       targetEntityId: Identifier;
     }
   | {
+      kind: 'charge';
+      targetEntityId: Identifier;
+    }
+  | {
       kind: 'remove-waypoint';
       target: MoveWaypointRef;
     }
