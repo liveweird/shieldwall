@@ -187,6 +187,7 @@ import {
   supportsLocalGuard,
   INFANTRY_CHARGE_RULESET_ID,
   WEAPON_LOSS_RULESET_ID,
+  SHIELD_GRIP_RULESET_ID,
   WEAPON_PICKUP_RULESET_ID,
   SIDEARM_RULESET_ID,
   REORIENTATION_RULESET_ID,
@@ -572,6 +573,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case EVASIVE_FOOTWORK_RULESET_ID:
     case INFANTRY_CHARGE_RULESET_ID:
     case WEAPON_LOSS_RULESET_ID:
+    case SHIELD_GRIP_RULESET_ID:
     case WEAPON_PICKUP_RULESET_ID:
     case SIDEARM_RULESET_ID:
     case REORIENTATION_RULESET_ID:
@@ -9649,6 +9651,7 @@ export class BattleSession {
 
   private refreshShieldBraces(): void {
     if (!this.shieldwallEnabled) return;
+    const requireShieldGrip = this.scenario.rulesetId === SHIELD_GRIP_RULESET_ID;
     for (const entity of this.entities) entity.shieldBraced = false;
     for (const group of this.groups.values()) {
       if (group.formation?.stance !== 'shieldwall' || group.passage || group.reformation) continue;
@@ -9664,7 +9667,7 @@ export class BattleSession {
       )
         continue;
       const members = group.movementMemberIds.map((id) => this.entityById.get(id)!);
-      for (const id of bracedShieldIds(members, group.formation)) {
+      for (const id of bracedShieldIds(members, group.formation, requireShieldGrip)) {
         if (!this.formationContactStepping.has(id) && !this.dispersedCombatMembers.has(id))
           this.entityById.get(id)!.shieldBraced = true;
       }

@@ -82,6 +82,7 @@ export function supportsActiveDefense(rulesetId: string | undefined): boolean {
 }
 export const INFANTRY_CHARGE_RULESET_ID = 'l13-infantry-charge-v1';
 export const WEAPON_LOSS_RULESET_ID = 'l13-weapon-loss-v1';
+export const SHIELD_GRIP_RULESET_ID = 'l19-shield-grip-v1';
 export const SIDEARM_RULESET_ID = 'l13-sidearm-v1';
 
 export const WEAPON_PICKUP_RULESET_ID = 'l13-weapon-pickup-v1';
@@ -91,7 +92,11 @@ export function supportsWeaponPickup(rulesetId: string | undefined): boolean {
 }
 
 export function supportsWeaponLoss(rulesetId: string | undefined): boolean {
-  return rulesetId === WEAPON_LOSS_RULESET_ID || supportsWeaponPickup(rulesetId);
+  return (
+    rulesetId === WEAPON_LOSS_RULESET_ID ||
+    rulesetId === SHIELD_GRIP_RULESET_ID ||
+    supportsWeaponPickup(rulesetId)
+  );
 }
 
 export function supportsEngagementStance(rulesetId: string | undefined): boolean {

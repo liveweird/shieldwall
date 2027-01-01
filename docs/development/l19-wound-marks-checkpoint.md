@@ -35,3 +35,25 @@ Seventeen tests passed for the matched drill, blood trails and existing weapon l
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --wound-timing immediate
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --wound-timing delayed
 ```
+
+## Shield Grip drill
+
+The **Shield Grip** drill compares one fixed strike across three cases at seed `136601`. Under the opt-in rule, an injured shield arm needs at least 40% current shield control to brace. A weaker arm still holds the same shield in its normal free-held position. The test compares the same existing disc and body geometry and leaves the carried load unchanged.
+
+| Shield arm and rule | Starting hold | Contact at tick 9 |
+| ------------------- | ------------- | ----------------- |
+| Uninjured arm, new rule | Braced | Shield block |
+| Injured arm, new rule | Held unbraced | Right-leg hit |
+| Same injured arm, original Weapon Loss rule | Braced | Shield block |
+
+A centered strike in the injured case still hits the held shield. A separate authority check adds the impairment during an existing wind-up and confirms that the brace changes before contact. The existing Weapon Loss shield behavior persists in its four historical layouts. This fixture qualifies brace loss. Persistent shield release and pickup remain part of the wider L19 work.
+
+Open the **Shield Grip** drill, compare **Shield arm** choices, and inspect the same defender at both camera distances while paused. Run at 1× to see the first contact in the comparison panel. [Shield Grip preview](http://127.0.0.1:4189/?mode=command&arena=shield-grip&renderer=webgl).
+
+Thirty-eight focused and neighboring authority tests passed. All three mode traces replayed exactly and all four historical Weapon Loss traces matched byte for byte. All three browser cases showed the retained physical shield and the matched contacts, with the correct pose at both detail levels. Schema drift, scope lint, strict type checking, and the production build passed. Evidence is under `test-results/overnight-2027-01-01/shield-grip/`.
+
+```sh
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --shield-grip healthy
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --shield-grip injured
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --shield-grip legacy
+```

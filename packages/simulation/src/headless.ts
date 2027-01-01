@@ -277,6 +277,11 @@ import {
   type WoundTiming,
 } from './woundTimingScenario.js';
 import {
+  createShieldGripScenario,
+  SHIELD_GRIP_MODES,
+  type ShieldGripMode,
+} from './shieldGripScenario.js';
+import {
   createWeaponPickupScenario,
   PICKUP_ENEMY_GROUP_ID,
   PICKUP_LAYOUTS,
@@ -1616,6 +1621,16 @@ export function woundTimingRun(timing: WoundTiming): HeadlessRun {
   };
 }
 
+export function shieldGripRun(mode: ShieldGripMode): HeadlessRun {
+  const scenario = createShieldGripScenario(mode);
+  return {
+    schemaVersion: 1,
+    battleId: `${scenario.scenarioId}-drill`,
+    scenario,
+    finalTick: 12,
+  };
+}
+
 export function weaponPickupRun(layout: WeaponPickupLayout): HeadlessRun {
   const scenario = createWeaponPickupScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -2749,6 +2764,15 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(woundTimingRun(timing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--shield-grip') {
+    const mode = SHIELD_GRIP_MODES.find((candidate) => candidate === process.argv[3]);
+    if (!mode) throw new Error(`Choose ${SHIELD_GRIP_MODES.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(shieldGripRun(mode), createRapierSpatialQueries))}\n`,
     );
     return;
   }

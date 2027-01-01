@@ -2445,6 +2445,7 @@
                   "l13-evasive-footwork-v1",
                   "l13-infantry-charge-v1",
                   "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1",
@@ -2491,6 +2492,7 @@
                   "l13-active-defense-v1",
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1"
@@ -2514,7 +2516,9 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l13-weapon-loss-v1", "l13-weapon-pickup-v1"] }
+              "rulesetId": {
+                "enum": ["l13-weapon-loss-v1", "l19-shield-grip-v1", "l13-weapon-pickup-v1"]
+              }
             }
           },
           "else": {
@@ -3829,6 +3833,7 @@
                   "l13-active-defense-v1",
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1"
@@ -3861,7 +3866,9 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l13-weapon-loss-v1", "l13-weapon-pickup-v1"] }
+              "rulesetId": {
+                "enum": ["l13-weapon-loss-v1", "l19-shield-grip-v1", "l13-weapon-pickup-v1"]
+              }
             }
           },
           "then": { "required": ["groundWeapons"], "properties": { "groundWeapons": true } },
