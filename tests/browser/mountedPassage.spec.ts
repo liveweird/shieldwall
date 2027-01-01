@@ -12,12 +12,15 @@ test('mounts both riders and completes the opposing ford moves through the Worke
   await expect(page.getByText('Mounted Passage · Two riders')).toBeVisible();
 
   const orders = page.getByRole('region', { name: 'Mounted Passage orders' });
+  const commands = page.getByRole('group', { name: 'Battlefield commands' });
+  const mount = commands.getByRole('button', { name: 'Mount horse', exact: true });
   const selected = page.getByLabel('Selected group');
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
   for (const bank of ['south', 'north']) {
     await orders.getByRole('button', { name: `Prepare ${bank} rider` }).click();
     await expect(selected).toHaveValue(`reed-${bank}-rider`);
-    await orders.getByRole('button', { name: 'Mount selected rider' }).click();
+    await mount.click();
+    await expect(mount).toBeDisabled();
   }
   await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(2);
   await page.getByRole('button', { name: '1×', exact: true }).click();
@@ -44,5 +47,16 @@ test('mounts both riders and completes the opposing ford moves through the Worke
   await expect(movement).toHaveText('arrived', { timeout: 100_000 });
   await selected.selectOption('reed-south-rider');
   await expect(movement).toHaveText('arrived');
+
+  await pause.click();
+  await page.getByText('Manage groups', { exact: true }).click();
+  await page.getByLabel('Source group').selectOption('reed-north-rider');
+  await page.getByRole('button', { name: 'Merge into selected group', exact: true }).click();
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect(selected.locator('option[value="reed-north-rider"]')).toHaveCount(0);
+  const dismount = commands.getByRole('button', { name: 'Dismount', exact: true });
+  await expect(dismount).toBeDisabled();
+  await expect(dismount).toHaveAccessibleDescription(/split grouped riders/i);
+  await expect(orders.getByText('2 riders mounted', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

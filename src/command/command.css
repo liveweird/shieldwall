@@ -406,7 +406,7 @@
   cursor: pointer;
 }
 
-.command-preview button:hover:not(:disabled),
+.command-preview button:hover:not(:disabled, [aria-disabled='true']),
 .command-preview select:hover:not(:disabled),
 .command-preview input:hover:not(:disabled) {
   background: #435149;
@@ -997,4 +997,41 @@
 .command-preview__outcome.is-defeat {
   border-color: #b27860;
   background: #44352d;
+}
+
+.command-preview__command-bar {
+  margin-block-start: 0.75rem;
+}
+
+.command-preview__command-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.command-preview__command-icons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  text-align: start;
+}
+
+.command-preview__command-icons svg {
+  flex: none;
+  color: var(--hud-accent);
+}
+
+.command-preview__command-icons button[aria-disabled='true'] {
+  color: var(--hud-muted);
+  background: var(--hud-ground);
+  cursor: default;
+}
+
+.command-preview__command-icons button[aria-disabled='true'] svg {
+  color: inherit;
+}
+
+.command-preview__command-bar p {
+  margin: 0.3rem 0 0;
+  color: var(--hud-muted);
 }

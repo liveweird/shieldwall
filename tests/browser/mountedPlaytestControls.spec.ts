@@ -108,6 +108,47 @@ test('previews open ground separately from the parked carriage and walks to it',
   await expect(position).toHaveText('X 4.00, Z 9.00 m', ready);
 });
 
+test('keeps the riding slot keyboard accessible as the mount order queues and executes', async ({
+  page,
+}) => {
+  await page.goto('/?mode=command&arena=mounted-horses&mounted-layout=open&renderer=webgl');
+  const commands = page.getByRole('group', { name: 'Battlefield commands' });
+  const mount = commands.getByRole('button', { name: 'Mount horse', exact: true });
+  const dismount = commands.getByRole('button', { name: 'Dismount', exact: true });
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  const phase = page.locator('[data-mount-phase]');
+  const rate = (name: string) => page.getByRole('button', { name, exact: true });
+
+  await expect(mount).toBeEnabled(ready);
+  await expect(mount.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(dismount).toHaveCount(0);
+  await mount.focus();
+  await page.keyboard.press('Enter');
+  await expect(mount).toBeDisabled();
+  await expect(mount).toBeFocused();
+  await expect(mount).toHaveAccessibleDescription(/queued|pending/i);
+  await expect(commands.locator('p')).toContainText(/queued|pending/i);
+  await page.keyboard.press('Space');
+  const mountOrders = lifecycle.getByRole('listitem').filter({ hasText: 'Mount reed-rider-1 on ' });
+  await expect(mountOrders).toHaveCount(1);
+  await expect(mountOrders.getByText('accepted', { exact: true })).toBeVisible();
+  await expect(phase).toHaveAttribute('data-mount-phase', 'separate');
+
+  await rate('1×').click();
+  await expect(phase).toHaveAttribute('data-mount-phase', 'mounted', ready);
+  await expect(mount).toHaveCount(0);
+  await expect(dismount).toBeEnabled();
+  await rate('Pause').click();
+  await expect(rate('Pause')).toHaveAttribute('aria-pressed', 'true');
+  await dismount.click();
+  await expect(dismount).toBeDisabled();
+  await expect(dismount).toHaveAccessibleDescription(/queued|pending/i);
+  await rate('1×').click();
+  await expect(phase).toHaveAttribute('data-mount-phase', 'separate', ready);
+  await expect(dismount).toHaveCount(0);
+  await expect(mount).toBeVisible();
+});
+
 test('gives both selected groups orders when facing is only supported on foot', async ({
   page,
 }) => {
@@ -146,6 +187,10 @@ test('gives both selected groups orders when facing is only supported on foot', 
   });
   await page.mouse.up();
   await expect(page.getByText('2 groups selected', { exact: true })).toBeVisible();
+  const commands = page.getByRole('group', { name: 'Battlefield commands' });
+  await expect(commands.getByRole('button', { name: 'Issue move', exact: true })).toBeEnabled();
+  await expect(commands.getByRole('button', { name: 'Hold position', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^(Mount horse|Dismount)$/ })).toHaveCount(0);
 
   const bounds = await canvas.boundingBox();
   if (!bounds) throw new Error('The battlefield canvas has no bounds.');
@@ -170,4 +215,22 @@ test('gives both selected groups orders when facing is only supported on foot', 
   await expect(mountedMove).not.toContainText('on arrival');
   await expect(mountedMove.getByText('accepted', { exact: true })).toBeVisible();
   await expect(footWaypoint.getByText('accepted', { exact: true })).toBeVisible();
+
+  await commands.getByRole('button', { name: 'Hold position', exact: true }).click();
+  for (const groupId of ['reed-rider', 'reed-foot']) {
+    const hold = lifecycle
+      .getByRole('listitem')
+      .filter({ hasText: `Holding position · ${groupId} r` });
+    await expect(hold.getByText('accepted', { exact: true })).toBeVisible();
+  }
+
+  await page.getByLabel('Destination X').fill('5');
+  await page.getByLabel('Destination Z').fill('12');
+  await commands.getByRole('button', { name: 'Issue move', exact: true }).click();
+  const footMove = lifecycle
+    .getByRole('listitem')
+    .filter({ hasText: /Move to X .* · reed-foot r/ });
+  await expect(footMove.getByText('accepted', { exact: true })).toBeVisible();
+  await expect(mountedMove).toHaveCount(2);
+  await expect(mountedMove.getByText('accepted', { exact: true })).toHaveCount(1);
 });
