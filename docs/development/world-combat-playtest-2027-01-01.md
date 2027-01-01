@@ -25,3 +25,14 @@ The January 1 playtest combines the fitted Reed and Hill roster with new routes 
 - [Shield Grip](http://127.0.0.1:4194/?mode=command&arena=shield-grip&grip=injured&renderer=webgl) shows how a wounded arm can lose the brace while keeping the shield in hand. Compare the three **Shield arm** choices and inspect the same defender.
 
 The release archives contain the static site. When serving the archive at a different address, keep the query after `?` in each playtest link. The [installation and controls note](m4-sandbox-preview.md) describes the command preview and local archive launch.
+
+## Published build checks
+
+The web and evidence archives downloaded from GitHub matched `SHA256SUMS`. The unpacked game matched every file in the 139-entry production manifest. The downloaded build served the six fitted horse, dromedary and dog body assets with their expected hashes, and the battle remained paused while each animal was inspected. [World and Combat Playtest prerelease](https://github.com/liveweird/shieldwall/releases/tag/world-combat-playtest-2027-01-01)
+
+- Both crossings reached X 0, Z 11. Ridge and Fence opened the wounded setup and its seven-member gap setup through the normal selector. The order tools accepted and executed an attack between two ground stops.
+- The downloaded build passed four archery and Winter Meadow browser cases. Three additional winter runs held snowfall at the paused battle tick while reduced effects preserved fog and snow cover.
+- Native Chrome loaded 640 scenes per renderer across the same 20 arena and role setups. All 1,280 simulation Workers retired. At most one was active at any time, and the runs recorded no page or HTTP errors.
+- In a separate daylight Meadow check, 30 battles per renderer reached the same mutual-break observation at tick 2,371. All 66 tracked Workers retired, including the restarts.
+
+The local reports and captures are under `test-results/overnight-2027-01-01/playtest-package/`. The `post-release-qualification.md` record identifies each log and capture group.
