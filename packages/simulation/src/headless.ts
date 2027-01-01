@@ -114,6 +114,11 @@ import {
   OLD_CEMETERY_ROUTES,
 } from './oldCemeteryScenario.js';
 import {
+  createInhabitedVillageScenario,
+  INHABITED_VILLAGE_GROUP_ID,
+  INHABITED_VILLAGE_ROUTES,
+} from './inhabitedVillageScenario.js';
+import {
   createRaisedBridgeScenario,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_GROUND_ID,
@@ -971,6 +976,26 @@ export function oldCemeteryRun(approach: keyof typeof OLD_CEMETERY_ROUTES): Head
       }),
     ],
     finalTick: 1_200,
+  };
+}
+
+export function inhabitedVillageRun(approach: keyof typeof INHABITED_VILLAGE_ROUTES): HeadlessRun {
+  const scenario = createInhabitedVillageScenario();
+  const battleId = `inhabited-village-${approach}`;
+  const [destination, ...remainingWaypointsMeters] = INHABITED_VILLAGE_ROUTES[approach];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `enter-${approach}`, INHABITED_VILLAGE_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: { x: destination.x, z: destination.z },
+        destinationFacingRadians: destination.facingRadians,
+        ...(remainingWaypointsMeters.length ? { remainingWaypointsMeters } : {}),
+      }),
+    ],
+    finalTick: 1_600,
   };
 }
 
@@ -2302,6 +2327,16 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(marshBasinRun(crossing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--inhabited-village') {
+    const approach = process.argv[3];
+    if (approach !== 'south' && approach !== 'west')
+      throw new Error('Choose the south or west route.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(inhabitedVillageRun(approach), createRapierSpatialQueries))}\n`,
     );
     return;
   }

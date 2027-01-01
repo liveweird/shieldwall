@@ -10,6 +10,7 @@ import {
   CROSSROADS_INN_BUILDING_ID,
   CROSSROADS_INN_STABLE_ID,
 } from '../../packages/simulation/src/crossroadsInnScenario.js';
+import { INHABITED_VILLAGE_BUILDING_PREFIX } from '../../packages/simulation/src/inhabitedVillageScenario.js';
 import { KNIGHTS_TOWER_STOREHOUSE_ID } from '../../packages/simulation/src/knightsTowerScenario.js';
 import {
   RIVERBANK_PORT_NORTH_WAREHOUSE_ID,
@@ -103,6 +104,59 @@ const PORT_WAREHOUSES: ReadonlyMap<string, EstateBuilding> = new Map([
   ],
 ]);
 
+const VILLAGE_BUILDINGS: ReadonlyMap<string, EstateBuilding> = new Map([
+  [
+    `${INHABITED_VILLAGE_BUILDING_PREFIX}south-home`,
+    {
+      entry: 1,
+      plaster: true,
+      plasterColor: new Color3(0.74, 0.65, 0.48),
+      shutterColor: new Color3(0.24, 0.34, 0.37),
+      thatch: new Color3(0.56, 0.42, 0.23),
+      flatRoof: true,
+      doorWidth: 1.15,
+      seed: 208,
+    },
+  ],
+  [
+    `${INHABITED_VILLAGE_BUILDING_PREFIX}north-home`,
+    {
+      entry: 0,
+      plaster: true,
+      plasterColor: new Color3(0.62, 0.49, 0.37),
+      shutterColor: new Color3(0.46, 0.27, 0.17),
+      thatch: new Color3(0.42, 0.34, 0.22),
+      flatRoof: true,
+      doorWidth: 1.45,
+      seed: 247,
+    },
+  ],
+  [
+    `${INHABITED_VILLAGE_BUILDING_PREFIX}storehouse`,
+    {
+      entry: 3,
+      plaster: false,
+      sidingColor: new Color3(0.43, 0.33, 0.22),
+      thatch: new Color3(0.38, 0.33, 0.28),
+      flatRoof: true,
+      doorWidth: 2.45,
+      seed: 266,
+    },
+  ],
+  [
+    `${INHABITED_VILLAGE_BUILDING_PREFIX}barn`,
+    {
+      entry: 3,
+      plaster: false,
+      sidingColor: new Color3(0.35, 0.23, 0.15),
+      thatch: new Color3(0.52, 0.37, 0.2),
+      flatRoof: true,
+      doorWidth: 3.2,
+      seed: 304,
+    },
+  ],
+]);
+
 const OAK = new Color3(0.33, 0.23, 0.14);
 const DARK_OAK = new Color3(0.21, 0.145, 0.09);
 const DAUB = new Color3(0.66, 0.56, 0.4);
@@ -112,6 +166,9 @@ const IRON = new Color3(0.12, 0.12, 0.105);
 interface EstateBuilding {
   readonly entry: number;
   readonly plaster: boolean;
+  readonly plasterColor?: Color3;
+  readonly shutterColor?: Color3;
+  readonly sidingColor?: Color3;
   readonly doorWidth: number;
   readonly thatch: Color3;
   readonly seed: number;
@@ -135,6 +192,7 @@ function addPlanks(
   top: number,
   inset: number,
   seed: number,
+  color = OAK,
 ): void {
   const count = Math.ceil((right - left) / 0.29);
   for (let index = 0; index < count; index += 1) {
@@ -143,7 +201,7 @@ function addPlanks(
     const joint = (end - start) * 0.06;
     const shade = propShade(seed, 0, index);
     addPropPanel(data, face, start, start + joint, base, top, inset, DARK_OAK.scale(shade));
-    addPropPanel(data, face, start + joint, end, base, top, inset, OAK.scale(shade));
+    addPropPanel(data, face, start + joint, end, base, top, inset, color.scale(shade));
   }
 }
 
@@ -204,9 +262,10 @@ function addHallShutter(
   x: number,
   y: number,
   seed: number,
+  color?: Color3,
 ): void {
   addPropPanel(data, face, x - 0.35, x + 0.35, y, y + 0.56, 0.02, DARK_OAK);
-  addPlanks(data, face, x - 0.26, x + 0.26, y + 0.07, y + 0.48, 0.012, seed);
+  addPlanks(data, face, x - 0.26, x + 0.26, y + 0.07, y + 0.48, 0.012, seed, color);
   addPropPanel(data, face, x - 0.031, x + 0.031, y + 0.07, y + 0.48, 0.007, DARK_OAK);
   addPropPanel(data, face, x - 0.3, x + 0.3, y + 0.22, y + 0.272, 0.007, DARK_OAK);
 }
@@ -303,7 +362,7 @@ function addBuilding(data: PropGeometry, obstacle: ArenaObstacle, profile: Estat
         base + footing,
         eaves,
         0.035,
-        DAUB.scale(propShade(seed, 0, 0)),
+        (profile.plasterColor ?? DAUB).scale(propShade(seed, 0, 0)),
       );
       for (const point of [span * 0.18, span * 0.5, span * 0.82]) {
         addPropPanel(
@@ -328,10 +387,10 @@ function addBuilding(data: PropGeometry, obstacle: ArenaObstacle, profile: Estat
         DARK_OAK,
       );
       for (const ratio of [0.29, 0.71]) {
-        addHallShutter(data, face, span * ratio, base + height * 0.39, seed);
+        addHallShutter(data, face, span * ratio, base + height * 0.39, seed, profile.shutterColor);
       }
     } else {
-      addPlanks(data, face, 0, span, base + footing, eaves, 0.034, seed);
+      addPlanks(data, face, 0, span, base + footing, eaves, 0.034, seed, profile.sidingColor);
       const ventCenter = span * (side === profile.entry ? 0.79 : 0.5);
       const ventBottom = eaves - 0.61;
       addPropPanel(
@@ -452,6 +511,22 @@ export function createRiverbankWarehouseArt(
     shadows,
     PORT_WAREHOUSES,
     'riverbank-warehouses',
+  );
+}
+
+export function createInhabitedVillageArt(
+  scene: Scene,
+  root: TransformNode,
+  obstacles: readonly ArenaObstacle[],
+  shadows: ShadowGenerator,
+): readonly Mesh[] {
+  return createBuildingsArt(
+    scene,
+    root,
+    obstacles,
+    shadows,
+    VILLAGE_BUILDINGS,
+    'inhabited-village-buildings',
   );
 }
 
