@@ -239,7 +239,7 @@ function buildVegetation(
   suppressedCellIndices: ReadonlySet<number>,
 ): Mesh[] {
   const meshes: Mesh[] = [];
-  const variedWoodland = art === 'wooded-gorge' || art === 'frankish-estate';
+  const variedWoodland = art === 'wooded-gorge' || art === 'frankish-estate' || art === 'marsh';
   const bark = material(scene, 'woodland-bark', variedWoodland ? Color3.White() : appearance.bark);
   const canopy = material(
     scene,
@@ -432,6 +432,7 @@ function buildArtDetails(
   let organicClusters = 0;
   let mineralClusters = 0;
   let groundMarks = 0;
+  const marsh = art === 'marsh';
   for (let index = 0; index < specification.cells.length; index += 1) {
     const cell = specification.cells[index];
     const hash = (index * 73 + 19) % 101;
@@ -439,7 +440,7 @@ function buildArtDetails(
     const point = cellPoint(
       model,
       index,
-      art === 'meadow' || art === 'barricade-trial' ? 3 : art === 'ford' ? 7 : 11,
+      art === 'meadow' || art === 'barricade-trial' ? 3 : art === 'ford' || marsh ? 7 : 11,
     );
     const sample = model.sample(point);
     if (!sample) continue;
@@ -462,11 +463,12 @@ function buildArtDetails(
       );
       organicClusters += 1;
     }
-    if (art === 'ford') {
+    if (art === 'ford' || marsh) {
       if (
         organicClusters < ARENA_ART_DETAIL_BUDGET.organicClusters &&
         cell.waterSurfaceMeters !== undefined &&
-        hash < 42
+        hash < (marsh ? 23 : 42) &&
+        (!marsh || (sample.waterDepthMeters > 0.01 && sample.waterDepthMeters < 0.13))
       ) {
         const base = Math.max(sample.heightMeters, cell.waterSurfaceMeters - 0.035);
         for (let reed = 0; reed < 3; reed += 1) {

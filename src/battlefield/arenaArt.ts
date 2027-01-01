@@ -4,6 +4,7 @@ import type { TerrainCell } from '../../packages/contracts/src/index.js';
 export type ArenaArtKind =
   | 'meadow'
   | 'ford'
+  | 'marsh'
   | 'timber'
   | 'cliff-hamlet'
   | 'barricade-trial'
@@ -65,6 +66,23 @@ export const ARENA_APPEARANCES: Readonly<Record<ArenaArtKind, ArenaAppearance>> 
     scrub: new Color3(0.22, 0.34, 0.2),
     detail: new Color3(0.43, 0.48, 0.23),
     stoneDetail: new Color3(0.46, 0.49, 0.46),
+  },
+  marsh: {
+    ground: {
+      grass: new Color3(0.35, 0.41, 0.18),
+      earth: new Color3(0.52, 0.43, 0.24),
+      mud: new Color3(0.3, 0.24, 0.15),
+      stone: new Color3(0.42, 0.44, 0.31),
+    },
+    groundEmissive: new Color3(0.012, 0.015, 0.007),
+    shallowWater: new Color3(0.41, 0.52, 0.31),
+    deepWater: new Color3(0.105, 0.27, 0.27),
+    waterEmissive: new Color3(0.02, 0.04, 0.035),
+    bark: new Color3(0.29, 0.24, 0.14),
+    canopy: new Color3(0.22, 0.32, 0.15),
+    scrub: new Color3(0.32, 0.39, 0.17),
+    detail: new Color3(0.57, 0.53, 0.25),
+    stoneDetail: new Color3(0.5, 0.49, 0.35),
   },
   timber: {
     ground: {

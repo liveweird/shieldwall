@@ -203,6 +203,13 @@ import {
   createBridgeFordScenario,
 } from '../../packages/simulation/src/bridgeFordScenario.js';
 import {
+  createMarshBasinScenario,
+  MARSH_BASIN_ASSEMBLY,
+  MARSH_BASIN_GROUP_ID,
+  MARSH_BASIN_ROUTES,
+  MARSH_BASIN_SCENARIO_ID,
+} from '../../packages/simulation/src/marshBasinScenario.js';
+import {
   createRaisedBridgeScenario,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_NORTH_DESTINATION,
@@ -692,6 +699,7 @@ const isCliffHamletArena = query.get('arena') === 'cliff-hamlet';
 const isHamletYardArena = query.get('arena') === HAMLET_YARD_SCENARIO_ID;
 const isCrossroadsInnArena = query.get('arena') === CROSSROADS_INN_SCENARIO_ID;
 const isBridgeFordArena = query.get('arena') === BRIDGE_FORD_SCENARIO_ID;
+const isMarshBasinArena = query.get('arena') === MARSH_BASIN_SCENARIO_ID;
 const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
@@ -1105,6 +1113,7 @@ const hasTerrain =
   isHamletYardArena ||
   isCrossroadsInnArena ||
   isBridgeFordArena ||
+  isMarshBasinArena ||
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isDromedaryArena ||
@@ -1164,6 +1173,7 @@ const commandArenas = [
   HAMLET_YARD_SCENARIO_ID,
   CROSSROADS_INN_SCENARIO_ID,
   BRIDGE_FORD_SCENARIO_ID,
+  MARSH_BASIN_SCENARIO_ID,
   'barricade-trial',
   'terrain-traffic',
   'shallow-crossing',
@@ -1520,6 +1530,8 @@ function createCommandScenario() {
       return createCrossroadsInnScenario();
     case BRIDGE_FORD_SCENARIO_ID:
       return createBridgeFordScenario();
+    case MARSH_BASIN_SCENARIO_ID:
+      return createMarshBasinScenario();
     case 'cover-route':
       return createCoverRouteScenario(coverRouteArchers);
     case 'flanking-trial':
@@ -2061,6 +2073,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Hamlet Yard', HAMLET_YARD_SCENARIO_ID, isHamletYardArena),
       scenario('Crossroads Inn', CROSSROADS_INN_SCENARIO_ID, isCrossroadsInnArena),
       scenario('Causeway and Ford', BRIDGE_FORD_SCENARIO_ID, isBridgeFordArena),
+      scenario('Marsh Basin', MARSH_BASIN_SCENARIO_ID, isMarshBasinArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
     ],
@@ -4311,6 +4324,7 @@ function CommandBattle({
                       isHamletYardArena ||
                       isCrossroadsInnArena ||
                       isBridgeFordArena ||
+                      isMarshBasinArena ||
                       isFerryArena ||
                       isCombinedSkirmishArena ||
                       isFrankishEstateArena ||
@@ -4415,6 +4429,8 @@ function CommandBattle({
                 'Crossroads Inn'
               ) : isBridgeFordArena ? (
                 'Causeway and Ford'
+              ) : isMarshBasinArena ? (
+                'Marsh Basin'
               ) : isFrankishArchersArena ? (
                 'Frankish Estate Archers · Reed retinue versus Hill retinue'
               ) : isFrankishEstateArena ? (
@@ -5159,6 +5175,38 @@ function CommandBattle({
                         kind: 'move',
                         destinationMeters: point,
                         destinationSurfaceId: surface,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isMarshBasinArena && selectedGroup?.groupId === MARSH_BASIN_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="marsh-basin-help">
+                  The west ridge bends around the water with scrub for cover. The east channel is
+                  shallower than the surrounding pools and leaves the line exposed.
+                </p>
+                {[
+                  { label: 'Take the firm ridge', route: MARSH_BASIN_ROUTES.firm },
+                  { label: 'Wade through the mud', route: MARSH_BASIN_ROUTES.mud },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="marsh-basin-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(MARSH_BASIN_ASSEMBLY.x));
+                      setDestinationZ(String(MARSH_BASIN_ASSEMBLY.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        destinationFacingRadians: 0,
+                        remainingWaypointsMeters: remaining,
                       });
                     }}
                   >

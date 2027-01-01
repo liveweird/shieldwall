@@ -98,6 +98,11 @@ import {
   createBridgeFordScenario,
 } from './bridgeFordScenario.js';
 import {
+  createMarshBasinScenario,
+  MARSH_BASIN_GROUP_ID,
+  MARSH_BASIN_ROUTES,
+} from './marshBasinScenario.js';
+import {
   createRaisedBridgeScenario,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_GROUND_ID,
@@ -888,6 +893,26 @@ export function raisedBridgeRun(crossing: 'bridge' | 'ford'): HeadlessRun {
     }),
   );
   return { schemaVersion: 1, battleId, scenario, commands, finalTick: 900 };
+}
+
+export function marshBasinRun(crossing: keyof typeof MARSH_BASIN_ROUTES): HeadlessRun {
+  const scenario = createMarshBasinScenario();
+  const battleId = `marsh-basin-${crossing}`;
+  const [destinationMeters, ...remainingWaypointsMeters] = MARSH_BASIN_ROUTES[crossing];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `cross-${crossing}`, MARSH_BASIN_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters,
+        destinationFacingRadians: 0,
+        remainingWaypointsMeters,
+      }),
+    ],
+    finalTick: 750,
+  };
 }
 
 export function frankishEstateRun(mode: 'opening' | 'skirmish', seed?: number): HeadlessRun {
@@ -2183,6 +2208,15 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(raisedBridgeRun(crossing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--marsh-basin') {
+    const crossing = process.argv[3];
+    if (crossing !== 'firm' && crossing !== 'mud') throw new Error('Choose the firm or mud route.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(marshBasinRun(crossing), createRapierSpatialQueries))}\n`,
     );
     return;
   }

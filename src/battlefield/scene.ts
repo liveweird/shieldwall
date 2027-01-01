@@ -76,6 +76,7 @@ import {
   KNIGHTS_TOWER_WALL_PREFIX,
   KNIGHTS_TOWER_WELL_ID,
 } from '../../packages/simulation/src/knightsTowerScenario.js';
+import { MARSH_BASIN_SCENARIO_ID } from '../../packages/simulation/src/marshBasinScenario.js';
 import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
@@ -2441,19 +2442,22 @@ export class BattlefieldScene {
       this.arenaArt =
         scenarioId?.startsWith('wooded-gorge-') || scenarioId === 'split-rock-shelter'
           ? 'wooded-gorge'
-          : scenarioId === 'frankish-estate'
-            ? 'frankish-estate'
-            : cliffHamlet
-              ? 'cliff-hamlet'
-              : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
-                ? 'barricade-trial'
-                : structureIds.length > 0
-                  ? 'timber'
-                  : specification?.cells.some(
-                        ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
-                      )
-                    ? 'ford'
-                    : 'meadow';
+          : scenarioId === MARSH_BASIN_SCENARIO_ID
+            ? 'marsh'
+            : scenarioId === 'frankish-estate'
+              ? 'frankish-estate'
+              : cliffHamlet
+                ? 'cliff-hamlet'
+                : scenarioId === 'barricade-trial-open' ||
+                    scenarioId === 'barricade-trial-barricaded'
+                  ? 'barricade-trial'
+                  : structureIds.length > 0
+                    ? 'timber'
+                    : specification?.cells.some(
+                          ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                        )
+                      ? 'ford'
+                      : 'meadow';
       if (enteringCliffHamlet) this.camera.alpha = -1.08;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];

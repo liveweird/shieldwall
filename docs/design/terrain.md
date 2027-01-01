@@ -97,6 +97,8 @@ Crossroads Inn pairs the exposed main road with a screened stable yard. Two real
 
 Knight’s Tower gives the Watchtower companies’ connected deck a fortified courtyard with a gateway, storehouse and covered well. The same incoming company crosses the measured gate, enters the room, climbs to the 3 m fighting deck and returns to the courtyard. Fieldstone wall geometry follows the authoritative cover and the route preview skirts the solid stair. [Knight’s Tower checkpoint](../development/l20-knights-tower-checkpoint.md).
 
+Marsh Basin separates the raised dry ridge from the wading path with deep pools and a central stand of scrub. The ridge adds a bend but leaves the group screened and on firm ground. The shallower channel trades the shorter route for reduced pace and open sight. The two paths meet at the same north-bank assembly. [Marsh Basin checkpoint](../development/l20-marsh-basin-checkpoint.md).
+
 The roster covers a knight’s tower, tiny hamlet, crossroads inn, bridge and shallow river pass, marsh, abandoned village, old cemetery, inhabited village, and riverbank port. Use chapel grounds, utility buildings, forts or fortifications where they fit the place. Qualify specific terrain features in the arenas where they matter to play. [Arena backlog](../../tasks/todo.md#l20-arena-worldbuilding)
 
 Raise the detail standard at both camera scales. Ground materials should show transitions among foot traffic, wet areas and vegetation. Weathered materials, differentiated building and tree silhouettes, and site-specific props should make places recognizable at formation distance and hold up to close inspection. Buildings, warriors and plants ground themselves through readable shadows that follow lighting and faction visibility.

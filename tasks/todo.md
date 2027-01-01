@@ -629,6 +629,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Offer a bridge and a ford on the same reach. Use wet banks, sandbars and approach tracks to make the two crossings legible and tactically distinct. Build on L08 shallow crossings and L10 connected supports.
 
 - [ ] **L20e — Marsh and morass**
+  - Status: Feedback. Marsh Basin compares a dry, scrub-screened ridge and a shallow, exposed mud route. The same two-warrior line reached the far bank at ticks 568 and 717, respectively. On the mud route each warrior waded through up to 0.32 m of water. The ridge stayed hidden from the sentry at mid-basin, while the sentry observed the mud lane. Both simulation traces replayed exactly and both browser routes passed. [Marsh Basin checkpoint](../docs/development/l20-marsh-basin-checkpoint.md).
   - Author a wetland basin with firm rises, mud, pools, reeds and scrub. Provide a narrow dry route and a slower, more exposed wet approach with readable wading limits.
 
 - [ ] **L20f — Abandoned village**
