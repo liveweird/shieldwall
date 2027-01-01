@@ -90,6 +90,7 @@ export interface BattlefieldViewProps {
   onSelectEntity(entityId: string): void;
   onSelectEntities(entityIds: readonly string[]): void;
   onAttackEntity(entityId: string, clickedAt: number): void;
+  onMountEntity(entityId: string): void;
   onMove(destination: BattlefieldMoveTarget, gesture?: BattlefieldMoveGesture): void;
   onRemoveWaypoint?(index: number, preview: RoutePreview): void;
 }
@@ -107,6 +108,7 @@ export function BattlefieldView({
   onSelectEntity,
   onSelectEntities,
   onAttackEntity,
+  onMountEntity,
   onMove,
   onRemoveWaypoint,
 }: BattlefieldViewProps) {
@@ -127,6 +129,7 @@ export function BattlefieldView({
   const selectRef = useRef(onSelectEntity);
   const selectEntitiesRef = useRef(onSelectEntities);
   const attackRef = useRef(onAttackEntity);
+  const mountRef = useRef(onMountEntity);
   const moveRef = useRef(onMove);
   const removeWaypointRef = useRef(onRemoveWaypoint);
   const [reducedEffects, setReducedEffects] = useState(
@@ -405,7 +408,8 @@ export function BattlefieldView({
     selectRef.current = onSelectEntity;
     selectEntitiesRef.current = onSelectEntities;
     attackRef.current = onAttackEntity;
-  }, [onSelectEntity, onSelectEntities, onAttackEntity]);
+    mountRef.current = onMountEntity;
+  }, [onSelectEntity, onSelectEntities, onAttackEntity, onMountEntity]);
 
   useEffect(() => {
     moveRef.current = onMove;
@@ -429,6 +433,7 @@ export function BattlefieldView({
         onSelectEntity: (entityId) => selectRef.current(entityId),
         onSelectEntities: (entityIds) => selectEntitiesRef.current(entityIds),
         onAttackEntity: (entityId, clickedAt) => attackRef.current(entityId, clickedAt),
+        onMountEntity: (entityId) => mountRef.current(entityId),
         onMove: (destination, gesture) => moveRef.current(destination, gesture),
         onRemoveWaypoint: (index, preview) => removeWaypointRef.current?.(index, preview),
         onVisibleCount: setVisibleCount,
@@ -516,7 +521,10 @@ export function BattlefieldView({
             current.pickableContacts === next.pickableContacts &&
             current.firstVisibleEnemy?.entityId === next.firstVisibleEnemy?.entityId &&
             current.firstVisibleEnemy?.xRatio === next.firstVisibleEnemy?.xRatio &&
-            current.firstVisibleEnemy?.yRatio === next.firstVisibleEnemy?.yRatio
+            current.firstVisibleEnemy?.yRatio === next.firstVisibleEnemy?.yRatio &&
+            current.inspectedHorse?.entityId === next.inspectedHorse?.entityId &&
+            current.inspectedHorse?.xRatio === next.inspectedHorse?.xRatio &&
+            current.inspectedHorse?.yRatio === next.inspectedHorse?.yRatio
               ? current
               : next,
           ),
@@ -704,6 +712,15 @@ export function BattlefieldView({
         visibility === 'visible' && entityId === firstVisibleEnemy?.entityId,
     )
       ? firstVisibleEnemy
+      : undefined;
+  const inspectedHorse = contactVisual.inspectedHorse;
+  const projectedHorse =
+    commandInput.contextual &&
+    observation?.animalContacts?.some(
+      ({ entityId, species, visibility }) =>
+        species === 'horse' && visibility === 'visible' && entityId === inspectedHorse?.entityId,
+    )
+      ? inspectedHorse
       : undefined;
 
   return (
@@ -976,6 +993,9 @@ export function BattlefieldView({
         data-enemy-entity-id={projectedEnemy?.entityId}
         data-enemy-x-ratio={projectedEnemy?.xRatio}
         data-enemy-y-ratio={projectedEnemy?.yRatio}
+        data-mount-entity-id={projectedHorse?.entityId}
+        data-mount-x-ratio={projectedHorse?.xRatio}
+        data-mount-y-ratio={projectedHorse?.yRatio}
         data-enemy-shadow-casters={contactVisual.enemyShadowCasters}
         data-pickable-contacts={contactVisual.pickableContacts}
         data-friendly-cloaks={contactVisual.friendlyCloaks}

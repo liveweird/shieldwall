@@ -635,6 +635,60 @@ function horseUnavailable(horse: AnimalContact): boolean {
   );
 }
 
+function pendingHorseReservations(
+  current: FactionObservation,
+  lifecycles: readonly LifecycleEntry[],
+): Set<string> {
+  const currentRevisions = new Map(
+    current.ownGroups.map(({ groupId, revision }) => [groupId, revision]),
+  );
+  return new Set(
+    lifecycles.flatMap(({ command: { groupId, groupRevision, order }, outcome }) =>
+      (order.kind === 'mount' || order.kind === 'harness') &&
+      currentRevisions.get(groupId) === groupRevision &&
+      (!outcome ||
+        outcome.status === 'accepted' ||
+        (outcome.status === 'executed' && outcome.executeTick > current.tick))
+        ? [order.horseEntityId]
+        : [],
+    ),
+  );
+}
+
+function mountTargets(
+  current: FactionObservation,
+  rider: LivingEntity,
+  lifecycles: readonly LifecycleEntry[],
+) {
+  const occupied = new Set([
+    ...(current.mounts?.map(({ horseEntityId }) => horseEntityId) ?? []),
+    ...(current.harnesses
+      ?.filter(({ phase }) => phase !== 'awaiting-landing')
+      .map(({ horseEntityId }) => horseEntityId) ?? []),
+  ]);
+  const reserved = pendingHorseReservations(current, lifecycles);
+  return (current.animalContacts ?? [])
+    .filter(({ profileId, visibility }) => profileId === 'horse-v1' && visibility === 'visible')
+    .map((horse) => {
+      const distance = Math.hypot(
+        horse.positionMeters.x - rider.positionMeters.x,
+        horse.positionMeters.z - rider.positionMeters.z,
+      );
+      const unavailable =
+        occupied.has(horse.entityId) || horse.activity === 'ridden' || horse.activity === 'pulling'
+          ? 'This horse already has a rider or is harnessed.'
+          : reserved.has(horse.entityId)
+            ? 'A mount or harness order for this horse is pending.'
+            : distance > MOUNT_DISTANCE_METERS
+              ? `Move the rider within ${MOUNT_DISTANCE_METERS} m of the horse.`
+              : horseUnavailable(horse)
+                ? 'The horse is moving or unable to carry a rider.'
+                : undefined;
+      return { horse, distance, unavailable };
+    })
+    .sort((left, right) => left.distance - right.distance);
+}
+
 function groupMoveIntent(
   group: ObservedGroup | undefined,
   lifecycles: LifecycleEntry[],
@@ -2643,7 +2697,7 @@ function CommandBattle({
   const spearmanSelectionPendingRef = useRef(isSpearmanArtPreview);
   const observationRef = useRef<FactionObservation | null>(null);
   const pendingEnemyClickRef = useRef<PendingEnemyClick | null>(null);
-  const [enemyOrderNotice, setEnemyOrderNotice] = useState('');
+  const [fieldOrderNotice, setFieldOrderNotice] = useState('');
   const cancelEnemyClick = useCallback(() => {
     const pending = pendingEnemyClickRef.current;
     pendingEnemyClickRef.current = null;
@@ -2756,7 +2810,7 @@ function CommandBattle({
 
   const clearGroupSelection = useCallback(() => {
     cancelEnemyClick();
-    setEnemyOrderNotice('');
+    setFieldOrderNotice('');
     selectionClearedRef.current = true;
     selectedGroupIdRef.current = '';
     selectedEntityIdRef.current = null;
@@ -3292,45 +3346,19 @@ function CommandBattle({
   const mountedAssociation = observation?.mounts?.find(
     ({ riderEntityId }) => riderEntityId === mountedRider?.entityId,
   );
+  const draftDriver = selectedMembers.find(canDrive);
   const unavailableHorseIds = new Set([
     ...(observation?.mounts?.map(({ horseEntityId }) => horseEntityId) ?? []),
     ...(observation?.harnesses?.map(({ horseEntityId }) => horseEntityId) ?? []),
+    ...(observation && draftDriver ? pendingHorseReservations(observation, lifecycles) : []),
   ]);
   const visibleHorses =
     observation?.animalContacts?.filter(
       ({ profileId, visibility }) => profileId === 'horse-v1' && visibility === 'visible',
     ) ?? [];
-  const availableRidingHorses = mountedRider
-    ? visibleHorses
-        .filter(({ entityId }) => !unavailableHorseIds.has(entityId))
-        .map((horse) => ({
-          horse,
-          distance: Math.hypot(
-            horse.positionMeters.x - mountedRider.positionMeters.x,
-            horse.positionMeters.z - mountedRider.positionMeters.z,
-          ),
-          unavailable: horseUnavailable(horse),
-        }))
-        .sort((left, right) => left.distance - right.distance)
-    : [];
-  const boardableRidingHorse = availableRidingHorses.find(
-    ({ distance, unavailable }) => distance <= MOUNT_DISTANCE_METERS && !unavailable,
-  );
-  const nearestRidingHorse = boardableRidingHorse ?? availableRidingHorses[0];
-  const mountedHorse = mountedAssociation
-    ? visibleHorses.find(({ entityId }) => entityId === mountedAssociation.horseEntityId)
-    : nearestRidingHorse?.horse;
-  const boardingUnavailable = !nearestRidingHorse
-    ? 'No free horse in view.'
-    : nearestRidingHorse.distance > MOUNT_DISTANCE_METERS
-      ? `Move the rider within ${MOUNT_DISTANCE_METERS} m of the horse.`
-      : nearestRidingHorse.unavailable
-        ? 'The horse is moving or unable to carry a rider.'
-        : undefined;
   const riderPending = mountedRider
     ? pendingRideOrder(mountedRider.entityId, lifecycles, observation?.tick ?? 0)
     : undefined;
-  const draftDriver = selectedMembers.find(canDrive);
   function groupWithMember(eligible: (entity: LivingEntity) => boolean): string | undefined {
     if (!observation) return;
     const memberIds = new Set(
@@ -3972,7 +4000,7 @@ function CommandBattle({
 
   function chooseGroup(groupId: string) {
     cancelEnemyClick();
-    setEnemyOrderNotice('');
+    setFieldOrderNotice('');
     if (!groupId) {
       clearGroupSelection();
       return;
@@ -4008,7 +4036,7 @@ function CommandBattle({
     );
     if (!group) return;
     cancelEnemyClick();
-    setEnemyOrderNotice('');
+    setFieldOrderNotice('');
     if (group.groupId !== selectedGroupIdRef.current) {
       setWaypointDraft(null);
       setSplitSelection(null);
@@ -4135,6 +4163,49 @@ function CommandBattle({
       )
       .map(({ entityId }) => entityId),
   );
+  function mountSelection(
+    current: FactionObservation,
+    selectedIds: readonly string[],
+    currentLifecycles: readonly LifecycleEntry[],
+  ) {
+    if (!current.mounts || selectedIds.length !== 1) return undefined;
+    const group = current.ownGroups.find(({ groupId }) => groupId === selectedIds[0]);
+    if (group?.memberIds.length !== 1) return undefined;
+    const rider = current.ownEntities.find(({ entityId }) => entityId === group.memberIds[0]);
+    if (
+      !rider ||
+      !canRide(rider) ||
+      isRemoteOrderForGroup(current, group.groupId, { kind: 'hold' })
+    )
+      return undefined;
+    const association = current.mounts.find(
+      ({ riderEntityId }) => riderEntityId === rider.entityId,
+    );
+    if (association?.phase === 'mounted' || association?.phase === 'dismounting') return undefined;
+    const unavailable = pendingRideOrder(rider.entityId, currentLifecycles, current.tick)
+      ? 'A mount or dismount order is pending.'
+      : association?.phase === 'mounting'
+        ? 'The rider is mounting.'
+        : !riderCanMount(rider)
+          ? 'The selected rider is unable to follow orders.'
+          : !canPlaceGroupMove(current, group)
+            ? 'The selected rider is busy with an assigned task.'
+            : undefined;
+    const targets = mountTargets(current, rider, currentLifecycles);
+    return { group, rider, unavailable, targets };
+  }
+  const mountContext = observation
+    ? mountSelection(observation, battlefieldGroupIds, lifecycles)
+    : undefined;
+  const preferredMount = mountContext?.targets.find(({ unavailable }) => !unavailable);
+  const nearestMount = preferredMount ?? mountContext?.targets[0];
+  const mountedHorse = mountedAssociation
+    ? visibleHorses.find(({ entityId }) => entityId === mountedAssociation.horseEntityId)
+    : nearestMount?.horse;
+  const boardingUnavailable = mountContext
+    ? (mountContext.unavailable ??
+      (nearestMount ? nearestMount.unavailable : 'No free horse in view.'))
+    : 'Select a single rider to mount a horse.';
   const commandActions: BattlefieldCommandAction[] = [];
 
   if (!isSpectatorMode && commandGroups.length > 0) {
@@ -4203,31 +4274,26 @@ function CommandBattle({
         const phase = pairs.get(entityId)?.phase;
         return phase === undefined || phase === 'mounting';
       });
-      const unavailable =
-        commandUnavailable ??
-        commandTransportUnavailable ??
-        (commandWarriors.some(
-          ({ entityId }) => pendingRideOrder(entityId, lifecycles, observation.tick) !== undefined,
-        )
-          ? 'A mount or dismount order is pending.'
-          : undefined) ??
-        (commandWarriors.some((warrior) => !riderCanMount(warrior))
-          ? 'A selected rider is unable to follow orders.'
-          : undefined);
       if (allOnFoot) {
         commandActions.push({
           slot: 'ride',
           icon: 'mount',
           label: 'Mount horse',
-          unavailable:
-            unavailable ??
-            (commandWarriors.length !== 1
-              ? 'Select a single rider to mount a horse.'
-              : undefined) ??
-            (mountedAssociation?.phase === 'mounting' ? 'The rider is mounting.' : undefined) ??
-            boardingUnavailable,
+          unavailable: commandUnavailable ?? commandTransportUnavailable ?? boardingUnavailable,
         });
       } else if (allSeated) {
+        const unavailable =
+          commandUnavailable ??
+          commandTransportUnavailable ??
+          (commandWarriors.some(
+            ({ entityId }) =>
+              pendingRideOrder(entityId, lifecycles, observation.tick) !== undefined,
+          )
+            ? 'A mount or dismount order is pending.'
+            : undefined) ??
+          (commandWarriors.some((warrior) => !riderCanMount(warrior))
+            ? 'A selected rider is unable to follow orders.'
+            : undefined);
         commandActions.push({
           slot: 'ride',
           icon: 'dismount',
@@ -4263,13 +4329,7 @@ function CommandBattle({
   function issueBattlefieldCommand(icon: BattlefieldCommandIcon) {
     if (icon === 'move') return;
     if (icon === 'mount') {
-      if (mountedRider && boardableRidingHorse) {
-        issueRideOrder({
-          kind: 'mount',
-          riderEntityId: mountedRider.entityId,
-          horseEntityId: boardableRidingHorse.horse.entityId,
-        });
-      }
+      mountWithSelection();
       return;
     }
     if (icon === 'dismount') {
@@ -4288,7 +4348,50 @@ function CommandBattle({
     for (const group of groups) submitOrder({ kind: icon }, group);
   }
 
-  function issueRideOrder(order: Extract<CommandOrder, { kind: 'mount' | 'dismount' }>) {
+  function mountWithSelection(horseId?: string) {
+    const current = observationRef.current;
+    if (
+      !current ||
+      ordersDisabled ||
+      (current.battleOutcome && current.battleOutcome.status !== 'ongoing') ||
+      (horseId !== undefined && (!contextualControls || activeWaypointDraft))
+    )
+      return;
+    const context = mountSelection(
+      current,
+      [selectedGroupIdRef.current, ...additionalGroupIdsRef.current],
+      lifecyclesRef.current,
+    );
+    if (!context) return;
+    const target =
+      horseId === undefined
+        ? context.targets.find(({ unavailable }) => !unavailable)
+        : context.targets.find(({ horse }) => horse.entityId === horseId);
+    const unavailable =
+      context.unavailable ??
+      target?.unavailable ??
+      (!target
+        ? horseId === undefined
+          ? 'No free horse in view.'
+          : 'The horse is no longer visible.'
+        : undefined);
+    if (unavailable || !target) {
+      if (pendingEnemyClickRef.current) flushEnemyClick();
+      setFieldOrderNotice(unavailable ?? 'The selected horse is unavailable.');
+      return;
+    }
+    setFieldOrderNotice('');
+    submitOrder(
+      {
+        kind: 'mount',
+        riderEntityId: context.rider.entityId,
+        horseEntityId: target.horse.entityId,
+      },
+      context.group,
+    );
+  }
+
+  function issueRideOrder(order: Extract<CommandOrder, { kind: 'dismount' }>) {
     const current = observationRef.current;
     const group = commandGroups.find(({ memberIds }) => memberIds.includes(order.riderEntityId));
     if (
@@ -4307,12 +4410,21 @@ function CommandBattle({
     contextualControls && !ordersDisabled && !activeWaypointDraft && observation
       ? selectionForEnemyOrder(observation, battlefieldGroupIds, lifecycles)
       : undefined;
+  const contextualMount =
+    contextualControls && !ordersDisabled && !activeWaypointDraft ? mountContext : undefined;
   const commandInput: BattlefieldCommandInput = {
     contextual: contextualControls,
     selectedGroupIds: battlefieldGroupIds,
     canPlaceWaypoint: battlefieldGroups.length > 0,
     canSetFacing: facingGroups.length > 0,
     canTargetEnemy: Boolean(combatSelection?.canAttack || combatSelection?.canCharge),
+    canTargetMount: contextualMount !== undefined,
+    availableMountIds:
+      contextualMount && !contextualMount.unavailable
+        ? contextualMount.targets.flatMap(({ horse, unavailable }) =>
+            unavailable ? [] : [horse.entityId],
+          )
+        : [],
   };
 
   useEffect(() => {
@@ -4562,7 +4674,7 @@ function CommandBattle({
   function updateWaypointDraft(destinations: MoveWaypoint[]) {
     if (!selectedGroup || !observation || !canPlanWaypoints || ordersDisabled) return;
     cancelEnemyClick();
-    setEnemyOrderNotice('');
+    setFieldOrderNotice('');
     setWaypointDraft({
       groupId: selectedGroup.groupId,
       groupRevision: selectedGroup.revision,
@@ -4632,6 +4744,7 @@ function CommandBattle({
       ...additionalGroupIdsRef.current,
     ]);
     if (!groups.length) return;
+    setFieldOrderNotice('');
     const x = Math.round(point.x * 100) / 100;
     const z = Math.round(point.z * 100) / 100;
     const facingRadians = gesture?.facingRadians;
@@ -4775,7 +4888,7 @@ function CommandBattle({
   function flushEnemyClick() {
     const pending = pendingEnemyClickRef.current;
     cancelEnemyClick();
-    setEnemyOrderNotice('');
+    setFieldOrderNotice('');
     if (!pending) return;
     const context = enemyOrderContext(pending.entityId);
     if (!context?.canAttack || context.selection !== pending.selection) return;
@@ -4797,10 +4910,10 @@ function CommandBattle({
     ) {
       cancelEnemyClick();
       if (!context.canCharge) {
-        setEnemyOrderNotice('Charge is unavailable for this selection.');
+        setFieldOrderNotice('Charge is unavailable for this selection.');
         return;
       }
-      setEnemyOrderNotice('');
+      setFieldOrderNotice('');
       clearDraftRoutePreview();
       for (const group of context.groups) {
         submitOrder({ kind: 'charge', targetEntityId: entityId }, group);
@@ -4821,7 +4934,7 @@ function CommandBattle({
   function toggleSplitMember(entityId: string) {
     if (!selectedGroup) return;
     cancelEnemyClick();
-    setEnemyOrderNotice('');
+    setFieldOrderNotice('');
     selectedEntityIdRef.current = entityId;
     setSelectedEntityId(entityId);
     setSplitSelection((current) => {
@@ -5467,13 +5580,14 @@ function CommandBattle({
               onSelectEntity={chooseEntity}
               onSelectEntities={chooseEntities}
               onAttackEntity={attackOnBattlefield}
+              onMountEntity={mountWithSelection}
               onMove={moveOnBattlefield}
               onRemoveWaypoint={removeWaypointOnBattlefield}
             />
           </Suspense>
           <p className="command-preview__field-hints">
-            <span role="status">{enemyOrderNotice}</span>
-            {!enemyOrderNotice &&
+            <span role="status">{fieldOrderNotice}</span>
+            {!fieldOrderNotice &&
               (isSpearmanArtPreview
                 ? 'Norse spearman preview · drag to orbit · scroll to zoom'
                 : isSpectatorMode
@@ -5481,9 +5595,9 @@ function CommandBattle({
                   : !selectedGroup
                     ? 'Click or drag a box to select · Shift-drag to rotate'
                     : commandInput.canSetFacing
-                      ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${combatSelection?.canAttack ? ' · Click an enemy to queue Attack' : ''}${combatSelection?.canCharge ? ' · Double-click an enemy to Charge' : ''} · Esc to deselect`
+                      ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${combatSelection?.canAttack ? ' · Click an enemy to queue Attack' : ''}${combatSelection?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
                       : commandInput.canPlaceWaypoint
-                        ? `Click ground to move${combatSelection?.canCharge ? ' · Double-click an enemy to Charge' : ''} · Esc to deselect`
+                        ? `Click ground to move${combatSelection?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
                         : 'Click a friendly unit to select · Esc to deselect')}
           </p>
         </section>
@@ -5689,7 +5803,16 @@ function CommandBattle({
                   type="button"
                   disabled={ordersDisabled || !draftHorseAvailable || draftHarness !== undefined}
                   onClick={() => {
-                    if (draftDriver && draftHorse && draftVehicle)
+                    const current = observationRef.current;
+                    if (
+                      current &&
+                      draftDriver &&
+                      draftHorse &&
+                      draftVehicle &&
+                      !pendingHorseReservations(current, lifecyclesRef.current).has(
+                        draftHorse.entityId,
+                      )
+                    )
                       submitOrder({
                         kind: 'harness',
                         driverEntityId: draftDriver.entityId,

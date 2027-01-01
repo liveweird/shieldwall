@@ -9,6 +9,7 @@ import {
   StandardMaterial,
   TransformNode,
   Vector3,
+  type AbstractMesh,
   type AssetContainer,
   type InstantiatedEntries,
   type Observer,
@@ -123,6 +124,7 @@ interface AnimalVisual {
     fitted?: FittedDromedary;
   };
   horse?: {
+    torso: Mesh;
     stock: readonly Mesh[];
     steps: HorseStepCycle;
     bobMeters: number;
@@ -181,10 +183,11 @@ function configureMesh(
   return mesh;
 }
 
-/** Observation-only presentation for animals. It never contributes collision or picking. */
+/** Observed animal presentation, including horse body geometry for explicit mount picks. */
 export class AnimalVisuals {
   private readonly root: TransformNode;
   private readonly animals = new Map<string, AnimalVisual>();
+  private readonly mountBodyIds = new WeakMap<AbstractMesh, string>();
   private readonly lastSeen = new Map<string, LastSeenVisual>();
   private readonly horseCoat: StandardMaterial;
   private readonly horseDark: StandardMaterial;
@@ -304,6 +307,16 @@ export class AnimalVisuals {
       if (!expectedLastSeen.has(entityId)) this.removeLastSeen(entityId);
     }
     return this.telemetry();
+  }
+
+  mountBodyId(mesh: AbstractMesh): string | undefined {
+    return this.mountBodyIds.get(mesh);
+  }
+
+  horseTorsoCenter(entityId: string): Vector3 | undefined {
+    const torso = this.animals.get(entityId)?.horse?.torso;
+    torso?.computeWorldMatrix(true);
+    return torso?.absolutePosition;
   }
 
   telemetry(): AnimalVisualTelemetry {
@@ -817,6 +830,7 @@ export class AnimalVisuals {
     const legs = this.createLegs(contact, root, meshes, this.horseDark, 0.15, 0.16);
     const tail = this.createTail(contact, root, meshes, this.horseDark, 0.45, 0.84);
     const stock = [...meshes];
+    for (const mesh of stock) this.mountBodyIds.set(mesh, contact.entityId);
     const tack = this.createHorseTack(contact, root, meshes);
     return {
       root,
@@ -826,7 +840,14 @@ export class AnimalVisuals {
       legs,
       head,
       tail,
-      horse: { stock, steps: new HorseStepCycle(), bobMeters: 0, tackRole: 'none', seated: false },
+      horse: {
+        torso,
+        stock,
+        steps: new HorseStepCycle(),
+        bobMeters: 0,
+        tackRole: 'none',
+        seated: false,
+      },
     };
   }
 
@@ -1212,6 +1233,7 @@ export class AnimalVisuals {
       }
     }
     this.configureFittedMesh(mesh);
+    this.mountBodyIds.set(mesh, entityId);
     horse.fitted = { detail, instance, mesh, skeleton, rig };
     return true;
   }
