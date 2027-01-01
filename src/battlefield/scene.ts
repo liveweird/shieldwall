@@ -50,7 +50,7 @@ import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import {
   FRANKISH_ARCHERS_RULESET_ID,
   FRANKISH_RULESET_ID,
-  RAISED_BRIDGE_RULESET_ID,
+  supportsRaisedBridgeRuleset,
   supportsMeleeCadence,
 } from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
@@ -1013,7 +1013,7 @@ export class BattlefieldScene {
       observation?.walkableStructure,
       bounds,
       observation?.scenarioId === 'split-rock-shelter',
-      observation?.rulesetId === RAISED_BRIDGE_RULESET_ID ? this.terrainModel : undefined,
+      supportsRaisedBridgeRuleset(observation?.rulesetId) ? this.terrainModel : undefined,
     );
     this.updateHeardSounds();
     if (observation?.animalContacts !== undefined) {
@@ -1359,7 +1359,7 @@ export class BattlefieldScene {
       return;
     }
     const showAboveWater =
-      this.observation?.rulesetId === RAISED_BRIDGE_RULESET_ID &&
+      supportsRaisedBridgeRuleset(this.observation?.rulesetId) &&
       destination.surfaceId === 'ground';
     const elevation =
       showAboveWater || destination.y === undefined
@@ -2350,7 +2350,7 @@ export class BattlefieldScene {
     showDetourMarkers: boolean,
   ): void {
     const terrain = this.terrainModel;
-    const bridge = this.observation?.rulesetId === RAISED_BRIDGE_RULESET_ID;
+    const bridge = supportsRaisedBridgeRuleset(this.observation?.rulesetId);
     const displayPoints: readonly RoutePreviewPoint[] =
       terrain && (!hasSurface || bridge)
         ? route.slice(1).flatMap<RoutePreviewPoint>((to, index) => {

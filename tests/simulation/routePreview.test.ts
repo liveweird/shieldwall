@@ -6,6 +6,14 @@ import type {
   GroundPointMeters,
   VehicleContact,
 } from '../../packages/contracts/src/index.js';
+import {
+  createRaisedBridgeCompanyScenario,
+  RAISED_BRIDGE_COMPANY_GROUP_ID,
+  RAISED_BRIDGE_NORTH_DESTINATION,
+  RAISED_BRIDGE_SOUTH_DESTINATION,
+  RAISED_BRIDGE_SOUTH_RAMP_ID,
+} from '../../packages/simulation/src/raisedBridgeScenario.js';
+import { BattleSession } from '../../packages/simulation/src/session.js';
 import { vehicleProfile } from '../../packages/simulation/src/vehicleProfiles.js';
 import {
   calculateRoutePreview,
@@ -362,4 +370,60 @@ describe('ordered waypoint route preview', () => {
     ];
     expect(calculateWaypointRoutePreview(snapshot, 'blue-group', [{ x: 5, z: 0 }])).toBeNull();
   });
+});
+
+it('previews the returning ramp member while the other bridge warrior is still on the bank', () => {
+  const battleId = 'mixed-support-bridge-preview';
+  const battle = new BattleSession(battleId, createRaisedBridgeCompanyScenario());
+  try {
+    expect(
+      battle.submit('reed', {
+        schemaVersion: 1,
+        battleId,
+        commandId: 'take-bridge',
+        issuerFactionId: 'reed',
+        groupId: RAISED_BRIDGE_COMPANY_GROUP_ID,
+        groupRevision: 1,
+        order: {
+          kind: 'move',
+          destinationSurfaceId: 'ground',
+          destinationMeters: RAISED_BRIDGE_NORTH_DESTINATION,
+        },
+      }).status,
+    ).toBe('accepted');
+
+    let snapshot = battle.observe('reed');
+    while (battle.tick < 300) {
+      battle.advanceTicks(1);
+      snapshot = battle.observe('reed');
+      if (
+        snapshot.ownSurfaceAssignments?.some(({ supportId }) => supportId === 'ground') &&
+        snapshot.ownSurfaceAssignments.some(
+          ({ supportId }) => supportId === RAISED_BRIDGE_SOUTH_RAMP_ID,
+        )
+      )
+        break;
+    }
+
+    const rampMember = snapshot.ownSurfaceAssignments?.find(
+      ({ supportId }) => supportId === RAISED_BRIDGE_SOUTH_RAMP_ID,
+    );
+    expect(rampMember).toBeDefined();
+    const entities = [...snapshot.ownEntities].sort(
+      (left, right) =>
+        Number(left.entityId === rampMember!.entityId) -
+        Number(right.entityId === rampMember!.entityId),
+    );
+    const preview = calculateRoutePreview(
+      { ...snapshot, ownEntities: entities },
+      RAISED_BRIDGE_COMPANY_GROUP_ID,
+      RAISED_BRIDGE_SOUTH_DESTINATION,
+      'ground',
+    );
+    expect(preview?.kind).toBe('single-file');
+    expect(preview?.points[0].supportId).toBe(RAISED_BRIDGE_SOUTH_RAMP_ID);
+    expect(preview?.destination).toEqual({ x: -6, y: 0, z: -12, supportId: 'ground' });
+  } finally {
+    battle.dispose();
+  }
 });

@@ -8,6 +8,7 @@ import type {
   ObservedGroup,
 } from '../../packages/contracts/src/index.js';
 import { createAdaptivePlan } from '../../packages/simulation/src/adaptiveMovement.js';
+import { planBridgeCompanyRoute } from '../../packages/simulation/src/bridgeCompanyRoute.js';
 import { planFormationRoute } from '../../packages/simulation/src/movement.js';
 import { KNIGHTS_TOWER_SCENARIO_ID } from '../../packages/simulation/src/knightsTowerScenario.js';
 import { planObservedMountedRoute } from '../../packages/simulation/src/observedMountedPlanning.js';
@@ -26,7 +27,8 @@ import {
 } from '../../packages/simulation/src/terrainProfiles.js';
 import {
   OVERLAP_V2_RULESET_ID,
-  RAISED_BRIDGE_RULESET_ID,
+  RAISED_BRIDGE_COMPANIES_RULESET_ID,
+  supportsRaisedBridgeRuleset,
   supportsMountedFordRuleset,
   supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
@@ -247,9 +249,11 @@ export function calculateRoutePreview(
     const [fromSupportId] = supportIds;
     const radius = CHARACTER_RADIUS_METERS;
     const hasPerimeter = supportsWalkablePerimeterRuleset(observation.rulesetId);
-    const groupsOnSurfaces = hasPerimeter || observation.rulesetId === OVERLAP_V2_RULESET_ID;
+    const bridgeCompany = observation.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID;
+    const groupsOnSurfaces =
+      hasPerimeter || bridgeCompany || observation.rulesetId === OVERLAP_V2_RULESET_ID;
     const bridgeTerrain =
-      observation.rulesetId === RAISED_BRIDGE_RULESET_ID && observation.terrain
+      supportsRaisedBridgeRuleset(observation.rulesetId) && observation.terrain
         ? new TerrainModel(arena, observation.terrain)
         : undefined;
     const geometry = new WalkableStructureGeometry(
@@ -265,6 +269,55 @@ export function calculateRoutePreview(
       0,
     );
     const fromPosition = { ...centroid, y: fromY };
+    if (bridgeCompany) {
+      const endpoint = destinationPose
+        ? { ...destinationPose, supportId: destinationSurfaceId }
+        : { ...destination };
+      const unreachable: RoutePreview = {
+        kind: 'unreachable',
+        points: [],
+        destination: endpoint,
+        destinationSurfaceId,
+      };
+      if (!destinationPose || geometry.connection(destinationSurfaceId)) return unreachable;
+
+      const formationIds = group.movementMemberIds ?? group.memberIds;
+      const routes = members.map(({ entityId, positionMeters }, index) => {
+        const offset =
+          group.moveDestinationOffsetsMeters?.[formationIds.indexOf(entityId)] ?? offsets[index];
+        const supportId = assignments.get(entityId) ?? 'ground';
+        const slot = geometry.supportPose(
+          destinationSurfaceId,
+          { x: destination.x + offset.x, z: destination.z + offset.z },
+          radius,
+        );
+        if (!slot) return undefined;
+        const steps = planBridgeCompanyRoute(
+          geometry,
+          { positionMeters, supportId },
+          { positionMeters: slot, supportId: destinationSurfaceId },
+          radius,
+        );
+        return steps?.map((step) => ({ ...step.positionMeters, supportId: step.supportId }));
+      });
+      if (routes.some((route) => route === undefined)) return unreachable;
+      const rampIndex = routes.findIndex(
+        (route, index) =>
+          geometry.connection(assignments.get(members[index].entityId) ?? 'ground') ||
+          route?.some(({ supportId }) => geometry.connection(supportId)),
+      );
+      const index = Math.max(0, rampIndex);
+      const member = members[index];
+      return {
+        kind: rampIndex >= 0 ? 'single-file' : 'formation',
+        points: [
+          { ...member.positionMeters, supportId: assignments.get(member.entityId) ?? 'ground' },
+          ...routes[index]!,
+        ],
+        destination: endpoint,
+        destinationSurfaceId,
+      };
+    }
     if (groupsOnSurfaces && members.length > 1) {
       const slots = offsets.map(({ x, z }) =>
         geometry.supportPose(

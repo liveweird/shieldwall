@@ -7,7 +7,7 @@ import { MAXIMUM_AMBIENT_SIGHT_METERS } from './environment.js';
 import { observedFireSightConditions } from './fireVision.js';
 import { KNIGHTS_TOWER_SCENARIO_ID } from './knightsTowerScenario.js';
 import { canSeeStandingTarget, createBattleVisibilityGeometry } from './perception.js';
-import { RAISED_BRIDGE_RULESET_ID } from './rulesets.js';
+import { supportsRaisedBridgeRuleset } from './rulesets.js';
 import { TerrainModel } from './terrain.js';
 import { WalkableStructureGeometry } from './walkableStructure.js';
 import { vehicleSightConditions, type VehicleSightInput } from './vehicleSight.js';
@@ -88,7 +88,7 @@ export function createObservedSightJob(
   const terrain = observation.terrain
     ? new TerrainModel(bounds, structuredClone(observation.terrain))
     : undefined;
-  const raisedBridge = observation.rulesetId === RAISED_BRIDGE_RULESET_ID;
+  const raisedBridge = supportsRaisedBridgeRuleset(observation.rulesetId);
   const walkableSolids =
     observation.walkableStructure &&
     (raisedBridge || observation.scenarioId === KNIGHTS_TOWER_SCENARIO_ID)

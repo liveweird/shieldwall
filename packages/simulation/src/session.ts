@@ -170,6 +170,8 @@ import {
   OVERLAP_COMBAT_RULESET_ID,
   OVERLAP_RAMP_RULESET_ID,
   RAISED_BRIDGE_RULESET_ID,
+  RAISED_BRIDGE_COMPANIES_RULESET_ID,
+  supportsRaisedBridgeRuleset,
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
@@ -292,6 +294,7 @@ import {
   validateSurfaceAssignments,
   type SurfaceRouteStep,
 } from './walkableStructure.js';
+import { planBridgeCompanyRoute } from './bridgeCompanyRoute.js';
 import { planStairGroupTransfer, type StairGroupTransfer } from './surfaceGroups.js';
 import { mountedFordTraversalProfile } from './mountedFordTraversal.js';
 import { MountedPassageTraffic, type MountedPassageIntent } from './mountedPassageTraffic.js';
@@ -557,6 +560,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return OVERLAP_COMBAT_RULESET_ID;
     case OVERLAP_RAMP_RULESET_ID:
     case RAISED_BRIDGE_RULESET_ID:
+    case RAISED_BRIDGE_COMPANIES_RULESET_ID:
       return rulesetId;
     case ROCK_SHELTER_RULESET_ID:
       return ROCK_SHELTER_RULESET_ID;
@@ -1239,7 +1243,7 @@ export class BattleSession {
       );
     if (
       supportsOverlapRuleset(parsed.rulesetId) &&
-      parsed.rulesetId !== RAISED_BRIDGE_RULESET_ID &&
+      !supportsRaisedBridgeRuleset(parsed.rulesetId) &&
       parsed.terrain &&
       (parsed.terrain.heightsMeters.some((height) => Math.abs(height) > 1e-9) ||
         parsed.terrain.cells.some(
@@ -1287,12 +1291,13 @@ export class BattleSession {
           parsed.arenaBoundsMeters,
           parsed.rulesetId !== OVERLAP_RULESET_ID,
           supportsWalkablePerimeterRuleset(parsed.rulesetId) ? obstacles : undefined,
-          parsed.rulesetId === RAISED_BRIDGE_RULESET_ID ? this.terrain : undefined,
+          supportsRaisedBridgeRuleset(parsed.rulesetId) ? this.terrain : undefined,
         );
         this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
         if (
           parsed.rulesetId === OVERLAP_V2_RULESET_ID ||
-          parsed.rulesetId === TOWER_COMPANIES_RULESET_ID
+          parsed.rulesetId === TOWER_COMPANIES_RULESET_ID ||
+          parsed.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID
         ) {
           for (const group of parsed.groups) {
             if (group.memberIds.length < 2) continue;
@@ -4025,6 +4030,10 @@ export class BattleSession {
       this.scenario.arenaBoundsMeters,
     );
     if (outside) return outside;
+    if (this.scenario.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID) {
+      if (hasMoveStopPlan(order)) return 'unsupported-order';
+      return this.bridgeCompanyRoutes(group, order) ? undefined : 'impassable-terrain';
+    }
     if (group.memberIds.length > 1 || this.stairGroupTransfers.has(group)) {
       const transfer = this.stairGroupTransfers.get(group);
       if (transfer)
@@ -4056,6 +4065,28 @@ export class BattleSession {
     )
       ? undefined
       : 'impassable-terrain';
+  }
+
+  private bridgeCompanyRoutes(
+    group: GroupState,
+    order: Extract<GroupOrder, { kind: 'move' }>,
+  ): (readonly SurfaceRouteStep[])[] | undefined {
+    const slots = this.surfaceGroupDestinationSlots(group, order);
+    if (!slots) return undefined;
+    const routes: (readonly SurfaceRouteStep[])[] = [];
+    for (const [index, entityId] of group.memberIds.entries()) {
+      const { supportId } = this.surfaceAssignments!.get(entityId)!;
+      const { positionMeters } = this.entityById.get(entityId)!;
+      const route = planBridgeCompanyRoute(
+        this.walkableStructure!,
+        { supportId, positionMeters },
+        { supportId: order.destinationSurfaceId!, positionMeters: slots[index] },
+        CHARACTER_RADIUS_METERS,
+      );
+      if (!route) return undefined;
+      routes.push(route);
+    }
+    return routes;
   }
 
   private surfaceGroupRoute(
@@ -4844,6 +4875,26 @@ export class BattleSession {
     group.passage = undefined;
     group.reformation = undefined;
     group.nextRecoveryTick = undefined;
+    if (this.scenario.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID) {
+      const routes = order.kind === 'move' ? this.bridgeCompanyRoutes(group, order)! : [];
+      for (const [index, entityId] of group.memberIds.entries()) {
+        if (!this.walkableStructure!.connection(this.surfaceAssignments!.get(entityId)!.supportId))
+          this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
+        if (order.kind === 'move') this.surfaceRoutes.set(entityId, [...routes[index]]);
+        else this.surfaceRoutes.delete(entityId);
+      }
+      group.movement = {
+        status:
+          order.kind === 'hold'
+            ? 'holding'
+            : routes.some((route) => route.length > 0)
+              ? 'moving'
+              : 'arrived',
+        changedTick: this.currentTick,
+        commandId,
+      };
+      return;
+    }
     if (group.memberIds.length > 1 || this.stairGroupTransfers.has(group)) {
       this.surfaceGroupRoutes.delete(group);
       const transfer = this.stairGroupTransfers.get(group);
@@ -7286,19 +7337,29 @@ export class BattleSession {
           this.updateMovement(group, { status: 'blocked', reason: 'morale' });
       }
     }
+    const bridgeCompanies = this.scenario.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID;
     const moving = [...this.groups.values()]
       .filter(
         (group) =>
           group.activeOrder.kind === 'move' &&
-          group.memberIds.length === 1 &&
+          (bridgeCompanies || group.memberIds.length === 1) &&
           !this.stairGroupTransfers.has(group) &&
           this.surfaceGroupCanMove(group),
       )
       .sort((left, right) =>
         left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0,
       );
-    const stairCandidates = moving.flatMap((group) => {
-      const entityId = group.memberIds[0];
+    const movers = moving.flatMap((group) =>
+      group.memberIds.map((entityId) => ({ group, entityId })),
+    );
+    const bridgeProgress = new Set<GroupState>();
+    const updateStepMovement = (
+      group: GroupState,
+      progress: Pick<GroupMovementState, 'status' | 'reason'>,
+    ) => {
+      if (!bridgeCompanies) this.updateMovement(group, progress);
+    };
+    const stairCandidates = movers.flatMap(({ group, entityId }) => {
       const route = this.surfaceRoutes.get(entityId) ?? [];
       const assignment = this.surfaceAssignments!.get(entityId)!;
       const currentConnection = this.walkableStructure!.connection(assignment.supportId);
@@ -7387,13 +7448,12 @@ export class BattleSession {
     const stairDecisions = new Map(
       [...new Set(stairCandidates.map(({ table }) => table))].flatMap(resolveStairIntents),
     );
-    for (const group of moving) {
-      const entityId = group.memberIds[0];
+    for (const { group, entityId } of movers) {
       const entity = this.entityById.get(entityId)!;
       const assignment = this.surfaceAssignments!.get(entityId)!;
       const route = this.surfaceRoutes.get(entityId) ?? [];
       if (route.length === 0) {
-        this.updateMovement(group, { status: 'arrived' });
+        updateStepMovement(group, { status: 'arrived' });
         continue;
       }
 
@@ -7407,7 +7467,7 @@ export class BattleSession {
         stairDecisions.get(entityId) !== 'advance' &&
         stairDecisions.get(entityId) !== 'reverse'
       ) {
-        this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        updateStepMovement(group, { status: 'blocked', reason: 'occupied' });
         continue;
       }
       while (target) {
@@ -7425,6 +7485,7 @@ export class BattleSession {
         target = route[0];
       }
       if (current.supportId !== assignment.supportId) {
+        if (bridgeCompanies) bridgeProgress.add(group);
         this.surfaceAssignments!.set(entityId, {
           entityId,
           supportId: current.supportId,
@@ -7439,7 +7500,7 @@ export class BattleSession {
         entity.positionMeters = clone(current.positionMeters);
       if (!target) {
         this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
-        this.updateMovement(group, { status: 'arrived' });
+        updateStepMovement(group, { status: 'arrived' });
         continue;
       }
       if (
@@ -7448,7 +7509,7 @@ export class BattleSession {
           stairDecisions.get(entityId) !== 'advance' &&
           stairDecisions.get(entityId) !== 'reverse')
       ) {
-        this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        updateStepMovement(group, { status: 'blocked', reason: 'occupied' });
         continue;
       }
 
@@ -7460,7 +7521,7 @@ export class BattleSession {
       );
       const sweep = { from: entity.positionMeters, to: result.position.positionMeters };
       if (sweepConflicts(entityId, sweep)) {
-        this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        updateStepMovement(group, { status: 'blocked', reason: 'occupied' });
         continue;
       }
       accepted.set(entityId, sweep);
@@ -7476,13 +7537,34 @@ export class BattleSession {
         entityId,
         supportId: result.position.supportId,
       });
-      group.centroid = { x: entity.positionMeters.x, z: entity.positionMeters.z };
+      if (bridgeCompanies) {
+        if (result.distanceMeters > 0) bridgeProgress.add(group);
+      } else {
+        group.centroid = { x: entity.positionMeters.x, z: entity.positionMeters.z };
+      }
       if (result.arrived) route.shift();
       if (route.length === 0) {
         this.surfaceStairReservations(group.factionId).releaseEntity(entityId);
-        this.updateMovement(group, { status: 'arrived' });
+        updateStepMovement(group, { status: 'arrived' });
       } else {
-        this.updateMovement(group, { status: 'moving' });
+        updateStepMovement(group, { status: 'moving' });
+      }
+    }
+    if (bridgeCompanies) {
+      for (const group of moving) {
+        const members = group.memberIds.map((id) => this.entityById.get(id)!);
+        group.centroid = formationGeometry(members).centroid;
+        const pending = group.memberIds.some((id) => (this.surfaceRoutes.get(id)?.length ?? 0) > 0);
+        if (!pending) {
+          if (group.formation) {
+            for (const member of members) member.facingRadians = group.formation.facingRadians;
+          }
+          this.updateMovement(group, { status: 'arrived' });
+        } else if (bridgeProgress.has(group)) {
+          this.updateMovement(group, { status: 'moving' });
+        } else {
+          this.updateMovement(group, { status: 'blocked', reason: 'occupied' });
+        }
       }
     }
     for (const [group, route] of [...this.surfaceGroupRoutes].sort(([left], [right]) =>
@@ -10190,6 +10272,8 @@ function validateScenarioReferences(
       group.memberIds.length !== 1
     )
       invalidScenario(`Raised deck group ${group.groupId} must remain a singleton.`);
+    if (scenario.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID && group.memberIds.length > 2)
+      invalidScenario(`Raised bridge group ${group.groupId} supports at most two warriors.`);
     if (
       supportsDynamicGroups(scenario.rulesetId) &&
       GROUP_CREATION_PREFIXES.some((prefix) => group.groupId.startsWith(prefix))
@@ -10244,8 +10328,8 @@ function validateScenarioReferences(
             formation,
             bounds,
             scenario.obstacles ?? [],
-            // The singleton's assigned support has already validated its actual footprint.
-            scenario.rulesetId === RAISED_BRIDGE_RULESET_ID ? undefined : terrainNavigation,
+            // The bridge support assignments already validate member footprints.
+            supportsRaisedBridgeRuleset(scenario.rulesetId) ? undefined : terrainNavigation,
           );
           aligned =
             plan !== undefined &&
