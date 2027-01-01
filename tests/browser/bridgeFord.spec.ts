@@ -56,9 +56,8 @@ for (const { crossing, label, firstX } of [
     await expect(lifecycle).toContainText(`Move to X ${firstX}, Z -6`);
     await expect(page.getByLabel('Destination X')).toHaveValue('0');
     await expect(page.getByLabel('Destination Z')).toHaveValue('11');
-    await page
-      .getByRole('button', { name: crossing === 'ford' ? '1×' : '4×', exact: true })
-      .click();
+    // At 4× the line can cross the midstream window between position reads.
+    await page.getByRole('button', { name: '1×', exact: true }).click();
     await expect(lifecycle.getByText('executed', { exact: true })).toBeVisible(timeout);
 
     const position = page.getByText('Group position', { exact: true }).locator('..').locator('dd');
