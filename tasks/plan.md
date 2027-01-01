@@ -427,6 +427,8 @@ The [overnight checkpoint](../docs/development/hamlet-yard-and-arrow-effectivene
 - Give Crossroads Inn one playable main road and a stable yard with two fieldstone openings. Verify the same force can reach the junction through both routes, test sight and physical cover, and keep the original Hamlet Yard playtest available.
 - Use L18 diagnostics to compare a bounded wait before routine CPU Rally. Keep the trial opt-in, qualify against the same four seeds, and check that urgent orders take precedence and old traces still match. Use the resulting wound observations to scope the first L19 presentation slice.
 - Integrate the verified changes on an isolated branch while parallel model work is active. Reserve the final hour for signed-off tests, verified publication and the morning handoff.
+- Consolidate the fitted-roster world and combat changes into one static prerelease. Verify the nine retired models are absent, compare independent web builds, and exercise the new routes and combat drills from the extracted archive. [World and Combat Playtest](../docs/development/world-combat-playtest-2027-01-01.md).
+- Keep the investigative bow-lane experiment isolated from the playtest. Use the remaining qualification time for native GPU and Worker lifetime checks, hosted CI and the published-package checksum verification.
 
 ## 7. Main risks and decisions
 
