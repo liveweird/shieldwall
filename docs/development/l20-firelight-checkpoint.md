@@ -23,7 +23,13 @@ The browser compares each flame alone and both flames together against zero poin
 
 Native WebGL 2 on the M5 Max held each of the six preset and camera combinations at tick zero. Every matched 90-frame sample kept the same directional caster count and recorded zero shadow-map rebuilds with firelight enabled and reduced effects. At 1,446 × 958, frame p95 ranged from 8.5 to 9.8 ms with firelight and from 8.9 to 9.5 ms with reduced effects. These are short paused samples. The native report is in `test-results/overnight-2027-01-01/fire-lighting/native-matched-settled/report.json`.
 
-Local logs, captures and exact traces are in `test-results/overnight-2027-01-01/fire-lighting/`. The scoped renderer tests also cover three overlapping sources, source reordering, extinction and low device light limits. Performance under frequent light-source swaps remains open.
+Local logs, captures and exact traces are in `test-results/overnight-2027-01-01/fire-lighting/`. The scoped renderer tests also cover three overlapping sources, source reordering, extinction and low device light limits.
+
+## Light source handoffs
+
+The renderer keeps a point light attached when its source stays selected. When another observed flame takes a slot, it can reuse the departing source's light and update its position, range, and intensity in the same frame. A light is disposed when the selected set shrinks.
+
+In 128 alternating handoffs, Babylon NullEngine went from 130 light additions and 128 removals to two additions and zero removals before cleanup. Both runs peaked at two active lights. The focused tests check mesh bindings, source properties, and cleanup. The day, dusk and moonlight browser checks passed with the revised renderer. The measurements count light registrations. Rendered frame timing under frequent handoffs and wall occlusion remain open. Local logs are in `test-results/firelight-source-swaps/`.
 
 ```sh
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --fire-lighting night < /dev/null > timber-gate-lighting.json

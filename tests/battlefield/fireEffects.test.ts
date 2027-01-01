@@ -3,6 +3,7 @@ import {
   HemisphericLight,
   Light,
   Mesh,
+  MeshBuilder,
   NullEngine,
   PointLight,
   Scene,
@@ -106,21 +107,78 @@ it('lights at most two observed overlapping flames in a stable order without cul
     effects.update(matches, 20);
     expect(light.intensity).not.toBe(intensity);
 
-    const lightCounts: number[] = [];
-    const addLight = scene.addLight.bind(scene);
-    vi.spyOn(scene, 'addLight').mockImplementation((newLight) => {
-      addLight(newLight);
-      lightCounts.push(warmLights(scene).length);
-    });
+    const addLight = vi.spyOn(scene, 'addLight');
     effects.update([flame('a', 0.9, 0.8), flame('d', 0.8), ...matches.slice(2)], 21);
     expect(warmLightIds(scene)).toEqual(['a', 'c']);
-    expect(lightCounts).toEqual([2]);
-    expect(scene.getLightByName(light.name)).toBeNull();
+    expect(addLight).not.toHaveBeenCalled();
+    expect(scene.getLightByName('observed-fire-light-a')).toBe(light);
+    expect(scene.getLightByName('observed-fire-light-b')).toBeNull();
     expect(scene.lights).toEqual(expect.arrayContaining([sky, sun]));
   } finally {
     effects.dispose();
     scene.dispose();
     engine.dispose();
+  }
+});
+
+it('reassigns warm lights across 128 source handoffs without allocating new ones', () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const effects = new FireEffects(scene);
+  const ground = MeshBuilder.CreateGround('terrain', { width: 20, height: 20 }, scene);
+  const retained = flame('retained', 0.98);
+  const nearby = flame('nearby', 0.52, 0.8);
+  const distant = {
+    ...flame('distant', 0.9, 2),
+    positionMeters: { x: -7, y: 0.5, z: 8 },
+    heightMeters: 1.5,
+  };
+  const addLight = vi.spyOn(scene, 'addLight');
+  const removeLight = vi.spyOn(scene, 'removeLight');
+  try {
+    effects.update([retained, nearby, { ...distant, strengthFraction: 0.2 }], 19);
+    const retainedLight = scene.getLightByName('observed-fire-light-retained');
+    const changingLight = scene.getLightByName('observed-fire-light-nearby') as PointLight;
+    expect(changingLight).toBeInstanceOf(PointLight);
+    expect(retainedLight).toBeInstanceOf(PointLight);
+
+    for (let handoff = 1; handoff <= 128; handoff += 1) {
+      const active = handoff % 2 === 0 ? nearby : distant;
+      const inactive = active === nearby ? distant : nearby;
+      const observed = [retained, active];
+      if (handoff % 4 < 2) observed.push({ ...inactive, strengthFraction: 0.2 });
+      expect(effects.update(observed, 19 + handoff).warmLights).toBe(2);
+      expect(warmLights(scene)).toHaveLength(2);
+      expect(ground.lightSources).toEqual(expect.arrayContaining([retainedLight, changingLight]));
+      expect(scene.getLightByName('observed-fire-light-retained')).toBe(retainedLight);
+      expect(scene.getLightById(`observed-fire-light-${active.effectId}`)).toBe(changingLight);
+      expect(scene.getLightByName(`observed-fire-light-${inactive.effectId}`)).toBeNull();
+      expect(scene.getLightById(`observed-fire-light-${inactive.effectId}`)).toBeNull();
+      expect(changingLight.position.asArray()).toEqual([
+        active.positionMeters.x,
+        expect.closeTo(active.positionMeters.y + active.heightMeters * 0.6, 8),
+        active.positionMeters.z,
+      ]);
+      expect(changingLight.range).toBeCloseTo(active.radiusMeters + active.strengthFraction * 5.2);
+      const nominalIntensity = 0.35 + active.strengthFraction * 1.45;
+      expect(changingLight.intensity).toBeGreaterThanOrEqual(nominalIntensity * 0.94);
+      expect(changingLight.intensity).toBeLessThanOrEqual(nominalIntensity * 1.06);
+    }
+
+    expect(addLight).toHaveBeenCalledTimes(2);
+    expect(removeLight).not.toHaveBeenCalled();
+    expect(effects.update([retained], 148).warmLights).toBe(1);
+    expect(warmLights(scene)).toEqual([retainedLight]);
+    expect(ground.lightSources).toEqual([retainedLight]);
+    expect(removeLight).toHaveBeenCalledExactlyOnceWith(changingLight);
+  } finally {
+    effects.dispose();
+    try {
+      expect(warmLights(scene)).toEqual([]);
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
   }
 });
 
