@@ -1,7 +1,15 @@
 import kit from '../../packages/simulation/src/equipmentMeasurements.json' with { type: 'json' };
 import { smooth } from './import-sculpt.mjs';
 import { bowTracks } from './bow-pose.mjs';
-import { tube, makeFittedShield, emptyPrimitive, ellipsoid } from './generate-warriors.mjs';
+import { fitSwordClip } from './sword-rig.mjs';
+import {
+  box,
+  ellipsoid,
+  emptyPrimitive,
+  makeFittedShield,
+  tube,
+  wedge,
+} from './generate-warriors.mjs';
 
 // Work in a grip frame. +Y follows the stave toward the upper tip and
 // +X runs from the wrapped grip to the string, as it does on the stock rig.
@@ -118,7 +126,7 @@ export function fitBow({ parts, origins, nodeByJoint }, { scale, local, atGrip, 
 }
 // Fasten the board on the outside of the quiver. Chest rotation carries the
 // board through the draw, while the sheathed sword stays with the belt.
-export function stowedBowGear(nodeByJoint, faction) {
+function stowedBowGear(nodeByJoint, faction) {
   const board = makeFittedShield(faction);
   for (let i = 0; i < board.positions.length; i += 3) {
     board.positions[i] = (faction === 'hill' ? -0.14 : -0.19) - board.positions[i];
@@ -160,6 +168,48 @@ export function stowedBowGear(nodeByJoint, faction) {
   return { StowedShield: board, StowedSword: sword };
 }
 
+export function archerGear(nodeByJoint, origins, faction, swordGrip) {
+  const shield = makeFittedShield(faction);
+  const shieldGrip = origins.get('Hand.L');
+  for (let i = 0; i < shield.positions.length; i++) shield.positions[i] += shieldGrip[i % 3];
+
+  const sword = emptyPrimitive(2);
+  sword.colors = [];
+  const guard = (kit.sword.lengthMeters - kit.sword.headLengthMeters) / 2;
+  const tip = guard + kit.sword.headLengthMeters;
+  const pommel = tip - kit.sword.lengthMeters;
+  const shoulder = tip - 0.12;
+  const joint = 'Hand.R';
+  const steel = [0.26, 0.285, 0.29];
+  const leather = [0.095, 0.042, 0.022];
+  function color(tint) {
+    while (sword.colors.length < sword.positions.length) sword.colors.push(...tint);
+  }
+  box(sword, [0, (guard + shoulder) / 2, 0], [0.062, shoulder - guard, 0.026], joint);
+  wedge(sword, [0, tip - 0.06, 0], [0.062, 0.12, 0.026], joint);
+  tube(sword, [-0.099, guard, 0], [0.099, guard, 0], 0.017, joint, 10);
+  ellipsoid(sword, [0, pommel + 0.02, 0], [0.043, 0.02, 0.034], joint, 12, 6);
+  color(steel);
+  tube(sword, [0, pommel + 0.02, 0], [0, guard, 0], 0.022, joint, 12);
+  color(leather);
+
+  // The draw-hand joint sits near the wrist. Fit the hilt across the curled
+  // fingers of this sculpt and keep it rigid on the same hand for every clip.
+  const [rear, front] = swordGrip;
+  const center = rear.map((v, k) => (v + front[k]) / 2);
+  const along = unit(front.map((v, k) => v - rear[k]));
+  const depth = unit(cross([1, 0, 0], along));
+  const across = cross(along, depth);
+  const orient = ([x, y, z]) => along.map((v, k) => x * across[k] + y * v + z * depth[k]);
+  for (let i = 0; i < sword.positions.length; i += 3) {
+    const position = orient(sword.positions.slice(i, i + 3)).map((v, k) => v + center[k]);
+    sword.positions.splice(i, 3, ...position);
+    sword.normals.splice(i, 3, ...orient(sword.normals.slice(i, i + 3)));
+  }
+
+  return { ...stowedBowGear(nodeByJoint, faction), Shield: shield, Sword: sword };
+}
+
 export function fitBowClip(clip, origins, turn) {
   const { name, tracks } = clip;
   if (name === 'Bow') {
@@ -169,9 +219,33 @@ export function fitBowClip(clip, origins, turn) {
       aim: { grip: [0.054, 1.525, 0.764], fingers: [0.132, 1.591, 0.176] },
     });
   }
-  if (name === 'Idle')
+  const swing = name === 'Melee' || name === 'GuardMelee';
+  if (name === 'Guard' || swing) {
+    // The stock weapon arm assumes a blade mounted along +Y. Match the
+    // fitted sword arm while retaining the archer's shield and stance.
+    const swordClip = { name, tracks: {} };
+    fitSwordClip(swordClip, [0.045, 1, 0.2], turn);
+    for (const joint of ['UpperArm.R', 'LowerArm.R', 'Hand.R'])
+      tracks[joint] = swordClip.tracks[joint];
+    // The bow sculpt holds its blade farther outward than the sword sculpt.
+    // Turn the wrist at contact to bring the tip forward over the hand.
+    if (swing)
+      tracks['Hand.R'] = tracks['Hand.R'].map((key) =>
+        key[0] === 0.65 ? [key[0], [0.776, 0.214, -0.594], 1.483] : key,
+      );
+  }
+  if (name === 'Idle') {
+    // Relax the elbow and carry the hilt by the hip, clear of the board.
+    const hold = (axis, angle) => [
+      [0, axis, angle],
+      [1, axis, angle],
+    ];
+    tracks['UpperArm.R'] = hold([1, 0, 0], 0.23);
+    tracks['LowerArm.R'] = hold([1, 0, 0], 0.09);
+    tracks['Hand.R'] = hold([0, 1, 0], 0.75);
     for (const key of Object.keys(tracks))
       if (key.includes('Leg.') || key.startsWith('Foot.')) delete tracks[key];
+  }
   if (name !== 'March' && name !== 'Idle') {
     clip.tracks.Neck = [
       [0, [0.045, 1, 0.2], turn],

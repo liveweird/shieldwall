@@ -503,6 +503,7 @@ function visibleEquipment(
   stowMelee: boolean;
   stowBow: boolean;
   stowWeapon: boolean;
+  rangedSword: boolean;
   drivingCart: boolean;
   dagger: boolean;
   arrowLength?: number;
@@ -514,6 +515,7 @@ function visibleEquipment(
       stowMelee: false,
       stowBow: false,
       stowWeapon: false,
+      rangedSword: false,
       drivingCart,
       dagger: false,
     };
@@ -542,6 +544,7 @@ function visibleEquipment(
     stowMelee,
     stowBow,
     stowWeapon,
+    rangedSword: ranged && weapon?.kind === 'sword',
     drivingCart,
     dagger: weapon?.kind === 'dagger',
     ...(equipment?.ranged
@@ -2787,7 +2790,7 @@ export class BattlefieldScene {
       this.ownedDogHandlers.has(entityId)
     )
       return DOG_HANDLER_ART[kitFaction];
-    if (!this.spearmanArtPreview && gear.has('Quiver') && gear.has('Bow')) {
+    if (!this.spearmanArtPreview && (gear.has('Bow') || (!mounted && visible.rangedSword))) {
       if (kitFaction === 'reed') return 'green-bow';
       if (!mounted) return 'red-bow';
     }

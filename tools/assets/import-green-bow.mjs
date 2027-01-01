@@ -1,6 +1,6 @@
 // Fitted in thousandths of the owner-supplied green_bow.glb's source unit.
 import { importSculpt, smooth } from './import-sculpt.mjs';
-import { fitBow, fitBowClip, gripFrame, segmentBow, stowedBowGear } from './bow-rig.mjs';
+import { archerGear, fitBow, fitBowClip, gripFrame, segmentBow } from './bow-rig.mjs';
 const c = Math.cos(0.164),
   s = Math.sin(0.164);
 const leveled = (x, y, z) => [x, c * y - s * z, s * y + c * z];
@@ -24,6 +24,10 @@ const pivots = {
 };
 
 const frame = gripFrame(pivots['Hand.L'], [-0.41, 0.89, 0.2], [0.845, 0.46, 0.27]);
+const swordGrip = [
+  [-195, -97, -90],
+  [-214, -111, -24],
+].map(world);
 // The grip and sleeves are welded to the sculpt. Follow the arm surfaces
 // below the armpits without capturing the adjacent pouch, belt or thighs.
 
@@ -178,7 +182,7 @@ await importSculpt({
   fitClip: (clip, origins) => fitBowClip(clip, origins, 0.78),
   claspPoint: [-32, 213, 6],
   finish,
-  stowedGear: (joints) => stowedBowGear(joints, 'reed'),
+  extraGear: (joints, origins) => archerGear(joints, origins, 'reed', swordGrip),
   paint,
   hairMask,
 });

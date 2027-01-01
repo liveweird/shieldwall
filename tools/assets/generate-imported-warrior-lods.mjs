@@ -243,7 +243,16 @@ function lockedVertices(positions, seams) {
   return locks;
 }
 
-function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, texture) {
+function simplifyMesh(
+  mesh,
+  model,
+  store,
+  jointCount,
+  sourceStrands,
+  seams,
+  texture,
+  lightlyFitted,
+) {
   // Retain the painted reeds or stepped cross and the thin, angled rim.
   const mountedShield = mesh.name === 'Shield' && model.asset.startsWith('mounted-');
   const redRider = model.asset === 'mounted-red-pike';
@@ -290,8 +299,8 @@ function simplifyMesh(mesh, model, store, jointCount, sourceStrands, seams, text
       weights,
       lockedVertices(attributes.POSITION, seams),
       Math.min(budget * 3, triangles.length),
-      0.095,
-      mesh.name === 'Body' || mesh.name === 'RidingTack' ? ['Prune'] : [],
+      lightlyFitted ? 0.16 : 0.095,
+      mesh.name === 'Body' || mesh.name === 'RidingTack' || lightlyFitted ? ['Prune'] : [],
     );
   }
 
@@ -454,6 +463,10 @@ async function generate(asset) {
   const meshes = gltf.meshes.map((mesh, index) => {
     const node = nodes.find(({ mesh }) => mesh === index);
     const strands = new Set(node?.extras?.strands);
+    // At formation distance the archer carries both held and stowed variants.
+    // Omit minor disconnected rivets and fittings to keep the full kit in budget.
+    const lightlyFitted =
+      asset.endsWith('-bow') && ['Shield', 'StowedShield', 'StowedSword'].includes(mesh.name);
     const result = simplifyMesh(
       mesh,
       model,
@@ -462,6 +475,7 @@ async function generate(asset) {
       strands,
       seams,
       textures[mesh.primitives[0].material],
+      lightlyFitted,
     );
     if (strands.size > 0) node.extras.strands = result.strands;
     triangles += result.triangles;

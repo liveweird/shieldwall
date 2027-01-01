@@ -95,6 +95,10 @@ function validateAppearance(asset, bytes, body, filename, culture, faction, leve
   if (appearance?.culture !== culture || appearance.faction !== faction)
     throw new Error(filename + ': missing or mismatched appearance metadata.');
   const required = new Set(['face', 'locks', 'beard', 'helmet', 'mantle', 'crown']);
+  if (culture === 'frankish') {
+    required.add('cap');
+    required.add('band');
+  }
   if (level === 'high')
     for (const name of [
       'forelock',

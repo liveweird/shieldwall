@@ -72,10 +72,11 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await expect(visual).toHaveAttribute('data-low-detail-warriors', '200');
   await expect(simplerShadows).toHaveAttribute('aria-pressed', 'false');
   // The 150 fitted spear and axe infantry register four meshes each.
-  // All 50 archers start with melee equipment drawn and use twelve stock
-  // meshes each. Also count two terrain casters and the Reed leader clasp.
-  const fullShadowCasters = 150 * 4 + 50 * 12 + 2 + 1;
-  await expect.poll(casterCount, { timeout: 45_000 }).toBe(fullShadowCasters);
+  // The 50 fitted archers have a body, quiver, sword, shield, stowed bow and glTF root.
+  // Also count two terrain casters and the Reed leader clasp.
+  const fullShadowCasters = 150 * 4 + 50 * 6 + 2 + 1;
+  // The detail loader replaces the stock fallbacks in frame-sized batches.
+  await expect.poll(casterCount, { timeout: 90_000 }).toBe(fullShadowCasters);
   const enemyMeshes = (await visual.getAttribute('data-enemy-meshes'))!;
   const fogEndMeters = (await visual.getAttribute('data-fog-end-meters'))!;
   await expectStableShadowMap(page);
