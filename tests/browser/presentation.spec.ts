@@ -130,7 +130,8 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   await expect(metric(page, 'Battle tick')).toHaveText(pausedTick);
 
   await overlook.click();
-  await expect(visual).toHaveAttribute('data-low-detail-warriors', '200');
+  // The return to Overlook restores the formation meshes in batches on software WebGL.
+  await expect(visual).toHaveAttribute('data-low-detail-warriors', '200', { timeout: 60_000 });
   await expect.poll(casterCount).toBe(202);
   await simplerShadows.click();
   await expect(simplerShadows).toHaveAttribute('aria-pressed', 'false');
