@@ -6,13 +6,50 @@ test('shows separate Worker strike ticks and the same paused pose in close and t
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  const firstWarrior = 'reed-cadence-001';
+  // Hold time at the real recovery frame while the browser renders it and sends Pause.
+  // The Worker resumes reading wall time when that normal pause request arrives.
+  await page.route(
+    (url) => url.pathname === '/src/simulation.worker.ts',
+    async (route) => {
+      const response = await route.fetch();
+      const entry = await response.text();
+      const clockHook = `
+      (() => {
+        const wallNow = performance.now.bind(performance);
+        let timestamp = wallNow();
+        let hold = false;
+        performance.now = () => {
+          if (!hold) timestamp = wallNow();
+          return timestamp;
+        };
+        const publish = self.postMessage.bind(self);
+        self.postMessage = (message, ...options) => {
+          const payload = message?.payload;
+          if (payload?.kind === 'frame' && payload.clock.requestedRate === 1) {
+            const warrior = payload.observation.ownEntities.find(
+              ({ entityId }) => entityId === ${JSON.stringify(firstWarrior)},
+            );
+            const melee = warrior?.meleeState;
+            if (melee?.phase === 'recovery' && melee.phaseStartedTick === 15) hold = true;
+          }
+          publish(message, ...options);
+        };
+        self.addEventListener('message', ({ data }) => {
+          if (data?.payload?.kind === 'set-rate' && data.payload.rate === 0) hold = false;
+        });
+      })();
+    `;
+      await route.fulfill({ response, body: clockHook + entry });
+    },
+  );
   await page.goto('/?mode=command&arena=melee-cadence&renderer=webgl');
   await expect(page.getByText('Melee Timing · Matched shieldwalls')).toBeVisible();
 
   const control = page.getByRole('combobox', { name: 'Attack timing' });
   await expect(control).toHaveValue('varied');
   const inspect = page.getByLabel('Inspect warrior');
-  await inspect.selectOption('reed-cadence-001', { timeout: 45_000 });
+  await inspect.selectOption(firstWarrior, { timeout: 45_000 });
   const metric = (name: string) => page.getByText(name, { exact: true }).locator('..');
   const latestStrike = metric('Latest strike').locator('dd');
   const phase = metric('Combat phase').locator('dd');
@@ -24,22 +61,13 @@ test('shows separate Worker strike ticks and the same paused pose in close and t
   await expect(clock).toHaveText('0');
 
   const pause = page.getByRole('button', { name: 'Pause', exact: true });
-  await pause.evaluate((button: HTMLButtonElement) => {
-    const readout = document.querySelector<HTMLElement>('[data-melee-phase-start]');
-    if (!readout) throw new Error('Missing combat phase');
-    const observer = new MutationObserver(() => {
-      if (readout.dataset.meleePhaseStart === '15' && readout.textContent === 'recovery') {
-        observer.disconnect();
-        button.click();
-      }
-    });
-    observer.observe(readout, { attributes: true, attributeFilter: ['data-melee-phase-start'] });
-  });
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await expect(latestStrike).toContainText('Tick 15');
-  await expect(pause).toHaveAttribute('aria-pressed', 'true');
   await expect(phase).toHaveText('recovery');
   await expect(phase).toHaveAttribute('data-melee-phase-start', '15');
+  await pause.click();
+  await expect(pause).toHaveAttribute('aria-pressed', 'true');
+  await expect(phase).toHaveText('recovery');
   const pausedTick = (await clock.textContent())!;
   await expect(pose).toHaveAttribute('data-pose-tick', pausedTick);
   const progress = (await pose.getAttribute('data-pose-progress'))!;
