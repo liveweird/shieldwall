@@ -16,16 +16,18 @@ import type { Population } from '../contract';
 
 type Faction = 'raven' | 'ember';
 type Role = 'spear' | 'melee' | 'archer';
+type Weapon = Exclude<Role, 'melee'> | 'axe' | 'sword';
 type Detail = 'high' | 'low';
 
 interface CrowdAgent {
   readonly id: number;
   readonly faction: Faction;
   readonly role: Role;
+  readonly weapon: Weapon;
   readonly phase: number;
   readonly rank: number;
   readonly column: number;
-  readonly high: SkinnedFigure;
+  high?: SkinnedFigure;
   readonly lowRoot: TransformNode;
   readonly lowBank: LowPoseBank;
   detail: Detail | null;
@@ -62,6 +64,8 @@ const EXPECTED_NODES = [
   'Axe',
   'Bow',
   'Quiver',
+  'StowedShield',
+  'StowedSword',
   'LeaderCloak',
 ] as const;
 const EXPECTED_CLIPS = ['Idle', 'March', 'Melee', 'Bow'] as const;
@@ -71,10 +75,18 @@ const CLIP_DURATION_SECONDS: Readonly<Record<Role, number>> = {
   archer: 1.8,
 };
 
-const ASSET_URLS: Readonly<Record<Faction, Readonly<Record<Detail, string>>>> = {
-  raven: { high: 'warrior-reed-high.glb', low: 'warrior-reed-low.glb' },
-  ember: { high: 'warrior-hill-high.glb', low: 'warrior-hill-low.glb' },
+const WEAPON_KIT: Readonly<Record<Weapon, { suffix: string; nodes: readonly string[] }>> = {
+  spear: { suffix: 'pike', nodes: ['Spear', 'Shield'] },
+  axe: { suffix: 'axe', nodes: ['Axe', 'Shield'] },
+  sword: { suffix: 'sword', nodes: ['Sword', 'Shield'] },
+  archer: { suffix: 'bow', nodes: ['Bow', 'Quiver', 'StowedShield', 'StowedSword'] },
 };
+const WEAPONS = ['spear', 'axe', 'sword', 'archer'] as const satisfies readonly Weapon[];
+const FACTIONS = ['raven', 'ember'] as const satisfies readonly Faction[];
+
+function containerKey(faction: Faction, weapon: Weapon, detail: Detail): string {
+  return `${faction}-${weapon}-${detail}`;
+}
 
 function sourceName(name: string): string {
   const separator = Math.max(name.lastIndexOf('-'), name.lastIndexOf('.'));
@@ -91,12 +103,6 @@ function requiredAnimation(role: Role): string {
   if (role === 'archer') return 'Bow';
   if (role === 'melee') return 'Melee';
   return 'March';
-}
-
-function enabledEquipment(role: Role, id: number): ReadonlySet<string> {
-  if (role === 'archer') return new Set(['Body', 'Bow', 'Quiver']);
-  if (role === 'spear') return new Set(['Body', 'Shield', 'Spear']);
-  return new Set(['Body', 'Shield', Math.floor(id / 2) % 2 === 0 ? 'Axe' : 'Sword']);
 }
 
 function copyRootTransform(source: TransformNode, target: TransformNode): void {
@@ -119,9 +125,11 @@ function copyRootTransform(source: TransformNode, target: TransformNode): void {
  */
 export class SkinnedCrowd {
   private readonly containers = new Map<string, AssetContainer>();
+  private readonly requestedInspectionAssets = new Set<string>();
   private readonly lowBanks = new Map<string, LowPoseBank>();
   private readonly agents: CrowdAgent[] = [];
   private population: Population;
+  private inspectionLoadInProgress = false;
   private disposed = false;
 
   private constructor(
@@ -146,7 +154,11 @@ export class SkinnedCrowd {
     const crowd = new SkinnedCrowd(scene, camera, shadows, population, heightAt, waterLevel);
     try {
       await import('@babylonjs/loaders/glTF');
-      await crowd.loadContainers();
+      await Promise.all(
+        FACTIONS.flatMap((faction) =>
+          WEAPONS.map((weapon) => crowd.loadContainer(faction, weapon, 'low')),
+        ),
+      );
       crowd.ensurePopulation(population);
       crowd.update(0);
       return crowd;
@@ -185,7 +197,7 @@ export class SkinnedCrowd {
     this.ensurePopulation(population);
     for (let index = population; index < this.population; index += 1) {
       const agent = this.agents[index];
-      if (agent) this.activate(agent, null, 0);
+      if (agent) this.activate(agent, null);
     }
     this.population = population;
   }
@@ -196,7 +208,7 @@ export class SkinnedCrowd {
       const agent = this.agents[index];
       if (!agent) continue;
       this.placeAgent(agent, time);
-      const distance = Vector3.Distance(this.camera.position, agent.high.root.position);
+      const distance = Vector3.Distance(this.camera.position, agent.lowRoot.position);
       const nextDetail =
         agent.detail === 'high'
           ? distance > LOD_FAR_DISTANCE
@@ -209,8 +221,14 @@ export class SkinnedCrowd {
             : distance <= (LOD_NEAR_DISTANCE + LOD_FAR_DISTANCE) / 2
               ? 'high'
               : 'low';
-      this.activate(agent, nextDetail, time);
-      if (nextDetail === 'high') this.seekHigh(agent, time);
+      if (nextDetail === 'high' && !agent.high) this.prepareHighDetail(agent);
+      const detail = nextDetail === 'high' && !agent.high ? 'low' : nextDetail;
+      this.activate(agent, detail);
+      if (detail === 'high' && agent.high) {
+        copyRootTransform(agent.lowRoot, agent.high.root);
+        // Both LODs sample the same phase so switching detail does not jump in time.
+        this.seekAnimation(agent.high.animation, agent.role, agent.lowBank.phase, time);
+      }
     }
     for (const bank of this.lowBanks.values()) this.updateLowBank(bank, time);
   }
@@ -219,7 +237,7 @@ export class SkinnedCrowd {
     if (this.disposed) return;
     this.disposed = true;
     for (const agent of this.agents) {
-      this.disposeFigure(agent.high);
+      if (agent.high) this.disposeFigure(agent.high);
       agent.lowRoot.dispose(false, false);
     }
     this.agents.length = 0;
@@ -229,27 +247,49 @@ export class SkinnedCrowd {
     this.containers.clear();
   }
 
-  private async loadContainers(): Promise<void> {
-    for (const faction of ['raven', 'ember'] as const) {
-      for (const detail of ['high', 'low'] as const) {
-        const fileName = ASSET_URLS[faction][detail];
-        const container = await SceneLoader.LoadAssetContainerAsync(
-          '/assets/',
-          fileName,
-          this.scene,
-        );
-        this.containers.set(`${faction}-${detail}`, container);
-        this.validateContainer(container, fileName);
-      }
+  private async loadContainer(faction: Faction, weapon: Weapon, detail: Detail): Promise<void> {
+    const color = faction === 'raven' ? 'green' : 'red';
+    const suffix = detail === 'low' ? '-low' : '';
+    const fileName = `${color}-${WEAPON_KIT[weapon].suffix}${suffix}.glb`;
+    const container = await SceneLoader.LoadAssetContainerAsync('/assets/', fileName, this.scene);
+    if (this.disposed) {
+      container.dispose();
+      return;
+    }
+    try {
+      this.validateContainer(container, fileName, weapon);
+      this.containers.set(containerKey(faction, weapon, detail), container);
+    } catch (error) {
+      container.dispose();
+      throw error;
     }
   }
 
-  private validateContainer(container: AssetContainer, fileName: string): void {
+  private prepareHighDetail(agent: CrowdAgent): void {
+    const { faction, weapon, role, id } = agent;
+    const key = containerKey(faction, weapon, 'high');
+    if (this.containers.has(key)) {
+      agent.high = this.instantiateFigure(faction, 'high', role, weapon, id);
+    } else if (!this.inspectionLoadInProgress && !this.requestedInspectionAssets.has(key)) {
+      // Keep formation detail visible and let the scene render between inspection imports.
+      this.requestedInspectionAssets.add(key);
+      this.inspectionLoadInProgress = true;
+      void this.loadContainer(faction, weapon, 'high')
+        .catch((error: unknown) => {
+          if (!this.disposed) console.warn('Could not load warrior inspection detail.', error);
+        })
+        .finally(() => {
+          this.inspectionLoadInProgress = false;
+        });
+    }
+  }
+
+  private validateContainer(container: AssetContainer, fileName: string, weapon: Weapon): void {
     const nodeNames = new Set(
       [...container.transformNodes, ...container.meshes].map((node) => node.name),
     );
     const clipNames = new Set(container.animationGroups.map((group) => group.name));
-    for (const name of EXPECTED_NODES) {
+    for (const name of ['Body', ...WEAPON_KIT[weapon].nodes]) {
       if (!nodeNames.has(name))
         throw new Error(`${fileName} is missing the required ${name} node.`);
     }
@@ -277,31 +317,23 @@ export class SkinnedCrowd {
           : 'spear';
     const phase = (sideIndex * 1.618 + (faction === 'raven' ? 0 : 0.7)) % (Math.PI * 2);
     const phaseBucket = Math.floor((phase / (Math.PI * 2)) * LOW_POSE_BUCKETS);
-    const weapon = role === 'melee' ? (Math.floor(id / 2) % 2 === 0 ? 'axe' : 'sword') : role;
-    const bankKey = `${faction}-${role}-${weapon}-${phaseBucket}`;
-    const lowBank = this.getOrCreateLowBank(bankKey, faction, role, id, phaseBucket);
-    const high = this.instantiateFigure(faction, 'high', role, id);
-    let lowRoot: TransformNode;
-    try {
-      lowRoot = this.instantiateLowHierarchy(lowBank.source.root, `${faction}-${id}-low`);
-    } catch (error) {
-      this.disposeFigure(high);
-      throw error;
-    }
+    const weapon = role === 'melee' ? (sideIndex % 2 === 0 ? 'axe' : 'sword') : role;
+    const bankKey = `${faction}-${weapon}-${phaseBucket}`;
+    const lowBank = this.getOrCreateLowBank(bankKey, faction, role, weapon, id, phaseBucket);
+    const lowRoot = this.instantiateLowHierarchy(lowBank.source.root, `${faction}-${id}-low`);
     const agent: CrowdAgent = {
       id,
       faction,
       role,
+      weapon,
       phase,
       rank: Math.floor(sideIndex / 20),
       column: sideIndex % 20,
-      high,
       lowRoot,
       lowBank,
       detail: null,
     };
     lowBank.members.push(agent);
-    this.activate(agent, null, 0);
     return agent;
   }
 
@@ -309,12 +341,13 @@ export class SkinnedCrowd {
     key: string,
     faction: Faction,
     role: Role,
+    weapon: Weapon,
     equipmentId: number,
     phaseBucket: number,
   ): LowPoseBank {
     const existing = this.lowBanks.get(key);
     if (existing) return existing;
-    const source = this.instantiateFigure(faction, 'low', role, equipmentId, `bank-${key}`);
+    const source = this.instantiateFigure(faction, 'low', role, weapon, equipmentId, `bank-${key}`);
     const bank: LowPoseBank = {
       source,
       members: [],
@@ -330,11 +363,12 @@ export class SkinnedCrowd {
     faction: Faction,
     detail: Detail,
     role: Role,
+    weapon: Weapon,
     id: number,
     label = `${faction}-${id}-${detail}`,
   ): SkinnedFigure {
-    const container = this.containers.get(`${faction}-${detail}`);
-    if (!container) throw new Error(`Missing ${faction}/${detail} asset container.`);
+    const container = this.containers.get(containerKey(faction, weapon, detail));
+    if (!container) throw new Error(`Missing ${faction}/${weapon}/${detail} asset container.`);
     const instance = container.instantiateModelsToScene((name) => `${label}-${name}`, false);
     const root = new TransformNode(`${label}-fixture-root`, this.scene);
     try {
@@ -342,7 +376,7 @@ export class SkinnedCrowd {
       if (instance.skeletons.length === 0)
         throw new Error(`${label} did not instantiate an independent skeleton.`);
       const nodes = descendants(instance.rootNodes);
-      const equipment = enabledEquipment(role, id);
+      const equipment = new Set(['Body', ...WEAPON_KIT[weapon].nodes]);
       for (const node of nodes) {
         const name = sourceName(node.name);
         if ((EXPECTED_NODES as readonly string[]).includes(name))
@@ -422,29 +456,21 @@ export class SkinnedCrowd {
     const z = centeredColumn * 2.75 + Math.sin(agent.rank * 1.7 + agent.phase) * 0.18;
     const y = Math.max(this.waterLevel + 0.08, this.heightAt(x, z)) + 0.02;
     const scale = 0.91 + (agent.id % 7) * 0.018;
-    for (const root of [agent.high.root, agent.lowRoot]) {
-      root.position.set(x, y, z);
-      root.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
-      root.scaling.setAll(scale);
-    }
+    agent.lowRoot.position.set(x, y, z);
+    agent.lowRoot.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+    agent.lowRoot.scaling.setAll(scale);
   }
 
-  private activate(agent: CrowdAgent, detail: Detail | null, time: number): void {
+  private activate(agent: CrowdAgent, detail: Detail | null): void {
     if (agent.detail === detail) return;
-    agent.high.root.setEnabled(detail === 'high');
+    agent.high?.root.setEnabled(detail === 'high');
     agent.lowRoot.setEnabled(detail === 'low');
-    agent.high.animation.stop();
-    if (detail === 'high') {
+    agent.high?.animation.stop();
+    if (detail === 'high' && agent.high) {
       agent.high.animation.start(true, 1);
       agent.high.animation.pause();
     }
     agent.detail = detail;
-    if (detail === 'high') this.seekHigh(agent, time);
-  }
-
-  private seekHigh(agent: CrowdAgent, time: number): void {
-    // Both LODs sample the same phase so switching detail does not jump in time.
-    this.seekAnimation(agent.high.animation, agent.role, agent.lowBank.phase, time);
   }
 
   private updateLowBank(bank: LowPoseBank, time: number): void {

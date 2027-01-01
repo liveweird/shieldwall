@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
 import { validateBytes } from 'gltf-validator';
@@ -39,6 +40,26 @@ const requiredAnimations = [
   'Block',
   'Fall',
 ];
+const fittedGear = {
+  pike: ['Spear', 'Shield'],
+  sword: ['Sword', 'Shield'],
+  bow: ['Bow', 'Quiver', 'Sword', 'Shield', 'StowedSword', 'StowedShield'],
+  axe: ['Axe', 'Shield'],
+};
+const fittedVariants = {
+  ...Object.fromEntries(
+    ['green', 'red'].flatMap((faction) =>
+      Object.entries(fittedGear).map(([role, meshes]) => [`${faction}-${role}`, meshes]),
+    ),
+  ),
+  'mounted-green-pike': fittedGear.pike,
+  'mounted-red-pike': fittedGear.pike,
+  'green-axe-handler': fittedGear.axe,
+  'red-axe-handler': fittedGear.axe,
+  'green-axe-dromedary': fittedGear.axe,
+  'red-axe-dromedary': fittedGear.axe,
+  'cart-driver': [],
+};
 
 function readGlbJson(bytes) {
   if (
@@ -95,10 +116,6 @@ function validateAppearance(asset, bytes, body, filename, culture, faction, leve
   if (appearance?.culture !== culture || appearance.faction !== faction)
     throw new Error(filename + ': missing or mismatched appearance metadata.');
   const required = new Set(['face', 'locks', 'beard', 'helmet', 'mantle', 'crown']);
-  if (culture === 'frankish') {
-    required.add('cap');
-    required.add('band');
-  }
   if (level === 'high')
     for (const name of [
       'forelock',
@@ -447,29 +464,124 @@ function validateEquipmentScale(asset, bytes, filename, level, kitMeasurements, 
   );
 }
 
+function rigContract(asset, skin) {
+  const jointSet = new Set(skin.joints);
+  return {
+    joints: skin.joints.map((index) => {
+      const node = asset.nodes[index];
+      return {
+        name: node.name,
+        children: (node.children ?? [])
+          .filter((child) => jointSet.has(child))
+          .map((child) => asset.nodes[child].name),
+        translation: node.translation ?? [0, 0, 0],
+        rotation: node.rotation ?? [0, 0, 0, 1],
+      };
+    }),
+    clips: asset.animations.map((animation) => ({
+      name: animation.name,
+      channels: animation.channels.map((channel) => ({
+        joint: asset.nodes[channel.target.node]?.name,
+        path: channel.target.path,
+      })),
+      duration: Math.max(
+        ...animation.samplers.map((sampler) => asset.accessors[sampler.input].max?.[0] ?? 0),
+      ),
+    })),
+  };
+}
+
+async function validateFittedWarrior(stem, level, gear) {
+  const filename = `${stem}${level === 'low' ? '-low' : ''}.glb`;
+  const bytes = await readFile(new URL(`../public/assets/${filename}`, import.meta.url));
+  const { issues } = await validateBytes(new Uint8Array(bytes), { uri: filename, maxIssues: 100 });
+  if (issues.numErrors || issues.numWarnings) {
+    throw new Error(`${filename}: ${JSON.stringify(issues.messages, null, 2)}`);
+  }
+  const asset = readGlbJson(bytes);
+  const metadata = asset.extras?.shieldwall;
+  if (metadata?.quality !== level || !metadata.sourceSha256) {
+    throw new Error(`${filename}: the fitted source and detail level are required.`);
+  }
+  if (asset.buffers.some((buffer) => buffer.uri) || asset.images?.some((image) => image.uri)) {
+    throw new Error(`${filename}: all asset resources must be embedded.`);
+  }
+  const skinIndex = asset.nodes.find((node) => node.name === 'Body')?.skin;
+  const skin = asset.skins?.[skinIndex];
+  if (skin?.name !== 'WarriorRig' || skin.joints.length === 0) {
+    throw new Error(`${filename}: the body must use WarriorRig.`);
+  }
+  for (const name of ['Body', 'LeaderCloak', ...gear]) {
+    const node = asset.nodes.find((candidate) => candidate.name === name);
+    if (
+      node?.skin !== skinIndex ||
+      !asset.meshes[node.mesh]?.primitives.every(
+        ({ attributes }) => 'JOINTS_0' in attributes && 'WEIGHTS_0' in attributes,
+      )
+    ) {
+      throw new Error(`${filename}: ${name} must use the shared skin and weighted primitives.`);
+    }
+  }
+  for (const name of requiredAnimations) {
+    if (!asset.animations?.some((clip) => clip.name === name && clip.channels.length > 0)) {
+      throw new Error(`${filename}: missing animation ${name}.`);
+    }
+  }
+  const triangles = triangleCount(asset);
+  const rig = rigContract(asset, skin);
+  return {
+    rig: JSON.stringify(rig),
+    hierarchy: JSON.stringify(rig.joints.map(({ name, children }) => ({ name, children }))),
+    hash: createHash('sha256').update(bytes).digest('hex'),
+    fittedSource: metadata.fittedSourceSha256,
+    result: { filename, level, bytes: bytes.length, triangles, joints: skin.joints.length },
+  };
+}
+
 const results = [];
 let errors = 0;
 let canonicalRig;
-const variants = sides.flatMap((side) =>
-  bundles.flatMap((bundle) =>
-    levels.map((level) => ({
-      bundle,
-      side,
-      level,
-      revision: 'S22b',
-      filename: `${bundle.prefix}-${side}-${level}.glb`,
-    })),
-  ),
-);
-variants.push({
-  bundle: bundles[0],
-  side: 'reed',
-  level: 'high',
-  revision: 'S22b-spearman-preview',
-  filename: 'warrior-norse-spearman-preview.glb',
-});
+const legacy = process.argv.includes('--legacy');
+const variants = legacy
+  ? sides.flatMap((side) =>
+      bundles.flatMap((bundle) =>
+        levels.map((level) => ({
+          bundle,
+          side,
+          level,
+          revision: 'S22b',
+          filename: `${bundle.prefix}-${side}-${level}.glb`,
+        })),
+      ),
+    )
+  : [];
+if (legacy) {
+  variants.push({
+    bundle: bundles[0],
+    side: 'reed',
+    level: 'high',
+    revision: 'S22b-spearman-preview',
+    filename: 'warrior-norse-spearman-preview.glb',
+  });
+} else {
+  let hierarchy;
+  for (const [stem, gear] of Object.entries(fittedVariants)) {
+    const high = await validateFittedWarrior(stem, 'high', gear);
+    const low = await validateFittedWarrior(stem, 'low', gear);
+    hierarchy ??= high.hierarchy;
+    if (high.hierarchy !== hierarchy) throw new Error(`${stem}: the joint hierarchy differs.`);
+    if (high.rig !== low.rig) throw new Error(`${stem}: rig differs between detail levels.`);
+    if (low.fittedSource !== high.hash)
+      throw new Error(`${stem}: regenerate the low detail model from the current fitted source.`);
+    if (low.result.triangles >= high.result.triangles || low.result.triangles > 4500)
+      throw new Error(`${stem}: low detail must simplify the high detail mesh to 4,500 triangles.`);
+    results.push(high.result, low.result);
+  }
+}
 for (const { bundle, side, level, revision, filename } of variants) {
-  const bytes = await readFile(new URL(`../public/assets/${filename}`, import.meta.url));
+  const bytes = await readFile(
+    new URL(`../test-results/legacy-warriors/${filename}`, import.meta.url),
+  );
   const report = await validateBytes(new Uint8Array(bytes), { uri: filename, maxIssues: 100 });
   if (report.issues.numErrors > 0) {
     console.error(JSON.stringify({ filename, issues: report.issues }, null, 2));
@@ -538,30 +650,7 @@ for (const { bundle, side, level, revision, filename } of variants) {
   }
   validateAppearance(asset, bytes, body, filename, bundle.culture, side, level);
   const skin = asset.skins[body.skin];
-  const jointSet = new Set(skin.joints);
-  const rig = JSON.stringify({
-    joints: skin.joints.map((index) => {
-      const node = asset.nodes[index];
-      return {
-        name: node.name,
-        children: (node.children ?? [])
-          .filter((child) => jointSet.has(child))
-          .map((child) => asset.nodes[child].name),
-        translation: node.translation ?? [0, 0, 0],
-        rotation: node.rotation ?? [0, 0, 0, 1],
-      };
-    }),
-    clips: asset.animations.map((animation) => ({
-      name: animation.name,
-      channels: animation.channels.map((channel) => ({
-        joint: asset.nodes[channel.target.node]?.name,
-        path: channel.target.path,
-      })),
-      duration: Math.max(
-        ...animation.samplers.map((sampler) => asset.accessors[sampler.input].max?.[0] ?? 0),
-      ),
-    })),
-  });
+  const rig = JSON.stringify(rigContract(asset, skin));
   if (canonicalRig === undefined) canonicalRig = rig;
   if (rig !== canonicalRig)
     throw new Error(`${filename}: rig or animation contract differs between factions/LODs.`);

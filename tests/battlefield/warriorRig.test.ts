@@ -66,7 +66,6 @@ describe('observed warrior rig', () => {
     const scene = new Scene(engine);
     scene.useRightHandedSystem = true;
     const cases = [
-      ['stock', 'warrior-reed-high', [-0.037, -0.079, 0.133], [0.037, -0.079, 0.133]],
       ['green-pike', 'green-pike', [-0.077, -0.11, 0.177], [0.054, -0.116, 0.163]],
       ['green-pike', 'green-pike-low', [-0.077, -0.11, 0.177], [0.054, -0.116, 0.163]],
       ['red-pike', 'red-pike', [-0.049, -0.12, 0.185], [-0.011, -0.121, 0.169]],
@@ -177,14 +176,12 @@ describe('observed warrior rig', () => {
     scene.useRightHandedSystem = true;
     try {
       const poses = [];
-      for (const detail of ['low', 'high']) {
-        const bytes = await readFile(
-          new URL(`../../public/assets/warrior-reed-${detail}.glb`, import.meta.url),
-        );
+      for (const asset of ['green-pike-low', 'green-pike']) {
+        const bytes = await readFile(new URL(`../../public/assets/${asset}.glb`, import.meta.url));
         const container = await loadWarriorContainer(bytes, scene);
         expect(container.animationGroups.every(({ isStarted }) => !isStarted)).toBe(true);
-        const instance = container.instantiateModelsToScene((name) => `${detail}-${name}`, false);
-        const rig = new WarriorRig(instance.animationGroups, `${detail}-`);
+        const instance = container.instantiateModelsToScene((name) => `${asset}-${name}`, false);
+        const rig = new WarriorRig(instance.animationGroups, `${asset}-`, 'green-pike');
         rig.apply('Fall', 0.6);
         poses.push(rig.capture());
         instance.dispose();
@@ -203,17 +200,19 @@ describe('observed warrior rig', () => {
     const scene = new Scene(engine);
     scene.useRightHandedSystem = true;
     try {
-      for (const detail of ['low', 'high']) {
-        const bytes = await readFile(
-          new URL(`../../public/assets/warrior-reed-${detail}.glb`, import.meta.url),
-        );
+      for (const asset of ['green-bow-low', 'green-bow', 'red-bow-low', 'red-bow']) {
+        const bytes = await readFile(new URL(`../../public/assets/${asset}.glb`, import.meta.url));
         const container = await loadWarriorContainer(bytes, scene);
-        const instance = container.instantiateModelsToScene((name) => `${detail}-${name}`, false);
+        const instance = container.instantiateModelsToScene((name) => `${asset}-${name}`, false);
         try {
-          const rig = new WarriorRig(instance.animationGroups, `${detail}-`);
+          const rig = new WarriorRig(
+            instance.animationGroups,
+            `${asset}-`,
+            asset.replace(/-low$/, ''),
+          );
           const position = (name: string) => {
-            const node = scene.getTransformNodeByName(`${detail}-${name}`);
-            expect(node, `${detail} rig needs ${name}`).not.toBeNull();
+            const node = scene.getTransformNodeByName(`${asset}-${name}`);
+            expect(node, `${asset} rig needs ${name}`).not.toBeNull();
             return node!.computeWorldMatrix(true).getTranslation();
           };
           const legJoints = [
@@ -234,13 +233,13 @@ describe('observed warrior rig', () => {
             rig.apply(clip, progress, 1, undefined, false, true);
             const bowLegs = rig.capture();
             for (const joint of legJoints) {
-              expect(bowLegs.rotations.get(joint), `${detail} ${clip} ${joint}`).toEqual(
+              expect(bowLegs.rotations.get(joint), `${asset} ${clip} ${joint}`).toEqual(
                 regularLegs.rotations.get(joint),
               );
             }
-            expect(position('Hand.L').y, `${detail} ${clip} left hand`).toBeGreaterThan(0.9);
-            expect(position('Hand.L').y, `${detail} ${clip} left hand`).toBeLessThan(1.2);
-            expect(position('Hand.R').y, `${detail} ${clip} right hand`).toBeLessThan(1.1);
+            expect(position('Hand.L').y, `${asset} ${clip} left hand`).toBeGreaterThan(0.9);
+            expect(position('Hand.L').y, `${asset} ${clip} left hand`).toBeLessThan(1.2);
+            expect(position('Hand.R').y, `${asset} ${clip} right hand`).toBeLessThan(1.1);
             if (clip === 'Idle') carriedNock = position('BowNock');
           }
 
@@ -250,12 +249,12 @@ describe('observed warrior rig', () => {
           expect(position('Hand.R').z - back).toBeGreaterThan(0.08);
 
           rig.apply('Bow', 0.55, 1, undefined, false, true);
-          expect(position('Hand.L').y, `${detail} drawn left hand`).toBeGreaterThan(1.35);
-          expect(position('Hand.L').z, `${detail} drawn left hand forward`).toBeGreaterThan(0.65);
-          expect(position('Hand.R').y, `${detail} drawn right hand`).toBeGreaterThan(1.45);
+          expect(position('Hand.L').y, `${asset} drawn left hand`).toBeGreaterThan(1.35);
+          expect(position('Hand.L').z, `${asset} drawn left hand forward`).toBeGreaterThan(0.65);
+          expect(position('Hand.R').y, `${asset} drawn right hand`).toBeGreaterThan(1.45);
           expect(
             position('BowNock').subtract(position('Hand.R')).length(),
-            `${detail} string nock at drawing hand`,
+            `${asset} string nock at drawing hand`,
           ).toBeLessThan(0.1);
 
           const drawn = rig.capture();
@@ -264,16 +263,16 @@ describe('observed warrior rig', () => {
           rig.apply('Hit', 0);
           expect(halfway.x).toBeCloseTo((drawn.nock!.x + rig.capture().nock!.x) / 2);
           rig.apply('Bow', 1, 1, undefined, false, true);
-          expect(position('Hand.L').y, `${detail} released left hand`).toBeGreaterThan(0.9);
-          expect(position('Hand.L').y, `${detail} released left hand`).toBeLessThan(1.2);
-          expect(position('Hand.R').y, `${detail} released right hand`).toBeLessThan(1.1);
+          expect(position('Hand.L').y, `${asset} released left hand`).toBeGreaterThan(0.9);
+          expect(position('Hand.L').y, `${asset} released left hand`).toBeLessThan(1.2);
+          expect(position('Hand.R').y, `${asset} released right hand`).toBeLessThan(1.1);
           expect(
             position('BowNock').subtract(carriedNock!).length(),
-            `${detail} string returns to carried position`,
+            `${asset} string returns to carried position`,
           ).toBeLessThan(0.15);
           expect(
             position('BowNock').subtract(position('Hand.R')).length(),
-            `${detail} released string clears drawing hand`,
+            `${asset} released string clears drawing hand`,
           ).toBeGreaterThan(0.1);
         } finally {
           instance.dispose();

@@ -2,7 +2,7 @@
 
 Two fictional Frankish retinues meet around a small farmstead in the Rhine region around 800–850. The arena draws on the building types and materials represented at the Lauresham experimental reconstruction of a Carolingian estate around 800. The estate layout and encounter are original. [Hesse heritage authority](https://www.schloesser-hessen.de/en/kloster-lorsch/lauresham)
 
-A retinue has two six-person groups. Each group has a leader carrying a sword and five warriors with spears and round shields. The allocations, two routes, and shared infantry command behavior serve the exercise. Einhard's account of Charlemagne's dress supports tunics, leg coverings and cloaks as clothing references for the art. The garments and shield designs are interpretive and help distinguish the sides. Both retinues wear open-faced iron helmets with raised bands and cheek guards. This silhouette is an art choice and adds no simulation armor. [Einhard, chapter 23](https://sourcebooks.fordham.edu/basis/einhard.asp)
+A retinue has two six-person groups. Each group has a leader carrying a sword and five warriors with spears and round shields. The allocations, two routes, and shared infantry command behavior serve the exercise. Einhard's account of Charlemagne's dress supports tunics, leg coverings and cloaks as clothing references for the art. The garments and shield designs are interpretive and help distinguish the sides. Reed retains the Green Pike nasal guard, while Hill retains the open-faced Red Pike helmet. These visual differences add no simulation armor. [Einhard, chapter 23](https://sourcebooks.fordham.edu/basis/einhard.asp)
 
 | Profile | Measured or proposed dimensions | Mass |
 | --- | --- | ---: |
@@ -21,3 +21,17 @@ The second 12v12 match uses the same estate. Each retinue has an eight-person sh
 **Hill CPU doctrine** restarts the match with the same roster, terrain, and seed. **Bow support** can pause the spear line for up to two seconds when a nearby group on a Shoot order has a visible target and a clear lane. The line resumes ordinary decisions when the window expires, the shot disappears, or enemies close in. **Shared CPU** uses the established group priorities. The way the spear line gives time for a volley is an interpretation for this drill. Both versions use the same command, sight, ammunition, and friendly-lane rules.
 
 Further cultures, armor, mounted roles, working animals, and doctrine comparisons remain in [L04](../../tasks/todo.md#later-milestones).
+
+## Replacement warrior models
+
+[L24](../../tasks/todo.md#l24-retire-the-shared-frankish-warrior-models) reuses the fitted Green and Red infantry in both estate scenarios. Reed and Hill each use Pike for spearmen, Sword for sword-armed leaders and Bow for archers. Headgear, clothing and shield emblems follow those existing faction sculpts. The L21 procedural uniforms are archived.
+
+The [equipment adapter](../../src/battlefield/fittedWarriorGear.ts) fits Frankish gear to the shared rig. The archer retains his quiver when he readies a spear and shield. He carries the spear diagonally behind the shield when he draws his bow. The equipment identifiers, combat rules and CPU doctrines are unchanged.
+
+Inspect `reed-wall-1` and `reed-wall-3` in Frankish Estate. In Frankish Estate Archers, select `reed-reserve-1`, issue **Shoot visible targets**, then **Engage nearby**. Compare both camera distances and both Hill doctrines. The [browser checks](../../tests/browser/frankishEstate.spec.ts) also inspect the enabled equipment meshes.
+
+### Replacement verification
+
+The production WebGL build showed 20 visible warriors in the estate opening and 24 in the archer opening. Both inspection and overview worked with Bow support and Shared CPU. The spearman keeps the original join at the palm while the exposed shaft and head fit the Frankish profile. Tests check the join, 2.15 m length and 1.6 m reach on both factions at both distances. All 85 focused asset, equipment and replay tests passed.
+
+The production archive contained 50 GLBs including all 15 fitted warrior pairs and no retired warrior files. The skinned crowd showed 200 formation models at 100 m and 20 inspection plus 180 formation models in a 9.5 m close sample. The six-phase WebGL run at 3024 × 1234 recorded 5.1, 0.7 and 2.5 FPS for the 200-figure overview, close view and sweep under heavy concurrent load. A separate 1920 × 1080 run failed the camera range check. Repeat the benchmark on an idle reference machine before signing off the rendering budget.

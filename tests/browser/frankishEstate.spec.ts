@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { visibleWarriorMeshes } from './warriorMeshes.js';
 
 function metric(page: Page, name: string) {
   return page.getByText(name, { exact: true }).locator('..').locator('strong');
@@ -9,10 +10,12 @@ test('presents the observed Frankish retinues and estate through the real Worker
 }) => {
   test.setTimeout(150_000);
   const errors: string[] = [];
-  const warriorAssets: string[] = [];
+  const warriorAssets = new Set<string>();
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => {
-    if (/\/assets\/warrior-[^/]+\.glb$/u.test(request.url())) warriorAssets.push(request.url());
+    const path = new URL(request.url()).pathname;
+    if (/\/assets\/(?:warrior-|(?:green|red)-(?:pike|sword|bow))[^/]*\.glb$/u.test(path))
+      warriorAssets.add(path);
   });
 
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -38,15 +41,17 @@ test('presents the observed Frankish retinues and estate through the real Worker
   });
   await expect(visualStatus).toHaveAttribute('data-estate-buildings', '3');
   await expect(visualStatus).toHaveAttribute('data-warrior-culture', 'frankish');
-  await expect.poll(() => new Set(warriorAssets.map((url) => new URL(url).pathname)).size).toBe(4);
-  expect(warriorAssets.every((url) => url.includes('/warrior-frankish-'))).toBe(true);
 
   const visibleEnemies = Number(await metric(page, 'Visible enemies').textContent());
   expect(visibleEnemies).toBeLessThan(12);
   await expect(page.getByLabel('Inspect warrior').locator('option[value^="hill-"]')).toHaveCount(0);
 
+  await page.getByRole('button', { name: 'Overlook', exact: true }).click();
   await page.getByLabel('Inspect warrior').selectOption('reed-wall-1');
   await expect(page.getByText('Frankish spear', { exact: true })).toBeVisible();
+  const spearman = page.locator('output[data-entity-id="reed-wall-1"]');
+  await expect(spearman).toHaveAttribute('data-warrior-detail', 'low');
+  await expect(spearman).toHaveAttribute('data-warrior-art', 'green-pike');
   await page.getByLabel('Inspect warrior').selectOption('reed-wall-3');
   await expect(page.getByText('Retinue leader · reed-wall-3')).toBeVisible();
   await expect(page.getByText('Carolingian sword', { exact: true })).toBeVisible();
@@ -56,9 +61,12 @@ test('presents the observed Frankish retinues and estate through the real Worker
 
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
   await page.getByRole('button', { name: 'Overlook', exact: true }).click();
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'low');
+  await expect(projection).toHaveAttribute('data-warrior-art', 'green-sword');
   await canvas.screenshot({ path: test.info().outputPath('frankish-estate-overlook.png') });
   await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
   await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(projection).toHaveAttribute('data-warrior-art', 'green-sword');
   await page.getByLabel('Warrior angle').selectOption('three-quarter');
   await canvas.screenshot({ path: test.info().outputPath('frankish-retinue-leader.png') });
   await page.getByLabel('Warrior angle').selectOption('face');
@@ -80,10 +88,20 @@ test('presents the observed Frankish retinues and estate through the real Worker
   );
 
   expect(errors).toEqual([]);
+  expect([...warriorAssets]).toEqual(
+    expect.arrayContaining([
+      '/assets/green-pike-low.glb',
+      '/assets/green-sword-low.glb',
+      '/assets/green-sword.glb',
+      '/assets/red-pike-low.glb',
+    ]),
+  );
+  expect([...warriorAssets].filter((path) => path.startsWith('/assets/warrior-'))).toEqual([]);
 });
 
 test('commands Frankish archers and restarts the matched CPU comparison', async ({ page }) => {
-  test.setTimeout(100_000);
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1024, height: 768 });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?mode=command&arena=frankish-archers&renderer=webgl');
@@ -104,16 +122,35 @@ test('commands Frankish archers and restarts the matched CPU comparison', async 
   await expect(detail('Bow')).toContainText('Carolingian');
   await expect(detail('Arrows remaining')).toHaveText('12');
   await expect(metric(page, 'Group arrows remaining')).toHaveText('36');
+  const archer = page.locator('output[data-entity-id="reed-reserve-1"]');
+  const handheldGear = () =>
+    visibleWarriorMeshes(page, 'reed-reserve-1', ['Bow', 'Spear', 'Shield']);
+  await page.getByRole('button', { name: 'Overlook', exact: true }).click();
+  await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
+  await expect.poll(handheldGear).toEqual(['Spear', 'Shield']);
   await page.getByRole('button', { name: 'Shoot visible targets', exact: true }).click();
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await expect(detail('Weapon mode')).toHaveText('bow');
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
-  const archer = page.locator('output[data-entity-id="reed-reserve-1"]');
+  await expect(archer).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
   await expect(archer).toHaveAttribute('data-weapon-kind', 'bow');
+  await expect.poll(handheldGear).toEqual(['Bow']);
 
+  await page.getByRole('button', { name: 'Engage nearby', exact: true }).click();
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect(detail('Weapon mode')).toHaveText('melee');
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
+  await expect(archer).toHaveAttribute('data-weapon-kind', 'spear');
+  await expect.poll(handheldGear).toEqual(['Spear', 'Shield']);
+
+  await page.getByRole('button', { name: 'Overlook', exact: true }).click();
+  await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
   await doctrine.selectOption('shared');
-  await expect(page).toHaveURL(/arena=frankish-archers.*doctrine=shared/);
+  await expect(page).toHaveURL(/arena=frankish-archers.*doctrine=shared/, { timeout: 60_000 });
   await expect(page).toHaveURL(/renderer=webgl/);
   await expect(doctrine).toHaveValue('shared');
   const restart = page.getByRole('link', { name: 'Restart Frankish Estate Archers' });

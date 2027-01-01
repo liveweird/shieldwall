@@ -147,13 +147,13 @@ test('switches Green Sword between inspection and formation details for a Norse 
     await page.getByLabel('Inspect warrior').selectOption('reed-reserve-3');
     await overlook.click();
     await expect(leader).toHaveAttribute('data-warrior-detail', 'low');
-    await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(leader).toHaveAttribute('data-warrior-art', 'green-pike');
     await expect(leader).toHaveAttribute('data-weapon-kind', 'sword');
     expect(requests).toBe(0);
 
     await close.click();
-    await expect(leader).toHaveAttribute('data-warrior-detail', 'high');
-    await expect(leader).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(leader).toHaveAttribute('data-warrior-detail', 'low');
+    await expect(leader).toHaveAttribute('data-warrior-art', 'green-pike');
     await expect.poll(() => requests).toBe(1);
   } finally {
     releaseAsset();
@@ -174,7 +174,7 @@ test('switches Green Sword between inspection and formation details for a Norse 
   expect(requests).toBe(1);
 });
 
-test('switches to Green Sword when a spearman draws his spare and back to stock when he drops it', async ({
+test('switches to Green Sword when a spearman draws his spare and retains it after dropping the sword', async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -199,7 +199,7 @@ test('switches to Green Sword when a spearman draws his spare and back to stock 
   await expect(weapons.getByRole('listitem').filter({ hasText: 'Norse sword' })).toBeVisible();
   await pause.click();
   await expect(defender).toHaveAttribute('data-warrior-detail', 'high');
-  await expect(defender).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(defender).toHaveAttribute('data-warrior-art', 'green-sword');
 });
 
 test('keeps Green Bow on the same archer through the bow and sword switch', async ({ page }) => {

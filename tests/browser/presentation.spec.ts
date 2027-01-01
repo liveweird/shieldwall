@@ -75,7 +75,7 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   // The 50 fitted archers have a body, quiver, sword, shield, stowed bow and glTF root.
   // Also count two terrain casters and the Reed leader clasp.
   const fullShadowCasters = 150 * 4 + 50 * 6 + 2 + 1;
-  // The detail loader replaces the stock fallbacks in frame-sized batches.
+  // The detail loader replaces the initial fitted fallbacks in frame-sized batches.
   await expect.poll(casterCount, { timeout: 90_000 }).toBe(fullShadowCasters);
   const enemyMeshes = (await visual.getAttribute('data-enemy-meshes'))!;
   const fogEndMeters = (await visual.getAttribute('data-fog-end-meters'))!;

@@ -11,6 +11,7 @@ import { animalProfile } from '../../packages/simulation/src/animalProfiles.js';
 import { vehicleProfile } from '../../packages/simulation/src/vehicleProfiles.js';
 import {
   CART_REIN_SIDES,
+  applyHillDriverMantle,
   cartDriverPosition,
   cartReinPath,
   visibleCartDrivers,
@@ -29,6 +30,38 @@ const { validateBytes } = createRequire(import.meta.url)('gltf-validator') as {
 };
 const fittedDrivers = ['cart-driver', 'cart-driver-low'] as const;
 
+it.each(fittedDrivers)('dyes the Hill mantle without changing the Reed %s', async (asset) => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  try {
+    const bytes = await readFile(new URL(`../../public/assets/${asset}.glb`, import.meta.url));
+    const container = await loadWarriorContainer(bytes, scene);
+    const driver = (side: string) => {
+      const instance = container.instantiateModelsToScene((name) => side + '-' + name, false);
+      return instance.rootNodes
+        .flatMap((node) => [node, ...node.getDescendants()])
+        .find((node): node is Mesh => node instanceof Mesh && node.name.endsWith('-Body'))!;
+    };
+    const reed = driver('reed');
+    const hill = driver('hill');
+    const original = reed.geometry!;
+    expect(hill.geometry).toBe(original);
+    applyHillDriverMantle(hill);
+    expect(reed.geometry).toBe(original);
+    expect(hill.geometry).not.toBe(original);
+    const colors = hill.getVerticesData('color')!;
+    const stride = hill.getVertexBuffer('color')!.getSize();
+    let red = 0;
+    for (let i = 0; i < colors.length; i += stride) if (colors[i] > 4 * colors[i + 1]) red++;
+    expect(red).toBeGreaterThan(hill.getTotalVertices() * 0.05);
+    expect(red).toBeLessThan(hill.getTotalVertices() * 0.75);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
 it.each(fittedDrivers)('validates the fitted %s GLB and its triangle budget', async (asset) => {
   const bytes = await readFile(new URL(`../../public/assets/${asset}.glb`, import.meta.url));
   const { issues, info } = await validateBytes(bytes);
@@ -46,69 +79,6 @@ const fittedVehicles = [
 describe.each(fittedVehicles)(
   '$profileId driver pose',
   ({ profileId, footboardY, footboardZ, gripY }) => {
-    it.each(['warrior-reed-high', 'warrior-reed-low', 'warrior-hill-high'] as const)(
-      'supports the %s driver’s boots on the footboard',
-      async (asset) => {
-        const engine = new NullEngine();
-        const scene = new Scene(engine);
-        scene.useRightHandedSystem = true;
-        try {
-          const bytes = await readFile(
-            new URL(`../../public/assets/${asset}.glb`, import.meta.url),
-          );
-          const container = await loadWarriorContainer(bytes, scene);
-          const instance = container.instantiateModelsToScene((name) => `driver-${name}`, false);
-          const seat = new TransformNode('cart-seat', scene);
-          seat.position.copyFrom(
-            cartDriverPosition({
-              profileId,
-              positionMeters: { x: 0, y: 0, z: 0 },
-              facingRadians: 0,
-            }),
-          );
-          for (const root of instance.rootNodes) root.parent = seat;
-          try {
-            const rig = new WarriorRig(instance.animationGroups, 'driver-');
-            for (const [clip, progress] of [
-              ['Idle', 0],
-              ['GuardMarch', 0.6],
-            ] as const) {
-              rig.apply(clip, progress, 1, undefined, true, false, 0, false, true);
-              for (const side of CART_REIN_SIDES) {
-                const foot = scene.getTransformNodeByName(`driver-Foot.${side}`)!;
-                const ball = Vector3.TransformCoordinates(
-                  new Vector3(side === 'L' ? -0.037 : 0.037, -0.079, 0.133),
-                  foot.computeWorldMatrix(true),
-                );
-                expect(Math.abs(ball.y - footboardY)).toBeLessThan(0.012);
-                expect(ball.z).toBeGreaterThan(footboardZ[0]);
-                expect(ball.z).toBeLessThan(footboardZ[1]);
-                const grip = rig.cartReinGrip(side)!;
-                const hand = scene.getTransformNodeByName(`driver-Hand.${side}`)!;
-                expect(Vector3.Distance(grip, hand.getAbsolutePosition())).toBeLessThan(0.04);
-                expect(grip.y).toBeGreaterThan(gripY[0]);
-                expect(grip.y).toBeLessThan(gripY[1]);
-                expect(grip.z).toBeGreaterThan(footboardZ[0]);
-                expect(grip.x * (side === 'L' ? -1 : 1)).toBeGreaterThan(0.19);
-              }
-            }
-            const seated = rig.capture();
-            rig.apply('Idle', 0);
-            expect(rig.capture().rotations.get('LowerLeg.L')).not.toEqual(
-              seated.rotations.get('LowerLeg.L'),
-            );
-          } finally {
-            instance.dispose();
-            container.dispose();
-            seat.dispose();
-          }
-        } finally {
-          scene.dispose();
-          engine.dispose();
-        }
-      },
-    );
-
     it.each(fittedDrivers)(
       'keeps the fitted %s soles and rein grips aligned through the seated idle',
       async (asset) => {

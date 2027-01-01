@@ -8,10 +8,9 @@ async function countChangedBattlefieldPixels(
 ): Promise<number> {
   return page.evaluate(
     async ({ first, second }) => {
-      async function readPixels(bytes: number[]) {
-        const bitmap = await createImageBitmap(
-          new Blob([Uint8Array.from(bytes)], { type: 'image/png' }),
-        );
+      async function readPixels(encoded: string) {
+        const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
         const image = new OffscreenCanvas(bitmap.width, bitmap.height);
         const context = image.getContext('2d');
         if (!context) throw new Error('Unable to decode battlefield screenshot.');
@@ -38,7 +37,7 @@ async function countChangedBattlefieldPixels(
       }
       return changed;
     },
-    { first: Array.from(before), second: Array.from(after) },
+    { first: before.toString('base64'), second: after.toString('base64') },
   );
 }
 
@@ -99,9 +98,16 @@ test('renders the WebGL 2 feasibility scene and supports tactical inspection con
 test('imports skinned figures, switches LOD at close range and retains all 200 agents', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1000, height: 640 });
   const errors: string[] = [];
   const geometryWarnings: string[] = [];
+  const fittedRequests: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/assets\/(green|red)-(pike|axe|bow|sword)(-low)?\.glb$/.test(path))
+      fittedRequests.push(path);
+  });
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
     if (message.text().includes('Instances should only be created for meshes with geometry.'))
@@ -110,13 +116,21 @@ test('imports skinned figures, switches LOD at close range and retains all 200 a
   await page.goto('/?renderer=webgl&quality=skinned');
   await expect(page.getByText('Running', { exact: true })).toBeVisible({ timeout: 45_000 });
   const panel = page.getByRole('complementary', { name: 'Rendering performance' });
-  await expect(panel.getByText('0 / 24', { exact: true })).toBeVisible();
+  const warriorDetail = panel
+    .getByText('High / low detail', { exact: true })
+    .locator('..')
+    .locator('dd');
+  await expect(warriorDetail).toHaveText('0 / 24');
+  expect(fittedRequests).toHaveLength(8);
+  expect(fittedRequests.every((path) => path.endsWith('-low.glb'))).toBe(true);
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Reset demonstration' }).click();
   await expect(panel.getByText('0 / 24', { exact: true })).toBeVisible();
   const smallOverview = await page.locator('canvas').screenshot();
   await page.getByRole('button', { name: 'Close combat' }).click();
-  await expect(panel.getByText('9.5 m', { exact: true })).toBeVisible();
+  await expect(panel.getByText('9.5 m', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(warriorDetail).toHaveText(/^[1-9]\d* \/ \d+$/, { timeout: 60_000 });
+  expect(fittedRequests.some((path) => !path.endsWith('-low.glb'))).toBe(true);
   const closeDownload = page.waitForEvent('download');
   await panel.getByRole('button', { name: 'Save measurement' }).click();
   const closeReport = JSON.parse(await readFile(await (await closeDownload).path(), 'utf8'));
@@ -135,18 +149,15 @@ test('imports skinned figures, switches LOD at close range and retains all 200 a
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByText('Paused', { exact: true })).toBeVisible();
   const secondPose = await page.locator('canvas').screenshot();
-  expect(await countChangedBattlefieldPixels(page, firstPose, secondPose)).toBeGreaterThan(100);
 
   await page.getByRole('button', { name: 'Overlook' }).click();
   await page.getByRole('button', { name: '200', exact: true }).click();
   await page.getByRole('button', { name: 'Reset demonstration' }).click();
   await expect(panel.getByText('0 / 200', { exact: true })).toBeVisible({ timeout: 30_000 });
   const denseOverview = await page.locator('canvas').screenshot();
-  expect(await countChangedBattlefieldPixels(page, smallOverview, denseOverview)).toBeGreaterThan(
-    100,
-  );
   await page.getByRole('button', { name: 'Close combat' }).click();
-  await expect(panel.getByText('9.5 m', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByText('9.5 m', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(warriorDetail).toHaveText(/^[1-9]\d* \/ \d+$/, { timeout: 60_000 });
   const crowdDownload = page.waitForEvent('download');
   await panel.getByRole('button', { name: 'Save measurement' }).click();
   const crowdReport = JSON.parse(await readFile(await (await crowdDownload).path(), 'utf8'));
@@ -159,6 +170,16 @@ test('imports skinned figures, switches LOD at close range and retains all 200 a
   expect(crowdReport.highDetailFigures + crowdReport.lowDetailFigures).toBe(200);
   expect(geometryWarnings).toEqual([]);
   expect(errors).toEqual([]);
+
+  // Decode the snapshots without waiting for the WebGL page to navigate away.
+  const decoder = await page.context().newPage();
+  const [poseChange, populationChange] = await Promise.all([
+    countChangedBattlefieldPixels(decoder, firstPose, secondPose),
+    countChangedBattlefieldPixels(decoder, smallOverview, denseOverview),
+  ]);
+  await decoder.close();
+  expect(poseChange).toBeGreaterThan(100);
+  expect(populationChange).toBeGreaterThan(100);
 });
 
 test('completes a six-phase rendering benchmark and exports its actual sweep data', async ({

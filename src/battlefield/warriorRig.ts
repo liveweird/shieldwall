@@ -37,6 +37,50 @@ const SEATED_OFFSETS = new Map<string, Quaternion>([
   ['Foot.R', Quaternion.FromEulerAngles(-0.3, 0, 0)],
 ]);
 
+// Fitted against each pike sculpt's asymmetric ankle and wrist bind positions.
+// The cart and carriage have matching footboard positions relative to the seat.
+const FALLBACK_DRIVER_ANGLES = {
+  'green-pike': {
+    'UpperLeg.L': [-1.2745, 1.3855, -1.3424],
+    'LowerLeg.L': [1.363, 1.4683, 2.0132],
+    'Foot.L': [-0.1608, -0.2048, -0.2444],
+    'UpperArm.L': [-0.6917, 0.3845, 0.1142],
+    'LowerArm.L': [-0.4129, -0.4512, -0.1896],
+    'Hand.L': [0.8846, -2.7815, 3.1107],
+    'UpperLeg.R': [-1.2749, -1.7439, 1.7134],
+    'LowerLeg.R': [1.2147, -0.4745, -0.8843],
+    'Foot.R': [0.2582, 0.3239, 0.1595],
+    'UpperArm.R': [-0.479, -0.3227, -0.2008],
+    'LowerArm.R': [0.4151, 0.3, 0.122],
+    'Hand.R': [1.1916, 0.6317, 0.6842],
+  },
+  'red-pike': {
+    'UpperLeg.L': [-1.2263, 1.6354, -1.5797],
+    'LowerLeg.L': [1.3872, 2.2871, 2.8294],
+    'Foot.L': [-0.1822, -0.1137, -0.1828],
+    'UpperArm.L': [-0.9271, 0.5186, -0.037],
+    'LowerArm.L': [-0.0495, -0.3642, -0.6203],
+    'Hand.L': [0.9461, 2.8353, 2.5447],
+    'UpperLeg.R': [-1.31, -1.8501, 1.8745],
+    'LowerLeg.R': [1.4886, -0.5545, -0.912],
+    'Foot.R': [0.1286, 0.0587, 0.1085],
+    'UpperArm.R': [-0.471, -0.3188, -0.1785],
+    'LowerArm.R': [0.5731, 0.3087, 0.1542],
+    'Hand.R': [1.0739, 0.3747, 0.4033],
+  },
+} as const;
+const FALLBACK_DRIVER_OFFSETS = new Map(
+  Object.entries(FALLBACK_DRIVER_ANGLES).map(([art, joints]) => [
+    art,
+    new Map(
+      Object.entries(joints).map(([joint, [x, y, z]]) => [
+        joint,
+        Quaternion.FromEulerAngles(x, y, z),
+      ]),
+    ),
+  ]),
+);
+
 // Angles in radians for the thigh, shin and boot, fitted to the stirrup
 // treads at ±0.34 X, 0.665 Y and 0.145 Z in the horse's frame. The imported
 // boots start at asymmetric positions and angles in their bind poses.
@@ -174,8 +218,8 @@ export class WarriorRig {
     const hand = this.joints.find(({ name }) => name === `Hand.${side}`)?.node;
     if (!hand) return undefined;
     if (this.art === 'cart-driver') return hand.computeWorldMatrix(true).getTranslation();
-    // The stock hand joint is at the grip after the sculpt's arm-length
-    // correction. End just inside the curled fingers on the horse side.
+    // The pike hand joint seats the pole. Move the rein end slightly inward
+    // to the curled fingers.
     return Vector3.TransformCoordinates(new Vector3(0, 0.025, 0), hand.computeWorldMatrix(true));
   }
 
@@ -200,9 +244,12 @@ export class WarriorRig {
     // small chest and head movement of the underlying locomotion clip.
     const carry =
       bowInHand && (name === 'Idle' || name === 'March') ? this.clips.get('Bow') : undefined;
-    // The fitted driver clip starts at the seated bind pose. Only the
-    // stock fallback needs the standing rig's rotated limbs.
-    const stockDriver = drivingCart && this.art !== 'cart-driver';
+    // The dedicated driver starts seated. The fallback pike bodies need
+    // adjusted limbs to reach the footboard and reins from their standing bind poses.
+    const driverOffsets =
+      drivingCart && this.art !== 'cart-driver'
+        ? (FALLBACK_DRIVER_OFFSETS.get(this.art) ?? CART_DRIVER_OFFSETS)
+        : undefined;
     const loweredLeadArm =
       releasedDromedaryLead &&
       isDromedaryHandlerArt(this.art) &&
@@ -239,12 +286,12 @@ export class WarriorRig {
         }
       }
       const seatedOffset = seatedOffsets?.get(jointName);
-      const driverOffset = stockDriver ? CART_DRIVER_OFFSETS.get(jointName) : undefined;
+      const driverOffset = driverOffsets?.get(jointName);
       const releasedElbow =
         loweredLeadArm && jointName === 'LowerArm.L' ? rest.multiply(loweredLeadArm) : undefined;
       // Lower-body joints use a stable straddling pose while the sampled clip continues
       // to drive the torso, arms, weapon and reactions.
-      const rotation = stockDriver
+      const rotation = driverOffsets
         ? driverOffset
           ? rest.multiply(driverOffset)
           : rest

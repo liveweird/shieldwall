@@ -19,7 +19,7 @@
     "benchmark:headless": "tsx packages/simulation/src/headless.ts",
     "benchmark:physics": "tsx src/prototype/physics/benchmark.ts",
     "test:browser": "playwright test",
-    "assets:generate": "node tools/assets/generate-warriors.mjs",
+    "assets:generate": "npm install --prefix tools --no-fund --no-audit --no-save --package-lock=false meshoptimizer@0.25.0 sharp@0.34.5 && node tools/assets/generate-imported-warrior-lods.mjs pike axe bow sword red-pike red-axe red-bow red-sword mounted-green-pike mounted-red-pike cart-driver green-axe-handler red-axe-handler green-axe-dromedary red-axe-dromedary",
     "assets:validate": "node tools/validate-assets.mjs"
   },
   "dependencies": {

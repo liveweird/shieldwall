@@ -150,7 +150,7 @@ test('keeps the available appearance when a matching detail asset fails', async 
     await overlook.click();
     await expect.poll(() => statuses.get('green-axe-low')).toEqual([404]);
     await expect(axeman).toHaveAttribute('data-warrior-detail', 'low');
-    await expect(axeman).toHaveAttribute('data-warrior-art', 'stock');
+    await expect(axeman).toHaveAttribute('data-warrior-art', 'green-pike');
   } finally {
     releasePikeClose();
   }

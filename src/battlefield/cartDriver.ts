@@ -4,6 +4,8 @@ import {
   MeshBuilder,
   Quaternion,
   Vector3,
+  VertexBuffer,
+  type Geometry,
   type Scene,
   type StandardMaterial,
 } from '@babylonjs/core';
@@ -17,6 +19,46 @@ import type {
 } from '../../packages/contracts/src/index.js';
 
 export const CART_REIN_SIDES = ['L', 'R'] as const;
+const hillMantles = new WeakMap<Geometry, Geometry>();
+
+/** Re-dye just the driver's blue-green wool. Both teams share the seated sculpt. */
+export function applyHillDriverMantle(body: Mesh): void {
+  const source = body.geometry;
+  if (!source) return;
+  let dyed = hillMantles.get(source);
+  if (!dyed || dyed.isDisposed()) {
+    const uv = source.getVerticesData(VertexBuffer.UVKind);
+    const original = source.getVerticesData(VertexBuffer.ColorKind);
+    const stride = source.getVertexBuffer(VertexBuffer.ColorKind)?.getSize() ?? 4;
+    const colors = original
+      ? Float32Array.from(original)
+      : new Float32Array(source.getTotalVertices() * stride).fill(1);
+    for (let i = 0; i < source.getTotalVertices(); i++) {
+      const offset = i * stride;
+      if (uv) {
+        // seated-warrior.mjs packs the source mantle on the left and the
+        // repaired wool in swatch seven of the lower-right 3×3 tile.
+        const u = uv[2 * i],
+          v = uv[2 * i + 1];
+        if (u >= 2 / 3 && !(u >= 7 / 9 && u < 8 / 9 && v >= 5 / 6)) continue;
+        colors[offset] *= 9;
+        colors[offset + 1] *= 0.42;
+        colors[offset + 2] *= 0.34;
+      } else {
+        // The formation mesh stores its dye directly as linear vertex colors.
+        const [r, g, b] = [colors[offset], colors[offset + 1], colors[offset + 2]];
+        if (g <= r * 1.2 || b <= r) continue;
+        colors[offset] = Math.min(1, g * 3.2);
+        colors[offset + 1] = g * 0.42;
+        colors[offset + 2] = b * 0.34;
+      }
+    }
+    dyed = source.copy(source.id + '-hill');
+    dyed.setVerticesData(VertexBuffer.ColorKind, colors, false, stride);
+    hillMantles.set(source, dyed);
+  }
+  dyed.applyToMesh(body);
+}
 export const CART_DRIVER_IDLE_CYCLE_TICKS = 2.4 * TICK_HZ;
 type ReinSide = (typeof CART_REIN_SIDES)[number];
 

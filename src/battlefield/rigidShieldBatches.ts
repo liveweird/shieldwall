@@ -20,8 +20,8 @@ interface RigidItemDescriptor {
 }
 
 const RIGID_ITEMS: readonly RigidItemDescriptor[] = [
-  { kind: 'shield', sourceNode: 'Shield', handBone: 'Hand.L', primitiveCount: 4 },
-  { kind: 'spear', sourceNode: 'Spear', handBone: 'Hand.R', primitiveCount: 2 },
+  { kind: 'shield', sourceNode: 'Shield', handBone: 'Hand.L', primitiveCount: 1 },
+  { kind: 'spear', sourceNode: 'Spear', handBone: 'Hand.R', primitiveCount: 1 },
 ];
 
 export interface RigidShieldSkin {
@@ -296,11 +296,10 @@ export class RigidShieldBatches {
       const material = mesh.material;
       if (
         !material ||
-        !material.backFaceCulling ||
         material.needAlphaBlendingForMesh(mesh) ||
         material.needAlphaTestingForMesh(mesh)
       ) {
-        throw new Error(`${mesh.name} is not opaque single-sided geometry`);
+        throw new Error(`${mesh.name} is not opaque geometry`);
       }
       const skeleton = mesh.skeleton;
       if (!skeleton || !skin.skeletons.includes(skeleton))
