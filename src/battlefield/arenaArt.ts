@@ -11,6 +11,7 @@ export type ArenaArtKind =
   | 'inhabited-village'
   | 'timber'
   | 'cliff-hamlet'
+  | 'cliff-hamlet-hillside'
   | 'barricade-trial'
   | 'frankish-estate'
   | 'wooded-gorge';
@@ -189,6 +190,23 @@ export const ARENA_APPEARANCES: Readonly<Record<ArenaArtKind, ArenaAppearance>> 
     scrub: new Color3(0.25, 0.34, 0.16),
     detail: new Color3(0.56, 0.39, 0.19),
     stoneDetail: new Color3(0.49, 0.5, 0.47),
+  },
+  'cliff-hamlet-hillside': {
+    ground: {
+      grass: new Color3(0.35, 0.43, 0.22),
+      earth: new Color3(0.57, 0.44, 0.28),
+      mud: new Color3(0.28, 0.22, 0.15),
+      stone: new Color3(0.49, 0.46, 0.37),
+    },
+    groundEmissive: new Color3(0.011, 0.015, 0.007),
+    shallowWater: new Color3(0.29, 0.48, 0.47),
+    deepWater: new Color3(0.09, 0.27, 0.34),
+    waterEmissive: new Color3(0.016, 0.038, 0.042),
+    bark: new Color3(0.24, 0.17, 0.1),
+    canopy: new Color3(0.15, 0.27, 0.14),
+    scrub: new Color3(0.25, 0.34, 0.16),
+    detail: new Color3(0.53, 0.47, 0.24),
+    stoneDetail: new Color3(0.48, 0.45, 0.39),
   },
   'barricade-trial': {
     ground: {

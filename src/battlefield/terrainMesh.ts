@@ -20,7 +20,12 @@ import {
   type ArenaAppearance,
   type ArenaArtKind,
 } from './arenaArt.js';
-import { createHamletGroundGrain, hamletGroundColor, hamletRoadWear } from './cliffHamletGround.js';
+import {
+  createHamletGroundGrain,
+  hamletGroundColor,
+  hamletRoadWear,
+  hillsideGroundShade,
+} from './cliffHamletGround.js';
 import { createCliffHamletLandscape } from './cliffHamletLandscape.js';
 import { growScrubCluster, growWoodlandTree } from './woodlandGeometry.js';
 export {
@@ -245,7 +250,8 @@ function buildVegetation(
     art === 'marsh' ||
     art === 'abandoned-village' ||
     art === 'old-cemetery' ||
-    art === 'inhabited-village';
+    art === 'inhabited-village' ||
+    art === 'cliff-hamlet-hillside';
   const bark = material(scene, 'woodland-bark', variedWoodland ? Color3.White() : appearance.bark);
   const canopy = material(
     scene,
@@ -355,6 +361,7 @@ function blendedCornerColor(
   cellX: number,
   cellZ: number,
   corner: number,
+  centerWeight = 1.75,
 ): Color3 {
   const gridX = cellX + (corner === 1 || corner === 3 ? 1 : 0);
   const gridZ = cellZ + (corner >= 2 ? 1 : 0);
@@ -370,7 +377,7 @@ function blendedCornerColor(
         appearance.ground[
           specification.cells[neighborZ * specification.cellsX + neighborX].surface
         ];
-      const neighborWeight = neighborX === cellX && neighborZ === cellZ ? 1.75 : 1;
+      const neighborWeight = neighborX === cellX && neighborZ === cellZ ? centerWeight : 1;
       red += color.r * neighborWeight;
       green += color.g * neighborWeight;
       blue += color.b * neighborWeight;
@@ -439,6 +446,7 @@ function buildArtDetails(
   let mineralClusters = 0;
   let groundMarks = 0;
   const marsh = art === 'marsh';
+  const hillside = art === 'cliff-hamlet-hillside';
   for (let index = 0; index < specification.cells.length; index += 1) {
     const cell = specification.cells[index];
     const hash = (index * 73 + 19) % 101;
@@ -549,14 +557,14 @@ function buildArtDetails(
         mineralClusters += 1;
       }
     }
-    if (art === 'cliff-hamlet') {
+    if (art === 'cliff-hamlet' || hillside) {
       const verge = 0.52 + 0.3 * Math.sin(point.x * 0.7 - point.z * 0.42);
       if (
         organicClusters < 320 &&
         cell.surface === 'grass' &&
         !cell.vegetation &&
         hash < 16 + 30 * verge &&
-        hamletRoadWear(point) < 0.28
+        (hillside || hamletRoadWear(point) < 0.28)
       ) {
         addHamletGrass(organic, model, point, index, 0.11 + 0.34 * verge + (hash % 5) * 0.055);
         organicClusters += 1;
@@ -583,7 +591,11 @@ function buildArtDetails(
   }
   const result: Mesh[] = [];
   for (const [name, data, color] of [
-    [`${art}-organic-detail`, organic, art === 'cliff-hamlet' ? Color3.White() : appearance.detail],
+    [
+      `${art}-organic-detail`,
+      organic,
+      art === 'cliff-hamlet' || hillside ? Color3.White() : appearance.detail,
+    ],
     [`${art}-stone-detail`, mineral, appearance.stoneDetail],
     [`${art}-ground-scars`, marks, appearance.detail],
   ] as const) {
@@ -608,6 +620,7 @@ export function createTerrainMeshes(
   options: TerrainMeshOptions = {},
 ): TerrainMeshes {
   const appearance = arenaAppearance(art);
+  const hillside = art === 'cliff-hamlet-hillside';
   const groundData: MeshData = { positions: [], indices: [], colors: [] };
   const waterData: MeshData = { positions: [], indices: [], colors: [] };
   for (let z = 0; z < model.cellsZ; z += 1) {
@@ -616,6 +629,7 @@ export function createTerrainMeshes(
       const corners = model.cellCorners(x, z);
       const groundColor = appearance.ground[cell.surface];
       const shadeAt = (corner: PositionMeters) => {
+        if (hillside) return hillsideGroundShade(corner);
         if (art === 'barricade-trial') {
           return (
             0.96 +
@@ -636,8 +650,15 @@ export function createTerrainMeshes(
               vertex(
                 groundData,
                 corner,
-                (art === 'barricade-trial'
-                  ? blendedCornerColor(specification, appearance, x, z, cornerIndex)
+                (art === 'barricade-trial' || hillside
+                  ? blendedCornerColor(
+                      specification,
+                      appearance,
+                      x,
+                      z,
+                      cornerIndex,
+                      hillside ? 1 : undefined,
+                    )
                   : groundColor
                 ).scale(shadeAt(corner)),
               ),
@@ -696,7 +717,7 @@ export function createTerrainMeshes(
   const ground = createMesh('heightfield-ground', scene, root, groundData);
   const groundMaterial = material(scene, `terrain-surface-${art}`, Color3.White());
   groundMaterial.emissiveColor = appearance.groundEmissive;
-  if (art === 'cliff-hamlet') {
+  if (art === 'cliff-hamlet' || hillside) {
     const uv = new Float32Array((groundData.positions.length / 3) * 2);
     for (let index = 0; index < groundData.positions.length / 3; index += 1) {
       uv[index * 2] = groundData.positions[index * 3] / 3.2;
@@ -704,7 +725,7 @@ export function createTerrainMeshes(
         (groundData.positions[index * 3 + 2] + groundData.positions[index * 3 + 1] * 0.42) / 3.2;
     }
     ground.setVerticesData(VertexBuffer.UVKind, uv, false, 2);
-    groundMaterial.diffuseTexture = createHamletGroundGrain(scene);
+    groundMaterial.diffuseTexture = createHamletGroundGrain(scene, hillside);
   }
   ground.material = groundMaterial;
   const groundBaseColors = Float32Array.from(groundData.colors);
@@ -769,7 +790,9 @@ export function createTerrainMeshes(
     vegetation: [
       ...buildVegetation(scene, root, model, specification, art, appearance, suppressedCellIndices),
       ...buildArtDetails(scene, root, model, specification, art, appearance),
-      ...(art === 'cliff-hamlet' ? createCliffHamletLandscape(scene, root, model) : []),
+      ...(art === 'cliff-hamlet' || hillside
+        ? createCliffHamletLandscape(scene, root, model, art)
+        : []),
     ],
     waterTriangles: waterData.indices.length / 3,
     updateSnowCover,

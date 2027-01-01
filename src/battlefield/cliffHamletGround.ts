@@ -53,7 +53,17 @@ export function hamletGroundColor(base: Color3, point: GroundPointMeters): Color
   return Color3.Lerp(base.scale(roughness), soil.scale(0.98 + drainage * 0.052), tint);
 }
 
-export function createHamletGroundGrain(scene: Scene): RawTexture {
+/** Shared tint keeps the hill edge continuous with the painted backdrop. */
+export function hillsideGroundShade({ x, z }: GroundPointMeters): number {
+  return (
+    0.96 +
+    0.065 * Math.sin(x * 0.22 + z * 0.16) +
+    0.032 * Math.cos(x * 0.37 - z * 0.28) +
+    0.016 * Math.sin(x * 0.83 - z * 0.91)
+  );
+}
+
+export function createHamletGroundGrain(scene: Scene, repeats = false): RawTexture {
   const size = 128;
   const pixels = new Uint8Array(size * size * 4);
   for (let z = 0; z < size; z += 1) {
@@ -62,7 +72,9 @@ export function createHamletGroundGrain(scene: Scene): RawTexture {
       const v = (z / size) * 2 * Math.PI;
       const chips = Math.sin(u * 11 + v * 15) * Math.cos(u * 13 - v * 10);
       const grain = Math.sin(u * 37 - v * 41) * Math.cos(u * 31 + v * 33);
-      const value = Math.round(235 + 9 * Math.sin(3 * u - 5 * v) + 8 * chips + 3 * grain);
+      const value = repeats
+        ? Math.round(235 + 5 * chips + 3 * grain)
+        : Math.round(235 + 9 * Math.sin(3 * u - 5 * v) + 8 * chips + 3 * grain);
       const offset = (z * size + x) * 4;
       pixels.set([value, value, value, 255], offset);
     }
@@ -77,6 +89,11 @@ export function createHamletGroundGrain(scene: Scene): RawTexture {
     Texture.TRILINEAR_SAMPLINGMODE,
   );
   texture.name = 'cliff-hamlet-ground-grain';
+  if (repeats) {
+    // World-space terrain UVs extend beyond the raw texture's default clamped tile.
+    texture.wrapU = Texture.WRAP_ADDRESSMODE;
+    texture.wrapV = Texture.WRAP_ADDRESSMODE;
+  }
   texture.anisotropicFilteringLevel = 4;
   return texture;
 }

@@ -88,6 +88,11 @@ import {
   createCliffHamletScenario,
 } from './cliffHamletScenario.js';
 import {
+  CLIFF_HAMLET_HILLSIDE_GROUP_ID,
+  CLIFF_HAMLET_HILLSIDE_ROUTES,
+  createCliffHamletHillsideScenario,
+} from './cliffHamletHillsideScenario.js';
+import {
   createHamletYardScenario,
   hamletYardGateDestination,
   hamletYardOpenDestination,
@@ -837,6 +842,27 @@ export function cliffHamletRun(mode: 'ascent' | 'skirmish'): HeadlessRun {
       }),
     ],
     finalTick: mode === 'skirmish' ? scenario.skirmish!.timeLimitTicks : 1_800,
+  };
+}
+
+export function cliffHamletHillsideRun(
+  approach: keyof typeof CLIFF_HAMLET_HILLSIDE_ROUTES,
+): HeadlessRun {
+  const scenario = createCliffHamletHillsideScenario();
+  const battleId = `cliff-hamlet-hillside-${approach}-battle`;
+  const [first, ...remainingWaypointsMeters] = CLIFF_HAMLET_HILLSIDE_ROUTES[approach];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `climb-${approach}`, CLIFF_HAMLET_HILLSIDE_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: { x: first.x, z: first.z },
+        remainingWaypointsMeters,
+      }),
+    ],
+    finalTick: scenario.skirmish?.timeLimitTicks ?? 3_000,
   };
 }
 
@@ -2299,6 +2325,16 @@ async function main(): Promise<void> {
     const mode = process.argv[2] === '--cliff-hamlet' ? 'ascent' : 'skirmish';
     process.stdout.write(
       `${JSON.stringify(runHeadless(cliffHamletRun(mode), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--cliff-hamlet-hillside') {
+    const approach = process.argv[3] ?? 'switchback';
+    if (approach !== 'switchback' && approach !== 'screened')
+      throw new Error('Choose the switchback or screened route to Cliff Hamlet Hillside.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(cliffHamletHillsideRun(approach), createRapierSpatialQueries))}\n`,
     );
     return;
   }

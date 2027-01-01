@@ -9,7 +9,11 @@ import {
 } from '@babylonjs/core';
 import type { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { arenaAppearance } from './arenaArt.js';
-import { createHamletGroundGrain, hamletGroundColor } from './cliffHamletGround.js';
+import {
+  createHamletGroundGrain,
+  hamletGroundColor,
+  hillsideGroundShade,
+} from './cliffHamletGround.js';
 
 interface Surface {
   positions: number[];
@@ -28,6 +32,7 @@ interface Ring {
 const APRON_OFFSETS = [1, 2.5, 4.5, 7, 10, 14, 19, 25, 32, 41, 52, 68, 94, 130];
 const TREE_CAP = 94;
 const appearance = arenaAppearance('cliff-hamlet');
+type HamletLandscapeArt = 'cliff-hamlet' | 'cliff-hamlet-hillside';
 
 function surface(): Surface {
   return { positions: [], indices: [], colors: [] };
@@ -92,12 +97,19 @@ function laneX(distance: number): number {
   return -1 - distance * 0.14 - 1.8 * Math.sin(distance * 0.105);
 }
 
-function createApron(scene: Scene, root: TransformNode, terrain: TerrainModel) {
+function createApron(
+  scene: Scene,
+  root: TransformNode,
+  terrain: TerrainModel,
+  art: HamletLandscapeArt,
+) {
+  const hillside = art === 'cliff-hamlet-hillside';
+  const palette = arenaAppearance(art);
   const { minX, maxX, minZ, maxZ } = terrain.bounds;
   const xs = axis(minX, maxX, terrain.cellsX);
   const zs = axis(minZ, maxZ, terrain.cellsZ);
   const data = surface();
-  const meadow = appearance.ground.grass;
+  const meadow = palette.ground.grass;
   const shadedMeadow = new Color3(0.22, 0.31, 0.13);
   const dryMeadow = new Color3(0.43, 0.43, 0.22);
   for (const z of zs) {
@@ -110,24 +122,20 @@ function createApron(scene: Scene, root: TransformNode, terrain: TerrainModel) {
       const near = 0.5 + 0.5 * Math.sin(x * 0.35 + z * 0.24);
       const hill = (1.2 + 3.8 * broad + 0.6 * Math.cos(z * 0.18)) * smooth(distance / 23);
       const far = smooth(distance / 95);
-      // Extend the valley and cliff sideways, then let both dissolve into rolling country.
+      // Match the authored edge exactly before easing into rolling country.
       const height =
         edge.heightMeters * (1 - 0.45 * far) + hill + (near - 0.5) * smooth(distance / 7);
       const variation = Color3.Lerp(shadedMeadow, dryMeadow, broad * 0.72 + near * 0.28);
       const distanceSouth = Math.max(0, minZ - z);
       const roadWeight = smooth((2 - Math.abs(x - laneX(distanceSouth))) / 1.65);
-      const roadside = Color3.Lerp(
-        variation,
-        appearance.ground.earth,
-        roadWeight * smooth(distanceSouth / 6),
-      );
-      const edgeColor = hamletGroundColor(
-        Color3.Lerp(meadow, appearance.ground[edge.surface], 0.9),
-        {
-          x: edgeX,
-          z: edgeZ,
-        },
-      );
+      const roadside = hillside
+        ? variation
+        : Color3.Lerp(variation, palette.ground.earth, roadWeight * smooth(distanceSouth / 6));
+      const edgePoint = { x: edgeX, z: edgeZ };
+      const edgeSurface = palette.ground[edge.surface];
+      const edgeColor = hillside
+        ? edgeSurface.scale(hillsideGroundShade(edgePoint))
+        : hamletGroundColor(Color3.Lerp(meadow, edgeSurface, 0.9), edgePoint);
       vertex(data, x, height, z, Color3.Lerp(edgeColor, roadside, smooth(distance / 8)));
     }
   }
@@ -146,7 +154,7 @@ function createApron(scene: Scene, root: TransformNode, terrain: TerrainModel) {
       );
     }
   }
-  const ground = mesh(scene, root, 'cliff-hamlet-landscape-ground', data);
+  const ground = mesh(scene, root, `${art}-landscape-ground`, data);
   const uv = new Float32Array((data.positions.length / 3) * 2);
   for (let index = 0; index < data.positions.length / 3; index += 1) {
     uv[index * 2] = data.positions[index * 3] / 3.2;
@@ -154,7 +162,12 @@ function createApron(scene: Scene, root: TransformNode, terrain: TerrainModel) {
       (data.positions[index * 3 + 2] + data.positions[index * 3 + 1] * 0.42) / 3.2;
   }
   ground.setVerticesData(VertexBuffer.UVKind, uv, false, 2);
-  (ground.material as StandardMaterial).diffuseTexture = createHamletGroundGrain(scene);
+  const groundMaterial = ground.material as StandardMaterial;
+  if (hillside) {
+    groundMaterial.specularColor.set(0.035, 0.035, 0.03);
+    groundMaterial.emissiveColor = palette.groundEmissive;
+  }
+  groundMaterial.diffuseTexture = createHamletGroundGrain(scene, hillside);
 
   // Place every trunk and clump on the rendered triangle, including across the coarse outer grid.
   return (x: number, z: number) => {
@@ -292,8 +305,9 @@ export function createCliffHamletLandscape(
   scene: Scene,
   root: TransformNode,
   terrain: TerrainModel,
+  art: HamletLandscapeArt = 'cliff-hamlet',
 ): Mesh[] {
-  const groundHeight = createApron(scene, root, terrain);
+  const groundHeight = createApron(scene, root, terrain, art);
   const woodland = surface();
   const distantWoodland = surface();
   const verge = surface();
@@ -309,7 +323,7 @@ export function createCliffHamletLandscape(
       if (
         edgeDistance < 2.1 ||
         edgeDistance > 38 ||
-        (z < minZ && Math.abs(x - laneX(distanceSouth)) < 5.5)
+        (art === 'cliff-hamlet' && z < minZ && Math.abs(x - laneX(distanceSouth)) < 5.5)
       )
         continue;
       const belt = Math.sin(x * 0.13 + z * 0.09) * 0.16 + Math.cos(z * 0.21 - x * 0.08) * 0.13;
@@ -356,12 +370,10 @@ export function createCliffHamletLandscape(
       }
     }
   }
-  if (verge.indices.length) mesh(scene, root, 'cliff-hamlet-landscape-verge', verge);
+  if (verge.indices.length) mesh(scene, root, `${art}-landscape-verge`, verge);
   if (distantWoodland.indices.length) {
-    const distant = mesh(scene, root, 'cliff-hamlet-landscape-distant-woodland', distantWoodland);
+    const distant = mesh(scene, root, `${art}-landscape-distant-woodland`, distantWoodland);
     distant.receiveShadows = false;
   }
-  return woodland.indices.length
-    ? [mesh(scene, root, 'cliff-hamlet-landscape-woodland', woodland)]
-    : [];
+  return woodland.indices.length ? [mesh(scene, root, `${art}-landscape-woodland`, woodland)] : [];
 }
