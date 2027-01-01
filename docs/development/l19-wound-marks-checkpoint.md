@@ -57,3 +57,9 @@ docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulat
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --shield-grip injured
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --shield-grip legacy
 ```
+
+## Matched arrow puncture
+
+A headless ranged trial fires the same shot against two defenders with the same starting blood loss of 41.910%. The only difference is the severity of an earlier nonbleeding torso bruise, 40% versus 39%. Both arrows release at tick 91 and make the identical torso puncture of severity 0.506 at tick 96. The larger bruise causes immediate incapacity at impact without a new ground mark. The lighter one leaves the spear equipped, produces the first faction-private ground mark at tick 102, and incapacitates the defender at tick 124 as blood loss crosses 42%.
+
+Both traces and terminal observations replay byte for byte. The original ranged ruleset and damage values govern this test. It measures incapacity and the own-faction mark from the actual puncture. Equipment loss, fatal injury and browser rendering for an arrow wound remain separate checks. Run `pnpm exec vitest run tests/simulation/arrowWoundQualification.test.ts` in the tools container to repeat it.
