@@ -2188,6 +2188,7 @@
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
               "l18-bow-commitment-v1",
+              "l18-bow-commitment-v2",
               "l03-dromedary-v1",
               "l03-pack-delivery-v1"
             ]
@@ -2739,7 +2740,8 @@
                 "enum": [
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
-                  "l18-bow-commitment-v1"
+                  "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2"
                 ]
               }
             }
@@ -2751,7 +2753,12 @@
           "if": {
             "properties": {
               "rulesetId": {
-                "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1", "l18-bow-commitment-v1"]
+                "enum": [
+                  "m5-war-dogs-v1",
+                  "m5-combined-skirmish-v1",
+                  "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2"
+                ]
               }
             }
           },
@@ -3802,7 +3809,13 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l16-archer-distribution-v1", "l18-bow-commitment-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "l16-archer-distribution-v1",
+                  "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2"
+                ]
+              }
             }
           },
           "then": { "required": ["archerFocus"], "properties": { "archerFocus": true } },
@@ -4337,6 +4350,7 @@
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1",
                   "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2",
                   "l03-dromedary-v1",
                   "l03-pack-delivery-v1"
                 ]
@@ -4405,7 +4419,8 @@
                   "l08-terrain-gates-v10",
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
-                  "l18-bow-commitment-v1"
+                  "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2"
                 ]
               }
             }
@@ -4421,7 +4436,8 @@
                 "enum": [
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
-                  "l18-bow-commitment-v1"
+                  "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2"
                 ]
               }
             }
@@ -4437,7 +4453,12 @@
             "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
-                "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1", "l18-bow-commitment-v1"]
+                "enum": [
+                  "m5-war-dogs-v1",
+                  "m5-combined-skirmish-v1",
+                  "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2"
+                ]
               }
             }
           },
@@ -4991,6 +5012,7 @@
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
               "l18-bow-commitment-v1",
+              "l18-bow-commitment-v2",
               "l03-dromedary-v1",
               "l03-pack-delivery-v1"
             ]
@@ -5136,7 +5158,8 @@
                   "l08-terrain-gates-v10",
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
-                  "l18-bow-commitment-v1"
+                  "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2"
                 ]
               }
             }
@@ -5151,7 +5174,8 @@
                 "enum": [
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
-                  "l18-bow-commitment-v1"
+                  "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2"
                 ]
               }
             }
@@ -5166,7 +5190,12 @@
           "if": {
             "properties": {
               "rulesetId": {
-                "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1", "l18-bow-commitment-v1"]
+                "enum": [
+                  "m5-war-dogs-v1",
+                  "m5-combined-skirmish-v1",
+                  "l18-bow-commitment-v1",
+                  "l18-bow-commitment-v2"
+                ]
               }
             }
           },

@@ -156,6 +156,8 @@ import {
   WAR_DOG_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
   BOW_COMMITMENT_RULESET_ID,
+  BOW_LANES_RULESET_ID,
+  supportsBowCommitment,
   supportsCombinedSkirmishRuleset,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   MOUNTED_FORD_RULESET_ID,
@@ -528,7 +530,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case COMBINED_SKIRMISH_RULESET_ID:
       return COMBINED_SKIRMISH_RULESET_ID;
     case BOW_COMMITMENT_RULESET_ID:
-      return BOW_COMMITMENT_RULESET_ID;
+    case BOW_LANES_RULESET_ID:
+      return rulesetId;
     case MOUNTED_FORD_RULESET_ID:
       return MOUNTED_FORD_RULESET_ID;
     case MOUNTED_FORD_CURRENT_RULESET_ID:
@@ -1514,16 +1517,18 @@ export class BattleSession {
     if (this.rangedEnabled) {
       const distributeComparableTargets =
         this.scenario.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID;
+      const screenCommittedLanes = this.scenario.rulesetId === BOW_LANES_RULESET_ID;
       this.rangedCombat = new RangedCombat(
         this.scenario.seed,
         distributeComparableTargets ||
+          screenCommittedLanes ||
           this.scenario.rulesetId === STRUCTURES_V3_RULESET_ID ||
           this.scenario.rulesetId === FRANKISH_ARCHERS_RULESET_ID
           ? {
               terrain: this.terrain,
               distributeComparableTargets,
               obstaclesForFaction: (factionId) =>
-                distributeComparableTargets
+                distributeComparableTargets || screenCommittedLanes
                   ? this.layoutFor(factionId).obstacles
                   : (this.knownLayouts.get(factionId)?.obstacles ?? []),
             }
@@ -3142,7 +3147,7 @@ export class BattleSession {
         : {}),
       enemyContacts,
       ...(this.scenario.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID ||
-      this.scenario.rulesetId === BOW_COMMITMENT_RULESET_ID
+      supportsBowCommitment(this.scenario.rulesetId)
         ? {
             archerFocus: this.rangedCombat!.observeFocus(
               ownEntities,
@@ -3153,7 +3158,7 @@ export class BattleSession {
               ),
             ).filter(
               ({ archerId, targetId }) =>
-                this.scenario.rulesetId !== BOW_COMMITMENT_RULESET_ID ||
+                !supportsBowCommitment(this.scenario.rulesetId) ||
                 this.perceptionFrame?.canSeeEntity(archerId, targetId) === true,
             ),
           }
@@ -9066,9 +9071,7 @@ export class BattleSession {
     return ids;
   }
 
-  private shootingEntityIds(
-    automatic?: ReadonlyMap<string, AutomaticCombatIntent>,
-  ): ReadonlySet<string> {
+  private shootingEntityIds(automatic?: ReadonlyMap<string, AutomaticCombatIntent>): Set<string> {
     const ids = new Set(
       [...this.groups.values()]
         .filter((group) => group.activeOrder.kind === 'shoot')
@@ -9510,6 +9513,7 @@ export class BattleSession {
       meleeTargets,
       orderedCombatTargets(automatic),
     );
+    if (this.scenario.rulesetId === BOW_LANES_RULESET_ID) this.limitHeldBowAcquisition(shooting);
     ranged?.acquireAttacks(
       tick,
       this.entities,
@@ -9521,6 +9525,20 @@ export class BattleSession {
     this.refreshShieldBraces();
     if (this.packDelivery) this.advancePackDelivery();
     this.publishPerception();
+  }
+
+  private limitHeldBowAcquisition(shooting: Set<string>): void {
+    for (const controller of this.aiCommanders.values()) {
+      for (const { groupId, finishDrawWindow } of controller.state.groups) {
+        if (!finishDrawWindow?.blocksAcquisition || finishDrawWindow.closed) continue;
+        const group = this.groups.get(groupId);
+        if (group?.movement?.commandId !== finishDrawWindow.commandId) continue;
+        for (const id of group.movementMemberIds) {
+          const phase = this.entityById.get(id)?.rangedState?.phase;
+          if (phase !== 'drawing' && phase !== 'aiming') shooting.delete(id);
+        }
+      }
+    }
   }
 
   private advanceMelee(): void {

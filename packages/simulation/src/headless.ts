@@ -29,6 +29,7 @@ import {
   createPerceptionScenario,
   createPerceptionSkirmishScenario,
 } from './demoScenario.js';
+import { createCombinedSkirmishScenario } from './combinedSkirmishScenario.js';
 import { createFordScenario, createTerrainSightScenario } from './terrainScenario.js';
 import { createReorientationScenario, REORIENTATION_STATIONS } from './reorientationScenario.js';
 import {
@@ -2090,6 +2091,27 @@ function conditionExampleRun(): HeadlessRun {
 }
 
 async function main(): Promise<void> {
+  if (process.argv[2] === '--bow-lanes') {
+    const rawSize = process.argv[3] ?? '80';
+    const size = ([24, 80, 200] as const).find((value) => String(value) === rawSize);
+    if (!size) throw new Error('Choose a bow lanes size of 24, 80 or 200.');
+    const rawSeed = process.argv[4] ?? '13120';
+    const seed = Number(rawSeed);
+    if (!/^\d+$/.test(rawSeed) || !Number.isSafeInteger(seed) || seed > 4_294_967_295)
+      throw new Error('The seed must be a decimal integer from 0 to 4294967295.');
+    const scenario = createCombinedSkirmishScenario(size, { bowCommitment: 'lanes' });
+    scenario.seed = seed;
+    scenario.skirmish!.aiFactionIds = [...scenario.factionIds];
+    await initializeRapier();
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId: `arrow-effectiveness-${scenario.scenarioId}-${seed}`,
+      scenario,
+      finalTick: scenario.skirmish!.timeLimitTicks,
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--sandbox-settings') {
     const path = process.argv[3];
     const settings = path === undefined ? await readStdin() : await readFile(path, 'utf8');

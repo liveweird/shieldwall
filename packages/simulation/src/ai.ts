@@ -44,7 +44,8 @@ import {
 import {
   COVER_ROUTING_RULESET_ID,
   COURIER_CPU_RULESET_ID,
-  BOW_COMMITMENT_RULESET_ID,
+  BOW_LANES_RULESET_ID,
+  supportsBowCommitment,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   ARCHER_DISTRIBUTION_RULESET_ID,
@@ -110,6 +111,7 @@ interface FinishDrawWindow {
   readonly commandId: string;
   readonly untilTick: number;
   readonly draws: readonly ProtectedDraw[];
+  readonly blocksAcquisition?: true;
   readonly closed?: true;
 }
 
@@ -164,6 +166,7 @@ interface Candidate {
   readonly specialist?: boolean;
   readonly specialistOrder?: string;
   readonly bowSupport?: boolean;
+  readonly prospectiveLaneBlocked?: boolean;
 }
 
 interface Evaluation {
@@ -797,6 +800,7 @@ function rangedOpportunity(
   groupMetrics: GroupMetrics,
   visible: readonly EnemyContact[],
   map: KnownMap,
+  onBlockedProspectiveLane?: () => void,
 ): EnemyContact | undefined {
   if (observation.projectiles === undefined || groupMetrics.nearestThreatDistance < 4)
     return undefined;
@@ -857,7 +861,10 @@ function rangedOpportunity(
     const segment = nominalArrowLane(archer.positionMeters, target.positionMeters);
     const obstructed = staticBlocksArrowLane(segment, observation.obstacles ?? [], map.terrain);
     const friendlyInLane = friendlyBlocksArrowLane(segment, archer, observation.ownEntities);
-    if (obstructed || friendlyInLane) return undefined;
+    if (obstructed || friendlyInLane) {
+      onBlockedProspectiveLane?.();
+      return undefined;
+    }
     opportunity ??= target;
   }
   return opportunity;
@@ -918,6 +925,7 @@ function finishDrawWindow(
   value: GroupMetrics,
   visible: readonly EnemyContact[],
   map: KnownMap,
+  holdForLane: boolean,
 ): FinishDrawWindow | undefined {
   const commandId = group.movement?.commandId;
   if (
@@ -925,11 +933,11 @@ function finishDrawWindow(
     !commandId ||
     previous?.action !== 'shoot' ||
     previous.pendingCommandId !== commandId ||
-    value.nearestThreatDistance < SAFETY_RADIUS_METERS ||
+    value.nearestThreatDistance < (holdForLane ? 4 : SAFETY_RADIUS_METERS) ||
     value.steadyFraction !== 1 ||
     value.meanMorale < 0.65 ||
     value.meanStamina < 0.2 ||
-    value.meanStamina >= 0.5
+    (!holdForLane && value.meanStamina >= 0.5)
   )
     return undefined;
   const oldWindow = previous.finishDrawWindow;
@@ -946,36 +954,47 @@ function finishDrawWindow(
     const original = originalDraws?.find(
       (draw) => draw.entityId === entity.entityId && isProtectedDraw(entity, draw),
     );
+    if (holdForLane && originalDraws && !original) continue;
     const focus = observation.archerFocus?.find(({ archerId }) => archerId === entity.entityId);
     const target = visible.find(({ entityId }) => entityId === focus?.targetId);
-    if (
-      !target ||
-      (original && original.targetId !== target.entityId) ||
-      !canFinishObservedDraw(observation, entity, target, map)
-    )
+    if (!target || (original && original.targetId !== target.entityId)) {
+      if (holdForLane) continue;
       return undefined;
+    }
+    if (!canFinishObservedDraw(observation, entity, target, map)) {
+      if (holdForLane) continue;
+      return undefined;
+    }
     if (originalDraws && !original) continue;
     if (original) {
       continuing.push(original);
       continue;
     }
     const aimStartedTick = state.phase === 'drawing' ? state.phaseEndsTick : state.phaseStartedTick;
+    const releaseTick = aimStartedTick + RANGED_PROFILE.aimTicks;
+    if (holdForLane && (releaseTick <= observation.tick || releaseTick - observation.tick > 80))
+      continue;
     continuing.push({
       entityId: entity.entityId,
       targetId: target.entityId,
       ...(state.phase === 'drawing' ? { drawStartedTick: state.phaseStartedTick } : {}),
       aimStartedTick,
-      releaseTick: aimStartedTick + RANGED_PROFILE.aimTicks,
+      releaseTick,
     });
   }
   if (!continuing.length) return undefined;
-  if (originalDraws) return oldWindow;
+  if (originalDraws) return holdForLane ? { ...oldWindow!, blocksAcquisition: true } : oldWindow;
   const lastRelease = Math.max(...continuing.map(({ releaseTick }) => releaseTick));
   const delay =
     Math.ceil((lastRelease - observation.tick) / GROUP_EVALUATION_INTERVAL) *
     GROUP_EVALUATION_INTERVAL;
   if (delay <= 0 || delay > 80) return undefined;
-  return { commandId, untilTick: observation.tick + delay, draws: continuing };
+  return {
+    commandId,
+    untilTick: observation.tick + delay,
+    draws: continuing,
+    ...(holdForLane ? { blocksAcquisition: true } : {}),
+  };
 }
 
 /** An observed archer screen can buy a short pause for a nearby melee line. */
@@ -1362,9 +1381,12 @@ function candidateSet(
           facingToward(member.positionMeters, target.positionMeters),
         ) > 0.15,
     ).length >= Math.max(1, Math.ceil(groupMetrics.members.length / 2));
+  let prospectiveLaneBlocked = false;
   const shotTarget =
     plan === 'advance' && !rally
-      ? rangedOpportunity(observation, groupMetrics, visible, map)
+      ? rangedOpportunity(observation, groupMetrics, visible, map, () => {
+          prospectiveLaneBlocked = true;
+        })
       : undefined;
   const reconnaissance =
     map.sight && canAct && !target
@@ -1427,6 +1449,7 @@ function candidateSet(
       score: shotTarget ? 0.91 : 0,
       order: { kind: 'shoot' },
       targetId: shotTarget?.entityId,
+      prospectiveLaneBlocked,
     },
   };
   return [
@@ -1939,13 +1962,22 @@ export function decideAi(
         targetId: old.targetId,
       };
     }
+    const holdForLane =
+      observation.rulesetId === BOW_LANES_RULESET_ID &&
+      selected.action === 'advance' &&
+      selected.order?.kind === 'move' &&
+      selected.order.style !== 'withdraw' &&
+      selected.targetId !== undefined &&
+      candidates.some(
+        ({ action, prospectiveLaneBlocked }) => action === 'shoot' && prospectiveLaneBlocked,
+      );
     const finishingDraw =
-      observation.rulesetId === BOW_COMMITMENT_RULESET_ID &&
-      selected.action === 'rally' &&
-      !invalidation &&
+      supportsBowCommitment(observation.rulesetId) &&
+      (selected.action === 'rally' || holdForLane) &&
+      (!invalidation || (holdForLane && invalidation === 'lost target')) &&
       !safetyOverride &&
       plan !== 'withdraw'
-        ? finishDrawWindow(observation, group, old, value, visible, map)
+        ? finishDrawWindow(observation, group, old, value, visible, map, holdForLane)
         : undefined;
     if (finishingDraw) {
       selected = {
@@ -1953,8 +1985,10 @@ export function decideAi(
         score: 0.98,
         feasible: true,
         order: group.activeOrder,
-        targetId: old?.targetId,
-        reason: 'finish the current clear draw before a routine rally',
+        targetId: holdForLane && invalidation === 'lost target' ? undefined : old?.targetId,
+        reason: holdForLane
+          ? 'finish the current clear draw before moving around a blocked shooting lane'
+          : 'finish the current clear draw before a routine rally',
       };
     }
     evaluations.push({
