@@ -18,6 +18,7 @@ import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
+import { calculateRoutePreview } from '../../src/command/routePreview.js';
 
 const BATTLE_ID = 'mounted-session';
 const MOUNT = {
@@ -89,6 +90,35 @@ function secondRider(scenario: Scenario, sameGroup = false) {
 }
 
 describe('S25 mounted battle session', () => {
+  it('previews open ground and the mounted clearance at the arena edge', () => {
+    const session = battle();
+    try {
+      expect(command(session, MOUNT, 'mount').status).toBe('accepted');
+      session.advanceTicks(25);
+      const observed = session.observe('reed');
+      expect(observed.mounts?.[0]?.phase).toBe('mounted');
+      const edge = { x: 0, z: 15 };
+      const clear = { x: 0, z: 0 };
+      expect(calculateRoutePreview(observed, MOUNTED_GROUP_ID, edge)?.kind).toBe('unreachable');
+      expect(calculateRoutePreview(observed, MOUNTED_GROUP_ID, clear)?.kind).toBe('formation');
+      expect(command(session, { kind: 'move', destinationMeters: edge }, 'edge').status).toBe(
+        'accepted',
+      );
+      session.advanceTicks(1);
+      expect(session.observe('reed').ownGroups[0].movement).toMatchObject({
+        status: 'blocked',
+        reason: 'no-route',
+      });
+      expect(command(session, { kind: 'move', destinationMeters: clear }, 'clear').status).toBe(
+        'accepted',
+      );
+      session.advanceTicks(180);
+      expect(session.observe('reed').ownGroups[0].movement?.status).toBe('arrived');
+    } finally {
+      session.dispose();
+    }
+  });
+
   it.each([false, true])('clears explicit ranks when mounting in a mixed group (%s)', (mixed) => {
     const scenario = createMountedScenario();
     if (mixed) {

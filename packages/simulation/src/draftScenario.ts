@@ -62,7 +62,8 @@ export function createDraftScenario(
 ): Scenario {
   const source = createMountedScenario();
   const vehicleZ = HORSE_START_Z + vehicleProfile(profileId).body.hitchOffsetMeters;
-  const driverPosition = { x: 1.7, y: 0, z: 10.4 };
+  // Leave foot clearance beside the wider parked carriage while keeping the hitch in reach.
+  const driverPosition = { x: profileId === 'carriage-v1' ? 2.1 : 1.7, y: 0, z: 10.4 };
   const observerPosition = { x: 9, y: groundHeight(layout, -10), z: -10 };
   const entities = source.entities.map<Scenario['entities'][number]>((entity) =>
     entity.entityId === MOUNTED_RIDER_ID

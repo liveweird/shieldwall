@@ -25,7 +25,7 @@ import {
 } from './spatial.js';
 import type { TerrainModel, TerrainSweep } from './terrain.js';
 import { TerrainNavigation } from './terrainNavigation.js';
-import { INFANTRY_TRAVERSAL_PROFILE, type TerrainTraversalProfile } from './terrainProfiles.js';
+import { riddenTraversalProfile, type TerrainTraversalProfile } from './terrainProfiles.js';
 
 const POSITION_EPSILON_METERS = 1e-6;
 const WAYPOINT_REACHED_METERS = 0.08;
@@ -712,13 +712,7 @@ export class AnimalSystem {
             mountedFordRecoveryDepth ?? 0,
           ),
         }
-      : ({
-          ...profile.traversal,
-          maxWadingDepthMeters: Math.min(
-            profile.traversal.maxWadingDepthMeters,
-            INFANTRY_TRAVERSAL_PROFILE.maxWadingDepthMeters,
-          ),
-        } satisfies TerrainTraversalProfile);
+      : riddenTraversalProfile(profile.traversal);
     const routeTraversal = riding.draft?.traversalProfile ?? traversal;
     let navigation: TerrainNavigation;
     if (riding.draft) {

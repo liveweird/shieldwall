@@ -14,6 +14,7 @@ import {
   type FormationSpec,
   type GroundPointMeters,
   type GroupOrder,
+  type LivingEntity,
   type MoveWaypoint,
   type MoveWaypointRef,
   type ObservedGroup,
@@ -3138,10 +3139,11 @@ function CommandBattle({
     observation?.ownEntities.filter((entity) =>
       selectedGroup?.memberIds.includes(entity.entityId),
     ) ?? [];
-  const mountedRider = selectedMembers.find(
-    ({ capabilities }) =>
-      capabilities.includes('mount-horse') && !capabilities.includes('drive-vehicle'),
-  );
+  const canRide = ({ capabilities }: Pick<LivingEntity, 'capabilities'>) =>
+    capabilities.includes('mount-horse') && !capabilities.includes('drive-vehicle');
+  const canDrive = ({ capabilities }: Pick<LivingEntity, 'capabilities'>) =>
+    capabilities.includes('drive-vehicle');
+  const mountedRider = selectedMembers.find(canRide);
   const mountedAssociation = observation?.mounts?.find(
     ({ riderEntityId }) => riderEntityId === mountedRider?.entityId,
   );
@@ -3182,9 +3184,31 @@ function CommandBattle({
     mountedHorse.activity !== 'fleeing' &&
     mountedHorse.activity !== 'incapacitated' &&
     mountedHorse.speedMetersPerSecond <= MAX_BOARDING_SPEED_METERS_PER_SECOND;
-  const draftDriver = selectedMembers.find(({ capabilities }) =>
-    capabilities.includes('drive-vehicle'),
-  );
+  const draftDriver = selectedMembers.find(canDrive);
+  function groupWithMember(eligible: (entity: LivingEntity) => boolean): string | undefined {
+    if (!observation) return;
+    const memberIds = new Set(
+      observation.ownEntities.filter(eligible).map(({ entityId }) => entityId),
+    );
+    return observation.ownGroups.find((group) => group.memberIds.some((id) => memberIds.has(id)))
+      ?.groupId;
+  }
+  const showRiderPanel =
+    !isSpectatorMode && showsMountedControls && (!isCombinedSkirmishArena || !!mountedRider);
+  const showDraftPanel =
+    !isSpectatorMode && (isDraftTransportArena || (isCombinedSkirmishArena && !!draftDriver));
+  const riderGroupShortcut =
+    !isSpectatorMode && showsMountedControls && !mountedRider
+      ? groupWithMember(canRide)
+      : undefined;
+  const driverGroupShortcut =
+    !isSpectatorMode && (isDraftTransportArena || isCombinedSkirmishArena) && !draftDriver
+      ? groupWithMember(canDrive)
+      : undefined;
+  const pendingTransportOrder =
+    (showRiderPanel || showDraftPanel) && clock?.requestedRate === 0
+      ? pendingGroupCommand(selectedGroup, lifecycles)?.command.order.kind
+      : undefined;
   const draftHarness = observation?.harnesses?.find(
     ({ driverEntityId }) => driverEntityId === draftDriver?.entityId,
   );
@@ -4248,7 +4272,6 @@ function CommandBattle({
     if (gesture?.appendWaypoint) clearDraftRoutePreview();
     for (const { group, destination } of placements) {
       const supportsWaypoints = canPlanGroundWaypoints(current, group);
-      if (facingRadians !== undefined && !supportsWaypoints) continue;
       if (gesture?.appendWaypoint && supportsWaypoints) {
         submitOrder({ kind: 'queue-waypoint', waypoint: { ...waypoint, ...destination } }, group);
       } else {
@@ -4257,7 +4280,9 @@ function CommandBattle({
             kind: 'move',
             destinationMeters: destination,
             ...(isRaisedDeckArena ? { destinationSurfaceId: point.surfaceId ?? 'ground' } : {}),
-            ...(facingRadians !== undefined ? { destinationFacingRadians: facingRadians } : {}),
+            ...(facingRadians !== undefined && supportsWaypoints
+              ? { destinationFacingRadians: facingRadians }
+              : {}),
           },
           group,
         );
@@ -4994,7 +5019,200 @@ function CommandBattle({
             </select>
             {battlefieldGroupIds.length > 1 && <p>{battlefieldGroupIds.length} groups selected</p>}
             {hasRemoteGroupInSelection && <p>Order remote groups individually.</p>}
+            {(riderGroupShortcut || driverGroupShortcut) && (
+              <div className="command-preview__order-actions">
+                {riderGroupShortcut && (
+                  <button type="button" onClick={() => chooseGroup(riderGroupShortcut)}>
+                    Select rider
+                  </button>
+                )}
+                {driverGroupShortcut && (
+                  <button type="button" onClick={() => chooseGroup(driverGroupShortcut)}>
+                    Select driver
+                  </button>
+                )}
+              </div>
+            )}
           </section>
+          {showRiderPanel && (
+            <section className="command-preview__panel" aria-labelledby="mount-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="mount-title">Horse and rider</h2>
+              </div>
+              <p
+                role="status"
+                aria-live="polite"
+                data-mount-phase={mountedAssociation?.phase ?? 'separate'}
+              >
+                {!mountedRider
+                  ? 'Select the rider group to mount.'
+                  : pendingTransportOrder === 'mount'
+                    ? 'Mount order queued. Choose 1× to start.'
+                    : mountedAssociation
+                      ? `${mountedAssociation.phase[0].toUpperCase()}${mountedAssociation.phase.slice(1)}`
+                      : boardableHorse
+                        ? 'Ready to mount.'
+                        : !mountedHorse
+                          ? 'No free horse in view.'
+                          : nearHorse
+                            ? 'The horse is moving or unable to carry a rider.'
+                            : `Move the rider within ${MOUNT_DISTANCE_METERS} m of the horse.`}
+              </p>
+              {mountedHorse?.ownHorseCondition && (
+                <p>
+                  Horse stamina {Math.round(mountedHorse.ownHorseCondition.staminaFraction * 100)}%
+                  {' · '}Fear {Math.round(mountedHorse.ownHorseCondition.fearFraction * 100)}%
+                  {' · '}Injury {Math.round(mountedHorse.ownHorseCondition.injuryFraction * 100)}%
+                </p>
+              )}
+              <div className="command-preview__order-actions">
+                <button
+                  type="button"
+                  disabled={ordersDisabled || !boardableHorse || mountedAssociation !== undefined}
+                  onClick={() => {
+                    if (mountedRider && mountedHorse)
+                      submitOrder({
+                        kind: 'mount',
+                        riderEntityId: mountedRider.entityId,
+                        horseEntityId: mountedHorse.entityId,
+                      });
+                  }}
+                >
+                  Mount horse
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled || !mountedRider || mountedAssociation?.phase !== 'mounted'
+                  }
+                  onClick={() => {
+                    if (mountedRider)
+                      submitOrder({ kind: 'dismount', riderEntityId: mountedRider.entityId });
+                  }}
+                >
+                  Dismount
+                </button>
+                {!isMountedFordArena && (
+                  <button
+                    type="button"
+                    disabled={
+                      ordersDisabled ||
+                      !mountedRider ||
+                      selectedGroup?.memberIds.length !== 1 ||
+                      mountedAssociation?.phase !== 'mounted'
+                    }
+                    onClick={() =>
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: mountedTarget,
+                        style: 'charge',
+                      })
+                    }
+                  >
+                    Charge target
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+          {showDraftPanel && (
+            <section className="command-preview__panel" aria-labelledby="draft-title">
+              <div className="command-preview__panel-heading">
+                <h2 id="draft-title">Horse and vehicle</h2>
+              </div>
+              <p
+                role="status"
+                aria-label="Draft harness status"
+                aria-live="polite"
+                data-harness-phase={draftHarness?.phase ?? 'separate'}
+              >
+                {!draftDriver
+                  ? 'Select the driver group to harness.'
+                  : pendingTransportOrder === 'harness'
+                    ? 'Harness order queued. Choose 1× to start.'
+                    : draftHarness?.phase === 'awaiting-landing'
+                      ? 'Waiting for clear footing.'
+                      : draftHarness
+                        ? draftHarness.phase[0].toUpperCase() + draftHarness.phase.slice(1)
+                        : !draftVehicle
+                          ? 'No owned vehicle in view.'
+                          : draftVehicle.status === 'destroyed'
+                            ? 'Vehicle destroyed.'
+                            : draftHorseAvailable
+                              ? 'Ready to harness.'
+                              : !draftHorse
+                                ? 'No free horse aligned with the vehicle.'
+                                : draftHorse.activity === 'fleeing' ||
+                                    draftHorse.activity === 'incapacitated'
+                                  ? 'The horse cannot pull the vehicle in its current condition.'
+                                  : `Move the driver within ${HARNESS_DISTANCE_METERS} m of the horse and vehicle.`}
+              </p>
+              {draftHorse?.ownHorseCondition && (
+                <p>
+                  Horse stamina {Math.round(draftHorse.ownHorseCondition.staminaFraction * 100)}%
+                  {' · '}Fear {Math.round(draftHorse.ownHorseCondition.fearFraction * 100)}%{' · '}
+                  Injury {Math.round(draftHorse.ownHorseCondition.injuryFraction * 100)}%
+                </p>
+              )}
+              {draftVehicle?.ownVehicleCondition && (
+                <p
+                  role="status"
+                  aria-label="Vehicle condition"
+                  data-vehicle-status={draftVehicle.status}
+                >
+                  Vehicle integrity{' '}
+                  {Math.round(draftVehicle.ownVehicleCondition.integrityFraction * 100)}%{' · '}
+                  Cargo {Math.round(draftVehicle.ownVehicleCondition.cargoMassKilograms)} kg
+                  {' · '}Cargo condition{' '}
+                  {Math.round(draftVehicle.ownVehicleCondition.cargoConditionFraction * 100)}%
+                </p>
+              )}
+              <div className="command-preview__order-actions">
+                <button
+                  type="button"
+                  disabled={ordersDisabled || !draftHorseAvailable || draftHarness !== undefined}
+                  onClick={() => {
+                    if (draftDriver && draftHorse && draftVehicle)
+                      submitOrder({
+                        kind: 'harness',
+                        driverEntityId: draftDriver.entityId,
+                        horseEntityId: draftHorse.entityId,
+                        vehicleId: draftVehicle.vehicleId,
+                      });
+                  }}
+                >
+                  Harness horse
+                </button>
+                <button
+                  type="button"
+                  disabled={ordersDisabled || !draftDriver || draftHarness?.phase !== 'harnessed'}
+                  onClick={() => {
+                    if (draftDriver)
+                      submitOrder({ kind: 'unharness', driverEntityId: draftDriver.entityId });
+                  }}
+                >
+                  Unharness
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    ordersDisabled ||
+                    !draftDriver ||
+                    !selectedGroup?.memberIds.includes(draftDriver.entityId) ||
+                    draftHarness?.phase !== 'harnessed'
+                  }
+                  onClick={() =>
+                    submitOrder({
+                      kind: 'move',
+                      destinationMeters: draftTarget,
+                    })
+                  }
+                >
+                  Drive to marker
+                </button>
+              </div>
+            </section>
+          )}
           <section
             className="command-preview__panel"
             aria-labelledby="orders-title"
@@ -8289,170 +8507,6 @@ function CommandBattle({
               ) : (
                 <p>No enemies sighted.</p>
               )}
-            </section>
-          )}
-          {showsMountedControls && mountedRider && (
-            <section className="command-preview__panel" aria-labelledby="mount-title">
-              <div className="command-preview__panel-heading">
-                <h2 id="mount-title">Horse and rider</h2>
-              </div>
-              <p
-                role="status"
-                aria-live="polite"
-                data-mount-phase={mountedAssociation?.phase ?? 'separate'}
-              >
-                {mountedAssociation
-                  ? `${mountedAssociation.phase[0].toUpperCase()}${mountedAssociation.phase.slice(1)}`
-                  : boardableHorse
-                    ? 'Horse within mounting distance.'
-                    : nearHorse
-                      ? 'Horse unavailable for mounting.'
-                      : 'Move the rider within mounting distance.'}
-              </p>
-              {mountedHorse?.ownHorseCondition && (
-                <p>
-                  Horse stamina {Math.round(mountedHorse.ownHorseCondition.staminaFraction * 100)}%
-                  {' · '}Fear {Math.round(mountedHorse.ownHorseCondition.fearFraction * 100)}%
-                  {' · '}Injury {Math.round(mountedHorse.ownHorseCondition.injuryFraction * 100)}%
-                </p>
-              )}
-              <div className="command-preview__order-actions">
-                <button
-                  type="button"
-                  disabled={ordersDisabled || !boardableHorse || mountedAssociation !== undefined}
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'mount',
-                      riderEntityId: mountedRider.entityId,
-                      horseEntityId: mountedHorse!.entityId,
-                    })
-                  }
-                >
-                  Mount horse
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    ordersDisabled || !mountedRider || mountedAssociation?.phase !== 'mounted'
-                  }
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'dismount',
-                      riderEntityId: mountedRider.entityId,
-                    })
-                  }
-                >
-                  Dismount
-                </button>
-                {!isMountedFordArena && (
-                  <button
-                    type="button"
-                    disabled={
-                      ordersDisabled ||
-                      !mountedRider ||
-                      selectedGroup?.memberIds.length !== 1 ||
-                      mountedAssociation?.phase !== 'mounted'
-                    }
-                    onClick={() =>
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: mountedTarget,
-                        style: 'charge',
-                      })
-                    }
-                  >
-                    Charge target
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
-          {(isDraftTransportArena || isCombinedSkirmishArena) && draftDriver && (
-            <section className="command-preview__panel" aria-labelledby="draft-title">
-              <div className="command-preview__panel-heading">
-                <h2 id="draft-title">Horse and vehicle</h2>
-              </div>
-              <p
-                role="status"
-                aria-label="Draft harness status"
-                aria-live="polite"
-                data-harness-phase={draftHarness?.phase ?? 'separate'}
-              >
-                {draftHarness?.phase === 'awaiting-landing'
-                  ? 'Waiting for clear footing.'
-                  : draftHarness
-                    ? draftHarness.phase[0].toUpperCase() + draftHarness.phase.slice(1)
-                    : draftVehicle?.status === 'destroyed'
-                      ? 'Vehicle destroyed.'
-                      : draftHorseAvailable
-                        ? 'Ready to harness.'
-                        : 'Move the driver within 3 m of the horse and vehicle.'}
-              </p>
-              {draftHorse?.ownHorseCondition && (
-                <p>
-                  Horse stamina {Math.round(draftHorse.ownHorseCondition.staminaFraction * 100)}%
-                  {' · '}Fear {Math.round(draftHorse.ownHorseCondition.fearFraction * 100)}%{' · '}
-                  Injury {Math.round(draftHorse.ownHorseCondition.injuryFraction * 100)}%
-                </p>
-              )}
-              {draftVehicle?.ownVehicleCondition && (
-                <p
-                  role="status"
-                  aria-label="Vehicle condition"
-                  data-vehicle-status={draftVehicle.status}
-                >
-                  Vehicle integrity{' '}
-                  {Math.round(draftVehicle.ownVehicleCondition.integrityFraction * 100)}%{' · '}
-                  Cargo {Math.round(draftVehicle.ownVehicleCondition.cargoMassKilograms)} kg
-                  {' · '}Cargo condition{' '}
-                  {Math.round(draftVehicle.ownVehicleCondition.cargoConditionFraction * 100)}%
-                </p>
-              )}
-              <div className="command-preview__order-actions">
-                <button
-                  type="button"
-                  disabled={ordersDisabled || !draftHorseAvailable || draftHarness !== undefined}
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'harness',
-                      driverEntityId: draftDriver.entityId,
-                      horseEntityId: draftHorse!.entityId,
-                      vehicleId: draftVehicle!.vehicleId,
-                    })
-                  }
-                >
-                  Harness horse
-                </button>
-                <button
-                  type="button"
-                  disabled={ordersDisabled || !draftDriver || draftHarness?.phase !== 'harnessed'}
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'unharness',
-                      driverEntityId: draftDriver.entityId,
-                    })
-                  }
-                >
-                  Unharness
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    ordersDisabled ||
-                    !draftDriver ||
-                    !selectedGroup?.memberIds.includes(draftDriver.entityId) ||
-                    draftHarness?.phase !== 'harnessed'
-                  }
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'move',
-                      destinationMeters: draftTarget,
-                    })
-                  }
-                >
-                  Drive to marker
-                </button>
-              </div>
             </section>
           )}
           {isFerryArena && ownedFerry && (
