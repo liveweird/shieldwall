@@ -71,6 +71,8 @@ The current heightfield gives each ground position one walkable elevation. Cliff
 
 Enterable tower floors, stairs and walkways above traversable ground need explicitly connected walkable surfaces in L10. Identify the surface in navigation, movement destinations, camera picking and replays. Resolve floors, walls and openings from shared 3D geometry for sight, projectiles and passage. The first fixture should let a player order one group to walk under a platform and another to climb onto it. [Implementation backlog](../../tasks/todo.md).
 
+Raised Bridge adds an opt-in terrain-aware deck with two ramps. A ground order to the far bank uses the ford. A move onto the bridge picks a viable ramp and a subsequent ground order leaves the deck on the preferred bank. The terrain remains authoritative for water and footing under and beside the deck. The first ruleset uses singleton groups and one ramp per order. [Raised Bridge checkpoint](../development/l20-raised-bridge-checkpoint.md).
+
 ## Rugged terrain skirmishes
 
 Wooded Gorge uses hills and high banks to divide a dry valley floor from a longer ridge approach. Steep cliff and ravine sides constrain entry, and the floor opens into a bay where a line can reform. Reed can defend the screened floor in file or use the east ridge in formation where Hill's sentries can see it. The arena layout and balance are provisional. [Wooded Gorge checkpoint](../development/l14-wooded-gorge-checkpoint.md)
@@ -88,6 +90,16 @@ Build broad tree crowns and dense bushes with a few overlapping volumes and pain
 Start each arena with a recognizable place and a reason for its layout. Paths connect doors, gates, wells, crossings and working yards. Put service buildings, fences and clutter where people would use them. Ground cover changes with slope, wear and moisture. Group trees of different shapes, heights and shades around woodland edges, shelter and drainage, with shorter grass on traveled ground and tall grass or scrub along verges.
 
 The first art pass uses the existing Cliff Hamlet battle. Its valley settlement and tower courtyard provide close and formation views around an existing playable ascent. Keep its known movement, footing, sight and obstacle geometry while dressing the buildings, tracks and landscape. Use new authored layouts when introducing wells, fences, gates, moats, palisades or trees that materially change cover or movement.
+
+Hamlet Yard uses a separate scenario layout for a working enclosure on the valley floor. Its covered well and solid fence panels share the bounds used for collision, sight and projectile cover. The wide approach can keep ranks formed. The 2.8 m gate compresses the same group before it reforms inside. [Hamlet Yard checkpoint](../development/hamlet-yard-and-arrow-effectiveness.md#hamlet-yard).
+
+Crossroads Inn pairs the exposed main road with a screened stable yard. Two real openings in the yard’s measured fieldstone walls connect the route to a shared junction. Causeway and Ford gives a pair of warriors a dry timber route or a shallow ford through the same river. The foot crossing exposes them to the channel and water depth. [Crossroads Inn checkpoint](../development/l20-crossroads-inn-checkpoint.md) · [Causeway and Ford checkpoint](../development/l20-causeway-and-ford-checkpoint.md).
+
+Knight’s Tower gives the Watchtower companies’ connected deck a fortified courtyard with a gateway, storehouse and covered well. The same incoming company crosses the measured gate, enters the room, climbs to the 3 m fighting deck and returns to the courtyard. Fieldstone wall geometry follows the authoritative cover and the route preview skirts the solid stair. [Knight’s Tower checkpoint](../development/l20-knights-tower-checkpoint.md).
+
+Marsh Basin separates the raised dry ridge from the wading path with deep pools and a central stand of scrub. The ridge adds a bend but leaves the group screened and on firm ground. The shallower channel trades the shorter route for reduced pace and open sight. The two paths meet at the same north-bank assembly. [Marsh Basin checkpoint](../development/l20-marsh-basin-checkpoint.md).
+
+Abandoned Village leaves standing fragments and low rubble around a roofless house and a walled yard. Taller fragments block standing sight. The two actual breaks in the yard form a sheltered detour around the lane. Both openings route to the same village green. [Abandoned Village checkpoint](../development/l20-abandoned-village-checkpoint.md).
 
 The roster covers a knight’s tower, tiny hamlet, crossroads inn, bridge and shallow river pass, marsh, abandoned village, old cemetery, inhabited village, and riverbank port. Use chapel grounds, utility buildings, forts or fortifications where they fit the place. Qualify specific terrain features in the arenas where they matter to play. [Arena backlog](../../tasks/todo.md#l20-arena-worldbuilding)
 

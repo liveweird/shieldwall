@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './battlefieldTest.js';
 
 test.use({ deviceScaleFactor: 2 });
 
@@ -349,7 +349,33 @@ test('clicks a visible enemy to queue an attack between ground stops', async ({ 
   await page.mouse.click(last.x, last.y);
   await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(3);
   await expect(lifecycle.getByText(/Queue waypoint X /)).toHaveCount(2);
-  await expect(route).toHaveAttribute('data-waypoint-count', '3');
+  const lastX = await page.getByLabel('Destination X').inputValue();
+  const lastZ = await page.getByLabel('Destination Z').inputValue();
+  await expect(route).toHaveAttribute('data-endpoint-x', lastX);
+  await expect(route).toHaveAttribute('data-endpoint-z', lastZ);
+  // The route line also includes the origin and any detours. Check the actual stop markers.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const source = performance
+          .getEntriesByType('resource')
+          .find(({ name }) => new URL(name).pathname.endsWith('/@babylonjs_core.js'))?.name;
+        if (!source) return null;
+        const { EngineStore } = (await import(source)) as typeof import('@babylonjs/core');
+        return (
+          EngineStore.LastCreatedScene?.meshes
+            .filter(
+              (mesh) =>
+                mesh.isEnabled() &&
+                mesh.isVisible &&
+                /^planned-(attack|waypoint)-\d+$/.test(mesh.name),
+            )
+            .map(({ name }) => name)
+            .sort() ?? null
+        );
+      }),
+    )
+    .toEqual(['planned-attack-1', 'planned-waypoint-0', 'planned-waypoint-2']);
   await expect(tick).toHaveText('0');
 
   await page.getByRole('button', { name: '1×', exact: true }).click();

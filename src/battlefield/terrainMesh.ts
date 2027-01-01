@@ -22,6 +22,7 @@ import {
 } from './arenaArt.js';
 import { createHamletGroundGrain, hamletGroundColor, hamletRoadWear } from './cliffHamletGround.js';
 import { createCliffHamletLandscape } from './cliffHamletLandscape.js';
+import { growScrubCluster, growWoodlandTree } from './woodlandGeometry.js';
 export {
   ARENA_APPEARANCES,
   ARENA_ART_DETAIL_BUDGET,
@@ -238,9 +239,20 @@ function buildVegetation(
   suppressedCellIndices: ReadonlySet<number>,
 ): Mesh[] {
   const meshes: Mesh[] = [];
-  const bark = material(scene, 'woodland-bark', appearance.bark);
-  const canopy = material(scene, 'woodland-canopy', appearance.canopy);
-  const scrub = material(scene, 'scrub-leaf', appearance.scrub);
+  const variedWoodland =
+    art === 'wooded-gorge' ||
+    art === 'frankish-estate' ||
+    art === 'marsh' ||
+    art === 'abandoned-village' ||
+    art === 'old-cemetery' ||
+    art === 'inhabited-village';
+  const bark = material(scene, 'woodland-bark', variedWoodland ? Color3.White() : appearance.bark);
+  const canopy = material(
+    scene,
+    'woodland-canopy',
+    variedWoodland ? Color3.White() : appearance.canopy,
+  );
+  const scrub = material(scene, 'scrub-leaf', variedWoodland ? Color3.White() : appearance.scrub);
   const trunkData: MeshData = { positions: [], indices: [], colors: [] };
   const crownData: MeshData = { positions: [], indices: [], colors: [] };
   const scrubData: MeshData = { positions: [], indices: [], colors: [] };
@@ -263,6 +275,12 @@ function buildVegetation(
     const sample = model.sample({ x, z });
     if (!sample) continue;
     const height = sample.heightMeters;
+    if (variedWoodland) {
+      const base = { x, y: height, z };
+      if (cell.vegetation === 'scrub') growScrubCluster(scrubData, model, base, index);
+      else growWoodlandTree(trunkData, crownData, base, index);
+      continue;
+    }
     const size =
       art === 'cliff-hamlet' ? 0.68 + ((index * 19) % 23) / 25 : 0.8 + ((index * 19) % 17) / 40;
     if (cell.vegetation === 'scrub') {
@@ -420,6 +438,7 @@ function buildArtDetails(
   let organicClusters = 0;
   let mineralClusters = 0;
   let groundMarks = 0;
+  const marsh = art === 'marsh';
   for (let index = 0; index < specification.cells.length; index += 1) {
     const cell = specification.cells[index];
     const hash = (index * 73 + 19) % 101;
@@ -427,7 +446,7 @@ function buildArtDetails(
     const point = cellPoint(
       model,
       index,
-      art === 'meadow' || art === 'barricade-trial' ? 3 : art === 'ford' ? 7 : 11,
+      art === 'meadow' || art === 'barricade-trial' ? 3 : art === 'ford' || marsh ? 7 : 11,
     );
     const sample = model.sample(point);
     if (!sample) continue;
@@ -450,11 +469,12 @@ function buildArtDetails(
       );
       organicClusters += 1;
     }
-    if (art === 'ford') {
+    if (art === 'ford' || marsh) {
       if (
         organicClusters < ARENA_ART_DETAIL_BUDGET.organicClusters &&
         cell.waterSurfaceMeters !== undefined &&
-        hash < 42
+        hash < (marsh ? 23 : 42) &&
+        (!marsh || (sample.waterDepthMeters > 0.01 && sample.waterDepthMeters < 0.13))
       ) {
         const base = Math.max(sample.heightMeters, cell.waterSurfaceMeters - 0.035);
         for (let reed = 0; reed < 3; reed += 1) {

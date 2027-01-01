@@ -110,6 +110,9 @@ test('freezes observed snowfall, fog and contacts while reduced effects preserve
     { timeout: 45_000 },
   );
   await expect.poll(async () => Number(await tick.textContent())).toBeGreaterThanOrEqual(120);
+  const frozenTick = (await tick.textContent())!;
+  // The pause acknowledgment can reach the UI before the final scene projection.
+  await expect(page.locator('[data-pose-tick]')).toHaveAttribute('data-pose-tick', frozenTick);
   await expect
     .poll(async () => Number(await visual.getAttribute('data-snowflakes')))
     .toBeGreaterThan(0);
@@ -120,10 +123,9 @@ test('freezes observed snowfall, fog and contacts while reduced effects preserve
   await expect(visual).toHaveAttribute('data-pickable-contacts', '0');
   const visibleEnemyMeshes = await visual.getAttribute('data-enemy-meshes');
 
-  const frozenTick = await tick.textContent();
   const frozenPhase = await visual.getAttribute('data-snow-phase');
   await page.waitForTimeout(400);
-  await expect(tick).toHaveText(frozenTick!);
+  await expect(tick).toHaveText(frozenTick);
   await expect(visual).toHaveAttribute('data-snow-phase', frozenPhase!);
 
   await page.getByRole('button', { name: 'Overlook', exact: true }).click();

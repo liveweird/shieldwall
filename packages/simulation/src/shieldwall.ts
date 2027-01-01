@@ -1,4 +1,6 @@
 import type { FormationSpec, LivingEntity } from '../../contracts/src/index.js';
+import { MINIMUM_SHIELD_CONTROL } from './activeDefense.js';
+import { characterReadiness } from './characterCondition.js';
 import { getShieldProfile } from './equipment.js';
 
 export const SHIELDWALL_WITHDRAW_SPEED_FACTOR = 0.5;
@@ -13,6 +15,7 @@ function facingDelta(left: number, right: number): number {
 export function bracedShieldIds(
   members: readonly LivingEntity[],
   formation: FormationSpec,
+  requireShieldGrip = false,
 ): ReadonlySet<string> {
   if (formation.stance !== 'shieldwall') return new Set();
   return new Set(
@@ -23,6 +26,10 @@ export function bracedShieldIds(
           (member.weaponState === undefined || member.weaponState.mode === 'melee') &&
           member.equipment !== undefined &&
           getShieldProfile(member.equipment.shieldProfileId) !== undefined &&
+          (!requireShieldGrip ||
+            !member.condition?.wounds.some(({ region }) => region === 'left-arm') ||
+            characterReadiness(member.equipment, member.condition, member.ammunition)
+              .shieldControl >= MINIMUM_SHIELD_CONTROL) &&
           Math.abs(facingDelta(member.facingRadians, formation.facingRadians)) <=
             MAXIMUM_BRACE_FACING_DELTA_RADIANS + Number.EPSILON,
       )

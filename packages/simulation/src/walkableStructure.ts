@@ -10,9 +10,16 @@ import type {
   WalkableStair,
   WalkableStructure,
 } from '../../contracts/src/index.js';
-import { CHARACTER_RADIUS_METERS, segmentEntersBounds, segmentsWithinDistance } from './spatial.js';
+import { bridgeLandingGate, BridgeGroundRouting, validateBridgeTerrain } from './bridgeRouting.js';
+import {
+  CHARACTER_RADIUS_METERS,
+  segmentEntersBounds,
+  segmentsWithinDistance,
+  STATIC_SAFETY_METERS,
+} from './spatial.js';
 
 import type { RampSolid } from './rampGeometry.js';
+import type { TerrainModel } from './terrain.js';
 
 const EPSILON = 1e-9;
 const MAXIMUM_STAIR_GRADE = 0.75;
@@ -121,6 +128,7 @@ export class WalkableStructureGeometry {
   readonly connections: readonly WalkableConnection[];
   readonly solids: readonly ArenaObstacle[];
   private readonly groundBlockers: readonly ArenaBoundsMeters[];
+  private readonly bridgeGround?: BridgeGroundRouting;
   private readonly platformById: ReadonlyMap<Identifier, WalkablePlatformInput>;
   private readonly connectionById: ReadonlyMap<Identifier, WalkableConnection>;
 
@@ -130,14 +138,25 @@ export class WalkableStructureGeometry {
     // The overlap v1 route uses inclusive bounds when validating its resting endpoints.
     private readonly allowGroundTangency = false,
     perimeterWalls: readonly ArenaObstacle[] = [],
+    terrain?: TerrainModel,
   ) {
     this.allowGroundTangency ||= definition.stairs.some(
       ({ surfaceKind }) => surfaceKind === 'ramp',
     );
     if (!validBounds(arena)) throw new RangeError('Walkable structure arena bounds are invalid.');
     this.arena = freezeBounds(arena);
-    if (definition.platforms.length !== 1 || definition.stairs.length !== 1)
-      throw new RangeError('This layout requires one platform and one stair.');
+    if (definition.platforms.length !== 1 || definition.stairs.length !== (terrain ? 2 : 1))
+      throw new RangeError(
+        terrain
+          ? 'A raised bridge requires one platform and two ramps.'
+          : 'This layout requires one platform and one stair.',
+      );
+    if (
+      terrain &&
+      (definition.stairs.some(({ surfaceKind }) => surfaceKind !== 'ramp') ||
+        perimeterWalls.length > 0)
+    )
+      throw new RangeError('A raised bridge requires two ramp connections and no perimeter walls.');
 
     const supportIds = new Set<Identifier>([GROUND_SUPPORT_ID]);
     this.platforms = Object.freeze(
@@ -336,6 +355,40 @@ export class WalkableStructureGeometry {
         );
       }),
     ]);
+    if (terrain) {
+      const [left, right] = this.connections;
+      const direction = ({ axis, lowerLandingMeters, upperLandingMeters }: WalkableConnection) =>
+        Math.sign(upperLandingMeters[axis] - lowerLandingMeters[axis]);
+      if (left.axis !== right.axis || direction(left) === direction(right))
+        throw new RangeError('Raised bridge ramps must meet opposite deck edges.');
+      const [{ boundsMeters, elevationMeters, thicknessMeters }] = this.platforms;
+      validateBridgeTerrain(
+        terrain,
+        arena,
+        {
+          boundsMeters,
+          elevationMeters,
+          undersideMeters: elevationMeters - thicknessMeters - SUPPORTED_BODY_HEIGHT_METERS,
+        },
+        this.connections,
+        this.groundBlockers,
+      );
+      this.bridgeGround = new BridgeGroundRouting(
+        terrain,
+        this.connections.map((connection, index) => this.rampSolid(connection, index)),
+        this.connections,
+      );
+      for (const connection of this.connections) {
+        const deckGate = bridgeLandingGate(
+          connection,
+          connection.upperLandingMeters,
+          CHARACTER_RADIUS_METERS,
+          'deck',
+        )!;
+        if (!this.supportPose(connection.toSurfaceId, deckGate, CHARACTER_RADIUS_METERS))
+          throw new RangeError('Raised bridge ramps require deck staging clearance.');
+      }
+    }
     for (const connection of this.connections) {
       const lower = this.supportPose(
         connection.connectionId,
@@ -395,21 +448,27 @@ export class WalkableStructureGeometry {
   ): PositionMeters | undefined {
     if (!finite(point.x) || !finite(point.z) || !finite(radiusMeters) || radiusMeters < 0)
       return undefined;
-    if (supportId === GROUND_SUPPORT_ID)
-      return inside(this.arena, point, radiusMeters) &&
-        !this.groundBlockers.some((bounds) => {
+    if (supportId === GROUND_SUPPORT_ID) {
+      const bridgeResting = this.bridgeGround !== undefined && radiusMeters > 0;
+      const clearance = radiusMeters + (bridgeResting ? STATIC_SAFETY_METERS : 0);
+      if (
+        !inside(this.arena, point, radiusMeters) ||
+        this.groundBlockers.some((bounds) => {
           const footprint = {
-            minX: bounds.minX - radiusMeters,
-            maxX: bounds.maxX + radiusMeters,
-            minZ: bounds.minZ - radiusMeters,
-            maxZ: bounds.maxZ + radiusMeters,
+            minX: bounds.minX - clearance,
+            maxX: bounds.maxX + clearance,
+            minZ: bounds.minZ - clearance,
+            maxZ: bounds.maxZ + clearance,
           };
-          return this.allowGroundTangency
+          return this.allowGroundTangency && !bridgeResting
             ? segmentEntersBounds({ from: point, to: point }, footprint)
             : inside(footprint, point);
         })
-        ? Object.freeze({ ...point, y: 0 })
-        : undefined;
+      )
+        return undefined;
+      const y = this.bridgeGround ? this.bridgeGround.elevation(point, radiusMeters) : 0;
+      return y === undefined ? undefined : Object.freeze({ ...point, y });
+    }
     const platform = this.platformById.get(supportId);
     if (platform)
       return inside(platform.boundsMeters, point, radiusMeters)
@@ -444,37 +503,80 @@ export class WalkableStructureGeometry {
     return this.supportPose(supportId, point, radiusMeters) !== undefined;
   }
 
+  limitBridgeGroundStep(
+    from: PositionMeters,
+    destination: PositionMeters,
+    allowanceMeters: number,
+  ): PositionMeters | undefined {
+    return this.bridgeGround?.limitStep(from, destination, allowanceMeters);
+  }
+
+  supportsTransition(from: SupportedPosition, to: SupportedPosition): boolean {
+    if (!this.bridgeGround) return true;
+    const departing = this.connectionById.get(from.supportId);
+    const arriving = this.connectionById.get(to.supportId);
+    const endpoint = departing
+      ? this.endpointForSurface(departing, to.supportId)
+      : arriving
+        ? this.endpointForSurface(arriving, from.supportId)
+        : undefined;
+    return (
+      endpoint !== undefined &&
+      Math.hypot(
+        endpoint.x - from.positionMeters.x,
+        endpoint.y - from.positionMeters.y,
+        endpoint.z - from.positionMeters.z,
+      ) <= EPSILON
+    );
+  }
+
   route(
     from: SupportedPosition,
     destination: SupportedPosition,
     radiusMeters = 0,
   ): readonly SurfaceRouteStep[] | undefined {
-    const fromRampToe =
-      from.supportId === GROUND_SUPPORT_ID &&
-      this.rampToeGate(from.positionMeters, radiusMeters) !== undefined &&
-      this.matchesSupport(from, 0);
+    const fromLanding =
+      this.matchesSupport(from, 0) &&
+      (from.supportId === GROUND_SUPPORT_ID
+        ? this.rampToeGate(from.positionMeters, radiusMeters) !== undefined
+        : this.bridgeDeckGate(from.supportId, from.positionMeters, radiusMeters) !== undefined);
     if (
-      (!this.matchesSupport(from, radiusMeters) && !fromRampToe) ||
+      (!this.matchesSupport(from, radiusMeters) && !fromLanding) ||
       !this.matchesSupport(destination, radiusMeters)
     )
       return undefined;
     if (from.supportId === destination.supportId)
       return from.supportId === GROUND_SUPPORT_ID
         ? this.groundRoute(from.positionMeters, destination.positionMeters, radiusMeters)
-        : Object.freeze([
-            {
-              ...destination,
-              positionMeters: freezePosition(destination.positionMeters),
-              kind: 'destination',
-            },
-          ]);
+        : this.deckRoute(
+            from.supportId,
+            from.positionMeters,
+            destination.positionMeters,
+            radiusMeters,
+          );
 
-    const direct = this.connections.find(
+    const direct = this.connections.filter(
       ({ fromSurfaceId, toSurfaceId }) =>
         (fromSurfaceId === from.supportId && toSurfaceId === destination.supportId) ||
         (toSurfaceId === from.supportId && fromSurfaceId === destination.supportId),
     );
-    if (direct) return this.surfaceToSurfaceRoute(from, destination, direct, radiusMeters);
+    if (direct.length && !this.bridgeGround)
+      return this.surfaceToSurfaceRoute(from, destination, direct[0], radiusMeters);
+    if (direct.length) {
+      let chosen: readonly SurfaceRouteStep[] | undefined;
+      let bestCost = Number.POSITIVE_INFINITY;
+      for (const connection of direct) {
+        const candidate = this.surfaceToSurfaceRoute(from, destination, connection, radiusMeters);
+        if (!candidate) continue;
+        const cost = this.bridgeRouteCost(from, candidate, radiusMeters);
+        // Connections are sorted by ID. Keep the first candidate in a cost tie.
+        if (cost < bestCost - EPSILON) {
+          chosen = candidate;
+          bestCost = cost;
+        }
+      }
+      return chosen;
+    }
 
     const fromConnection = this.connectionById.get(from.supportId);
     if (fromConnection) {
@@ -483,9 +585,12 @@ export class WalkableStructureGeometry {
       const afterTransition =
         destination.supportId === GROUND_SUPPORT_ID
           ? this.groundRoute(endpoint, destination.positionMeters, radiusMeters)
-          : Object.freeze([
-              this.step(destination.supportId, destination.positionMeters, 'destination'),
-            ]);
+          : this.deckRoute(
+              destination.supportId,
+              endpoint,
+              destination.positionMeters,
+              radiusMeters,
+            );
       if (!afterTransition) return undefined;
       return Object.freeze([
         this.step(fromConnection.connectionId, endpoint, 'traverse'),
@@ -500,7 +605,14 @@ export class WalkableStructureGeometry {
       const approach =
         from.supportId === GROUND_SUPPORT_ID
           ? this.groundRoute(from.positionMeters, endpoint, radiusMeters, 'approach', true)
-          : Object.freeze([this.step(from.supportId, endpoint, 'approach')]);
+          : this.deckRoute(
+              from.supportId,
+              from.positionMeters,
+              endpoint,
+              radiusMeters,
+              'approach',
+              true,
+            );
       if (!approach) return undefined;
       return Object.freeze([
         ...approach,
@@ -653,13 +765,18 @@ export class WalkableStructureGeometry {
     const approach =
       from.supportId === GROUND_SUPPORT_ID
         ? this.groundRoute(from.positionMeters, entry, radiusMeters, 'approach', true)
-        : Object.freeze([this.step(from.supportId, entry, 'approach')]);
+        : this.deckRoute(
+            from.supportId,
+            from.positionMeters,
+            entry,
+            radiusMeters,
+            'approach',
+            true,
+          );
     const departure =
       destination.supportId === GROUND_SUPPORT_ID
         ? this.groundRoute(exit, destination.positionMeters, radiusMeters)
-        : Object.freeze([
-            this.step(destination.supportId, destination.positionMeters, 'destination'),
-          ]);
+        : this.deckRoute(destination.supportId, exit, destination.positionMeters, radiusMeters);
     if (!approach || !departure) return undefined;
     return Object.freeze([
       ...approach,
@@ -672,6 +789,7 @@ export class WalkableStructureGeometry {
 
   /** The footprint-sized approach ends just outside the prism. The shared toe changes support. */
   private rampToeGate(point: PositionMeters, radius: number): PositionMeters | undefined {
+    if (this.bridgeGround) return this.bridgeGround.toeGate(point, radius);
     if (radius === 0) return undefined;
     for (const connection of this.connections) {
       if (connection.surfaceKind !== 'ramp') continue;
@@ -690,6 +808,63 @@ export class WalkableStructureGeometry {
     return undefined;
   }
 
+  private bridgeDeckGate(
+    supportId: Identifier,
+    point: PositionMeters,
+    radiusMeters: number,
+  ): PositionMeters | undefined {
+    if (!this.bridgeGround) return undefined;
+    for (const connection of this.connections) {
+      if (connection.toSurfaceId !== supportId) continue;
+      const gate = bridgeLandingGate(connection, point, radiusMeters, 'deck');
+      if (gate) return gate;
+    }
+    return undefined;
+  }
+
+  private deckRoute(
+    supportId: Identifier,
+    from: PositionMeters,
+    destination: PositionMeters,
+    radiusMeters: number,
+    finalKind: SurfaceRouteStep['kind'] = 'destination',
+    enteringRamp = false,
+  ): readonly SurfaceRouteStep[] {
+    if (!this.bridgeGround) return Object.freeze([this.step(supportId, destination, finalKind)]);
+    const fromGate = this.bridgeDeckGate(supportId, from, radiusMeters);
+    const toGate = enteringRamp
+      ? this.bridgeDeckGate(supportId, destination, radiusMeters)
+      : undefined;
+    if (fromGate && toGate && fromGate.x === toGate.x && fromGate.z === toGate.z)
+      return Object.freeze([this.step(supportId, destination, finalKind)]);
+    const points = [fromGate, toGate, destination].filter(
+      (point): point is PositionMeters => point !== undefined,
+    );
+    return Object.freeze(
+      points.map((point, index) =>
+        this.step(supportId, point, index === points.length - 1 ? finalKind : 'approach'),
+      ),
+    );
+  }
+
+  private bridgeRouteCost(
+    from: SupportedPosition,
+    route: readonly SurfaceRouteStep[],
+    radiusMeters: number,
+  ): number {
+    return route.reduce((cost, step, index) => {
+      const previous = route[index - 1] ?? from;
+      const start = previous.positionMeters;
+      const end = step.positionMeters;
+      return (
+        cost +
+        (step.supportId === GROUND_SUPPORT_ID && previous.supportId === GROUND_SUPPORT_ID
+          ? this.bridgeGround!.travelCost({ from: start, to: end }, radiusMeters)
+          : Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z))
+      );
+    }, 0);
+  }
+
   private groundRoute(
     from: PositionMeters,
     destination: PositionMeters,
@@ -697,6 +872,21 @@ export class WalkableStructureGeometry {
     finalKind: SurfaceRouteStep['kind'] = 'destination',
     allowRampToe = false,
   ): readonly SurfaceRouteStep[] | undefined {
+    if (this.bridgeGround) {
+      const points = this.bridgeGround.route(from, destination, radiusMeters, allowRampToe);
+      return (
+        points &&
+        Object.freeze(
+          points.map((point, index) =>
+            this.step(
+              GROUND_SUPPORT_ID,
+              { ...point, y: this.bridgeGround!.terrain.sample(point)!.heightMeters },
+              index === points.length - 1 ? finalKind : 'approach',
+            ),
+          ),
+        )
+      );
+    }
     const allowed = {
       minX: this.arena.minX + radiusMeters,
       maxX: this.arena.maxX - radiusMeters,

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const arena = '/?mode=command&arena=water-delivery&water-delivery-layout=wide&renderer=webgl';
 const camelId = 'cairo-water-camel';

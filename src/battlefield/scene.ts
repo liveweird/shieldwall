@@ -4,7 +4,6 @@ import {
   Color3,
   Color4,
   DirectionalLight,
-  DynamicTexture,
   EngineInstrumentation,
   HemisphericLight,
   Mesh,
@@ -51,13 +50,63 @@ import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import {
   FRANKISH_ARCHERS_RULESET_ID,
   FRANKISH_RULESET_ID,
+  RAISED_BRIDGE_RULESET_ID,
   supportsMeleeCadence,
 } from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
+import { HAMLET_YARD_SCENARIO_ID } from '../../packages/simulation/src/hamletYardScenario.js';
+import {
+  CROSSROADS_INN_BUILDING_ID,
+  CROSSROADS_INN_PIER_PREFIX,
+  CROSSROADS_INN_SCENARIO_ID,
+  CROSSROADS_INN_STABLE_ID,
+  CROSSROADS_INN_WALL_PREFIX,
+  CROSSROADS_INN_WELL_ID,
+} from '../../packages/simulation/src/crossroadsInnScenario.js';
+import {
+  BRIDGE_FORD_CAUSEWAY_BOUNDS,
+  BRIDGE_FORD_CAUSEWAY_ELEVATION,
+  BRIDGE_FORD_PARAPET_PREFIX,
+  BRIDGE_FORD_SCENARIO_ID,
+} from '../../packages/simulation/src/bridgeFordScenario.js';
+import {
+  KNIGHTS_TOWER_PIER_PREFIX,
+  KNIGHTS_TOWER_SCENARIO_ID,
+  KNIGHTS_TOWER_STOREHOUSE_ID,
+  KNIGHTS_TOWER_WALL_PREFIX,
+  KNIGHTS_TOWER_WELL_ID,
+} from '../../packages/simulation/src/knightsTowerScenario.js';
+import { MARSH_BASIN_SCENARIO_ID } from '../../packages/simulation/src/marshBasinScenario.js';
+import {
+  ABANDONED_VILLAGE_RUBBLE_PREFIX,
+  ABANDONED_VILLAGE_SCENARIO_ID,
+  ABANDONED_VILLAGE_WALL_PREFIX,
+} from '../../packages/simulation/src/abandonedVillageScenario.js';
+import {
+  OLD_CEMETERY_CHAPEL_ID,
+  OLD_CEMETERY_GRAVE_PREFIX,
+  OLD_CEMETERY_PIER_PREFIX,
+  OLD_CEMETERY_SCENARIO_ID,
+  OLD_CEMETERY_WALL_PREFIX,
+} from '../../packages/simulation/src/oldCemeteryScenario.js';
+import {
+  INHABITED_VILLAGE_BUILDING_PREFIX,
+  INHABITED_VILLAGE_CHAPEL_ID,
+  INHABITED_VILLAGE_COUNTER_ID,
+  INHABITED_VILLAGE_PLOT_PREFIX,
+  INHABITED_VILLAGE_SCENARIO_ID,
+  INHABITED_VILLAGE_WALL_PREFIX,
+  INHABITED_VILLAGE_WELL_PREFIX,
+} from '../../packages/simulation/src/inhabitedVillageScenario.js';
 import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
+import {
+  RIVERBANK_PORT_NORTH_WAREHOUSE_ID,
+  RIVERBANK_PORT_SCENARIO_ID,
+  RIVERBANK_PORT_SOUTH_WAREHOUSE_ID,
+} from '../../packages/simulation/src/riverbankPortScenario.js';
 import { GORGE_TRUNK_PREFIX } from '../../packages/simulation/src/woodedGorgeScenario.js';
 import { COVER_ROUTE_BUILDING_ID } from '../../packages/simulation/src/coverRouteScenario.js';
 import { BARRICADE_OBSTACLE_ID } from '../../packages/simulation/src/barricadeScenario.js';
@@ -68,7 +117,18 @@ import {
   type ArenaArtKind,
 } from './terrainMesh.js';
 import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js';
-import { createFrankishEstateArt, isFrankishEstateObstacle } from './frankishEstateArt.js';
+import {
+  createCrossroadsInnArt,
+  createFrankishEstateArt,
+  createInhabitedVillageArt,
+  createKnightsTowerStorehouseArt,
+  createRiverbankWarehouseArt,
+  isFrankishEstateObstacle,
+} from './frankishEstateArt.js';
+import { createFieldstoneWallArt } from './fieldstoneWallArt.js';
+import { createOldCemeteryArt } from './oldCemeteryArt.js';
+import { createTimberCausewayArt, createTimberCausewayParapetArt } from './bridgeFordArt.js';
+import { createStoneWellArt, createTimberBarrierArt } from './arenaProps.js';
 import { BattlefieldKeyboardCamera } from './keyboardCamera.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
@@ -95,6 +155,8 @@ import {
 import { applyWarriorAppearance } from './warriorAppearance.js';
 import { adaptFittedWarriorGear, createStowedSpear } from './fittedWarriorGear.js';
 import { loadWarriorContainer, WarriorRig, type WarriorRigSnapshot } from './warriorRig.js';
+import { WoundVisuals, type FigureWoundMarks } from './woundVisuals.js';
+import { WoundTrailVisuals } from './woundTrailVisuals.js';
 import {
   initialWarriorPoseState,
   poseTransitionTick,
@@ -129,6 +191,10 @@ import { HeardSoundVisuals, type HeardSoundVisualTelemetry } from './heardSoundV
 export type { HeardSoundVisualTelemetry } from './heardSoundVisuals.js';
 
 const GUARD_OFFSET = -0.058;
+
+function usesCliffHamletArt(scenarioId: string | undefined): boolean {
+  return scenarioId === 'cliff-hamlet' || scenarioId === HAMLET_YARD_SCENARIO_ID;
+}
 
 /** Art assignments for built-in drills with a designated, initially unmounted horse. */
 function hasAuthoredRidingTack(scenarioId: string, horseId: string): boolean {
@@ -320,6 +386,7 @@ type QualificationWindow = Window & {
 interface FigureSkin {
   art: WarriorArt;
   detail: WarriorDetail;
+  sourceContainer: AssetContainer;
   rootNodes: Node[];
   animations: AnimationGroup[];
   skeletons: Skeleton[];
@@ -331,6 +398,7 @@ interface FigureSkin {
   rigidShield?: RigidShieldHandle;
   reinGrip?: TransformNode;
   leadGrip?: TransformNode;
+  woundMarks?: FigureWoundMarks;
 }
 
 function handlingPose(clip: WarriorClip): boolean {
@@ -383,6 +451,13 @@ interface Figure {
   cartReins?: CartDrivingReins;
   leaderMarker?: Mesh;
   moraleMarker?: Mesh;
+}
+
+function isRiverbankPort(scenarioId: string | undefined): boolean {
+  return (
+    scenarioId === RIVERBANK_PORT_SCENARIO_ID ||
+    scenarioId === `${RIVERBANK_PORT_SCENARIO_ID}-occupied`
+  );
 }
 
 const FALLBACK_BOUNDS: ArenaBoundsMeters = { minX: -40, maxX: 40, minZ: -30, maxZ: 30 };
@@ -462,35 +537,6 @@ function material(scene: Scene, name: string, color: Color3): StandardMaterial {
   value.specularColor = new Color3(0.06, 0.06, 0.06);
   value.roughness = 0.9;
   return value;
-}
-
-function barricadeTexture(scene: Scene, widthMeters: number): DynamicTexture {
-  const width = 512;
-  const height = 128;
-  const texture = new DynamicTexture('barricade-boards', { width, height }, scene, true);
-  const paint = texture.getContext();
-  const count = Math.max(1, Math.round(widthMeters / 0.45));
-  const boardWidth = width / count;
-  for (let board = 0; board < count; board++) {
-    const x = board * boardWidth;
-    const shade = 27 + ((board * 13) % 12);
-    paint.fillStyle = `hsl(32 40% ${shade}%)`;
-    paint.fillRect(x, 0, boardWidth + 1, height);
-    paint.fillStyle = '#35271a';
-    paint.fillRect(x, 0, 2, height);
-    paint.fillStyle = '#ffffff22';
-    paint.fillRect(x + 4, 7 + ((board * 11) % 17), 2, 70);
-  }
-  for (const y of [26, 91]) {
-    paint.fillStyle = '#4f3722';
-    paint.fillRect(0, y, width, 9);
-    paint.fillStyle = '#231f1b';
-    for (let board = 0; board < count; board++) {
-      paint.fillRect((board + 0.5) * boardWidth - 1, y + 3, 3, 3);
-    }
-  }
-  texture.update();
-  return texture;
 }
 
 function boundsKey(bounds: ArenaBoundsMeters, obstacles: readonly ArenaObstacle[]): string {
@@ -605,6 +651,8 @@ export class BattlefieldScene {
   private readonly facingArrow: Mesh;
   private readonly shadows: ShadowGenerator;
   private readonly rigidShieldBatches: RigidShieldBatches;
+  private readonly woundVisuals: WoundVisuals;
+  private readonly woundTrails: WoundTrailVisuals;
   private readonly weather: WeatherEffects;
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
@@ -692,6 +740,8 @@ export class BattlefieldScene {
     qualificationHost?: RenderQualificationHost,
   ) {
     this.scene = warriorDefaults.reed.container.scene;
+    this.woundVisuals = new WoundVisuals(this.scene);
+    this.woundTrails = new WoundTrailVisuals(this.scene);
     for (const { art, container } of Object.values(warriorDefaults)) {
       this.importedWarriorAssets.set(`${art}-low`, { container });
     }
@@ -962,6 +1012,7 @@ export class BattlefieldScene {
       observation?.walkableStructure,
       bounds,
       observation?.scenarioId === 'split-rock-shelter',
+      observation?.rulesetId === RAISED_BRIDGE_RULESET_ID ? this.terrainModel : undefined,
     );
     this.updateHeardSounds();
     if (observation?.animalContacts !== undefined) {
@@ -1029,6 +1080,7 @@ export class BattlefieldScene {
       observation?.battleOutcome && observation.battleOutcome.status !== 'ongoing'
         ? observation.battleOutcome.resolvedTick
         : (observation?.tick ?? 0);
+    this.woundTrails.update(observation?.ownBloodMarks, effectTick, this.terrainModel);
     this.weatherVisual = this.weather.update(
       effectTick,
       observation?.environment,
@@ -1305,11 +1357,14 @@ export class BattlefieldScene {
       this.queueProjection();
       return;
     }
-    this.destinationMarker.position.set(
-      destination.x,
-      (destination.y ?? this.terrainMarkerHeight(destination)) + 0.045,
-      destination.z,
-    );
+    const showAboveWater =
+      this.observation?.rulesetId === RAISED_BRIDGE_RULESET_ID &&
+      destination.surfaceId === 'ground';
+    const elevation =
+      showAboveWater || destination.y === undefined
+        ? this.terrainMarkerHeight(destination)
+        : destination.y;
+    this.destinationMarker.position.set(destination.x, elevation + 0.045, destination.z);
     this.destinationMarker.setEnabled(true);
     this.queueHoverUpdate();
     this.queueProjection();
@@ -1380,14 +1435,15 @@ export class BattlefieldScene {
     const center = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
     let target = new Vector3(center.x, this.terrainMarkerHeight(center), center.z);
     if (preset === 'overview') {
+      const cliffHamlet = usesCliffHamletArt(this.observation?.scenarioId);
       this.camera.setTarget(target);
       this.camera.radius = Math.max(
         50,
         Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) *
-          (this.observation?.scenarioId === 'cliff-hamlet' ? 1.45 : 1.05),
+          (cliffHamlet ? 1.45 : 1.05),
       );
-      this.camera.beta = this.observation?.scenarioId === 'cliff-hamlet' ? 0.68 : 0.72;
-      if (this.observation?.scenarioId === 'cliff-hamlet') {
+      this.camera.beta = cliffHamlet ? 0.68 : 0.72;
+      if (cliffHamlet) {
         target.z -= 3;
         this.camera.setTarget(target);
       }
@@ -1634,6 +1690,8 @@ export class BattlefieldScene {
     this.dogLeads.clear();
     this.dromedaryLead?.dispose();
     this.rigidShieldBatches.dispose();
+    this.woundVisuals.dispose();
+    this.woundTrails.dispose();
     for (const { container } of this.importedWarriorAssets.values()) container?.dispose();
     this.importedWarriorAssets.clear();
     this.weather.dispose();
@@ -2290,13 +2348,19 @@ export class BattlefieldScene {
     hasSurface: boolean,
     showDetourMarkers: boolean,
   ): void {
-    const displayPoints =
-      this.terrainModel && !hasSurface
-        ? route
-            .slice(1)
-            .flatMap((point, index) =>
-              this.terrainModel!.splitGroundSegment({ from: route[index], to: point }),
-            )
+    const terrain = this.terrainModel;
+    const bridge = this.observation?.rulesetId === RAISED_BRIDGE_RULESET_ID;
+    const displayPoints: readonly RoutePreviewPoint[] =
+      terrain && (!hasSurface || bridge)
+        ? route.slice(1).flatMap<RoutePreviewPoint>((to, index) => {
+            const from = route[index];
+            if (hasSurface && (from.supportId !== 'ground' || to.supportId !== 'ground'))
+              return [from, to];
+            const points = terrain.splitGroundSegment({ from, to });
+            return bridge
+              ? points.map((point) => ({ ...point, y: this.terrainMarkerHeight(point) }))
+              : points;
+          })
         : route;
     const points = displayPoints.reduce<Vector3[]>((route, point) => {
       const next = new Vector3(
@@ -2317,7 +2381,7 @@ export class BattlefieldScene {
       this.createDashedRoute(points);
     }
     if (!showDetourMarkers) return;
-    const waypointPoints = this.terrainModel && !hasSurface ? route : points;
+    const waypointPoints = terrain && (!hasSurface || bridge) ? route : points;
     for (const [index, point] of waypointPoints.slice(1, -1).entries()) {
       const waypoint = MeshBuilder.CreateCylinder(
         `route-waypoint-${index}`,
@@ -2328,11 +2392,11 @@ export class BattlefieldScene {
         },
         this.scene,
       );
-      waypoint.position.set(
-        point.x,
-        (point.y ?? this.terrainMarkerHeight(point)) + ROUTE_HEIGHT_METERS,
-        point.z,
-      );
+      const elevation =
+        bridge && 'supportId' in point && point.supportId === 'ground'
+          ? this.terrainMarkerHeight(point)
+          : (point.y ?? this.terrainMarkerHeight(point));
+      waypoint.position.set(point.x, elevation + ROUTE_HEIGHT_METERS, point.z);
       waypoint.rotation.y = kind === 'single-file' ? Math.PI / 4 : 0;
       waypoint.material =
         kind === 'single-file' ? this.singleFileRouteMaterial : this.formationRouteMaterial;
@@ -2406,26 +2470,37 @@ export class BattlefieldScene {
     battleId?: string,
     scenarioId?: string,
   ): void {
+    const cliffHamlet = usesCliffHamletArt(scenarioId);
     const terrainKey = JSON.stringify([battleId, scenarioId, bounds, specification !== undefined]);
     if (terrainKey !== this.currentTerrainKey) {
-      const enteringCliffHamlet = scenarioId === 'cliff-hamlet' && this.arenaArt !== 'cliff-hamlet';
+      const enteringCliffHamlet = cliffHamlet && this.arenaArt !== 'cliff-hamlet';
       this.currentTerrainKey = terrainKey;
-      this.arenaArt =
-        scenarioId?.startsWith('wooded-gorge-') || scenarioId === 'split-rock-shelter'
+      this.arenaArt = isRiverbankPort(scenarioId)
+        ? 'riverbank-port'
+        : scenarioId?.startsWith('wooded-gorge-') || scenarioId === 'split-rock-shelter'
           ? 'wooded-gorge'
-          : scenarioId === 'frankish-estate'
-            ? 'frankish-estate'
-            : scenarioId === 'cliff-hamlet'
-              ? 'cliff-hamlet'
-              : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
-                ? 'barricade-trial'
-                : structureIds.length > 0
-                  ? 'timber'
-                  : specification?.cells.some(
-                        ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
-                      )
-                    ? 'ford'
-                    : 'meadow';
+          : scenarioId === MARSH_BASIN_SCENARIO_ID
+            ? 'marsh'
+            : scenarioId === INHABITED_VILLAGE_SCENARIO_ID
+              ? 'inhabited-village'
+              : scenarioId === OLD_CEMETERY_SCENARIO_ID
+                ? 'old-cemetery'
+                : scenarioId === ABANDONED_VILLAGE_SCENARIO_ID
+                  ? 'abandoned-village'
+                  : scenarioId === 'frankish-estate'
+                    ? 'frankish-estate'
+                    : cliffHamlet
+                      ? 'cliff-hamlet'
+                      : scenarioId === 'barricade-trial-open' ||
+                          scenarioId === 'barricade-trial-barricaded'
+                        ? 'barricade-trial'
+                        : structureIds.length > 0
+                          ? 'timber'
+                          : specification?.cells.some(
+                                ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                              )
+                            ? 'ford'
+                            : 'meadow';
       if (enteringCliffHamlet) this.camera.alpha = -1.08;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
@@ -2461,25 +2536,41 @@ export class BattlefieldScene {
       surroundings.checkCollisions = true;
       surroundings.receiveShadows = true;
       if (this.terrainModel && specification) {
-        const flankingTree = obstacles.find(({ obstacleId }) => obstacleId === FLANKING_TREE_ID);
+        const suppressedVegetationPoints = obstacles
+          .filter(
+            ({ obstacleId }) =>
+              obstacleId === FLANKING_TREE_ID || obstacleId.startsWith(GORGE_TRUNK_PREFIX),
+          )
+          .map(({ boundsMeters }) => ({
+            x: (boundsMeters.minX + boundsMeters.maxX) / 2,
+            z: (boundsMeters.minZ + boundsMeters.maxZ) / 2,
+          }));
         const meshes = createTerrainMeshes(
           this.scene,
           this.arenaRoot,
           this.terrainModel,
           specification,
           this.arenaArt,
-          flankingTree
-            ? {
-                suppressedVegetationPoints: [
-                  {
-                    x: (flankingTree.boundsMeters.minX + flankingTree.boundsMeters.maxX) / 2,
-                    z: (flankingTree.boundsMeters.minZ + flankingTree.boundsMeters.maxZ) / 2,
-                  },
-                ],
-              }
-            : undefined,
+          { suppressedVegetationPoints },
         );
         this.terrain = meshes.ground;
+        if (scenarioId === BRIDGE_FORD_SCENARIO_ID) {
+          createTimberCausewayArt(this.scene, this.arenaRoot, {
+            boundsMeters: BRIDGE_FORD_CAUSEWAY_BOUNDS,
+            elevationMeters: BRIDGE_FORD_CAUSEWAY_ELEVATION,
+          });
+        }
+        if (isRiverbankPort(scenarioId)) {
+          for (const [minZ, maxZ] of [
+            [-9, -7],
+            [7, 9],
+          ]) {
+            createTimberCausewayArt(this.scene, this.arenaRoot, {
+              boundsMeters: { minX: -3, maxX: 3, minZ, maxZ },
+              elevationMeters: 0.25,
+            });
+          }
+        }
         let surroundingsCover = 0;
         const surroundingsTint = drySurroundings.clone();
         let surroundingsColors: Float32Array | undefined;
@@ -2543,24 +2634,172 @@ export class BattlefieldScene {
       if (this.terrainVisual)
         this.terrainVisual = { ...this.terrainVisual, estateBuildings: estateObstacles.length };
     }
-    const cliffHamletObstacles =
-      scenarioId === 'cliff-hamlet'
-        ? observedObstacles.filter(({ obstacleId }) => isCliffHamletObstacle(obstacleId))
-        : [];
+    const cliffHamletObstacles = cliffHamlet
+      ? observedObstacles.filter(({ obstacleId }) => isCliffHamletObstacle(obstacleId))
+      : [];
     if (cliffHamletObstacles.length > 0) {
       const hamlet = createCliffHamletArt(this.scene, this.obstacleRoot, cliffHamletObstacles);
       for (const mesh of hamlet.decoration) this.shadows.addShadowCaster(mesh, false);
     }
+    const crossroadsInn = scenarioId === CROSSROADS_INN_SCENARIO_ID;
+    const crossroadsBuildings = crossroadsInn
+      ? observedObstacles.filter(
+          ({ obstacleId }) =>
+            obstacleId === CROSSROADS_INN_BUILDING_ID || obstacleId === CROSSROADS_INN_STABLE_ID,
+        )
+      : [];
+    if (crossroadsBuildings.length > 0)
+      createCrossroadsInnArt(this.scene, this.obstacleRoot, crossroadsBuildings, this.shadows);
+    const warehouses = isRiverbankPort(scenarioId)
+      ? observedObstacles.filter(
+          ({ obstacleId }) =>
+            obstacleId === RIVERBANK_PORT_NORTH_WAREHOUSE_ID ||
+            obstacleId === RIVERBANK_PORT_SOUTH_WAREHOUSE_ID,
+        )
+      : [];
+    if (warehouses.length > 0)
+      createRiverbankWarehouseArt(this.scene, this.obstacleRoot, warehouses, this.shadows);
+    const oldCemetery = scenarioId === OLD_CEMETERY_SCENARIO_ID;
+    if (oldCemetery) {
+      const chapel = observedObstacles.find(
+        ({ obstacleId }) => obstacleId === OLD_CEMETERY_CHAPEL_ID,
+      );
+      const graves = observedObstacles.filter(({ obstacleId }) =>
+        obstacleId.startsWith(OLD_CEMETERY_GRAVE_PREFIX),
+      );
+      createOldCemeteryArt(this.scene, this.obstacleRoot, chapel, graves, this.shadows);
+    }
+    const inhabitedVillage = scenarioId === INHABITED_VILLAGE_SCENARIO_ID;
+    if (inhabitedVillage) {
+      const chapel = observedObstacles.find(
+        ({ obstacleId }) => obstacleId === INHABITED_VILLAGE_CHAPEL_ID,
+      );
+      createOldCemeteryArt(this.scene, this.obstacleRoot, chapel, [], this.shadows);
+      createInhabitedVillageArt(this.scene, this.obstacleRoot, observedObstacles, this.shadows);
+    }
     const ordinaryObstacles = observedObstacles.filter(
       ({ obstacleId }) =>
         !isFrankishEstateObstacle(scenarioId, obstacleId) &&
-        (scenarioId !== 'cliff-hamlet' || !isCliffHamletObstacle(obstacleId)),
+        (!cliffHamlet || !isCliffHamletObstacle(obstacleId)),
     );
+    const hamletYard = scenarioId === HAMLET_YARD_SCENARIO_ID;
+    const knightsTower = scenarioId === KNIGHTS_TOWER_SCENARIO_ID;
+    const abandonedVillage = scenarioId === ABANDONED_VILLAGE_SCENARIO_ID;
     for (const obstacle of ordinaryObstacles) {
-      const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
-      const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
+      if (crossroadsBuildings.includes(obstacle) || warehouses.includes(obstacle)) continue;
+      if (inhabitedVillage) {
+        const { obstacleId } = obstacle;
+        if (obstacleId.startsWith(INHABITED_VILLAGE_BUILDING_PREFIX)) continue;
+        const perimeter = obstacleId.startsWith(INHABITED_VILLAGE_WALL_PREFIX);
+        if (
+          perimeter ||
+          obstacleId.startsWith(INHABITED_VILLAGE_PLOT_PREFIX) ||
+          obstacleId === INHABITED_VILLAGE_COUNTER_ID
+        ) {
+          const wall = createTimberBarrierArt(
+            this.scene,
+            this.obstacleRoot,
+            obstacle,
+            perimeter ? 'palisade' : 'fence',
+          );
+          this.shadows.addShadowCaster(wall, false);
+          continue;
+        }
+      }
+      if (oldCemetery) {
+        const { obstacleId } = obstacle;
+        if (
+          obstacleId === OLD_CEMETERY_CHAPEL_ID ||
+          obstacleId.startsWith(OLD_CEMETERY_GRAVE_PREFIX)
+        )
+          continue;
+        const pier = obstacleId.startsWith(OLD_CEMETERY_PIER_PREFIX);
+        if (pier || obstacleId.startsWith(OLD_CEMETERY_WALL_PREFIX)) {
+          const wall = createFieldstoneWallArt(
+            this.scene,
+            this.obstacleRoot,
+            obstacle,
+            pier ? 'pier' : 'wall',
+          );
+          this.shadows.addShadowCaster(wall, false);
+          continue;
+        }
+      }
+      if (abandonedVillage) {
+        const rubble = obstacle.obstacleId.startsWith(ABANDONED_VILLAGE_RUBBLE_PREFIX);
+        if (rubble || obstacle.obstacleId.startsWith(ABANDONED_VILLAGE_WALL_PREFIX)) {
+          const ruin = createFieldstoneWallArt(
+            this.scene,
+            this.obstacleRoot,
+            obstacle,
+            rubble ? 'rubble' : 'wall',
+          );
+          this.shadows.addShadowCaster(ruin, false);
+          continue;
+        }
+      }
+      if (knightsTower && obstacle.obstacleId === KNIGHTS_TOWER_STOREHOUSE_ID) {
+        createKnightsTowerStorehouseArt(this.scene, this.obstacleRoot, obstacle, this.shadows);
+        continue;
+      }
+      if (
+        scenarioId === BRIDGE_FORD_SCENARIO_ID &&
+        obstacle.obstacleId.startsWith(BRIDGE_FORD_PARAPET_PREFIX)
+      ) {
+        const parapet = createTimberCausewayParapetArt(this.scene, this.obstacleRoot, obstacle);
+        this.shadows.addShadowCaster(parapet, false);
+        continue;
+      }
+      const isCoveredWell =
+        (inhabitedVillage && obstacle.obstacleId.startsWith(INHABITED_VILLAGE_WELL_PREFIX)) ||
+        (hamletYard && obstacle.obstacleId === 'hamlet-yard-well') ||
+        (knightsTower && obstacle.obstacleId === KNIGHTS_TOWER_WELL_ID) ||
+        (crossroadsInn && obstacle.obstacleId === CROSSROADS_INN_WELL_ID);
+      if (isCoveredWell) {
+        const { decoration } = createStoneWellArt(
+          this.scene,
+          this.obstacleRoot,
+          obstacle,
+          'closed',
+        );
+        this.shadows.addShadowCaster(decoration, false);
+        continue;
+      }
+      if (crossroadsInn || knightsTower) {
+        const pier = obstacle.obstacleId.startsWith(
+          knightsTower ? KNIGHTS_TOWER_PIER_PREFIX : CROSSROADS_INN_PIER_PREFIX,
+        );
+        const stoneWall = knightsTower
+          ? obstacle.obstacleId.startsWith(KNIGHTS_TOWER_WALL_PREFIX) ||
+            obstacle.obstacleId.startsWith('tower-')
+          : obstacle.obstacleId.startsWith(CROSSROADS_INN_WALL_PREFIX);
+        if (pier || stoneWall) {
+          const wall = createFieldstoneWallArt(
+            this.scene,
+            this.obstacleRoot,
+            obstacle,
+            pier ? 'pier' : 'wall',
+          );
+          this.shadows.addShadowCaster(wall, false);
+          continue;
+        }
+      }
+      const isYardFence = hamletYard && obstacle.obstacleId.startsWith('hamlet-yard-fence-');
+      const isYardGatePost = hamletYard && obstacle.obstacleId.startsWith('hamlet-yard-gate-');
+      if (isRidgeFence || isBarricade || isYardFence || isYardGatePost) {
+        const barrier = createTimberBarrierArt(
+          this.scene,
+          this.obstacleRoot,
+          obstacle,
+          isYardGatePost ? 'gate' : isBarricade ? 'barricade' : 'fence',
+        );
+        this.shadows.addShadowCaster(barrier, false);
+        continue;
+      }
+      const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
+      const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
       const isFlankingTree = obstacle.obstacleId === FLANKING_TREE_ID;
       const isGorgeTrunk = obstacle.obstacleId.startsWith(GORGE_TRUNK_PREFIX);
       const isTree = isFlankingTree || isGorgeTrunk;
@@ -2580,19 +2819,13 @@ export class BattlefieldScene {
       rock.position.set(centerX, baseElevation + obstacleBodyHeight / 2, centerZ);
       const obstacleMaterial = material(
         this.scene,
-        `${isRidgeFence || isTree ? 'timber' : isFlankingBuilding ? 'plaster' : 'stone'}-${obstacle.obstacleId}`,
+        `${isTree ? 'timber' : isFlankingBuilding ? 'plaster' : 'stone'}-${obstacle.obstacleId}`,
         isTree
           ? new Color3(0.3, 0.18, 0.08)
           : isFlankingBuilding
             ? new Color3(0.52, 0.45, 0.33)
-            : isRidgeFence
-              ? new Color3(0.27, 0.15, 0.075)
-              : arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
+            : arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
       );
-      if (isBarricade) {
-        obstacleMaterial.diffuseColor = Color3.White();
-        obstacleMaterial.diffuseTexture = barricadeTexture(this.scene, obstacleWidth);
-      }
       rock.material = obstacleMaterial;
       rock.parent = this.obstacleRoot;
       rock.isPickable = true;
@@ -2911,6 +3144,7 @@ export class BattlefieldScene {
     const skin: FigureSkin = {
       art: imported.art,
       detail,
+      sourceContainer: container,
       rootNodes: instance.rootNodes,
       animations: instance.animationGroups,
       skeletons: instance.skeletons,
@@ -3051,6 +3285,12 @@ export class BattlefieldScene {
     if (figure.skin.art !== previous.art) delete figure.poseTransition;
     this.setStowedGear(figure);
     this.applyFigurePose(figure, figure.lastPoseTick);
+    if (previous.woundMarks) {
+      const owner = this.observation?.ownEntities.find(
+        ({ entityId }) => entityId === figure.entityId,
+      );
+      if (owner) this.updateWoundMarks(figure, owner);
+    }
     this.disposeFigureSkin(previous);
     this.syncFigureShadowCasters(figure);
   }
@@ -3270,7 +3510,29 @@ export class BattlefieldScene {
       entity.moraleState?.status,
       entity.condition?.incapacitated === true,
     );
+    this.updateWoundMarks(figure, entity);
     this.removeLastSeen(entity.entityId);
+  }
+
+  private updateWoundMarks(figure: Figure, entity: LivingEntity): void {
+    const { skin } = figure;
+    if (
+      !skin.woundMarks &&
+      skin.skeletons[0] &&
+      entity.condition?.wounds.some(({ kind }) => kind === 'cut' || kind === 'puncture')
+    ) {
+      const sourceSkeleton = skin.sourceContainer.skeletons[0];
+      const source = sourceSkeleton
+        ? {
+            skeleton: sourceSkeleton,
+            body: skin.sourceContainer.meshes.filter(
+              (mesh) => mesh.getTotalVertices() > 0 && belongsToSourceNode(mesh, 'Body'),
+            ),
+          }
+        : undefined;
+      skin.woundMarks = this.woundVisuals.bind(figure.entityId, skin.skeletons[0], source);
+    }
+    skin.woundMarks?.update(entity.condition, entity.meleeState);
   }
 
   private updateEnemyFigure(
@@ -3429,6 +3691,7 @@ export class BattlefieldScene {
   }
 
   private disposeFigureSkin(skin: FigureSkin): void {
+    skin.woundMarks?.dispose();
     this.rigidShieldBatches.detach(skin.rigidShield);
     for (const mesh of skin.meshes) this.shadows.removeShadowCaster(mesh, false);
     for (const animation of skin.animations) animation.dispose();

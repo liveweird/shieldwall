@@ -9,7 +9,7 @@ import {
   type Terrain,
   type VehicleInitialization,
 } from '../../contracts/src/index.js';
-import { COMBINED_SKIRMISH_RULESET_ID } from './rulesets.js';
+import { BOW_COMMITMENT_RULESET_ID, COMBINED_SKIRMISH_RULESET_ID } from './rulesets.js';
 import { createWeatherDefinition } from './weatherScenario.js';
 
 export type CombinedSkirmishSize = 24 | 80 | 200;
@@ -269,7 +269,10 @@ function addSpecialists(
 }
 
 /** A deterministic mixed-force battle with symmetric specialist roles and 24/80/200 actors. */
-export function createCombinedSkirmishScenario(size: CombinedSkirmishSize = 24): Scenario {
+export function createCombinedSkirmishScenario(
+  size: CombinedSkirmishSize = 24,
+  { bowCommitment = false }: { readonly bowCommitment?: boolean } = {},
+): Scenario {
   const entities: Scenario['entities'] = [];
   const groups: Scenario['groups'] = [];
   const animals: AnimalInitialization[] = [];
@@ -288,7 +291,7 @@ export function createCombinedSkirmishScenario(size: CombinedSkirmishSize = 24):
   return {
     schemaVersion: 1,
     scenarioId: `m5-combined-skirmish-${size}`,
-    rulesetId: COMBINED_SKIRMISH_RULESET_ID,
+    rulesetId: bowCommitment ? BOW_COMMITMENT_RULESET_ID : COMBINED_SKIRMISH_RULESET_ID,
     seed: 150_500 + size,
     tickHz: TICK_HZ,
     arenaBoundsMeters: BOUNDS,

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 import { visibleWarriorMeshes } from './warriorMeshes.js';
 
 function metric(page: Page, name: string) {

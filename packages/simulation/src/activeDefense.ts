@@ -24,7 +24,7 @@ type DefensePhase = Extract<MeleeState, { phase: 'shield-defense' | 'weapon-parr
 const FULL_TURN = Math.PI * 2;
 const SHIELD_STAMINA = 0.025;
 const WEAPON_STAMINA = 0.036;
-const MINIMUM_SHIELD_CONTROL = 0.4;
+export const MINIMUM_SHIELD_CONTROL = 0.4;
 const MINIMUM_WEAPON_CONTROL = 0.44;
 
 export function isDefensePhase(state: MeleeState | undefined): state is DefensePhase {

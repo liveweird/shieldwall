@@ -2187,6 +2187,7 @@
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
+              "l18-bow-commitment-v1",
               "l03-dromedary-v1",
               "l03-pack-delivery-v1"
             ]
@@ -2347,7 +2348,8 @@
                   "l10-tower-v1",
                   "l10-tower-companies-v1",
                   "l10-overlap-ramp-v1",
-                  "l14a-rock-shelter-v1"
+                  "l14a-rock-shelter-v1",
+                  "l20d-bridge-v1"
                 ]
               }
             }
@@ -2381,7 +2383,8 @@
                   "l10-overlap-v1",
                   "l10-overlap-v2",
                   "l10-overlap-combat-v1",
-                  "l10-overlap-ramp-v1"
+                  "l10-overlap-ramp-v1",
+                  "l20d-bridge-v1"
                 ]
               }
             }
@@ -2391,8 +2394,28 @@
         {
           "if": {
             "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l20d-bridge-v1" } }
+          },
+          "then": {
+            "required": ["terrain"],
             "properties": {
-              "rulesetId": { "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1"] }
+              "terrain": true,
+              "walkableStructure": { "$ref": "#/$defs/RaisedBridgeConnectionFields" }
+            }
+          },
+          "else": {
+            "properties": {
+              "walkableStructure": { "$ref": "#/$defs/SingleWalkableConnectionFields" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": {
+              "rulesetId": {
+                "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1", "l20d-bridge-v1"]
+              }
             }
           },
           "else": {
@@ -2422,6 +2445,7 @@
                   "l13-evasive-footwork-v1",
                   "l13-infantry-charge-v1",
                   "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1",
@@ -2468,6 +2492,7 @@
                   "l13-active-defense-v1",
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1"
@@ -2491,7 +2516,9 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["l13-weapon-loss-v1", "l13-weapon-pickup-v1"] }
+              "rulesetId": {
+                "enum": ["l13-weapon-loss-v1", "l19-shield-grip-v1", "l13-weapon-pickup-v1"]
+              }
             }
           },
           "else": {
@@ -2708,7 +2735,13 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["m5-draft-transport-v1", "m5-combined-skirmish-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "m5-draft-transport-v1",
+                  "m5-combined-skirmish-v1",
+                  "l18-bow-commitment-v1"
+                ]
+              }
             }
           },
           "then": { "required": ["vehicles"], "properties": { "vehicles": true } },
@@ -2716,7 +2749,11 @@
         },
         {
           "if": {
-            "properties": { "rulesetId": { "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1"] } }
+            "properties": {
+              "rulesetId": {
+                "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1", "l18-bow-commitment-v1"]
+              }
+            }
           },
           "then": { "required": ["dogHandlers"], "properties": { "dogHandlers": true } },
           "else": { "properties": { "dogHandlers": false } }
@@ -3740,6 +3777,16 @@
         "targetId": { "$ref": "#/$defs/Identifier" }
       }
     },
+    "OwnBloodMark": {
+      "type": "object",
+      "required": ["tick", "positionMeters", "intensity"],
+      "additionalProperties": false,
+      "properties": {
+        "tick": { "$ref": "#/$defs/Tick" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "intensity": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+      }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
@@ -3754,7 +3801,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l16-archer-distribution-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l16-archer-distribution-v1", "l18-bow-commitment-v1"] }
+            }
           },
           "then": { "required": ["archerFocus"], "properties": { "archerFocus": true } },
           "else": { "properties": { "archerFocus": false } }
@@ -3784,6 +3833,7 @@
                   "l13-active-defense-v1",
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1"
@@ -3816,7 +3866,9 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l13-weapon-loss-v1", "l13-weapon-pickup-v1"] }
+              "rulesetId": {
+                "enum": ["l13-weapon-loss-v1", "l19-shield-grip-v1", "l13-weapon-pickup-v1"]
+              }
             }
           },
           "then": { "required": ["groundWeapons"], "properties": { "groundWeapons": true } },
@@ -3997,7 +4049,8 @@
                   "l10-tower-v1",
                   "l10-tower-companies-v1",
                   "l10-overlap-ramp-v1",
-                  "l14a-rock-shelter-v1"
+                  "l14a-rock-shelter-v1",
+                  "l20d-bridge-v1"
                 ]
               }
             }
@@ -4028,8 +4081,28 @@
         {
           "if": {
             "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l20d-bridge-v1" } }
+          },
+          "then": {
+            "required": ["terrain"],
             "properties": {
-              "rulesetId": { "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1"] }
+              "terrain": true,
+              "walkableStructure": { "$ref": "#/$defs/RaisedBridgeConnectionFields" }
+            }
+          },
+          "else": {
+            "properties": {
+              "walkableStructure": { "$ref": "#/$defs/SingleWalkableConnectionFields" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": {
+              "rulesetId": {
+                "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1", "l20d-bridge-v1"]
+              }
             }
           },
           "else": {
@@ -4263,6 +4336,7 @@
                   "m5-draft-transport-v1",
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1",
+                  "l18-bow-commitment-v1",
                   "l03-dromedary-v1",
                   "l03-pack-delivery-v1"
                 ]
@@ -4330,7 +4404,8 @@
                   "l01-mounted-ford-v2",
                   "l08-terrain-gates-v10",
                   "m5-draft-transport-v1",
-                  "m5-combined-skirmish-v1"
+                  "m5-combined-skirmish-v1",
+                  "l18-bow-commitment-v1"
                 ]
               }
             }
@@ -4342,7 +4417,13 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["m5-draft-transport-v1", "m5-combined-skirmish-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "m5-draft-transport-v1",
+                  "m5-combined-skirmish-v1",
+                  "l18-bow-commitment-v1"
+                ]
+              }
             }
           },
           "then": {
@@ -4354,7 +4435,11 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1"] } }
+            "properties": {
+              "rulesetId": {
+                "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1", "l18-bow-commitment-v1"]
+              }
+            }
           },
           "then": { "required": ["warDogs"], "properties": { "warDogs": true } },
           "else": { "properties": { "warDogs": false } }
@@ -4427,6 +4512,11 @@
           "items": {
             "$ref": "#/$defs/LivingEntity"
           }
+        },
+        "ownBloodMarks": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/OwnBloodMark" }
         },
         "groundWeapons": {
           "type": "array",
@@ -4649,6 +4739,7 @@
             },
             "includeMoveFrameFacing": { "const": true },
             "includeMoveWaypointRefs": { "const": true },
+            "includeOwnBloodMarks": { "const": true },
             "initialRate": {
               "$ref": "#/$defs/BattleRate"
             }
@@ -4671,6 +4762,7 @@
             "viewFactionId": {
               "$ref": "#/$defs/Identifier"
             },
+            "includeOwnBloodMarks": { "const": true },
             "initialRate": {
               "$ref": "#/$defs/BattleRate"
             }
@@ -4898,6 +4990,7 @@
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
+              "l18-bow-commitment-v1",
               "l03-dromedary-v1",
               "l03-pack-delivery-v1"
             ]
@@ -5042,7 +5135,8 @@
                   "l01-mounted-ford-v2",
                   "l08-terrain-gates-v10",
                   "m5-draft-transport-v1",
-                  "m5-combined-skirmish-v1"
+                  "m5-combined-skirmish-v1",
+                  "l18-bow-commitment-v1"
                 ]
               }
             }
@@ -5053,7 +5147,13 @@
         {
           "if": {
             "properties": {
-              "rulesetId": { "enum": ["m5-draft-transport-v1", "m5-combined-skirmish-v1"] }
+              "rulesetId": {
+                "enum": [
+                  "m5-draft-transport-v1",
+                  "m5-combined-skirmish-v1",
+                  "l18-bow-commitment-v1"
+                ]
+              }
             }
           },
           "then": {
@@ -5064,7 +5164,11 @@
         },
         {
           "if": {
-            "properties": { "rulesetId": { "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1"] } }
+            "properties": {
+              "rulesetId": {
+                "enum": ["m5-war-dogs-v1", "m5-combined-skirmish-v1", "l18-bow-commitment-v1"]
+              }
+            }
           },
           "then": { "required": ["finalWarDogs"], "properties": { "finalWarDogs": true } },
           "else": { "properties": { "finalWarDogs": false } }
@@ -5542,6 +5646,24 @@
         "surfaceKind": { "const": "ramp" }
       }
     },
+    "RaisedBridgeConnectionFields": {
+      "type": "object",
+      "properties": {
+        "stairs": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["surfaceKind"],
+            "properties": { "surfaceKind": { "const": "ramp" } }
+          }
+        }
+      }
+    },
+    "SingleWalkableConnectionFields": {
+      "type": "object",
+      "properties": { "stairs": { "type": "array", "maxItems": 1 } }
+    },
     "WalkableStructure": {
       "type": "object",
       "required": ["platforms", "stairs"],
@@ -5556,7 +5678,7 @@
         "stairs": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 1,
+          "maxItems": 2,
           "items": { "$ref": "#/$defs/WalkableStair" }
         }
       }

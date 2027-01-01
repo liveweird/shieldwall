@@ -99,6 +99,7 @@ import {
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { NORSE_BELT_KNIFE_PROFILE_ID, resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
+import { WoundTrails } from './woundTrails.js';
 import {
   COMBAT_FORMATION_PACE_FACTOR,
   localCombatApproaches,
@@ -108,7 +109,7 @@ import {
 import { fallenBodyContact, firstBodyContact } from './meleeGeometry.js';
 import { type HorseCombatHit, type MountedCombatContext } from './mountedCombat.js';
 import { ProjectileSystem } from './projectiles.js';
-import { RangedCombat } from './ranged.js';
+import { RangedCombat, type RangedDiagnosticEvent } from './ranged.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
 import {
   createBattleVisibilityGeometry,
@@ -154,6 +155,8 @@ import {
   DRAFT_TRANSPORT_RULESET_ID,
   WAR_DOG_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
+  BOW_COMMITMENT_RULESET_ID,
+  supportsCombinedSkirmishRuleset,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   MOUNTED_FORD_RULESET_ID,
   FERRY_RULESET_ID,
@@ -166,6 +169,7 @@ import {
   PACK_DELIVERY_RULESET_ID,
   OVERLAP_COMBAT_RULESET_ID,
   OVERLAP_RAMP_RULESET_ID,
+  RAISED_BRIDGE_RULESET_ID,
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
@@ -183,6 +187,7 @@ import {
   supportsLocalGuard,
   INFANTRY_CHARGE_RULESET_ID,
   WEAPON_LOSS_RULESET_ID,
+  SHIELD_GRIP_RULESET_ID,
   WEAPON_PICKUP_RULESET_ID,
   SIDEARM_RULESET_ID,
   REORIENTATION_RULESET_ID,
@@ -281,6 +286,7 @@ import {
   type SupportedSweep,
 } from './surfaceMovement.js';
 import {
+  GROUND_SUPPORT_ID,
   SUPPORTED_BODY_HEIGHT_METERS,
   WalkableStructureGeometry,
   validateSurfaceAssignments,
@@ -521,6 +527,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return WAR_DOG_RULESET_ID;
     case COMBINED_SKIRMISH_RULESET_ID:
       return COMBINED_SKIRMISH_RULESET_ID;
+    case BOW_COMMITMENT_RULESET_ID:
+      return BOW_COMMITMENT_RULESET_ID;
     case MOUNTED_FORD_RULESET_ID:
       return MOUNTED_FORD_RULESET_ID;
     case MOUNTED_FORD_CURRENT_RULESET_ID:
@@ -548,7 +556,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case OVERLAP_COMBAT_RULESET_ID:
       return OVERLAP_COMBAT_RULESET_ID;
     case OVERLAP_RAMP_RULESET_ID:
-      return OVERLAP_RAMP_RULESET_ID;
+    case RAISED_BRIDGE_RULESET_ID:
+      return rulesetId;
     case ROCK_SHELTER_RULESET_ID:
       return ROCK_SHELTER_RULESET_ID;
     case TOWER_RULESET_ID:
@@ -564,6 +573,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case EVASIVE_FOOTWORK_RULESET_ID:
     case INFANTRY_CHARGE_RULESET_ID:
     case WEAPON_LOSS_RULESET_ID:
+    case SHIELD_GRIP_RULESET_ID:
     case WEAPON_PICKUP_RULESET_ID:
     case SIDEARM_RULESET_ID:
     case REORIENTATION_RULESET_ID:
@@ -1140,6 +1150,7 @@ export class BattleSession {
   private nextTerrainTrafficTick = 0;
   private readonly terrainTrafficWaiters = new Map<GroupState, Identifier | undefined>();
   private readonly meleeCombat?: MeleeCombat;
+  private readonly woundTrails?: WoundTrails;
   private readonly rangedCombat?: RangedCombat;
   private readonly projectiles?: ProjectileSystem;
   private readonly trafficReservations: TrafficReservation[] = [];
@@ -1159,6 +1170,7 @@ export class BattleSession {
     battleId: string,
     value: unknown,
     private readonly spatialFactory?: StaticSpatialFactory,
+    onRangedDiagnostic?: (event: RangedDiagnosticEvent) => void,
   ) {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
@@ -1179,7 +1191,7 @@ export class BattleSession {
       parsed.animals?.some(({ profileId }) => profileId === 'dromedary-v1')
     )
       invalidScenario('The dromedary profile requires the dromedary ruleset.');
-    const combined = parsed.rulesetId === COMBINED_SKIRMISH_RULESET_ID;
+    const combined = supportsCombinedSkirmishRuleset(parsed.rulesetId);
     if (
       parsed.rulesetId === MOUNTED_COMBAT_RULESET_ID ||
       parsed.rulesetId === MOUNTED_CHARGE_RULESET_ID ||
@@ -1227,6 +1239,7 @@ export class BattleSession {
       );
     if (
       supportsOverlapRuleset(parsed.rulesetId) &&
+      parsed.rulesetId !== RAISED_BRIDGE_RULESET_ID &&
       parsed.terrain &&
       (parsed.terrain.heightsMeters.some((height) => Math.abs(height) > 1e-9) ||
         parsed.terrain.cells.some(
@@ -1274,6 +1287,7 @@ export class BattleSession {
           parsed.arenaBoundsMeters,
           parsed.rulesetId !== OVERLAP_RULESET_ID,
           supportsWalkablePerimeterRuleset(parsed.rulesetId) ? obstacles : undefined,
+          parsed.rulesetId === RAISED_BRIDGE_RULESET_ID ? this.terrain : undefined,
         );
         this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
         if (
@@ -1495,6 +1509,7 @@ export class BattleSession {
           ),
       );
       this.meleeCombat.initialize(this.entities);
+      this.woundTrails = new WoundTrails(this.entities, (entity) => this.canLeaveBloodMark(entity));
     }
     if (this.rangedEnabled) {
       const distributeComparableTargets =
@@ -1515,6 +1530,7 @@ export class BattleSession {
           : undefined,
         !supportsOverlapCombatRuleset(this.scenario.rulesetId) ||
           this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID,
+        onRangedDiagnostic,
       );
       this.rangedCombat.initialize(this.entities);
       this.projectiles = new ProjectileSystem(
@@ -2437,6 +2453,7 @@ export class BattleSession {
         this.advanceMovement(ordersExecuted);
         this.advanceMoveWaypoints();
       }
+      this.woundTrails?.capture(this.currentTick);
       if (startPositions)
         this.advancePerceivedBattle(startPositions, horseStarts, terminalOutcomes);
       else if (this.meleeCombat) this.advanceMelee();
@@ -2998,9 +3015,15 @@ export class BattleSession {
     factionId: string,
     includeMoveFrameFacing = false,
     includeMoveWaypointRefs = false,
+    includeOwnBloodMarks = false,
   ): FactionObservation {
     return clone(
-      this.assembleObservation(factionId, includeMoveFrameFacing, includeMoveWaypointRefs),
+      this.assembleObservation(
+        factionId,
+        includeMoveFrameFacing,
+        includeMoveWaypointRefs,
+        includeOwnBloodMarks,
+      ),
     );
   }
 
@@ -3009,6 +3032,7 @@ export class BattleSession {
     factionId: string,
     includeMoveFrameFacing = false,
     includeMoveWaypointRefs = false,
+    includeOwnBloodMarks = false,
   ): FactionObservation {
     if (!this.factionIds.has(factionId)) {
       throw new ContractError('invalid-payload', [`Unknown faction ${JSON.stringify(factionId)}.`]);
@@ -3117,7 +3141,8 @@ export class BattleSession {
           }
         : {}),
       enemyContacts,
-      ...(this.scenario.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID
+      ...(this.scenario.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID ||
+      this.scenario.rulesetId === BOW_COMMITMENT_RULESET_ID
         ? {
             archerFocus: this.rangedCombat!.observeFocus(
               ownEntities,
@@ -3126,6 +3151,10 @@ export class BattleSession {
                   .filter(({ visibility }) => visibility === 'visible')
                   .map(({ entityId }) => entityId),
               ),
+            ).filter(
+              ({ archerId, targetId }) =>
+                this.scenario.rulesetId !== BOW_COMMITMENT_RULESET_ID ||
+                this.perceptionFrame?.canSeeEntity(archerId, targetId) === true,
             ),
           }
         : {}),
@@ -3222,6 +3251,9 @@ export class BattleSession {
           }
         : {}),
       ...(this.environment ? { environment: this.environment.current } : {}),
+      ...(includeOwnBloodMarks
+        ? { ownBloodMarks: this.woundTrails?.marksFor(factionId) ?? [] }
+        : {}),
       ...(this.weaponPossession
         ? {
             groundWeapons: this.weaponPossession
@@ -4881,12 +4913,23 @@ export class BattleSession {
   }
 
   private canMoveOnFoot(entity: LivingEntity): boolean {
+    return canFollowOrders(entity) && this.isOnFoot(entity.entityId);
+  }
+
+  private isOnFoot(entityId: Identifier): boolean {
     return (
-      canFollowOrders(entity) &&
-      !this.mounts?.has(entity.entityId) &&
-      !this.harnesses?.has(entity.entityId) &&
-      !this.ferries?.controlsEntity(entity.entityId)
+      !this.mounts?.has(entityId) &&
+      !this.harnesses?.has(entityId) &&
+      !this.ferries?.controlsEntity(entityId)
     );
+  }
+
+  private canLeaveBloodMark(entity: LivingEntity): boolean {
+    if (!this.isOnFoot(entity.entityId)) return false;
+    const support = this.surfaceAssignments?.get(entity.entityId)?.supportId;
+    if (support && support !== GROUND_SUPPORT_ID)
+      return this.walkableStructure?.connection(support) === undefined;
+    return (this.terrain?.sample(entity.positionMeters)?.waterDepthMeters ?? 0) === 0;
   }
 
   private canSetCombatFormation(group: GroupState): boolean {
@@ -9608,6 +9651,7 @@ export class BattleSession {
 
   private refreshShieldBraces(): void {
     if (!this.shieldwallEnabled) return;
+    const requireShieldGrip = this.scenario.rulesetId === SHIELD_GRIP_RULESET_ID;
     for (const entity of this.entities) entity.shieldBraced = false;
     for (const group of this.groups.values()) {
       if (group.formation?.stance !== 'shieldwall' || group.passage || group.reformation) continue;
@@ -9623,7 +9667,7 @@ export class BattleSession {
       )
         continue;
       const members = group.movementMemberIds.map((id) => this.entityById.get(id)!);
-      for (const id of bracedShieldIds(members, group.formation)) {
+      for (const id of bracedShieldIds(members, group.formation, requireShieldGrip)) {
         if (!this.formationContactStepping.has(id) && !this.dispersedCombatMembers.has(id))
           this.entityById.get(id)!.shieldBraced = true;
       }
@@ -10140,6 +10184,7 @@ function validateScenarioReferences(
       (scenario.rulesetId === OVERLAP_RULESET_ID ||
         scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID ||
         scenario.rulesetId === OVERLAP_RAMP_RULESET_ID ||
+        scenario.rulesetId === RAISED_BRIDGE_RULESET_ID ||
         scenario.rulesetId === ROCK_SHELTER_RULESET_ID ||
         scenario.rulesetId === TOWER_RULESET_ID) &&
       group.memberIds.length !== 1
@@ -10199,7 +10244,8 @@ function validateScenarioReferences(
             formation,
             bounds,
             scenario.obstacles ?? [],
-            terrainNavigation,
+            // The singleton's assigned support has already validated its actual footprint.
+            scenario.rulesetId === RAISED_BRIDGE_RULESET_ID ? undefined : terrainNavigation,
           );
           aligned =
             plan !== undefined &&

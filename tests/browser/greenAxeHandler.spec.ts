@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const arena = '/?mode=command&arena=war-dogs&renderer=webgl';
 const handler = 'reed-handler-1';

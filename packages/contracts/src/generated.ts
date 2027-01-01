@@ -400,6 +400,10 @@ export type FactionObservation = {
   tickHz: 30;
   ownEntities: LivingEntity[];
   /**
+   * @maxItems 256
+   */
+  ownBloodMarks?: OwnBloodMark[];
+  /**
    * @maxItems 400
    */
   groundWeapons?: GroundWeapon[];
@@ -627,6 +631,7 @@ export type WorkerRequestPayload =
       playerFactionId: Identifier;
       includeMoveFrameFacing?: true;
       includeMoveWaypointRefs?: true;
+      includeOwnBloodMarks?: true;
       initialRate: BattleRate;
     }
   | {
@@ -634,6 +639,7 @@ export type WorkerRequestPayload =
       battleId: Identifier;
       scenario: Scenario;
       viewFactionId: Identifier;
+      includeOwnBloodMarks?: true;
       initialRate: BattleRate;
     }
   | {
@@ -1007,7 +1013,7 @@ export interface WalkableStructure {
   platforms: WalkablePlatform[];
   /**
    * @minItems 1
-   * @maxItems 1
+   * @maxItems 2
    */
   stairs: WalkableStair[];
 }
@@ -1106,6 +1112,11 @@ export interface WarDogOrder {
 export interface MoveWaypointRef {
   commandId: Identifier;
   index: number;
+}
+export interface OwnBloodMark {
+  tick: Tick;
+  positionMeters: PositionMeters;
+  intensity: number;
 }
 export interface GroundWeapon {
   weaponId: Identifier;

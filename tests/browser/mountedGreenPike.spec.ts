@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const mountedPikeAssets = /^\/assets\/mounted-green-pike(?:-low)?\.glb$/;
 const assetTimeout = { timeout: 45_000 };

@@ -406,6 +406,30 @@ The first L03 drill uses a neutral dromedary. Matched gate widths exercise profi
 
 The first working role is civilian water delivery near Fatimid Cairo around 1047. A scripted on-foot handler leads a camel with a balanced pair of water packs between two yards. The narrow route detours, the wide gate admits the loaded camel, and an occupied receiving bay keeps both packs on the saddle until unloading can finish. Further working roles, player handling and combat stay in the L03 backlog. [Nile water delivery checkpoint](../docs/development/l03-water-delivery-checkpoint.md)
 
+### Overnight plan for 1 January 2027, 01:30–09:00 CET
+
+Aim for one playable Tiny Hamlet layout and one reproducible check of why arrows feel weak in mixed combat. [L20a and L20l](todo.md#l20-arena-worldbuilding) and L18 in the [later milestones](todo.md#later-milestones) track the work. L20a is the main deliverable. L18 can run alongside it on the baseline revision and supply evidence for L19.
+
+1. **01:30–02:00 · Capture the baseline.** Record the source revision, check container and browser availability, and isolate the night’s changes from the in-progress art and model work. Capture the original Cliff Hamlet ascent replay and run the existing ranged drill and mixed skirmish as controls. Use the headless runner with `--cliff-hamlet`, `--ranged`, and `--ranged-skirmish`. Put evidence under `test-results/overnight-2027-01-01/`.
+2. **02:00–04:30 · Make the hamlet playable.** Add a separate, opt-in Cliff Hamlet layout with one working yard, a well, a fence and a gate. Reuse the L20l well and timber kit where their footprints fit. Give the open approach room to form up and the yard approach more cover with a narrower entry. Drive visible solid props from the scenario geometry used for movement, sight and arrow contact. Keep the original scenario ID and layout stable. [Terrain design](../docs/design/terrain.md#arena-worldbuilding) · [Environment kit](../docs/design/reference/environment/README.md).
+3. **02:00–05:30 · Measure arrow effectiveness in parallel.** Start with mixed-battle seed `13116` and adapt the ranged benchmark's single-shot fixture to vary target shield coverage at the same seed, range and weather. Count releases, misses, shield and terrain interceptions, body hits and wounds. The trace retains up to 128 ranged events per faction. Use a qualification-only collector if the event cap prevents complete counts, and label missed firing opportunities or time to incapacity as unmeasured unless the evidence supports them. Save the replay inputs and state what the results support for L19. [Ranged design](../docs/design/ranged.md#arrow-effectiveness-in-combat).
+4. **04:30–06:30 · Verify the hamlet’s tactical choice.** Run the same force through both approaches. Show that the gate admits the intended formation or column, that solid props prevent crossings through their footprints, and that sight and arrow contact agree with the visible cover. Check the original ascent replay, the new replay, and close and formation views in the browser. At 06:30, keep the scope to the first yard even if more dressing is possible.
+5. **06:30–08:15 · Review and qualify.** Review the new layout and its regression checks independently. Run `docker compose run --build --rm tools pnpm verify` and the focused browser cases for original Cliff Hamlet and the new layout. Save replay results, screenshots and logs. Prioritize a passing playable layout and the matched arrow evidence if a broader check runs long. Record any check that is still running or blocked.
+6. **08:15–09:00 · Prepare the morning handoff.** Freeze feature work. Record the playable links or launch commands, how to try the approaches, the arrow results with raw counts, and verification outcomes. Update task evidence in Markdown and mirror the affected Nagare cards. Use the existing L19, broader L20l and model-retirement cards for follow-up work. The accepted Frankish kit shipped as the [Frankish Estate Infantry prerelease](https://github.com/liveweird/shieldwall/releases/tag/frankish-estate-infantry).
+
+The morning review should have an arena the owner can play from both approaches, with matching cover and movement at both camera distances, and an arrow report with counts and any evidence gaps. Keep combat balance changes for a follow-up informed by the report.
+
+The [overnight checkpoint](../docs/development/hamlet-yard-and-arrow-effectiveness.md) records the verified layout, arrow results and reproduction commands.
+
+#### Continuation through 09:00 CET
+
+- Publish the accepted Frankish infantry kit from its isolated L21 candidate after exact-archive checks. Use the existing Norse archer prerelease as the base and verify the downloads after publishing.
+- Give Crossroads Inn one playable main road and a stable yard with two fieldstone openings. Verify the same force can reach the junction through both routes, test sight and physical cover, and keep the original Hamlet Yard playtest available.
+- Use L18 diagnostics to compare a bounded wait before routine CPU Rally. Keep the trial opt-in, qualify against the same four seeds, and check that urgent orders take precedence and old traces still match. Use the resulting wound observations to scope the first L19 presentation slice.
+- Integrate the verified changes on an isolated branch while parallel model work is active. Reserve the final hour for signed-off tests, verified publication and the morning handoff.
+- Consolidate the fitted-roster world and combat changes into one static prerelease. Verify the nine retired models are absent, compare independent web builds, and exercise the new routes and combat drills from the extracted archive. [World and Combat Playtest](../docs/development/world-combat-playtest-2027-01-01.md).
+- Keep the investigative bow-lane experiment isolated from the playtest. Use the remaining qualification time for native GPU and Worker lifetime checks, hosted CI and the published-package checksum verification.
+
 ## 7. Main risks and decisions
 
 | Risk | Early experiment / response |

@@ -1,6 +1,7 @@
 import type {
   CharacterCondition,
   LivingEntity,
+  Wound,
   WoundKind,
   WoundRegion,
 } from '../../contracts/src/index.js';
@@ -62,11 +63,16 @@ function hash32(input: string): number {
   return value >>> 0;
 }
 
+export function woundBleedingRate(wound: Pick<Wound, 'kind' | 'severity'>): number {
+  if (wound.kind === 'cut') return wound.severity * 0.00009;
+  if (wound.kind === 'puncture') return wound.severity * 0.000065;
+  return 0;
+}
+
 function bleedingRate(condition: CharacterCondition): number {
   let rate = 0;
   for (const wound of condition.wounds) {
-    if (wound.kind === 'cut') rate += wound.severity * 0.00009;
-    if (wound.kind === 'puncture') rate += wound.severity * 0.000065;
+    rate += woundBleedingRate(wound);
   }
   return rate;
 }

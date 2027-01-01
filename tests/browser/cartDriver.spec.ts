@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const assetTimeout = { timeout: 60_000 };
 const driverAssets = /^\/assets\/cart-driver(?:-low)?\.glb$/;

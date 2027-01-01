@@ -1,0 +1,30 @@
+# Raised Bridge checkpoint
+
+The **Raised Bridge** exercise puts a timber deck and a ford on the same reach. One warrior starts on the southern bank. Choose **Go to the bridge deck**, then **Go to the north bank**. The first order uses the south ramp and the second uses the north ramp. A single ground order to the north bank takes the ford. The same two orders work in the other direction. The deck is also a destination that can be picked on the battlefield. [Local production preview](http://127.0.0.1:4185/?mode=command&arena=raised-bridge&renderer=webgl).
+
+## Measured routes
+
+| Route | Deck arrival tick | North bank arrival tick | Maximum depth |
+| ----- | ----------------: | ----------------------: | ------------: |
+| Raised bridge | 245 | 495 | 0 m |
+| Shallow ford | — | 747 | 0.32 m |
+
+These are the matched simulation runs at seed `130415`. Both finish at X −6 m, Y 0 m, Z 12 m. The bridge run issues the second order as soon as the walker reaches the deck. The exported trace uses a fixed handoff at tick 250. A blocked-ford comparison still lets the warrior go over the bridge in both directions. The original Causeway and Ford exercise retains its distinct two-warrior routes.
+
+The deck is 3 m wide, 10 m long and 0.25 m thick. At Y 2.5 m, it sits above a river with a Y −0.25 m water plane and deep, impassable bed underneath. Each 2.4 m wide ramp reaches a different dry bank. Ground routes use the heightfield, clearance and wading rules. A deck route chooses a legal ramp based on ground travel and the 3D ascent or descent. The authored observations project the same solids for player sight and supported route preview.
+
+Sight and projectiles clear the space under and above the deck, and contact the deck within its thickness. A downward arrow above the bridge hits Y 2.5 m and one outside it hits the water. Raised Bridge uses the `l20d-bridge-v1` ruleset. This first fixture handles one walker per group and one ramp per move order. Formation traffic and a single order that spans both ramps remain follow-up work.
+
+## Verification
+
+- Nine authority tests covered both directions, the blocked-ford control, independent use of the two ramps, interruption and reversal, sight and arrow contact, a bleeding warrior on the dry deck above water, and exact replay.
+- Geometry tests checked terrain leg costs, clearance and supported transitions. An independent review added a regression rejecting water at or above the deck and corrected waypoint rendering along the ford.
+- The browser picked the deck at its measured Y, passed through both ramps and checked the dry footing in close inspection. The ford test observed water depth while crossing and reached the same north bank. The ford case used 1× on retry to observe the depth before the warrior left the river.
+- Both exported traces replayed byte for byte. The original Raised Deck, Raised Deck Ramp and Single Lane Ford traces also remained byte-identical. Logs and captures are under `test-results/overnight-2027-01-01/raised-bridge-{authority,geometry,integration}/`.
+
+```sh
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --raised-bridge bridge > bridge.json
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --raised-bridge ford > raised-ford.json
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --replay < bridge.json > bridge-replayed.json
+cmp bridge.json bridge-replayed.json
+```

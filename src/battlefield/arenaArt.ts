@@ -4,6 +4,11 @@ import type { TerrainCell } from '../../packages/contracts/src/index.js';
 export type ArenaArtKind =
   | 'meadow'
   | 'ford'
+  | 'marsh'
+  | 'abandoned-village'
+  | 'riverbank-port'
+  | 'old-cemetery'
+  | 'inhabited-village'
   | 'timber'
   | 'cliff-hamlet'
   | 'barricade-trial'
@@ -65,6 +70,91 @@ export const ARENA_APPEARANCES: Readonly<Record<ArenaArtKind, ArenaAppearance>> 
     scrub: new Color3(0.22, 0.34, 0.2),
     detail: new Color3(0.43, 0.48, 0.23),
     stoneDetail: new Color3(0.46, 0.49, 0.46),
+  },
+  marsh: {
+    ground: {
+      grass: new Color3(0.35, 0.41, 0.18),
+      earth: new Color3(0.52, 0.43, 0.24),
+      mud: new Color3(0.3, 0.24, 0.15),
+      stone: new Color3(0.42, 0.44, 0.31),
+    },
+    groundEmissive: new Color3(0.012, 0.015, 0.007),
+    shallowWater: new Color3(0.41, 0.52, 0.31),
+    deepWater: new Color3(0.105, 0.27, 0.27),
+    waterEmissive: new Color3(0.02, 0.04, 0.035),
+    bark: new Color3(0.29, 0.24, 0.14),
+    canopy: new Color3(0.22, 0.32, 0.15),
+    scrub: new Color3(0.32, 0.39, 0.17),
+    detail: new Color3(0.57, 0.53, 0.25),
+    stoneDetail: new Color3(0.5, 0.49, 0.35),
+  },
+  'abandoned-village': {
+    ground: {
+      grass: new Color3(0.37, 0.41, 0.23),
+      earth: new Color3(0.49, 0.41, 0.31),
+      mud: new Color3(0.34, 0.27, 0.2),
+      stone: new Color3(0.48, 0.47, 0.4),
+    },
+    groundEmissive: new Color3(0.012, 0.014, 0.009),
+    shallowWater: new Color3(0.38, 0.51, 0.44),
+    deepWater: new Color3(0.12, 0.28, 0.33),
+    waterEmissive: new Color3(0.02, 0.04, 0.042),
+    bark: new Color3(0.32, 0.23, 0.15),
+    canopy: new Color3(0.23, 0.31, 0.17),
+    scrub: new Color3(0.32, 0.38, 0.21),
+    detail: new Color3(0.49, 0.48, 0.26),
+    stoneDetail: new Color3(0.51, 0.49, 0.43),
+  },
+  'riverbank-port': {
+    ground: {
+      grass: new Color3(0.35, 0.41, 0.25),
+      earth: new Color3(0.62, 0.52, 0.35),
+      mud: new Color3(0.31, 0.25, 0.19),
+      stone: new Color3(0.45, 0.44, 0.39),
+    },
+    groundEmissive: new Color3(0.014, 0.015, 0.011),
+    shallowWater: new Color3(0.37, 0.57, 0.49),
+    deepWater: new Color3(0.09, 0.29, 0.34),
+    waterEmissive: new Color3(0.02, 0.045, 0.047),
+    bark: new Color3(0.3, 0.23, 0.16),
+    canopy: new Color3(0.24, 0.34, 0.21),
+    scrub: new Color3(0.33, 0.4, 0.24),
+    detail: new Color3(0.52, 0.47, 0.29),
+    stoneDetail: new Color3(0.47, 0.46, 0.4),
+  },
+  'old-cemetery': {
+    ground: {
+      grass: new Color3(0.35, 0.39, 0.27),
+      earth: new Color3(0.57, 0.5, 0.37),
+      mud: new Color3(0.3, 0.24, 0.18),
+      stone: new Color3(0.48, 0.46, 0.43),
+    },
+    groundEmissive: new Color3(0.011, 0.013, 0.009),
+    shallowWater: new Color3(0.34, 0.5, 0.4),
+    deepWater: new Color3(0.11, 0.26, 0.32),
+    waterEmissive: new Color3(0.02, 0.035, 0.041),
+    bark: new Color3(0.29, 0.22, 0.16),
+    canopy: new Color3(0.24, 0.32, 0.2),
+    scrub: new Color3(0.33, 0.39, 0.26),
+    detail: new Color3(0.49, 0.48, 0.32),
+    stoneDetail: new Color3(0.51, 0.48, 0.42),
+  },
+  'inhabited-village': {
+    ground: {
+      grass: new Color3(0.39, 0.43, 0.22),
+      earth: new Color3(0.57, 0.45, 0.29),
+      mud: new Color3(0.33, 0.24, 0.17),
+      stone: new Color3(0.52, 0.48, 0.42),
+    },
+    groundEmissive: new Color3(0.014, 0.014, 0.01),
+    shallowWater: new Color3(0.36, 0.53, 0.44),
+    deepWater: new Color3(0.11, 0.28, 0.33),
+    waterEmissive: new Color3(0.02, 0.041, 0.045),
+    bark: new Color3(0.31, 0.23, 0.15),
+    canopy: new Color3(0.23, 0.33, 0.17),
+    scrub: new Color3(0.34, 0.39, 0.24),
+    detail: new Color3(0.51, 0.48, 0.27),
+    stoneDetail: new Color3(0.55, 0.47, 0.4),
   },
   timber: {
     ground: {

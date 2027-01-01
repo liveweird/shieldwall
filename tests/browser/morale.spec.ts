@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 test('observes individual routing, leadership and gradual rally through the real worker', async ({
   page,
 }) => {
-  test.setTimeout(150_000);
+  // Software rendering can delay the inspection captures and the restart.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?mode=command&arena=morale&renderer=webgl');
@@ -53,7 +54,8 @@ test('observes individual routing, leadership and gradual rally through the real
   await expect(tick).toHaveText(pausedTick!);
   await expect(detail('Morale')).toHaveText(pausedMorale!);
   await page.getByRole('button', { name: 'Close inspection' }).click();
-  await page.screenshot({ path: test.info().outputPath('morale-router.png'), fullPage: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: test.info().outputPath('morale-router.png') });
   await page.getByRole('button', { name: 'Rally group' }).click();
   await expect(tick).toHaveText(pausedTick!);
   await page.getByRole('button', { name: '4×', exact: true }).click();

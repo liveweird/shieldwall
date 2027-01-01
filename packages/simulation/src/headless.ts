@@ -50,6 +50,7 @@ import {
   type FerryLayout,
 } from './ferryScenario.js';
 import { createFerryCargoScenario, FERRY_CARGO_ID } from './ferryCargoScenario.js';
+import { createRiverbankPortScenario } from './riverbankPortScenario.js';
 import {
   createFerryContestedScenario,
   FERRY_CONTESTED_LAYOUTS,
@@ -86,6 +87,45 @@ import {
   CLIFF_HAMLET_ASCENT_DESTINATION,
   createCliffHamletScenario,
 } from './cliffHamletScenario.js';
+import {
+  createHamletYardScenario,
+  hamletYardGateDestination,
+  hamletYardOpenDestination,
+} from './hamletYardScenario.js';
+import { createCrossroadsInnScenario, CROSSROADS_INN_ROUTES } from './crossroadsInnScenario.js';
+import {
+  BRIDGE_FORD_GROUP_ID,
+  BRIDGE_FORD_ROUTES,
+  createBridgeFordScenario,
+} from './bridgeFordScenario.js';
+import {
+  createMarshBasinScenario,
+  MARSH_BASIN_GROUP_ID,
+  MARSH_BASIN_ROUTES,
+} from './marshBasinScenario.js';
+import {
+  ABANDONED_VILLAGE_GROUP_ID,
+  ABANDONED_VILLAGE_ROUTES,
+  createAbandonedVillageScenario,
+} from './abandonedVillageScenario.js';
+import {
+  createOldCemeteryScenario,
+  OLD_CEMETERY_GROUP_ID,
+  OLD_CEMETERY_ROUTES,
+} from './oldCemeteryScenario.js';
+import {
+  createInhabitedVillageScenario,
+  INHABITED_VILLAGE_GROUP_ID,
+  INHABITED_VILLAGE_ROUTES,
+} from './inhabitedVillageScenario.js';
+import {
+  createRaisedBridgeScenario,
+  RAISED_BRIDGE_DECK_DESTINATION,
+  RAISED_BRIDGE_GROUND_ID,
+  RAISED_BRIDGE_NORTH_DESTINATION,
+  RAISED_BRIDGE_PLATFORM_ID,
+  RAISED_BRIDGE_WALKER_ID,
+} from './raisedBridgeScenario.js';
 import {
   createFrankishArchersScenario,
   createFrankishEstateScenario,
@@ -216,6 +256,11 @@ import {
   TOWER_VISITOR_ID,
 } from './towerScenario.js';
 import {
+  createKnightsTowerScenario,
+  KNIGHTS_TOWER_COMPANY_ID,
+  KNIGHTS_TOWER_YARD_DESTINATION,
+} from './knightsTowerScenario.js';
+import {
   CLEARANCE_STATIONS,
   CLEARANCE_TRIAL_LAYOUTS,
   createClearanceTrialScenario,
@@ -242,6 +287,16 @@ import {
   WEAPON_LOSS_LAYOUTS,
   type WeaponLossLayout,
 } from './weaponLossScenario.js';
+import {
+  createWoundTimingScenario,
+  WOUND_TIMINGS,
+  type WoundTiming,
+} from './woundTimingScenario.js';
+import {
+  createShieldGripScenario,
+  SHIELD_GRIP_MODES,
+  type ShieldGripMode,
+} from './shieldGripScenario.js';
 import {
   createWeaponPickupScenario,
   PICKUP_ENEMY_GROUP_ID,
@@ -301,6 +356,7 @@ import {
   DRAFT_VEHICLE_ID,
 } from './draftScenario.js';
 import { createStructureScenario } from './structureScenario.js';
+import { createFireLightingScenario, FIRE_LIGHTING_PRESETS } from './fireLightingScenario.js';
 import { createSandboxScenario } from './sandboxScenario.js';
 import {
   createWarDogScenario,
@@ -550,8 +606,10 @@ export function ferryRun(layout: FerryLayout): HeadlessRun {
   return { schemaVersion: 1, scenario, battleId, commands, finalTick: 1_250 };
 }
 
-export function ferryCargoRun(layout: FerryLayout): HeadlessRun {
-  const scenario = createFerryCargoScenario(layout);
+export function ferryCargoRun(
+  layout: FerryLayout,
+  scenario = createFerryCargoScenario(layout),
+): HeadlessRun {
   const battleId = `${scenario.scenarioId}-battle`;
   const issue = trainingCommander(battleId);
   const crewOrder = (tick: number, id: string, order: CommandOrder) =>
@@ -777,6 +835,167 @@ export function cliffHamletRun(mode: 'ascent' | 'skirmish'): HeadlessRun {
       }),
     ],
     finalTick: mode === 'skirmish' ? scenario.skirmish!.timeLimitTicks : 1_800,
+  };
+}
+
+export function hamletYardRun(approach: 'open' | 'yard'): HeadlessRun {
+  const scenario = createHamletYardScenario();
+  const battleId = `hamlet-yard-${approach}-battle`;
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `approach-${approach}`, 'reed-wall', 1, {
+        kind: 'move',
+        destinationMeters:
+          approach === 'open' ? hamletYardOpenDestination : hamletYardGateDestination,
+      }),
+    ],
+    finalTick: 750,
+  };
+}
+
+export function crossroadsInnRun(approach: 'road' | 'yard'): HeadlessRun {
+  const scenario = createCrossroadsInnScenario();
+  const battleId = `crossroads-inn-${approach}-battle`;
+  const [destinationMeters, ...remainingWaypointsMeters] = CROSSROADS_INN_ROUTES[approach];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `approach-${approach}`, 'reed-wall', 1, {
+        kind: 'move',
+        destinationMeters,
+        ...(remainingWaypointsMeters.length > 0 ? { remainingWaypointsMeters } : {}),
+      }),
+    ],
+    finalTick: 1_500,
+  };
+}
+
+export function bridgeFordRun(crossing: keyof typeof BRIDGE_FORD_ROUTES): HeadlessRun {
+  const scenario = createBridgeFordScenario();
+  const battleId = `bridge-and-ford-${crossing}`;
+  const [destinationMeters, ...remainingWaypointsMeters] = BRIDGE_FORD_ROUTES[crossing];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `cross-${crossing}`, BRIDGE_FORD_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters,
+        destinationFacingRadians: 0,
+        remainingWaypointsMeters,
+      }),
+    ],
+    finalTick: 650,
+  };
+}
+
+export function raisedBridgeRun(crossing: 'bridge' | 'ford'): HeadlessRun {
+  const scenario = createRaisedBridgeScenario();
+  const battleId = `raised-bridge-${crossing}`;
+  const issue = trainingCommander(battleId);
+  const commands = [];
+  if (crossing === 'bridge') {
+    commands.push(
+      issue(0, 'climb-to-bridge-deck', RAISED_BRIDGE_WALKER_ID, 1, {
+        kind: 'move',
+        destinationMeters: RAISED_BRIDGE_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_BRIDGE_PLATFORM_ID,
+      }),
+    );
+  }
+  commands.push(
+    issue(crossing === 'bridge' ? 250 : 0, 'cross-to-north-bank', RAISED_BRIDGE_WALKER_ID, 1, {
+      kind: 'move',
+      destinationMeters: RAISED_BRIDGE_NORTH_DESTINATION,
+      destinationSurfaceId: RAISED_BRIDGE_GROUND_ID,
+    }),
+  );
+  return { schemaVersion: 1, battleId, scenario, commands, finalTick: 900 };
+}
+
+export function marshBasinRun(crossing: keyof typeof MARSH_BASIN_ROUTES): HeadlessRun {
+  const scenario = createMarshBasinScenario();
+  const battleId = `marsh-basin-${crossing}`;
+  const [destinationMeters, ...remainingWaypointsMeters] = MARSH_BASIN_ROUTES[crossing];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `cross-${crossing}`, MARSH_BASIN_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters,
+        destinationFacingRadians: 0,
+        remainingWaypointsMeters,
+      }),
+    ],
+    finalTick: 750,
+  };
+}
+
+export function abandonedVillageRun(approach: keyof typeof ABANDONED_VILLAGE_ROUTES): HeadlessRun {
+  const scenario = createAbandonedVillageScenario();
+  const battleId = `abandoned-village-${approach}`;
+  const [destinationMeters, ...remainingWaypointsMeters] = ABANDONED_VILLAGE_ROUTES[approach];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `approach-${approach}`, ABANDONED_VILLAGE_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters,
+        destinationFacingRadians: 0,
+        ...(remainingWaypointsMeters.length ? { remainingWaypointsMeters } : {}),
+      }),
+    ],
+    finalTick: 800,
+  };
+}
+
+export function oldCemeteryRun(approach: keyof typeof OLD_CEMETERY_ROUTES): HeadlessRun {
+  const scenario = createOldCemeteryScenario();
+  const battleId = `old-cemetery-${approach}`;
+  const [destinationMeters, ...remainingWaypointsMeters] = OLD_CEMETERY_ROUTES[approach];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `path-${approach}`, OLD_CEMETERY_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters,
+        destinationFacingRadians: 0,
+        remainingWaypointsMeters,
+      }),
+    ],
+    finalTick: 1_200,
+  };
+}
+
+export function inhabitedVillageRun(approach: keyof typeof INHABITED_VILLAGE_ROUTES): HeadlessRun {
+  const scenario = createInhabitedVillageScenario();
+  const battleId = `inhabited-village-${approach}`;
+  const [destination, ...remainingWaypointsMeters] = INHABITED_VILLAGE_ROUTES[approach];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `enter-${approach}`, INHABITED_VILLAGE_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: { x: destination.x, z: destination.z },
+        destinationFacingRadians: destination.facingRadians,
+        ...(remainingWaypointsMeters.length ? { remainingWaypointsMeters } : {}),
+      }),
+    ],
+    finalTick: 1_600,
   };
 }
 
@@ -1281,6 +1500,40 @@ export function raisedDeckRun(scenario = createRaisedDeckScenario()): HeadlessRu
   };
 }
 
+export function knightsTowerRun(): HeadlessRun {
+  const scenario = createKnightsTowerScenario();
+  const battleId = 'knights-tower-round-trip';
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'enter-courtyard', KNIGHTS_TOWER_COMPANY_ID, 1, {
+        kind: 'move',
+        destinationMeters: KNIGHTS_TOWER_YARD_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      }),
+      issue(183, 'enter-tower-room', KNIGHTS_TOWER_COMPANY_ID, 1, {
+        kind: 'move',
+        destinationMeters: TOWER_INTERIOR_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      }),
+      issue(308, 'climb-fighting-deck', KNIGHTS_TOWER_COMPANY_ID, 1, {
+        kind: 'move',
+        destinationMeters: TOWER_PLATFORM_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+      }),
+      issue(1_604, 'return-to-courtyard', KNIGHTS_TOWER_COMPANY_ID, 1, {
+        kind: 'move',
+        destinationMeters: KNIGHTS_TOWER_YARD_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      }),
+    ],
+    finalTick: 2_873,
+  };
+}
+
 export function raisedDeckGroupsRun(): HeadlessRun {
   const scenario = createRaisedDeckGroupsScenario();
   const battleId = `${scenario.scenarioId}-drill`;
@@ -1434,6 +1687,26 @@ export function weaponLossRun(layout: WeaponLossLayout): HeadlessRun {
             }),
           ],
     finalTick: 150,
+  };
+}
+
+export function woundTimingRun(timing: WoundTiming): HeadlessRun {
+  const scenario = createWoundTimingScenario(timing);
+  return {
+    schemaVersion: 1,
+    battleId: `${scenario.scenarioId}-drill`,
+    scenario,
+    finalTick: 60,
+  };
+}
+
+export function shieldGripRun(mode: ShieldGripMode): HeadlessRun {
+  const scenario = createShieldGripScenario(mode);
+  return {
+    schemaVersion: 1,
+    battleId: `${scenario.scenarioId}-drill`,
+    scenario,
+    finalTick: 12,
   };
 }
 
@@ -1856,6 +2129,22 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
+  if (process.argv[2] === '--fire-lighting') {
+    const requested = process.argv[3] ?? 'day';
+    const preset = FIRE_LIGHTING_PRESETS.find((value) => value === requested);
+    if (!preset)
+      throw new Error(`Unknown ambient light. Choose ${FIRE_LIGHTING_PRESETS.join(', ')}.`);
+    await initializeRapier();
+    const scenario = createFireLightingScenario(preset);
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId: `${scenario.scenarioId}-battle`,
+      scenario,
+      finalTick: 180,
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
   if (process.argv[2] === '--structures' || process.argv[2] === '--structures-wet') {
     await initializeRapier();
     const preset = process.argv[2] === '--structures-wet' ? 'wet' : 'dry';
@@ -1990,6 +2279,84 @@ async function main(): Promise<void> {
     const mode = process.argv[2] === '--cliff-hamlet' ? 'ascent' : 'skirmish';
     process.stdout.write(
       `${JSON.stringify(runHeadless(cliffHamletRun(mode), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--hamlet-yard') {
+    const approach = process.argv[3] ?? 'open';
+    if (approach !== 'open' && approach !== 'yard')
+      throw new Error('Choose the open or yard approach to Hamlet Yard.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(hamletYardRun(approach), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--crossroads-inn') {
+    const approach = process.argv[3] ?? 'road';
+    if (approach !== 'road' && approach !== 'yard')
+      throw new Error('Choose the road or yard approach to Crossroads Inn.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(crossroadsInnRun(approach), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--bridge-and-ford') {
+    const crossing = process.argv[3];
+    if (crossing !== 'causeway' && crossing !== 'ford')
+      throw new Error('Choose the causeway or ford crossing.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(bridgeFordRun(crossing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--raised-bridge') {
+    const crossing = process.argv[3];
+    if (crossing !== 'bridge' && crossing !== 'ford') throw new Error('Choose the bridge or ford.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(raisedBridgeRun(crossing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--marsh-basin') {
+    const crossing = process.argv[3];
+    if (crossing !== 'firm' && crossing !== 'mud') throw new Error('Choose the firm or mud route.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(marshBasinRun(crossing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--inhabited-village') {
+    const approach = process.argv[3];
+    if (approach !== 'south' && approach !== 'west')
+      throw new Error('Choose the south or west route.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(inhabitedVillageRun(approach), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--old-cemetery') {
+    const approach = process.argv[3];
+    if (approach !== 'chapel' && approach !== 'graves')
+      throw new Error('Choose the chapel or graves route.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(oldCemeteryRun(approach), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--abandoned-village') {
+    const approach = process.argv[3];
+    if (approach !== 'lane' && approach !== 'yard')
+      throw new Error('Choose the lane or yard route.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(abandonedVillageRun(approach), createRapierSpatialQueries))}\n`,
     );
     return;
   }
@@ -2359,6 +2726,13 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckRun()))}\n`);
     return;
   }
+  if (process.argv[2] === '--knights-tower') {
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(knightsTowerRun(), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
   if (process.argv[2] === '--clearance-trial') {
     const requested = process.argv[3] ?? 'posts';
     const layout = CLEARANCE_TRIAL_LAYOUTS.find((value) => value === requested);
@@ -2509,6 +2883,24 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
+  if (process.argv[2] === '--wound-timing') {
+    const timing = WOUND_TIMINGS.find((candidate) => candidate === process.argv[3]);
+    if (!timing) throw new Error(`Choose ${WOUND_TIMINGS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(woundTimingRun(timing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--shield-grip') {
+    const mode = SHIELD_GRIP_MODES.find((candidate) => candidate === process.argv[3]);
+    if (!mode) throw new Error(`Choose ${SHIELD_GRIP_MODES.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(shieldGripRun(mode), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
   if (process.argv[2] === '--mounted') {
     const requested = process.argv[3] ?? 'open';
     const layout = MOUNTED_LAYOUTS.find((value) => value === requested);
@@ -2582,6 +2974,7 @@ async function main(): Promise<void> {
   if (
     process.argv[2] === '--ferry' ||
     process.argv[2] === '--ferry-cargo' ||
+    process.argv[2] === '--riverbank-port' ||
     process.argv[2] === '--ferry-fire'
   ) {
     const requested = process.argv[3] ?? 'clear';
@@ -2593,7 +2986,9 @@ async function main(): Promise<void> {
         ? ferryRun(layout)
         : process.argv[2] === '--ferry-cargo'
           ? ferryCargoRun(layout)
-          : ferryFireRun(layout);
+          : process.argv[2] === '--riverbank-port'
+            ? ferryCargoRun(layout, createRiverbankPortScenario(layout))
+            : ferryFireRun(layout);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }

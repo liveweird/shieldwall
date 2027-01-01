@@ -303,10 +303,17 @@ test('keeps Green Bow on the same archer through the bow and sword switch', asyn
   expect(requests).toBe(1);
 });
 
-test('presents the skinned leader, axe and bow silhouettes at tactical inspection scale', async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
+test.describe(() => {
+  // Keep the inspection viewport and lower the software raster cost of all fourteen captures.
+  test.use({ deviceScaleFactor: 0.6 });
+  test(
+    'presents the skinned leader, axe and bow silhouettes at tactical inspection scale',
+    captureWarriorSilhouettes,
+  );
+});
+
+async function captureWarriorSilhouettes({ page }: { page: Page }) {
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
@@ -373,7 +380,7 @@ test('presents the skinned leader, axe and bow silhouettes at tactical inspectio
     await canvas.screenshot({ path: test.info().outputPath('archer-' + phase + '-left.png') });
   }
   expect(errors).toEqual([]);
-});
+}
 
 test('updates the owned cloak when an observed leadership role changes', async ({ page }) => {
   test.setTimeout(120_000);

@@ -8,6 +8,22 @@ function detail(page: Page, name: string): Locator {
   return page.getByText(name, { exact: true }).locator('..').locator('dd');
 }
 
+async function switchReedLine(page: Page, preset: 'wounded' | 'gap') {
+  const line = page.getByRole('combobox', { name: 'Reed line' });
+  const ready = { timeout: 45_000 };
+  await Promise.all([
+    page.waitForURL(
+      (url) =>
+        url.searchParams.get('arena') === 'ridge-fence' &&
+        url.searchParams.get('line') === preset &&
+        url.searchParams.get('renderer') === 'webgl',
+      { ...ready, waitUntil: 'commit' },
+    ),
+    line.selectOption(preset),
+  ]);
+  await expect(line).toHaveValue(preset, ready);
+}
+
 test('presents the intact and wounded Ridge and Fence lines through observed terrain', async ({
   page,
 }) => {
@@ -62,8 +78,7 @@ test('presents the intact and wounded Ridge and Fence lines through observed ter
   await expect(metric(page, 'Visible enemies')).toHaveText(visibleContacts!);
   await expect(visuals).toHaveAttribute('data-last-seen-count', lastSeenContacts!);
 
-  await line.selectOption('wounded');
-  await expect(page).toHaveURL(/arena=ridge-fence.*line=wounded.*renderer=webgl/);
+  await switchReedLine(page, 'wounded');
   await expect(page.getByText('Ridge and Fence · Wounded line · 12 versus 12')).toBeVisible();
   await page.getByLabel('Selected group').selectOption('reed-wall');
   await page.getByLabel('Inspect warrior').selectOption('reed-wall-2');
@@ -81,8 +96,7 @@ test('switches to the authored gap and reforms its seven surviving wall warriors
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto('/?mode=command&arena=ridge-fence&line=intact&renderer=webgl');
-  await page.getByRole('combobox', { name: 'Reed line' }).selectOption('gap');
-  await expect(page).toHaveURL(/arena=ridge-fence.*line=gap.*renderer=webgl/);
+  await switchReedLine(page, 'gap');
   await expect(page.getByText('Ridge and Fence · Gap in the line · 11 versus 12')).toBeVisible();
 
   const groups = page.getByLabel('Selected group');

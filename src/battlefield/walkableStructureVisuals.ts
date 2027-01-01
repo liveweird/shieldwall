@@ -12,7 +12,9 @@ import {
 } from '@babylonjs/core';
 import type { ArenaBoundsMeters, WalkableStructure } from '../../packages/contracts/src/index.js';
 import { isRampSolid, rampTopElevation } from '../../packages/simulation/src/rampGeometry.js';
+import type { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { WalkableStructureGeometry } from '../../packages/simulation/src/walkableStructure.js';
+import { createTimberCausewayArt } from './bridgeFordArt.js';
 
 export interface WalkableStructureVisualTelemetry {
   platforms: number;
@@ -73,8 +75,9 @@ export class WalkableStructureVisuals {
     definition: WalkableStructure | undefined,
     arena: ArenaBoundsMeters,
     rock = false,
+    bridgeTerrain?: TerrainModel,
   ): WalkableStructureVisualTelemetry {
-    const signature = JSON.stringify([definition, arena, rock]);
+    const signature = JSON.stringify([definition, arena, rock, Boolean(bridgeTerrain)]);
     if (signature === this.signature) return this.telemetryValue;
     this.signature = signature;
     this.clear();
@@ -89,7 +92,7 @@ export class WalkableStructureVisuals {
       return this.telemetryValue;
     }
 
-    const geometry = new WalkableStructureGeometry(definition, arena);
+    const geometry = new WalkableStructureGeometry(definition, arena, false, [], bridgeTerrain);
     for (const [solidIndex, solid] of geometry.solids.entries()) {
       const height = solid.heightMeters;
       const baseElevation = solid.baseElevationMeters ?? 0;
@@ -141,15 +144,25 @@ export class WalkableStructureVisuals {
       }
       this.shadows.addShadowCaster(mesh, false);
       this.meshes.push(mesh);
+      if (platform && bridgeTerrain) {
+        const planks = createTimberCausewayArt(this.scene, this.root, {
+          boundsMeters: platform.boundsMeters,
+          elevationMeters: platform.elevationMeters,
+        });
+        const material = planks.material;
+        planks.onDisposeObservable.add(() => material?.dispose());
+        this.meshes.push(planks);
+      }
     }
 
     const raised = definition.platforms.find(({ surfaceId }) => surfaceId !== 'ground');
+    const ramps = definition.stairs.filter(({ surfaceKind }) => surfaceKind === 'ramp').length;
     const shadowList = this.shadows.getShadowMap()?.renderList ?? [];
     this.telemetryValue = {
       platforms: definition.platforms.length,
       ...(rock ? { rock: true } : {}),
       stairs: definition.stairs.filter(({ surfaceKind }) => surfaceKind !== 'ramp').length,
-      ...(definition.stairs.some(({ surfaceKind }) => surfaceKind === 'ramp') ? { ramps: 1 } : {}),
+      ...(ramps ? { ramps } : {}),
       meshes: this.meshes.length,
       pickableMeshes: this.meshes.filter(({ isPickable }) => isPickable).length,
       shadowCasters: this.meshes.filter((mesh) => shadowList.includes(mesh)).length,

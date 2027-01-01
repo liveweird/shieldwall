@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 test('forms and withdraws a shieldwall through the observed worker and battlefield', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  // Software rendering can delay click stability and both battlefield captures.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?mode=command&arena=shieldwall&renderer=webgl');
@@ -59,10 +60,8 @@ test('forms and withdraws a shieldwall through the observed worker and battlefie
   await page.waitForTimeout(300);
   await expect(tick).toHaveText(pausedTick!);
   await page.getByRole('button', { name: 'Focus group' }).click();
-  await page.screenshot({
-    path: test.info().outputPath('shieldwall-withdrawn.png'),
-    fullPage: true,
-  });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: test.info().outputPath('shieldwall-withdrawn.png') });
   await page.getByRole('link', { name: 'Restart shieldwall drill' }).click();
   await expect(tick).toHaveText('0');
   expect(errors).toEqual([]);

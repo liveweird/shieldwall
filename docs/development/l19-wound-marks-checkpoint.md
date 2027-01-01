@@ -1,0 +1,65 @@
+# L19 wound marks checkpoint
+
+The first wound feedback uses a small garment mark on the affected body region. Its intensity uses the existing bleeding rate and follows the friendly warrior’s animated joint when changing camera detail. Cuts and punctures contribute marks. Blunt and burn wounds keep their existing mechanical effects. Enemy render contacts carry no exact wound details.
+
+Open the **Wounded line** in Ridge and Fence. Inspect `reed-wall-2` and switch between **Overlook** and **Close inspection** while paused. The left-arm mark follows the figure. The existing right-leg blunt wound shows in inspection without a cut mark. Choose **Intact line** to restart with a clean model. In the weapon-loss grip drill, inspect `reed-stance-defender-1` and advance the battle to see a new right-arm mark after the arm injury. [Wounded line](http://127.0.0.1:4183/?mode=command&arena=ridge-fence&line=wounded&renderer=webgl) · [Weapon-loss drill](http://127.0.0.1:4183/?mode=command&arena=weapon-loss&weapon-layout=grip&renderer=webgl).
+
+Two NullEngine tests exercised the fitted Green Pike arm at both details, joint movement, intensity, incapacitation, clean replacement and disposal. Both browser cases passed, including a clean tick-zero restart and a later injury. The first browser run exhausted the browser’s 250-entry resource timing buffer before discovering the renderer module. The retry raised the buffer and kept the render assertions. The original ranged and mixed ranged traces were byte-identical after sharing the bleeding-rate calculation. Logs are under `test-results/overnight-2027-01-01/l19-wound-marks/` and `test-results/overnight-2027-01-01/combat-candidate-checks/browser-wounds-retry.log`.
+
+## Ground trails
+
+The renderer also shows spots where observed friendly warriors bleed while standing or moving. The battle records those positions every six ticks, before fresh damage is applied. A moving warrior can leave a new mark after 0.20 m. A stationary warrior refreshes the same spot every 60 ticks. The history retains up to 256 marks per faction for 360 ticks. Bleeding on a level deck uses the warrior’s actual elevation. The first implementation covers dry footing and omits submerged feet, stairs, ramps, mounts, and transport seats.
+
+The Worker requests the active faction’s complete snapshot. Switching faction or restarting replaces the trail. The same battle has the same marks at an equal tick across 1×, 2× and 4×. The renderer uses one bounded mesh, fits each ground spot to measured terrain and fades the pigment in battle time. Marks dry for 180 ticks and fade over their final 120 ticks. The default headless trace preserves its original observation fields.
+
+Nine new authority tests covered private capacity, snapshot detachment, a fresh cut, incapacity, dry deck elevation, stair and water suppression, and the same paused or advancing ticks through the Worker. Five renderer tests covered shape, fading, same-tick reset and a terrain crease. The visual smoke sampled a pixel through fresh, faded and cleared states. The Ridge and Fence browser run showed the trail appearing as the wounded line moved, persisting through a paused camera change, and clearing on a clean restart. Twenty-three prior traces replayed byte for byte. Evidence is under `test-results/overnight-2027-01-01/l19-wound-trails/` and `test-results/overnight-2027-01-01/l19-ground-view/`.
+
+The full L19 task also covers immediate death, more disabling wounds and the associated grip and equipment behavior.
+
+## Wound Timing drill
+
+The **Wound Timing** drill compares two defenders in the same encounter. Both start with an authored blood loss of 41.910% and a prior blunt torso injury. The heavier bruise has severity 34%. The lighter bruise has severity 28%. Both then take the exact same torso cut at tick 9. These are provisional game fixture values.
+
+| Earlier bruise | New cut tick | Incapacity tick | First ground spot | Spear drop |
+| -------------- | -----------: | --------------: | ----------------: | ---------: |
+| Heavier | 9 | 9 | — | 9 |
+| Lighter | 9 | 27 | 12 | 27 |
+
+The heavier injury reaches the existing regional trauma rule at impact. The lighter injury remains active until the existing blood-loss rule incapacitates the defender. Both drop their original spear with identity `battlefield-weapon-3`. The timing panel reads the friendly defender and observed contacts after the group no longer contains that warrior. The bleed and drop rules come from Weapon Loss. The death, pain and shock proposals remain open under L19.
+
+Start at 1× and read the impact and incapacity ticks. Change **Earlier injury** to restart the comparison. [Heavier prior bruise](http://127.0.0.1:4186/?mode=command&arena=wound-timing&timing=immediate&renderer=webgl) · [Lighter prior bruise](http://127.0.0.1:4186/?mode=command&arena=wound-timing&timing=delayed&renderer=webgl).
+
+Seventeen tests passed for the matched drill, blood trails and existing weapon loss. Both tick-60 headless traces replayed exactly. Both browser tests showed the same impact time, the matched incapacity ticks and spear, and a clean restart. Evidence is under `test-results/overnight-2027-01-01/wound-timing/`.
+
+```sh
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --wound-timing immediate
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --wound-timing delayed
+```
+
+## Shield Grip drill
+
+The **Shield Grip** drill compares one fixed strike across three cases at seed `136601`. Under the opt-in rule, an injured shield arm needs at least 40% current shield control to brace. A weaker arm still holds the same shield in its normal free-held position. The test compares the same existing disc and body geometry and leaves the carried load unchanged.
+
+| Shield arm and rule | Starting hold | Contact at tick 9 |
+| ------------------- | ------------- | ----------------- |
+| Uninjured arm, new rule | Braced | Shield block |
+| Injured arm, new rule | Held unbraced | Right-leg hit |
+| Same injured arm, original Weapon Loss rule | Braced | Shield block |
+
+A centered strike in the injured case still hits the held shield. A separate authority check adds the impairment during an existing wind-up and confirms that the brace changes before contact. The existing Weapon Loss shield behavior persists in its four historical layouts. This fixture qualifies brace loss. Persistent shield release and pickup remain part of the wider L19 work.
+
+Open the **Shield Grip** drill, compare **Shield arm** choices, and inspect the same defender at both camera distances while paused. Run at 1× to see the first contact in the comparison panel. [Shield Grip preview](http://127.0.0.1:4189/?mode=command&arena=shield-grip&renderer=webgl).
+
+Thirty-eight focused and neighboring authority tests passed. All three mode traces replayed exactly and all four historical Weapon Loss traces matched byte for byte. All three browser cases showed the retained physical shield and the matched contacts, with the correct pose at both detail levels. Schema drift, scope lint, strict type checking, and the production build passed. Evidence is under `test-results/overnight-2027-01-01/shield-grip/`.
+
+```sh
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --shield-grip healthy
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --shield-grip injured
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --shield-grip legacy
+```
+
+## Matched arrow puncture
+
+A headless ranged trial fires the same shot against two defenders with the same starting blood loss of 41.910%. The only difference is the severity of an earlier nonbleeding torso bruise, 40% versus 39%. Both arrows release at tick 91 and make the identical torso puncture of severity 0.506 at tick 96. The larger bruise causes immediate incapacity at impact without a new ground mark. The lighter one leaves the spear equipped, produces the first faction-private ground mark at tick 102, and incapacitates the defender at tick 124 as blood loss crosses 42%.
+
+Both traces and terminal observations replay byte for byte. The original ranged ruleset and damage values govern this test. It measures incapacity and the own-faction mark from the actual puncture. Equipment loss, fatal injury and browser rendering for an arrow wound remain separate checks. Run `pnpm exec vitest run tests/simulation/arrowWoundQualification.test.ts` in the tools container to repeat it.

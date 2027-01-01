@@ -35,11 +35,34 @@ test('switches to the bow, freezes visible flight during pause and exhausts fini
   await shoot.click();
   await expect(tick).toHaveText('0');
   await expect(ammo).toHaveText('12');
+  // Pause on the first rendered draw before automation latency can let a volley release.
+  const drawTransition = await page.evaluateHandle(() => {
+    const detail = (name: string) =>
+      [...document.querySelectorAll('dt')].find((item) => item.textContent === name)
+        ?.nextElementSibling;
+    const weapon = detail('Weapon mode');
+    const phase = detail('Ranged phase');
+    const pauseButton = [...document.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Pause',
+    );
+    if (!weapon || !phase || !pauseButton) throw new Error('Missing archer controls');
+    const transition = { switchedToBow: false };
+    const observer = new MutationObserver(() => {
+      transition.switchedToBow ||= weapon.textContent?.trim() === 'Switching to bow';
+      if (phase.textContent?.trim() !== 'drawing') return;
+      observer.disconnect();
+      pauseButton.click();
+    });
+    const changes = { childList: true, subtree: true, characterData: true };
+    observer.observe(weapon, changes);
+    observer.observe(phase, changes);
+    return transition;
+  });
   await normalRate.click();
-  await expect(detail('Weapon mode')).toHaveText('Switching to bow');
   await expect(detail('Ranged phase')).toHaveText('drawing');
-  await pause.click();
   await expect(pause).toHaveAttribute('aria-pressed', 'true');
+  expect(await drawTransition.jsonValue()).toEqual({ switchedToBow: true });
+  await drawTransition.dispose();
   const pausedTick = await tick.textContent();
   await expect(ammo).toHaveText('12');
   await page.getByRole('button', { name: 'Close inspection' }).click();

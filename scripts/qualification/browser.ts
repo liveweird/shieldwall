@@ -185,16 +185,23 @@ const expectedDrawReason = {
 const finished = async () => (await metric('Clock status').textContent()) === 'Finished';
 
 async function prepareDistantShadowDetail() {
-  const control = byName('Simpler distant shadows');
-  await expect(control).toHaveAttribute('aria-pressed', 'false');
+  await expectDefaultDistantShadowDetail();
   if (distantShadowDetail === 'simpler') {
+    const display = page.getByText('Display & sound', { exact: true });
+    const settings = display.locator('..');
+    const wasOpen = await settings.evaluate((details: HTMLDetailsElement) => details.open);
+    if (!wasOpen) await display.click();
+    const control = byName('Simpler distant shadows');
     await control.click();
     await expect(control).toHaveAttribute('aria-pressed', 'true');
+    if (!wasOpen) await display.click();
   }
 }
 
 async function expectDefaultDistantShadowDetail() {
-  await expect(byName('Simpler distant shadows')).toHaveAttribute('aria-pressed', 'false');
+  await expect(
+    page.getByRole('button', { name: 'Simpler distant shadows', exact: true, includeHidden: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
 }
 
 async function readBattleOutcome() {

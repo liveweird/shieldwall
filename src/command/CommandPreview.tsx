@@ -130,6 +130,10 @@ import {
   type FerryLayout,
 } from '../../packages/simulation/src/ferryScenario.js';
 import { createFerryCargoScenario } from '../../packages/simulation/src/ferryCargoScenario.js';
+import {
+  createRiverbankPortScenario,
+  RIVERBANK_PORT_SCENARIO_ID,
+} from '../../packages/simulation/src/riverbankPortScenario.js';
 import { createFerryRouteScenario } from '../../packages/simulation/src/ferryRouteScenario.js';
 import { createFerryFireScenario } from '../../packages/simulation/src/ferryFireScenario.js';
 import {
@@ -186,6 +190,60 @@ import {
   createCliffHamletScenario,
 } from '../../packages/simulation/src/cliffHamletScenario.js';
 import {
+  createHamletYardScenario,
+  hamletYardGateDestination,
+  hamletYardOpenDestination,
+  HAMLET_YARD_SCENARIO_ID,
+} from '../../packages/simulation/src/hamletYardScenario.js';
+import {
+  createCrossroadsInnScenario,
+  CROSSROADS_INN_ROUTES,
+  CROSSROADS_INN_SCENARIO_ID,
+} from '../../packages/simulation/src/crossroadsInnScenario.js';
+import {
+  BRIDGE_FORD_GROUP_ID,
+  BRIDGE_FORD_ROUTES,
+  BRIDGE_FORD_SCENARIO_ID,
+  createBridgeFordScenario,
+} from '../../packages/simulation/src/bridgeFordScenario.js';
+import {
+  createMarshBasinScenario,
+  MARSH_BASIN_ASSEMBLY,
+  MARSH_BASIN_GROUP_ID,
+  MARSH_BASIN_ROUTES,
+  MARSH_BASIN_SCENARIO_ID,
+} from '../../packages/simulation/src/marshBasinScenario.js';
+import {
+  ABANDONED_VILLAGE_GREEN,
+  ABANDONED_VILLAGE_GROUP_ID,
+  ABANDONED_VILLAGE_ROUTES,
+  ABANDONED_VILLAGE_SCENARIO_ID,
+  createAbandonedVillageScenario,
+} from '../../packages/simulation/src/abandonedVillageScenario.js';
+import {
+  createOldCemeteryScenario,
+  OLD_CEMETERY_DESTINATION,
+  OLD_CEMETERY_GROUP_ID,
+  OLD_CEMETERY_ROUTES,
+  OLD_CEMETERY_SCENARIO_ID,
+} from '../../packages/simulation/src/oldCemeteryScenario.js';
+import {
+  createInhabitedVillageScenario,
+  INHABITED_VILLAGE_DESTINATION,
+  INHABITED_VILLAGE_GROUP_ID,
+  INHABITED_VILLAGE_ROUTES,
+  INHABITED_VILLAGE_SCENARIO_ID,
+} from '../../packages/simulation/src/inhabitedVillageScenario.js';
+import {
+  createRaisedBridgeScenario,
+  RAISED_BRIDGE_DECK_DESTINATION,
+  RAISED_BRIDGE_NORTH_DESTINATION,
+  RAISED_BRIDGE_NORTH_RAMP_ID,
+  RAISED_BRIDGE_SCENARIO_ID,
+  RAISED_BRIDGE_SOUTH_DESTINATION,
+  RAISED_BRIDGE_SOUTH_RAMP_ID,
+} from '../../packages/simulation/src/raisedBridgeScenario.js';
+import {
   BARRICADE_DESTINATION,
   BARRICADE_LAYOUTS,
   createBarricadeScenario,
@@ -220,7 +278,17 @@ import {
 } from '../../packages/simulation/src/raisedDeckRampScenario.js';
 import { createTowerCompaniesScenario } from '../../packages/simulation/src/towerCompaniesScenario.js';
 import { createRockShelterScenario } from '../../packages/simulation/src/rockShelterScenario.js';
-import { createTowerScenario } from '../../packages/simulation/src/towerScenario.js';
+import {
+  createTowerScenario,
+  TOWER_INTERIOR_DESTINATION,
+  TOWER_PLATFORM_DESTINATION,
+} from '../../packages/simulation/src/towerScenario.js';
+import {
+  createKnightsTowerScenario,
+  KNIGHTS_TOWER_COMPANY_ID,
+  KNIGHTS_TOWER_SCENARIO_ID,
+  KNIGHTS_TOWER_YARD_DESTINATION,
+} from '../../packages/simulation/src/knightsTowerScenario.js';
 import {
   CLEARANCE_TRIAL_LAYOUTS,
   createClearanceTrialScenario,
@@ -234,6 +302,7 @@ import {
 import { createReorientationScenario } from '../../packages/simulation/src/reorientationScenario.js';
 import {
   createEngagementStanceScenario,
+  ENGAGEMENT_DEFENDER_ID,
   ENGAGEMENT_STANCE_LAYOUTS,
   ENGAGEMENT_STANCES,
   type EngagementStanceLayout,
@@ -243,6 +312,15 @@ import {
   WEAPON_LOSS_LAYOUTS,
   type WeaponLossLayout,
 } from '../../packages/simulation/src/weaponLossScenario.js';
+import {
+  createWoundTimingScenario,
+  WOUND_TIMINGS,
+} from '../../packages/simulation/src/woundTimingScenario.js';
+import {
+  createShieldGripScenario,
+  SHIELD_GRIP_MODES,
+  SHIELD_GRIP_SCENARIO_ID,
+} from '../../packages/simulation/src/shieldGripScenario.js';
 import { createWeaponPickupScenario } from '../../packages/simulation/src/weaponPickupScenario.js';
 import {
   createSidearmScenario,
@@ -294,6 +372,11 @@ import {
   STRUCTURE_PRESETS,
   type StructurePreset,
 } from '../../packages/simulation/src/structureScenario.js';
+import {
+  createFireLightingScenario,
+  FIRE_LIGHTING_PRESETS,
+  type FireLightingPreset,
+} from '../../packages/simulation/src/fireLightingScenario.js';
 import {
   createFrankishArchersScenario,
   createFrankishEstateScenario,
@@ -648,6 +731,13 @@ const isWoodedGorgeArena = query.get('arena') === 'wooded-gorge';
 const isFlankingTrial = query.get('arena') === 'flanking-trial';
 const isCoverRouteTrial = query.get('arena') === 'cover-route';
 const isCliffHamletArena = query.get('arena') === 'cliff-hamlet';
+const isHamletYardArena = query.get('arena') === HAMLET_YARD_SCENARIO_ID;
+const isCrossroadsInnArena = query.get('arena') === CROSSROADS_INN_SCENARIO_ID;
+const isBridgeFordArena = query.get('arena') === BRIDGE_FORD_SCENARIO_ID;
+const isMarshBasinArena = query.get('arena') === MARSH_BASIN_SCENARIO_ID;
+const isAbandonedVillageArena = query.get('arena') === ABANDONED_VILLAGE_SCENARIO_ID;
+const isOldCemeteryArena = query.get('arena') === OLD_CEMETERY_SCENARIO_ID;
+const isInhabitedVillageArena = query.get('arena') === INHABITED_VILLAGE_SCENARIO_ID;
 const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
@@ -692,9 +782,12 @@ const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
 const isRaisedDeckGroupsArena = query.get('arena') === 'raised-deck-groups';
 const isRaisedDeckStairArena = query.get('arena') === 'raised-deck-stair-exchange';
 const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
+const isRaisedBridgeArena = query.get('arena') === RAISED_BRIDGE_SCENARIO_ID;
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
-const isTowerArena = query.get('arena') === 'watchtower' || isTowerCompaniesArena;
+const isKnightsTowerArena = query.get('arena') === KNIGHTS_TOWER_SCENARIO_ID;
+const isTowerArena =
+  query.get('arena') === 'watchtower' || isTowerCompaniesArena || isKnightsTowerArena;
 const isRockShelterArena = query.get('arena') === 'split-rock-shelter';
 const isRaisedDeckCombatArena =
   isTowerArena || isRockShelterArena || query.get('arena') === 'raised-deck-combat';
@@ -702,6 +795,7 @@ const raisedDeckCombatLayout =
   RAISED_DECK_COMBAT_LAYOUTS.find((layout) => layout === query.get('overlap-layout')) ?? 'deck';
 const isRaisedDeckArena =
   query.get('arena') === 'raised-deck' ||
+  isRaisedBridgeArena ||
   isRaisedDeckGroupsArena ||
   isRaisedDeckStairArena ||
   isRaisedDeckRampArena ||
@@ -715,6 +809,8 @@ const isActiveDefenseArena = query.get('arena') === 'active-defense';
 const isEvasionArena = query.get('arena') === 'evasion-trial';
 const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
 const isWeaponLossArena = query.get('arena') === 'weapon-loss';
+const isWoundTimingArena = query.get('arena') === 'wound-timing';
+const isShieldGripArena = query.get('arena') === SHIELD_GRIP_SCENARIO_ID;
 const isWeaponPickupArena = query.get('arena') === 'weapon-pickup';
 const isLastArrowArena = query.get('arena') === 'last-arrow';
 const sidearmLoadout = query.get('sidearm') === 'sword' ? 'sword' : 'knife';
@@ -725,6 +821,7 @@ const meleeCadence = query.get('cadence') === 'fixed' ? 'fixed' : 'varied';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
+const isFireLightingArena = query.get('arena') === 'fire-lighting';
 const isCustomArena = query.get('arena') === 'custom';
 const isFreeAnimalsArena = query.get('arena') === 'free-animals';
 const isDromedaryArena = query.get('arena') === 'dromedary';
@@ -736,13 +833,15 @@ const isMountedPassageArena = query.get('arena') === 'mounted-passage';
 const isDraftTransportArena = query.get('arena') === 'draft-transport';
 const isPassengerFerryArena = query.get('arena') === 'ferry';
 const isFerryCargoArena = query.get('arena') === 'ferry-cargo';
+const isRiverbankPortArena = query.get('arena') === RIVERBANK_PORT_SCENARIO_ID;
+const hasCargoLandingVariant = isFerryCargoArena || isRiverbankPortArena;
 const isFerryRouteArena = query.get('arena') === 'ferry-route';
 const isFerryFireArena = query.get('arena') === 'ferry-fire';
 const isFerryRescueArena = query.get('arena') === 'ferry-rescue';
 const isFerryContestedArena = query.get('arena') === 'ferry-contested';
 const isFerryRescuePresentation = isFerryRescueArena || isFerryContestedArena;
 const isFerryCargoPresentation =
-  isFerryCargoArena ||
+  hasCargoLandingVariant ||
   isFerryRouteArena ||
   isFerryFireArena ||
   isFerryRescueArena ||
@@ -778,6 +877,15 @@ const showsMountedControls =
   isMountedHorsesArena || isMountedChargeArena || isMountedFordArena || isCombinedSkirmishArena;
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
+const combinedBowCommitment = isCombinedSkirmishArena && query.get('bow-commitment') === '1';
+const combinedSeedArgument = query.get('seed');
+const combinedSeed =
+  isCombinedSkirmishArena &&
+  combinedSeedArgument !== null &&
+  /^\d{1,10}$/.test(combinedSeedArgument) &&
+  Number(combinedSeedArgument) <= 0xffff_ffff
+    ? Number(combinedSeedArgument)
+    : undefined;
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
 const dromedaryLayout: DromedaryLayout =
   query.get('dromedary-layout') === 'wide' ? 'wide' : 'narrow';
@@ -969,6 +1077,17 @@ const activeDefenseLabels: Record<ActiveDefenseLayout, string> = {
 };
 const weaponLossLayout =
   WEAPON_LOSS_LAYOUTS.find((layout) => layout === query.get('weapon-layout')) ?? 'spare';
+const woundTiming = WOUND_TIMINGS.find((timing) => timing === query.get('timing')) ?? 'immediate';
+const woundTimingLabels = {
+  immediate: 'Heavier earlier bruise',
+  delayed: 'Lighter earlier bruise',
+};
+const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
+const shieldGripLabels = {
+  healthy: 'Uninjured shield arm',
+  injured: 'Injured shield arm',
+  legacy: 'Injured arm under the previous rule',
+};
 const weaponLossLabels: Record<WeaponLossLayout, string> = {
   spare: 'Release with a spare',
   empty: 'Release the only weapon',
@@ -979,6 +1098,13 @@ const requestedFire = query.get('fire');
 const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
   ? (requestedFire as FirePreset)
   : 'dry';
+const fireLightingPreset =
+  FIRE_LIGHTING_PRESETS.find((preset) => preset === query.get('light')) ?? 'day';
+const fireLightingLabels: Record<FireLightingPreset, string> = {
+  day: 'Daylight',
+  dusk: 'Dusk',
+  night: 'Moonlight',
+};
 const requestedStructures = query.get('structures');
 const structurePreset: StructurePreset = STRUCTURE_PRESETS.includes(
   requestedStructures as StructurePreset,
@@ -1029,15 +1155,25 @@ const hasTerrain =
   isEvasionArena ||
   isInfantryChargeArena ||
   isWeaponLossArena ||
+  isWoundTimingArena ||
+  isShieldGripArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
   isVolleyYardArena ||
   isMeleeCadenceArena ||
   isFireArena ||
   isStructuresArena ||
+  isFireLightingArena ||
   isFlankingTrial ||
   isCoverRouteTrial ||
   isCliffHamletArena ||
+  isHamletYardArena ||
+  isCrossroadsInnArena ||
+  isBridgeFordArena ||
+  isMarshBasinArena ||
+  isAbandonedVillageArena ||
+  isOldCemeteryArena ||
+  isInhabitedVillageArena ||
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isDromedaryArena ||
@@ -1061,6 +1197,7 @@ const supportsRanged =
   isRangedDrill ||
   isRangedSkirmish ||
   isRaisedDeckCombatArena ||
+  isRaisedBridgeArena ||
   (supportsPerception && !isRaisedDeckArena);
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
 const isSpearmanArtPreview =
@@ -1093,6 +1230,13 @@ const commandArenas = [
   'flanking-trial',
   'cover-route',
   'cliff-hamlet',
+  HAMLET_YARD_SCENARIO_ID,
+  CROSSROADS_INN_SCENARIO_ID,
+  BRIDGE_FORD_SCENARIO_ID,
+  MARSH_BASIN_SCENARIO_ID,
+  ABANDONED_VILLAGE_SCENARIO_ID,
+  OLD_CEMETERY_SCENARIO_ID,
+  INHABITED_VILLAGE_SCENARIO_ID,
   'barricade-trial',
   'terrain-traffic',
   'shallow-crossing',
@@ -1104,6 +1248,7 @@ const commandArenas = [
   'weather-ford',
   'winter-meadow',
   'raised-deck',
+  RAISED_BRIDGE_SCENARIO_ID,
   'raised-deck-groups',
   'raised-deck-stair-exchange',
   'raised-deck-ramp',
@@ -1111,6 +1256,7 @@ const commandArenas = [
   'watchtower',
   'split-rock-shelter',
   'watchtower-companies',
+  KNIGHTS_TOWER_SCENARIO_ID,
   'clearance-trial',
   'formation-contact',
   'turning-yard',
@@ -1120,12 +1266,15 @@ const commandArenas = [
   'evasion-trial',
   'infantry-charge',
   'weapon-loss',
+  'wound-timing',
+  SHIELD_GRIP_SCENARIO_ID,
   'weapon-pickup',
   'last-arrow',
   'volley-yard',
   'melee-cadence',
   'fire',
   'structures',
+  'fire-lighting',
   'custom',
   'free-animals',
   'dromedary',
@@ -1137,6 +1286,7 @@ const commandArenas = [
   'draft-transport',
   'ferry',
   'ferry-cargo',
+  RIVERBANK_PORT_SCENARIO_ID,
   'ferry-route',
   'ferry-fire',
   'ferry-rescue',
@@ -1214,6 +1364,9 @@ function commandArenaHref(
   if (arena === 'last-arrow' && sidearmLoadout === 'sword') params.set('sidearm', sidearmLoadout);
   if (arena === 'weapon-loss' && weaponLossLayout !== 'spare')
     params.set('weapon-layout', weaponLossLayout);
+  if (arena === 'wound-timing' && woundTiming !== 'immediate') params.set('timing', woundTiming);
+  if (arena === SHIELD_GRIP_SCENARIO_ID && shieldGripMode !== 'injured')
+    params.set('grip', shieldGripMode);
   if (arena === 'melee-cadence' && meleeCadence === 'fixed') params.set('cadence', meleeCadence);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
     params.set('defense-layout', engagementStanceLayout);
@@ -1223,6 +1376,8 @@ function commandArenaHref(
   }
   if (arena === 'fire') params.set('fire', selectedFire);
   if (arena === 'structures') params.set('structures', selectedStructures);
+  if (arena === 'fire-lighting' && fireLightingPreset !== 'day')
+    params.set('light', fireLightingPreset);
   if (arena === 'ridge-fence') params.set('line', selectedRidgeFenceLine);
   if (arena === 'flanking-trial') params.set('approach', selectedFlankingApproach);
   if (arena === 'cover-route') params.set('archers', coverRouteArchers);
@@ -1252,7 +1407,10 @@ function commandArenaHref(
     params.set('draft-layout', draftLayout);
   }
   if (
-    (arena === 'ferry' || arena === 'ferry-cargo' || arena === 'ferry-fire') &&
+    (arena === 'ferry' ||
+      arena === 'ferry-cargo' ||
+      arena === 'ferry-fire' ||
+      arena === RIVERBANK_PORT_SCENARIO_ID) &&
     ferryLayout !== 'clear'
   )
     params.set('ferry-layout', ferryLayout);
@@ -1261,7 +1419,11 @@ function commandArenaHref(
   if (arena === 'ferry-contested' && ferryContestedLayout !== 'disabled')
     params.set('ferry-contested-layout', ferryContestedLayout);
   if (arena === 'war-dogs') params.set('war-dog-layout', warDogLayout);
-  if (arena === 'combined-skirmish') params.set('size', String(combinedSkirmishSize));
+  if (arena === 'combined-skirmish') {
+    params.set('size', String(combinedSkirmishSize));
+    if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
+    if (combinedBowCommitment) params.set('bow-commitment', '1');
+  }
   if (arena === 'listening-yard' && listeningYardLayout === 'rain')
     params.set('listening-layout', 'rain');
   if (arena === 'voice-yard' && voiceYardLayout !== 'clear')
@@ -1290,13 +1452,15 @@ function freeAnimalHref(drill: FreeAnimalDrill): string {
   return `/?${params.toString()}`;
 }
 
-function combinedSkirmishHref(size: 24 | 80 | 200): string {
+function combinedSkirmishHref(size: 24 | 80 | 200, bowCommitment = combinedBowCommitment): string {
   const params = new URLSearchParams({
     mode: 'command',
     arena: 'combined-skirmish',
     size: String(size),
   });
   if (isSpectatorMode) params.set('spectate', '1');
+  if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
+  if (bowCommitment) params.set('bow-commitment', '1');
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -1308,6 +1472,8 @@ function createCommandScenario() {
   switch (currentArena) {
     case 'raised-deck':
       return createRaisedDeckScenario();
+    case RAISED_BRIDGE_SCENARIO_ID:
+      return createRaisedBridgeScenario();
     case 'raised-deck-groups':
       return createRaisedDeckGroupsScenario();
     case 'raised-deck-stair-exchange':
@@ -1322,6 +1488,8 @@ function createCommandScenario() {
       return createRockShelterScenario();
     case 'watchtower-companies':
       return createTowerCompaniesScenario();
+    case KNIGHTS_TOWER_SCENARIO_ID:
+      return createKnightsTowerScenario();
     case 'winter-meadow':
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
@@ -1346,6 +1514,10 @@ function createCommandScenario() {
       return createSidearmScenario(sidearmLoadout);
     case 'weapon-loss':
       return createWeaponLossScenario(weaponLossLayout);
+    case 'wound-timing':
+      return createWoundTimingScenario(woundTiming);
+    case SHIELD_GRIP_SCENARIO_ID:
+      return createShieldGripScenario(shieldGripMode);
     case 'weapon-pickup':
       return createWeaponPickupScenario();
     case 'melee-cadence':
@@ -1381,7 +1553,10 @@ function createCommandScenario() {
     case 'frankish-archers':
       return createFrankishArchersScenario(frankishDoctrine);
     case 'combined-skirmish': {
-      const scenario = createCombinedSkirmishScenario(combinedSkirmishSize);
+      const scenario = createCombinedSkirmishScenario(combinedSkirmishSize, {
+        bowCommitment: combinedBowCommitment,
+      });
+      if (combinedSeed !== undefined) scenario.seed = combinedSeed;
       if (isSpectatorMode && scenario.skirmish) {
         return {
           ...scenario,
@@ -1398,6 +1573,8 @@ function createCommandScenario() {
       return createFerryScenario(ferryLayout);
     case 'ferry-cargo':
       return createFerryCargoScenario(ferryLayout);
+    case RIVERBANK_PORT_SCENARIO_ID:
+      return createRiverbankPortScenario(ferryLayout);
     case 'ferry-route':
       return createFerryRouteScenario();
     case 'ferry-fire':
@@ -1424,12 +1601,28 @@ function createCommandScenario() {
       return createBarricadeScenario(barricadeLayout);
     case 'cliff-hamlet':
       return createCliffHamletScenario();
+    case HAMLET_YARD_SCENARIO_ID:
+      return createHamletYardScenario();
+    case CROSSROADS_INN_SCENARIO_ID:
+      return createCrossroadsInnScenario();
+    case BRIDGE_FORD_SCENARIO_ID:
+      return createBridgeFordScenario();
+    case MARSH_BASIN_SCENARIO_ID:
+      return createMarshBasinScenario();
+    case ABANDONED_VILLAGE_SCENARIO_ID:
+      return createAbandonedVillageScenario();
+    case OLD_CEMETERY_SCENARIO_ID:
+      return createOldCemeteryScenario();
+    case INHABITED_VILLAGE_SCENARIO_ID:
+      return createInhabitedVillageScenario();
     case 'cover-route':
       return createCoverRouteScenario(coverRouteArchers);
     case 'flanking-trial':
       return createFlankingScenario(flankingApproach);
     case 'structures':
       return createStructureScenario(structurePreset);
+    case 'fire-lighting':
+      return createFireLightingScenario(fireLightingPreset);
     case 'fire':
       return createFireScenario(firePreset);
     case 'weather':
@@ -1529,6 +1722,11 @@ function describeOrder(order: GroupOrder): string {
 }
 
 function destinationLevelLabel(surfaceId: string): string {
+  if (isRaisedBridgeArena) {
+    if (surfaceId === RAISED_DECK_PLATFORM_ID) return 'Bridge deck';
+    if (surfaceId === RAISED_BRIDGE_NORTH_RAMP_ID) return 'North ramp';
+    if (surfaceId === RAISED_BRIDGE_SOUTH_RAMP_ID) return 'South ramp';
+  }
   return surfaceId === RAISED_DECK_PLATFORM_ID
     ? isRockShelterArena
       ? 'Upper rock shelf'
@@ -1957,8 +2155,16 @@ const scenarioGroups: ScenarioGroup[] = [
       ),
       scenario('Frankish Estate Archers', 'frankish-archers', isFrankishArchersArena),
       scenario('Cliff Hamlet', 'cliff-hamlet', isCliffHamletArena),
+      scenario('Hamlet Yard', HAMLET_YARD_SCENARIO_ID, isHamletYardArena),
+      scenario('Crossroads Inn', CROSSROADS_INN_SCENARIO_ID, isCrossroadsInnArena),
+      scenario('Causeway and Ford', BRIDGE_FORD_SCENARIO_ID, isBridgeFordArena),
+      scenario('Marsh Basin', MARSH_BASIN_SCENARIO_ID, isMarshBasinArena),
+      scenario('Abandoned Village', ABANDONED_VILLAGE_SCENARIO_ID, isAbandonedVillageArena),
+      scenario('Old Cemetery', OLD_CEMETERY_SCENARIO_ID, isOldCemeteryArena),
+      scenario('Inhabited Village', INHABITED_VILLAGE_SCENARIO_ID, isInhabitedVillageArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
+      scenario('Firelight at Timber Gate', 'fire-lighting', isFireLightingArena),
     ],
   },
   {
@@ -1989,6 +2195,8 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Evasion Trial', 'evasion-trial', isEvasionArena),
       scenario('Charge Trial', 'infantry-charge', isInfantryChargeArena),
       scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
+      scenario('Wound Timing', 'wound-timing', isWoundTimingArena),
+      scenario('Shield Grip', SHIELD_GRIP_SCENARIO_ID, isShieldGripArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
       scenario('Last Arrow', 'last-arrow', isLastArrowArena),
       scenario('Volley Yard', 'volley-yard', isVolleyYardArena),
@@ -2018,6 +2226,7 @@ const scenarioGroups: ScenarioGroup[] = [
         'Raised Deck',
         'raised-deck',
         isRaisedDeckArena &&
+          !isRaisedBridgeArena &&
           !isRaisedDeckGroupsArena &&
           !isRaisedDeckStairArena &&
           !isRaisedDeckRampArena &&
@@ -2026,13 +2235,19 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Raised Deck formations', 'raised-deck-groups', isRaisedDeckGroupsArena),
       scenario('Raised Deck stair exchange', 'raised-deck-stair-exchange', isRaisedDeckStairArena),
       scenario('Raised Deck ramp', 'raised-deck-ramp', isRaisedDeckRampArena),
+      scenario('Raised Bridge', RAISED_BRIDGE_SCENARIO_ID, isRaisedBridgeArena),
       scenario(
         'Raised Deck combat',
         'raised-deck-combat',
         isRaisedDeckCombatArena && !isTowerArena && !isRockShelterArena,
       ),
-      scenario('Watchtower', 'watchtower', isTowerArena && !isTowerCompaniesArena),
+      scenario(
+        'Watchtower',
+        'watchtower',
+        isTowerArena && !isTowerCompaniesArena && !isKnightsTowerArena,
+      ),
       scenario('Watchtower companies', 'watchtower-companies', isTowerCompaniesArena),
+      scenario('Knight’s Tower', KNIGHTS_TOWER_SCENARIO_ID, isKnightsTowerArena),
       scenario('Ember Meadow', 'fire', isFireArena),
     ],
   },
@@ -2053,6 +2268,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Draft transport', 'draft-transport', isDraftTransportArena, 'Restart draft trial'),
       scenario('Ferry drill', 'ferry', isPassengerFerryArena, 'Restart ferry drill'),
       scenario('Cargo shuttle', 'ferry-cargo', isFerryCargoArena, 'Restart cargo shuttle'),
+      scenario('Riverbank Port', RIVERBANK_PORT_SCENARIO_ID, isRiverbankPortArena),
       scenario('Reed Shoal passage', 'ferry-route', isFerryRouteArena, 'Restart Reed Shoal'),
       scenario('Quay Fire evacuation', 'ferry-fire', isFerryFireArena, 'Restart Quay Fire'),
       scenario('Midchannel Rescue', 'ferry-rescue', isFerryRescueArena),
@@ -2312,50 +2528,54 @@ function CommandBattle({
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [remoteDelivery, setRemoteDelivery] = useState<'voice' | 'courier'>('voice');
   const [destinationX, setDestinationX] = useState(
-    isRaisedDeckArena
-      ? String(RAISED_DECK_DESTINATION.x)
-      : isWinterMeadowArena
-        ? String(WINTER_MARCH_DESTINATION.x)
-        : isCrossingArena
-          ? String(terrainGateOpeningOrders[0].destinationMeters.x)
-          : isMessengerArena
-            ? String(messengerOpeningDestination.x)
-            : isVoiceYardArena
-              ? String(VOICE_DRILL_DESTINATION.x)
-              : isDraftTransportArena
-                ? String(DRAFT_TARGET.x)
-                : isMountedChargeArena
-                  ? String(mountedChargeTarget.x)
-                  : isMountedHorsesArena
-                    ? String(MOUNTED_TARGET.x)
-                    : isMountedFordArena
-                      ? String(MOUNTED_FORD_TARGET.x)
-                      : isBarricadeTrial
-                        ? String(BARRICADE_DESTINATION.x)
-                        : '0',
+    isRaisedBridgeArena
+      ? String(RAISED_BRIDGE_DECK_DESTINATION.x)
+      : isRaisedDeckArena
+        ? String(RAISED_DECK_DESTINATION.x)
+        : isWinterMeadowArena
+          ? String(WINTER_MARCH_DESTINATION.x)
+          : isCrossingArena
+            ? String(terrainGateOpeningOrders[0].destinationMeters.x)
+            : isMessengerArena
+              ? String(messengerOpeningDestination.x)
+              : isVoiceYardArena
+                ? String(VOICE_DRILL_DESTINATION.x)
+                : isDraftTransportArena
+                  ? String(DRAFT_TARGET.x)
+                  : isMountedChargeArena
+                    ? String(mountedChargeTarget.x)
+                    : isMountedHorsesArena
+                      ? String(MOUNTED_TARGET.x)
+                      : isMountedFordArena
+                        ? String(MOUNTED_FORD_TARGET.x)
+                        : isBarricadeTrial
+                          ? String(BARRICADE_DESTINATION.x)
+                          : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
-    isRaisedDeckArena
-      ? String(RAISED_DECK_DESTINATION.z)
-      : isWinterMeadowArena
-        ? String(WINTER_MARCH_DESTINATION.z)
-        : isCrossingArena
-          ? String(terrainGateOpeningOrders[0].destinationMeters.z)
-          : isMessengerArena
-            ? String(messengerOpeningDestination.z)
-            : isVoiceYardArena
-              ? String(VOICE_DRILL_DESTINATION.z)
-              : isDraftTransportArena
-                ? String(DRAFT_TARGET.z)
-                : isMountedChargeArena
-                  ? String(mountedChargeTarget.z)
-                  : isMountedHorsesArena
-                    ? String(MOUNTED_TARGET.z)
-                    : isMountedFordArena
-                      ? String(MOUNTED_FORD_TARGET.z)
-                      : isBarricadeTrial
-                        ? String(BARRICADE_DESTINATION.z)
-                        : '0',
+    isRaisedBridgeArena
+      ? String(RAISED_BRIDGE_DECK_DESTINATION.z)
+      : isRaisedDeckArena
+        ? String(RAISED_DECK_DESTINATION.z)
+        : isWinterMeadowArena
+          ? String(WINTER_MARCH_DESTINATION.z)
+          : isCrossingArena
+            ? String(terrainGateOpeningOrders[0].destinationMeters.z)
+            : isMessengerArena
+              ? String(messengerOpeningDestination.z)
+              : isVoiceYardArena
+                ? String(VOICE_DRILL_DESTINATION.z)
+                : isDraftTransportArena
+                  ? String(DRAFT_TARGET.z)
+                  : isMountedChargeArena
+                    ? String(mountedChargeTarget.z)
+                    : isMountedHorsesArena
+                      ? String(MOUNTED_TARGET.z)
+                      : isMountedFordArena
+                        ? String(MOUNTED_FORD_TARGET.z)
+                        : isBarricadeTrial
+                          ? String(BARRICADE_DESTINATION.z)
+                          : '0',
   );
   const [destinationSurfaceId, setDestinationSurfaceId] = useState('ground');
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
@@ -2797,6 +3017,7 @@ function CommandBattle({
         battleId,
         scenario: preparedScenario,
         viewFactionId: 'reed',
+        includeOwnBloodMarks: true,
         initialRate: 0,
       });
     } else {
@@ -2807,6 +3028,7 @@ function CommandBattle({
         playerFactionId: 'reed',
         includeMoveFrameFacing: true,
         includeMoveWaypointRefs: true,
+        includeOwnBloodMarks: true,
         initialRate: 0,
       });
     }
@@ -2852,6 +3074,35 @@ function CommandBattle({
           attackerId === EVASION_ATTACKER_ID && targetId === EVASION_DEFENDER_ID,
       )
     : undefined;
+  const woundDefender =
+    isWoundTimingArena || isShieldGripArena
+      ? observation?.ownEntities.find(({ entityId }) => entityId === ENGAGEMENT_DEFENDER_ID)
+      : undefined;
+  const woundImpact = woundDefender
+    ? observation?.meleeEvents?.find(
+        ({ targetId, result, region }) =>
+          targetId === woundDefender.entityId && result === 'hit' && region === 'torso',
+      )
+    : undefined;
+  const earlierBruise = woundDefender?.condition?.wounds.find(
+    ({ woundId }) => woundId === 'earlier-torso-bruise',
+  );
+  const woundIncapacity =
+    woundDefender?.meleeState?.phase === 'incapacitated'
+      ? woundDefender.meleeState.phaseStartedTick
+      : undefined;
+  const firstShieldGripContact =
+    isShieldGripArena && woundDefender
+      ? observation?.meleeEvents?.find(({ targetId }) => targetId === woundDefender.entityId)
+      : undefined;
+  const shieldGripReadiness =
+    isShieldGripArena && woundDefender?.equipment && woundDefender.condition
+      ? characterReadiness(
+          woundDefender.equipment,
+          woundDefender.condition,
+          woundDefender.ammunition,
+        )
+      : undefined;
   const selectedEntity = observation?.ownEntities.find(
     (entity) =>
       entity.entityId === selectedEntityId && selectedGroup?.memberIds.includes(entity.entityId),
@@ -3261,6 +3512,11 @@ function CommandBattle({
   const selectedFooting = selectedEntity
     ? terrainModel?.sample(selectedEntity.positionMeters)
     : undefined;
+  const bridgeFooting =
+    isRaisedBridgeArena &&
+    observation?.ownSurfaceAssignments?.find(
+      ({ entityId, supportId }) => entityId === selectedEntity?.entityId && supportId !== 'ground',
+    )?.supportId;
   const raisedDeckPlatform = observation?.walkableStructure?.platforms.find(
     ({ surfaceId }) => surfaceId === RAISED_DECK_PLATFORM_ID,
   );
@@ -3271,7 +3527,7 @@ function CommandBattle({
   const selectedSupportId =
     selectedSupportCounts.size === 1 ? selectedSupportCounts.keys().next().value : undefined;
   const canFightOnSelectedSupport =
-    !isRaisedDeckCombatArena ||
+    !(isRaisedDeckCombatArena || isRaisedBridgeArena) ||
     (selectedSupportId !== undefined &&
       !observation?.walkableStructure?.stairs.some(
         ({ connectionId }) => connectionId === selectedSupportId,
@@ -4159,15 +4415,25 @@ function CommandBattle({
                       isEvasionArena ||
                       isInfantryChargeArena ||
                       isWeaponLossArena ||
+                      isWoundTimingArena ||
+                      isShieldGripArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
                       isFireArena ||
                       isStructuresArena ||
+                      isFireLightingArena ||
                       isRidgeFenceArena ||
                       isWoodedGorgeArena ||
                       isFlankingTrial ||
                       isCoverRouteTrial ||
                       isCliffHamletArena ||
+                      isHamletYardArena ||
+                      isCrossroadsInnArena ||
+                      isBridgeFordArena ||
+                      isMarshBasinArena ||
+                      isAbandonedVillageArena ||
+                      isOldCemeteryArena ||
+                      isInhabitedVillageArena ||
                       isFerryArena ||
                       isCombinedSkirmishArena ||
                       isFrankishEstateArena ||
@@ -4188,6 +4454,8 @@ function CommandBattle({
                   }{' '}
                   · Seed {customConfiguration.seed}
                 </>
+              ) : isFireLightingArena ? (
+                `Firelight at Timber Gate · ${fireLightingLabels[fireLightingPreset]}`
               ) : isStructuresArena ? (
                 `Timber Gate · ${structurePreset === 'dry' ? 'Dry timber' : 'Saturated timber'}`
               ) : isFireArena ? (
@@ -4198,9 +4466,13 @@ function CommandBattle({
                 'Weather field · Stationary sight line'
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
+              ) : isRaisedBridgeArena ? (
+                'Raised Bridge · Bridge deck and shallow ford'
               ) : isRaisedDeckArena ? (
                 isRockShelterArena ? (
                   'Split Rock Shelter'
+                ) : isKnightsTowerArena ? (
+                  'Knight’s Tower · Fortified courtyard'
                 ) : isTowerCompaniesArena ? (
                   'Watchtower · Company combat'
                 ) : isTowerArena ? (
@@ -4238,6 +4510,10 @@ function CommandBattle({
                 `Last Arrow · ${sidearmLabels[sidearmLoadout]}`
               ) : isWeaponLossArena ? (
                 `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
+              ) : isWoundTimingArena ? (
+                'Wound Timing'
+              ) : isShieldGripArena ? (
+                'Shield Grip'
               ) : isWeaponPickupArena ? (
                 'Weapon Recovery · Shared equipment'
               ) : isMeleeCadenceArena ? (
@@ -4260,6 +4536,20 @@ function CommandBattle({
                 `Cover Route Trial · Reed archers ${coverRouteArchers === 'visible' ? 'visible to Hill at opening' : coverRouteArchers === 'hidden' ? 'hidden from Hill at opening' : 'absent at Hill opening'}`
               ) : isCliffHamletArena ? (
                 'Cliff Hamlet'
+              ) : isHamletYardArena ? (
+                'Hamlet Yard'
+              ) : isCrossroadsInnArena ? (
+                'Crossroads Inn'
+              ) : isBridgeFordArena ? (
+                'Causeway and Ford'
+              ) : isMarshBasinArena ? (
+                'Marsh Basin'
+              ) : isInhabitedVillageArena ? (
+                'Inhabited Village'
+              ) : isOldCemeteryArena ? (
+                'Old Cemetery'
+              ) : isAbandonedVillageArena ? (
+                'Abandoned Village'
               ) : isFrankishArchersArena ? (
                 'Frankish Estate Archers · Reed retinue versus Hill retinue'
               ) : isFrankishEstateArena ? (
@@ -4302,14 +4592,14 @@ function CommandBattle({
                 `Contested Crossing · ${ferryContestedLayout === 'intact' ? 'Intact crossing' : 'Disabled shuttle'}`
               ) : isFerryRouteArena ? (
                 'Reed Shoal · Cargo passage'
-              ) : isFerryCargoArena ? (
-                `Ferry cargo · ${ferryLayout === 'clear' ? 'Clear cargo slot' : 'Occupied cargo slot'}`
+              ) : hasCargoLandingVariant ? (
+                `${isRiverbankPortArena ? 'Riverbank Port' : 'Ferry cargo'} · ${ferryLayout === 'clear' ? 'Clear cargo slot' : 'Occupied cargo slot'}`
               ) : isPassengerFerryArena ? (
                 `Ferry drill · ${ferryLayout === 'clear' ? 'Clear landings' : 'Occupied receiving landing'}`
               ) : isWarDogsArena ? (
                 `War dog handling · ${warDogLayout === 'open' ? 'Open approach' : 'Sight screen'}`
               ) : isCombinedSkirmishArena ? (
-                `M5 combined skirmish · ${combinedSkirmishSize} actors · ${isSpectatorMode ? 'CPU vs CPU' : 'CPU opponent'}`
+                `M5 combined skirmish · ${combinedSkirmishSize} actors · ${isSpectatorMode ? 'CPU vs CPU' : 'CPU opponent'}${combinedSeed === undefined ? '' : ` · Seed ${combinedSeed}`}`
               ) : isPerceptionDrill ? (
                 'Sight drill · Scout around cover'
               ) : isPerceptionSkirmish ? (
@@ -4580,7 +4870,7 @@ function CommandBattle({
                                             ? 'Listening Yard tactical arena'
                                             : isFrankishEstateArena
                                               ? 'Frankish Estate tactical arena'
-                                              : isStructuresArena
+                                              : isStructuresArena || isFireLightingArena
                                                 ? 'Timber Gate tactical arena'
                                                 : isFireArena
                                                   ? 'Fire tactical arena'
@@ -4841,6 +5131,306 @@ function CommandBattle({
               </div>
             )}
 
+            {isHamletYardArena && selectedGroup?.groupId === 'reed-wall' && (
+              <div className="command-preview__notice">
+                <p id="hamlet-yard-help">
+                  The open approach has room to form up. The fenced yard offers cover through a
+                  narrower gate.
+                </p>
+                {[
+                  { label: 'Take the open approach', destination: hamletYardOpenDestination },
+                  { label: 'Go through the yard gate', destination: hamletYardGateDestination },
+                ].map(({ label, destination }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="hamlet-yard-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(destination.x));
+                      setDestinationZ(String(destination.z));
+                      submitOrder({ kind: 'move', destinationMeters: destination });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isCrossroadsInnArena && selectedGroup?.groupId === 'reed-wall' && (
+              <div className="command-preview__notice">
+                <p id="crossroads-inn-help">
+                  The main road gives the rank room. The stable yard screens the approach and
+                  funnels the rank through the exit onto the junction.
+                </p>
+                {[
+                  { label: 'Take the main road', route: CROSSROADS_INN_ROUTES.road },
+                  { label: 'Use the stable yard', route: CROSSROADS_INN_ROUTES.yard },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="crossroads-inn-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      const finalDestination = remaining.at(-1) ?? destination;
+                      setDestinationX(String(finalDestination.x));
+                      setDestinationZ(String(finalDestination.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        ...(remaining.length > 0 ? { remainingWaypointsMeters: remaining } : {}),
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isBridgeFordArena && selectedGroup?.groupId === BRIDGE_FORD_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="bridge-ford-help">
+                  The west causeway is dry and has low timber sides. The east ford has a shallow,
+                  exposed channel.
+                </p>
+                {[
+                  { label: 'Cross the timber causeway', route: BRIDGE_FORD_ROUTES.causeway },
+                  { label: 'Wade through the ford', route: BRIDGE_FORD_ROUTES.ford },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="bridge-ford-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      const assembly = remaining.at(-1)!;
+                      setDestinationX(String(assembly.x));
+                      setDestinationZ(String(assembly.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        destinationFacingRadians: 0,
+                        remainingWaypointsMeters: remaining,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isRaisedBridgeArena && selectedGroup && (
+              <div className="command-preview__notice">
+                {[
+                  {
+                    label: 'Go to the bridge deck',
+                    point: RAISED_BRIDGE_DECK_DESTINATION,
+                    surface: RAISED_DECK_PLATFORM_ID,
+                  },
+                  {
+                    label: 'Go to the north bank',
+                    point: RAISED_BRIDGE_NORTH_DESTINATION,
+                    surface: 'ground',
+                  },
+                  {
+                    label: 'Go to the south bank',
+                    point: RAISED_BRIDGE_SOUTH_DESTINATION,
+                    surface: 'ground',
+                  },
+                ].map(({ label, point, surface }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(point.x));
+                      setDestinationZ(String(point.z));
+                      setDestinationSurfaceId(surface);
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: point,
+                        destinationSurfaceId: surface,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isKnightsTowerArena && selectedGroup?.groupId === KNIGHTS_TOWER_COMPANY_ID && (
+              <div className="command-preview__notice">
+                {[
+                  {
+                    label: 'Move into the courtyard',
+                    point: KNIGHTS_TOWER_YARD_DESTINATION,
+                    surface: 'ground',
+                  },
+                  {
+                    label: 'Enter the tower room',
+                    point: TOWER_INTERIOR_DESTINATION,
+                    surface: 'ground',
+                  },
+                  {
+                    label: 'Climb to the fighting deck',
+                    point: TOWER_PLATFORM_DESTINATION,
+                    surface: RAISED_DECK_PLATFORM_ID,
+                  },
+                ].map(({ label, point, surface }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(point.x));
+                      setDestinationZ(String(point.z));
+                      setDestinationSurfaceId(surface);
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: point,
+                        destinationSurfaceId: surface,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isMarshBasinArena && selectedGroup?.groupId === MARSH_BASIN_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="marsh-basin-help">
+                  The west ridge bends around the water with scrub for cover. The east channel is
+                  shallower than the surrounding pools and leaves the line exposed.
+                </p>
+                {[
+                  { label: 'Take the firm ridge', route: MARSH_BASIN_ROUTES.firm },
+                  { label: 'Wade through the mud', route: MARSH_BASIN_ROUTES.mud },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="marsh-basin-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(MARSH_BASIN_ASSEMBLY.x));
+                      setDestinationZ(String(MARSH_BASIN_ASSEMBLY.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        destinationFacingRadians: 0,
+                        remainingWaypointsMeters: remaining,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isAbandonedVillageArena && selectedGroup?.groupId === ABANDONED_VILLAGE_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="abandoned-village-help">
+                  The old lane leads straight to the green. The ruined yard screens the approach and
+                  leaves two narrow breaks through its walls.
+                </p>
+                {[
+                  { label: 'Advance along the village lane', route: ABANDONED_VILLAGE_ROUTES.lane },
+                  { label: 'Slip through the ruined yard', route: ABANDONED_VILLAGE_ROUTES.yard },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="abandoned-village-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(ABANDONED_VILLAGE_GREEN.x));
+                      setDestinationZ(String(ABANDONED_VILLAGE_GREEN.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        destinationFacingRadians: 0,
+                        ...(remaining.length ? { remainingWaypointsMeters: remaining } : {}),
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isOldCemeteryArena && selectedGroup?.groupId === OLD_CEMETERY_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="old-cemetery-help">
+                  Both paths use the south gate. The chapel screens the west path. The east aisle is
+                  shorter, and a standing scout can see over the graves.
+                </p>
+                {[
+                  { label: 'Follow the chapel path', route: OLD_CEMETERY_ROUTES.chapel },
+                  { label: 'Walk between the graves', route: OLD_CEMETERY_ROUTES.graves },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="old-cemetery-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(OLD_CEMETERY_DESTINATION.x));
+                      setDestinationZ(String(OLD_CEMETERY_DESTINATION.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        destinationFacingRadians: OLD_CEMETERY_DESTINATION.facingRadians,
+                        remainingWaypointsMeters: remaining,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isInhabitedVillageArena && selectedGroup?.groupId === INHABITED_VILLAGE_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="inhabited-village-help">
+                  The south gate admits Reed's full line. The west lane is screened by the chapel
+                  and takes the rank through the gate one warrior at a time.
+                </p>
+                {[
+                  { label: 'Enter through the south gate', route: INHABITED_VILLAGE_ROUTES.south },
+                  { label: 'Take the west chapel lane', route: INHABITED_VILLAGE_ROUTES.west },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="inhabited-village-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(INHABITED_VILLAGE_DESTINATION.x));
+                      setDestinationZ(String(INHABITED_VILLAGE_DESTINATION.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: { x: destination.x, z: destination.z },
+                        destinationFacingRadians: destination.facingRadians,
+                        ...(remaining.length ? { remainingWaypointsMeters: remaining } : {}),
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <form className="command-preview__order-form" onSubmit={issueMove}>
               {isRaisedDeckArena && (
                 <label>
@@ -4853,10 +5443,12 @@ function CommandBattle({
                       clearDraftRoutePreview();
                     }}
                   >
-                    <option value="ground">Ground · Y 0 m</option>
+                    <option value="ground">
+                      {isRaisedBridgeArena ? 'Ground' : 'Ground · Y 0 m'}
+                    </option>
                     <option value={RAISED_DECK_PLATFORM_ID}>
                       {destinationLevelLabel(RAISED_DECK_PLATFORM_ID)} · Y{' '}
-                      {raisedDeckPlatform?.elevationMeters ?? 3} m
+                      {raisedDeckPlatform?.elevationMeters ?? (isRaisedBridgeArena ? 2.5 : 3)} m
                     </option>
                   </select>
                 </label>
@@ -5384,18 +5976,20 @@ function CommandBattle({
                                                                         ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
                                                                         : isFerryRouteArena
                                                                           ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
-                                                                          : isFerryCargoArena
-                                                                            ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
-                                                                            : isPassengerFerryArena
-                                                                              ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
-                                                                              : isPackDeliveryArena
-                                                                                ? packDeliveryLayout ===
-                                                                                  'occupied'
-                                                                                  ? 'Start the clock, then clear the receiving yard with reed-water-yard-guard. The scripted handler retains the load until the bay is clear.'
-                                                                                  : 'Start the clock and follow the scripted handler. Compare the loaded detour around the 3.8 m opening with the direct route through the 4.4 m gate.'
-                                                                                : isTurningYard
-                                                                                  ? 'Use Reorient formation to turn the open wall to 90° and the gapped wall to 180°. Try 90° beside the post and watch where the group runs out of room.'
-                                                                                  : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                                                          : isRiverbankPortArena
+                                                                            ? 'Carry the crate from the south quay to the north landing. Then take the crew inland along the sand track toward the warehouse frontage. In the occupied layout, move the landing guard to X 6, Z -11 to clear the unloading slot.'
+                                                                            : isFerryCargoArena
+                                                                              ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
+                                                                              : isPassengerFerryArena
+                                                                                ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
+                                                                                : isPackDeliveryArena
+                                                                                  ? packDeliveryLayout ===
+                                                                                    'occupied'
+                                                                                    ? 'Start the clock, then clear the receiving yard with reed-water-yard-guard. The scripted handler retains the load until the bay is clear.'
+                                                                                    : 'Start the clock and follow the scripted handler. Compare the loaded detour around the 3.8 m opening with the direct route through the 4.4 m gate.'
+                                                                                  : isTurningYard
+                                                                                    ? 'Use Reorient formation to turn the open wall to 90° and the gapped wall to 180°. Try 90° beside the post and watch where the group runs out of room.'
+                                                                                    : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </details>
           {isWeatherPresentation && (
@@ -5453,19 +6047,27 @@ function CommandBattle({
               className="command-preview__weather-bar command-preview__structure-bar"
               aria-label="Raised Deck guidance"
             >
-              <strong>Two levels, one horizontal destination</strong>
+              <strong>
+                {isRaisedBridgeArena
+                  ? 'Two ways across the river'
+                  : 'Two levels, one horizontal destination'}
+              </strong>
               <span>
-                {isRockShelterArena
-                  ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
-                  : isTowerArena
-                    ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
-                    : isRaisedDeckCombatArena
-                      ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
-                      : isRaisedDeckStairArena
-                        ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
-                        : isRaisedDeckGroupsArena
-                          ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
-                          : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
+                {isRaisedBridgeArena
+                  ? 'Order the walker to the bridge deck and then to the far bank. A ground order to the far bank uses the ford.'
+                  : isRockShelterArena
+                    ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
+                    : isKnightsTowerArena
+                      ? 'Move through the courtyard gateway, then use the north doorway or the stair on the south side of the tower.'
+                      : isTowerArena
+                        ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
+                        : isRaisedDeckCombatArena
+                          ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
+                          : isRaisedDeckStairArena
+                            ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                            : isRaisedDeckGroupsArena
+                              ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                              : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}
@@ -5841,6 +6443,113 @@ function CommandBattle({
             </section>
           )}
 
+          {isWoundTimingArena && (
+            <section className="command-preview__weather-bar" aria-label="Wound timing comparison">
+              <label>
+                Earlier injury
+                <select
+                  value={woundTiming}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('wound-timing'), window.location.origin);
+                    next.searchParams.set('timing', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {WOUND_TIMINGS.map((timing) => (
+                    <option key={timing} value={timing}>
+                      {woundTimingLabels[timing]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {woundDefender && (
+                <dl>
+                  <div>
+                    <dt>Earlier torso bruise</dt>
+                    <dd>{earlierBruise ? displayPercent(earlierBruise.severity) : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Torso impact tick</dt>
+                    <dd>{woundImpact?.tick ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Blood loss</dt>
+                    <dd>{((woundDefender.condition?.bloodLossFraction ?? 0) * 100).toFixed(3)}%</dd>
+                  </div>
+                  <div>
+                    <dt>Incapacity tick</dt>
+                    <dd>{woundIncapacity ?? '—'}</dd>
+                  </div>
+                </dl>
+              )}
+              {!!observation?.groundWeapons?.length && (
+                <ul aria-label="Visible weapons on the ground">
+                  {observation.groundWeapons.map((weapon) => (
+                    <li key={weapon.weaponId} data-ground-weapon-id={weapon.weaponId}>
+                      {getWeaponProfile(weapon.weaponProfileId)?.label ?? weapon.weaponProfileId}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {isShieldGripArena && (
+            <section className="command-preview__weather-bar" aria-label="Shield grip comparison">
+              <label>
+                Shield arm
+                <select
+                  value={shieldGripMode}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref(SHIELD_GRIP_SCENARIO_ID),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('grip', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {SHIELD_GRIP_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {shieldGripLabels[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {woundDefender && (
+                <dl>
+                  <div>
+                    <dt>Shield hold</dt>
+                    <dd>{woundDefender.shieldBraced ? 'Braced' : 'Held unbraced'}</dd>
+                  </div>
+                  <div>
+                    <dt>Shield control</dt>
+                    <dd>
+                      {shieldGripReadiness
+                        ? displayPercent(shieldGripReadiness.shieldControl)
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Carried shield</dt>
+                    <dd>
+                      {woundDefender.equipment &&
+                        getShieldProfile(woundDefender.equipment.shieldProfileId)?.label}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>First contact</dt>
+                    <dd>
+                      {firstShieldGripContact
+                        ? `Tick ${firstShieldGripContact.tick} · ${firstShieldGripContact.result.replaceAll('-', ' ')}${firstShieldGripContact.region ? ` · ${firstShieldGripContact.region.replaceAll('-', ' ')}` : ''}`
+                        : '—'}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+            </section>
+          )}
+
           {(isWeaponLossArena || isWeaponPickupArena) && (
             <section className="command-preview__weather-bar" aria-label="Field equipment">
               {isWeaponLossArena && (
@@ -6001,6 +6710,37 @@ function CommandBattle({
                 </select>
               </label>
               <span>Changing conditions restarts Timber Gate with the selected preset.</span>
+            </section>
+          )}
+
+          {isFireLightingArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Firelight trial controls"
+            >
+              <label htmlFor="fire-lighting-setting">
+                Ambient light
+                <select
+                  id="fire-lighting-setting"
+                  value={fireLightingPreset}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('fire-lighting'), window.location.origin);
+                    if (event.target.value === 'day') next.searchParams.delete('light');
+                    else next.searchParams.set('light', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {FIRE_LIGHTING_PRESETS.map((preset) => (
+                    <option key={preset} value={preset}>
+                      {fireLightingLabels[preset]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                Compare the same fires in each light. Advance the clock to watch the stubble fade
+                and the gate collapse.
+              </span>
             </section>
           )}
 
@@ -6403,7 +7143,7 @@ function CommandBattle({
             </section>
           )}
 
-          {(isPassengerFerryArena || isFerryCargoArena || isFerryFireArena) && (
+          {(isPassengerFerryArena || hasCargoLandingVariant || isFerryFireArena) && (
             <section
               className="command-preview__weather-bar command-preview__structure-bar"
               aria-label="Ferry drill controls"
@@ -6411,23 +7151,14 @@ function CommandBattle({
               <label htmlFor="ferry-layout-setting">
                 {isFerryFireArena
                   ? 'Evacuation landing'
-                  : isFerryCargoArena
+                  : hasCargoLandingVariant
                     ? 'Receiving cargo slot'
                     : 'Receiving landing'}
                 <select
                   id="ferry-layout-setting"
                   value={ferryLayout}
                   onChange={(event) => {
-                    const next = new URL(
-                      commandArenaHref(
-                        isFerryFireArena
-                          ? 'ferry-fire'
-                          : isFerryCargoArena
-                            ? 'ferry-cargo'
-                            : 'ferry',
-                      ),
-                      window.location.origin,
-                    );
+                    const next = new URL(commandArenaHref(currentArena), window.location.origin);
                     const selected = event.target.value as FerryLayout;
                     if (selected === 'clear') next.searchParams.delete('ferry-layout');
                     else next.searchParams.set('ferry-layout', selected);
@@ -6546,6 +7277,21 @@ function CommandBattle({
                   <option value="24">24 actors</option>
                   <option value="80">80 actors</option>
                   <option value="200">200 actors</option>
+                </select>
+              </label>
+              <label htmlFor="combined-bow-setting">
+                CPU archer orders
+                <select
+                  id="combined-bow-setting"
+                  value={combinedBowCommitment ? 'finish' : 'standard'}
+                  onChange={(event) =>
+                    window.location.assign(
+                      combinedSkirmishHref(combinedSkirmishSize, event.target.value === 'finish'),
+                    )
+                  }
+                >
+                  <option value="standard">Standard orders</option>
+                  <option value="finish">Finish viable draws</option>
                 </select>
               </label>
               <span>Mounted, draft, dog-supported and foot units share one observed battle.</span>
@@ -7301,6 +8047,7 @@ function CommandBattle({
             isWinterMeadowArena ||
             isFireArena ||
             isStructuresArena ||
+            isFireLightingArena ||
             isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
               <div className="command-preview__panel-heading">
@@ -7312,7 +8059,10 @@ function CommandBattle({
                   <div>
                     <dt>Light</dt>
                     <dd>
-                      {describeLight(environment.forcing.illuminanceLux)} ·{' '}
+                      {isFireLightingArena
+                        ? fireLightingLabels[fireLightingPreset]
+                        : describeLight(environment.forcing.illuminanceLux)}{' '}
+                      ·{' '}
                       {environment.forcing.illuminanceLux < 1
                         ? environment.forcing.illuminanceLux.toFixed(3)
                         : environment.forcing.illuminanceLux.toFixed(0)}{' '}
@@ -7388,7 +8138,7 @@ function CommandBattle({
               )}
             </section>
           )}
-          {(isStructuresArena || observedGate !== undefined) && (
+          {(isStructuresArena || isFireLightingArena || observedGate !== undefined) && (
             <section
               className="command-preview__panel command-preview__structure-status"
               aria-labelledby="structure-status-title"
@@ -8446,24 +9196,37 @@ function CommandBattle({
                         : '—'}
                     </dd>
                   </div>
-                  {selectedFooting && (
+                  {bridgeFooting && selectedEntity ? (
                     <>
                       <div>
                         <dt>Footing</dt>
-                        <dd>
-                          {selectedFooting.surface}
-                          {selectedFooting.vegetation ? ` · ${selectedFooting.vegetation}` : ''}
-                        </dd>
+                        <dd>{destinationLevelLabel(bridgeFooting)}</dd>
                       </div>
                       <div>
-                        <dt>Ground elevation</dt>
-                        <dd>{selectedFooting.heightMeters.toFixed(2)} m</dd>
-                      </div>
-                      <div>
-                        <dt>Water depth</dt>
-                        <dd>{selectedFooting.waterDepthMeters.toFixed(2)} m</dd>
+                        <dt>Support elevation</dt>
+                        <dd>{selectedEntity.positionMeters.y.toFixed(2)} m</dd>
                       </div>
                     </>
+                  ) : (
+                    selectedFooting && (
+                      <>
+                        <div>
+                          <dt>Footing</dt>
+                          <dd>
+                            {selectedFooting.surface}
+                            {selectedFooting.vegetation ? ` · ${selectedFooting.vegetation}` : ''}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Ground elevation</dt>
+                          <dd>{selectedFooting.heightMeters.toFixed(2)} m</dd>
+                        </div>
+                        <div>
+                          <dt>Water depth</dt>
+                          <dd>{selectedFooting.waterDepthMeters.toFixed(2)} m</dd>
+                        </div>
+                      </>
+                    )
                   )}
                   <div>
                     <dt>Weapon control</dt>

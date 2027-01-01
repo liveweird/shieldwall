@@ -44,11 +44,12 @@ import {
 import {
   COVER_ROUTING_RULESET_ID,
   COURIER_CPU_RULESET_ID,
-  COMBINED_SKIRMISH_RULESET_ID,
+  BOW_COMMITMENT_RULESET_ID,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   ARCHER_DISTRIBUTION_RULESET_ID,
   FRANKISH_ARCHERS_RULESET_ID,
+  supportsCombinedSkirmishRuleset,
   supportsMoveDestinationOffsets,
   supportsPerceptionRuleset,
   supportsTerrainTrafficRuleset,
@@ -94,6 +95,22 @@ interface GroupCommitment {
   readonly specialistFailures?: number;
   readonly bowSupportUntilTick?: number;
   readonly bowSupportReadyTick?: number;
+  readonly finishDrawWindow?: FinishDrawWindow;
+}
+
+interface ProtectedDraw {
+  readonly entityId: string;
+  readonly targetId: string;
+  readonly drawStartedTick?: number;
+  readonly aimStartedTick: number;
+  readonly releaseTick: number;
+}
+
+interface FinishDrawWindow {
+  readonly commandId: string;
+  readonly untilTick: number;
+  readonly draws: readonly ProtectedDraw[];
+  readonly closed?: true;
 }
 
 interface CoverRouteCommitment {
@@ -157,6 +174,7 @@ interface Evaluation {
   readonly reason: string;
   readonly plan: AiPlan;
   readonly invalidated: boolean;
+  readonly finishDrawWindow?: FinishDrawWindow;
 }
 
 interface KnownMap {
@@ -845,6 +863,121 @@ function rangedOpportunity(
   return opportunity;
 }
 
+function drawState(
+  entity: LivingEntity,
+):
+  | Extract<NonNullable<LivingEntity['rangedState']>, { phase: 'drawing' | 'aiming' | 'recovery' }>
+  | undefined {
+  const state = entity.rangedState;
+  return state?.phase === 'drawing' || state?.phase === 'aiming' ? state : undefined;
+}
+
+function isProtectedDraw(entity: LivingEntity, draw: ProtectedDraw): boolean {
+  const state = drawState(entity);
+  return (
+    (state?.phase === 'drawing' &&
+      state.phaseStartedTick === draw.drawStartedTick &&
+      state.phaseEndsTick === draw.aimStartedTick) ||
+    (state?.phase === 'aiming' && state.phaseStartedTick === draw.aimStartedTick)
+  );
+}
+
+function canFinishObservedDraw(
+  observation: FactionObservation,
+  entity: LivingEntity,
+  target: EnemyContact | undefined,
+  map: KnownMap,
+): boolean {
+  if (
+    !target ||
+    !map.sight ||
+    !entity.condition ||
+    entity.condition.incapacitated === true ||
+    entity.condition.stamina < RANGED_PROFILE.releaseStaminaCost ||
+    entity.moraleState?.status !== 'steady' ||
+    entity.weaponState?.mode !== 'bow' ||
+    !entity.equipment?.ranged ||
+    (entity.ammunition?.arrowsRemaining ?? 0) <= 0 ||
+    !canSeeContact(entity, target, map.sight, map.ambientSightRangeMeters, map.dynamicSight)
+  )
+    return false;
+  const range = horizontalDistance(entity.positionMeters, target.positionMeters);
+  if (range < RANGED_PROFILE.minimumAimRangeMeters || range > RANGED_PROFILE.maximumAimRangeMeters)
+    return false;
+  const lane = nominalArrowLane(entity.positionMeters, target.positionMeters);
+  return (
+    !staticBlocksArrowLane(lane, observation.obstacles ?? [], map.terrain) &&
+    !friendlyBlocksArrowLane(lane, entity, observation.ownEntities)
+  );
+}
+
+function finishDrawWindow(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  previous: GroupCommitment | undefined,
+  value: GroupMetrics,
+  visible: readonly EnemyContact[],
+  map: KnownMap,
+): FinishDrawWindow | undefined {
+  const commandId = group.movement?.commandId;
+  if (
+    group.activeOrder.kind !== 'shoot' ||
+    !commandId ||
+    previous?.action !== 'shoot' ||
+    previous.pendingCommandId !== commandId ||
+    value.nearestThreatDistance < SAFETY_RADIUS_METERS ||
+    value.steadyFraction !== 1 ||
+    value.meanMorale < 0.65 ||
+    value.meanStamina < 0.2 ||
+    value.meanStamina >= 0.5
+  )
+    return undefined;
+  const oldWindow = previous.finishDrawWindow;
+  if (
+    oldWindow?.commandId === commandId &&
+    (oldWindow.closed || observation.tick >= oldWindow.untilTick)
+  )
+    return undefined;
+  const originalDraws = oldWindow?.commandId === commandId ? oldWindow.draws : undefined;
+  const continuing: ProtectedDraw[] = [];
+  for (const entity of value.members) {
+    const state = drawState(entity);
+    if (!state) continue;
+    const original = originalDraws?.find(
+      (draw) => draw.entityId === entity.entityId && isProtectedDraw(entity, draw),
+    );
+    const focus = observation.archerFocus?.find(({ archerId }) => archerId === entity.entityId);
+    const target = visible.find(({ entityId }) => entityId === focus?.targetId);
+    if (
+      !target ||
+      (original && original.targetId !== target.entityId) ||
+      !canFinishObservedDraw(observation, entity, target, map)
+    )
+      return undefined;
+    if (originalDraws && !original) continue;
+    if (original) {
+      continuing.push(original);
+      continue;
+    }
+    const aimStartedTick = state.phase === 'drawing' ? state.phaseEndsTick : state.phaseStartedTick;
+    continuing.push({
+      entityId: entity.entityId,
+      targetId: target.entityId,
+      ...(state.phase === 'drawing' ? { drawStartedTick: state.phaseStartedTick } : {}),
+      aimStartedTick,
+      releaseTick: aimStartedTick + RANGED_PROFILE.aimTicks,
+    });
+  }
+  if (!continuing.length) return undefined;
+  if (originalDraws) return oldWindow;
+  const lastRelease = Math.max(...continuing.map(({ releaseTick }) => releaseTick));
+  const delay =
+    Math.ceil((lastRelease - observation.tick) / GROUP_EVALUATION_INTERVAL) *
+    GROUP_EVALUATION_INTERVAL;
+  if (delay <= 0 || delay > 80) return undefined;
+  return { commandId, untilTick: observation.tick + delay, draws: continuing };
+}
+
 /** An observed archer screen can buy a short pause for a nearby melee line. */
 function bowSupportAvailable(
   observation: FactionObservation,
@@ -947,7 +1080,7 @@ function specialistCandidate(
   failed: ReadonlySet<string>,
   claims: SpecialistClaims,
 ): Candidate | undefined {
-  if (observation.rulesetId !== COMBINED_SKIRMISH_RULESET_ID) return undefined;
+  if (!supportsCombinedSkirmishRuleset(observation.rulesetId)) return undefined;
   const memberIds = new Set(group.memberIds);
   const associationFailures = specialistFailureCount(previous, failed);
   const availableOrder = (order: CommandOrder): boolean =>
@@ -1806,15 +1939,34 @@ export function decideAi(
         targetId: old.targetId,
       };
     }
+    const finishingDraw =
+      observation.rulesetId === BOW_COMMITMENT_RULESET_ID &&
+      selected.action === 'rally' &&
+      !invalidation &&
+      !safetyOverride &&
+      plan !== 'withdraw'
+        ? finishDrawWindow(observation, group, old, value, visible, map)
+        : undefined;
+    if (finishingDraw) {
+      selected = {
+        action: 'shoot',
+        score: 0.98,
+        feasible: true,
+        order: group.activeOrder,
+        targetId: old?.targetId,
+        reason: 'finish the current clear draw before a routine rally',
+      };
+    }
     evaluations.push({
       group,
       previous: old,
       candidate: selected,
-      candidates: retainMovement
-        ? candidates.map((candidate) =>
-            candidate.action === selected.action ? selected : candidate,
-          )
-        : candidates,
+      candidates:
+        retainMovement || finishingDraw
+          ? candidates.map((candidate) =>
+              candidate.action === selected.action ? selected : candidate,
+            )
+          : candidates,
       reason: retainMovement
         ? 'committed movement remains in progress'
         : selected.reason
@@ -1824,6 +1976,7 @@ export function decideAi(
             : decisionReason(selected.action, invalidation, isReserve, reserveReleased),
       plan,
       invalidated: invalidation !== undefined,
+      ...(finishingDraw ? { finishDrawWindow: finishingDraw } : {}),
     });
   }
 
@@ -1922,11 +2075,12 @@ export function decideAi(
         ...(delivery ? { delivery } : {}),
       });
     }
-    const committedUntilTick =
-      old &&
-      old.action === candidate.action &&
-      !evaluation.invalidated &&
-      observation.tick < old.committedUntilTick
+    const committedUntilTick = evaluation.finishDrawWindow
+      ? old!.committedUntilTick
+      : old &&
+          old.action === candidate.action &&
+          !evaluation.invalidated &&
+          observation.tick < old.committedUntilTick
         ? old.committedUntilTick
         : observation.tick + COMMITMENT_TICKS;
     decisions.push({
@@ -1938,7 +2092,7 @@ export function decideAi(
       action: candidate.action,
       score: candidate.score,
       reason: evaluation.reason,
-      committedUntilTick,
+      committedUntilTick: evaluation.finishDrawWindow?.untilTick ?? committedUntilTick,
       candidates: evaluation.candidates.map(({ action, score, feasible }) => ({
         action,
         score,
@@ -1951,8 +2105,13 @@ export function decideAi(
       revision: group.revision,
       participants: participants(group).join('\u0000'),
       action: candidate.action,
-      score: candidate.score,
+      score: evaluation.finishDrawWindow ? old!.score : candidate.score,
       committedUntilTick,
+      ...(evaluation.finishDrawWindow
+        ? { finishDrawWindow: evaluation.finishDrawWindow }
+        : old?.finishDrawWindow?.commandId === group.movement?.commandId && old?.finishDrawWindow
+          ? { finishDrawWindow: { ...old.finishDrawWindow, closed: true } }
+          : {}),
       ...(candidate.targetId ? { targetId: candidate.targetId } : {}),
       ...(candidate.bowSupport
         ? {

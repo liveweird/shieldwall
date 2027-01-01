@@ -9,6 +9,7 @@ import type {
 } from '../../packages/contracts/src/index.js';
 import { createAdaptivePlan } from '../../packages/simulation/src/adaptiveMovement.js';
 import { planFormationRoute } from '../../packages/simulation/src/movement.js';
+import { KNIGHTS_TOWER_SCENARIO_ID } from '../../packages/simulation/src/knightsTowerScenario.js';
 import { planObservedMountedRoute } from '../../packages/simulation/src/observedMountedPlanning.js';
 import {
   CHARACTER_RADIUS_METERS,
@@ -25,6 +26,7 @@ import {
 } from '../../packages/simulation/src/terrainProfiles.js';
 import {
   OVERLAP_V2_RULESET_ID,
+  RAISED_BRIDGE_RULESET_ID,
   supportsMountedFordRuleset,
   supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
@@ -246,11 +248,16 @@ export function calculateRoutePreview(
     const radius = CHARACTER_RADIUS_METERS;
     const hasPerimeter = supportsWalkablePerimeterRuleset(observation.rulesetId);
     const groupsOnSurfaces = hasPerimeter || observation.rulesetId === OVERLAP_V2_RULESET_ID;
+    const bridgeTerrain =
+      observation.rulesetId === RAISED_BRIDGE_RULESET_ID && observation.terrain
+        ? new TerrainModel(arena, observation.terrain)
+        : undefined;
     const geometry = new WalkableStructureGeometry(
       observation.walkableStructure,
       arena,
       groupsOnSurfaces,
       hasPerimeter ? observation.obstacles : undefined,
+      bridgeTerrain,
     );
     const destinationPose = geometry.supportPose(destinationSurfaceId, destination, radius);
     const fromY = members.reduce(
@@ -307,15 +314,37 @@ export function calculateRoutePreview(
         slots.filter((slot) => slot !== undefined),
       );
       if (!transfer) return unreachable;
+      const { entryGate, entry, exit, exitGate, connectionId } = transfer;
+      const previewTowerGroundRoute = observation.scenarioId === KNIGHTS_TOWER_SCENARIO_ID;
+      const groundApproach =
+        previewTowerGroundRoute && fromSupportId === 'ground'
+          ? geometry.restingPointRoute('ground', fromPosition, entryGate, radius, [])
+          : undefined;
+      const groundDeparture =
+        previewTowerGroundRoute && destinationSurfaceId === 'ground' && destinationPose
+          ? geometry.restingPointRoute('ground', exitGate, destinationPose, radius, [])
+          : undefined;
+      if (
+        previewTowerGroundRoute &&
+        ((fromSupportId === 'ground' && !groundApproach) ||
+          (destinationSurfaceId === 'ground' && !groundDeparture))
+      )
+        return unreachable;
       return {
         kind: 'single-file',
         points: [
           { ...fromPosition, supportId: fromSupportId },
-          { ...transfer.entryGate, supportId: fromSupportId },
-          { ...transfer.entry, supportId: transfer.connectionId },
-          { ...transfer.exit, supportId: transfer.connectionId },
-          { ...transfer.exitGate, supportId: destinationSurfaceId },
-          endpoint,
+          ...(groundApproach?.map(({ positionMeters, supportId }) => ({
+            ...positionMeters,
+            supportId,
+          })) ?? [{ ...entryGate, supportId: fromSupportId }]),
+          { ...entry, supportId: connectionId },
+          { ...exit, supportId: connectionId },
+          { ...exitGate, supportId: destinationSurfaceId },
+          ...(groundDeparture?.map(({ positionMeters, supportId }) => ({
+            ...positionMeters,
+            supportId,
+          })) ?? [endpoint]),
         ],
         destination: endpoint,
         destinationSurfaceId,

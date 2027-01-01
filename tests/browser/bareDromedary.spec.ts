@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const yardUrl = '/?mode=command&arena=dromedary&dromedary-layout=wide&renderer=webgl';
 const deliveryUrl = '/?mode=command&arena=water-delivery&renderer=webgl';
