@@ -2,7 +2,7 @@
 
 The **Causeway and Ford** arena offers two ways to move the same two-person line across a river. The western timber causeway is a dry, solid embankment with a 2.6 m passage between low parapets. The eastern ford follows the real riverbed and exposes the warriors to sight and missiles. A deep channel separates the two navigable routes. The terrain reads at both camera distances and keeps the original Shallow Crossing fixtures available.
 
-Select **Cross the timber causeway** or **Wade through the ford**. Both routes start at X 0 m, Z −11 m and reform at X 0 m, Z 11 m with identical spacing and facing. The close camera shows the current footing. [Local production preview](http://127.0.0.1:4184/?mode=command&arena=bridge-and-ford&renderer=webgl).
+Select the formation and click the near and far ends of the same crossing to queue ordinary Move waypoints. Add a final waypoint on the north bank. Both routes start at X 0 m, Z −11 m and reform at X 0 m, Z 11 m with identical spacing and facing. The close camera shows the current footing. [Local production preview](http://127.0.0.1:4173/?mode=command&arena=bridge-and-ford&renderer=webgl).
 
 ## Measured routes
 

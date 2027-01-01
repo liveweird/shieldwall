@@ -1,6 +1,6 @@
 # Raised Bridge checkpoint
 
-The **Raised Bridge** exercise puts a timber deck and a ford on the same reach. One warrior starts on the southern bank. Choose **Go to the bridge deck**, then **Go to the north bank**. The first order uses the south ramp and the second uses the north ramp. A single ground order to the north bank takes the ford. The same two orders work in the other direction. The deck is also a destination that can be picked on the battlefield. [Local production preview](http://127.0.0.1:4185/?mode=command&arena=raised-bridge&renderer=webgl).
+The **Raised Bridge** exercise puts a timber deck and a ford on the same reach. One warrior starts on the southern bank. Select the walker and click the timber deck. After the walker arrives, click dry ground on the north bank. The first Move uses the south ramp and the second uses the north ramp. Click the north bank directly from the start to take the ford. The same two bridge moves work in the other direction. [Local production preview](http://127.0.0.1:4173/?mode=command&arena=raised-bridge&renderer=webgl).
 
 ## Measured routes
 
@@ -31,7 +31,7 @@ cmp bridge.json bridge-replayed.json
 
 ## Formation crossing
 
-Open **Raised Bridge formation** and choose **Go to the north bank**. The two Reed warriors take the south ramp, cross the deck, and descend the north ramp under one Move order. They re-form at X −6.5 and −5.5, Z 12. The two-person fixture uses the `l20d-bridge-companies-v1` ruleset and supports Move and Hold. Larger formations remain open.
+Open **Raised Bridge formation**, select the two warriors and click the north bank on the battlefield. The two Reed warriors take the south ramp, cross the deck, and descend the north ramp under one Move order. They re-form at X −6.5 and −5.5, Z 12. The two-person fixture uses the `l20d-bridge-companies-v1` ruleset and supports Move and Hold. Larger formations remain open.
 
 Each warrior follows a supported path and can wait for an occupied ramp or landing. Hold preserves the current support, and a new Move starts from each warrior's actual location. The route preview shows the ramp even when the other warrior is still on the bank.
 
