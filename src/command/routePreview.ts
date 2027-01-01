@@ -8,6 +8,7 @@ import type {
   ObservedGroup,
 } from '../../packages/contracts/src/index.js';
 import { createAdaptivePlan } from '../../packages/simulation/src/adaptiveMovement.js';
+import { animalProfile } from '../../packages/simulation/src/animalProfiles.js';
 import { planBridgeCompanyRoute } from '../../packages/simulation/src/bridgeCompanyRoute.js';
 import { planFormationRoute } from '../../packages/simulation/src/movement.js';
 import { KNIGHTS_TOWER_SCENARIO_ID } from '../../packages/simulation/src/knightsTowerScenario.js';
@@ -23,6 +24,7 @@ import { TerrainNavigation } from '../../packages/simulation/src/terrainNavigati
 import { WalkableStructureGeometry } from '../../packages/simulation/src/walkableStructure.js';
 import {
   INFANTRY_TRAVERSAL_PROFILE,
+  riddenTraversalProfile,
   type TerrainTraversalProfile,
 } from '../../packages/simulation/src/terrainProfiles.js';
 import {
@@ -226,14 +228,24 @@ export function calculateRoutePreview(
   const vehicle = observation.vehicleContacts?.find(
     ({ vehicleId }) => vehicleId === team?.vehicleId,
   );
+  const mount =
+    members.length === 1
+      ? observation.mounts?.find(
+          ({ phase, riderEntityId }) =>
+            phase === 'mounted' && riderEntityId === members[0].entityId,
+        )
+      : undefined;
+  const horseId = team?.horseEntityId ?? mount?.horseEntityId;
   const horse = observation.animalContacts?.find(
-    ({ entityId }) => entityId === team?.horseEntityId,
+    ({ entityId, visibility }) => entityId === horseId && visibility === 'visible',
   );
   const start = horse ? { x: horse.positionMeters.x, z: horse.positionMeters.z } : centroid;
   const profile: TerrainTraversalProfile =
     vehicle && horse
       ? draftRouteTraversalProfile(vehicle.profileId, horse.body.clearanceRadiusMeters)
-      : INFANTRY_TRAVERSAL_PROFILE;
+      : mount && horse
+        ? riddenTraversalProfile(animalProfile(horse.profileId).traversal)
+        : INFANTRY_TRAVERSAL_PROFILE;
   const authoredObstacles = observation.obstacles ?? [];
 
   if (observation.walkableStructure && destinationSurfaceId) {

@@ -12,6 +12,7 @@ import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
+import { calculateRoutePreview } from '../../src/command/routePreview.js';
 
 const BATTLE_ID = 'draft-session';
 const HARNESS = {
@@ -61,6 +62,45 @@ function finalHorse(session: BattleSession) {
 }
 
 describe('S26 draft transport session', () => {
+  it.each([false, true])('can walk and hitch beside a parked carriage (loaded %s)', (loaded) => {
+    const scenario = createDraftScenario('carriage-v1', loaded, 'grade');
+    const session = battle(scenario);
+    const hitchSession = battle(scenario);
+    const clear = { x: 4, z: 9 };
+    const parked = { x: 0, z: 12 };
+    try {
+      const observed = session.observe('reed');
+      expect(calculateRoutePreview(observed, DRAFT_GROUP_ID, clear)?.kind).toBe('formation');
+      expect(calculateRoutePreview(observed, DRAFT_GROUP_ID, parked)?.kind).toBe('unreachable');
+      expect(command(session, { kind: 'move', destinationMeters: parked }, 'parked').status).toBe(
+        'accepted',
+      );
+      session.advanceTicks(1);
+      expect(session.observe('reed').ownGroups[0].movement).toMatchObject({
+        status: 'blocked',
+        reason: 'no-route',
+      });
+      expect(command(session, { kind: 'move', destinationMeters: clear }, 'clear').status).toBe(
+        'accepted',
+      );
+      session.advanceTicks(180);
+      const driver = session
+        .observe('reed')
+        .ownEntities.find(({ entityId }) => entityId === DRAFT_DRIVER_ID)!;
+      expect(driver.positionMeters).toMatchObject(clear);
+
+      harness(hitchSession);
+      expect(
+        command(hitchSession, { kind: 'move', destinationMeters: DRAFT_TARGET }, 'drive').status,
+      ).toBe('accepted');
+      hitchSession.advanceTicks(180);
+      expect(finalHorse(hitchSession).positionMeters.z).toBeLessThan(8);
+    } finally {
+      session.dispose();
+      hitchSession.dispose();
+    }
+  });
+
   it('reserves a compatible horse and vehicle, drives the coupled assembly, and replays exactly', () => {
     const session = battle();
     try {

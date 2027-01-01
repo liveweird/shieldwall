@@ -40,3 +40,14 @@ export const INFANTRY_TRAVERSAL_PROFILE: TerrainTraversalProfile = Object.freeze
   uphillEffortPerGradient: 1.25,
   downhillEffortPerGradient: 0.25,
 });
+
+/** Ordinary riding retains the horse's clearance and the original infantry wading limit. */
+export function riddenTraversalProfile(profile: TerrainTraversalProfile): TerrainTraversalProfile {
+  return {
+    ...profile,
+    maxWadingDepthMeters: Math.min(
+      profile.maxWadingDepthMeters,
+      INFANTRY_TRAVERSAL_PROFILE.maxWadingDepthMeters,
+    ),
+  };
+}
