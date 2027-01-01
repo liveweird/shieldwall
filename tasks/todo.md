@@ -729,7 +729,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 <a id="l25-shared-battlefield-command-interface"></a>
 
 - [ ] **L25 — Shared battlefield command interface**
-  - Status: New. Build on S09b selection and S12a targeted waypoints. [Control design](plan.md#proposed-battlefield-controls).
+  - Status: In progress. Build on S09b selection and S12a targeted waypoints. [Control design](plan.md#proposed-battlefield-controls).
   - First slice: the Warband rail shows common Move, Hold, Engage, Rally, Shoot and riding actions with icons and keyboard-accessible disabled reasons. Move and Hold apply to both groups in a mixed infantry and rider selection. The Mount/Dismount slot follows the observed rider state. A group with multiple riders must split before Dismount because the simulation schedules one such order per group.
   - [ ] Use a shared icon rail for generic commands and unit-capability commands. Show only commands supported by the entire selection, with labels and reasons why common commands are greyed out. Show stateful actions such as Mount and Dismount in the appropriate state.
   - [ ] Use the same command rules for the rail and contextual clicks. Ground queues Move waypoints. Single-clicking a visible enemy issues Attack, double-clicking the same enemy issues one Charge, and clicking a suitable mount issues Mount when available to the selection.
