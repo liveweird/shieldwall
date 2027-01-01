@@ -200,6 +200,10 @@ export type CommandOrder =
       policy: CombatFormationPolicy;
     }
   | {
+      kind: 'set-engagement-mode';
+      mode: EngagementMode;
+    }
+  | {
       kind: 'cancel-delivery';
       targetCommandId: Identifier;
     }
@@ -312,6 +316,7 @@ export type FerryCargoOrder =
       cargoId: Identifier;
     };
 export type CombatFormationPolicy = 'preserve-formation' | 'engage-at-will';
+export type EngagementMode = 'engage-at-will' | 'engage-when-attacked' | 'preserve-formation';
 export type CommandOutcome =
   | {
       commandId: Identifier;

@@ -556,6 +556,9 @@
     "CombatFormationPolicy": {
       "enum": ["preserve-formation", "engage-at-will"]
     },
+    "EngagementMode": {
+      "enum": ["engage-at-will", "engage-when-attacked", "preserve-formation"]
+    },
     "MeleeState": {
       "oneOf": [
         {
@@ -3149,6 +3152,15 @@
           "properties": {
             "kind": { "const": "set-combat-formation" },
             "policy": { "$ref": "#/$defs/CombatFormationPolicy" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "mode"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "set-engagement-mode" },
+            "mode": { "$ref": "#/$defs/EngagementMode" }
           }
         },
         {

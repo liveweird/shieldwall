@@ -6,6 +6,7 @@ import {
   type EngagementStance,
   type LivingEntity,
 } from '../../packages/contracts/src/index.js';
+import { createShieldwallScenario } from '../../packages/simulation/src/demoScenario.js';
 import {
   createEngagementStanceScenario,
   ENGAGEMENT_ATTACKER_ID,
@@ -48,6 +49,123 @@ function submit(session: BattleSession, commandId: string, order: CommandOrder) 
 }
 
 describe('L13 engagement stances', () => {
+  it.each([
+    ['engage-at-will', 'attack-on-sight', 'engage-at-will', 'wind-up'],
+    ['engage-when-attacked', 'attack-when-engaged', 'engage-at-will', 'ready'],
+    ['preserve-formation', 'attack-on-sight', 'preserve-formation', 'wind-up'],
+  ] as const)('sets both axes of %s before the next decision', (mode, stance, policy, phase) => {
+    const session = duel('remain-passive', 'idle');
+    try {
+      expect(submit(session, 'set-mode', { kind: 'set-engagement-mode', mode }).status).toBe(
+        'accepted',
+      );
+      expect(session.observe('reed').ownGroups[0].engagementStance).toBe('remain-passive');
+      expect(session.advanceTicks(1)).toMatchObject([
+        { commandId: 'set-mode', status: 'executed' },
+      ]);
+      expect(session.observe('reed').ownGroups[0]).toMatchObject({
+        engagementStance: stance,
+        combatFormation: policy,
+        activeOrder: { kind: 'hold' },
+      });
+      expect(defender(session).meleeState?.phase).toBe(phase);
+      expect(defender(session).positionMeters).toEqual({ x: 0, y: 0, z: 0 });
+      if (mode === 'engage-when-attacked') {
+        expect(submit(session, 'explicit-attack', { kind: 'engage' }).status).toBe('accepted');
+        session.advanceTicks(1);
+        expect(defender(session).meleeState?.phase).toBe('wind-up');
+      }
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('resolves preset and single-axis changes in sequence without replacing queued Move', () => {
+    const session = duel('remain-passive', 'idle');
+    try {
+      const move: Extract<CommandOrder, { kind: 'move' }> = {
+        kind: 'move',
+        destinationMeters: { x: 0, z: -5 },
+        remainingWaypointsMeters: [{ x: 2, z: -6 }],
+      };
+      const submitOrder = (commandId: string, order: CommandOrder) =>
+        expect(submit(session, commandId, order).status).toBe('accepted');
+      submitOrder('march', move);
+      submitOrder('old-formation', { kind: 'set-combat-formation', policy: 'preserve-formation' });
+      submitOrder('earlier-mode', { kind: 'set-engagement-mode', mode: 'preserve-formation' });
+      submitOrder('latest-mode', { kind: 'set-engagement-mode', mode: 'engage-when-attacked' });
+      submitOrder('legacy-stance', { kind: 'set-engagement-stance', stance: 'remain-passive' });
+      expect(session.advanceTicks(1).map(({ commandId, status }) => [commandId, status])).toEqual([
+        ['march', 'executed'],
+        ['old-formation', 'executed'],
+        ['latest-mode', 'executed'],
+        ['legacy-stance', 'executed'],
+      ]);
+      expect(session.observe('reed').ownGroups[0]).toMatchObject({
+        engagementStance: 'remain-passive',
+        combatFormation: 'engage-at-will',
+        activeOrder: move,
+        movement: { status: 'moving', commandId: 'march' },
+      });
+      submitOrder('preset-during-march', {
+        kind: 'set-engagement-mode',
+        mode: 'preserve-formation',
+      });
+      session.advanceTicks(1);
+      expect(session.observe('reed').ownGroups[0]).toMatchObject({
+        engagementStance: 'attack-on-sight',
+        combatFormation: 'preserve-formation',
+        activeOrder: move,
+        movement: { status: 'moving', commandId: 'march' },
+      });
+      const trace = session.exportTrace();
+      expect(
+        trace.commands.find(({ command }) => command.commandId === 'earlier-mode')?.outcome,
+      ).toMatchObject({ status: 'cancelled', reason: 'superseded' });
+      const replay = replayTrace(trace, createRapierSpatialQueries);
+      try {
+        expect(replay.exportTrace()).toEqual(trace);
+      } finally {
+        replay.dispose();
+      }
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('keeps combat formation controls available when automatic engagement modes are unsupported', () => {
+    const session = new BattleSession(
+      'shieldwall-modes',
+      createShieldwallScenario(),
+      createRapierSpatialQueries,
+    );
+    try {
+      const command = {
+        schemaVersion: 1,
+        battleId: session.battleId,
+        issuerFactionId: 'reed',
+        groupId: 'reed-wall',
+        groupRevision: 1,
+      } as const;
+      expect(
+        session.submit('reed', {
+          ...command,
+          commandId: 'unsupported-mode',
+          order: { kind: 'set-engagement-mode', mode: 'preserve-formation' },
+        }),
+      ).toMatchObject({ status: 'rejected', reason: 'unsupported-order' });
+      expect(
+        session.submit('reed', {
+          ...command,
+          commandId: 'legacy-formation',
+          order: { kind: 'set-combat-formation', policy: 'preserve-formation' },
+        }).status,
+      ).toBe('accepted');
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('reacts to a personally observed wind-up before the first hit and keeps Hold fixed', () => {
     const session = duel();
     try {
