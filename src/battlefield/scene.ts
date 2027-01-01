@@ -4,7 +4,6 @@ import {
   Color3,
   Color4,
   DirectionalLight,
-  DynamicTexture,
   EngineInstrumentation,
   HemisphericLight,
   Mesh,
@@ -54,6 +53,7 @@ import {
   supportsMeleeCadence,
 } from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
+import { HAMLET_YARD_SCENARIO_ID } from '../../packages/simulation/src/hamletYardScenario.js';
 import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
@@ -69,6 +69,7 @@ import {
 } from './terrainMesh.js';
 import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js';
 import { createFrankishEstateArt, isFrankishEstateObstacle } from './frankishEstateArt.js';
+import { createStoneWellArt, createTimberBarrierArt } from './arenaProps.js';
 import { BattlefieldKeyboardCamera } from './keyboardCamera.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
 import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
@@ -127,6 +128,10 @@ import { HeardSoundVisuals, type HeardSoundVisualTelemetry } from './heardSoundV
 export type { HeardSoundVisualTelemetry } from './heardSoundVisuals.js';
 
 const GUARD_OFFSET = -0.058;
+
+function usesCliffHamletArt(scenarioId: string | undefined): boolean {
+  return scenarioId === 'cliff-hamlet' || scenarioId === HAMLET_YARD_SCENARIO_ID;
+}
 
 /** Art assignments for built-in drills with a designated, initially unmounted horse. */
 function hasAuthoredRidingTack(scenarioId: string, horseId: string): boolean {
@@ -442,35 +447,6 @@ function material(scene: Scene, name: string, color: Color3): StandardMaterial {
   value.specularColor = new Color3(0.06, 0.06, 0.06);
   value.roughness = 0.9;
   return value;
-}
-
-function barricadeTexture(scene: Scene, widthMeters: number): DynamicTexture {
-  const width = 512;
-  const height = 128;
-  const texture = new DynamicTexture('barricade-boards', { width, height }, scene, true);
-  const paint = texture.getContext();
-  const count = Math.max(1, Math.round(widthMeters / 0.45));
-  const boardWidth = width / count;
-  for (let board = 0; board < count; board++) {
-    const x = board * boardWidth;
-    const shade = 27 + ((board * 13) % 12);
-    paint.fillStyle = `hsl(32 40% ${shade}%)`;
-    paint.fillRect(x, 0, boardWidth + 1, height);
-    paint.fillStyle = '#35271a';
-    paint.fillRect(x, 0, 2, height);
-    paint.fillStyle = '#ffffff22';
-    paint.fillRect(x + 4, 7 + ((board * 11) % 17), 2, 70);
-  }
-  for (const y of [26, 91]) {
-    paint.fillStyle = '#4f3722';
-    paint.fillRect(0, y, width, 9);
-    paint.fillStyle = '#231f1b';
-    for (let board = 0; board < count; board++) {
-      paint.fillRect((board + 0.5) * boardWidth - 1, y + 3, 3, 3);
-    }
-  }
-  texture.update();
-  return texture;
 }
 
 function boundsKey(bounds: ArenaBoundsMeters, obstacles: readonly ArenaObstacle[]): string {
@@ -1365,14 +1341,15 @@ export class BattlefieldScene {
     const center = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
     let target = new Vector3(center.x, this.terrainMarkerHeight(center), center.z);
     if (preset === 'overview') {
+      const cliffHamlet = usesCliffHamletArt(this.observation?.scenarioId);
       this.camera.setTarget(target);
       this.camera.radius = Math.max(
         50,
         Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) *
-          (this.observation?.scenarioId === 'cliff-hamlet' ? 1.45 : 1.05),
+          (cliffHamlet ? 1.45 : 1.05),
       );
-      this.camera.beta = this.observation?.scenarioId === 'cliff-hamlet' ? 0.68 : 0.72;
-      if (this.observation?.scenarioId === 'cliff-hamlet') {
+      this.camera.beta = cliffHamlet ? 0.68 : 0.72;
+      if (cliffHamlet) {
         target.z -= 3;
         this.camera.setTarget(target);
       }
@@ -2395,16 +2372,17 @@ export class BattlefieldScene {
     battleId?: string,
     scenarioId?: string,
   ): void {
+    const cliffHamlet = usesCliffHamletArt(scenarioId);
     const terrainKey = JSON.stringify([battleId, scenarioId, bounds, specification !== undefined]);
     if (terrainKey !== this.currentTerrainKey) {
-      const enteringCliffHamlet = scenarioId === 'cliff-hamlet' && this.arenaArt !== 'cliff-hamlet';
+      const enteringCliffHamlet = cliffHamlet && this.arenaArt !== 'cliff-hamlet';
       this.currentTerrainKey = terrainKey;
       this.arenaArt =
         scenarioId?.startsWith('wooded-gorge-') || scenarioId === 'split-rock-shelter'
           ? 'wooded-gorge'
           : scenarioId === 'frankish-estate'
             ? 'frankish-estate'
-            : scenarioId === 'cliff-hamlet'
+            : cliffHamlet
               ? 'cliff-hamlet'
               : scenarioId === 'barricade-trial-open' || scenarioId === 'barricade-trial-barricaded'
                 ? 'barricade-trial'
@@ -2450,23 +2428,22 @@ export class BattlefieldScene {
       surroundings.checkCollisions = true;
       surroundings.receiveShadows = true;
       if (this.terrainModel && specification) {
-        const flankingTree = obstacles.find(({ obstacleId }) => obstacleId === FLANKING_TREE_ID);
+        const suppressedVegetationPoints = obstacles
+          .filter(
+            ({ obstacleId }) =>
+              obstacleId === FLANKING_TREE_ID || obstacleId.startsWith(GORGE_TRUNK_PREFIX),
+          )
+          .map(({ boundsMeters }) => ({
+            x: (boundsMeters.minX + boundsMeters.maxX) / 2,
+            z: (boundsMeters.minZ + boundsMeters.maxZ) / 2,
+          }));
         const meshes = createTerrainMeshes(
           this.scene,
           this.arenaRoot,
           this.terrainModel,
           specification,
           this.arenaArt,
-          flankingTree
-            ? {
-                suppressedVegetationPoints: [
-                  {
-                    x: (flankingTree.boundsMeters.minX + flankingTree.boundsMeters.maxX) / 2,
-                    z: (flankingTree.boundsMeters.minZ + flankingTree.boundsMeters.maxZ) / 2,
-                  },
-                ],
-              }
-            : undefined,
+          { suppressedVegetationPoints },
         );
         this.terrain = meshes.ground;
         let surroundingsCover = 0;
@@ -2532,10 +2509,9 @@ export class BattlefieldScene {
       if (this.terrainVisual)
         this.terrainVisual = { ...this.terrainVisual, estateBuildings: estateObstacles.length };
     }
-    const cliffHamletObstacles =
-      scenarioId === 'cliff-hamlet'
-        ? observedObstacles.filter(({ obstacleId }) => isCliffHamletObstacle(obstacleId))
-        : [];
+    const cliffHamletObstacles = cliffHamlet
+      ? observedObstacles.filter(({ obstacleId }) => isCliffHamletObstacle(obstacleId))
+      : [];
     if (cliffHamletObstacles.length > 0) {
       const hamlet = createCliffHamletArt(this.scene, this.obstacleRoot, cliffHamletObstacles);
       for (const mesh of hamlet.decoration) this.shadows.addShadowCaster(mesh, false);
@@ -2543,13 +2519,36 @@ export class BattlefieldScene {
     const ordinaryObstacles = observedObstacles.filter(
       ({ obstacleId }) =>
         !isFrankishEstateObstacle(scenarioId, obstacleId) &&
-        (scenarioId !== 'cliff-hamlet' || !isCliffHamletObstacle(obstacleId)),
+        (!cliffHamlet || !isCliffHamletObstacle(obstacleId)),
     );
+    const hamletYard = scenarioId === HAMLET_YARD_SCENARIO_ID;
     for (const obstacle of ordinaryObstacles) {
-      const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
-      const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
+      if (hamletYard && obstacle.obstacleId === 'hamlet-yard-well') {
+        const { decoration } = createStoneWellArt(
+          this.scene,
+          this.obstacleRoot,
+          obstacle,
+          'closed',
+        );
+        this.shadows.addShadowCaster(decoration, false);
+        continue;
+      }
+      const isYardFence = hamletYard && obstacle.obstacleId.startsWith('hamlet-yard-fence-');
+      const isYardGatePost = hamletYard && obstacle.obstacleId.startsWith('hamlet-yard-gate-');
+      if (isRidgeFence || isBarricade || isYardFence || isYardGatePost) {
+        const barrier = createTimberBarrierArt(
+          this.scene,
+          this.obstacleRoot,
+          obstacle,
+          isYardGatePost ? 'gate' : isBarricade ? 'barricade' : 'fence',
+        );
+        this.shadows.addShadowCaster(barrier, false);
+        continue;
+      }
+      const obstacleWidth = obstacle.boundsMeters.maxX - obstacle.boundsMeters.minX;
+      const obstacleDepth = obstacle.boundsMeters.maxZ - obstacle.boundsMeters.minZ;
       const isFlankingTree = obstacle.obstacleId === FLANKING_TREE_ID;
       const isGorgeTrunk = obstacle.obstacleId.startsWith(GORGE_TRUNK_PREFIX);
       const isTree = isFlankingTree || isGorgeTrunk;
@@ -2569,19 +2568,13 @@ export class BattlefieldScene {
       rock.position.set(centerX, baseElevation + obstacleBodyHeight / 2, centerZ);
       const obstacleMaterial = material(
         this.scene,
-        `${isRidgeFence || isTree ? 'timber' : isFlankingBuilding ? 'plaster' : 'stone'}-${obstacle.obstacleId}`,
+        `${isTree ? 'timber' : isFlankingBuilding ? 'plaster' : 'stone'}-${obstacle.obstacleId}`,
         isTree
           ? new Color3(0.3, 0.18, 0.08)
           : isFlankingBuilding
             ? new Color3(0.52, 0.45, 0.33)
-            : isRidgeFence
-              ? new Color3(0.27, 0.15, 0.075)
-              : arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
+            : arenaAppearance(this.arenaArt).stoneDetail.scale(0.78),
       );
-      if (isBarricade) {
-        obstacleMaterial.diffuseColor = Color3.White();
-        obstacleMaterial.diffuseTexture = barricadeTexture(this.scene, obstacleWidth);
-      }
       rock.material = obstacleMaterial;
       rock.parent = this.obstacleRoot;
       rock.isPickable = true;

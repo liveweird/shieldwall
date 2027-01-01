@@ -186,6 +186,12 @@ import {
   createCliffHamletScenario,
 } from '../../packages/simulation/src/cliffHamletScenario.js';
 import {
+  createHamletYardScenario,
+  hamletYardGateDestination,
+  hamletYardOpenDestination,
+  HAMLET_YARD_SCENARIO_ID,
+} from '../../packages/simulation/src/hamletYardScenario.js';
+import {
   BARRICADE_DESTINATION,
   BARRICADE_LAYOUTS,
   createBarricadeScenario,
@@ -648,6 +654,7 @@ const isWoodedGorgeArena = query.get('arena') === 'wooded-gorge';
 const isFlankingTrial = query.get('arena') === 'flanking-trial';
 const isCoverRouteTrial = query.get('arena') === 'cover-route';
 const isCliffHamletArena = query.get('arena') === 'cliff-hamlet';
+const isHamletYardArena = query.get('arena') === HAMLET_YARD_SCENARIO_ID;
 const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
@@ -1038,6 +1045,7 @@ const hasTerrain =
   isFlankingTrial ||
   isCoverRouteTrial ||
   isCliffHamletArena ||
+  isHamletYardArena ||
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isDromedaryArena ||
@@ -1093,6 +1101,7 @@ const commandArenas = [
   'flanking-trial',
   'cover-route',
   'cliff-hamlet',
+  HAMLET_YARD_SCENARIO_ID,
   'barricade-trial',
   'terrain-traffic',
   'shallow-crossing',
@@ -1424,6 +1433,8 @@ function createCommandScenario() {
       return createBarricadeScenario(barricadeLayout);
     case 'cliff-hamlet':
       return createCliffHamletScenario();
+    case HAMLET_YARD_SCENARIO_ID:
+      return createHamletYardScenario();
     case 'cover-route':
       return createCoverRouteScenario(coverRouteArchers);
     case 'flanking-trial':
@@ -1957,6 +1968,7 @@ const scenarioGroups: ScenarioGroup[] = [
       ),
       scenario('Frankish Estate Archers', 'frankish-archers', isFrankishArchersArena),
       scenario('Cliff Hamlet', 'cliff-hamlet', isCliffHamletArena),
+      scenario('Hamlet Yard', HAMLET_YARD_SCENARIO_ID, isHamletYardArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
     ],
@@ -4168,6 +4180,7 @@ function CommandBattle({
                       isFlankingTrial ||
                       isCoverRouteTrial ||
                       isCliffHamletArena ||
+                      isHamletYardArena ||
                       isFerryArena ||
                       isCombinedSkirmishArena ||
                       isFrankishEstateArena ||
@@ -4260,6 +4273,8 @@ function CommandBattle({
                 `Cover Route Trial · Reed archers ${coverRouteArchers === 'visible' ? 'visible to Hill at opening' : coverRouteArchers === 'hidden' ? 'hidden from Hill at opening' : 'absent at Hill opening'}`
               ) : isCliffHamletArena ? (
                 'Cliff Hamlet'
+              ) : isHamletYardArena ? (
+                'Hamlet Yard'
               ) : isFrankishArchersArena ? (
                 'Frankish Estate Archers · Reed retinue versus Hill retinue'
               ) : isFrankishEstateArena ? (
@@ -4838,6 +4853,33 @@ function CommandBattle({
                 >
                   Advance up the path
                 </button>
+              </div>
+            )}
+
+            {isHamletYardArena && selectedGroup?.groupId === 'reed-wall' && (
+              <div className="command-preview__notice">
+                <p id="hamlet-yard-help">
+                  The open approach has room to form up. The fenced yard offers cover through a
+                  narrower gate.
+                </p>
+                {[
+                  { label: 'Take the open approach', destination: hamletYardOpenDestination },
+                  { label: 'Go through the yard gate', destination: hamletYardGateDestination },
+                ].map(({ label, destination }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="hamlet-yard-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(destination.x));
+                      setDestinationZ(String(destination.z));
+                      submitOrder({ kind: 'move', destinationMeters: destination });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             )}
 

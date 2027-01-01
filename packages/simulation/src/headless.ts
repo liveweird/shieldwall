@@ -87,6 +87,11 @@ import {
   createCliffHamletScenario,
 } from './cliffHamletScenario.js';
 import {
+  createHamletYardScenario,
+  hamletYardGateDestination,
+  hamletYardOpenDestination,
+} from './hamletYardScenario.js';
+import {
   createFrankishArchersScenario,
   createFrankishEstateScenario,
   FRANKISH_ARCHERS_DESTINATION,
@@ -777,6 +782,24 @@ export function cliffHamletRun(mode: 'ascent' | 'skirmish'): HeadlessRun {
       }),
     ],
     finalTick: mode === 'skirmish' ? scenario.skirmish!.timeLimitTicks : 1_800,
+  };
+}
+
+export function hamletYardRun(approach: 'open' | 'yard'): HeadlessRun {
+  const scenario = createHamletYardScenario();
+  const battleId = `hamlet-yard-${approach}-battle`;
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `approach-${approach}`, 'reed-wall', 1, {
+        kind: 'move',
+        destinationMeters:
+          approach === 'open' ? hamletYardOpenDestination : hamletYardGateDestination,
+      }),
+    ],
+    finalTick: 750,
   };
 }
 
@@ -1990,6 +2013,16 @@ async function main(): Promise<void> {
     const mode = process.argv[2] === '--cliff-hamlet' ? 'ascent' : 'skirmish';
     process.stdout.write(
       `${JSON.stringify(runHeadless(cliffHamletRun(mode), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--hamlet-yard') {
+    const approach = process.argv[3] ?? 'open';
+    if (approach !== 'open' && approach !== 'yard')
+      throw new Error('Choose the open or yard approach to Hamlet Yard.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(hamletYardRun(approach), createRapierSpatialQueries))}\n`,
     );
     return;
   }

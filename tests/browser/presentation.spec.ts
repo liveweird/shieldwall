@@ -44,7 +44,7 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   page,
 }) => {
   // Full shadows can make the 200-warrior camera cycle slow in software WebGL.
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
@@ -98,7 +98,7 @@ test('keeps the selected warrior in high detail during dense close inspection', 
 
   const projection = page.locator('[data-warrior-detail]');
   await expect(projection).toHaveAttribute('data-entity-id', 'reed-spearmen-45');
-  await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'high', { timeout: 60_000 });
   await expect
     .poll(async () => Number(await visual.getAttribute('data-high-detail-warriors')))
     .toBe(24);

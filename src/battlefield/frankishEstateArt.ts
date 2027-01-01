@@ -1,19 +1,54 @@
 import {
   Color3,
-  Mesh,
-  MeshBuilder,
-  Scene,
-  ShadowGenerator,
-  StandardMaterial,
-  TransformNode,
+  type Mesh,
+  type Scene,
+  type ShadowGenerator,
+  type TransformNode,
 } from '@babylonjs/core';
 import type { ArenaObstacle } from '../../packages/contracts/src/index.js';
+import {
+  addPropPanel,
+  addPropQuad,
+  addStoneCourses,
+  createPropCollider,
+  createPropMesh,
+  propFaces,
+  propGeometry,
+  propShade,
+  type PropFace,
+  type PropGeometry,
+} from './arenaProps.js';
 
-export const FRANKISH_ESTATE_OBSTACLE_IDS = new Set([
-  'estate-hall',
-  'estate-barn',
-  'estate-storehouse',
+const ESTATE_BUILDINGS: ReadonlyMap<string, EstateBuilding> = new Map([
+  [
+    'estate-hall',
+    { entry: 3, plaster: true, doorWidth: 1.25, thatch: new Color3(0.61, 0.47, 0.25), seed: 11 },
+  ],
+  [
+    'estate-barn',
+    { entry: 1, plaster: false, doorWidth: 2.45, thatch: new Color3(0.53, 0.4, 0.23), seed: 32 },
+  ],
+  [
+    'estate-storehouse',
+    { entry: 1, plaster: false, doorWidth: 1.05, thatch: new Color3(0.47, 0.37, 0.23), seed: 76 },
+  ],
 ]);
+
+export const FRANKISH_ESTATE_OBSTACLE_IDS = new Set(ESTATE_BUILDINGS.keys());
+
+const OAK = new Color3(0.33, 0.23, 0.14);
+const DARK_OAK = new Color3(0.21, 0.145, 0.09);
+const DAUB = new Color3(0.66, 0.56, 0.4);
+const STONE = new Color3(0.45, 0.42, 0.36);
+const IRON = new Color3(0.12, 0.12, 0.105);
+
+interface EstateBuilding {
+  readonly entry: number;
+  readonly plaster: boolean;
+  readonly doorWidth: number;
+  readonly thatch: Color3;
+  readonly seed: number;
+}
 
 export function isFrankishEstateObstacle(
   scenarioId: string | undefined,
@@ -22,130 +57,248 @@ export function isFrankishEstateObstacle(
   return scenarioId === 'frankish-estate' && FRANKISH_ESTATE_OBSTACLE_IDS.has(obstacleId);
 }
 
-function estateMaterial(scene: Scene, name: string, color: Color3): StandardMaterial {
-  const value = new StandardMaterial(name, scene);
-  value.diffuseColor = color;
-  value.specularColor = new Color3(0.025, 0.022, 0.018);
-  value.roughness = 0.96;
-  return value;
+function addPlanks(
+  data: PropGeometry,
+  face: PropFace,
+  left: number,
+  right: number,
+  base: number,
+  top: number,
+  inset: number,
+  seed: number,
+): void {
+  const count = Math.ceil((right - left) / 0.29);
+  for (let index = 0; index < count; index += 1) {
+    const start = left + ((right - left) * index) / count;
+    const end = left + ((right - left) * (index + 1)) / count;
+    const joint = (end - start) * 0.06;
+    const shade = propShade(seed, 0, index);
+    addPropPanel(data, face, start, start + joint, base, top, inset, DARK_OAK.scale(shade));
+    addPropPanel(data, face, start + joint, end, base, top, inset, OAK.scale(shade));
+  }
 }
 
-function decorate(
-  mesh: Mesh,
-  root: TransformNode,
-  material: StandardMaterial,
-  shadows: ShadowGenerator,
-): Mesh {
-  mesh.parent = root;
-  mesh.material = material;
-  mesh.isPickable = false;
-  mesh.checkCollisions = false;
-  mesh.receiveShadows = true;
-  shadows.addShadowCaster(mesh, false);
-  return mesh;
+function addDoor(
+  data: PropGeometry,
+  face: PropFace,
+  base: number,
+  height: number,
+  width: number,
+  seed: number,
+): void {
+  const center = face.span / 2;
+  const left = center - width / 2;
+  const right = center + width / 2;
+  addPropPanel(data, face, left - 0.08, right + 0.08, base, base + height + 0.09, 0.009, DARK_OAK);
+  addPlanks(data, face, left, right, base, base + height, 0.007, seed);
+  for (const fraction of [0.24, 0.71]) {
+    const elevation = base + height * fraction;
+    addPropPanel(
+      data,
+      face,
+      left + 0.04,
+      right - 0.04,
+      elevation,
+      elevation + 0.068,
+      0.004,
+      DARK_OAK,
+    );
+    addPropPanel(
+      data,
+      face,
+      left + 0.04,
+      left + 0.25,
+      elevation + 0.015,
+      elevation + 0.044,
+      0.001,
+      IRON,
+    );
+  }
+  if (width > 1.6) {
+    addPropPanel(data, face, center - 0.016, center + 0.016, base, base + height, 0.005, DARK_OAK);
+  }
+  addPropPanel(
+    data,
+    face,
+    center + 0.1,
+    center + 0.19,
+    base + height * 0.48,
+    base + height * 0.48 + 0.055,
+    0.001,
+    IRON,
+  );
 }
 
-/** Observation-derived Carolingian estate silhouettes; decoration never changes gameplay bounds. */
+function addHallShutter(
+  data: PropGeometry,
+  face: PropFace,
+  x: number,
+  y: number,
+  seed: number,
+): void {
+  addPropPanel(data, face, x - 0.35, x + 0.35, y, y + 0.56, 0.02, DARK_OAK);
+  addPlanks(data, face, x - 0.26, x + 0.26, y + 0.07, y + 0.48, 0.012, seed);
+  addPropPanel(data, face, x - 0.031, x + 0.031, y + 0.07, y + 0.48, 0.007, DARK_OAK);
+  addPropPanel(data, face, x - 0.3, x + 0.3, y + 0.22, y + 0.272, 0.007, DARK_OAK);
+}
+
+function addRoof(data: PropGeometry, obstacle: ArenaObstacle, profile: EstateBuilding): void {
+  const { boundsMeters: bounds, heightMeters: height } = obstacle;
+  const top = (obstacle.baseElevationMeters ?? 0) + height;
+  const eaves = top - height * 0.27;
+  const acrossX = bounds.maxX - bounds.minX < bounds.maxZ - bounds.minZ;
+  const across = acrossX ? bounds.maxX - bounds.minX : bounds.maxZ - bounds.minZ;
+  const length = acrossX ? bounds.maxZ - bounds.minZ : bounds.maxX - bounds.minX;
+  const ridge = across / 2;
+  const slopeHeight = (u: number) => top - ((top - eaves) * Math.abs(u - ridge)) / ridge;
+  const roofPoint = (u: number, v: number): readonly [number, number, number] =>
+    acrossX
+      ? [bounds.minX + u, slopeHeight(u), bounds.minZ + v]
+      : [bounds.minX + v, slopeHeight(u), bounds.minZ + u];
+  const courses = Math.ceil(ridge / 0.45) * 2;
+  const bundles = Math.ceil(length / 0.36);
+  for (let course = 0; course < courses; course += 1) {
+    const rowStart = (across * course) / courses;
+    const rowEnd = (across * (course + 1)) / courses;
+    const ridgeDistance = Math.abs((course + 0.5) / courses - 0.5);
+    const courseShade = 1.16 - ridgeDistance * 0.58;
+    const stagger = (course % 2) * 0.48 - 0.48;
+    for (let bundle = 0; bundle <= bundles; bundle += 1) {
+      const start = Math.max(0, (length * (bundle + stagger)) / bundles);
+      const end = Math.min(length, (length * (bundle + stagger + 1)) / bundles);
+      if (end <= start) continue;
+      const straw = profile.thatch.scale(
+        courseShade * (0.44 + 0.56 * propShade(profile.seed, course + 8, bundle)),
+      );
+      const a = roofPoint(rowStart, start);
+      const b = roofPoint(rowEnd, start);
+      const c = roofPoint(rowEnd, end);
+      const d = roofPoint(rowStart, end);
+      if (acrossX) addPropQuad(data, a, b, c, d, straw);
+      else addPropQuad(data, a, d, c, b, straw);
+    }
+  }
+  const gableSides = acrossX ? [0, 2] : [1, 3];
+  const faces = propFaces(bounds);
+  const halfColumns = Math.ceil(ridge / 0.28);
+  for (const side of gableSides) {
+    const face = faces[side];
+    for (let column = 0; column < 2 * halfColumns; column += 1) {
+      const left = (across * column) / (2 * halfColumns);
+      const right = (across * (column + 1)) / (2 * halfColumns);
+      const wood = OAK.scale(propShade(profile.seed + side, 7, column));
+      addPropQuad(
+        data,
+        face.point(left, eaves, 0),
+        face.point(right, eaves, 0),
+        face.point(right, slopeHeight(right), 0),
+        face.point(left, slopeHeight(left), 0),
+        wood,
+      );
+    }
+  }
+}
+
+function addBuilding(data: PropGeometry, obstacle: ArenaObstacle, profile: EstateBuilding): void {
+  const base = obstacle.baseElevationMeters ?? 0;
+  const height = obstacle.heightMeters;
+  const eaves = base + height * 0.73;
+  const footing = Math.min(0.57, height * 0.14);
+  for (const [side, face] of propFaces(obstacle.boundsMeters).entries()) {
+    const seed = profile.seed + side * 19;
+    const span = face.span;
+    addStoneCourses(data, face, base, footing, 3, 0.01, STONE, seed);
+    if (profile.plaster) {
+      addPropPanel(
+        data,
+        face,
+        0,
+        span,
+        base + footing,
+        eaves,
+        0.035,
+        DAUB.scale(propShade(seed, 0, 0)),
+      );
+      for (const point of [span * 0.18, span * 0.5, span * 0.82]) {
+        addPropPanel(
+          data,
+          face,
+          point - 0.061,
+          point + 0.061,
+          base + footing,
+          eaves,
+          0.025,
+          DARK_OAK,
+        );
+      }
+      const rise = (eaves - base - footing) * 0.44;
+      const sill = base + footing + 0.18;
+      addPropQuad(
+        data,
+        face.point(0.13, sill, 0.024),
+        face.point(0.25, sill, 0.024),
+        face.point(span * 0.19, sill + rise, 0.024),
+        face.point(span * 0.19 - 0.12, sill + rise, 0.024),
+        DARK_OAK,
+      );
+      for (const ratio of [0.29, 0.71]) {
+        addHallShutter(data, face, span * ratio, base + height * 0.39, seed);
+      }
+    } else {
+      addPlanks(data, face, 0, span, base + footing, eaves, 0.034, seed);
+      const ventCenter = span * (side === profile.entry ? 0.79 : 0.5);
+      const ventBottom = eaves - 0.61;
+      addPropPanel(
+        data,
+        face,
+        ventCenter - 0.22,
+        ventCenter + 0.22,
+        ventBottom,
+        ventBottom + 0.31,
+        0.018,
+        DARK_OAK,
+      );
+      addPropPanel(
+        data,
+        face,
+        ventCenter - 0.16,
+        ventCenter + 0.16,
+        ventBottom + 0.073,
+        ventBottom + 0.22,
+        0.012,
+        IRON,
+      );
+    }
+    for (const left of [0, span - 0.13]) {
+      addPropPanel(data, face, left, left + 0.13, base + footing, eaves, 0, DARK_OAK);
+    }
+    for (const y of [base + footing, eaves - 0.14]) {
+      addPropPanel(data, face, 0.13, span - 0.13, y, y + 0.14, 0, DARK_OAK);
+    }
+    if (side === profile.entry) {
+      addDoor(data, face, base + 0.015, Math.min(2.1, eaves - base - 0.2), profile.doorWidth, seed);
+    }
+  }
+  addRoof(data, obstacle, profile);
+}
+
+/** Use the observed obstacle solids for picking and collision and batch the dressed surfaces. */
 export function createFrankishEstateArt(
   scene: Scene,
   root: TransformNode,
   obstacles: readonly ArenaObstacle[],
   shadows: ShadowGenerator,
 ): readonly Mesh[] {
-  const plaster = estateMaterial(scene, 'estate-warm-plaster', new Color3(0.66, 0.57, 0.4));
-  const timber = estateMaterial(scene, 'estate-hewn-timber', new Color3(0.27, 0.16, 0.075));
-  const thatch = estateMaterial(scene, 'estate-dry-thatch', new Color3(0.48, 0.35, 0.16));
-  const meshes: Mesh[] = [];
-
+  const data = propGeometry();
+  const colliders: Mesh[] = [];
   for (const obstacle of obstacles) {
-    if (!FRANKISH_ESTATE_OBSTACLE_IDS.has(obstacle.obstacleId)) continue;
-    const { boundsMeters } = obstacle;
-    const width = boundsMeters.maxX - boundsMeters.minX;
-    const depth = boundsMeters.maxZ - boundsMeters.minZ;
-    const centerX = (boundsMeters.minX + boundsMeters.maxX) / 2;
-    const centerZ = (boundsMeters.minZ + boundsMeters.maxZ) / 2;
-    const base = obstacle.baseElevationMeters ?? 0;
-    const roofRise = obstacle.heightMeters * 0.34;
-    const eaveY = base + obstacle.heightMeters - roofRise;
-
-    const body = MeshBuilder.CreateBox(
-      `obstacle-${obstacle.obstacleId}`,
-      { width, depth, height: obstacle.heightMeters },
-      scene,
-    );
-    body.position.set(centerX, base + obstacle.heightMeters / 2, centerZ);
-    body.parent = root;
-    body.material = plaster;
-    body.isPickable = true;
-    body.checkCollisions = true;
-    body.receiveShadows = true;
-    shadows.addShadowCaster(body, false);
-    meshes.push(body);
-
-    const longAlongX = width >= depth;
-    const span = longAlongX ? width : depth;
-    const cross = longAlongX ? depth : width;
-    const slopeLength = Math.hypot(cross / 2, roofRise);
-    const slope = Math.atan2(roofRise, cross / 2);
-    for (const side of [-1, 1]) {
-      const roof = decorate(
-        MeshBuilder.CreateBox(
-          `estate-thatch-${obstacle.obstacleId}-${side}`,
-          {
-            width: longAlongX ? span * 1.06 : slopeLength * 1.06,
-            depth: longAlongX ? slopeLength * 1.06 : span * 1.06,
-            height: 0.16,
-          },
-          scene,
-        ),
-        root,
-        thatch,
-        shadows,
-      );
-      roof.position.set(
-        centerX + (longAlongX ? 0 : (side * cross) / 4),
-        eaveY + roofRise / 2,
-        centerZ + (longAlongX ? (side * cross) / 4 : 0),
-      );
-      if (longAlongX) roof.rotation.x = side * slope;
-      else roof.rotation.z = side * -slope;
-      meshes.push(roof);
-    }
-
-    const beamThickness = Math.min(0.18, Math.max(0.11, Math.min(width, depth) * 0.035));
-    for (const side of [-1, 1]) {
-      const facadeZ = centerZ + side * (depth / 2 + 0.012);
-      for (const x of [
-        boundsMeters.minX + width * 0.12,
-        centerX,
-        boundsMeters.maxX - width * 0.12,
-      ]) {
-        const beam = decorate(
-          MeshBuilder.CreateBox(
-            `estate-post-${obstacle.obstacleId}-${side}-${x}`,
-            { width: beamThickness, height: eaveY - base, depth: beamThickness },
-            scene,
-          ),
-          root,
-          timber,
-          shadows,
-        );
-        beam.position.set(x, base + (eaveY - base) / 2, facadeZ);
-        meshes.push(beam);
-      }
-      const rail = decorate(
-        MeshBuilder.CreateBox(
-          `estate-rail-${obstacle.obstacleId}-${side}`,
-          { width, height: beamThickness, depth: beamThickness },
-          scene,
-        ),
-        root,
-        timber,
-        shadows,
-      );
-      rail.position.set(centerX, base + (eaveY - base) * 0.62, facadeZ);
-      meshes.push(rail);
-    }
+    const profile = ESTATE_BUILDINGS.get(obstacle.obstacleId);
+    if (!profile) continue;
+    addBuilding(data, obstacle, profile);
+    colliders.push(createPropCollider(scene, root, obstacle));
   }
-  return meshes;
+  if (colliders.length === 0) return colliders;
+  const decoration = createPropMesh(scene, root, 'estate-dressed-buildings', data);
+  shadows.addShadowCaster(decoration, false);
+  return [...colliders, decoration];
 }
