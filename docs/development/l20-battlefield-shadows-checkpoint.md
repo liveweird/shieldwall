@@ -28,3 +28,14 @@ Native Chrome on the Apple M5 Max ran the same frozen fitted-roster build at eac
 The full rainy Gate registered 914 shadow casters at 1× Overlook. Simpler distant shadows registered 213 in the same fixture. The four views under different light and weather have different visible populations, so the timings characterize each case. The WebGPU 4× window was above the provisional 33.3 ms frame target. Reports are in `test-results/overnight-2027-01-01/native-shadows-*/`.
 
 A separate 30-battle wet Gate run on the earlier fitted-roster preview matched the final tick of 3,600 and the same terminal observation in every battle. All 33 monitored Workers retired. Across the 29 uninterrupted 4× repeats, median frame p95 was 26.4 ms and the range was 25.8–33.1 ms. The run logged no browser errors. See `test-results/overnight-2027-01-01/native-gate-soak-30/report.json`.
+
+## Wet Gate WebGPU follow-up
+
+Native Chrome ran the published World and Combat Playtest with a 1,446 × 958 tactical canvas. The four sessions used full, simpler, simpler and full distant shadows in that order. Each setting finished eight 200-warrior battles at tick 3,600. Every battle produced the same terminal observation hash. All 28 tracked Workers retired without reported errors.
+
+| Distant shadows | Complete 4× recordings | Frame p95 minimum / median / maximum | Recordings over 33.3 ms |
+| --- | ---: | --- | ---: |
+| Full | 6 | 25.70 / 33.30 / 33.40 ms | 2 |
+| Simpler | 6 | 25.10 / 25.80 / 33.30 ms | 0 |
+
+The recordings exclude the first mixed-rate battle in each session. These timings characterize this Mac and fixture while other work was running on the host. **Display & sound → Simpler distant shadows** is the qualified option for this workload. The raw trials and calculation are in `test-results/l20j-webgpu-shadow-followup/`.
