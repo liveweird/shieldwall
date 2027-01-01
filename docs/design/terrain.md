@@ -81,6 +81,10 @@ Use woodland cells for traversable foliage, concealment and slower movement. Aut
 
 ## Arena worldbuilding
 
+Use the [environment concept sheets and assembly plans](reference/environment/README.md) to design reusable hamlets, villages and strongholds. Fit wall runs, towers, gate frames and damaged sections to matching joins. Keep doors, portcullises, drawbridges, roofs and courtyard fittings separate so the same parts can serve different layouts. The proposed grid is an art study. Existing scenarios retain their measured geometry.
+
+Build broad tree crowns and dense bushes with a few overlapping volumes and painted detail. Check canopy coverage from above alongside vertex counts and frame cost. Use distinctive boulders, outcrops and ledges where the ground shape supports them. Match visual obstruction to authored cover and sight rules.
+
 Start each arena with a recognizable place and a reason for its layout. Paths connect doors, gates, wells, crossings and working yards. Put service buildings, fences and clutter where people would use them. Ground cover changes with slope, wear and moisture. Group trees of different shapes, heights and shades around woodland edges, shelter and drainage, with shorter grass on traveled ground and tall grass or scrub along verges.
 
 The first art pass uses the existing Cliff Hamlet battle. Its valley settlement and tower courtyard provide close and formation views around an existing playable ascent. Keep its known movement, footing, sight and obstacle geometry while dressing the buildings, tracks and landscape. Use new authored layouts when introducing wells, fences, gates, moats, palisades or trees that materially change cover or movement.
