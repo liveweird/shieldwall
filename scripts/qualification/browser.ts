@@ -200,7 +200,9 @@ async function prepareDistantShadowDetail() {
 
 async function expectDefaultDistantShadowDetail() {
   await expect(
-    page.getByRole('button', { name: 'Simpler distant shadows', exact: true, includeHidden: true }),
+    page
+      .locator('.shieldwall-battlefield__settings button')
+      .filter({ hasText: /^Simpler distant shadows$/u }),
   ).toHaveAttribute('aria-pressed', 'false');
 }
 

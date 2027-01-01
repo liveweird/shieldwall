@@ -80,7 +80,7 @@ Sixteen matched 24-warrior matches covered seeds `13116` through `13131`. Both C
 
 Eight pairs had equal battle traces after accounting for build metadata and the trial's archer state. Seven changed the battle state but kept the outcome. Seed `13126` changed from a draw at tick 3,600 to a Hill victory at tick 2,244. The trial remains opt-in.
 
-All six 80-warrior pairs reached the same results and released zero arrows. In the `13120` probe, friendly infantry blocked a preferred lane in 152 of 180 bow-group evaluations from tick 1 to 900. Reed found eight clear lanes at tick 711. All eight archers started drawing at tick 742. At tick 771, one preferred lane became blocked by two friendly warriors. The CPU replaced Shoot with Move on the next tick and all eight archers cancelled. In the 24-warrior `13116` probe, both Reed archers had clear lanes at the start. Four archers across the two factions released at tick 92. The paired probes used different seeds. They establish the recorded opening events without isolating the effect of population, and the five other 80-warrior openings were not instrumented.
+All six 80-warrior pairs reached the same results and released zero arrows. In the `13120` probe, friendly infantry blocked a preferred lane in 152 of 180 bow-group evaluations from tick 1 to 900. Reed found eight clear lanes at tick 711. All eight archers started drawing at tick 742. At tick 771, one preferred lane became blocked by two friendly warriors. The CPU replaced Shoot with Move on the next tick and all eight archers cancelled. In the 24-warrior `13116` probe, both Reed archers had clear lanes at the start. Four archers across the two factions released at tick 92. The paired probes used different seeds. They establish the recorded opening events without isolating the effect of population, and only one 80-warrior opening had lane instrumentation in that comparison.
 
 The 80-warrior sample establishes replay and outcome continuity for these seeds. Its unused firing opportunities and any effect of the trial at that size remain unmeasured. Per-seed and lane-probe evidence is in `test-results/overnight-2027-01-01/arrow-matrix/`.
 
@@ -90,3 +90,11 @@ The qualifier accepts repeated `--combined-seed` arguments and can skip the unre
 docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/arrowEffectiveness.ts \
   --combined-only --combined-size 80 --combined-seed 13120 --bow-commitment --ranged-diagnostics
 ```
+
+## Six matched 80-warrior openings
+
+Both CPUs used the default Combined Skirmish ruleset for seeds 13116–13121 through tick 900. Each instrumented run matched the trace and ranged log of its untouched control byte for byte. All 16 archers had friendly blockers on their nearest nominal lanes at tick one in every seed.
+
+Of 1,080 bow-group evaluations, 968 were vetoed by a friendly in an eligible archer's nearest nominal lane, 105 had a threat within 4 m, and seven found a group shot. In 314 of the friendly vetoes another eligible archer in the group had a clear nearest nominal lane. Only Reed in seed 13120 issued Shoot. Its eight draws began at tick 742 and were cancelled at 772 after the Shoot order ended. The sampled openings released zero arrows.
+
+The probe checked the nearest personally visible target for each eligible archer and recorded whether the nominal lane was clear. It did not measure alternate targets, launch dispersion, moving interception or actual hits. Repeated checks can include the same position. The per-seed table, controls, instrumented traces and probe source are in `test-results/l18-opening-followup/`.
