@@ -298,6 +298,11 @@ import {
   type ShieldGripMode,
 } from './shieldGripScenario.js';
 import {
+  createCriticalImpactScenario,
+  CRITICAL_IMPACT_MODES,
+  type CriticalImpactMode,
+} from './criticalImpactScenario.js';
+import {
   createWeaponPickupScenario,
   PICKUP_ENEMY_GROUP_ID,
   PICKUP_LAYOUTS,
@@ -1710,6 +1715,16 @@ export function shieldGripRun(mode: ShieldGripMode): HeadlessRun {
   };
 }
 
+export function criticalImpactRun(mode: CriticalImpactMode): HeadlessRun {
+  const scenario = createCriticalImpactScenario(mode);
+  return {
+    schemaVersion: 1,
+    battleId: `${scenario.scenarioId}-drill`,
+    scenario,
+    finalTick: 14,
+  };
+}
+
 export function weaponPickupRun(layout: WeaponPickupLayout): HeadlessRun {
   const scenario = createWeaponPickupScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -2898,6 +2913,15 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(shieldGripRun(mode), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--critical-impact') {
+    const mode = CRITICAL_IMPACT_MODES.find((candidate) => candidate === process.argv[3]);
+    if (!mode) throw new Error(`Choose ${CRITICAL_IMPACT_MODES.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(criticalImpactRun(mode), createRapierSpatialQueries))}\n`,
     );
     return;
   }

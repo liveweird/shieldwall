@@ -163,9 +163,10 @@ export class MeleeCombat {
       attacker: LivingEntity,
       target: LivingEntity,
     ) => boolean,
+    classifyCriticalImpacts = false,
   ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Melee seed must be a safe integer.');
-    this.damage = new CombatDamage(seed, reserveFireWound);
+    this.damage = new CombatDamage(seed, reserveFireWound, classifyCriticalImpacts);
   }
 
   initialize(entities: LivingEntity[]): void {

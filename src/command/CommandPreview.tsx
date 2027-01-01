@@ -317,6 +317,12 @@ import {
   WOUND_TIMINGS,
 } from '../../packages/simulation/src/woundTimingScenario.js';
 import {
+  createCriticalImpactScenario,
+  CRITICAL_IMPACT_DEFENDER_ID,
+  CRITICAL_IMPACT_MODES,
+  CRITICAL_IMPACT_SCENARIO_ID,
+} from '../../packages/simulation/src/criticalImpactScenario.js';
+import {
   createShieldGripScenario,
   SHIELD_GRIP_MODES,
   SHIELD_GRIP_SCENARIO_ID,
@@ -810,6 +816,7 @@ const isEvasionArena = query.get('arena') === 'evasion-trial';
 const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
 const isWeaponLossArena = query.get('arena') === 'weapon-loss';
 const isWoundTimingArena = query.get('arena') === 'wound-timing';
+const isCriticalImpactArena = query.get('arena') === CRITICAL_IMPACT_SCENARIO_ID;
 const isShieldGripArena = query.get('arena') === SHIELD_GRIP_SCENARIO_ID;
 const isWeaponPickupArena = query.get('arena') === 'weapon-pickup';
 const isLastArrowArena = query.get('arena') === 'last-arrow';
@@ -1082,6 +1089,13 @@ const woundTimingLabels = {
   immediate: 'Heavier earlier bruise',
   delayed: 'Lighter earlier bruise',
 };
+const criticalImpactMode =
+  CRITICAL_IMPACT_MODES.find((mode) => mode === query.get('impact')) ?? 'fatal';
+const criticalImpactLabels = {
+  fatal: 'Rested attacker',
+  ordinary: 'Fatigued attacker',
+  legacy: 'Rested attacker under the previous rule',
+};
 const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldGripLabels = {
   healthy: 'Uninjured shield arm',
@@ -1156,6 +1170,7 @@ const hasTerrain =
   isInfantryChargeArena ||
   isWeaponLossArena ||
   isWoundTimingArena ||
+  isCriticalImpactArena ||
   isShieldGripArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
@@ -1267,6 +1282,7 @@ const commandArenas = [
   'infantry-charge',
   'weapon-loss',
   'wound-timing',
+  CRITICAL_IMPACT_SCENARIO_ID,
   SHIELD_GRIP_SCENARIO_ID,
   'weapon-pickup',
   'last-arrow',
@@ -1365,6 +1381,8 @@ function commandArenaHref(
   if (arena === 'weapon-loss' && weaponLossLayout !== 'spare')
     params.set('weapon-layout', weaponLossLayout);
   if (arena === 'wound-timing' && woundTiming !== 'immediate') params.set('timing', woundTiming);
+  if (arena === CRITICAL_IMPACT_SCENARIO_ID && criticalImpactMode !== 'fatal')
+    params.set('impact', criticalImpactMode);
   if (arena === SHIELD_GRIP_SCENARIO_ID && shieldGripMode !== 'injured')
     params.set('grip', shieldGripMode);
   if (arena === 'melee-cadence' && meleeCadence === 'fixed') params.set('cadence', meleeCadence);
@@ -1516,6 +1534,8 @@ function createCommandScenario() {
       return createWeaponLossScenario(weaponLossLayout);
     case 'wound-timing':
       return createWoundTimingScenario(woundTiming);
+    case CRITICAL_IMPACT_SCENARIO_ID:
+      return createCriticalImpactScenario(criticalImpactMode);
     case SHIELD_GRIP_SCENARIO_ID:
       return createShieldGripScenario(shieldGripMode);
     case 'weapon-pickup':
@@ -2196,6 +2216,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Charge Trial', 'infantry-charge', isInfantryChargeArena),
       scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
       scenario('Wound Timing', 'wound-timing', isWoundTimingArena),
+      scenario('Critical Impact', CRITICAL_IMPACT_SCENARIO_ID, isCriticalImpactArena),
       scenario('Shield Grip', SHIELD_GRIP_SCENARIO_ID, isShieldGripArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
       scenario('Last Arrow', 'last-arrow', isLastArrowArena),
@@ -3090,6 +3111,16 @@ function CommandBattle({
   const woundIncapacity =
     woundDefender?.meleeState?.phase === 'incapacitated'
       ? woundDefender.meleeState.phaseStartedTick
+      : undefined;
+  const impactDefender = isCriticalImpactArena
+    ? observation?.ownEntities.find(({ entityId }) => entityId === CRITICAL_IMPACT_DEFENDER_ID)
+    : undefined;
+  const fatalImpact = impactDefender
+    ? observation?.ownFatalities?.find(({ entityId }) => entityId === impactDefender.entityId)
+    : undefined;
+  const impactIncapacity =
+    impactDefender?.meleeState?.phase === 'incapacitated'
+      ? impactDefender.meleeState.phaseStartedTick
       : undefined;
   const firstShieldGripContact =
     isShieldGripArena && woundDefender
@@ -4416,6 +4447,7 @@ function CommandBattle({
                       isInfantryChargeArena ||
                       isWeaponLossArena ||
                       isWoundTimingArena ||
+                      isCriticalImpactArena ||
                       isShieldGripArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
@@ -4512,6 +4544,8 @@ function CommandBattle({
                 `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
               ) : isWoundTimingArena ? (
                 'Wound Timing'
+              ) : isCriticalImpactArena ? (
+                'Critical Impact'
               ) : isShieldGripArena ? (
                 'Shield Grip'
               ) : isWeaponPickupArena ? (
@@ -6479,6 +6513,61 @@ function CommandBattle({
                   <div>
                     <dt>Incapacity tick</dt>
                     <dd>{woundIncapacity ?? '—'}</dd>
+                  </div>
+                </dl>
+              )}
+              {!!observation?.groundWeapons?.length && (
+                <ul aria-label="Visible weapons on the ground">
+                  {observation.groundWeapons.map((weapon) => (
+                    <li key={weapon.weaponId} data-ground-weapon-id={weapon.weaponId}>
+                      {getWeaponProfile(weapon.weaponProfileId)?.label ?? weapon.weaponProfileId}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {isCriticalImpactArena && (
+            <section
+              className="command-preview__weather-bar"
+              aria-label="Critical impact comparison"
+            >
+              <label>
+                Strike setup
+                <select
+                  value={criticalImpactMode}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref(CRITICAL_IMPACT_SCENARIO_ID),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('impact', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {CRITICAL_IMPACT_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {criticalImpactLabels[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {impactDefender && (
+                <dl>
+                  <div>
+                    <dt>Defender outcome</dt>
+                    <dd>
+                      {fatalImpact
+                        ? 'Fatal'
+                        : impactIncapacity === undefined
+                          ? 'Awaiting contact'
+                          : 'Incapacitated'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Outcome tick</dt>
+                    <dd>{fatalImpact?.tick ?? impactIncapacity ?? '—'}</dd>
                   </div>
                 </dl>
               )}
@@ -8937,7 +9026,8 @@ function CommandBattle({
                 </p>
               )}
               <p>
-                {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} incapacitated:{' '}
+                {observation?.factionId === 'hill' ? 'Hill' : 'Reed'}{' '}
+                {isCriticalImpactArena ? 'out of action' : 'incapacitated'}:{' '}
                 {observation?.ownEntities.filter((entity) => entity.condition?.incapacitated)
                   .length ?? 0}
               </p>

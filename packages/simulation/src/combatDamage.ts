@@ -1,12 +1,14 @@
 import type {
   CharacterCondition,
   LivingEntity,
+  OwnFatality,
   Wound,
   WoundKind,
   WoundRegion,
 } from '../../contracts/src/index.js';
 
 const WOUND_LIMIT = 256;
+const HEAD_INCAPACITY_THRESHOLD = 0.72;
 const IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const REGIONS = new Set<WoundRegion>([
   'head',
@@ -87,7 +89,10 @@ function traumaIncapacitating(condition: CharacterCondition): boolean {
     if (wound.region === 'torso') torso += wound.severity;
   }
   return (
-    head >= 0.72 || torso >= 0.9 || systemic >= 1.8 || (condition.bloodLossFraction ?? 0) >= 0.42
+    head >= HEAD_INCAPACITY_THRESHOLD ||
+    torso >= 0.9 ||
+    systemic >= 1.8 ||
+    (condition.bloodLossFraction ?? 0) >= 0.42
   );
 }
 
@@ -175,19 +180,27 @@ export class CombatDamage {
   private readonly lastConditionTick = new Map<string, number>();
   private readonly committed = new Map<string, string>();
   private readonly fireWounds = new Map<string, string>();
+  private readonly fatalities?: Map<string, OwnFatality>;
 
   constructor(
     private readonly seed: number,
     private readonly reserveFireWound = false,
+    classifyCriticalImpacts = false,
   ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Damage seed must be a safe integer.');
+    if (classifyCriticalImpacts) this.fatalities = new Map();
   }
 
   initialize(entities: readonly LivingEntity[]): void {
     this.lastConditionTick.clear();
     this.committed.clear();
     this.fireWounds.clear();
+    this.fatalities?.clear();
     for (const entity of entities) this.lastConditionTick.set(entity.entityId, 0);
+  }
+
+  fatalityFor(entityId: string): Readonly<OwnFatality> | undefined {
+    return this.fatalities?.get(entityId);
   }
 
   beginTick(tick: number, entities: readonly LivingEntity[]): readonly string[] {
@@ -317,6 +330,17 @@ export class CombatDamage {
           kind: proposal.kind,
           severity: proposal.severity,
         });
+        // Classify only a fresh qualifying impact. The first in canonical order owns the record.
+        if (
+          this.fatalities &&
+          (proposal.sourceKind === 'melee' || proposal.sourceKind === 'arrow') &&
+          proposal.region === 'head' &&
+          (proposal.kind === 'cut' || proposal.kind === 'puncture') &&
+          proposal.severity >= HEAD_INCAPACITY_THRESHOLD &&
+          !this.fatalities.has(targetId)
+        ) {
+          this.fatalities.set(targetId, { entityId: targetId, woundId, tick });
+        }
       }
       if (traumaIncapacitating(condition)) {
         this.incapacitate(target, tick, newlyIncapacitated);

@@ -2446,6 +2446,7 @@
                   "l13-infantry-charge-v1",
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
+                  "l19-critical-impact-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1",
@@ -2493,6 +2494,7 @@
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
+                  "l19-critical-impact-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1"
@@ -2517,7 +2519,12 @@
           "if": {
             "properties": {
               "rulesetId": {
-                "enum": ["l13-weapon-loss-v1", "l19-shield-grip-v1", "l13-weapon-pickup-v1"]
+                "enum": [
+                  "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
+                  "l19-critical-impact-v1",
+                  "l13-weapon-pickup-v1"
+                ]
               }
             }
           },
@@ -3787,9 +3794,27 @@
         "intensity": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
       }
     },
+    "OwnFatality": {
+      "type": "object",
+      "required": ["entityId", "woundId", "tick"],
+      "additionalProperties": false,
+      "properties": {
+        "entityId": { "$ref": "#/$defs/Identifier" },
+        "woundId": { "$ref": "#/$defs/Identifier" },
+        "tick": { "$ref": "#/$defs/Tick" }
+      }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l19-critical-impact-v1" } }
+          },
+          "then": { "required": ["ownFatalities"], "properties": { "ownFatalities": true } },
+          "else": { "properties": { "ownFatalities": false } }
+        },
         {
           "if": {
             "required": ["rulesetId"],
@@ -3834,6 +3859,7 @@
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
+                  "l19-critical-impact-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1"
@@ -3867,7 +3893,12 @@
             "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
-                "enum": ["l13-weapon-loss-v1", "l19-shield-grip-v1", "l13-weapon-pickup-v1"]
+                "enum": [
+                  "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
+                  "l19-critical-impact-v1",
+                  "l13-weapon-pickup-v1"
+                ]
               }
             }
           },
@@ -4512,6 +4543,11 @@
           "items": {
             "$ref": "#/$defs/LivingEntity"
           }
+        },
+        "ownFatalities": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/OwnFatality" }
         },
         "ownBloodMarks": {
           "type": "array",

@@ -15,9 +15,9 @@ function warrior(entityId: string, factionId: string): LivingEntity {
   };
 }
 
-function proposal(
-  overrides: Partial<Extract<DamageProposal, { sourceKind: 'melee' | 'arrow' }>> = {},
-): DamageProposal {
+type WeaponImpact = Extract<DamageProposal, { sourceKind: 'melee' | 'arrow' }>;
+
+function proposal(overrides: Partial<WeaponImpact> = {}): WeaponImpact {
   return {
     sourceKind: 'melee',
     sourceId: 'blue-1',
@@ -165,5 +165,102 @@ describe('S19a environmental burn lifecycle', () => {
     expect(target.condition!.wounds).toHaveLength(256);
     expect(target.condition!.wounds.at(-1)?.kind).toBe('burn');
     expect(target.condition!.wounds.at(-1)?.severity).toBeCloseTo(0.12);
+  });
+});
+
+describe('L19 critical impact classification', () => {
+  it('latches the first qualifying wound in canonical order and clears the record on initialization', () => {
+    const slash = proposal({ region: 'head', severity: 0.8 });
+    const arrow = proposal({
+      sourceKind: 'arrow',
+      sourceId: 'arrow-4',
+      region: 'head',
+      kind: 'puncture',
+      severity: 0.72,
+    });
+    const forward = [slash, arrow, arrow];
+    const reverse = [arrow, slash, arrow];
+    const outcomes = [forward, reverse].map((impacts) => {
+      const target = warrior('red-1', 'red');
+      const entities = [warrior('blue-1', 'blue'), target];
+      const damage = new CombatDamage(24, false, true);
+      damage.initialize(entities);
+      expect(damage.applyImpacts(5, entities, impacts)).toEqual([target.entityId]);
+      const wounds = target.condition!.wounds;
+      expect(wounds).toHaveLength(2);
+      expect(wounds[0]).toMatchObject({ kind: 'puncture', severity: 0.72 });
+      expect(wounds[1]).toMatchObject({ kind: 'cut', severity: 0.8 });
+      const record = damage.fatalityFor(target.entityId);
+      expect(record).toEqual({ entityId: target.entityId, woundId: wounds[0].woundId, tick: 5 });
+      expect(damage.applyImpacts(5, entities, [slash, arrow])).toEqual([]);
+      expect(damage.applyImpacts(6, entities, [{ ...slash, sequence: 2 }])).toEqual([]);
+      expect(target.condition!.wounds).toHaveLength(2);
+      expect(damage.fatalityFor(target.entityId)).toEqual(record);
+      damage.initialize(entities);
+      expect(damage.fatalityFor(target.entityId)).toBeUndefined();
+      return { record, wounds };
+    });
+    expect(outcomes[0]).toEqual(outcomes[1]);
+  });
+
+  it('classifies a single fresh melee cut exactly at the threshold', () => {
+    const target = warrior('red-1', 'red');
+    const entities = [warrior('blue-1', 'blue'), target];
+    const damage = new CombatDamage(24, false, true);
+    damage.initialize(entities);
+    expect(
+      damage.applyImpacts(1, entities, [proposal({ region: 'head', severity: 0.72 })]),
+    ).toEqual([target.entityId]);
+    expect(damage.fatalityFor(target.entityId)).toEqual({
+      entityId: target.entityId,
+      woundId: target.condition!.wounds[0].woundId,
+      tick: 1,
+    });
+  });
+
+  const ordinary: readonly { label: string; impacts: readonly DamageProposal[] }[] = [
+    {
+      label: 'two cumulative head impacts',
+      impacts: [
+        proposal({ region: 'head', severity: 0.4 }),
+        proposal({ region: 'head', severity: 0.4, sequence: 2 }),
+      ],
+    },
+    {
+      label: 'one blunt impact',
+      impacts: [proposal({ region: 'head', kind: 'blunt', severity: 0.8 })],
+    },
+    { label: 'one torso impact', impacts: [proposal({ severity: 0.95 })] },
+    {
+      label: 'one animal impact',
+      impacts: [{ ...proposal({ region: 'head', severity: 0.8 }), sourceKind: 'animal' }],
+    },
+  ];
+
+  it.each(ordinary)('keeps $label as ordinary incapacity', ({ impacts }) => {
+    const target = warrior('red-1', 'red');
+    const entities = [warrior('blue-1', 'blue'), target];
+    const damage = new CombatDamage(18, false, true);
+    damage.initialize(entities);
+    expect(damage.applyImpacts(3, entities, impacts)).toEqual([target.entityId]);
+    expect(target.condition!.incapacitated).toBe(true);
+    expect(damage.fatalityFor(target.entityId)).toBeUndefined();
+  });
+
+  it('ignores severity already in the starting scenario and incapacity from delayed bleeding', () => {
+    const authored = warrior('red-1', 'red');
+    authored.condition!.wounds = [
+      { woundId: 'prior-head-impact', region: 'head', kind: 'cut', severity: 0.8 },
+    ];
+    const bleeding = warrior('red-2', 'red');
+    bleeding.condition!.wounds = [
+      { woundId: 'prior-torso-impact', region: 'torso', kind: 'cut', severity: 0.4 },
+    ];
+    bleeding.condition!.bloodLossFraction = 0.41997;
+    const entities = [authored, bleeding];
+    const damage = new CombatDamage(20, false, true);
+    damage.initialize(entities);
+    expect(damage.beginTick(1, entities)).toEqual([authored.entityId, bleeding.entityId]);
+    for (const { entityId } of entities) expect(damage.fatalityFor(entityId)).toBeUndefined();
   });
 });

@@ -188,6 +188,7 @@ import {
   INFANTRY_CHARGE_RULESET_ID,
   WEAPON_LOSS_RULESET_ID,
   SHIELD_GRIP_RULESET_ID,
+  CRITICAL_IMPACT_RULESET_ID,
   WEAPON_PICKUP_RULESET_ID,
   SIDEARM_RULESET_ID,
   REORIENTATION_RULESET_ID,
@@ -574,6 +575,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case INFANTRY_CHARGE_RULESET_ID:
     case WEAPON_LOSS_RULESET_ID:
     case SHIELD_GRIP_RULESET_ID:
+    case CRITICAL_IMPACT_RULESET_ID:
     case WEAPON_PICKUP_RULESET_ID:
     case SIDEARM_RULESET_ID:
     case REORIENTATION_RULESET_ID:
@@ -1507,6 +1509,7 @@ export class BattleSession {
             this.entities,
             this.layoutFor(attacker.factionId).obstacles,
           ),
+        this.scenario.rulesetId === CRITICAL_IMPACT_RULESET_ID,
       );
       this.meleeCombat.initialize(this.entities);
       this.woundTrails = new WoundTrails(this.entities, (entity) => this.canLeaveBloodMark(entity));
@@ -3253,6 +3256,14 @@ export class BattleSession {
       ...(this.environment ? { environment: this.environment.current } : {}),
       ...(includeOwnBloodMarks
         ? { ownBloodMarks: this.woundTrails?.marksFor(factionId) ?? [] }
+        : {}),
+      ...(this.scenario.rulesetId === CRITICAL_IMPACT_RULESET_ID
+        ? {
+            ownFatalities: ownEntities.flatMap(({ entityId }) => {
+              const fatality = this.meleeCombat!.damage.fatalityFor(entityId);
+              return fatality ? [fatality] : [];
+            }),
+          }
         : {}),
       ...(this.weaponPossession
         ? {
