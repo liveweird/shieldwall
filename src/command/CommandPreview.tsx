@@ -197,6 +197,12 @@ import {
   CROSSROADS_INN_SCENARIO_ID,
 } from '../../packages/simulation/src/crossroadsInnScenario.js';
 import {
+  BRIDGE_FORD_GROUP_ID,
+  BRIDGE_FORD_ROUTES,
+  BRIDGE_FORD_SCENARIO_ID,
+  createBridgeFordScenario,
+} from '../../packages/simulation/src/bridgeFordScenario.js';
+import {
   BARRICADE_DESTINATION,
   BARRICADE_LAYOUTS,
   createBarricadeScenario,
@@ -661,6 +667,7 @@ const isCoverRouteTrial = query.get('arena') === 'cover-route';
 const isCliffHamletArena = query.get('arena') === 'cliff-hamlet';
 const isHamletYardArena = query.get('arena') === HAMLET_YARD_SCENARIO_ID;
 const isCrossroadsInnArena = query.get('arena') === CROSSROADS_INN_SCENARIO_ID;
+const isBridgeFordArena = query.get('arena') === BRIDGE_FORD_SCENARIO_ID;
 const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
@@ -1062,6 +1069,7 @@ const hasTerrain =
   isCliffHamletArena ||
   isHamletYardArena ||
   isCrossroadsInnArena ||
+  isBridgeFordArena ||
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isDromedaryArena ||
@@ -1119,6 +1127,7 @@ const commandArenas = [
   'cliff-hamlet',
   HAMLET_YARD_SCENARIO_ID,
   CROSSROADS_INN_SCENARIO_ID,
+  BRIDGE_FORD_SCENARIO_ID,
   'barricade-trial',
   'terrain-traffic',
   'shallow-crossing',
@@ -1463,6 +1472,8 @@ function createCommandScenario() {
       return createHamletYardScenario();
     case CROSSROADS_INN_SCENARIO_ID:
       return createCrossroadsInnScenario();
+    case BRIDGE_FORD_SCENARIO_ID:
+      return createBridgeFordScenario();
     case 'cover-route':
       return createCoverRouteScenario(coverRouteArchers);
     case 'flanking-trial':
@@ -1998,6 +2009,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Cliff Hamlet', 'cliff-hamlet', isCliffHamletArena),
       scenario('Hamlet Yard', HAMLET_YARD_SCENARIO_ID, isHamletYardArena),
       scenario('Crossroads Inn', CROSSROADS_INN_SCENARIO_ID, isCrossroadsInnArena),
+      scenario('Causeway and Ford', BRIDGE_FORD_SCENARIO_ID, isBridgeFordArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
     ],
@@ -4211,6 +4223,7 @@ function CommandBattle({
                       isCliffHamletArena ||
                       isHamletYardArena ||
                       isCrossroadsInnArena ||
+                      isBridgeFordArena ||
                       isFerryArena ||
                       isCombinedSkirmishArena ||
                       isFrankishEstateArena ||
@@ -4307,6 +4320,8 @@ function CommandBattle({
                 'Hamlet Yard'
               ) : isCrossroadsInnArena ? (
                 'Crossroads Inn'
+              ) : isBridgeFordArena ? (
+                'Causeway and Ford'
               ) : isFrankishArchersArena ? (
                 'Frankish Estate Archers · Reed retinue versus Hill retinue'
               ) : isFrankishEstateArena ? (
@@ -4938,6 +4953,39 @@ function CommandBattle({
                         kind: 'move',
                         destinationMeters: destination,
                         ...(remaining.length > 0 ? { remainingWaypointsMeters: remaining } : {}),
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isBridgeFordArena && selectedGroup?.groupId === BRIDGE_FORD_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="bridge-ford-help">
+                  The west causeway is dry and has low timber sides. The east ford has a shallow,
+                  exposed channel.
+                </p>
+                {[
+                  { label: 'Cross the timber causeway', route: BRIDGE_FORD_ROUTES.causeway },
+                  { label: 'Wade through the ford', route: BRIDGE_FORD_ROUTES.ford },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="bridge-ford-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      const assembly = remaining.at(-1)!;
+                      setDestinationX(String(assembly.x));
+                      setDestinationZ(String(assembly.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        destinationFacingRadians: 0,
+                        remainingWaypointsMeters: remaining,
                       });
                     }}
                   >

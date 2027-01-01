@@ -63,6 +63,12 @@ import {
   CROSSROADS_INN_WELL_ID,
 } from '../../packages/simulation/src/crossroadsInnScenario.js';
 import {
+  BRIDGE_FORD_CAUSEWAY_BOUNDS,
+  BRIDGE_FORD_CAUSEWAY_ELEVATION,
+  BRIDGE_FORD_PARAPET_PREFIX,
+  BRIDGE_FORD_SCENARIO_ID,
+} from '../../packages/simulation/src/bridgeFordScenario.js';
+import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
@@ -82,6 +88,7 @@ import {
   isFrankishEstateObstacle,
 } from './frankishEstateArt.js';
 import { createFieldstoneWallArt } from './fieldstoneWallArt.js';
+import { createTimberCausewayArt, createTimberCausewayParapetArt } from './bridgeFordArt.js';
 import { createStoneWellArt, createTimberBarrierArt } from './arenaProps.js';
 import { BattlefieldKeyboardCamera } from './keyboardCamera.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
@@ -2465,6 +2472,12 @@ export class BattlefieldScene {
           { suppressedVegetationPoints },
         );
         this.terrain = meshes.ground;
+        if (scenarioId === BRIDGE_FORD_SCENARIO_ID) {
+          createTimberCausewayArt(this.scene, this.arenaRoot, {
+            boundsMeters: BRIDGE_FORD_CAUSEWAY_BOUNDS,
+            elevationMeters: BRIDGE_FORD_CAUSEWAY_ELEVATION,
+          });
+        }
         let surroundingsCover = 0;
         const surroundingsTint = drySurroundings.clone();
         let surroundingsColors: Float32Array | undefined;
@@ -2554,6 +2567,14 @@ export class BattlefieldScene {
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
       if (crossroadsBuildings.includes(obstacle)) continue;
+      if (
+        scenarioId === BRIDGE_FORD_SCENARIO_ID &&
+        obstacle.obstacleId.startsWith(BRIDGE_FORD_PARAPET_PREFIX)
+      ) {
+        const parapet = createTimberCausewayParapetArt(this.scene, this.obstacleRoot, obstacle);
+        this.shadows.addShadowCaster(parapet, false);
+        continue;
+      }
       const isCoveredWell =
         (hamletYard && obstacle.obstacleId === 'hamlet-yard-well') ||
         (crossroadsInn && obstacle.obstacleId === CROSSROADS_INN_WELL_ID);

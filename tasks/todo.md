@@ -622,6 +622,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Build a roadside inn, stables, a yard and a well where distinct routes meet. Give the inn approach and the yard exit different frontage, concealment and room to form up.
 
 - [ ] **L20d — Bridge and shallow river pass**
+  - Status: In progress. Causeway and Ford compares a dry timber embankment and a shallow ford on the same reach. The matched two-warrior formation took 566 and 616 ticks, respectively, and each warrior waded through at most 0.32 m of water. Both routes replayed exactly and passed browser checks. The suspended deck and second ramp are tracked as the follow-up. [Causeway and Ford checkpoint](../docs/development/l20-causeway-and-ford-checkpoint.md).
   - Offer a bridge and a ford on the same reach. Use wet banks, sandbars and approach tracks to make the two crossings legible and tactically distinct. Build on L08 shallow crossings and L10 connected supports.
 
 - [ ] **L20e — Marsh and morass**

@@ -93,6 +93,11 @@ import {
 } from './hamletYardScenario.js';
 import { createCrossroadsInnScenario, CROSSROADS_INN_ROUTES } from './crossroadsInnScenario.js';
 import {
+  BRIDGE_FORD_GROUP_ID,
+  BRIDGE_FORD_ROUTES,
+  createBridgeFordScenario,
+} from './bridgeFordScenario.js';
+import {
   createFrankishArchersScenario,
   createFrankishEstateScenario,
   FRANKISH_ARCHERS_DESTINATION,
@@ -820,6 +825,26 @@ export function crossroadsInnRun(approach: 'road' | 'yard'): HeadlessRun {
       }),
     ],
     finalTick: 1_500,
+  };
+}
+
+export function bridgeFordRun(crossing: keyof typeof BRIDGE_FORD_ROUTES): HeadlessRun {
+  const scenario = createBridgeFordScenario();
+  const battleId = `bridge-and-ford-${crossing}`;
+  const [destinationMeters, ...remainingWaypointsMeters] = BRIDGE_FORD_ROUTES[crossing];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `cross-${crossing}`, BRIDGE_FORD_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters,
+        destinationFacingRadians: 0,
+        remainingWaypointsMeters,
+      }),
+    ],
+    finalTick: 650,
   };
 }
 
@@ -2053,6 +2078,16 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(crossroadsInnRun(approach), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--bridge-and-ford') {
+    const crossing = process.argv[3];
+    if (crossing !== 'causeway' && crossing !== 'ford')
+      throw new Error('Choose the causeway or ford crossing.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(bridgeFordRun(crossing), createRapierSpatialQueries))}\n`,
     );
     return;
   }
