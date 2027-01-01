@@ -7,7 +7,7 @@ test.describe.configure({ timeout: 240_000 });
 for (const { crossing, label, routeX } of [
   { crossing: 'causeway', label: 'Cross the timber causeway', routeX: -6 },
   { crossing: 'ford', label: 'Wade through the ford', routeX: 6 },
-]) {
+] as const) {
   test(`matches the assembly destination by the ${crossing}`, async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
