@@ -1,0 +1,9 @@
+# L19 wound marks checkpoint
+
+The first wound feedback uses a small garment mark on the affected body region. Its intensity uses the existing bleeding rate and follows the friendly warrior’s animated joint when changing camera detail. Cuts and punctures contribute marks. Blunt and burn wounds keep their existing mechanical effects. Enemy render contacts carry no exact wound details.
+
+Open the **Wounded line** in Ridge and Fence. Inspect `reed-wall-2` and switch between **Overlook** and **Close inspection** while paused. The left-arm mark follows the figure. The existing right-leg blunt wound shows in inspection without a cut mark. Choose **Intact line** to restart with a clean model. In the weapon-loss grip drill, inspect `reed-stance-defender-1` and advance the battle to see a new right-arm mark after the arm injury. [Wounded line](http://127.0.0.1:4183/?mode=command&arena=ridge-fence&line=wounded&renderer=webgl) · [Weapon-loss drill](http://127.0.0.1:4183/?mode=command&arena=weapon-loss&weapon-layout=grip&renderer=webgl).
+
+Two NullEngine tests exercised the fitted Green Pike arm at both details, joint movement, intensity, incapacitation, clean replacement and disposal. Both browser cases passed, including a clean tick-zero restart and a later injury. The first browser run exhausted the browser’s 250-entry resource timing buffer before discovering the renderer module. The retry raised the buffer and kept the render assertions. The original ranged and mixed ranged traces were byte-identical after sharing the bleeding-rate calculation. Logs are under `test-results/overnight-2027-01-01/l19-wound-marks/` and `test-results/overnight-2027-01-01/combat-candidate-checks/browser-wounds-retry.log`.
+
+The full L19 task also covers bleeding trails, immediate death, more disabling wounds and the associated grip and equipment behavior.

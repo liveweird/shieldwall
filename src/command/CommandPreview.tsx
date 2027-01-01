@@ -791,6 +791,15 @@ const showsMountedControls =
   isMountedHorsesArena || isMountedChargeArena || isMountedFordArena || isCombinedSkirmishArena;
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
+const combinedBowCommitment = isCombinedSkirmishArena && query.get('bow-commitment') === '1';
+const combinedSeedArgument = query.get('seed');
+const combinedSeed =
+  isCombinedSkirmishArena &&
+  combinedSeedArgument !== null &&
+  /^\d{1,10}$/.test(combinedSeedArgument) &&
+  Number(combinedSeedArgument) <= 0xffff_ffff
+    ? Number(combinedSeedArgument)
+    : undefined;
 const animalDrill: FreeAnimalDrill = query.get('animal-drill') === 'hazard' ? 'hazard' : 'yard';
 const dromedaryLayout: DromedaryLayout =
   query.get('dromedary-layout') === 'wide' ? 'wide' : 'narrow';
@@ -1278,7 +1287,11 @@ function commandArenaHref(
   if (arena === 'ferry-contested' && ferryContestedLayout !== 'disabled')
     params.set('ferry-contested-layout', ferryContestedLayout);
   if (arena === 'war-dogs') params.set('war-dog-layout', warDogLayout);
-  if (arena === 'combined-skirmish') params.set('size', String(combinedSkirmishSize));
+  if (arena === 'combined-skirmish') {
+    params.set('size', String(combinedSkirmishSize));
+    if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
+    if (combinedBowCommitment) params.set('bow-commitment', '1');
+  }
   if (arena === 'listening-yard' && listeningYardLayout === 'rain')
     params.set('listening-layout', 'rain');
   if (arena === 'voice-yard' && voiceYardLayout !== 'clear')
@@ -1307,13 +1320,15 @@ function freeAnimalHref(drill: FreeAnimalDrill): string {
   return `/?${params.toString()}`;
 }
 
-function combinedSkirmishHref(size: 24 | 80 | 200): string {
+function combinedSkirmishHref(size: 24 | 80 | 200, bowCommitment = combinedBowCommitment): string {
   const params = new URLSearchParams({
     mode: 'command',
     arena: 'combined-skirmish',
     size: String(size),
   });
   if (isSpectatorMode) params.set('spectate', '1');
+  if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
+  if (bowCommitment) params.set('bow-commitment', '1');
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -1398,7 +1413,10 @@ function createCommandScenario() {
     case 'frankish-archers':
       return createFrankishArchersScenario(frankishDoctrine);
     case 'combined-skirmish': {
-      const scenario = createCombinedSkirmishScenario(combinedSkirmishSize);
+      const scenario = createCombinedSkirmishScenario(combinedSkirmishSize, {
+        bowCommitment: combinedBowCommitment,
+      });
+      if (combinedSeed !== undefined) scenario.seed = combinedSeed;
       if (isSpectatorMode && scenario.skirmish) {
         return {
           ...scenario,
@@ -4338,7 +4356,7 @@ function CommandBattle({
               ) : isWarDogsArena ? (
                 `War dog handling · ${warDogLayout === 'open' ? 'Open approach' : 'Sight screen'}`
               ) : isCombinedSkirmishArena ? (
-                `M5 combined skirmish · ${combinedSkirmishSize} actors · ${isSpectatorMode ? 'CPU vs CPU' : 'CPU opponent'}`
+                `M5 combined skirmish · ${combinedSkirmishSize} actors · ${isSpectatorMode ? 'CPU vs CPU' : 'CPU opponent'}${combinedSeed === undefined ? '' : ` · Seed ${combinedSeed}`}`
               ) : isPerceptionDrill ? (
                 'Sight drill · Scout around cover'
               ) : isPerceptionSkirmish ? (
@@ -6634,6 +6652,21 @@ function CommandBattle({
                   <option value="24">24 actors</option>
                   <option value="80">80 actors</option>
                   <option value="200">200 actors</option>
+                </select>
+              </label>
+              <label htmlFor="combined-bow-setting">
+                CPU archer orders
+                <select
+                  id="combined-bow-setting"
+                  value={combinedBowCommitment ? 'finish' : 'standard'}
+                  onChange={(event) =>
+                    window.location.assign(
+                      combinedSkirmishHref(combinedSkirmishSize, event.target.value === 'finish'),
+                    )
+                  }
+                >
+                  <option value="standard">Standard orders</option>
+                  <option value="finish">Finish viable draws</option>
                 </select>
               </label>
               <span>Mounted, draft, dog-supported and foot units share one observed battle.</span>

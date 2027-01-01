@@ -26,9 +26,30 @@ The qualification samples both factions' observations every tick and reconciles 
 
 The four mixed battles accounted for every released arrow. Releases ranged from 30% to 79% of draw starts. Shields stopped half the releases across all seeds, with individual seeds ranging from 30% to 59%. All 19 body hits produced recorded arrow wounds. One warrior with arrow wounds and no other recorded wounds became incapacitated 200 ticks after the first arrow wound in seed `13116`. That interval measures the observed sequence of events.
 
+An opt-in diagnostic accounted for all 92 cancellations. Each cancelling archer lost Shoot intent on the same tick that an order for their group executed. Rally accounted for 68, Move for 14, and Hold for 10. All 68 Rally interruptions occurred in seed `13116`. The original 21 traces remained byte-identical with diagnostics enabled and disabled. This identifies a CPU order timing issue in the measured runs. Routine recovery is the first behavior to compare, with the urgent movement and morale decisions retained.
+
 Eight matched single-shot pairs at 24 m used the same target equipment and release tick. Turning the target to face the archer changed body hits from five to two and shield blocks from zero to five. Three shots intercepted at the front hit the body in their rear-facing pair. The other two missed in their rear-facing pair. The measured coverage and wound cases give L19 a starting point.
 
 The original mixed Skirmish control released 98 arrows. It recorded 43 shield blocks, 40 body hits, 14 misses and one arrow in flight at the cutoff. Use these counts as a measurement control. Combined Skirmish uses a different roster, rules and orders. All 21 traces replayed exactly.
+
+### Finish viable draws
+
+Combined Skirmish offers **Finish viable draws** under **CPU archer orders**. This opt-in ruleset keeps an existing Shoot order when the CPU would otherwise issue a routine Rally and every current draw still has an observed clear lane. The original cohort has at most 80 ticks to finish. Urgent safety orders, loss of a visible target, a newly blocked lane and interruption can close the window. Standard orders use the original ruleset.
+
+| Seed `13116`, 24 warriors | Standard orders | Finish viable draws |
+| ------------------------- | --------------: | ------------------: |
+| Releases                  |              32 |                  72 |
+| Shield blocks             |              19 |                  51 |
+| Body hits and wounds      |               8 |                  16 |
+| Misses                    |               5 |                   5 |
+| Rally cancellations       |              68 |                   0 |
+| Move and Hold cancellations |             6 |                   6 |
+
+Both runs reached the same tick-3600 time-limit draw. Both archer groups spent all 36 arrows in the opt-in run. No arrow hit a friendly body or terrain in either run. Three of the observed warriors with only arrow wounds became incapacitated in the opt-in run, 200, 240 and 315 ticks after their first arrow wound. The corresponding standard run recorded one, at 200 ticks. Both variants use the same release, flight and wound calculations.
+
+The other three seeds, `13117` through `13119`, produced the same orders, battle states and outcomes after normalizing the ruleset identifier, build label and per-archer focus added for this trial. All 25 trial and comparison traces replayed exactly. The 21 previous traces also matched byte for byte. Seventeen focused CPU cases passed, including the 24-, 80- and 200-warrior scenario contracts, interrupting threats, blocked lanes and replay. The browser test changed the selector and verified that the seed and choice survived restart. Evidence is under `test-results/overnight-2027-01-01/bow-commitment-reviewed/` and `combat-candidate-checks/browser.log`.
+
+Use the same seed in spectator mode to compare. [Standard orders](http://127.0.0.1:4183/?mode=command&arena=combined-skirmish&size=24&spectate=1&seed=13116&renderer=webgl) · [Finish viable draws](http://127.0.0.1:4183/?mode=command&arena=combined-skirmish&size=24&spectate=1&seed=13116&bow-commitment=1&renderer=webgl).
 
 ## Reproduce the checks
 
@@ -36,6 +57,7 @@ The original mixed Skirmish control released 98 arrows. It recorded 43 shield bl
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --hamlet-yard open
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --hamlet-yard yard
 docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/arrowEffectiveness.ts
+docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/arrowEffectiveness.ts --bow-commitment --ranged-diagnostics
 ```
 
 The overnight runs saved local traces, results and logs under `test-results/overnight-2027-01-01/hamlet-sim/`, `test-results/overnight-2027-01-01/l18/replicates/` and `test-results/overnight-2027-01-01/qualification/`.

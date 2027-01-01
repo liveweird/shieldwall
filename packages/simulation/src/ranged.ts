@@ -83,6 +83,36 @@ function isConsciousContact(contact: EnemyContact): boolean {
   return contact.meleeState?.phase !== 'incapacitated';
 }
 
+type RangedCancellationReason =
+  | 'shoot-intent-ended'
+  | 'melee-requested'
+  | 'bow-not-held'
+  | 'morale-not-steady'
+  | 'routing'
+  | 'incapacitated'
+  | 'ammunition-unavailable'
+  | 'bow-unavailable'
+  | 'target-no-longer-aimable'
+  | 'ordered-target-changed'
+  | 'facing-not-aligned'
+  | 'condition-unavailable'
+  | 'release-stamina'
+  | 'release-lane-obstructed'
+  | 'no-ballistic-arc';
+
+export type RangedDiagnosticEvent = {
+  readonly tick: number;
+  readonly entityId: string;
+  readonly factionId: string;
+} & (
+  | { readonly kind: 'draw-started' | 'released' }
+  | {
+      readonly kind: 'cancelled';
+      readonly phase: 'drawing' | 'aiming';
+      readonly reason: RangedCancellationReason;
+    }
+);
+
 /** Pure S16 bow preparation, weapon switching, and deterministic arrow release authority. */
 export class RangedCombat {
   private readonly shooters = new Map<string, ShooterState>();
@@ -92,6 +122,7 @@ export class RangedCombat {
     private readonly seed: number,
     private readonly laneWorld?: KnownArrowLaneWorld,
     private readonly requiresSteadyMorale = true,
+    private readonly onDiagnostic?: (event: RangedDiagnosticEvent) => void,
   ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Ranged seed must be a safe integer.');
   }
@@ -124,7 +155,11 @@ export class RangedCombat {
       this.completeRecovery(tick, entity);
 
       if (!shootIds.has(entity.entityId) || meleeRequestedIds.has(entity.entityId)) {
-        this.cancelAttack(tick, entity);
+        this.cancelAttack(
+          tick,
+          entity,
+          shootIds.has(entity.entityId) ? 'melee-requested' : 'shoot-intent-ended',
+        );
       }
 
       const switching = entity.weaponState;
@@ -177,14 +212,19 @@ export class RangedCombat {
     for (const entity of shooters) {
       const state = entity.rangedState;
       if (state?.phase !== 'drawing' && state?.phase !== 'aiming') continue;
-      if (!this.canContinueAttack(entity, shootIds)) {
-        this.cancelAttack(tick, entity);
+      const blocker = this.attackBlocker(entity, shootIds);
+      if (blocker) {
+        this.cancelAttack(tick, entity, blocker);
         continue;
       }
       const target = this.committedTarget(entity, contacts, sight);
       const orderedTarget = orderedTargets?.get(entity.entityId);
       if (!target || (orderedTarget !== undefined && target.entityId !== orderedTarget)) {
-        this.cancelAttack(tick, entity);
+        this.cancelAttack(
+          tick,
+          entity,
+          target ? 'ordered-target-changed' : 'target-no-longer-aimable',
+        );
         continue;
       }
       this.turnToward(entity, target.positionMeters);
@@ -198,12 +238,11 @@ export class RangedCombat {
         continue;
       }
       if (!this.isFacingAligned(entity, target.positionMeters)) {
-        this.cancelAttack(tick, entity);
+        this.cancelAttack(tick, entity, 'facing-not-aligned');
         continue;
       }
       const launch = this.release(tick, entity, target, releasePoses, dispersionScale);
       if (launch) launches.push(launch);
-      else this.cancelAttack(tick, entity);
     }
     return launches.sort((a, b) => compareIdentifiers(a.projectileId, b.projectileId));
   }
@@ -213,14 +252,10 @@ export class RangedCombat {
     for (const entity of this.sortedShooters(entities)) {
       this.ensureState(entity, tick);
       if (this.cancelForAgencyLoss(tick, entity)) continue;
-      if (
-        !shootIds.has(entity.entityId) ||
-        !this.isSteady(entity) ||
-        !this.hasUsableBow(entity) ||
-        (entity.ammunition?.arrowsRemaining ?? 0) <= 0
-      ) {
-        this.cancelAttack(tick, entity);
-      }
+      const blocker = !shootIds.has(entity.entityId)
+        ? 'shoot-intent-ended'
+        : this.bowReadinessBlocker(entity);
+      if (blocker) this.cancelAttack(tick, entity, blocker);
     }
   }
 
@@ -269,7 +304,8 @@ export class RangedCombat {
       this.completeRecovery(tick, entity);
       const phase = entity.rangedState?.phase;
       if (phase === 'drawing' || phase === 'aiming') {
-        if (!this.canContinueAttack(entity, shootIds)) this.cancelAttack(tick, entity);
+        const blocker = this.attackBlocker(entity, shootIds);
+        if (blocker) this.cancelAttack(tick, entity, blocker);
         continue;
       }
       if (!this.canAcquire(entity, shootIds)) continue;
@@ -342,6 +378,12 @@ export class RangedCombat {
       phaseEndsTick: tick + drawTicks,
     };
     this.targets.set(archer.entityId, target.entityId);
+    this.onDiagnostic?.({
+      kind: 'draw-started',
+      tick,
+      entityId: archer.entityId,
+      factionId: archer.factionId,
+    });
     if (commitments) commitments.set(target.entityId, (commitments.get(target.entityId) ?? 0) + 1);
     this.turnToward(archer, target.positionMeters);
   }
@@ -378,7 +420,7 @@ export class RangedCombat {
         counts.set(archer.factionId, friendly);
       }
       const targetId = this.activeTargetId(archer);
-      if (targetId && this.canContinueAttack(archer, shootIds))
+      if (targetId && !this.attackBlocker(archer, shootIds))
         friendly.set(targetId, (friendly.get(targetId) ?? 0) + 1);
     }
     return counts;
@@ -448,10 +490,11 @@ export class RangedCombat {
     }
     if (incapacitated) {
       if (entity.rangedState?.phase !== 'incapacitated') {
+        this.recordCancellation(tick, entity, 'incapacitated');
         entity.rangedState = { phase: 'incapacitated', phaseStartedTick: tick };
       }
     } else {
-      this.cancelAttack(tick, entity);
+      this.cancelAttack(tick, entity, 'routing');
     }
     return true;
   }
@@ -463,9 +506,27 @@ export class RangedCombat {
     }
   }
 
-  private cancelAttack(tick: number, entity: LivingEntity): void {
+  private recordCancellation(
+    tick: number,
+    entity: LivingEntity,
+    reason: RangedCancellationReason,
+  ): void {
+    const phase = entity.rangedState?.phase;
+    if (phase === 'drawing' || phase === 'aiming')
+      this.onDiagnostic?.({
+        kind: 'cancelled',
+        tick,
+        entityId: entity.entityId,
+        factionId: entity.factionId,
+        phase,
+        reason,
+      });
+  }
+
+  private cancelAttack(tick: number, entity: LivingEntity, reason: RangedCancellationReason): void {
     const phase = entity.rangedState?.phase;
     if (phase !== 'drawing' && phase !== 'aiming') return;
+    this.recordCancellation(tick, entity, reason);
     this.targets.delete(entity.entityId);
     entity.rangedState = {
       phase: 'recovery',
@@ -498,21 +559,26 @@ export class RangedCombat {
     );
   }
 
-  private canContinueAttack(entity: LivingEntity, shootIds: ReadonlySet<string>): boolean {
-    return (
-      shootIds.has(entity.entityId) &&
-      entity.weaponState?.mode === 'bow' &&
-      this.isSteady(entity) &&
-      !isIncapacitated(entity.condition ?? { stamina: 1, wounds: [] }) &&
-      this.hasUsableBow(entity) &&
-      (entity.ammunition?.arrowsRemaining ?? 0) > 0
-    );
+  private bowReadinessBlocker(entity: LivingEntity): RangedCancellationReason | undefined {
+    if (!this.isSteady(entity)) return 'morale-not-steady';
+    if ((entity.ammunition?.arrowsRemaining ?? 0) <= 0) return 'ammunition-unavailable';
+    if (!this.hasUsableBow(entity)) return 'bow-unavailable';
+  }
+
+  private attackBlocker(
+    entity: LivingEntity,
+    shootIds: ReadonlySet<string>,
+  ): RangedCancellationReason | undefined {
+    if (!shootIds.has(entity.entityId)) return 'shoot-intent-ended';
+    if (entity.weaponState?.mode !== 'bow') return 'bow-not-held';
+    if (entity.condition && isIncapacitated(entity.condition)) return 'incapacitated';
+    return this.bowReadinessBlocker(entity);
   }
 
   private canAcquire(entity: LivingEntity, shootIds: ReadonlySet<string>): boolean {
     return (
       entity.rangedState?.phase === 'ready' &&
-      this.canContinueAttack(entity, shootIds) &&
+      !this.attackBlocker(entity, shootIds) &&
       entity.condition !== undefined &&
       entity.condition.stamina >= RANGED_PROFILE.drawStaminaCost + RANGED_PROFILE.releaseStaminaCost
     );
@@ -655,6 +721,14 @@ export class RangedCombat {
       entity.ammunition.arrowsRemaining <= 0 ||
       entity.condition.stamina < RANGED_PROFILE.releaseStaminaCost
     ) {
+      const reason = !entity.condition
+        ? 'condition-unavailable'
+        : !entity.ammunition || entity.ammunition.arrowsRemaining <= 0
+          ? 'ammunition-unavailable'
+          : !ranged || !shooter
+            ? 'bow-unavailable'
+            : 'release-stamina';
+      this.cancelAttack(tick, entity, reason);
       return undefined;
     }
     const lane = nominalArrowLane(
@@ -662,10 +736,16 @@ export class RangedCombat {
       target.positionMeters,
       entity.facingRadians,
     );
-    if (releasePoses && this.laneBlocked(lane, entity, releasePoses)) return undefined;
+    if (releasePoses && this.laneBlocked(lane, entity, releasePoses)) {
+      this.cancelAttack(tick, entity, 'release-lane-obstructed');
+      return undefined;
+    }
     const { from: origin, to: aim } = lane;
     const baseVelocity = lowArcVelocity(origin, aim, RANGED_PROFILE.launchSpeedMetersPerSecond);
-    if (!baseVelocity) return undefined;
+    if (!baseVelocity) {
+      this.cancelAttack(tick, entity, 'no-ballistic-arc');
+      return undefined;
+    }
 
     const sequence = shooter.sequence + 1;
     const control = this.bowControl(entity);
@@ -694,6 +774,12 @@ export class RangedCombat {
       phaseEndsTick: tick + RANGED_PROFILE.recoveryTicks,
     };
     this.targets.delete(entity.entityId);
+    this.onDiagnostic?.({
+      kind: 'released',
+      tick,
+      entityId: entity.entityId,
+      factionId: entity.factionId,
+    });
     return {
       projectileId: `arrow-${shooter.ordinal}-${sequence}`,
       arrowProfileId: ranged.arrow.profileId,

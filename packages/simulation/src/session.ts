@@ -108,7 +108,7 @@ import {
 import { fallenBodyContact, firstBodyContact } from './meleeGeometry.js';
 import { type HorseCombatHit, type MountedCombatContext } from './mountedCombat.js';
 import { ProjectileSystem } from './projectiles.js';
-import { RangedCombat } from './ranged.js';
+import { RangedCombat, type RangedDiagnosticEvent } from './ranged.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
 import {
   createBattleVisibilityGeometry,
@@ -154,6 +154,8 @@ import {
   DRAFT_TRANSPORT_RULESET_ID,
   WAR_DOG_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
+  BOW_COMMITMENT_RULESET_ID,
+  supportsCombinedSkirmishRuleset,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   MOUNTED_FORD_RULESET_ID,
   FERRY_RULESET_ID,
@@ -521,6 +523,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return WAR_DOG_RULESET_ID;
     case COMBINED_SKIRMISH_RULESET_ID:
       return COMBINED_SKIRMISH_RULESET_ID;
+    case BOW_COMMITMENT_RULESET_ID:
+      return BOW_COMMITMENT_RULESET_ID;
     case MOUNTED_FORD_RULESET_ID:
       return MOUNTED_FORD_RULESET_ID;
     case MOUNTED_FORD_CURRENT_RULESET_ID:
@@ -1159,6 +1163,7 @@ export class BattleSession {
     battleId: string,
     value: unknown,
     private readonly spatialFactory?: StaticSpatialFactory,
+    onRangedDiagnostic?: (event: RangedDiagnosticEvent) => void,
   ) {
     this.battleId = parseIdentifier(battleId);
     const parsed = parseScenario(value);
@@ -1179,7 +1184,7 @@ export class BattleSession {
       parsed.animals?.some(({ profileId }) => profileId === 'dromedary-v1')
     )
       invalidScenario('The dromedary profile requires the dromedary ruleset.');
-    const combined = parsed.rulesetId === COMBINED_SKIRMISH_RULESET_ID;
+    const combined = supportsCombinedSkirmishRuleset(parsed.rulesetId);
     if (
       parsed.rulesetId === MOUNTED_COMBAT_RULESET_ID ||
       parsed.rulesetId === MOUNTED_CHARGE_RULESET_ID ||
@@ -1515,6 +1520,7 @@ export class BattleSession {
           : undefined,
         !supportsOverlapCombatRuleset(this.scenario.rulesetId) ||
           this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID,
+        onRangedDiagnostic,
       );
       this.rangedCombat.initialize(this.entities);
       this.projectiles = new ProjectileSystem(
@@ -3117,7 +3123,8 @@ export class BattleSession {
           }
         : {}),
       enemyContacts,
-      ...(this.scenario.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID
+      ...(this.scenario.rulesetId === ARCHER_DISTRIBUTION_RULESET_ID ||
+      this.scenario.rulesetId === BOW_COMMITMENT_RULESET_ID
         ? {
             archerFocus: this.rangedCombat!.observeFocus(
               ownEntities,
@@ -3126,6 +3133,10 @@ export class BattleSession {
                   .filter(({ visibility }) => visibility === 'visible')
                   .map(({ entityId }) => entityId),
               ),
+            ).filter(
+              ({ archerId, targetId }) =>
+                this.scenario.rulesetId !== BOW_COMMITMENT_RULESET_ID ||
+                this.perceptionFrame?.canSeeEntity(archerId, targetId) === true,
             ),
           }
         : {}),

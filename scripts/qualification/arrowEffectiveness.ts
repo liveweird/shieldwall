@@ -6,6 +6,7 @@ import type {
   CommandOrder,
   FactionObservation,
   RangedEvent,
+  ReplayTrace,
   Scenario,
 } from '../../packages/contracts/src/index.js';
 import { createCombinedSkirmishScenario } from '../../packages/simulation/src/combinedSkirmishScenario.js';
@@ -14,6 +15,7 @@ import {
   createRangedSkirmishScenario,
 } from '../../packages/simulation/src/demoScenario.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
+import type { RangedDiagnosticEvent } from '../../packages/simulation/src/ranged.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
@@ -143,14 +145,104 @@ interface QualificationCase {
   readonly scenario: Scenario;
   readonly finalTick: number;
   readonly orders?: readonly (readonly [string, CommandOrder])[];
+  readonly caseSuffix?: string;
+}
+
+type GroupOrderSnapshot = Pick<FactionObservation['ownGroups'][number], 'groupId' | 'activeOrder'>;
+
+interface ShootIntentTransition {
+  readonly factionId: string;
+  readonly tick: number;
+  readonly before?: GroupOrderSnapshot;
+  readonly after?: GroupOrderSnapshot;
+}
+
+function summarizeShootIntentTransitions(
+  transitions: readonly ShootIntentTransition[],
+  commands: ReplayTrace['commands'],
+) {
+  const counts: Record<string, { total: number; withMatchingExecutedOrder: number }> = {};
+  for (const { before, after, tick, factionId } of transitions) {
+    let transition = 'unknown-group';
+    let matched = false;
+    if (before && after && before.groupId === after.groupId) {
+      transition = `${before.activeOrder.kind}-to-${after.activeOrder.kind}`;
+      matched = commands.some(
+        ({ boundFactionId, command, outcome }) =>
+          boundFactionId === factionId &&
+          command.groupId === after.groupId &&
+          command.order.kind === after.activeOrder.kind &&
+          outcome.status === 'executed' &&
+          outcome.executeTick === tick,
+      );
+    }
+    const count = (counts[transition] ??= { total: 0, withMatchingExecutedOrder: 0 });
+    count.total += 1;
+    if (matched) count.withMatchingExecutedOrder += 1;
+  }
+  return counts;
+}
+
+function summarizeDrawDiagnostics(
+  events: readonly RangedDiagnosticEvent[],
+  observation: FactionObservation,
+  releaseCount: number,
+) {
+  const active = new Set<string>();
+  const cancellations: Partial<
+    Record<
+      Extract<RangedDiagnosticEvent, { kind: 'cancelled' }>['reason'],
+      Record<'drawing' | 'aiming', number>
+    >
+  > = {};
+  let drawsStarted = 0;
+  let released = 0;
+  for (const event of events) {
+    if (event.factionId !== observation.factionId) continue;
+    if (event.kind === 'draw-started') {
+      if (active.has(event.entityId)) throw new Error(`Overlapping draws for ${event.entityId}.`);
+      active.add(event.entityId);
+      drawsStarted += 1;
+    } else {
+      if (!active.delete(event.entityId))
+        throw new Error(`Missing draw start for ${event.entityId} at tick ${event.tick}.`);
+      if (event.kind === 'released') released += 1;
+      else if (event.kind === 'cancelled') {
+        const byPhase = (cancellations[event.reason] ??= { drawing: 0, aiming: 0 });
+        byPhase[event.phase] += 1;
+      }
+    }
+  }
+  const cutoff = { drawing: 0, aiming: 0 };
+  for (const { entityId, rangedState } of observation.ownEntities) {
+    const phase = rangedState?.phase;
+    if (phase === 'drawing' || phase === 'aiming') {
+      if (!active.delete(entityId)) throw new Error(`Untraced active draw for ${entityId}.`);
+      cutoff[phase] += 1;
+    }
+  }
+  if (active.size || releaseCount !== released)
+    throw new Error(
+      `Authoritative draw diagnostics do not reconcile for ${observation.factionId}.`,
+    );
+  return { drawsStarted, released, cancellations, cutoff };
 }
 
 async function qualify(
-  { scenario, finalTick, orders = [] }: QualificationCase,
+  { scenario, finalTick, orders = [], caseSuffix }: QualificationCase,
   traceDir: string | undefined,
 ) {
   const battleId = `arrow-effectiveness-${scenario.scenarioId}-${scenario.seed}`;
-  const session = new BattleSession(battleId, scenario, createRapierSpatialQueries);
+  const traceFile = `${battleId}${caseSuffix ? `-${caseSuffix}` : ''}.json`;
+  const diagnosticEvents: RangedDiagnosticEvent[] = [];
+  const shootIntentTransitions: ShootIntentTransition[] = [];
+  const previous = new Map<string, FactionObservation>();
+  const session = new BattleSession(
+    battleId,
+    scenario,
+    createRapierSpatialQueries,
+    rangedDiagnostics ? (event) => diagnosticEvents.push(event) : undefined,
+  );
   const volleys = new Map(
     scenario.factionIds.map((id) => [
       id,
@@ -164,6 +256,8 @@ async function qualify(
     ]),
   );
   try {
+    if (rangedDiagnostics)
+      for (const id of scenario.factionIds) previous.set(id, session.observe(id));
     for (const [groupId, order] of orders) {
       const { status } = session.submit('reed', {
         schemaVersion: 1,
@@ -177,16 +271,56 @@ async function qualify(
       if (status !== 'accepted') throw new Error(`${battleId} rejected the ${groupId} order.`);
     }
     while (session.tick < finalTick && !session.battleFinished) {
+      const eventOffset = diagnosticEvents.length;
       session.advanceTicks(1);
-      for (const [id, volley] of volleys) observeTick(volley, session.observe(id));
+      const newEvents = rangedDiagnostics ? diagnosticEvents.slice(eventOffset) : [];
+      for (const [id, volley] of volleys) {
+        const observation = session.observe(id);
+        observeTick(volley, observation);
+        if (!rangedDiagnostics) continue;
+        const preceding = previous.get(id);
+        for (const event of newEvents) {
+          if (
+            event.factionId !== id ||
+            event.kind !== 'cancelled' ||
+            event.reason !== 'shoot-intent-ended'
+          )
+            continue;
+          shootIntentTransitions.push({
+            factionId: id,
+            tick: event.tick,
+            before: preceding?.ownGroups.find(({ memberIds }) =>
+              memberIds.includes(event.entityId),
+            ),
+            after: observation.ownGroups.find(({ memberIds }) =>
+              memberIds.includes(event.entityId),
+            ),
+          });
+        }
+        previous.set(id, observation);
+      }
     }
 
     const trace = session.exportTrace();
     replayTrace(trace, createRapierSpatialQueries).dispose();
-    if (traceDir) await writeFile(join(traceDir, `${battleId}.json`), `${JSON.stringify(trace)}\n`);
-    const factions = trace.finalObservations!.map((observation) =>
-      describeVolley(scenario.entities, observation, volleys.get(observation.factionId)!),
-    );
+    if (traceDir) await writeFile(join(traceDir, traceFile), `${JSON.stringify(trace)}\n`);
+    const factions = trace.finalObservations!.map((observation) => {
+      const volley = describeVolley(
+        scenario.entities,
+        observation,
+        volleys.get(observation.factionId)!,
+      );
+      return rangedDiagnostics
+        ? {
+            ...volley,
+            drawDiagnostics: summarizeDrawDiagnostics(
+              diagnosticEvents,
+              observation,
+              volley.firing.releases,
+            ),
+          }
+        : volley;
+    });
     for (const { firing, factionId } of factions) {
       if (
         firing.releasesWithUnknownDisposition < 0 ||
@@ -198,10 +332,34 @@ async function qualify(
     }
     return {
       scenarioId: scenario.scenarioId,
+      ...(bowCommitment
+        ? {
+            rulesetId: scenario.rulesetId,
+            terminalArchers: trace.finalObservations!.flatMap(({ ownEntities }) =>
+              ownEntities
+                .filter(({ equipment }) => equipment?.ranged)
+                .map(({ entityId, condition, moraleState }) => ({
+                  entityId,
+                  stamina: condition?.stamina,
+                  morale: condition?.morale,
+                  status: moraleState?.status,
+                  incapacitated: condition?.incapacitated ?? false,
+                })),
+            ),
+          }
+        : {}),
       seed: scenario.seed,
       finalTick: trace.finalTick,
       outcome: trace.finalObservations![0].battleOutcome,
       factions,
+      ...(rangedDiagnostics
+        ? {
+            shootIntentTransitions: summarizeShootIntentTransitions(
+              shootIntentTransitions,
+              trace.commands,
+            ),
+          }
+        : {}),
       replay: 'exact' as const,
     };
   } finally {
@@ -232,8 +390,16 @@ function stationaryTarget(seed: number, shieldBearing: ShieldBearing): Qualifica
   return { scenario, finalTick: 420, orders: [['reed-archers', { kind: 'shoot' }]] };
 }
 
-const { values } = parseArgs({ options: { 'trace-dir': { type: 'string' } } });
+const { values } = parseArgs({
+  options: {
+    'trace-dir': { type: 'string' },
+    'ranged-diagnostics': { type: 'boolean' },
+    'bow-commitment': { type: 'boolean' },
+  },
+});
 const traceDir = values['trace-dir'];
+const rangedDiagnostics = values['ranged-diagnostics'] ?? false;
+const bowCommitment = values['bow-commitment'] ?? false;
 if (traceDir) await mkdir(traceDir, { recursive: true });
 await initializeRapier();
 
@@ -260,6 +426,21 @@ for (const seed of [13_116, 13_117, 13_118, 13_119]) {
 }
 const [combined, ...combinedReplicates] = combinedCases;
 
+const bowCommitmentCases = [];
+if (bowCommitment) {
+  for (const seed of [13_116, 13_117, 13_118, 13_119]) {
+    const scenario = createCombinedSkirmishScenario(24, { bowCommitment: true });
+    scenario.seed = seed;
+    scenario.skirmish!.aiFactionIds = [...scenario.factionIds];
+    bowCommitmentCases.push(
+      await qualify(
+        { scenario, finalTick: scenario.skirmish!.timeLimitTicks, caseSuffix: 'bow-commitment' },
+        traceDir,
+      ),
+    );
+  }
+}
+
 const stationaryTrials = [];
 for (const seed of Array.from({ length: 8 }, (_, index) => 16_000 + index)) {
   const shieldFront = await qualify(stationaryTarget(seed, 'front'), traceDir);
@@ -283,6 +464,7 @@ process.stdout.write(
       mixed,
       combined,
       combinedReplicates,
+      ...(bowCommitment ? { bowCommitmentCases } : {}),
       stationary: { distanceMeters: 24, cutoffTick: 420, trials: stationaryTrials },
     },
     null,

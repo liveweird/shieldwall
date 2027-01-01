@@ -107,6 +107,7 @@ import {
 } from './walkableStructureVisuals.js';
 import { applyWarriorAppearance } from './warriorAppearance.js';
 import { loadWarriorContainer, WarriorRig, type WarriorRigSnapshot } from './warriorRig.js';
+import { WoundVisuals, type FigureWoundMarks } from './woundVisuals.js';
 import {
   initialWarriorPoseState,
   poseTransitionTick,
@@ -330,6 +331,7 @@ type QualificationWindow = Window & {
 interface FigureSkin {
   art: WarriorArt;
   detail: WarriorDetail;
+  sourceContainer: AssetContainer;
   rootNodes: Node[];
   animations: AnimationGroup[];
   skeletons: Skeleton[];
@@ -341,6 +343,7 @@ interface FigureSkin {
   rigidShield?: RigidShieldHandle;
   reinGrip?: TransformNode;
   leadGrip?: TransformNode;
+  woundMarks?: FigureWoundMarks;
 }
 
 function handlingPose(clip: WarriorClip): boolean {
@@ -577,6 +580,7 @@ export class BattlefieldScene {
   private readonly facingArrow: Mesh;
   private readonly shadows: ShadowGenerator;
   private readonly rigidShieldBatches: RigidShieldBatches;
+  private readonly woundVisuals: WoundVisuals;
   private readonly weather: WeatherEffects;
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
@@ -664,6 +668,7 @@ export class BattlefieldScene {
     qualificationHost?: RenderQualificationHost,
   ) {
     this.scene = warriorContainers.reed.low.scene;
+    this.woundVisuals = new WoundVisuals(this.scene);
     this.engine = this.scene.getEngine();
     this.scene.doNotHandleCursors = true;
     this.scene.skipPointerMovePicking = true;
@@ -1609,6 +1614,7 @@ export class BattlefieldScene {
     this.dogLeads.clear();
     this.dromedaryLead?.dispose();
     this.rigidShieldBatches.dispose();
+    this.woundVisuals.dispose();
     for (const containers of Object.values(this.warriorContainers)) {
       containers.high.dispose();
       containers.low.dispose();
@@ -2940,6 +2946,7 @@ export class BattlefieldScene {
     const skin: FigureSkin = {
       art: imported?.art ?? 'stock',
       detail,
+      sourceContainer: container,
       rootNodes: instance.rootNodes,
       animations: instance.animationGroups,
       skeletons: instance.skeletons,
@@ -3083,6 +3090,12 @@ export class BattlefieldScene {
     if (figure.skin.art !== previous.art) delete figure.poseTransition;
     this.setStowedGear(figure);
     this.applyFigurePose(figure, figure.lastPoseTick);
+    if (previous.woundMarks) {
+      const owner = this.observation?.ownEntities.find(
+        ({ entityId }) => entityId === figure.entityId,
+      );
+      if (owner) this.updateWoundMarks(figure, owner);
+    }
     this.disposeFigureSkin(previous);
     this.syncFigureShadowCasters(figure);
   }
@@ -3285,7 +3298,29 @@ export class BattlefieldScene {
       entity.moraleState?.status,
       entity.condition?.incapacitated === true,
     );
+    this.updateWoundMarks(figure, entity);
     this.removeLastSeen(entity.entityId);
+  }
+
+  private updateWoundMarks(figure: Figure, entity: LivingEntity): void {
+    const { skin } = figure;
+    if (
+      !skin.woundMarks &&
+      skin.skeletons[0] &&
+      entity.condition?.wounds.some(({ kind }) => kind === 'cut' || kind === 'puncture')
+    ) {
+      const sourceSkeleton = skin.sourceContainer.skeletons[0];
+      const source = sourceSkeleton
+        ? {
+            skeleton: sourceSkeleton,
+            body: skin.sourceContainer.meshes.filter(
+              (mesh) => mesh.getTotalVertices() > 0 && belongsToSourceNode(mesh, 'Body'),
+            ),
+          }
+        : undefined;
+      skin.woundMarks = this.woundVisuals.bind(figure.entityId, skin.skeletons[0], source);
+    }
+    skin.woundMarks?.update(entity.condition, entity.meleeState);
   }
 
   private updateEnemyFigure(
@@ -3444,6 +3479,7 @@ export class BattlefieldScene {
   }
 
   private disposeFigureSkin(skin: FigureSkin): void {
+    skin.woundMarks?.dispose();
     this.rigidShieldBatches.detach(skin.rigidShield);
     for (const mesh of skin.meshes) this.shadows.removeShadowCaster(mesh, false);
     for (const animation of skin.animations) animation.dispose();
