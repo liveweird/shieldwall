@@ -7,6 +7,10 @@ import {
 } from '@babylonjs/core';
 import type { ArenaObstacle } from '../../packages/contracts/src/index.js';
 import {
+  CROSSROADS_INN_BUILDING_ID,
+  CROSSROADS_INN_STABLE_ID,
+} from '../../packages/simulation/src/crossroadsInnScenario.js';
+import {
   addPropPanel,
   addPropQuad,
   addStoneCourses,
@@ -36,6 +40,24 @@ const ESTATE_BUILDINGS: ReadonlyMap<string, EstateBuilding> = new Map([
 
 export const FRANKISH_ESTATE_OBSTACLE_IDS = new Set(ESTATE_BUILDINGS.keys());
 
+const INN_BUILDINGS: ReadonlyMap<string, EstateBuilding> = new Map([
+  [
+    CROSSROADS_INN_BUILDING_ID,
+    {
+      entry: 3,
+      plaster: true,
+      doorWidth: 1.33,
+      thatch: new Color3(0.58, 0.41, 0.19),
+      seed: 104,
+      innSign: true,
+    },
+  ],
+  [
+    CROSSROADS_INN_STABLE_ID,
+    { entry: 3, plaster: false, doorWidth: 2.6, thatch: new Color3(0.49, 0.37, 0.22), seed: 122 },
+  ],
+]);
+
 const OAK = new Color3(0.33, 0.23, 0.14);
 const DARK_OAK = new Color3(0.21, 0.145, 0.09);
 const DAUB = new Color3(0.66, 0.56, 0.4);
@@ -48,6 +70,7 @@ interface EstateBuilding {
   readonly doorWidth: number;
   readonly thatch: Color3;
   readonly seed: number;
+  readonly innSign?: boolean;
 }
 
 export function isFrankishEstateObstacle(
@@ -277,6 +300,28 @@ function addBuilding(data: PropGeometry, obstacle: ArenaObstacle, profile: Estat
     }
     if (side === profile.entry) {
       addDoor(data, face, base + 0.015, Math.min(2.1, eaves - base - 0.2), profile.doorWidth, seed);
+      if (profile.innSign) {
+        const center = span * 0.5;
+        const height = base + 2.52;
+        addPropPanel(
+          data,
+          face,
+          center - 0.38,
+          center + 0.38,
+          height - 0.25,
+          height + 0.21,
+          0.006,
+          DARK_OAK,
+        );
+        addPropQuad(
+          data,
+          face.point(center - 0.18, height, 0.003),
+          face.point(center, height - 0.13, 0.003),
+          face.point(center + 0.18, height, 0.003),
+          face.point(center, height + 0.13, 0.003),
+          new Color3(0.76, 0.55, 0.22),
+        );
+      }
     }
   }
   addRoof(data, obstacle, profile);
@@ -289,16 +334,50 @@ export function createFrankishEstateArt(
   obstacles: readonly ArenaObstacle[],
   shadows: ShadowGenerator,
 ): readonly Mesh[] {
+  return createBuildingsArt(
+    scene,
+    root,
+    obstacles,
+    shadows,
+    ESTATE_BUILDINGS,
+    'estate-dressed-buildings',
+  );
+}
+
+export function createCrossroadsInnArt(
+  scene: Scene,
+  root: TransformNode,
+  obstacles: readonly ArenaObstacle[],
+  shadows: ShadowGenerator,
+): readonly Mesh[] {
+  return createBuildingsArt(
+    scene,
+    root,
+    obstacles,
+    shadows,
+    INN_BUILDINGS,
+    'crossroads-inn-buildings',
+  );
+}
+
+function createBuildingsArt(
+  scene: Scene,
+  root: TransformNode,
+  obstacles: readonly ArenaObstacle[],
+  shadows: ShadowGenerator,
+  profiles: ReadonlyMap<string, EstateBuilding>,
+  name: string,
+): readonly Mesh[] {
   const data = propGeometry();
   const colliders: Mesh[] = [];
   for (const obstacle of obstacles) {
-    const profile = ESTATE_BUILDINGS.get(obstacle.obstacleId);
+    const profile = profiles.get(obstacle.obstacleId);
     if (!profile) continue;
     addBuilding(data, obstacle, profile);
     colliders.push(createPropCollider(scene, root, obstacle));
   }
   if (colliders.length === 0) return colliders;
-  const decoration = createPropMesh(scene, root, 'estate-dressed-buildings', data);
+  const decoration = createPropMesh(scene, root, name, data);
   shadows.addShadowCaster(decoration, false);
   return [...colliders, decoration];
 }

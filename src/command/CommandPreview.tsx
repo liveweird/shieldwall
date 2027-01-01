@@ -192,6 +192,11 @@ import {
   HAMLET_YARD_SCENARIO_ID,
 } from '../../packages/simulation/src/hamletYardScenario.js';
 import {
+  createCrossroadsInnScenario,
+  CROSSROADS_INN_ROUTES,
+  CROSSROADS_INN_SCENARIO_ID,
+} from '../../packages/simulation/src/crossroadsInnScenario.js';
+import {
   BARRICADE_DESTINATION,
   BARRICADE_LAYOUTS,
   createBarricadeScenario,
@@ -655,6 +660,7 @@ const isFlankingTrial = query.get('arena') === 'flanking-trial';
 const isCoverRouteTrial = query.get('arena') === 'cover-route';
 const isCliffHamletArena = query.get('arena') === 'cliff-hamlet';
 const isHamletYardArena = query.get('arena') === HAMLET_YARD_SCENARIO_ID;
+const isCrossroadsInnArena = query.get('arena') === CROSSROADS_INN_SCENARIO_ID;
 const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
@@ -1046,6 +1052,7 @@ const hasTerrain =
   isCoverRouteTrial ||
   isCliffHamletArena ||
   isHamletYardArena ||
+  isCrossroadsInnArena ||
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isDromedaryArena ||
@@ -1102,6 +1109,7 @@ const commandArenas = [
   'cover-route',
   'cliff-hamlet',
   HAMLET_YARD_SCENARIO_ID,
+  CROSSROADS_INN_SCENARIO_ID,
   'barricade-trial',
   'terrain-traffic',
   'shallow-crossing',
@@ -1435,6 +1443,8 @@ function createCommandScenario() {
       return createCliffHamletScenario();
     case HAMLET_YARD_SCENARIO_ID:
       return createHamletYardScenario();
+    case CROSSROADS_INN_SCENARIO_ID:
+      return createCrossroadsInnScenario();
     case 'cover-route':
       return createCoverRouteScenario(coverRouteArchers);
     case 'flanking-trial':
@@ -1969,6 +1979,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Frankish Estate Archers', 'frankish-archers', isFrankishArchersArena),
       scenario('Cliff Hamlet', 'cliff-hamlet', isCliffHamletArena),
       scenario('Hamlet Yard', HAMLET_YARD_SCENARIO_ID, isHamletYardArena),
+      scenario('Crossroads Inn', CROSSROADS_INN_SCENARIO_ID, isCrossroadsInnArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
     ],
@@ -4181,6 +4192,7 @@ function CommandBattle({
                       isCoverRouteTrial ||
                       isCliffHamletArena ||
                       isHamletYardArena ||
+                      isCrossroadsInnArena ||
                       isFerryArena ||
                       isCombinedSkirmishArena ||
                       isFrankishEstateArena ||
@@ -4275,6 +4287,8 @@ function CommandBattle({
                 'Cliff Hamlet'
               ) : isHamletYardArena ? (
                 'Hamlet Yard'
+              ) : isCrossroadsInnArena ? (
+                'Crossroads Inn'
               ) : isFrankishArchersArena ? (
                 'Frankish Estate Archers · Reed retinue versus Hill retinue'
               ) : isFrankishEstateArena ? (
@@ -4875,6 +4889,38 @@ function CommandBattle({
                       setDestinationX(String(destination.x));
                       setDestinationZ(String(destination.z));
                       submitOrder({ kind: 'move', destinationMeters: destination });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isCrossroadsInnArena && selectedGroup?.groupId === 'reed-wall' && (
+              <div className="command-preview__notice">
+                <p id="crossroads-inn-help">
+                  The main road gives the rank room. The stable yard screens the approach and
+                  funnels the rank through the exit onto the junction.
+                </p>
+                {[
+                  { label: 'Take the main road', route: CROSSROADS_INN_ROUTES.road },
+                  { label: 'Use the stable yard', route: CROSSROADS_INN_ROUTES.yard },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="crossroads-inn-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      const finalDestination = remaining.at(-1) ?? destination;
+                      setDestinationX(String(finalDestination.x));
+                      setDestinationZ(String(finalDestination.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        ...(remaining.length > 0 ? { remainingWaypointsMeters: remaining } : {}),
+                      });
                     }}
                   >
                     {label}

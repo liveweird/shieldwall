@@ -91,6 +91,7 @@ import {
   hamletYardGateDestination,
   hamletYardOpenDestination,
 } from './hamletYardScenario.js';
+import { createCrossroadsInnScenario, CROSSROADS_INN_ROUTES } from './crossroadsInnScenario.js';
 import {
   createFrankishArchersScenario,
   createFrankishEstateScenario,
@@ -800,6 +801,25 @@ export function hamletYardRun(approach: 'open' | 'yard'): HeadlessRun {
       }),
     ],
     finalTick: 750,
+  };
+}
+
+export function crossroadsInnRun(approach: 'road' | 'yard'): HeadlessRun {
+  const scenario = createCrossroadsInnScenario();
+  const battleId = `crossroads-inn-${approach}-battle`;
+  const [destinationMeters, ...remainingWaypointsMeters] = CROSSROADS_INN_ROUTES[approach];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `approach-${approach}`, 'reed-wall', 1, {
+        kind: 'move',
+        destinationMeters,
+        ...(remainingWaypointsMeters.length > 0 ? { remainingWaypointsMeters } : {}),
+      }),
+    ],
+    finalTick: 1_500,
   };
 }
 
@@ -2023,6 +2043,16 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(hamletYardRun(approach), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--crossroads-inn') {
+    const approach = process.argv[3] ?? 'road';
+    if (approach !== 'road' && approach !== 'yard')
+      throw new Error('Choose the road or yard approach to Crossroads Inn.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(crossroadsInnRun(approach), createRapierSpatialQueries))}\n`,
     );
     return;
   }

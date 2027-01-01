@@ -588,16 +588,18 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Evidence: playable fixed and varied lines, repeated contacts, an equal-tick rate check, close and tactical poses, and a 200-warrior workload. [Melee Timing checkpoint](../docs/development/l17-melee-cadence-checkpoint.md).
 
 - [ ] **L18 — Qualify arrow effectiveness in combat**
+  - Status: Feedback. Four seeded Combined Skirmishes produced 166 draw starts and 72 releases, with two draws or aims still active at the cutoff. Shields stopped 36 arrows, 19 hit bodies and caused wounds, and 17 missed. One warrior with arrow wounds and no other recorded wounds became incapacitated 200 ticks after the first arrow wound.
   - The owner reports that arrows feel ineffective in combat. Reproduce the report in a mixed battle and use matched exposed and shielded targets to distinguish poor firing opportunities, misses, interceptions and limited effect after a body hit.
   - Record shots released, contact outcomes, wounds and time to incapacity across fixed seeds. Use those results to decide whether aiming, firing opportunities, damage or feedback needs a follow-up. Preserve exact replay behavior for existing rulesets. [Ranged design](../docs/design/ranged.md#arrow-effectiveness-in-combat).
+  - Eight paired shots at 24 m produced two body hits against front-facing shields and five against rear-facing shields. CPU groups replaced Shoot on the same tick as every measured cancellation. Rally accounted for 68 in seed `13116`, then Move for 14 and Hold for 10 across the four runs. All 21 traces replayed byte for byte with and without diagnostics. A bounded delay to routine Rally is the next comparison. [Qualification](../docs/development/hamlet-yard-and-arrow-effectiveness.md#arrow-effectiveness).
 
 <a id="l19-wound-effects-and-visible-bleeding"></a>
 
 - [ ] **L19 — Wound effects and visible bleeding**
-  - Extend the existing individual wounds from S11 and S12. Distinguish immediate death from incapacity and account for critical internal injuries, physical shock, pain and ongoing bleeding.
-  - Give disabling wounds consequences for movement, weapon and shield control, action coordination and morale. Extend the L13h grip-loss behavior to cover the affected hand and its weapon or shield. Keep persistent equipment identity when an item drops.
-  - Show wound marks and active bleeding on the injured body region. Bleeding warriors leave blood marks on the ground at their location and along their path. Let severity, including wound depth where modeled, affect the active bleeding that drives mark intensity. Apply faction observation limits to the marks and preserve replay and pause behavior.
-  - Verify matched fatal and nonfatal impacts, bleeding progression, arm and leg impairment, morale and grip changes, and faint and heavy trails. Compare exposed melee and arrow hits through the same wound rules. L18 can supply the ranged baseline. [Wound design](../docs/design/equipment-and-condition.md#wound-effects-and-visible-bleeding).
+  - [ ] Extend the existing individual wounds from S11 and S12. Distinguish immediate death from incapacity and account for critical internal injuries, physical shock, pain and ongoing bleeding.
+  - [ ] Give disabling wounds consequences for movement, weapon and shield control, action coordination and morale. Extend the L13h grip-loss behavior to cover the affected hand and its weapon or shield. Keep persistent equipment identity when an item drops.
+  - [ ] Show wound marks and active bleeding on the injured body region. Bleeding warriors leave blood marks on the ground at their location and along their path. Let severity, including wound depth where modeled, affect the active bleeding that drives mark intensity. Apply faction observation limits to the marks and preserve replay and pause behavior.
+  - [ ] Verify matched fatal and nonfatal impacts, bleeding progression, arm and leg impairment, morale and grip changes, and faint and heavy trails. Compare exposed melee and arrow hits through the same wound rules. L18 can supply the ranged baseline. [Wound design](../docs/design/equipment-and-condition.md#wound-effects-and-visible-bleeding).
 
 <a id="l20-arena-worldbuilding"></a>
 
@@ -606,12 +608,15 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Qualify playable routes, obstacles, sight, projectile cover and camera readability. Keep the existing replay layouts stable. Verify performance and inspect each site at formation and close camera scales.
 
 - [ ] **L20a — Tiny hamlet**
-  - Start with a Cliff Hamlet art pass. Dress the existing cottages, tower, cart tracks and landscape at both camera scales. Extend the settlement with a well, working yards and fences in a playable layout whose physical cover and routes match the art.
+  - Status: Feedback. Hamlet Yard adds the first fenced working yard, a covered well and a 2.8 m gate in a separate playable layout. The six-warrior rank arrived at tick 171 via open ground and tick 435 via the yard. Both routes and the original Cliff Hamlet trace replayed exactly. Browser checks verified both orders and camera distances. [Hamlet Yard checkpoint](../docs/development/hamlet-yard-and-arrow-effectiveness.md#hamlet-yard).
+  - [x] Dress the existing Cliff Hamlet cottages, tower, cart tracks and landscape at both camera scales. The first pass shipped at `417a400` and passed the browser ascent check. [Cliff Hamlet prerelease](https://github.com/liveweird/shieldwall/releases/tag/cliff-hamlet-art).
+  - [ ] Extend the settlement with a well, working yards and fences in a playable layout whose physical cover and routes match the art.
 
 - [ ] **L20b — Knight’s tower**
   - Build a fortified tower with grounds, a defensible gateway and believable service buildings. Provide an accessible upper position, a constrained entrance and room to contest the grounds. Build on L10 walkable structures.
 
 - [ ] **L20c — Inn at the crossroads**
+  - Status: Feedback. The playable junction pairs an exposed main road with a screened stable yard. All six Reed warriors passed both stone entrances and reformed at the junction at tick 1449 in the controlled yard run. Both CPU-enabled traces replayed exactly. Both browser route cases passed with the yard checked at close and formation views. [Crossroads Inn checkpoint](../docs/development/l20-crossroads-inn-checkpoint.md).
   - Build a roadside inn, stables, a yard and a well where distinct routes meet. Give the inn approach and the yard exit different frontage, concealment and room to form up.
 
 - [ ] **L20d — Bridge and shallow river pass**
@@ -639,8 +644,22 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Build on S19a fire and S19b structures. Show localized light from burning buildings, objects and vegetation on nearby ground and warriors. Tie intensity, smoke and extinguishing to the visible fire state. Verify overlapping fires and day, dusk and night scenes.
 
 - [ ] **L20l — Environmental detail and materials**
+  - Status: In progress. Start with reusable timber barriers, an estate building and yard pass, and richer woodland and scrub. Use observed footprints for solid props and keep decorative vegetation outside traversability and sight calculations.
+  - Hamlet Yard reuses the timber barrier and well kit. A flush plank cover on the well agrees with the collider, and the gate posts leave a physical opening. The yard used the [hamlet assembly study](../docs/design/reference/environment/layouts/hamlet-fieldstone-24x20m-plan.png) as a placement reference. [Hamlet Yard checkpoint](../docs/development/hamlet-yard-and-arrow-effectiveness.md#hamlet-yard).
+  - Crossroads Inn adds reusable fieldstone segments and piers. Five mesh tests verified the obstacle bounds, joins and geometry budgets. Four piers frame physically open yard gates. The 24-warrior browser run captured the inn and stable at both camera distances. [Crossroads Inn checkpoint](../docs/development/l20-crossroads-inn-checkpoint.md).
   - Start the next model pass from the [environment concept sheets and assembly plans](../docs/design/reference/environment/README.md). Build small hamlets, villages and strongholds from interchangeable parts. Check wall joins, corners, towers, gates, buttresses, breaches, bastions, keep and courtyard pieces at both camera distances. Use broad, overlapping tree and shrub volumes with painted detail. Measure overhead coverage, exported vertices and frame cost in dense scenes. Include varied rock formations. The concept set includes three provisional 2D plans with 83 paired perimeter joins. Mesh fitting and in-game checks remain open.
   - Raise the arena detail standard substantially. Author varied building and plant silhouettes, layered ground materials, weathered timber and masonry, and clutter that explains how the site is used. Compare reference captures at close and formation distances and check physical cover and frame cost.
+  - First pass implemented. Frankish Estate has a dressed hall, barn and storehouse. Ridge and Fence and Barricade Trial use the timber prop kit. Frankish Estate and Wooded Gorge use varied woodland and scrub. The stone well and closed gate kits are available for authored placements.
+  - The production build passed. Across the qualification run and retries, 1,314 headless tests and 11 focused browser cases passed. The browser cases covered the estate, gorge, barricade and both Ridge and Fence variants, archers and the 200-warrior camera cycle. The final Ridge and Fence retry exercised the intact and wounded layouts without screenshot capture. Local evidence is under `test-results/art-overhaul-first-pass/`.
+
+- [x] **L21 — Frankish infantry art**
+  - Refresh the existing shared Frankish kit for spear infantry and archers on both sides at both detail levels. Compare headgear, garments, trim, faction colors and role silhouettes in Frankish Estate. Keep the rig, clips, measured equipment and current movement and combat behavior.
+  - Published as the [Frankish Estate Infantry prerelease](https://github.com/liveweird/shieldwall/releases/tag/frankish-estate-infantry) from `aeb5831`. The two builds reproduced the static files. Compared with the published Norse archer prerelease, four Frankish models changed. All 1,339 headless tests and 12 archive browser cases passed across the original runs and retries. The last silhouette retry kept all 14 screenshots and used a longer test deadline. Both published downloads match their SHA-256 checksums.
+  - Both factions have new woven panels, helmet and cap silhouettes and shield paint. All nine base assets passed validation and 17 targeted tests passed. A comparison with the previous GLBs confirmed matching rigs, animations and equipment geometry. Local evidence is under `test-results/frankish-roster-pass/`.
+  - The L21 Frankish roster used the earlier shared body and rig with revised headwear, tunic panels and shield paint. The eight replacement sculpts under S22b are the four Norse weapon roles for Reed and Hill. All four Frankish files served by the local game on port 5173 match the Frankish Estate inspection build byte for byte.
+  - The current checkout passed both Frankish Estate browser cases and produced fresh close and formation views. See `test-results/l21-frankish-current/browser.log` and `live-assets.log`.
+  - The production preview serves all four revised Frankish GLBs. The Frankish Estate formation and inspection case and the Frankish archer command and CPU restart case passed. The former passed on a single-worker retry with reduced render scale. Local evidence is in `test-results/art-overhaul-first-pass/`.
+  - The owner accepted this kit pass for now. L24 tracks replacing and retiring the older bodies.
 
 - [ ] **L22 — Norse archer weapon continuity**
   - Status: Release. The owner approved release in Nagare. Keep each fitted Red and Green archer's face, clothing and quiver when switching between bow and sword. Fit the held sword and shield on the same rig. Preserve the stowed kit, bow string and weapon-loss visibility and compare both detail levels.

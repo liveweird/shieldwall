@@ -55,6 +55,14 @@ import {
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
 import { HAMLET_YARD_SCENARIO_ID } from '../../packages/simulation/src/hamletYardScenario.js';
 import {
+  CROSSROADS_INN_BUILDING_ID,
+  CROSSROADS_INN_PIER_PREFIX,
+  CROSSROADS_INN_SCENARIO_ID,
+  CROSSROADS_INN_STABLE_ID,
+  CROSSROADS_INN_WALL_PREFIX,
+  CROSSROADS_INN_WELL_ID,
+} from '../../packages/simulation/src/crossroadsInnScenario.js';
+import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
@@ -68,7 +76,12 @@ import {
   type ArenaArtKind,
 } from './terrainMesh.js';
 import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js';
-import { createFrankishEstateArt, isFrankishEstateObstacle } from './frankishEstateArt.js';
+import {
+  createCrossroadsInnArt,
+  createFrankishEstateArt,
+  isFrankishEstateObstacle,
+} from './frankishEstateArt.js';
+import { createFieldstoneWallArt } from './fieldstoneWallArt.js';
 import { createStoneWellArt, createTimberBarrierArt } from './arenaProps.js';
 import { BattlefieldKeyboardCamera } from './keyboardCamera.js';
 import { WeatherEffects, type WeatherVisualTelemetry } from './weatherEffects.js';
@@ -2516,6 +2529,15 @@ export class BattlefieldScene {
       const hamlet = createCliffHamletArt(this.scene, this.obstacleRoot, cliffHamletObstacles);
       for (const mesh of hamlet.decoration) this.shadows.addShadowCaster(mesh, false);
     }
+    const crossroadsInn = scenarioId === CROSSROADS_INN_SCENARIO_ID;
+    const crossroadsBuildings = crossroadsInn
+      ? observedObstacles.filter(
+          ({ obstacleId }) =>
+            obstacleId === CROSSROADS_INN_BUILDING_ID || obstacleId === CROSSROADS_INN_STABLE_ID,
+        )
+      : [];
+    if (crossroadsBuildings.length > 0)
+      createCrossroadsInnArt(this.scene, this.obstacleRoot, crossroadsBuildings, this.shadows);
     const ordinaryObstacles = observedObstacles.filter(
       ({ obstacleId }) =>
         !isFrankishEstateObstacle(scenarioId, obstacleId) &&
@@ -2525,7 +2547,11 @@ export class BattlefieldScene {
     for (const obstacle of ordinaryObstacles) {
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
-      if (hamletYard && obstacle.obstacleId === 'hamlet-yard-well') {
+      if (crossroadsBuildings.includes(obstacle)) continue;
+      const isCoveredWell =
+        (hamletYard && obstacle.obstacleId === 'hamlet-yard-well') ||
+        (crossroadsInn && obstacle.obstacleId === CROSSROADS_INN_WELL_ID);
+      if (isCoveredWell) {
         const { decoration } = createStoneWellArt(
           this.scene,
           this.obstacleRoot,
@@ -2534,6 +2560,19 @@ export class BattlefieldScene {
         );
         this.shadows.addShadowCaster(decoration, false);
         continue;
+      }
+      if (crossroadsInn) {
+        const pier = obstacle.obstacleId.startsWith(CROSSROADS_INN_PIER_PREFIX);
+        if (pier || obstacle.obstacleId.startsWith(CROSSROADS_INN_WALL_PREFIX)) {
+          const wall = createFieldstoneWallArt(
+            this.scene,
+            this.obstacleRoot,
+            obstacle,
+            pier ? 'pier' : 'wall',
+          );
+          this.shadows.addShadowCaster(wall, false);
+          continue;
+        }
       }
       const isYardFence = hamletYard && obstacle.obstacleId.startsWith('hamlet-yard-fence-');
       const isYardGatePost = hamletYard && obstacle.obstacleId.startsWith('hamlet-yard-gate-');
