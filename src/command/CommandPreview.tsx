@@ -3210,10 +3210,8 @@ function CommandBattle({
     return observation.ownGroups.find((group) => group.memberIds.some((id) => memberIds.has(id)))
       ?.groupId;
   }
-  const showRiderPanel =
-    !isSpectatorMode && showsMountedControls && (!isCombinedSkirmishArena || !!mountedRider);
-  const showDraftPanel =
-    !isSpectatorMode && (isDraftTransportArena || (isCombinedSkirmishArena && !!draftDriver));
+  const showRiderPanel = showsMountedControls && (!isCombinedSkirmishArena || !!mountedRider);
+  const showDraftPanel = isDraftTransportArena || (isCombinedSkirmishArena && !!draftDriver);
   const riderGroupShortcut =
     !isSpectatorMode && showsMountedControls && !mountedRider
       ? groupWithMember(canRide)
