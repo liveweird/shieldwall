@@ -1000,6 +1000,7 @@
 }
 
 .command-preview__command-bar {
+  position: relative;
   margin-block-start: 0.75rem;
 }
 
@@ -1032,6 +1033,15 @@
 }
 
 .command-preview__command-bar p {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 100%;
+  inset-inline: 0;
   margin: 0.3rem 0 0;
-  color: var(--hud-muted);
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--hud-line);
+  border-radius: 0.25rem;
+  color: var(--hud-ink);
+  background: var(--hud-ground);
+  pointer-events: none;
 }

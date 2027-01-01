@@ -19,8 +19,13 @@ test('mounts both riders and completes the opposing ford moves through the Worke
   for (const bank of ['south', 'north']) {
     await orders.getByRole('button', { name: `Prepare ${bank} rider` }).click();
     await expect(selected).toHaveValue(`reed-${bank}-rider`);
+    const railHeight = await commands.evaluate((element) => element.getBoundingClientRect().height);
     await mount.click();
     await expect(mount).toBeDisabled();
+    await expect(commands.locator('p')).toContainText('order is pending');
+    expect(await commands.evaluate((element) => element.getBoundingClientRect().height)).toBe(
+      railHeight,
+    );
   }
   await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(2);
   await page.getByRole('button', { name: '1×', exact: true }).click();
