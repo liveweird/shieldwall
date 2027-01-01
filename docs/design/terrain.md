@@ -112,3 +112,5 @@ Use the [fire state](fire.md) to light nearby ground, buildings and warriors as 
 Place the tower on a hill above the settlement. Give attackers at least two viable approaches with different exposure, footing or room to form up. Test a path that follows the contours or turns back along the slope. Choose its exact alignment and the second route after checking grade, width, sight and cover in play. Preserve the existing Cliff Hamlet layout and replay as a separate fixture.
 
 Cliff Hamlet Hillside compares a broad west switchback with a shorter east climb screened by woodland. Both bring Reed’s six-file rank to the same hilltop courtyard. The measured dry drill covers directional grade, travel and faction sight. [Hillside checkpoint](../development/l20a-cliff-hamlet-hillside-checkpoint.md)
+
+Defer the environment art upgrade to L20l. Evaluate the revised terrain materials, settlement detail and vegetation at both camera distances. Keep the two paths and the woodland’s sight screening consistent with the qualified layout. [Environment art backlog](../../tasks/todo.md#l20-arena-worldbuilding)
