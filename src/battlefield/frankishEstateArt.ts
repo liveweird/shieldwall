@@ -12,6 +12,10 @@ import {
 } from '../../packages/simulation/src/crossroadsInnScenario.js';
 import { KNIGHTS_TOWER_STOREHOUSE_ID } from '../../packages/simulation/src/knightsTowerScenario.js';
 import {
+  RIVERBANK_PORT_NORTH_WAREHOUSE_ID,
+  RIVERBANK_PORT_SOUTH_WAREHOUSE_ID,
+} from '../../packages/simulation/src/riverbankPortScenario.js';
+import {
   addPropPanel,
   addPropQuad,
   addPropTop,
@@ -69,6 +73,31 @@ const TOWER_BUILDINGS: ReadonlyMap<string, EstateBuilding> = new Map([
       doorWidth: 1.65,
       thatch: new Color3(0.5, 0.39, 0.26),
       seed: 163,
+      flatRoof: true,
+    },
+  ],
+]);
+
+const PORT_WAREHOUSES: ReadonlyMap<string, EstateBuilding> = new Map([
+  [
+    RIVERBANK_PORT_NORTH_WAREHOUSE_ID,
+    {
+      entry: 1,
+      plaster: false,
+      doorWidth: 2,
+      thatch: new Color3(0.44, 0.34, 0.24),
+      seed: 181,
+      flatRoof: true,
+    },
+  ],
+  [
+    RIVERBANK_PORT_SOUTH_WAREHOUSE_ID,
+    {
+      entry: 3,
+      plaster: false,
+      doorWidth: 2.2,
+      thatch: new Color3(0.5, 0.37, 0.25),
+      seed: 197,
       flatRoof: true,
     },
   ],
@@ -407,6 +436,22 @@ export function createKnightsTowerStorehouseArt(
     shadows,
     TOWER_BUILDINGS,
     'knights-tower-storehouse',
+  );
+}
+
+export function createRiverbankWarehouseArt(
+  scene: Scene,
+  root: TransformNode,
+  obstacles: readonly ArenaObstacle[],
+  shadows: ShadowGenerator,
+): readonly Mesh[] {
+  return createBuildingsArt(
+    scene,
+    root,
+    obstacles,
+    shadows,
+    PORT_WAREHOUSES,
+    'riverbank-warehouses',
   );
 }
 

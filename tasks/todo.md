@@ -645,6 +645,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 
 - [ ] **L20i — Riverbank and port**
   - Build a waterfront with a landing, tracks, storage buildings and approaches along the banks. Distinguish quays, sand, mud and water limits. Connect to L02 transport where the layout supports it.
+  - Status: Feedback. Riverbank Port uses the existing L02 cargo shuttle, two dry timber aprons and two closed warehouses. Both layouts deliver 96 kg to the north landing. In Occupied the crate stays aboard until the guard clears the slot. The warehouse footprints stop infantry, screen eye-height sight and intercept downward arrows at roof height. The deposit and return trials retain the original ferry route and replay exactly. [Riverbank Port checkpoint](../docs/development/l20-riverbank-port-checkpoint.md).
 
 - [ ] **L20j — Battlefield shadows**
   - Qualify readable, consistent terrain shadows from warriors, buildings and varied vegetation. Compare clear, overcast and low-light arenas at close and formation views. Check contact grounding, fog-of-war visibility and frame cost with dense scenes.

@@ -130,6 +130,10 @@ import {
   type FerryLayout,
 } from '../../packages/simulation/src/ferryScenario.js';
 import { createFerryCargoScenario } from '../../packages/simulation/src/ferryCargoScenario.js';
+import {
+  createRiverbankPortScenario,
+  RIVERBANK_PORT_SCENARIO_ID,
+} from '../../packages/simulation/src/riverbankPortScenario.js';
 import { createFerryRouteScenario } from '../../packages/simulation/src/ferryRouteScenario.js';
 import { createFerryFireScenario } from '../../packages/simulation/src/ferryFireScenario.js';
 import {
@@ -807,13 +811,15 @@ const isMountedPassageArena = query.get('arena') === 'mounted-passage';
 const isDraftTransportArena = query.get('arena') === 'draft-transport';
 const isPassengerFerryArena = query.get('arena') === 'ferry';
 const isFerryCargoArena = query.get('arena') === 'ferry-cargo';
+const isRiverbankPortArena = query.get('arena') === RIVERBANK_PORT_SCENARIO_ID;
+const hasCargoLandingVariant = isFerryCargoArena || isRiverbankPortArena;
 const isFerryRouteArena = query.get('arena') === 'ferry-route';
 const isFerryFireArena = query.get('arena') === 'ferry-fire';
 const isFerryRescueArena = query.get('arena') === 'ferry-rescue';
 const isFerryContestedArena = query.get('arena') === 'ferry-contested';
 const isFerryRescuePresentation = isFerryRescueArena || isFerryContestedArena;
 const isFerryCargoPresentation =
-  isFerryCargoArena ||
+  hasCargoLandingVariant ||
   isFerryRouteArena ||
   isFerryFireArena ||
   isFerryRescueArena ||
@@ -1245,6 +1251,7 @@ const commandArenas = [
   'draft-transport',
   'ferry',
   'ferry-cargo',
+  RIVERBANK_PORT_SCENARIO_ID,
   'ferry-route',
   'ferry-fire',
   'ferry-rescue',
@@ -1363,7 +1370,10 @@ function commandArenaHref(
     params.set('draft-layout', draftLayout);
   }
   if (
-    (arena === 'ferry' || arena === 'ferry-cargo' || arena === 'ferry-fire') &&
+    (arena === 'ferry' ||
+      arena === 'ferry-cargo' ||
+      arena === 'ferry-fire' ||
+      arena === RIVERBANK_PORT_SCENARIO_ID) &&
     ferryLayout !== 'clear'
   )
     params.set('ferry-layout', ferryLayout);
@@ -1526,6 +1536,8 @@ function createCommandScenario() {
       return createFerryScenario(ferryLayout);
     case 'ferry-cargo':
       return createFerryCargoScenario(ferryLayout);
+    case RIVERBANK_PORT_SCENARIO_ID:
+      return createRiverbankPortScenario(ferryLayout);
     case 'ferry-route':
       return createFerryRouteScenario();
     case 'ferry-fire':
@@ -2210,6 +2222,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Draft transport', 'draft-transport', isDraftTransportArena, 'Restart draft trial'),
       scenario('Ferry drill', 'ferry', isPassengerFerryArena, 'Restart ferry drill'),
       scenario('Cargo shuttle', 'ferry-cargo', isFerryCargoArena, 'Restart cargo shuttle'),
+      scenario('Riverbank Port', RIVERBANK_PORT_SCENARIO_ID, isRiverbankPortArena),
       scenario('Reed Shoal passage', 'ferry-route', isFerryRouteArena, 'Restart Reed Shoal'),
       scenario('Quay Fire evacuation', 'ferry-fire', isFerryFireArena, 'Restart Quay Fire'),
       scenario('Midchannel Rescue', 'ferry-rescue', isFerryRescueArena),
@@ -4524,8 +4537,8 @@ function CommandBattle({
                 `Contested Crossing · ${ferryContestedLayout === 'intact' ? 'Intact crossing' : 'Disabled shuttle'}`
               ) : isFerryRouteArena ? (
                 'Reed Shoal · Cargo passage'
-              ) : isFerryCargoArena ? (
-                `Ferry cargo · ${ferryLayout === 'clear' ? 'Clear cargo slot' : 'Occupied cargo slot'}`
+              ) : hasCargoLandingVariant ? (
+                `${isRiverbankPortArena ? 'Riverbank Port' : 'Ferry cargo'} · ${ferryLayout === 'clear' ? 'Clear cargo slot' : 'Occupied cargo slot'}`
               ) : isPassengerFerryArena ? (
                 `Ferry drill · ${ferryLayout === 'clear' ? 'Clear landings' : 'Occupied receiving landing'}`
               ) : isWarDogsArena ? (
@@ -5844,18 +5857,20 @@ function CommandBattle({
                                                                         ? 'Stage and load the moored ferry before ignition. If the hull is lost, clear the passenger landing so the crew can evacuate automatically, then move them inland.'
                                                                         : isFerryRouteArena
                                                                           ? 'Stage and board the ferry crew, load the crate, navigate the marked east channel around Reed Shoal, deliver it, then reload and return.'
-                                                                          : isFerryCargoArena
-                                                                            ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
-                                                                            : isPassengerFerryArena
-                                                                              ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
-                                                                              : isPackDeliveryArena
-                                                                                ? packDeliveryLayout ===
-                                                                                  'occupied'
-                                                                                  ? 'Start the clock, then clear the receiving yard with reed-water-yard-guard. The scripted handler retains the load until the bay is clear.'
-                                                                                  : 'Start the clock and follow the scripted handler. Compare the loaded detour around the 3.8 m opening with the direct route through the 4.4 m gate.'
-                                                                                : isTurningYard
-                                                                                  ? 'Use Reorient formation to turn the open wall to 90° and the gapped wall to 180°. Try 90° beside the post and watch where the group runs out of room.'
-                                                                                  : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
+                                                                          : isRiverbankPortArena
+                                                                            ? 'Carry the crate from the south quay to the north landing. Then take the crew inland along the sand track toward the warehouse frontage. In the occupied layout, move the landing guard to X 6, Z -11 to clear the unloading slot.'
+                                                                            : isFerryCargoArena
+                                                                              ? 'Stage and board the ferry crew, load the crate, cross the deep channel, unload it and disembark. The occupied trial reserves the cargo aboard until its shore slot clears.'
+                                                                              : isPassengerFerryArena
+                                                                                ? 'Stage the ferry crew at the departure landing, board as one group, cross the deep channel and disembark. The occupied trial keeps passengers aboard until the receiving shore clears.'
+                                                                                : isPackDeliveryArena
+                                                                                  ? packDeliveryLayout ===
+                                                                                    'occupied'
+                                                                                    ? 'Start the clock, then clear the receiving yard with reed-water-yard-guard. The scripted handler retains the load until the bay is clear.'
+                                                                                    : 'Start the clock and follow the scripted handler. Compare the loaded detour around the 3.8 m opening with the direct route through the 4.4 m gate.'
+                                                                                  : isTurningYard
+                                                                                    ? 'Use Reorient formation to turn the open wall to 90° and the gapped wall to 180°. Try 90° beside the post and watch where the group runs out of room.'
+                                                                                    : 'Compare the fresh Reed line with the fatigued reserve. Move either group, then order Hold position and let them rest to recover stamina; wounds remain.'}
             </p>
           </details>
           {isWeatherPresentation && (
@@ -6978,7 +6993,7 @@ function CommandBattle({
             </section>
           )}
 
-          {(isPassengerFerryArena || isFerryCargoArena || isFerryFireArena) && (
+          {(isPassengerFerryArena || hasCargoLandingVariant || isFerryFireArena) && (
             <section
               className="command-preview__weather-bar command-preview__structure-bar"
               aria-label="Ferry drill controls"
@@ -6986,23 +7001,14 @@ function CommandBattle({
               <label htmlFor="ferry-layout-setting">
                 {isFerryFireArena
                   ? 'Evacuation landing'
-                  : isFerryCargoArena
+                  : hasCargoLandingVariant
                     ? 'Receiving cargo slot'
                     : 'Receiving landing'}
                 <select
                   id="ferry-layout-setting"
                   value={ferryLayout}
                   onChange={(event) => {
-                    const next = new URL(
-                      commandArenaHref(
-                        isFerryFireArena
-                          ? 'ferry-fire'
-                          : isFerryCargoArena
-                            ? 'ferry-cargo'
-                            : 'ferry',
-                      ),
-                      window.location.origin,
-                    );
+                    const next = new URL(commandArenaHref(currentArena), window.location.origin);
                     const selected = event.target.value as FerryLayout;
                     if (selected === 'clear') next.searchParams.delete('ferry-layout');
                     else next.searchParams.set('ferry-layout', selected);

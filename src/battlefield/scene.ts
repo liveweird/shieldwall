@@ -86,6 +86,11 @@ import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
+import {
+  RIVERBANK_PORT_NORTH_WAREHOUSE_ID,
+  RIVERBANK_PORT_SCENARIO_ID,
+  RIVERBANK_PORT_SOUTH_WAREHOUSE_ID,
+} from '../../packages/simulation/src/riverbankPortScenario.js';
 import { GORGE_TRUNK_PREFIX } from '../../packages/simulation/src/woodedGorgeScenario.js';
 import { COVER_ROUTE_BUILDING_ID } from '../../packages/simulation/src/coverRouteScenario.js';
 import { BARRICADE_OBSTACLE_ID } from '../../packages/simulation/src/barricadeScenario.js';
@@ -100,6 +105,7 @@ import {
   createCrossroadsInnArt,
   createFrankishEstateArt,
   createKnightsTowerStorehouseArt,
+  createRiverbankWarehouseArt,
   isFrankishEstateObstacle,
 } from './frankishEstateArt.js';
 import { createFieldstoneWallArt } from './fieldstoneWallArt.js';
@@ -427,6 +433,13 @@ interface Figure {
   cartReins?: CartDrivingReins;
   leaderMarker?: Mesh;
   moraleMarker?: Mesh;
+}
+
+function isRiverbankPort(scenarioId: string | undefined): boolean {
+  return (
+    scenarioId === RIVERBANK_PORT_SCENARIO_ID ||
+    scenarioId === `${RIVERBANK_PORT_SCENARIO_ID}-occupied`
+  );
 }
 
 const FALLBACK_BOUNDS: ArenaBoundsMeters = { minX: -40, maxX: 40, minZ: -30, maxZ: 30 };
@@ -2444,8 +2457,9 @@ export class BattlefieldScene {
     if (terrainKey !== this.currentTerrainKey) {
       const enteringCliffHamlet = cliffHamlet && this.arenaArt !== 'cliff-hamlet';
       this.currentTerrainKey = terrainKey;
-      this.arenaArt =
-        scenarioId?.startsWith('wooded-gorge-') || scenarioId === 'split-rock-shelter'
+      this.arenaArt = isRiverbankPort(scenarioId)
+        ? 'riverbank-port'
+        : scenarioId?.startsWith('wooded-gorge-') || scenarioId === 'split-rock-shelter'
           ? 'wooded-gorge'
           : scenarioId === MARSH_BASIN_SCENARIO_ID
             ? 'marsh'
@@ -2523,6 +2537,17 @@ export class BattlefieldScene {
             boundsMeters: BRIDGE_FORD_CAUSEWAY_BOUNDS,
             elevationMeters: BRIDGE_FORD_CAUSEWAY_ELEVATION,
           });
+        }
+        if (isRiverbankPort(scenarioId)) {
+          for (const [minZ, maxZ] of [
+            [-9, -7],
+            [7, 9],
+          ]) {
+            createTimberCausewayArt(this.scene, this.arenaRoot, {
+              boundsMeters: { minX: -3, maxX: 3, minZ, maxZ },
+              elevationMeters: 0.25,
+            });
+          }
         }
         let surroundingsCover = 0;
         const surroundingsTint = drySurroundings.clone();
@@ -2603,6 +2628,15 @@ export class BattlefieldScene {
       : [];
     if (crossroadsBuildings.length > 0)
       createCrossroadsInnArt(this.scene, this.obstacleRoot, crossroadsBuildings, this.shadows);
+    const warehouses = isRiverbankPort(scenarioId)
+      ? observedObstacles.filter(
+          ({ obstacleId }) =>
+            obstacleId === RIVERBANK_PORT_NORTH_WAREHOUSE_ID ||
+            obstacleId === RIVERBANK_PORT_SOUTH_WAREHOUSE_ID,
+        )
+      : [];
+    if (warehouses.length > 0)
+      createRiverbankWarehouseArt(this.scene, this.obstacleRoot, warehouses, this.shadows);
     const ordinaryObstacles = observedObstacles.filter(
       ({ obstacleId }) =>
         !isFrankishEstateObstacle(scenarioId, obstacleId) &&
@@ -2614,7 +2648,7 @@ export class BattlefieldScene {
     for (const obstacle of ordinaryObstacles) {
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
-      if (crossroadsBuildings.includes(obstacle)) continue;
+      if (crossroadsBuildings.includes(obstacle) || warehouses.includes(obstacle)) continue;
       if (abandonedVillage) {
         const rubble = obstacle.obstacleId.startsWith(ABANDONED_VILLAGE_RUBBLE_PREFIX);
         if (rubble || obstacle.obstacleId.startsWith(ABANDONED_VILLAGE_WALL_PREFIX)) {

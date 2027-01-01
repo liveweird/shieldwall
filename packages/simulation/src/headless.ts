@@ -50,6 +50,7 @@ import {
   type FerryLayout,
 } from './ferryScenario.js';
 import { createFerryCargoScenario, FERRY_CARGO_ID } from './ferryCargoScenario.js';
+import { createRiverbankPortScenario } from './riverbankPortScenario.js';
 import {
   createFerryContestedScenario,
   FERRY_CONTESTED_LAYOUTS,
@@ -594,8 +595,10 @@ export function ferryRun(layout: FerryLayout): HeadlessRun {
   return { schemaVersion: 1, scenario, battleId, commands, finalTick: 1_250 };
 }
 
-export function ferryCargoRun(layout: FerryLayout): HeadlessRun {
-  const scenario = createFerryCargoScenario(layout);
+export function ferryCargoRun(
+  layout: FerryLayout,
+  scenario = createFerryCargoScenario(layout),
+): HeadlessRun {
   const battleId = `${scenario.scenarioId}-battle`;
   const issue = trainingCommander(battleId);
   const crewOrder = (tick: number, id: string, order: CommandOrder) =>
@@ -2884,6 +2887,7 @@ async function main(): Promise<void> {
   if (
     process.argv[2] === '--ferry' ||
     process.argv[2] === '--ferry-cargo' ||
+    process.argv[2] === '--riverbank-port' ||
     process.argv[2] === '--ferry-fire'
   ) {
     const requested = process.argv[3] ?? 'clear';
@@ -2895,7 +2899,9 @@ async function main(): Promise<void> {
         ? ferryRun(layout)
         : process.argv[2] === '--ferry-cargo'
           ? ferryCargoRun(layout)
-          : ferryFireRun(layout);
+          : process.argv[2] === '--riverbank-port'
+            ? ferryCargoRun(layout, createRiverbankPortScenario(layout))
+            : ferryFireRun(layout);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
