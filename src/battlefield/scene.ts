@@ -78,6 +78,11 @@ import {
 } from '../../packages/simulation/src/knightsTowerScenario.js';
 import { MARSH_BASIN_SCENARIO_ID } from '../../packages/simulation/src/marshBasinScenario.js';
 import {
+  ABANDONED_VILLAGE_RUBBLE_PREFIX,
+  ABANDONED_VILLAGE_SCENARIO_ID,
+  ABANDONED_VILLAGE_WALL_PREFIX,
+} from '../../packages/simulation/src/abandonedVillageScenario.js';
+import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
@@ -2444,20 +2449,22 @@ export class BattlefieldScene {
           ? 'wooded-gorge'
           : scenarioId === MARSH_BASIN_SCENARIO_ID
             ? 'marsh'
-            : scenarioId === 'frankish-estate'
-              ? 'frankish-estate'
-              : cliffHamlet
-                ? 'cliff-hamlet'
-                : scenarioId === 'barricade-trial-open' ||
-                    scenarioId === 'barricade-trial-barricaded'
-                  ? 'barricade-trial'
-                  : structureIds.length > 0
-                    ? 'timber'
-                    : specification?.cells.some(
-                          ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
-                        )
-                      ? 'ford'
-                      : 'meadow';
+            : scenarioId === ABANDONED_VILLAGE_SCENARIO_ID
+              ? 'abandoned-village'
+              : scenarioId === 'frankish-estate'
+                ? 'frankish-estate'
+                : cliffHamlet
+                  ? 'cliff-hamlet'
+                  : scenarioId === 'barricade-trial-open' ||
+                      scenarioId === 'barricade-trial-barricaded'
+                    ? 'barricade-trial'
+                    : structureIds.length > 0
+                      ? 'timber'
+                      : specification?.cells.some(
+                            ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                          )
+                        ? 'ford'
+                        : 'meadow';
       if (enteringCliffHamlet) this.camera.alpha = -1.08;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
@@ -2603,10 +2610,24 @@ export class BattlefieldScene {
     );
     const hamletYard = scenarioId === HAMLET_YARD_SCENARIO_ID;
     const knightsTower = scenarioId === KNIGHTS_TOWER_SCENARIO_ID;
+    const abandonedVillage = scenarioId === ABANDONED_VILLAGE_SCENARIO_ID;
     for (const obstacle of ordinaryObstacles) {
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
       if (crossroadsBuildings.includes(obstacle)) continue;
+      if (abandonedVillage) {
+        const rubble = obstacle.obstacleId.startsWith(ABANDONED_VILLAGE_RUBBLE_PREFIX);
+        if (rubble || obstacle.obstacleId.startsWith(ABANDONED_VILLAGE_WALL_PREFIX)) {
+          const ruin = createFieldstoneWallArt(
+            this.scene,
+            this.obstacleRoot,
+            obstacle,
+            rubble ? 'rubble' : 'wall',
+          );
+          this.shadows.addShadowCaster(ruin, false);
+          continue;
+        }
+      }
       if (knightsTower && obstacle.obstacleId === KNIGHTS_TOWER_STOREHOUSE_ID) {
         createKnightsTowerStorehouseArt(this.scene, this.obstacleRoot, obstacle, this.shadows);
         continue;

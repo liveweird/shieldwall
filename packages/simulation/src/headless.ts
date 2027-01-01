@@ -103,6 +103,11 @@ import {
   MARSH_BASIN_ROUTES,
 } from './marshBasinScenario.js';
 import {
+  ABANDONED_VILLAGE_GROUP_ID,
+  ABANDONED_VILLAGE_ROUTES,
+  createAbandonedVillageScenario,
+} from './abandonedVillageScenario.js';
+import {
   createRaisedBridgeScenario,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_GROUND_ID,
@@ -917,6 +922,26 @@ export function marshBasinRun(crossing: keyof typeof MARSH_BASIN_ROUTES): Headle
       }),
     ],
     finalTick: 750,
+  };
+}
+
+export function abandonedVillageRun(approach: keyof typeof ABANDONED_VILLAGE_ROUTES): HeadlessRun {
+  const scenario = createAbandonedVillageScenario();
+  const battleId = `abandoned-village-${approach}`;
+  const [destinationMeters, ...remainingWaypointsMeters] = ABANDONED_VILLAGE_ROUTES[approach];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `approach-${approach}`, ABANDONED_VILLAGE_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters,
+        destinationFacingRadians: 0,
+        ...(remainingWaypointsMeters.length ? { remainingWaypointsMeters } : {}),
+      }),
+    ],
+    finalTick: 800,
   };
 }
 
@@ -2232,6 +2257,16 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(marshBasinRun(crossing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--abandoned-village') {
+    const approach = process.argv[3];
+    if (approach !== 'lane' && approach !== 'yard')
+      throw new Error('Choose the lane or yard route.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(abandonedVillageRun(approach), createRapierSpatialQueries))}\n`,
     );
     return;
   }

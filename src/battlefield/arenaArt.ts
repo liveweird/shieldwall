@@ -5,6 +5,7 @@ export type ArenaArtKind =
   | 'meadow'
   | 'ford'
   | 'marsh'
+  | 'abandoned-village'
   | 'timber'
   | 'cliff-hamlet'
   | 'barricade-trial'
@@ -83,6 +84,23 @@ export const ARENA_APPEARANCES: Readonly<Record<ArenaArtKind, ArenaAppearance>> 
     scrub: new Color3(0.32, 0.39, 0.17),
     detail: new Color3(0.57, 0.53, 0.25),
     stoneDetail: new Color3(0.5, 0.49, 0.35),
+  },
+  'abandoned-village': {
+    ground: {
+      grass: new Color3(0.37, 0.41, 0.23),
+      earth: new Color3(0.49, 0.41, 0.31),
+      mud: new Color3(0.34, 0.27, 0.2),
+      stone: new Color3(0.48, 0.47, 0.4),
+    },
+    groundEmissive: new Color3(0.012, 0.014, 0.009),
+    shallowWater: new Color3(0.38, 0.51, 0.44),
+    deepWater: new Color3(0.12, 0.28, 0.33),
+    waterEmissive: new Color3(0.02, 0.04, 0.042),
+    bark: new Color3(0.32, 0.23, 0.15),
+    canopy: new Color3(0.23, 0.31, 0.17),
+    scrub: new Color3(0.32, 0.38, 0.21),
+    detail: new Color3(0.49, 0.48, 0.26),
+    stoneDetail: new Color3(0.51, 0.49, 0.43),
   },
   timber: {
     ground: {

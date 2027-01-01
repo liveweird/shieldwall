@@ -49,7 +49,7 @@ export function createFieldstoneWallArt(
   scene: Scene,
   root: TransformNode,
   obstacle: ArenaObstacle,
-  variant: 'wall' | 'pier' = 'wall',
+  variant: 'wall' | 'pier' | 'rubble' = 'wall',
 ): Mesh {
   const data = propGeometry();
   const bounds = obstacle.boundsMeters;
@@ -60,16 +60,21 @@ export function createFieldstoneWallArt(
   const base = obstacle.baseElevationMeters ?? 0;
   const height = obstacle.heightMeters;
   const top = base + height;
-  const copingHeight = Math.min(0.18, height * (variant === 'pier' ? 0.19 : 0.14));
+  const rubble = variant === 'rubble';
+  const copingHeight = rubble
+    ? Math.min(0.09, height * 0.16)
+    : Math.min(0.18, height * (variant === 'pier' ? 0.19 : 0.14));
   const bodyHeight = height - copingHeight;
-  const courses = Math.max(1, Math.min(7, Math.round(bodyHeight / 0.3)));
+  const courses = Math.max(1, Math.min(7, Math.round(bodyHeight / (rubble ? 0.18 : 0.3))));
   const copingStones =
-    variant === 'pier' ? 1 : Math.max(1, Math.min(24, Math.ceil(Math.max(width, depth) / 0.74)));
+    variant === 'pier'
+      ? 1
+      : Math.max(1, Math.min(24, Math.ceil(Math.max(width, depth) / (rubble ? 0.38 : 0.74))));
   const relief = Math.min(0.012, width * 0.12, depth * 0.12, height * 0.08);
   const positionSeed = Math.round(minX * 100) * 31 + Math.round(minZ * 100) * 53;
 
   for (const [side, face] of propFaces(bounds).entries()) {
-    const stones = Math.max(1, Math.min(24, Math.ceil(face.span / 0.65)));
+    const stones = Math.max(1, Math.min(24, Math.ceil(face.span / (rubble ? 0.41 : 0.65))));
     const pitch = face.span / stones;
     for (let course = 0; course < courses; course += 1) {
       const bottom = base + (course * bodyHeight) / courses;
@@ -125,7 +130,8 @@ export function createFieldstoneWallArt(
           minZ: minZ + (stone * depth) / copingStones,
           maxZ: minZ + ((stone + 1) * depth) / copingStones,
         };
-    addPropTop(data, capBounds, top, COPING.scale(propShade(positionSeed + 46, 0, stone)));
+    const capColor = rubble ? FIELDSTONE.scale(0.85 + (stone % 3) * 0.11) : COPING;
+    addPropTop(data, capBounds, top, capColor.scale(propShade(positionSeed + 46, 0, stone)));
   }
   addPropQuad(
     data,
