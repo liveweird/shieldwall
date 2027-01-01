@@ -18,6 +18,11 @@ import { sculptSpearmanClothing, spearmanClothingMaterials } from './norse-spear
 import { sculptDistantWarrior } from './warrior-distance.mjs';
 import { finishWarrior } from './norse-spearman-finish.mjs';
 import { sculptSpearmanHead, spearmanHeadMaterials } from './norse-spearman-head.mjs';
+import {
+  paintFrankishShield,
+  tailorFrankishInfantry,
+  tintFrankishInfantry,
+} from './frankish-infantry.mjs';
 
 import { bowTracks } from './bow-pose.mjs';
 
@@ -673,7 +678,9 @@ function buildGeometry(high, mat, culture, faction) {
   const emblem = add3(shieldCenter, [0, 0, 0.002]);
   const rimSegments = high ? 32 : 12;
   tube(shield[0], [-0.68, 1.16, shieldBack], shieldCenter, shieldRadius, 'Hand.L', rimSegments);
-  if (faction === 'reed') {
+  if (frankish) {
+    paintFrankishShield(shieldPaint, shield[3], emblem, shieldRadius, faction);
+  } else if (faction === 'reed') {
     // Broad leaves and seedheads stay legible on a shield viewed a few dozen pixels wide.
     for (const direction of [-1, 1]) {
       const leaf = [
@@ -721,22 +728,6 @@ function buildGeometry(high, mat, culture, faction) {
       [-0.07, 0.79],
       [-0.17, 0.64],
     ]);
-  } else if (frankish) {
-    // Rectangular bands form a stepped cross, with the iron boss over their seam.
-    for (const [x, y, w, h] of [
-      [0, 0, 0.68, 0.15],
-      [0, 0.46, 0.17, 0.31],
-      [0, -0.46, 0.17, 0.31],
-      [-0.51, 0, 0.13, 0.24],
-      [0.51, 0, 0.13, 0.24],
-    ]) {
-      shieldPaint(shield[3], emblem, shieldRadius, [
-        [x - w, y - h],
-        [x + w, y - h],
-        [x + w, y + h],
-        [x - w, y + h],
-      ]);
-    }
   } else {
     for (const height of [-0.34, 0.15]) {
       for (const direction of [-1, 1]) {
@@ -1940,12 +1931,15 @@ function makeBody(materials, materialIds, style) {
   };
   const helpers = { vertex, ellipsoid, tube, skinRings, limbLoft, box, region };
   if (!style.high) {
-    const body = ['Cloth', 'Skin', 'LeatherWood', 'Iron'].map(part);
+    ['Cloth', 'Skin', 'LeatherWood', 'Iron'].forEach(part);
     sculptDistantWarrior(part, helpers, style);
-    return body;
+  } else {
+    sculptSpearmanClothing(part, helpers);
+    sculptSpearmanHead(part, helpers, style);
   }
-  sculptSpearmanClothing(part, helpers);
-  sculptSpearmanHead(part, helpers, style);
+  if (style.culture === 'frankish') {
+    tailorFrankishInfantry([...bodyParts.values()], part, helpers, style);
+  }
   return [...bodyParts.values()];
 }
 
@@ -1962,6 +1956,7 @@ function makeGlb(faction, quality, culture = 'norse', spearmanPreview = false) {
   geometry.Body = body;
   if (high) detailShield(geometry, materialIds, style);
   finishWarrior(geometry, materials, JOINTS, style);
+  if (culture === 'frankish') tintFrankishInfantry(materials, faction);
   if (high) geometry.Body = packDetailedBody(geometry.Body, materials);
   let lowPaletteView;
   if (!high) {
@@ -2138,8 +2133,9 @@ export {
 
 if (import.meta.main) {
   await mkdir(outputDirectory, { recursive: true });
+  const frankishOnly = process.argv.includes('--frankish-only');
   if (!process.argv.includes('--spearman-preview')) {
-    for (const culture of ['norse', 'frankish']) {
+    for (const culture of frankishOnly ? ['frankish'] : ['norse', 'frankish']) {
       for (const faction of ['reed', 'hill']) {
         for (const quality of ['high', 'low']) {
           const prefix = culture === 'norse' ? 'warrior' : 'warrior-frankish';
@@ -2151,7 +2147,7 @@ if (import.meta.main) {
       }
     }
   }
-  {
+  if (!frankishOnly) {
     await writeWarrior(
       'warrior-norse-spearman-preview.glb',
       makeGlb('reed', 'high', 'norse', true),
