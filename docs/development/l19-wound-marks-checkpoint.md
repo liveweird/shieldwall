@@ -6,4 +6,12 @@ Open the **Wounded line** in Ridge and Fence. Inspect `reed-wall-2` and switch b
 
 Two NullEngine tests exercised the fitted Green Pike arm at both details, joint movement, intensity, incapacitation, clean replacement and disposal. Both browser cases passed, including a clean tick-zero restart and a later injury. The first browser run exhausted the browser’s 250-entry resource timing buffer before discovering the renderer module. The retry raised the buffer and kept the render assertions. The original ranged and mixed ranged traces were byte-identical after sharing the bleeding-rate calculation. Logs are under `test-results/overnight-2027-01-01/l19-wound-marks/` and `test-results/overnight-2027-01-01/combat-candidate-checks/browser-wounds-retry.log`.
 
-The full L19 task also covers bleeding trails, immediate death, more disabling wounds and the associated grip and equipment behavior.
+## Ground trails
+
+The renderer also shows spots where observed friendly warriors bleed while standing or moving. The battle records those positions every six ticks, before fresh damage is applied. A moving warrior can leave a new mark after 0.20 m. A stationary warrior refreshes the same spot every 60 ticks. The history retains up to 256 marks per faction for 360 ticks. Bleeding on a level deck uses the warrior’s actual elevation. The first implementation covers dry footing and omits submerged feet, stairs, ramps, mounts, and transport seats.
+
+The Worker requests the active faction’s complete snapshot. Switching faction or restarting replaces the trail. The same battle has the same marks at an equal tick across 1×, 2× and 4×. The renderer uses one bounded mesh, fits each ground spot to measured terrain and fades the pigment in battle time. Marks dry for 180 ticks and fade over their final 120 ticks. The default headless trace preserves its original observation fields.
+
+Nine new authority tests covered private capacity, snapshot detachment, a fresh cut, incapacity, dry deck elevation, stair and water suppression, and the same paused or advancing ticks through the Worker. Five renderer tests covered shape, fading, same-tick reset and a terrain crease. The visual smoke sampled a pixel through fresh, faded and cleared states. The Ridge and Fence browser run showed the trail appearing as the wounded line moved, persisting through a paused camera change, and clearing on a clean restart. Twenty-three prior traces replayed byte for byte. Evidence is under `test-results/overnight-2027-01-01/l19-wound-trails/` and `test-results/overnight-2027-01-01/l19-ground-view/`.
+
+The full L19 task also covers immediate death, more disabling wounds and the associated grip and equipment behavior.

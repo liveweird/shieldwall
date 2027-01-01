@@ -2850,6 +2850,7 @@ function CommandBattle({
         battleId,
         scenario: preparedScenario,
         viewFactionId: 'reed',
+        includeOwnBloodMarks: true,
         initialRate: 0,
       });
     } else {
@@ -2860,6 +2861,7 @@ function CommandBattle({
         playerFactionId: 'reed',
         includeMoveFrameFacing: true,
         includeMoveWaypointRefs: true,
+        includeOwnBloodMarks: true,
         initialRate: 0,
       });
     }

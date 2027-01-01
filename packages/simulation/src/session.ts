@@ -99,6 +99,7 @@ import {
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
 import { NORSE_BELT_KNIFE_PROFILE_ID, resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
+import { WoundTrails } from './woundTrails.js';
 import {
   COMBAT_FORMATION_PACE_FACTOR,
   localCombatApproaches,
@@ -1144,6 +1145,7 @@ export class BattleSession {
   private nextTerrainTrafficTick = 0;
   private readonly terrainTrafficWaiters = new Map<GroupState, Identifier | undefined>();
   private readonly meleeCombat?: MeleeCombat;
+  private readonly woundTrails?: WoundTrails;
   private readonly rangedCombat?: RangedCombat;
   private readonly projectiles?: ProjectileSystem;
   private readonly trafficReservations: TrafficReservation[] = [];
@@ -1500,6 +1502,7 @@ export class BattleSession {
           ),
       );
       this.meleeCombat.initialize(this.entities);
+      this.woundTrails = new WoundTrails(this.entities, (entity) => this.canLeaveBloodMark(entity));
     }
     if (this.rangedEnabled) {
       const distributeComparableTargets =
@@ -2443,6 +2446,7 @@ export class BattleSession {
         this.advanceMovement(ordersExecuted);
         this.advanceMoveWaypoints();
       }
+      this.woundTrails?.capture(this.currentTick);
       if (startPositions)
         this.advancePerceivedBattle(startPositions, horseStarts, terminalOutcomes);
       else if (this.meleeCombat) this.advanceMelee();
@@ -3004,9 +3008,15 @@ export class BattleSession {
     factionId: string,
     includeMoveFrameFacing = false,
     includeMoveWaypointRefs = false,
+    includeOwnBloodMarks = false,
   ): FactionObservation {
     return clone(
-      this.assembleObservation(factionId, includeMoveFrameFacing, includeMoveWaypointRefs),
+      this.assembleObservation(
+        factionId,
+        includeMoveFrameFacing,
+        includeMoveWaypointRefs,
+        includeOwnBloodMarks,
+      ),
     );
   }
 
@@ -3015,6 +3025,7 @@ export class BattleSession {
     factionId: string,
     includeMoveFrameFacing = false,
     includeMoveWaypointRefs = false,
+    includeOwnBloodMarks = false,
   ): FactionObservation {
     if (!this.factionIds.has(factionId)) {
       throw new ContractError('invalid-payload', [`Unknown faction ${JSON.stringify(factionId)}.`]);
@@ -3233,6 +3244,9 @@ export class BattleSession {
           }
         : {}),
       ...(this.environment ? { environment: this.environment.current } : {}),
+      ...(includeOwnBloodMarks
+        ? { ownBloodMarks: this.woundTrails?.marksFor(factionId) ?? [] }
+        : {}),
       ...(this.weaponPossession
         ? {
             groundWeapons: this.weaponPossession
@@ -4892,12 +4906,22 @@ export class BattleSession {
   }
 
   private canMoveOnFoot(entity: LivingEntity): boolean {
+    return canFollowOrders(entity) && this.isOnFoot(entity.entityId);
+  }
+
+  private isOnFoot(entityId: Identifier): boolean {
     return (
-      canFollowOrders(entity) &&
-      !this.mounts?.has(entity.entityId) &&
-      !this.harnesses?.has(entity.entityId) &&
-      !this.ferries?.controlsEntity(entity.entityId)
+      !this.mounts?.has(entityId) &&
+      !this.harnesses?.has(entityId) &&
+      !this.ferries?.controlsEntity(entityId)
     );
+  }
+
+  private canLeaveBloodMark(entity: LivingEntity): boolean {
+    if (!this.isOnFoot(entity.entityId)) return false;
+    const support = this.surfaceAssignments?.get(entity.entityId)?.supportId;
+    if (support && this.walkableStructure?.connection(support)) return false;
+    return (this.terrain?.sample(entity.positionMeters)?.waterDepthMeters ?? 0) === 0;
   }
 
   private canSetCombatFormation(group: GroupState): boolean {

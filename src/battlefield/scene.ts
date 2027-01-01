@@ -115,6 +115,7 @@ import {
 import { applyWarriorAppearance } from './warriorAppearance.js';
 import { loadWarriorContainer, WarriorRig, type WarriorRigSnapshot } from './warriorRig.js';
 import { WoundVisuals, type FigureWoundMarks } from './woundVisuals.js';
+import { WoundTrailVisuals } from './woundTrailVisuals.js';
 import {
   initialWarriorPoseState,
   poseTransitionTick,
@@ -588,6 +589,7 @@ export class BattlefieldScene {
   private readonly shadows: ShadowGenerator;
   private readonly rigidShieldBatches: RigidShieldBatches;
   private readonly woundVisuals: WoundVisuals;
+  private readonly woundTrails: WoundTrailVisuals;
   private readonly weather: WeatherEffects;
   private readonly fire: FireEffects;
   private readonly structures: TimberStructureVisuals;
@@ -676,6 +678,7 @@ export class BattlefieldScene {
   ) {
     this.scene = warriorContainers.reed.low.scene;
     this.woundVisuals = new WoundVisuals(this.scene);
+    this.woundTrails = new WoundTrailVisuals(this.scene);
     this.engine = this.scene.getEngine();
     this.scene.doNotHandleCursors = true;
     this.scene.skipPointerMovePicking = true;
@@ -1015,6 +1018,7 @@ export class BattlefieldScene {
       observation?.battleOutcome && observation.battleOutcome.status !== 'ongoing'
         ? observation.battleOutcome.resolvedTick
         : (observation?.tick ?? 0);
+    this.woundTrails.update(observation?.ownBloodMarks, effectTick, this.terrainModel);
     this.weatherVisual = this.weather.update(
       effectTick,
       observation?.environment,
@@ -1622,6 +1626,7 @@ export class BattlefieldScene {
     this.dromedaryLead?.dispose();
     this.rigidShieldBatches.dispose();
     this.woundVisuals.dispose();
+    this.woundTrails.dispose();
     for (const containers of Object.values(this.warriorContainers)) {
       containers.high.dispose();
       containers.low.dispose();

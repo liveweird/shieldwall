@@ -3751,6 +3751,16 @@
         "targetId": { "$ref": "#/$defs/Identifier" }
       }
     },
+    "OwnBloodMark": {
+      "type": "object",
+      "required": ["tick", "positionMeters", "intensity"],
+      "additionalProperties": false,
+      "properties": {
+        "tick": { "$ref": "#/$defs/Tick" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "intensity": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+      }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
@@ -4453,6 +4463,11 @@
             "$ref": "#/$defs/LivingEntity"
           }
         },
+        "ownBloodMarks": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/OwnBloodMark" }
+        },
         "groundWeapons": {
           "type": "array",
           "maxItems": 400,
@@ -4674,6 +4689,7 @@
             },
             "includeMoveFrameFacing": { "const": true },
             "includeMoveWaypointRefs": { "const": true },
+            "includeOwnBloodMarks": { "const": true },
             "initialRate": {
               "$ref": "#/$defs/BattleRate"
             }
@@ -4696,6 +4712,7 @@
             "viewFactionId": {
               "$ref": "#/$defs/Identifier"
             },
+            "includeOwnBloodMarks": { "const": true },
             "initialRate": {
               "$ref": "#/$defs/BattleRate"
             }
