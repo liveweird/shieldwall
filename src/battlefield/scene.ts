@@ -227,6 +227,8 @@ export interface BattlefieldCommandInput {
   readonly canPlaceWaypoint: boolean;
   readonly canSetFacing: boolean;
   readonly canTargetEnemy: boolean;
+  readonly canTargetMount: boolean;
+  readonly availableMountIds: readonly string[];
 }
 
 const INSPECTION_INPUT: BattlefieldCommandInput = {
@@ -235,12 +237,15 @@ const INSPECTION_INPUT: BattlefieldCommandInput = {
   canPlaceWaypoint: false,
   canSetFacing: false,
   canTargetEnemy: false,
+  canTargetMount: false,
+  availableMountIds: [],
 };
 
 interface BattlefieldCallbacks {
   onSelectEntity(entityId: string): void;
   onSelectEntities(entityIds: readonly string[]): void;
   onAttackEntity(entityId: string, clickedAt: number): void;
+  onMountEntity(entityId: string): void;
   onMove(destination: BattlefieldMoveTarget, gesture?: BattlefieldMoveGesture): void;
   onRemoveWaypoint(index: number, preview: RoutePreview): void;
   onProjectedOwnEntity(projection: ProjectedOwnEntity | null): void;
@@ -292,7 +297,7 @@ interface PointerPress {
 }
 
 type PointerTarget =
-  | { kind: 'friendly' | 'enemy'; entityId: string }
+  | { kind: 'friendly' | 'enemy' | 'horse'; entityId: string }
   | { kind: 'waypoint'; waypoint: WaypointHit }
   | { kind: 'surface' }
   | { kind: 'blocked' };
@@ -320,6 +325,7 @@ export interface ContactVisualTelemetry {
   enemyShadowCasters: number;
   pickableContacts: number;
   firstVisibleEnemy?: { entityId: string; xRatio: number; yRatio: number };
+  inspectedHorse?: { entityId: string; xRatio: number; yRatio: number };
   friendlyCloaks: number;
   highDetailWarriors: number;
   lowDetailWarriors: number;
@@ -724,7 +730,8 @@ export class BattlefieldScene {
   private pointerDown: PointerPress | null = null;
   private commandInput = INSPECTION_INPUT;
   private readonly marquee: HTMLDivElement;
-  private hoverPointer: { x: number; y: number } | null = null;
+  private hoverPointer: { x: number; y: number; plain: boolean } | null = null;
+  private inspectedAnimalId?: string;
   private hoverUpdatePending = false;
   private projectionPending = false;
   private figureDetailDirty = false;
@@ -1347,12 +1354,19 @@ export class BattlefieldScene {
       input.contextual !== previous.contextual ||
       input.canPlaceWaypoint !== previous.canPlaceWaypoint ||
       input.canSetFacing !== previous.canSetFacing ||
-      input.canTargetEnemy !== previous.canTargetEnemy
+      input.canTargetEnemy !== previous.canTargetEnemy ||
+      input.canTargetMount !== previous.canTargetMount
     ) {
       this.cancelPointerPress();
       this.commandInput = input;
       if (selectionChanged || input.contextual !== previous.contextual) this.updateSelectionRings();
       if (input.contextual !== previous.contextual) this.queueProjection();
+      this.queueHoverUpdate();
+    } else if (
+      input.availableMountIds.length !== previous.availableMountIds.length ||
+      input.availableMountIds.some((id, index) => id !== previous.availableMountIds[index])
+    ) {
+      this.commandInput = input;
       this.queueHoverUpdate();
     }
   }
@@ -1565,6 +1579,7 @@ export class BattlefieldScene {
       (animal) => animal.entityId === entityId && animal.visibility === 'visible',
     );
     if (!contact) return;
+    this.inspectedAnimalId = entityId;
     this.camera.movement.resetZoomVelocity();
     this.camera.movement.resetRotationVelocity();
     this.camera.movement.resetPanVelocity();
@@ -1868,7 +1883,7 @@ export class BattlefieldScene {
       return;
     }
     if (!down.shiftedGround && (!down.plainLeft || this.hasOrderModifier(event))) return;
-    const target = this.pickPointerTarget(ray);
+    const target = this.pickPointerTarget(ray, !down.shiftedGround);
     if (down.shiftedGround) {
       if (target.kind !== 'surface' || !this.commandInput.canPlaceWaypoint) return;
       const destination = this.pickMoveDestination(ray);
@@ -1887,6 +1902,8 @@ export class BattlefieldScene {
       this.callbacks.onSelectEntity(target.entityId);
     } else if (target.kind === 'enemy' && this.commandInput.canTargetEnemy) {
       this.callbacks.onAttackEntity(target.entityId, event.timeStamp);
+    } else if (target.kind === 'horse') {
+      this.callbacks.onMountEntity(target.entityId);
     } else if (
       target.kind === 'surface' &&
       this.hasCommandSelection &&
@@ -2035,7 +2052,7 @@ export class BattlefieldScene {
     );
   }
 
-  private pickPointerTarget(ray: Ray): PointerTarget {
+  private pickPointerTarget(ray: Ray, allowMount = false): PointerTarget {
     const pick = this.scene.pickWithRay(
       ray,
       (mesh) =>
@@ -2066,7 +2083,31 @@ export class BattlefieldScene {
     ) {
       return { kind: 'enemy', entityId: enemyId };
     }
-    return friendlyId || enemyId ? { kind: 'blocked' } : { kind: 'surface' };
+    if (friendlyId || enemyId) return { kind: 'blocked' };
+    if (
+      allowMount &&
+      this.hasCommandSelection &&
+      this.commandInput.canTargetMount &&
+      this.animals
+    ) {
+      const horse = this.scene.pickWithRay(
+        ray,
+        (mesh) =>
+          mesh.isEnabled() && mesh.isVisible && this.animals?.mountBodyId(mesh) !== undefined,
+      );
+      const horseId = horse?.pickedMesh && this.animals.mountBodyId(horse.pickedMesh);
+      if (
+        horseId &&
+        (!pick?.hit || horse.distance < pick.distance) &&
+        this.observation?.animalContacts?.some(
+          ({ entityId, species, visibility }) =>
+            entityId === horseId && species === 'horse' && visibility === 'visible',
+        )
+      ) {
+        return { kind: 'horse', entityId: horseId };
+      }
+    }
+    return { kind: 'surface' };
   }
 
   private pickWaypointMarker(ray: Ray, occluderDistance: number): WaypointHit | undefined {
@@ -2164,7 +2205,11 @@ export class BattlefieldScene {
 
   private trackHover(event: PointerEvent): void {
     if (event.pointerType === 'touch' || event.buttons !== 0) return;
-    this.hoverPointer = { x: event.clientX, y: event.clientY };
+    this.hoverPointer = {
+      x: event.clientX,
+      y: event.clientY,
+      plain: !this.hasOrderModifier(event),
+    };
     this.queueHoverUpdate();
   }
 
@@ -2176,7 +2221,7 @@ export class BattlefieldScene {
       const pointer = this.hoverPointer;
       if (!pointer) return;
       const ray = this.pointerRay(pointer.x, pointer.y);
-      const target = ray ? this.pickPointerTarget(ray) : undefined;
+      const target = ray ? this.pickPointerTarget(ray, pointer.plain) : undefined;
       const attacking = target?.kind === 'enemy' && this.commandInput.canTargetEnemy;
       const entity =
         target?.kind === 'friendly' || attacking ? this.figures.get(target.entityId) : undefined;
@@ -2189,11 +2234,22 @@ export class BattlefieldScene {
         this.hoverRing.position.set(position.x, height + 0.095, position.z);
         this.hoverRing.material = attacking ? this.attackMaterial : this.friendlyHoverMaterial;
       }
-      let action: 'select' | 'remove-waypoint' | 'attack' | 'waypoint' | undefined;
+      let action:
+        | 'select'
+        | 'remove-waypoint'
+        | 'attack'
+        | 'waypoint'
+        | 'mount'
+        | 'mount-unavailable'
+        | undefined;
       if (target?.kind === 'friendly') action = 'select';
       else if (target?.kind === 'waypoint') action = 'remove-waypoint';
       else if (attacking) action = 'attack';
-      else if (
+      else if (target?.kind === 'horse') {
+        action = this.commandInput.availableMountIds.includes(target.entityId)
+          ? 'mount'
+          : 'mount-unavailable';
+      } else if (
         target?.kind === 'surface' &&
         ray &&
         this.hasCommandSelection &&
@@ -2204,6 +2260,8 @@ export class BattlefieldScene {
       }
       if (action) this.canvas.dataset.pointerAction = action;
       else this.canvas.removeAttribute('data-pointer-action');
+      if (target?.kind === 'horse') this.canvas.dataset.mountTargetId = target.entityId;
+      else this.canvas.removeAttribute('data-mount-target-id');
     });
   }
 
@@ -2211,6 +2269,7 @@ export class BattlefieldScene {
     this.hoverPointer = null;
     this.hoverRing.setEnabled(false);
     this.canvas.removeAttribute('data-pointer-action');
+    this.canvas.removeAttribute('data-mount-target-id');
   }
 
   private installPointerControls(): void {
@@ -4054,6 +4113,16 @@ export class BattlefieldScene {
               new Viewport(0, 0, width, height),
             )
           : undefined;
+        const horseId = this.commandInput.contextual ? this.inspectedAnimalId : undefined;
+        const horseCenter = horseId ? this.animals?.horseTorsoCenter(horseId) : undefined;
+        const horseProjection = horseCenter
+          ? Vector3.Project(
+              horseCenter,
+              Matrix.IdentityReadOnly,
+              this.scene.getTransformMatrix(),
+              new Viewport(0, 0, width, height),
+            )
+          : undefined;
         this.callbacks.onContactVisual({
           ...(visibleEnemy && enemyProjection
             ? {
@@ -4061,6 +4130,15 @@ export class BattlefieldScene {
                   entityId: visibleEnemy.entityId,
                   xRatio: enemyProjection.x / width,
                   yRatio: enemyProjection.y / height,
+                },
+              }
+            : {}),
+          ...(horseId && horseProjection
+            ? {
+                inspectedHorse: {
+                  entityId: horseId,
+                  xRatio: horseProjection.x / width,
+                  yRatio: horseProjection.y / height,
                 },
               }
             : {}),

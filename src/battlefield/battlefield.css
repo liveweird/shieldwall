@@ -21,8 +21,13 @@
   outline-offset: -3px;
 }
 
-.shieldwall-battlefield canvas[data-pointer-action='select'] {
+.shieldwall-battlefield canvas[data-pointer-action='select'],
+.shieldwall-battlefield canvas[data-pointer-action='mount'] {
   cursor: pointer;
+}
+
+.shieldwall-battlefield canvas[data-pointer-action='mount-unavailable'] {
+  cursor: not-allowed;
 }
 
 .shieldwall-battlefield canvas[data-pointer-action='remove-waypoint'] {
