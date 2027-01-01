@@ -221,6 +221,13 @@ import {
   createAbandonedVillageScenario,
 } from '../../packages/simulation/src/abandonedVillageScenario.js';
 import {
+  createOldCemeteryScenario,
+  OLD_CEMETERY_DESTINATION,
+  OLD_CEMETERY_GROUP_ID,
+  OLD_CEMETERY_ROUTES,
+  OLD_CEMETERY_SCENARIO_ID,
+} from '../../packages/simulation/src/oldCemeteryScenario.js';
+import {
   createRaisedBridgeScenario,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_NORTH_DESTINATION,
@@ -717,6 +724,7 @@ const isCrossroadsInnArena = query.get('arena') === CROSSROADS_INN_SCENARIO_ID;
 const isBridgeFordArena = query.get('arena') === BRIDGE_FORD_SCENARIO_ID;
 const isMarshBasinArena = query.get('arena') === MARSH_BASIN_SCENARIO_ID;
 const isAbandonedVillageArena = query.get('arena') === ABANDONED_VILLAGE_SCENARIO_ID;
+const isOldCemeteryArena = query.get('arena') === OLD_CEMETERY_SCENARIO_ID;
 const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
@@ -1142,6 +1150,7 @@ const hasTerrain =
   isBridgeFordArena ||
   isMarshBasinArena ||
   isAbandonedVillageArena ||
+  isOldCemeteryArena ||
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isDromedaryArena ||
@@ -1203,6 +1212,7 @@ const commandArenas = [
   BRIDGE_FORD_SCENARIO_ID,
   MARSH_BASIN_SCENARIO_ID,
   ABANDONED_VILLAGE_SCENARIO_ID,
+  OLD_CEMETERY_SCENARIO_ID,
   'barricade-trial',
   'terrain-traffic',
   'shallow-crossing',
@@ -1574,6 +1584,8 @@ function createCommandScenario() {
       return createMarshBasinScenario();
     case ABANDONED_VILLAGE_SCENARIO_ID:
       return createAbandonedVillageScenario();
+    case OLD_CEMETERY_SCENARIO_ID:
+      return createOldCemeteryScenario();
     case 'cover-route':
       return createCoverRouteScenario(coverRouteArchers);
     case 'flanking-trial':
@@ -2117,6 +2129,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Causeway and Ford', BRIDGE_FORD_SCENARIO_ID, isBridgeFordArena),
       scenario('Marsh Basin', MARSH_BASIN_SCENARIO_ID, isMarshBasinArena),
       scenario('Abandoned Village', ABANDONED_VILLAGE_SCENARIO_ID, isAbandonedVillageArena),
+      scenario('Old Cemetery', OLD_CEMETERY_SCENARIO_ID, isOldCemeteryArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
     ],
@@ -4385,6 +4398,7 @@ function CommandBattle({
                       isBridgeFordArena ||
                       isMarshBasinArena ||
                       isAbandonedVillageArena ||
+                      isOldCemeteryArena ||
                       isFerryArena ||
                       isCombinedSkirmishArena ||
                       isFrankishEstateArena ||
@@ -4493,6 +4507,8 @@ function CommandBattle({
                 'Causeway and Ford'
               ) : isMarshBasinArena ? (
                 'Marsh Basin'
+              ) : isOldCemeteryArena ? (
+                'Old Cemetery'
               ) : isAbandonedVillageArena ? (
                 'Abandoned Village'
               ) : isFrankishArchersArena ? (
@@ -5303,6 +5319,38 @@ function CommandBattle({
                         destinationMeters: destination,
                         destinationFacingRadians: 0,
                         ...(remaining.length ? { remainingWaypointsMeters: remaining } : {}),
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isOldCemeteryArena && selectedGroup?.groupId === OLD_CEMETERY_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="old-cemetery-help">
+                  Both paths use the south gate. The chapel screens the west path. The east aisle is
+                  shorter, and a standing scout can see over the graves.
+                </p>
+                {[
+                  { label: 'Follow the chapel path', route: OLD_CEMETERY_ROUTES.chapel },
+                  { label: 'Walk between the graves', route: OLD_CEMETERY_ROUTES.graves },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="old-cemetery-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(OLD_CEMETERY_DESTINATION.x));
+                      setDestinationZ(String(OLD_CEMETERY_DESTINATION.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        destinationFacingRadians: OLD_CEMETERY_DESTINATION.facingRadians,
+                        remainingWaypointsMeters: remaining,
                       });
                     }}
                   >

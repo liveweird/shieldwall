@@ -640,6 +640,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 
 - [ ] **L20g — Old cemetery**
   - Build a chapel and churchyard with graves, a wall, trees and paths. Keep the main approaches readable and qualify when the wall, gate and denser grave rows change movement and cover.
+  - Status: Feedback. Both two-warrior routes enter the same 2.8 m gate and reach the same point. The chapel path took 631 ticks and screened the line from Hill at all 22 sampled midway ticks. The grave aisle took 541 ticks and exposed the line at all 21 sampled ticks. Eight grave slabs impede feet and low arrows while standing sight clears. Both routes passed browser and exact replay checks. [Old Cemetery checkpoint](../docs/development/l20-old-cemetery-checkpoint.md).
 
 - [ ] **L20h — Inhabited village**
   - Combine a working square, chapel, wells, homes, utility buildings and fenced plots. Arrange lanes, gates and open yards for distinct approaches with room for larger formations.

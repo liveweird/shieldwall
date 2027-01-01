@@ -83,6 +83,13 @@ import {
   ABANDONED_VILLAGE_WALL_PREFIX,
 } from '../../packages/simulation/src/abandonedVillageScenario.js';
 import {
+  OLD_CEMETERY_CHAPEL_ID,
+  OLD_CEMETERY_GRAVE_PREFIX,
+  OLD_CEMETERY_PIER_PREFIX,
+  OLD_CEMETERY_SCENARIO_ID,
+  OLD_CEMETERY_WALL_PREFIX,
+} from '../../packages/simulation/src/oldCemeteryScenario.js';
+import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
@@ -109,6 +116,7 @@ import {
   isFrankishEstateObstacle,
 } from './frankishEstateArt.js';
 import { createFieldstoneWallArt } from './fieldstoneWallArt.js';
+import { createOldCemeteryArt } from './oldCemeteryArt.js';
 import { createTimberCausewayArt, createTimberCausewayParapetArt } from './bridgeFordArt.js';
 import { createStoneWellArt, createTimberBarrierArt } from './arenaProps.js';
 import { BattlefieldKeyboardCamera } from './keyboardCamera.js';
@@ -2463,22 +2471,24 @@ export class BattlefieldScene {
           ? 'wooded-gorge'
           : scenarioId === MARSH_BASIN_SCENARIO_ID
             ? 'marsh'
-            : scenarioId === ABANDONED_VILLAGE_SCENARIO_ID
-              ? 'abandoned-village'
-              : scenarioId === 'frankish-estate'
-                ? 'frankish-estate'
-                : cliffHamlet
-                  ? 'cliff-hamlet'
-                  : scenarioId === 'barricade-trial-open' ||
-                      scenarioId === 'barricade-trial-barricaded'
-                    ? 'barricade-trial'
-                    : structureIds.length > 0
-                      ? 'timber'
-                      : specification?.cells.some(
-                            ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
-                          )
-                        ? 'ford'
-                        : 'meadow';
+            : scenarioId === OLD_CEMETERY_SCENARIO_ID
+              ? 'old-cemetery'
+              : scenarioId === ABANDONED_VILLAGE_SCENARIO_ID
+                ? 'abandoned-village'
+                : scenarioId === 'frankish-estate'
+                  ? 'frankish-estate'
+                  : cliffHamlet
+                    ? 'cliff-hamlet'
+                    : scenarioId === 'barricade-trial-open' ||
+                        scenarioId === 'barricade-trial-barricaded'
+                      ? 'barricade-trial'
+                      : structureIds.length > 0
+                        ? 'timber'
+                        : specification?.cells.some(
+                              ({ waterSurfaceMeters }) => waterSurfaceMeters !== undefined,
+                            )
+                          ? 'ford'
+                          : 'meadow';
       if (enteringCliffHamlet) this.camera.alpha = -1.08;
       this.terrainModel = specification ? new TerrainModel(bounds, specification) : undefined;
       this.vegetationMeshes = [];
@@ -2637,6 +2647,16 @@ export class BattlefieldScene {
       : [];
     if (warehouses.length > 0)
       createRiverbankWarehouseArt(this.scene, this.obstacleRoot, warehouses, this.shadows);
+    const oldCemetery = scenarioId === OLD_CEMETERY_SCENARIO_ID;
+    if (oldCemetery) {
+      const chapel = observedObstacles.find(
+        ({ obstacleId }) => obstacleId === OLD_CEMETERY_CHAPEL_ID,
+      );
+      const graves = observedObstacles.filter(({ obstacleId }) =>
+        obstacleId.startsWith(OLD_CEMETERY_GRAVE_PREFIX),
+      );
+      createOldCemeteryArt(this.scene, this.obstacleRoot, chapel, graves, this.shadows);
+    }
     const ordinaryObstacles = observedObstacles.filter(
       ({ obstacleId }) =>
         !isFrankishEstateObstacle(scenarioId, obstacleId) &&
@@ -2649,6 +2669,25 @@ export class BattlefieldScene {
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
       if (crossroadsBuildings.includes(obstacle) || warehouses.includes(obstacle)) continue;
+      if (oldCemetery) {
+        const { obstacleId } = obstacle;
+        if (
+          obstacleId === OLD_CEMETERY_CHAPEL_ID ||
+          obstacleId.startsWith(OLD_CEMETERY_GRAVE_PREFIX)
+        )
+          continue;
+        const pier = obstacleId.startsWith(OLD_CEMETERY_PIER_PREFIX);
+        if (pier || obstacleId.startsWith(OLD_CEMETERY_WALL_PREFIX)) {
+          const wall = createFieldstoneWallArt(
+            this.scene,
+            this.obstacleRoot,
+            obstacle,
+            pier ? 'pier' : 'wall',
+          );
+          this.shadows.addShadowCaster(wall, false);
+          continue;
+        }
+      }
       if (abandonedVillage) {
         const rubble = obstacle.obstacleId.startsWith(ABANDONED_VILLAGE_RUBBLE_PREFIX);
         if (rubble || obstacle.obstacleId.startsWith(ABANDONED_VILLAGE_WALL_PREFIX)) {
