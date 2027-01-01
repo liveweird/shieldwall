@@ -244,7 +244,8 @@ function buildVegetation(
     art === 'frankish-estate' ||
     art === 'marsh' ||
     art === 'abandoned-village' ||
-    art === 'old-cemetery';
+    art === 'old-cemetery' ||
+    art === 'inhabited-village';
   const bark = material(scene, 'woodland-bark', variedWoodland ? Color3.White() : appearance.bark);
   const canopy = material(
     scene,

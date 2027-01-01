@@ -228,6 +228,13 @@ import {
   OLD_CEMETERY_SCENARIO_ID,
 } from '../../packages/simulation/src/oldCemeteryScenario.js';
 import {
+  createInhabitedVillageScenario,
+  INHABITED_VILLAGE_DESTINATION,
+  INHABITED_VILLAGE_GROUP_ID,
+  INHABITED_VILLAGE_ROUTES,
+  INHABITED_VILLAGE_SCENARIO_ID,
+} from '../../packages/simulation/src/inhabitedVillageScenario.js';
+import {
   createRaisedBridgeScenario,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_NORTH_DESTINATION,
@@ -725,6 +732,7 @@ const isBridgeFordArena = query.get('arena') === BRIDGE_FORD_SCENARIO_ID;
 const isMarshBasinArena = query.get('arena') === MARSH_BASIN_SCENARIO_ID;
 const isAbandonedVillageArena = query.get('arena') === ABANDONED_VILLAGE_SCENARIO_ID;
 const isOldCemeteryArena = query.get('arena') === OLD_CEMETERY_SCENARIO_ID;
+const isInhabitedVillageArena = query.get('arena') === INHABITED_VILLAGE_SCENARIO_ID;
 const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
@@ -1151,6 +1159,7 @@ const hasTerrain =
   isMarshBasinArena ||
   isAbandonedVillageArena ||
   isOldCemeteryArena ||
+  isInhabitedVillageArena ||
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isDromedaryArena ||
@@ -1213,6 +1222,7 @@ const commandArenas = [
   MARSH_BASIN_SCENARIO_ID,
   ABANDONED_VILLAGE_SCENARIO_ID,
   OLD_CEMETERY_SCENARIO_ID,
+  INHABITED_VILLAGE_SCENARIO_ID,
   'barricade-trial',
   'terrain-traffic',
   'shallow-crossing',
@@ -1586,6 +1596,8 @@ function createCommandScenario() {
       return createAbandonedVillageScenario();
     case OLD_CEMETERY_SCENARIO_ID:
       return createOldCemeteryScenario();
+    case INHABITED_VILLAGE_SCENARIO_ID:
+      return createInhabitedVillageScenario();
     case 'cover-route':
       return createCoverRouteScenario(coverRouteArchers);
     case 'flanking-trial':
@@ -2130,6 +2142,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Marsh Basin', MARSH_BASIN_SCENARIO_ID, isMarshBasinArena),
       scenario('Abandoned Village', ABANDONED_VILLAGE_SCENARIO_ID, isAbandonedVillageArena),
       scenario('Old Cemetery', OLD_CEMETERY_SCENARIO_ID, isOldCemeteryArena),
+      scenario('Inhabited Village', INHABITED_VILLAGE_SCENARIO_ID, isInhabitedVillageArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
     ],
@@ -4399,6 +4412,7 @@ function CommandBattle({
                       isMarshBasinArena ||
                       isAbandonedVillageArena ||
                       isOldCemeteryArena ||
+                      isInhabitedVillageArena ||
                       isFerryArena ||
                       isCombinedSkirmishArena ||
                       isFrankishEstateArena ||
@@ -4507,6 +4521,8 @@ function CommandBattle({
                 'Causeway and Ford'
               ) : isMarshBasinArena ? (
                 'Marsh Basin'
+              ) : isInhabitedVillageArena ? (
+                'Inhabited Village'
               ) : isOldCemeteryArena ? (
                 'Old Cemetery'
               ) : isAbandonedVillageArena ? (
@@ -5351,6 +5367,38 @@ function CommandBattle({
                         destinationMeters: destination,
                         destinationFacingRadians: OLD_CEMETERY_DESTINATION.facingRadians,
                         remainingWaypointsMeters: remaining,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isInhabitedVillageArena && selectedGroup?.groupId === INHABITED_VILLAGE_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="inhabited-village-help">
+                  The south gate admits Reed's full line. The west lane is screened by the chapel
+                  and takes the rank through the gate one warrior at a time.
+                </p>
+                {[
+                  { label: 'Enter through the south gate', route: INHABITED_VILLAGE_ROUTES.south },
+                  { label: 'Take the west chapel lane', route: INHABITED_VILLAGE_ROUTES.west },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="inhabited-village-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(INHABITED_VILLAGE_DESTINATION.x));
+                      setDestinationZ(String(INHABITED_VILLAGE_DESTINATION.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: { x: destination.x, z: destination.z },
+                        destinationFacingRadians: destination.facingRadians,
+                        ...(remaining.length ? { remainingWaypointsMeters: remaining } : {}),
                       });
                     }}
                   >

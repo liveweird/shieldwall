@@ -169,12 +169,38 @@ export function createPropCollider(
   return mesh;
 }
 
+function addPalisadeFace(
+  data: PropGeometry,
+  face: PropFace,
+  base: number,
+  height: number,
+  seed: number,
+): void {
+  const oak = new Color3(0.44, 0.34, 0.23);
+  const seam = new Color3(0.26, 0.2, 0.14);
+  const boards = Math.max(1, Math.ceil(face.span / 0.52));
+  const railBottom = base + height * 0.66;
+  const railTop = base + height * 0.72;
+  addPropPanel(data, face, 0, face.span, railBottom, railTop, 0, oak.scale(0.78));
+  for (let column = 0; column < boards; column += 1) {
+    const left = (column * face.span) / boards;
+    const right = ((column + 1) * face.span) / boards;
+    const joint = Math.min(0.026, (right - left) * 0.09);
+    const post = column === 0 || column === boards - 1 || column % 7 === 0;
+    const color = oak.scale(propShade(seed, 0, column) * (post ? 0.84 : 1));
+    addPropPanel(data, face, left, left + joint, base, railBottom, 0, seam);
+    addPropPanel(data, face, left + joint, right, base, railBottom, 0, color);
+    addPropPanel(data, face, left, left + joint, railTop, base + height, 0, seam);
+    addPropPanel(data, face, left + joint, right, railTop, base + height, 0, color.scale(1.08));
+  }
+}
+
 /** Closed, plank-faced timber volumes retain the full movement and projectile cover envelope. */
 export function createTimberBarrierArt(
   scene: Scene,
   root: TransformNode,
   obstacle: ArenaObstacle,
-  variant: 'fence' | 'barricade' | 'gate' = 'fence',
+  variant: 'fence' | 'barricade' | 'gate' | 'palisade' = 'fence',
 ): Mesh {
   const data = propGeometry();
   const base = obstacle.baseElevationMeters ?? 0;
@@ -182,7 +208,13 @@ export function createTimberBarrierArt(
   const oak = new Color3(0.41, 0.29, 0.17);
   const seam = new Color3(0.23, 0.15, 0.09);
   const iron = new Color3(0.16, 0.16, 0.14);
+  const { minX, minZ } = obstacle.boundsMeters;
+  const seed = Math.round(minX * 100) * 31 + Math.round(minZ * 100) * 53;
   for (const [side, face] of propFaces(obstacle.boundsMeters).entries()) {
+    if (variant === 'palisade') {
+      addPalisadeFace(data, face, base, height, seed + side);
+      continue;
+    }
     const boards = Math.max(1, Math.ceil(face.span / 0.32));
     const rows = 12;
     for (let column = 0; column < boards; column += 1) {
@@ -206,7 +238,12 @@ export function createTimberBarrierArt(
       }
     }
   }
-  addPropTop(data, obstacle.boundsMeters, base + height, oak.scale(1.05));
+  addPropTop(
+    data,
+    obstacle.boundsMeters,
+    base + height,
+    oak.scale(variant === 'palisade' ? 0.91 : 1.05),
+  );
   addPropTop(data, obstacle.boundsMeters, base, seam);
   const mesh = createPropMesh(scene, root, `obstacle-${obstacle.obstacleId}`, data);
   mesh.isPickable = true;

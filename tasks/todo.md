@@ -644,6 +644,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 
 - [ ] **L20h — Inhabited village**
   - Combine a working square, chapel, wells, homes, utility buildings and fenced plots. Arrange lanes, gates and open yards for distinct approaches with room for larger formations.
+  - Status: Feedback. The 24-warrior village has a paved square, closed chapel, homes, storage buildings, two wells and fenced plots. All six from the same Reed line cross the south gate together and arrive at tick 433. The west lane screens the line and admits one warrior at a time, arriving at tick 1,312. Both end in the same six-file rank and pass browser and exact replay checks. [Inhabited Village checkpoint](../docs/development/l20-inhabited-village-checkpoint.md).
 
 - [ ] **L20i — Riverbank and port**
   - Build a waterfront with a landing, tracks, storage buildings and approaches along the banks. Distinguish quays, sand, mud and water limits. Connect to L02 transport where the layout supports it.
