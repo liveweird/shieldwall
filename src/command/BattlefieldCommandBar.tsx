@@ -1,0 +1,82 @@
+import { useId, useState } from 'react';
+
+const commandIcons = {
+  move: 'M3 12h17m-7-7 7 7-7 7',
+  engage: 'm4 20 4-4m-2-2 4 4m-2-2L18 6l3-3-1 5L10 18M4 4l5 5m5 5 6 6m-5-2 3-3',
+  hold: 'M12 3 4 6v5c0 4 3 7 8 10 5-3 8-6 8-10V6l-8-3Zm-3 9h6',
+  rally: 'M5 21V4m0 1h14l-3 4 3 4H5',
+  shoot: 'M5 3c9 0 16 7 16 16L5 3Zm2 14L21 3m-5 0h5v5M3 21l4-4',
+  mount: 'M4 20h10m-5 0V5m-4 4 4-4 4 4m1 5h6v4h-6',
+  dismount: 'M4 20h10m-5-2V3m-4 11 4 4 4-4m1-8h6v4h-6',
+} as const;
+
+export type BattlefieldCommandIcon = keyof typeof commandIcons;
+
+export interface BattlefieldCommandAction {
+  slot: string;
+  icon: BattlefieldCommandIcon;
+  label: string;
+  unavailable?: string;
+  form?: string;
+}
+
+export function BattlefieldCommandBar({
+  actions,
+  onExecute,
+}: {
+  actions: BattlefieldCommandAction[];
+  onExecute: (icon: BattlefieldCommandIcon) => void;
+}) {
+  const id = useId();
+  const [hoveredSlot, setHoveredSlot] = useState<string>();
+  const [focusedSlot, setFocusedSlot] = useState<string>();
+  const hovered = actions.find(({ slot }) => slot === hoveredSlot);
+  const active = hovered?.unavailable ? hovered : actions.find(({ slot }) => slot === focusedSlot);
+  return (
+    <div className="command-preview__command-bar" role="group" aria-label="Battlefield commands">
+      <div className="command-preview__command-icons">
+        {actions.map(({ slot, icon, label, unavailable, form }) => (
+          <button
+            key={slot}
+            type={form ? 'submit' : 'button'}
+            form={form}
+            aria-disabled={Boolean(unavailable)}
+            aria-describedby={unavailable ? `${id}-${slot}` : undefined}
+            onMouseEnter={() => setHoveredSlot(slot)}
+            onMouseLeave={() => setHoveredSlot(undefined)}
+            onFocus={() => {
+              setHoveredSlot(undefined);
+              setFocusedSlot(slot);
+            }}
+            onBlur={() => setFocusedSlot(undefined)}
+            onClick={(event) => {
+              if (unavailable) event.preventDefault();
+              else if (!form) onExecute(icon);
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                d={commandIcons[icon]}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            {label}
+          </button>
+        ))}
+      </div>
+      {actions.map(
+        ({ slot, unavailable }) =>
+          unavailable && (
+            <span key={slot} id={`${id}-${slot}`} hidden>
+              {unavailable}
+            </span>
+          ),
+      )}
+      {active?.unavailable && <p aria-hidden="true">{active.unavailable}</p>}
+    </div>
+  );
+}
