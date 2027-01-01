@@ -395,57 +395,74 @@ const { values } = parseArgs({
     'trace-dir': { type: 'string' },
     'ranged-diagnostics': { type: 'boolean' },
     'bow-commitment': { type: 'boolean' },
+    'combined-size': { type: 'string' },
+    'combined-seed': { type: 'string', multiple: true },
+    'combined-only': { type: 'boolean' },
   },
 });
 const traceDir = values['trace-dir'];
 const rangedDiagnostics = values['ranged-diagnostics'] ?? false;
 const bowCommitment = values['bow-commitment'] ?? false;
+const rawSize = values['combined-size'] ?? '24';
+if (rawSize !== '24' && rawSize !== '80') throw new Error('--combined-size must be 24 or 80.');
+const combinedSize = rawSize === '24' ? 24 : 80;
+const combinedSeeds = values['combined-seed']?.map((value) => {
+  const seed = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(seed) || seed > 4_294_967_295)
+    throw new Error('--combined-seed must be a decimal integer from 0 to 4294967295.');
+  return seed;
+}) ?? [13_116, 13_117, 13_118, 13_119];
+if (new Set(combinedSeeds).size !== combinedSeeds.length)
+  throw new Error('--combined-seed values must be unique.');
+const combinedOnly = values['combined-only'] ?? false;
 if (traceDir) await mkdir(traceDir, { recursive: true });
 await initializeRapier();
 
 const mixedScenario = createRangedSkirmishScenario();
-const mixed = await qualify(
-  {
-    scenario: mixedScenario,
-    finalTick: mixedScenario.skirmish!.timeLimitTicks,
-    orders: [
-      ['reed-wall', { kind: 'engage' }],
-      ['reed-reserve', { kind: 'shoot' }],
-    ],
-  },
-  traceDir,
-);
-const combinedCases = [];
-for (const seed of [13_116, 13_117, 13_118, 13_119]) {
-  const scenario = createCombinedSkirmishScenario();
-  scenario.seed = seed;
-  scenario.skirmish!.aiFactionIds = [...scenario.factionIds];
-  combinedCases.push(
-    await qualify({ scenario, finalTick: scenario.skirmish!.timeLimitTicks }, traceDir),
-  );
-}
-const [combined, ...combinedReplicates] = combinedCases;
+const mixed = combinedOnly
+  ? null
+  : await qualify(
+      {
+        scenario: mixedScenario,
+        finalTick: mixedScenario.skirmish!.timeLimitTicks,
+        orders: [
+          ['reed-wall', { kind: 'engage' }],
+          ['reed-reserve', { kind: 'shoot' }],
+        ],
+      },
+      traceDir,
+    );
 
-const bowCommitmentCases = [];
-if (bowCommitment) {
-  for (const seed of [13_116, 13_117, 13_118, 13_119]) {
-    const scenario = createCombinedSkirmishScenario(24, { bowCommitment: true });
+async function qualifyCombined(commitment: boolean) {
+  const cases = [];
+  for (const seed of combinedSeeds) {
+    const scenario = createCombinedSkirmishScenario(combinedSize, { bowCommitment: commitment });
     scenario.seed = seed;
     scenario.skirmish!.aiFactionIds = [...scenario.factionIds];
-    bowCommitmentCases.push(
+    cases.push(
       await qualify(
-        { scenario, finalTick: scenario.skirmish!.timeLimitTicks, caseSuffix: 'bow-commitment' },
+        {
+          scenario,
+          finalTick: scenario.skirmish!.timeLimitTicks,
+          ...(commitment ? { caseSuffix: 'bow-commitment' } : {}),
+        },
         traceDir,
       ),
     );
   }
+  return cases;
 }
 
+const [combined, ...combinedReplicates] = await qualifyCombined(false);
+const bowCommitmentCases = bowCommitment ? await qualifyCombined(true) : [];
+
 const stationaryTrials = [];
-for (const seed of Array.from({ length: 8 }, (_, index) => 16_000 + index)) {
-  const shieldFront = await qualify(stationaryTarget(seed, 'front'), traceDir);
-  const shieldBack = await qualify(stationaryTarget(seed, 'back'), traceDir);
-  stationaryTrials.push({ seed, shieldFront, shieldBack });
+if (!combinedOnly) {
+  for (const seed of Array.from({ length: 8 }, (_, index) => 16_000 + index)) {
+    const shieldFront = await qualify(stationaryTarget(seed, 'front'), traceDir);
+    const shieldBack = await qualify(stationaryTarget(seed, 'back'), traceDir);
+    stationaryTrials.push({ seed, shieldFront, shieldBack });
+  }
 }
 
 process.stdout.write(

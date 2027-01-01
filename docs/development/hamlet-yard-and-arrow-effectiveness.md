@@ -61,3 +61,32 @@ docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualific
 ```
 
 The overnight runs saved local traces, results and logs under `test-results/overnight-2027-01-01/hamlet-sim/`, `test-results/overnight-2027-01-01/l18/replicates/` and `test-results/overnight-2027-01-01/qualification/`.
+
+## Wider Bow Commitment qualification
+
+Sixteen matched 24-warrior matches covered seeds `13116` through `13131`. Both CPUs used the same fixture in each pair. The trial only changes how the CPU handles routine Rally during viable bow draws. The original four pairs matched the earlier trace files. Every one of the 44 traces in the 24- and 80-warrior samples replayed exactly.
+
+| 24-warrior sample | Standard orders | Finish viable draws |
+| --- | ---: | ---: |
+| Releases | 399 | 565 |
+| Body hits | 104 | 155 |
+| Shield blocks | 226 | 324 |
+| Misses | 69 | 86 |
+| Recorded arrow wounds | 104 | 153 |
+| Executed-order draw cancellations | 434 | 99 |
+| Rally cancellations | 348 | 14 |
+| Move cancellations | 54 | 53 |
+| Hold cancellations | 32 | 32 |
+
+Eight pairs had equal battle traces after accounting for build metadata and the trial's archer state. Seven changed the battle state but kept the outcome. Seed `13126` changed from a draw at tick 3,600 to a Hill victory at tick 2,244. The trial remains opt-in.
+
+All six 80-warrior pairs reached the same results and released zero arrows. In the `13120` probe, friendly infantry blocked a preferred lane in 152 of 180 bow-group evaluations from tick 1 to 900. Reed found eight clear lanes at tick 711. All eight archers started drawing at tick 742. At tick 771, one preferred lane became blocked by two friendly warriors. The CPU replaced Shoot with Move on the next tick and all eight archers cancelled. In the 24-warrior `13116` probe, both Reed archers had clear lanes at the start. Four archers across the two factions released at tick 92. The paired probes used different seeds. They establish the recorded opening events without isolating the effect of population, and the five other 80-warrior openings were not instrumented.
+
+The 80-warrior sample establishes replay and outcome continuity for these seeds. Its unused firing opportunities and any effect of the trial at that size remain unmeasured. Per-seed and lane-probe evidence is in `test-results/overnight-2027-01-01/arrow-matrix/`.
+
+The qualifier accepts repeated `--combined-seed` arguments and can skip the unrelated stations with `--combined-only`:
+
+```sh
+docker compose run --build --rm -T tools pnpm --silent exec tsx scripts/qualification/arrowEffectiveness.ts \
+  --combined-only --combined-size 80 --combined-seed 13120 --bow-commitment --ranged-diagnostics
+```
