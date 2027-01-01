@@ -4,6 +4,8 @@ import type { AnimalContact } from '../../packages/contracts/src/index.js';
 const LEGS = ['FL', 'FR', 'HL', 'HR'] as const;
 type LegSide = (typeof LEGS)[number];
 const TAU = Math.PI * 2;
+const MAX_LEG_EXTENSION = 1.09;
+const MAX_FOOTING_ADJUSTMENT_METERS = 0.18;
 
 interface HorseLeg {
   readonly side: LegSide;
@@ -91,7 +93,7 @@ function solveLeg(leg: HorseLeg, y: number, z: number, hoofPitch: number): void 
   // Allow for the distal joints extending under load. This also accommodates
   // the existing rider and saddle bounce when the opposite hoof is in swing.
   const scale = Math.min(
-    1.09,
+    MAX_LEG_EXTENSION,
     Math.max(1, (desired + 0.00001) / (leg.upperLength + leg.lowerLength)),
   );
   legReach(leg, scale);
@@ -116,6 +118,31 @@ function solveLeg(leg: HorseLeg, y: number, z: number, hoofPitch: number): void 
   pitch(leg.lower, lowerTurn);
   // Keep the sole parallel to the terrain in stance and allow the toe to trail in swing.
   pitch(leg.hoof, hoofPitch - upperTurn - lowerTurn);
+}
+
+type GroundHeight = (x: number, z: number) => number | undefined;
+
+function hoofGroundOffset(
+  leg: HorseLeg,
+  forward: number,
+  contact: AnimalContact,
+  heightAt: GroundHeight | undefined,
+): number {
+  if (!heightAt) return 0;
+  const { x, y, z } = contact.positionMeters;
+  const cos = Math.cos(contact.facingRadians);
+  const sin = Math.sin(contact.facingRadians);
+  const lateral = leg.upper.position.x + leg.lowerOffset.x + leg.hoofOffset.x;
+  const lengthwise = leg.upper.position.z + forward;
+  const height = heightAt(
+    x + cos * lateral + sin * lengthwise,
+    z - sin * lateral + cos * lengthwise,
+  );
+  // A nearby vertical edge can be beyond the reach of this ground-only presentation.
+  return Math.max(
+    -MAX_FOOTING_ADJUSTMENT_METERS,
+    Math.min(MAX_FOOTING_ADJUSTMENT_METERS, (height ?? y) - y),
+  );
 }
 
 /** Poses the fitted skin from visible battle state and its own bind joints. */
@@ -179,14 +206,19 @@ export class HorseRig {
     return new HorseRig(neck, head, tail, legs);
   }
 
-  apply(contact: AnimalContact, phase: number, rootOffsetY: number): void {
+  apply(
+    contact: AnimalContact,
+    phase: number,
+    rootOffsetY: number,
+    groundHeight?: GroundHeight,
+  ): number {
     const down = contact.activity === 'incapacitated';
     const rest = contact.activity === 'resting';
     const moving = isMoving(contact);
     const gait = gaitFor(contact.gait);
     const amplitude = Math.min(1, Math.max(0, contact.speedMetersPerSecond) / 0.9);
-    for (const [index, leg] of this.legs.entries()) {
-      if (down) {
+    if (down) {
+      for (const leg of this.legs) {
         const front = leg.side.startsWith('F');
         solveLeg(
           leg,
@@ -194,28 +226,49 @@ export class HorseRig {
           leg.restZ + (front ? 0.24 : -0.14),
           front ? -0.35 : 0.1,
         );
-        continue;
       }
-      if (!moving) {
-        legReach(leg, 1);
-        pitch(leg.upper, 0);
-        pitch(leg.lower, 0);
-        pitch(leg.hoof, 0);
-        continue;
-      }
-      const cycle = (phase + gait.offsets[index]) % 1;
-      const swing = cycle >= gait.stance;
-      const swingPhase = (cycle - gait.stance) / (1 - gait.stance);
-      const step = swing
-        ? -0.5 + swingPhase ** 2 * (3 - 2 * swingPhase)
-        : 0.5 - cycle / gait.stance;
-      const lift = swing ? Math.sin(Math.PI * swingPhase) : 0;
-      solveLeg(
-        leg,
-        leg.restY - rootOffsetY + lift * gait.lift * amplitude,
-        leg.restZ + step * gait.stanceTravel,
-        lift * 0.28,
+    } else {
+      const placements = this.legs.map((leg, index) => {
+        const cycle = (phase + gait.offsets[index]) % 1;
+        const swing = moving && cycle >= gait.stance;
+        const swingPhase = (cycle - gait.stance) / (1 - gait.stance);
+        const step = swing
+          ? -0.5 + swingPhase ** 2 * (3 - 2 * swingPhase)
+          : 0.5 - cycle / gait.stance;
+        const forward = leg.restZ + (moving ? step * gait.stanceTravel : 0);
+        const lift = swing ? Math.sin(Math.PI * swingPhase) : 0;
+        const groundOffset = hoofGroundOffset(leg, forward, contact, groundHeight);
+        return {
+          leg,
+          forward,
+          lift,
+          groundOffset,
+          height: leg.restY + groundOffset + lift * gait.lift * amplitude,
+        };
+      });
+      const hasUnevenFooting = placements.some(
+        ({ groundOffset }) => Math.abs(groundOffset) > 0.001,
       );
+      if (hasUnevenFooting) {
+        // Settle the whole body slightly if a downhill hoof would otherwise hang in the air.
+        // Tack, riders and draw shafts consume the same resulting offset.
+        let reachableOffset = rootOffsetY;
+        for (const { leg, forward, height } of placements) {
+          const reach = MAX_LEG_EXTENSION * (leg.upperLength + leg.lowerLength);
+          const vertical = Math.sqrt(Math.max(0, reach ** 2 - forward ** 2));
+          reachableOffset = Math.min(reachableOffset, height + vertical - 0.00001);
+        }
+        rootOffsetY = Math.max(rootOffsetY - MAX_FOOTING_ADJUSTMENT_METERS, reachableOffset);
+      }
+      for (const { leg, forward, lift, height } of placements) {
+        if (moving || hasUnevenFooting) solveLeg(leg, height - rootOffsetY, forward, lift * 0.28);
+        else {
+          legReach(leg, 1);
+          pitch(leg.upper, 0);
+          pitch(leg.lower, 0);
+          pitch(leg.hoof, 0);
+        }
+      }
     }
     const headMotion = moving
       ? Math.sin(phase * TAU) * amplitude
@@ -223,5 +276,6 @@ export class HorseRig {
     pitch(this.neck, down ? 0.33 : rest ? 0.22 : 0.045 * headMotion);
     pitch(this.head, down ? 0.19 : rest ? 0.12 : -0.022 * headMotion);
     pitch(this.tail, down ? 0.78 : 0, down || !moving ? 0 : Math.sin(phase * TAU + 0.7) * 0.14);
+    return rootOffsetY;
   }
 }
