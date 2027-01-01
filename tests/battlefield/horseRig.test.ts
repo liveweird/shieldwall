@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { Mesh, NullEngine, Scene } from '@babylonjs/core';
+import { Mesh, NullEngine, Scene, TransformNode, Vector3 } from '@babylonjs/core';
 import { describe, expect, it } from 'vitest';
 import type { AnimalContact } from '../../packages/contracts/src/index.js';
 import {
@@ -112,7 +112,7 @@ describe('fitted horse rig', () => {
           } as const;
           const phase = steps.sample(sample);
           const bob = 0.025 * Math.abs(Math.sin(index));
-          rig.apply(sample, phase, bob);
+          rig.apply(sample, phase, bob, undefined, steps);
           const point = hoof.computeWorldMatrix(true).getTranslation();
           frontZ.push(point.z + z);
           expect(point.y + bob).toBeCloseTo(0.16, 3);
@@ -154,4 +154,100 @@ describe('fitted horse rig', () => {
       engine.dispose();
     }
   });
+
+  it.each([
+    ['stand', 0],
+    ['walk', 0.9],
+    ['canter', 3],
+  ] as const)(
+    'keeps the planted hoof through a mounted %s turn across detail swaps',
+    async (gait, speedMetersPerSecond) => {
+      const engine = new NullEngine();
+      const scene = new Scene(engine);
+      scene.useRightHandedSystem = true;
+      const details: {
+        root: TransformNode;
+        rig: HorseRig;
+        hooves: TransformNode[];
+        dispose(): void;
+      }[] = [];
+      try {
+        for (const [detail, file] of [
+          ['high', 'bare-horse.glb'],
+          ['low', 'bare-horse-low.glb'],
+        ]) {
+          const bytes = await readFile(new URL(`../../public/assets/${file}`, import.meta.url));
+          const asset = await loadWarriorContainer(bytes, scene);
+          const instance = asset.instantiateModelsToScene((name) => `${detail}-${name}`);
+          const root = new TransformNode(`${detail}-horse`, scene);
+          for (const node of instance.rootNodes) node.parent = root;
+          details.push({
+            root,
+            rig: HorseRig.bind(instance.skeletons[0])!,
+            hooves: ['FL', 'FR', 'HL', 'HR'].map((side) =>
+              scene.getTransformNodeByName(`${detail}-Hoof.${side}`)!,
+            ),
+            dispose: () => {
+              instance.dispose();
+              asset.dispose();
+            },
+          });
+        }
+        const steps = new HorseStepCycle();
+        const pose = (detail: (typeof details)[number], contact: AnimalContact) => {
+          const phase = steps.sample(contact);
+          const y = detail.rig.apply(contact, phase, steps.stepping ? 0.01 : 0, () => 0, steps);
+          detail.root.position.set(contact.positionMeters.x, y, contact.positionMeters.z);
+          detail.root.rotation.y = contact.facingRadians;
+          return detail.hooves.map((hoof) => hoof.computeWorldMatrix(true).getTranslation());
+        };
+        const start = { ...HORSE, gait, speedMetersPerSecond, facingRadians: 2 * Math.PI - 0.035 };
+        const opening = pose(details[0], start);
+        let x = 0;
+        let z = 0;
+        const planted = opening[2];
+        let end = start;
+        let maxDrift = 0;
+        for (let tick = 1; tick <= 5; tick++) {
+          const facingRadians = (start.facingRadians + tick * 0.022) % (2 * Math.PI);
+          x += (Math.sin(facingRadians) * speedMetersPerSecond) / 30;
+          z += (Math.cos(facingRadians) * speedMetersPerSecond) / 30;
+          end = {
+            ...start,
+            positionMeters: { x, y: 0, z },
+            facingRadians,
+            observedTick: start.observedTick + tick,
+          };
+          const high = pose(details[0], end);
+          expect(steps.stepping).toBe(true);
+          expect(steps.phase).toBeGreaterThan(0);
+          const phase = steps.phase;
+          const low = pose(details[1], end);
+          expect(steps.phase).toBe(phase);
+          for (let leg = 0; leg < high.length; leg++)
+            expect(Vector3.Distance(high[leg], low[leg])).toBeLessThan(0.00001);
+          maxDrift = Math.max(maxDrift, Vector3.Distance(planted, high[2]));
+        }
+        expect(maxDrift).toBeLessThan(0.02);
+        const stopped: AnimalContact = {
+          ...end,
+          gait: 'stand',
+          speedMetersPerSecond: 0,
+          observedTick: end.observedTick + 1,
+        };
+        expect(pose(details[0], stopped)[2].y).toBeCloseTo(0.16, 5);
+        expect(steps.stepping).toBe(false);
+        expect(steps.phase).toBe(0);
+        pose(details[1], start);
+        expect(steps.phase).toBe(0);
+        console.info(
+          JSON.stringify({ gait, speedMetersPerSecond, maxMountedStanceDriftMeters: maxDrift }),
+        );
+      } finally {
+        for (const detail of details) detail.dispose();
+        scene.dispose();
+        engine.dispose();
+      }
+    },
+  );
 });

@@ -80,11 +80,14 @@ function renderDraft(scenario: Scenario, detail: 'high' | 'low', horseAssetGate?
 
   function update() {
     const { animalContacts, harnesses, vehicleContacts } = session.observe('reed');
-    animals.update(animalContacts!, tackRoles);
+    const telemetry = animals.update(animalContacts!, tackRoles);
     vehicles.update(vehicleContacts!, animalContacts, harnesses, (id) =>
       animals.horseBobMeters(id),
     );
-    return animalContacts!.find(({ entityId }) => entityId === DRAFT_HORSE_ID)!;
+    return {
+      horse: animalContacts!.find(({ entityId }) => entityId === DRAFT_HORSE_ID)!,
+      phase: telemetry.first!.gaitPhase,
+    };
   }
 
   return {
@@ -190,12 +193,14 @@ it.each([
       let movingTicks = 0;
       let previousYaw = Math.PI;
       let maxTurnSlideMeters = 0;
+      let turningStanceSamples = 0;
       const stanceStarts: (Vector3 | undefined)[] = [];
+      const previousCycles: number[] = [];
       for (let tick = 0; tick < 600; tick++) {
         if (tick === 240)
           issue(session, { kind: 'move', destinationMeters: { x: -7, z: -12 } }, 'turn');
         session.advanceTicks(1);
-        const horse = update();
+        const { horse, phase } = update();
         if (horse.speedMetersPerSecond <= 0.01) continue;
         movingTicks++;
         const yaw = horse.facingRadians;
@@ -215,11 +220,15 @@ it.each([
           );
           const ground = terrain.sample(sole)!.heightMeters;
           const clearance = sole.y - ground;
-          // Measure drift between consecutive near-ground samples for each sole.
-          if (Math.abs(clearance) < 0.005) stanceStarts[index] ??= sole;
-          else stanceStarts[index] = undefined;
+          // Trot plants each diagonal for the initial 56% of its own phase.
+          const cycle = (phase + [0, 0.5, 0.5, 0][index]) % 1;
+          if (horse.gait !== 'trot' || cycle >= 0.56) stanceStarts[index] = undefined;
+          else if (!stanceStarts[index] || cycle < previousCycles[index])
+            stanceStarts[index] = sole;
+          previousCycles[index] = cycle;
           const stanceStart = stanceStarts[index];
-          if (stanceStart && turn > 0.01) {
+          if (stanceStart && stanceStart !== sole && horse.positionMeters.y > 0 && turn > 0.01) {
+            turningStanceSamples++;
             maxTurnSlideMeters = Math.max(
               maxTurnSlideMeters,
               Math.hypot(sole.x - stanceStart.x, sole.z - stanceStart.z),
@@ -240,6 +249,7 @@ it.each([
           largestTurnRadians,
           maxHitchGapMeters,
           maxTurnSlideMeters,
+          turningStanceSamples,
           lowestSoleMeters,
           highestLowestSoleMeters,
         }),
@@ -247,6 +257,8 @@ it.each([
       expect(movingTicks).toBeGreaterThan(200);
       expect(gradeTicks).toBeGreaterThan(100);
       expect(gradedTurnTicks).toBeGreaterThan(10);
+      expect(turningStanceSamples).toBeGreaterThan(10);
+      expect(maxTurnSlideMeters).toBeLessThan(0.02);
       expect(maxHitchGapMeters).toBeLessThan(0.04);
       expect(lowestSoleMeters).toBeGreaterThan(-0.02);
       expect(highestLowestSoleMeters).toBeLessThan(0.02);
@@ -277,7 +289,7 @@ it('refreshes both shafts once when the fitted horse loads on an already-hitched
     renderDraft(scenario, 'high', gate);
   try {
     harness(session);
-    const horse = update();
+    const { horse } = update();
     const horseRoot = scene.getTransformNodeByName(`animal-${DRAFT_HORSE_ID}`)!;
     await vi.waitFor(() => {
       frame();

@@ -6,6 +6,19 @@ type LegSide = (typeof LEGS)[number];
 const TAU = Math.PI * 2;
 const MAX_LEG_EXTENSION = 1.09;
 const MAX_FOOTING_ADJUSTMENT_METERS = 0.18;
+const MAX_STANCE_TURN_RADIANS = 0.15;
+const MAX_STANCE_LATERAL_METERS = 0.12;
+
+interface HoofPoint {
+  readonly x: number;
+  readonly z: number;
+}
+
+interface HoofTrack {
+  readonly cycle: number;
+  anchor?: HoofPoint;
+  swing?: { readonly start: HoofPoint; readonly travel: number };
+}
 
 interface HorseLeg {
   readonly side: LegSide;
@@ -54,25 +67,132 @@ function isMoving(contact: AnimalContact): boolean {
   );
 }
 
+function fromHorse(point: HoofPoint, contact: AnimalContact): HoofPoint {
+  const { x, z } = contact.positionMeters;
+  const cos = Math.cos(contact.facingRadians);
+  const sin = Math.sin(contact.facingRadians);
+  return { x: x + cos * point.x + sin * point.z, z: z - sin * point.x + cos * point.z };
+}
+
+function toHorse(point: HoofPoint, contact: AnimalContact): HoofPoint {
+  const x = point.x - contact.positionMeters.x;
+  const z = point.z - contact.positionMeters.z;
+  const cos = Math.cos(contact.facingRadians);
+  const sin = Math.sin(contact.facingRadians);
+  return { x: cos * x - sin * z, z: sin * x + cos * z };
+}
+
 /** Drive the fitted hoof cycle by travel between observed ticks. */
 export class HorseStepCycle {
   private last?: AnimalContact;
-  phase = 0;
+  private cycles = 0;
+  private readonly hooves: HoofTrack[] = [];
+  private travelPerStance?: number;
+  private pivotStart?: AnimalContact;
+  stepping = false;
+
+  get phase(): number {
+    return this.cycles % 1;
+  }
 
   sample(contact: AnimalContact): number {
     const previous = this.last;
     this.last = contact;
-    if (!isMoving(contact) || !previous || contact.observedTick < previous.observedTick) {
-      this.phase = 0;
-    } else if (contact.observedTick > previous.observedTick) {
+    const advances = !!previous && contact.observedTick > previous.observedTick;
+    const bearingDelta = advances ? contact.facingRadians - previous.facingRadians : 0;
+    const turn = Math.abs(Math.atan2(Math.sin(bearingDelta), Math.cos(bearingDelta)));
+    // Both assets can pose the same observation while the clock is paused.
+    if (
+      previous?.observedTick === contact.observedTick &&
+      previous.positionMeters.x === contact.positionMeters.x &&
+      previous.positionMeters.z === contact.positionMeters.z &&
+      previous.facingRadians === contact.facingRadians &&
+      previous.gait === contact.gait &&
+      previous.activity === contact.activity &&
+      previous.speedMetersPerSecond === contact.speedMetersPerSecond
+    )
+      return this.phase;
+    const moving = isMoving(contact);
+    const pivoting = contact.activity !== 'incapacitated' && !moving && turn > 1e-6;
+    this.pivotStart =
+      pivoting && !this.stepping && turn <= MAX_STANCE_TURN_RADIANS ? previous : undefined;
+    this.stepping = moving || pivoting;
+    if (!this.stepping || !advances) {
+      this.cycles = 0;
+      this.hooves.length = 0;
+      this.travelPerStance = undefined;
+    } else {
       const { x, z } = contact.positionMeters;
       const travel = Math.hypot(x - previous.positionMeters.x, z - previous.positionMeters.z);
       const gait = gaitFor(contact.gait);
-      // Stance travels `stanceTravel` metres over the corresponding fraction
-      // of the cycle. Acceleration changes cadence without resetting phase.
-      this.phase = (this.phase + (travel * gait.stance) / gait.stanceTravel) % 1;
+      const fraction = Math.max(travel / gait.stanceTravel, turn / MAX_STANCE_TURN_RADIANS);
+      // Replant as the body turns even if the group makes little forward progress.
+      this.cycles += fraction * gait.stance;
+      if (fraction > 0) this.travelPerStance = travel / fraction;
+      if (contact.gait !== previous.gait) {
+        this.hooves.length = 0;
+        if (fraction === 0) this.travelPerStance = undefined;
+      }
     }
     return this.phase;
+  }
+
+  stanceTravel(gait: Gait): number {
+    return this.travelPerStance ?? gait.stanceTravel;
+  }
+
+  placeHoof(
+    contact: AnimalContact,
+    gait: Gait,
+    index: number,
+    neutral: HoofPoint,
+    nominal: HoofPoint,
+    swing: number | undefined,
+  ): HoofPoint {
+    const cycle = Math.floor(this.cycles + gait.offsets[index]);
+    const previous = this.hooves[index];
+    let track = previous;
+    if (track?.cycle !== cycle) {
+      track = { cycle };
+      this.hooves[index] = track;
+    }
+    const travel = this.stanceTravel(gait);
+    if (!track.anchor && this.pivotStart) track.anchor = fromHorse(neutral, this.pivotStart);
+    if (swing !== undefined) {
+      // Keep the release and touchdown targets through the swing even if the
+      // next observed turn changes cadence and the predicted forward stride.
+      track.swing ??= {
+        start: track.anchor
+          ? toHorse(track.anchor, contact)
+          : { x: neutral.x, z: neutral.z - 0.5 * travel },
+        travel,
+      };
+      const { start } = track.swing;
+      const finishZ = neutral.z + 0.5 * track.swing.travel;
+      const blend = swing ** 2 * (3 - 2 * swing);
+      return {
+        x: start.x + (neutral.x - start.x) * blend,
+        z: start.z + (finishZ - start.z) * blend,
+      };
+    }
+    if (!track.anchor) {
+      const completedTravel = previous?.cycle === cycle - 1 ? previous.swing?.travel : undefined;
+      const touchdown =
+        completedTravel === undefined
+          ? nominal
+          : { x: nominal.x, z: nominal.z + 0.5 * (completedTravel - travel) };
+      track.anchor = fromHorse(touchdown, contact);
+    }
+    const anchor = toHorse(track.anchor, contact);
+    const maxForward = gait.stanceTravel * 0.5 + MAX_STANCE_LATERAL_METERS;
+    const x = Math.max(
+      neutral.x - MAX_STANCE_LATERAL_METERS,
+      Math.min(neutral.x + MAX_STANCE_LATERAL_METERS, anchor.x),
+    );
+    const z = Math.max(neutral.z - maxForward, Math.min(neutral.z + maxForward, anchor.z));
+    // Let an unreachable anchor slip to the reach boundary instead of stretching the limb.
+    if (x !== anchor.x || z !== anchor.z) track.anchor = fromHorse({ x, z }, contact);
+    return { x, z };
   }
 }
 
@@ -86,10 +206,11 @@ function legReach(leg: HorseLeg, scale: number): void {
   leg.hoof.position.set(hoofOffset.x, hoofOffset.y * scale, hoofOffset.z * scale);
 }
 
-function solveLeg(leg: HorseLeg, y: number, z: number, hoofPitch: number): void {
+function solveLeg(leg: HorseLeg, y: number, z: number, hoofPitch: number, lateral = 0): void {
   // With translation-only bind joints, both links can be solved in the YZ plane.
   // The carpus bends forward and the hock bends back. Their signs must differ.
-  const desired = Math.hypot(y, z);
+  const sagittalY = lateral === 0 ? y : -Math.hypot(y, lateral);
+  const desired = Math.hypot(sagittalY, z);
   // Allow for the distal joints extending under load. This also accommodates
   // the existing rider and saddle bounce when the opposite hoof is in swing.
   const scale = Math.min(
@@ -99,7 +220,7 @@ function solveLeg(leg: HorseLeg, y: number, z: number, hoofPitch: number): void 
   legReach(leg, scale);
   const upperLength = leg.upperLength * scale;
   const lowerLength = leg.lowerLength * scale;
-  const angle = Math.atan2(z, -y);
+  const angle = Math.atan2(z, -sagittalY);
   const distance = Math.min(
     upperLength + lowerLength - 0.00001,
     Math.max(Math.abs(upperLength - lowerLength) + 0.00001, desired),
@@ -114,30 +235,35 @@ function solveLeg(leg: HorseLeg, y: number, z: number, hoofPitch: number): void 
   );
   const upperTurn = leg.upperRest - upperAngle;
   const lowerTurn = leg.lowerRest - lowerAngle - upperTurn;
-  pitch(leg.upper, upperTurn);
   pitch(leg.lower, lowerTurn);
-  // Keep the sole parallel to the terrain in stance and allow the toe to trail in swing.
-  pitch(leg.hoof, hoofPitch - upperTurn - lowerTurn);
+  if (Math.abs(lateral) < 1e-8) {
+    pitch(leg.upper, upperTurn);
+    pitch(leg.hoof, hoofPitch - upperTurn - lowerTurn);
+  } else {
+    // Roll the leg's sagittal plane about its hip. Undo that roll at the hoof
+    // to keep a level sole in stance and preserve the toe's swing pitch.
+    const roll = Quaternion.FromEulerAngles(0, 0, Math.atan2(lateral, -y));
+    const upperPitch = Quaternion.FromEulerAngles(upperTurn, 0, 0);
+    const totalPitch = Quaternion.FromEulerAngles(upperTurn + lowerTurn, 0, 0);
+    leg.upper.rotationQuaternion = roll.multiply(upperPitch);
+    leg.hoof.rotationQuaternion = roll
+      .multiply(totalPitch)
+      .conjugate()
+      .multiply(Quaternion.FromEulerAngles(hoofPitch, 0, 0));
+  }
 }
 
 type GroundHeight = (x: number, z: number) => number | undefined;
 
 function hoofGroundOffset(
-  leg: HorseLeg,
-  forward: number,
+  foot: HoofPoint,
   contact: AnimalContact,
   heightAt: GroundHeight | undefined,
 ): number {
   if (!heightAt) return 0;
-  const { x, y, z } = contact.positionMeters;
-  const cos = Math.cos(contact.facingRadians);
-  const sin = Math.sin(contact.facingRadians);
-  const lateral = leg.upper.position.x + leg.lowerOffset.x + leg.hoofOffset.x;
-  const lengthwise = leg.upper.position.z + forward;
-  const height = heightAt(
-    x + cos * lateral + sin * lengthwise,
-    z - sin * lateral + cos * lengthwise,
-  );
+  const { x, z } = fromHorse(foot, contact);
+  const y = contact.positionMeters.y;
+  const height = heightAt(x, z);
   // A nearby vertical edge can be beyond the reach of this ground-only presentation.
   return Math.max(
     -MAX_FOOTING_ADJUSTMENT_METERS,
@@ -181,7 +307,9 @@ export class HorseRig {
         !hoof ||
         upper.parent !== root ||
         lower.parent !== upper ||
-        hoof.parent !== lower
+        hoof.parent !== lower ||
+        Math.abs(lower.position.x) > 0.001 ||
+        Math.abs(hoof.position.x) > 0.001
       )
         return undefined;
       const upperLength = Math.hypot(lower.position.y, lower.position.z);
@@ -211,12 +339,17 @@ export class HorseRig {
     phase: number,
     rootOffsetY: number,
     groundHeight?: GroundHeight,
+    steps?: HorseStepCycle,
   ): number {
     const down = contact.activity === 'incapacitated';
     const rest = contact.activity === 'resting';
-    const moving = isMoving(contact);
+    const moving = steps?.stepping ?? isMoving(contact);
     const gait = gaitFor(contact.gait);
-    const amplitude = Math.min(1, Math.max(0, contact.speedMetersPerSecond) / 0.9);
+    const stride = steps?.stanceTravel(gait) ?? gait.stanceTravel;
+    const amplitude = Math.min(
+      1,
+      Math.max(contact.speedMetersPerSecond / 0.9, 1 - stride / gait.stanceTravel),
+    );
     if (down) {
       for (const leg of this.legs) {
         const front = leg.side.startsWith('F');
@@ -235,12 +368,30 @@ export class HorseRig {
         const step = swing
           ? -0.5 + swingPhase ** 2 * (3 - 2 * swingPhase)
           : 0.5 - cycle / gait.stance;
-        const forward = leg.restZ + (moving ? step * gait.stanceTravel : 0);
+        const neutral = {
+          x: leg.upper.position.x + leg.lowerOffset.x + leg.hoofOffset.x,
+          z: leg.upper.position.z + leg.restZ,
+        };
+        const nominal = { x: neutral.x, z: neutral.z + (moving ? step * stride : 0) };
+        const foot =
+          moving && steps
+            ? steps.placeHoof(
+                contact,
+                gait,
+                index,
+                neutral,
+                nominal,
+                swing ? swingPhase : undefined,
+              )
+            : nominal;
+        const forward = foot.z - leg.upper.position.z;
+        const lateral = foot.x - neutral.x;
         const lift = swing ? Math.sin(Math.PI * swingPhase) : 0;
-        const groundOffset = hoofGroundOffset(leg, forward, contact, groundHeight);
+        const groundOffset = hoofGroundOffset(foot, contact, groundHeight);
         return {
           leg,
           forward,
+          lateral,
           lift,
           groundOffset,
           height: leg.restY + groundOffset + lift * gait.lift * amplitude,
@@ -249,19 +400,20 @@ export class HorseRig {
       const hasUnevenFooting = placements.some(
         ({ groundOffset }) => Math.abs(groundOffset) > 0.001,
       );
-      if (hasUnevenFooting) {
+      if (hasUnevenFooting || placements.some(({ lateral }) => Math.abs(lateral) > 0.001)) {
         // Settle the whole body slightly if a downhill hoof would otherwise hang in the air.
         // Tack, riders and draw shafts consume the same resulting offset.
         let reachableOffset = rootOffsetY;
-        for (const { leg, forward, height } of placements) {
+        for (const { leg, forward, lateral, height } of placements) {
           const reach = MAX_LEG_EXTENSION * (leg.upperLength + leg.lowerLength);
-          const vertical = Math.sqrt(Math.max(0, reach ** 2 - forward ** 2));
+          const vertical = Math.sqrt(Math.max(0, reach ** 2 - forward ** 2 - lateral ** 2));
           reachableOffset = Math.min(reachableOffset, height + vertical - 0.00001);
         }
         rootOffsetY = Math.max(rootOffsetY - MAX_FOOTING_ADJUSTMENT_METERS, reachableOffset);
       }
-      for (const { leg, forward, lift, height } of placements) {
-        if (moving || hasUnevenFooting) solveLeg(leg, height - rootOffsetY, forward, lift * 0.28);
+      for (const { leg, forward, lateral, lift, height } of placements) {
+        if (moving || hasUnevenFooting)
+          solveLeg(leg, height - rootOffsetY, forward, lift * 0.28, lateral);
         else {
           legReach(leg, 1);
           pitch(leg.upper, 0);

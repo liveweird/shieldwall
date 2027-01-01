@@ -1674,7 +1674,9 @@ export class AnimalVisuals {
     }
     const gaitPhase = visual.horse?.steps.sample(contact) ?? this.gaitPhase(contact);
     const phase = gaitPhase * Math.PI * 2;
-    const moving = contact.gait !== 'stand' && contact.speedMetersPerSecond > 0.01;
+    const moving =
+      visual.horse?.steps.stepping ??
+      (contact.gait !== 'stand' && contact.speedMetersPerSecond > 0.01);
     const activeMotion = moving || attacking;
     const rawStride = activeMotion
       ? attacking
@@ -1716,7 +1718,13 @@ export class AnimalVisuals {
             : 0;
     const fittedHorse = horse?.fitted;
     if (fittedHorse) {
-      rootOffsetY = fittedHorse.rig.apply(contact, gaitPhase, rootOffsetY, this.horseGroundHeight);
+      rootOffsetY = fittedHorse.rig.apply(
+        contact,
+        gaitPhase,
+        rootOffsetY,
+        this.horseGroundHeight,
+        horse?.steps,
+      );
     }
     this.placeAnimal(visual.root, contact, rootOffsetY, incapacitated ? 0.1 : 0);
     if (visual.horse) visual.horse.bobMeters = incapacitated ? 0 : rootOffsetY;
