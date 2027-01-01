@@ -210,6 +210,13 @@ import {
   MARSH_BASIN_SCENARIO_ID,
 } from '../../packages/simulation/src/marshBasinScenario.js';
 import {
+  ABANDONED_VILLAGE_GREEN,
+  ABANDONED_VILLAGE_GROUP_ID,
+  ABANDONED_VILLAGE_ROUTES,
+  ABANDONED_VILLAGE_SCENARIO_ID,
+  createAbandonedVillageScenario,
+} from '../../packages/simulation/src/abandonedVillageScenario.js';
+import {
   createRaisedBridgeScenario,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_NORTH_DESTINATION,
@@ -700,6 +707,7 @@ const isHamletYardArena = query.get('arena') === HAMLET_YARD_SCENARIO_ID;
 const isCrossroadsInnArena = query.get('arena') === CROSSROADS_INN_SCENARIO_ID;
 const isBridgeFordArena = query.get('arena') === BRIDGE_FORD_SCENARIO_ID;
 const isMarshBasinArena = query.get('arena') === MARSH_BASIN_SCENARIO_ID;
+const isAbandonedVillageArena = query.get('arena') === ABANDONED_VILLAGE_SCENARIO_ID;
 const isBarricadeTrial = query.get('arena') === 'barricade-trial';
 const isTerrainTrafficArena = query.get('arena') === 'terrain-traffic';
 const isShallowCrossingArena = query.get('arena') === 'shallow-crossing';
@@ -1114,6 +1122,7 @@ const hasTerrain =
   isCrossroadsInnArena ||
   isBridgeFordArena ||
   isMarshBasinArena ||
+  isAbandonedVillageArena ||
   isBarricadeTrial ||
   isFreeAnimalsArena ||
   isDromedaryArena ||
@@ -1174,6 +1183,7 @@ const commandArenas = [
   CROSSROADS_INN_SCENARIO_ID,
   BRIDGE_FORD_SCENARIO_ID,
   MARSH_BASIN_SCENARIO_ID,
+  ABANDONED_VILLAGE_SCENARIO_ID,
   'barricade-trial',
   'terrain-traffic',
   'shallow-crossing',
@@ -1532,6 +1542,8 @@ function createCommandScenario() {
       return createBridgeFordScenario();
     case MARSH_BASIN_SCENARIO_ID:
       return createMarshBasinScenario();
+    case ABANDONED_VILLAGE_SCENARIO_ID:
+      return createAbandonedVillageScenario();
     case 'cover-route':
       return createCoverRouteScenario(coverRouteArchers);
     case 'flanking-trial':
@@ -2074,6 +2086,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Crossroads Inn', CROSSROADS_INN_SCENARIO_ID, isCrossroadsInnArena),
       scenario('Causeway and Ford', BRIDGE_FORD_SCENARIO_ID, isBridgeFordArena),
       scenario('Marsh Basin', MARSH_BASIN_SCENARIO_ID, isMarshBasinArena),
+      scenario('Abandoned Village', ABANDONED_VILLAGE_SCENARIO_ID, isAbandonedVillageArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
     ],
@@ -4325,6 +4338,7 @@ function CommandBattle({
                       isCrossroadsInnArena ||
                       isBridgeFordArena ||
                       isMarshBasinArena ||
+                      isAbandonedVillageArena ||
                       isFerryArena ||
                       isCombinedSkirmishArena ||
                       isFrankishEstateArena ||
@@ -4431,6 +4445,8 @@ function CommandBattle({
                 'Causeway and Ford'
               ) : isMarshBasinArena ? (
                 'Marsh Basin'
+              ) : isAbandonedVillageArena ? (
+                'Abandoned Village'
               ) : isFrankishArchersArena ? (
                 'Frankish Estate Archers · Reed retinue versus Hill retinue'
               ) : isFrankishEstateArena ? (
@@ -5207,6 +5223,38 @@ function CommandBattle({
                         destinationMeters: destination,
                         destinationFacingRadians: 0,
                         remainingWaypointsMeters: remaining,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isAbandonedVillageArena && selectedGroup?.groupId === ABANDONED_VILLAGE_GROUP_ID && (
+              <div className="command-preview__notice">
+                <p id="abandoned-village-help">
+                  The old lane leads straight to the green. The ruined yard screens the approach and
+                  leaves two narrow breaks through its walls.
+                </p>
+                {[
+                  { label: 'Advance along the village lane', route: ABANDONED_VILLAGE_ROUTES.lane },
+                  { label: 'Slip through the ruined yard', route: ABANDONED_VILLAGE_ROUTES.yard },
+                ].map(({ label, route: [destination, ...remaining] }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-describedby="abandoned-village-help"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(ABANDONED_VILLAGE_GREEN.x));
+                      setDestinationZ(String(ABANDONED_VILLAGE_GREEN.z));
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: destination,
+                        destinationFacingRadians: 0,
+                        ...(remaining.length ? { remainingWaypointsMeters: remaining } : {}),
                       });
                     }}
                   >

@@ -239,7 +239,11 @@ function buildVegetation(
   suppressedCellIndices: ReadonlySet<number>,
 ): Mesh[] {
   const meshes: Mesh[] = [];
-  const variedWoodland = art === 'wooded-gorge' || art === 'frankish-estate' || art === 'marsh';
+  const variedWoodland =
+    art === 'wooded-gorge' ||
+    art === 'frankish-estate' ||
+    art === 'marsh' ||
+    art === 'abandoned-village';
   const bark = material(scene, 'woodland-bark', variedWoodland ? Color3.White() : appearance.bark);
   const canopy = material(
     scene,

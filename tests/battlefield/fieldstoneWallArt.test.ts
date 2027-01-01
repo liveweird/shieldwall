@@ -35,6 +35,7 @@ describe('fieldstone wall kit', () => {
     { shape: obstacle('east-west-bay', 4, 8, 1, 1.6), variant: 'wall' },
     { shape: obstacle('north-south-bay', 4, 4.6, 1, 5), variant: 'wall' },
     { shape: obstacle('gate-pier', 7, 7.6, -2, -1.4, 1.8), variant: 'pier' },
+    { shape: obstacle('low-rubble', -5, -3.4, -5.5, -4.75, 0.62), variant: 'rubble' },
   ] as const)('fits the $shape.obstacleId envelope with a continuous cap', ({ shape, variant }) => {
     withScene((scene, root) => {
       const mesh = createFieldstoneWallArt(scene, root, shape, variant);

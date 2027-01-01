@@ -633,6 +633,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - Author a wetland basin with firm rises, mud, pools, reeds and scrub. Provide a narrow dry route and a slower, more exposed wet approach with readable wading limits.
 
 - [ ] **L20f — Abandoned village**
+  - Status: Feedback. Abandoned Village pairs an exposed lane with a screened route through two ruin openings. The same two-warrior rank reached the green at tick 372 by the lane and 744 through the yard. The sentry saw the lane crossing and lost sight of the yard. Both routes passed browser and exact replay checks. [Abandoned Village checkpoint](../docs/development/l20-abandoned-village-checkpoint.md).
   - Use collapsed buildings, regrowth, ruined fences and overgrown lanes to change cover and create gaps. Keep intact walls, rubble, apertures and accessible yards consistent with the physical layout.
 
 - [ ] **L20g — Old cemetery**
