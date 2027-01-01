@@ -1,11 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './battlefieldTest.js';
+import { bridgeMapPoints, clickMapPoint, detail, expectGroupPosition } from './bridgeMap.js';
 
 const timeout = { timeout: 60_000 };
 test.describe.configure({ timeout: 240_000 });
-
-function detail(page: Page, name: string) {
-  return page.getByText(name, { exact: true }).locator('..').locator('dd');
-}
 
 test('picks the raised bridge deck and descends the opposite ramp', async ({ page }, testInfo) => {
   const errors: string[] = [];
@@ -17,18 +14,12 @@ test('picks the raised bridge deck and descends the opposite ramp', async ({ pag
   await expect(visual).toHaveAttribute('data-walkable-meshes', '4', timeout);
   await expect(visual).toHaveAttribute('data-walkable-pickable-meshes', '1');
   await page.getByRole('button', { name: 'Overlook', exact: true }).click();
-  const battlefield = page.getByRole('region', { name: 'Battlefield view' });
-  await battlefield.scrollIntoViewIfNeeded();
-  const bounds = await battlefield.boundingBox();
-  if (!bounds) throw new Error('Raised bridge canvas is unavailable.');
-  await expect(visual).toHaveAttribute('data-raised-x-ratio', /[0-9]/, timeout);
-  const x = Number(await visual.getAttribute('data-raised-x-ratio'));
-  const y = Number(await visual.getAttribute('data-raised-y-ratio'));
+  await expect(
+    page.getByRole('button', { name: /^Go to the (bridge deck|north bank|south bank)$/ }),
+  ).toHaveCount(0);
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
   await canvas.screenshot({ path: testInfo.outputPath('raised-bridge-overlook.png') });
-  await page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y, {
-    button: 'right',
-  });
+  await clickMapPoint(page, bridgeMapPoints.deck);
   await expect(page.getByLabel('Destination level')).toHaveValue('raised-platform', timeout);
   await expect(page.locator('[data-surface-id]')).toHaveAttribute('data-y', '2.5', timeout);
   await page.getByRole('button', { name: '4×', exact: true }).click();
@@ -37,18 +28,18 @@ test('picks the raised bridge deck and descends the opposite ramp', async ({ pag
   await expect(detail(page, 'Current level')).toHaveText('Bridge deck', timeout);
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByLabel('Inspect warrior').selectOption('reed-bridge-walker', timeout);
-  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
   await expect(detail(page, 'Footing')).toHaveText('Bridge deck');
   await expect(detail(page, 'Support elevation')).toHaveText('2.50 m');
   await expect(detail(page, 'Water depth')).toHaveCount(0);
-  await canvas.screenshot({ path: testInfo.outputPath('raised-bridge-deck.png') });
 
-  await page.getByRole('button', { name: 'Go to the north bank', exact: true }).click();
+  await clickMapPoint(page, bridgeMapPoints.farBank);
+  await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
+  await canvas.screenshot({ path: testInfo.outputPath('raised-bridge-deck.png') });
   await page.getByRole('button', { name: '4×', exact: true }).click();
   await expect(detail(page, 'Current level')).toHaveText('North ramp', timeout);
   await expect(detail(page, 'Movement')).toHaveText('arrived', timeout);
   await expect(detail(page, 'Current level')).toHaveText('Ground');
-  await expect(detail(page, 'Group position')).toHaveText('X -6.00, Z 12.00 m · Y 0.00 m');
+  await expectGroupPosition(page, -6, 12);
   expect(errors).toEqual([]);
 });
 
@@ -60,7 +51,8 @@ test('routes the same ground order through the ford while keeping the bridge dry
   await page.goto('/?mode=command&arena=raised-bridge&renderer=webgl');
   await expect(page.getByLabel('Selected group')).toHaveValue('reed-bridge-walker', timeout);
   await page.getByLabel('Inspect warrior').selectOption('reed-bridge-walker', timeout);
-  await page.getByRole('button', { name: 'Go to the north bank', exact: true }).click();
+  await page.getByRole('button', { name: 'Overlook', exact: true }).click();
+  await clickMapPoint(page, bridgeMapPoints.farBank);
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await expect
     .poll(async () => Number.parseFloat((await detail(page, 'Water depth').textContent()) ?? ''), {
@@ -76,7 +68,7 @@ test('routes the same ground order through the ford while keeping the bridge dry
   });
   await page.getByRole('button', { name: '4×', exact: true }).click();
   await expect(detail(page, 'Movement')).toHaveText('arrived', timeout);
-  await expect(detail(page, 'Group position')).toHaveText('X -6.00, Z 12.00 m · Y 0.00 m');
+  await expectGroupPosition(page, -6, 12);
   expect(errors).toEqual([]);
 });
 
@@ -95,7 +87,8 @@ test('takes a two-warrior rank across both bridge ramps with one order', async (
   await expect(route).toHaveAttribute('data-endpoint-x', '-6');
   await expect(route).toHaveAttribute('data-endpoint-z', '12');
 
-  await page.getByRole('button', { name: 'Go to the north bank', exact: true }).click();
+  await page.getByRole('button', { name: 'Overlook', exact: true }).click();
+  await clickMapPoint(page, bridgeMapPoints.farBank);
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
   await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1, timeout);
   await page.getByRole('button', { name: '1×', exact: true }).click();
@@ -106,18 +99,19 @@ test('takes a two-warrior rank across both bridge ramps with one order', async (
   await page.getByRole('button', { name: '4×', exact: true }).click();
   await expect(detail(page, 'Movement')).toHaveText('arrived', timeout);
   await expect(level).toHaveText('Ground');
-  await expect(detail(page, 'Group position')).toHaveText('X -6.00, Z 12.00 m · Y 0.00 m');
+  await expectGroupPosition(page, -6, 12);
   await expect(lifecycle.getByText('executed', { exact: true })).toHaveCount(1);
   const inspect = page.getByLabel('Inspect warrior');
   await inspect.selectOption('reed-bridge-walker');
   const walker = await detail(page, 'Selected warrior').textContent();
   await inspect.selectOption('reed-bridge-partner');
   const partner = await detail(page, 'Selected warrior').textContent();
-  expect(
-    [
-      walker?.match(/X (-[\d.]+), Z 12\.00 m/)?.[1],
-      partner?.match(/X (-[\d.]+), Z 12\.00 m/)?.[1],
-    ].sort(),
-  ).toEqual(['-5.50', '-6.50']);
+  const members = [walker, partner]
+    .map((position) => position?.match(/X (-?[\d.]+), Z (-?[\d.]+) m/))
+    .map((coordinates) => ({ x: Number(coordinates?.[1]), z: Number(coordinates?.[2]) }))
+    .sort((a, b) => a.x - b.x);
+  expect(Math.abs(members[0]!.x + 6.5)).toBeLessThan(0.2);
+  expect(Math.abs(members[1]!.x + 5.5)).toBeLessThan(0.2);
+  for (const { z } of members) expect(Math.abs(z - 12)).toBeLessThan(0.2);
   expect(errors).toEqual([]);
 });

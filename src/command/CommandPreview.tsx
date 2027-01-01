@@ -209,8 +209,6 @@ import {
   CROSSROADS_INN_SCENARIO_ID,
 } from '../../packages/simulation/src/crossroadsInnScenario.js';
 import {
-  BRIDGE_FORD_GROUP_ID,
-  BRIDGE_FORD_ROUTES,
   BRIDGE_FORD_SCENARIO_ID,
   createBridgeFordScenario,
 } from '../../packages/simulation/src/bridgeFordScenario.js';
@@ -250,7 +248,6 @@ import {
   RAISED_BRIDGE_NORTH_DESTINATION,
   RAISED_BRIDGE_NORTH_RAMP_ID,
   RAISED_BRIDGE_SCENARIO_ID,
-  RAISED_BRIDGE_SOUTH_DESTINATION,
   RAISED_BRIDGE_SOUTH_RAMP_ID,
 } from '../../packages/simulation/src/raisedBridgeScenario.js';
 import {
@@ -796,6 +793,13 @@ const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
 const isRaisedBridgeCompanyArena = query.get('arena') === RAISED_BRIDGE_COMPANY_SCENARIO_ID;
 const isRaisedBridgeArena =
   query.get('arena') === RAISED_BRIDGE_SCENARIO_ID || isRaisedBridgeCompanyArena;
+const bridgeBriefing = isBridgeFordArena
+  ? 'Select the line and click the near and far ends of the timber causeway or the shallow ford to place Move waypoints. Then click the far bank.'
+  : isRaisedBridgeCompanyArena
+    ? 'Select the rank and click the far bank. Move takes both ramps and reforms the line on arrival.'
+    : isRaisedBridgeArena
+      ? 'Select the walker and click the deck. Once the walker reaches it, click the far bank to descend the opposite ramp. From the starting bank, clicking ground on the far bank takes the ford.'
+      : undefined;
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isKnightsTowerArena = query.get('arena') === KNIGHTS_TOWER_SCENARIO_ID;
@@ -5494,79 +5498,6 @@ function CommandBattle({
               </div>
             )}
 
-            {isBridgeFordArena && selectedGroup?.groupId === BRIDGE_FORD_GROUP_ID && (
-              <div className="command-preview__notice">
-                <p id="bridge-ford-help">
-                  The west causeway is dry and has low timber sides. The east ford has a shallow,
-                  exposed channel.
-                </p>
-                {[
-                  { label: 'Cross the timber causeway', route: BRIDGE_FORD_ROUTES.causeway },
-                  { label: 'Wade through the ford', route: BRIDGE_FORD_ROUTES.ford },
-                ].map(({ label, route: [destination, ...remaining] }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-describedby="bridge-ford-help"
-                    disabled={ordersDisabled}
-                    onClick={() => {
-                      const assembly = remaining.at(-1)!;
-                      setDestinationX(String(assembly.x));
-                      setDestinationZ(String(assembly.z));
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: destination,
-                        destinationFacingRadians: 0,
-                        remainingWaypointsMeters: remaining,
-                      });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {isRaisedBridgeArena && selectedGroup && (
-              <div className="command-preview__notice">
-                {[
-                  {
-                    label: 'Go to the bridge deck',
-                    point: RAISED_BRIDGE_DECK_DESTINATION,
-                    surface: RAISED_DECK_PLATFORM_ID,
-                  },
-                  {
-                    label: 'Go to the north bank',
-                    point: RAISED_BRIDGE_NORTH_DESTINATION,
-                    surface: 'ground',
-                  },
-                  {
-                    label: 'Go to the south bank',
-                    point: RAISED_BRIDGE_SOUTH_DESTINATION,
-                    surface: 'ground',
-                  },
-                ].map(({ label, point, surface }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    disabled={ordersDisabled}
-                    onClick={() => {
-                      setDestinationX(String(point.x));
-                      setDestinationZ(String(point.z));
-                      setDestinationSurfaceId(surface);
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: point,
-                        destinationSurfaceId: surface,
-                      });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-
             {isKnightsTowerArena && selectedGroup?.groupId === KNIGHTS_TOWER_COMPANY_ID && (
               <div className="command-preview__notice">
                 {[
@@ -6226,8 +6157,9 @@ function CommandBattle({
                                   : ridgeFenceLinePreset === 'wounded'
                                     ? 'Inspect the wounded fighter in Reed wall to see their reduced readiness. Keep the line on the ridge and use Reed reserve to shoot visible targets from behind the fence.'
                                     : 'Use Reed wall to hold the ridge. Reed reserve can shoot visible targets from behind the low timber fence.'
-                                : isRaisedDeckArena
-                                  ? 'Issue the ground walker and stair walker separate moves to X 0, Z 0. Choose the destination level explicitly, preview the three-dimensional route, and inspect both warriors after they overlap vertically.'
+                                : isRaisedDeckArena || isBridgeFordArena
+                                  ? (bridgeBriefing ??
+                                    'Issue the ground walker and stair walker separate moves to X 0, Z 0. Choose the destination level explicitly, preview the three-dimensional route, and inspect both warriors after they overlap vertically.')
                                   : isWinterMeadowArena
                                     ? 'Issue the matched march while paused, preview the route cost, then compare dry ground, settled cover and active snowfall. Use wide and close views without treating hidden contacts as visible.'
                                     : isCrossingArena
@@ -6346,36 +6278,26 @@ function CommandBattle({
             </section>
           )}
 
-          {isRaisedDeckArena && (
+          {isRaisedDeckArena && !isRaisedBridgeArena && (
             <section
               className="command-preview__weather-bar command-preview__structure-bar"
               aria-label="Raised Deck guidance"
             >
-              <strong>
-                {isRaisedBridgeCompanyArena
-                  ? 'Crossing in formation'
-                  : isRaisedBridgeArena
-                    ? 'Two ways across the river'
-                    : 'Two levels, one horizontal destination'}
-              </strong>
+              <strong>Two levels, one horizontal destination</strong>
               <span>
-                {isRaisedBridgeCompanyArena
-                  ? 'Order the rank to the far bank. The warriors cross both ramps and re-form on arrival.'
-                  : isRaisedBridgeArena
-                    ? 'Order the walker to the bridge deck and then to the far bank. A ground order to the far bank uses the ford.'
-                    : isRockShelterArena
-                      ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
-                      : isKnightsTowerArena
-                        ? 'Move through the courtyard gateway, then use the north doorway or the stair on the south side of the tower.'
-                        : isTowerArena
-                          ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
-                          : isRaisedDeckCombatArena
-                            ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
-                            : isRaisedDeckStairArena
-                              ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
-                              : isRaisedDeckGroupsArena
-                                ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
-                                : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
+                {isRockShelterArena
+                  ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
+                  : isKnightsTowerArena
+                    ? 'Move through the courtyard gateway, then use the north doorway or the stair on the south side of the tower.'
+                    : isTowerArena
+                      ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
+                      : isRaisedDeckCombatArena
+                        ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
+                        : isRaisedDeckStairArena
+                          ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                          : isRaisedDeckGroupsArena
+                            ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                            : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}
