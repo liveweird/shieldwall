@@ -108,6 +108,11 @@ import {
   createAbandonedVillageScenario,
 } from './abandonedVillageScenario.js';
 import {
+  createOldCemeteryScenario,
+  OLD_CEMETERY_GROUP_ID,
+  OLD_CEMETERY_ROUTES,
+} from './oldCemeteryScenario.js';
+import {
   createRaisedBridgeScenario,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_GROUND_ID,
@@ -942,6 +947,26 @@ export function abandonedVillageRun(approach: keyof typeof ABANDONED_VILLAGE_ROU
       }),
     ],
     finalTick: 800,
+  };
+}
+
+export function oldCemeteryRun(approach: keyof typeof OLD_CEMETERY_ROUTES): HeadlessRun {
+  const scenario = createOldCemeteryScenario();
+  const battleId = `old-cemetery-${approach}`;
+  const [destinationMeters, ...remainingWaypointsMeters] = OLD_CEMETERY_ROUTES[approach];
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      trainingCommander(battleId)(0, `path-${approach}`, OLD_CEMETERY_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters,
+        destinationFacingRadians: 0,
+        remainingWaypointsMeters,
+      }),
+    ],
+    finalTick: 1_200,
   };
 }
 
@@ -2257,6 +2282,16 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(marshBasinRun(crossing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--old-cemetery') {
+    const approach = process.argv[3];
+    if (approach !== 'chapel' && approach !== 'graves')
+      throw new Error('Choose the chapel or graves route.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(oldCemeteryRun(approach), createRapierSpatialQueries))}\n`,
     );
     return;
   }
