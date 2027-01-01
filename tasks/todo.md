@@ -620,7 +620,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 - [ ] **L20a — Tiny hamlet**
   - Status: Feedback. Hamlet Yard adds the first fenced working yard, a covered well and a 2.8 m gate in a separate playable layout. The six-warrior rank arrived at tick 171 via open ground and tick 435 via the yard. Both routes and the original Cliff Hamlet trace replayed exactly. Browser checks verified both orders and camera distances. [Hamlet Yard checkpoint](../docs/development/hamlet-yard-and-arrow-effectiveness.md#hamlet-yard).
   - [x] Dress the existing Cliff Hamlet cottages, tower, cart tracks and landscape at both camera scales. The first pass shipped at `417a400` and passed the browser ascent check. [Cliff Hamlet prerelease](https://github.com/liveweird/shieldwall/releases/tag/cliff-hamlet-art).
-  - [ ] Extend the settlement with a well, working yards and fences in a playable layout whose physical cover and routes match the art.
+  - [x] Extend the settlement with a well, working yards and fences in a playable layout whose physical cover and routes match the art. Hamlet Yard shipped in the [World and Combat Playtest](https://github.com/liveweird/shieldwall/releases/tag/world-combat-playtest-2027-01-01).
 
 - [ ] **L20b — Knight’s tower**
   - Status: Feedback. Knight’s Tower surrounds the Watchtower companies’ fighting deck with a fortified yard, a 3.2 m gateway, a storehouse and a covered well. A two-person company crossed the gateway, entered the tower, climbed to the 3 m deck and reformed in the courtyard. The four-stage route replayed exactly and passed both camera distances in the browser. [Knight’s Tower checkpoint](../docs/development/l20-knights-tower-checkpoint.md).
