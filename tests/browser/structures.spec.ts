@@ -106,8 +106,9 @@ test('dry Timber Gate burns, collapses, and opens the observed route while activ
   expect(burningTick).toBeGreaterThanOrEqual(45);
   expect(burningTick).toBeLessThan(220);
 
+  // Limit the tick jump between rendered observations around collapse.
   await pauseWhenAttribute(gate, 'data-gate-state', 'destroyed');
-  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await page.getByRole('button', { name: '1×', exact: true }).click();
   await expect(gate).toHaveAttribute('data-gate-state', 'destroyed', { timeout: 60_000 });
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
     'aria-pressed',

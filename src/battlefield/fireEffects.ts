@@ -31,7 +31,6 @@ interface FireVisual {
   root: TransformNode;
   kind: ObservedFireEffect['kind'];
   meshes: Mesh[];
-  light?: PointLight;
   seed: number;
 }
 
@@ -77,6 +76,7 @@ function visualMaterial(
 /** Observation-only fire presentation. No visual is retained once its local alias disappears. */
 export class FireEffects {
   private readonly visuals = new Map<string, FireVisual>();
+  private readonly warmLights = new Map<string, PointLight>();
   private readonly flameOuter: StandardMaterial;
   private readonly flameCore: StandardMaterial;
   private readonly ember: StandardMaterial;
@@ -243,38 +243,43 @@ export class FireEffects {
             .slice(0, this.warmLightBudget);
     const selectedIds = new Set(selected.map(({ effectId }) => effectId));
 
-    // Release the previous lights first so replacing a source never exceeds the budget.
-    for (const [effectId, visual] of this.visuals) {
-      if (visual.light && !selectedIds.has(effectId)) {
-        visual.light.dispose();
-        delete visual.light;
-      }
+    // Reassign departing lights before adding any new ones to the scene.
+    const availableLights: PointLight[] = [];
+    for (const [effectId, light] of this.warmLights) {
+      if (selectedIds.has(effectId)) continue;
+      this.warmLights.delete(effectId);
+      availableLights.push(light);
     }
 
     const phase = (this.animationTick() / ANIMATION_CYCLE_TICKS) * Math.PI * 2;
     for (const effect of selected) {
       const { effectId, strengthFraction, positionMeters, radiusMeters, heightMeters } = effect;
       const visual = this.visuals.get(effectId)!;
-      if (!visual.light) {
-        const light = new PointLight(`observed-fire-light-${effectId}`, Vector3.Zero(), this.scene);
-        light.diffuse = new Color3(1, 0.42, 0.1);
-        light.specular = new Color3(0.8, 0.2, 0.035);
-        light.shadowEnabled = false;
-        // PBR's physical falloff ignores range. Standard falloff keeps the spill local.
-        light.falloffType = Light.FALLOFF_STANDARD;
-        visual.light = light;
+      let light = this.warmLights.get(effectId);
+      if (!light) {
+        const name = `observed-fire-light-${effectId}`;
+        light = availableLights.pop();
+        if (light) {
+          light.name = name;
+          light.id = name;
+        } else {
+          light = new PointLight(name, Vector3.Zero(), this.scene);
+          light.diffuse = new Color3(1, 0.42, 0.1);
+          light.specular = new Color3(0.8, 0.2, 0.035);
+          light.shadowEnabled = false;
+          // PBR's physical falloff ignores range. Standard falloff keeps the spill local.
+          light.falloffType = Light.FALLOFF_STANDARD;
+        }
+        this.warmLights.set(effectId, light);
       }
       const strength = fraction(strengthFraction);
       const flicker = 1 + Math.sin(phase * 3 + visual.seed * Math.PI * 2) * 0.06;
       // Match the source height and reach used by the fire sight estimate.
-      visual.light.position.set(
-        positionMeters.x,
-        positionMeters.y + heightMeters * 0.6,
-        positionMeters.z,
-      );
-      visual.light.range = radiusMeters + 5.2 * strength;
-      visual.light.intensity = (0.35 + strength * 1.45) * flicker;
+      light.position.set(positionMeters.x, positionMeters.y + heightMeters * 0.6, positionMeters.z);
+      light.range = radiusMeters + 5.2 * strength;
+      light.intensity = (0.35 + strength * 1.45) * flicker;
     }
+    for (const light of availableLights) light.dispose();
   }
 
   private applyDetailTier(): void {
@@ -305,7 +310,7 @@ export class FireEffects {
         (count, visual) => count + visual.meshes.filter((mesh) => mesh.isEnabled()).length,
         0,
       ),
-      warmLights: values.filter(({ light }) => light?.isEnabled()).length,
+      warmLights: [...this.warmLights.values()].filter((light) => light.isEnabled()).length,
       phase: this.animationTick(),
       ...(this.latestObservedTick === undefined
         ? {}
@@ -314,11 +319,12 @@ export class FireEffects {
   }
 
   private disposeVisual(visual: FireVisual): void {
-    visual.light?.dispose();
     visual.root.dispose(false, false);
   }
 
   dispose(): void {
+    for (const light of this.warmLights.values()) light.dispose();
+    this.warmLights.clear();
     for (const visual of this.visuals.values()) this.disposeVisual(visual);
     this.visuals.clear();
     this.flameOuter.dispose();
