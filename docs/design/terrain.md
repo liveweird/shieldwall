@@ -73,6 +73,8 @@ Enterable tower floors, stairs and walkways above traversable ground need explic
 
 Raised Bridge adds an opt-in terrain-aware deck with two ramps. A ground order to the far bank uses the ford. A move onto the bridge picks a viable ramp and a subsequent ground order leaves the deck on the preferred bank. The terrain remains authoritative for water and footing under and beside the deck. The first ruleset uses singleton groups and one ramp per order. [Raised Bridge checkpoint](../development/l20-raised-bridge-checkpoint.md).
 
+Bridge traversal uses ordinary Move. The battlefield picker identifies the connected deck as a Move target, and a deck waypoint can select the bridge route to the far bank. Verify the whole crossing using ordinary battlefield controls. [Command design](../../tasks/plan.md#commands-and-behavior-modes).
+
 ## Rugged terrain skirmishes
 
 Wooded Gorge uses hills and high banks to divide a dry valley floor from a longer ridge approach. Steep cliff and ravine sides constrain entry, and the floor opens into a bay where a line can reform. Reed can defend the screened floor in file or use the east ridge in formation where Hill's sentries can see it. The arena layout and balance are provisional. [Wooded Gorge checkpoint](../development/l14-wooded-gorge-checkpoint.md)

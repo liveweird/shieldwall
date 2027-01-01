@@ -269,11 +269,21 @@ Use the selection and the target under the pointer to interpret ordinary battlef
 | One or more groups | Left-click open ground | Queue a waypoint |
 | One or more groups | Shift–left-drag from open ground | Queue a waypoint at the press position and face toward the release position |
 | One or more groups | Left-click an editable waypoint marker | Remove that stop |
-| One or more groups | Left-click a visible enemy | Queue an attack on that target in route order |
+| One or more groups | Left-click a visible enemy once | Queue Attack on that target in route order for all selected groups |
+| One or more groups | Double-click the same visible enemy | Issue one Charge on that target for all selected groups |
+| One or more groups | Left-click a visible mount | Issue Mount when the whole selection can carry out the order |
 
 Selection does not merge groups. Moving several groups keeps their relative spacing at the clicked destination and resolves each group's path separately. Automatic detours are drawn as part of the path to the clicked stop. Waypoint markers identify the stops the player can edit. A genuinely unreachable stop is reported. Use hover and cursor feedback to distinguish selecting a friendly, setting a stop, removing a stop, and ordering an attack. WASD pan and Q/E orbit remain available with either selection state.
 
-The target must be visible to the issuing faction and legal for the group. Resolve the attack when its turn in the route arrives, using the group's weapon and perception rules. The queue advances if the target is defeated, ceases to be a valid contact, or the group loses its last usable weapon. Directly controlled orders use the normal battle clock. Select remote groups individually for explicit voice or courier delivery.
+The target must be visible to the issuing faction and legal for the group. Resolve the attack when its turn in the route arrives, using the group's weapon and perception rules. The queue advances if the target is defeated, ceases to be a valid contact, or the group loses its last usable weapon. Recognize the double-click on the same enemy as one intent so it never submits an Attack followed by a Charge. The timing window and Charge's queue or replacement behavior remain implementation decisions. Directly controlled orders use the normal battle clock. Select remote groups individually for explicit voice or courier delivery.
+
+#### Commands and behavior modes
+
+Give controllable units a common set of commands such as Move, Attack, Charge, Guard and Flee. Add commands for unit capabilities, such as Dismount for a rider and Scale wall for troops equipped with a ladder. Arena geometry and objects provide valid targets and routes for these commands. An ordinary Move can lead across a bridge, through a ford or up a connected ramp. Pick the deck with Move or place an ordinary waypoint on it to guide the route. Use the field briefing for scenario-specific instructions on issuing the ordinary orders.
+
+Show the intersection of commands supported by the selected units. Any common command that cannot currently be used by the whole selection stays visible and greyed out, with a reason such as distance to the wall. Use a recognizable icon and an accessible name for each command. A stateful action can occupy one slot, showing Mount while on foot and Dismount while mounted when the corresponding action is shared. Apply the same target and selection checks to contextual gestures and the command rail. A single mount can only accept an eligible rider, so a group click must never assign the same mount to several units. Explain an unavailable action without silently issuing it to part of the selection. Authoritative execution still rechecks availability when the order runs.
+
+Keep engagement policy visible in a separate mode control. **Engage at will** allows initiative against perceived enemies. **Engage when attacked** allows a response after an attack. **Preserve formation** keeps units in rank during local combat. These settings persist across orders and are independent of mount state and other action toggles. Indicate the current setting or mixed modes for a multi-selection. [Existing formation behavior](../docs/design/shieldwall.md#combat-formation-preference).
 
 ### Tactical HUD
 
