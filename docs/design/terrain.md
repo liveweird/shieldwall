@@ -91,10 +91,6 @@ Start each arena with a recognizable place and a reason for its layout. Paths co
 
 The first art pass uses the existing Cliff Hamlet battle. Its valley settlement and tower courtyard provide close and formation views around an existing playable ascent. Keep its known movement, footing, sight and obstacle geometry while dressing the buildings, tracks and landscape. Use new authored layouts when introducing wells, fences, gates, moats, palisades or trees that materially change cover or movement.
 
-### Cliff Hamlet hillside variant
-
-Place the tower on a hill above the settlement. Give attackers at least two viable approaches with different exposure, footing or room to form up. Test a path that follows the contours or turns back along the slope. Choose its exact alignment and the second route after checking grade, width, sight and cover in play. Preserve the existing Cliff Hamlet layout and replay as a separate fixture.
-
 Hamlet Yard uses a separate scenario layout for a working enclosure on the valley floor. Its covered well and solid fence panels share the bounds used for collision, sight and projectile cover. The wide approach can keep ranks formed. The 2.8 m gate compresses the same group before it reforms inside. [Hamlet Yard checkpoint](../development/hamlet-yard-and-arrow-effectiveness.md#hamlet-yard).
 
 Crossroads Inn pairs the exposed main road with a screened stable yard. Two real openings in the yard’s measured fieldstone walls connect the route to a shared junction. Causeway and Ford gives a pair of warriors a dry timber route or a shallow ford through the same river. The foot crossing exposes them to the channel and water depth. [Crossroads Inn checkpoint](../development/l20-crossroads-inn-checkpoint.md) · [Causeway and Ford checkpoint](../development/l20-causeway-and-ford-checkpoint.md).
@@ -110,3 +106,7 @@ The roster covers a knight’s tower, tiny hamlet, crossroads inn, bridge and sh
 Raise the detail standard at both camera scales. Ground materials should show transitions among foot traffic, wet areas and vegetation. Weathered materials, differentiated building and tree silhouettes, and site-specific props should make places recognizable at formation distance and hold up to close inspection. Buildings, warriors and plants ground themselves through readable shadows that follow lighting and faction visibility.
 
 Use the [fire state](fire.md) to light nearby ground, buildings and warriors as visible fires grow or die. Include burning objects and vegetation alongside buildings. Compare daylight, dusk and night, and check several simultaneous light sources alongside their smoke and shadows.
+
+### Cliff Hamlet hillside variant
+
+Place the tower on a hill above the settlement. Give attackers at least two viable approaches with different exposure, footing or room to form up. Test a path that follows the contours or turns back along the slope. Choose its exact alignment and the second route after checking grade, width, sight and cover in play. Preserve the existing Cliff Hamlet layout and replay as a separate fixture.
