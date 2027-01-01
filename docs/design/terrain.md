@@ -106,3 +106,7 @@ The roster covers a knight’s tower, tiny hamlet, crossroads inn, bridge and sh
 Raise the detail standard at both camera scales. Ground materials should show transitions among foot traffic, wet areas and vegetation. Weathered materials, differentiated building and tree silhouettes, and site-specific props should make places recognizable at formation distance and hold up to close inspection. Buildings, warriors and plants ground themselves through readable shadows that follow lighting and faction visibility.
 
 Use the [fire state](fire.md) to light nearby ground, buildings and warriors as visible fires grow or die. Include burning objects and vegetation alongside buildings. Compare daylight, dusk and night, and check several simultaneous light sources alongside their smoke and shadows.
+
+### Cliff Hamlet hillside variant
+
+Place the tower on a hill above the settlement. Give attackers at least two viable approaches with different exposure, footing or room to form up. Test a path that follows the contours or turns back along the slope. Choose its exact alignment and the second route after checking grade, width, sight and cover in play. Preserve the existing Cliff Hamlet layout and replay as a separate fixture.
