@@ -651,6 +651,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 
 - [ ] **L20k — Fire and battlefield lighting**
   - Build on S19a fire and S19b structures. Show localized light from burning buildings, objects and vegetation on nearby ground and warriors. Tie intensity, smoke and extinguishing to the visible fire state. Verify overlapping fires and day, dusk and night scenes.
+  - Status: Feedback. Firelight at Timber Gate uses two observed flames in matched daylight, dusk and moonlight. Warm light reaches the fitted crossing rank and nearby terrain. The stubble flame expires at tick 71 while its smoke persists until 118. The gate falls at 139. Observed flame and smoke meshes keep rendering under the two-light cap. All three traces replay exactly. [Firelight checkpoint](../docs/development/l20-firelight-checkpoint.md).
 
 - [ ] **L20l — Environmental detail and materials**
   - Status: In progress. Start with reusable timber barriers, an estate building and yard pass, and richer woodland and scrub. Use observed footprints for solid props and keep decorative vegetation outside traversability and sight calculations.

@@ -1,5 +1,7 @@
 import {
   Color3,
+  GetSupportedSimultaneousLights,
+  Light,
   Mesh,
   MeshBuilder,
   PointLight,
@@ -11,6 +13,9 @@ import {
 import type { ObservedFireEffect } from '../../packages/contracts/src/index.js';
 
 const ANIMATION_CYCLE_TICKS = 120;
+const MAX_MATERIAL_LIGHTS = 4;
+const SKY_AND_SUN_LIGHTS = 2;
+const MINIMUM_FLAME_STRENGTH = 0.015;
 
 export interface FireVisualTelemetry {
   effects: number;
@@ -32,6 +37,15 @@ interface FireVisual {
 
 function fraction(value: number): number {
   return Math.max(0, Math.min(1, value));
+}
+
+function compareFlames(a: ObservedFireEffect, b: ObservedFireEffect): number {
+  const priority =
+    b.strengthFraction - a.strengthFraction ||
+    b.radiusMeters - a.radiusMeters ||
+    b.heightMeters - a.heightMeters;
+  if (priority || a.effectId === b.effectId) return priority;
+  return a.effectId < b.effectId ? -1 : 1;
 }
 
 function effectSeed(effectId: string): number {
@@ -67,12 +81,17 @@ export class FireEffects {
   private readonly flameCore: StandardMaterial;
   private readonly ember: StandardMaterial;
   private readonly smoke: StandardMaterial;
+  private readonly warmLightBudget: number;
   private cameraRadius = 72;
   private tick = 0;
   private reducedEffects = false;
   private latestObservedTick: number | undefined;
 
   constructor(private readonly scene: Scene) {
+    this.warmLightBudget = Math.max(
+      0,
+      GetSupportedSimultaneousLights(scene, MAX_MATERIAL_LIGHTS) - SKY_AND_SUN_LIGHTS,
+    );
     this.flameOuter = visualMaterial(
       scene,
       'observed-flame-outer',
@@ -130,6 +149,7 @@ export class FireEffects {
       this.disposeVisual(visual);
       this.visuals.delete(effectId);
     }
+    this.updateWarmLights(effects);
     this.applyDetailTier();
     return this.telemetry();
   }
@@ -164,16 +184,7 @@ export class FireEffects {
       mesh.receiveShadows = false;
       meshes.push(mesh);
     }
-    const light =
-      effect.kind === 'flame'
-        ? new PointLight(`observed-fire-light-${effect.effectId}`, Vector3.Zero(), this.scene)
-        : undefined;
-    if (light) {
-      light.parent = root;
-      light.diffuse = new Color3(1, 0.42, 0.1);
-      light.specular = new Color3(0.8, 0.2, 0.035);
-    }
-    return { root, kind: effect.kind, meshes, light, seed: effectSeed(effect.effectId) };
+    return { root, kind: effect.kind, meshes, seed: effectSeed(effect.effectId) };
   }
 
   private positionVisual(visual: FireVisual, effect: ObservedFireEffect): void {
@@ -217,11 +228,52 @@ export class FireEffects {
         mesh.visibility = 0.4 + strength * 0.6;
       }
     }
-    if (visual.light) {
-      visual.light.setEnabled(!this.reducedEffects);
-      visual.light.position.set(0, height * 0.38, 0);
-      visual.light.intensity = 0.35 + strength * 1.45;
-      visual.light.range = Math.max(4, radius * 5 + height * 1.5);
+  }
+
+  private updateWarmLights(effects: readonly ObservedFireEffect[]): void {
+    const selected =
+      this.reducedEffects || this.warmLightBudget === 0
+        ? []
+        : effects
+            .filter(
+              ({ kind, strengthFraction }) =>
+                kind === 'flame' && strengthFraction > MINIMUM_FLAME_STRENGTH,
+            )
+            .sort(compareFlames)
+            .slice(0, this.warmLightBudget);
+    const selectedIds = new Set(selected.map(({ effectId }) => effectId));
+
+    // Release the previous lights first so replacing a source never exceeds the budget.
+    for (const [effectId, visual] of this.visuals) {
+      if (visual.light && !selectedIds.has(effectId)) {
+        visual.light.dispose();
+        delete visual.light;
+      }
+    }
+
+    const phase = (this.animationTick() / ANIMATION_CYCLE_TICKS) * Math.PI * 2;
+    for (const effect of selected) {
+      const { effectId, strengthFraction, positionMeters, radiusMeters, heightMeters } = effect;
+      const visual = this.visuals.get(effectId)!;
+      if (!visual.light) {
+        const light = new PointLight(`observed-fire-light-${effectId}`, Vector3.Zero(), this.scene);
+        light.diffuse = new Color3(1, 0.42, 0.1);
+        light.specular = new Color3(0.8, 0.2, 0.035);
+        light.shadowEnabled = false;
+        // PBR's physical falloff ignores range. Standard falloff keeps the spill local.
+        light.falloffType = Light.FALLOFF_STANDARD;
+        visual.light = light;
+      }
+      const strength = fraction(strengthFraction);
+      const flicker = 1 + Math.sin(phase * 3 + visual.seed * Math.PI * 2) * 0.06;
+      // Match the source height and reach used by the fire sight estimate.
+      visual.light.position.set(
+        positionMeters.x,
+        positionMeters.y + heightMeters * 0.6,
+        positionMeters.z,
+      );
+      visual.light.range = radiusMeters + 5.2 * strength;
+      visual.light.intensity = (0.35 + strength * 1.45) * flicker;
     }
   }
 

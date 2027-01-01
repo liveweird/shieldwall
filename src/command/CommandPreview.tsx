@@ -355,6 +355,11 @@ import {
   type StructurePreset,
 } from '../../packages/simulation/src/structureScenario.js';
 import {
+  createFireLightingScenario,
+  FIRE_LIGHTING_PRESETS,
+  type FireLightingPreset,
+} from '../../packages/simulation/src/fireLightingScenario.js';
+import {
   createFrankishArchersScenario,
   createFrankishEstateScenario,
 } from '../../packages/simulation/src/frankishEstateScenario.js';
@@ -796,6 +801,7 @@ const meleeCadence = query.get('cadence') === 'fixed' ? 'fixed' : 'varied';
 const isWeatherPresentation = isWeatherArena || isWeatherFordArena;
 const isFireArena = query.get('arena') === 'fire';
 const isStructuresArena = query.get('arena') === 'structures';
+const isFireLightingArena = query.get('arena') === 'fire-lighting';
 const isCustomArena = query.get('arena') === 'custom';
 const isFreeAnimalsArena = query.get('arena') === 'free-animals';
 const isDromedaryArena = query.get('arena') === 'dromedary';
@@ -1070,6 +1076,13 @@ const requestedFire = query.get('fire');
 const firePreset: FirePreset = FIRE_PRESETS.includes(requestedFire as FirePreset)
   ? (requestedFire as FirePreset)
   : 'dry';
+const fireLightingPreset =
+  FIRE_LIGHTING_PRESETS.find((preset) => preset === query.get('light')) ?? 'day';
+const fireLightingLabels: Record<FireLightingPreset, string> = {
+  day: 'Daylight',
+  dusk: 'Dusk',
+  night: 'Moonlight',
+};
 const requestedStructures = query.get('structures');
 const structurePreset: StructurePreset = STRUCTURE_PRESETS.includes(
   requestedStructures as StructurePreset,
@@ -1128,6 +1141,7 @@ const hasTerrain =
   isMeleeCadenceArena ||
   isFireArena ||
   isStructuresArena ||
+  isFireLightingArena ||
   isFlankingTrial ||
   isCoverRouteTrial ||
   isCliffHamletArena ||
@@ -1234,6 +1248,7 @@ const commandArenas = [
   'melee-cadence',
   'fire',
   'structures',
+  'fire-lighting',
   'custom',
   'free-animals',
   'dromedary',
@@ -1334,6 +1349,8 @@ function commandArenaHref(
   }
   if (arena === 'fire') params.set('fire', selectedFire);
   if (arena === 'structures') params.set('structures', selectedStructures);
+  if (arena === 'fire-lighting' && fireLightingPreset !== 'day')
+    params.set('light', fireLightingPreset);
   if (arena === 'ridge-fence') params.set('line', selectedRidgeFenceLine);
   if (arena === 'flanking-trial') params.set('approach', selectedFlankingApproach);
   if (arena === 'cover-route') params.set('archers', coverRouteArchers);
@@ -1568,6 +1585,8 @@ function createCommandScenario() {
       return createFlankingScenario(flankingApproach);
     case 'structures':
       return createStructureScenario(structurePreset);
+    case 'fire-lighting':
+      return createFireLightingScenario(fireLightingPreset);
     case 'fire':
       return createFireScenario(firePreset);
     case 'weather':
@@ -2107,6 +2126,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Abandoned Village', ABANDONED_VILLAGE_SCENARIO_ID, isAbandonedVillageArena),
       scenario('Reedwater ford', 'ford', isFordArena),
       scenario('Timber Gate', 'structures', isStructuresArena),
+      scenario('Firelight at Timber Gate', 'fire-lighting', isFireLightingArena),
     ],
   },
   {
@@ -4362,6 +4382,7 @@ function CommandBattle({
                       isVolleyYardArena ||
                       isFireArena ||
                       isStructuresArena ||
+                      isFireLightingArena ||
                       isRidgeFenceArena ||
                       isWoodedGorgeArena ||
                       isFlankingTrial ||
@@ -4392,6 +4413,8 @@ function CommandBattle({
                   }{' '}
                   · Seed {customConfiguration.seed}
                 </>
+              ) : isFireLightingArena ? (
+                `Firelight at Timber Gate · ${fireLightingLabels[fireLightingPreset]}`
               ) : isStructuresArena ? (
                 `Timber Gate · ${structurePreset === 'dry' ? 'Dry timber' : 'Saturated timber'}`
               ) : isFireArena ? (
@@ -4802,7 +4825,7 @@ function CommandBattle({
                                             ? 'Listening Yard tactical arena'
                                             : isFrankishEstateArena
                                               ? 'Frankish Estate tactical arena'
-                                              : isStructuresArena
+                                              : isStructuresArena || isFireLightingArena
                                                 ? 'Timber Gate tactical arena'
                                                 : isFireArena
                                                   ? 'Fire tactical arena'
@@ -6579,6 +6602,37 @@ function CommandBattle({
             </section>
           )}
 
+          {isFireLightingArena && (
+            <section
+              className="command-preview__weather-bar command-preview__structure-bar"
+              aria-label="Firelight trial controls"
+            >
+              <label htmlFor="fire-lighting-setting">
+                Ambient light
+                <select
+                  id="fire-lighting-setting"
+                  value={fireLightingPreset}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('fire-lighting'), window.location.origin);
+                    if (event.target.value === 'day') next.searchParams.delete('light');
+                    else next.searchParams.set('light', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {FIRE_LIGHTING_PRESETS.map((preset) => (
+                    <option key={preset} value={preset}>
+                      {fireLightingLabels[preset]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                Compare the same fires in each light. Advance the clock to watch the stubble fade
+                and the gate collapse.
+              </span>
+            </section>
+          )}
+
           {isWoodedGorgeArena && (
             <section
               className="command-preview__weather-bar command-preview__structure-bar"
@@ -7891,6 +7945,7 @@ function CommandBattle({
             isWinterMeadowArena ||
             isFireArena ||
             isStructuresArena ||
+            isFireLightingArena ||
             isCustomArena) && (
             <section className="command-preview__panel" aria-labelledby="conditions-title">
               <div className="command-preview__panel-heading">
@@ -7902,7 +7957,10 @@ function CommandBattle({
                   <div>
                     <dt>Light</dt>
                     <dd>
-                      {describeLight(environment.forcing.illuminanceLux)} ·{' '}
+                      {isFireLightingArena
+                        ? fireLightingLabels[fireLightingPreset]
+                        : describeLight(environment.forcing.illuminanceLux)}{' '}
+                      ·{' '}
                       {environment.forcing.illuminanceLux < 1
                         ? environment.forcing.illuminanceLux.toFixed(3)
                         : environment.forcing.illuminanceLux.toFixed(0)}{' '}
@@ -7978,7 +8036,7 @@ function CommandBattle({
               )}
             </section>
           )}
-          {(isStructuresArena || observedGate !== undefined) && (
+          {(isStructuresArena || isFireLightingArena || observedGate !== undefined) && (
             <section
               className="command-preview__panel command-preview__structure-status"
               aria-labelledby="structure-status-title"

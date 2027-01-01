@@ -345,6 +345,7 @@ import {
   DRAFT_VEHICLE_ID,
 } from './draftScenario.js';
 import { createStructureScenario } from './structureScenario.js';
+import { createFireLightingScenario, FIRE_LIGHTING_PRESETS } from './fireLightingScenario.js';
 import { createSandboxScenario } from './sandboxScenario.js';
 import {
   createWarDogScenario,
@@ -2071,6 +2072,22 @@ async function main(): Promise<void> {
       battleId: `${scenario.scenarioId}-battle`,
       scenario,
       finalTick: scenario.skirmish!.timeLimitTicks,
+    };
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--fire-lighting') {
+    const requested = process.argv[3] ?? 'day';
+    const preset = FIRE_LIGHTING_PRESETS.find((value) => value === requested);
+    if (!preset)
+      throw new Error(`Unknown ambient light. Choose ${FIRE_LIGHTING_PRESETS.join(', ')}.`);
+    await initializeRapier();
+    const scenario = createFireLightingScenario(preset);
+    const run: HeadlessRun = {
+      schemaVersion: 1,
+      battleId: `${scenario.scenarioId}-battle`,
+      scenario,
+      finalTick: 180,
     };
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
