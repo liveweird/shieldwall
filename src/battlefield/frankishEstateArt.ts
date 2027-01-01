@@ -10,9 +10,11 @@ import {
   CROSSROADS_INN_BUILDING_ID,
   CROSSROADS_INN_STABLE_ID,
 } from '../../packages/simulation/src/crossroadsInnScenario.js';
+import { KNIGHTS_TOWER_STOREHOUSE_ID } from '../../packages/simulation/src/knightsTowerScenario.js';
 import {
   addPropPanel,
   addPropQuad,
+  addPropTop,
   addStoneCourses,
   createPropCollider,
   createPropMesh,
@@ -58,6 +60,20 @@ const INN_BUILDINGS: ReadonlyMap<string, EstateBuilding> = new Map([
   ],
 ]);
 
+const TOWER_BUILDINGS: ReadonlyMap<string, EstateBuilding> = new Map([
+  [
+    KNIGHTS_TOWER_STOREHOUSE_ID,
+    {
+      entry: 1,
+      plaster: false,
+      doorWidth: 1.65,
+      thatch: new Color3(0.5, 0.39, 0.26),
+      seed: 163,
+      flatRoof: true,
+    },
+  ],
+]);
+
 const OAK = new Color3(0.33, 0.23, 0.14);
 const DARK_OAK = new Color3(0.21, 0.145, 0.09);
 const DAUB = new Color3(0.66, 0.56, 0.4);
@@ -71,6 +87,7 @@ interface EstateBuilding {
   readonly thatch: Color3;
   readonly seed: number;
   readonly innSign?: boolean;
+  readonly flatRoof?: boolean;
 }
 
 export function isFrankishEstateObstacle(
@@ -168,6 +185,23 @@ function addHallShutter(
 function addRoof(data: PropGeometry, obstacle: ArenaObstacle, profile: EstateBuilding): void {
   const { boundsMeters: bounds, heightMeters: height } = obstacle;
   const top = (obstacle.baseElevationMeters ?? 0) + height;
+  if (profile.flatRoof) {
+    const plankCount = Math.ceil((bounds.maxZ - bounds.minZ) / 0.32);
+    for (let index = 0; index < plankCount; index += 1) {
+      const pitch = (bounds.maxZ - bounds.minZ) / plankCount;
+      addPropTop(
+        data,
+        {
+          ...bounds,
+          minZ: bounds.minZ + index * pitch,
+          maxZ: index + 1 === plankCount ? bounds.maxZ : bounds.minZ + (index + 1) * pitch,
+        },
+        top,
+        profile.thatch.scale(propShade(profile.seed, 8, index)),
+      );
+    }
+    return;
+  }
   const eaves = top - height * 0.27;
   const acrossX = bounds.maxX - bounds.minX < bounds.maxZ - bounds.minZ;
   const across = acrossX ? bounds.maxX - bounds.minX : bounds.maxZ - bounds.minZ;
@@ -225,7 +259,7 @@ function addRoof(data: PropGeometry, obstacle: ArenaObstacle, profile: EstateBui
 function addBuilding(data: PropGeometry, obstacle: ArenaObstacle, profile: EstateBuilding): void {
   const base = obstacle.baseElevationMeters ?? 0;
   const height = obstacle.heightMeters;
-  const eaves = base + height * 0.73;
+  const eaves = base + height * (profile.flatRoof ? 1 : 0.73);
   const footing = Math.min(0.57, height * 0.14);
   for (const [side, face] of propFaces(obstacle.boundsMeters).entries()) {
     const seed = profile.seed + side * 19;
@@ -357,6 +391,22 @@ export function createCrossroadsInnArt(
     shadows,
     INN_BUILDINGS,
     'crossroads-inn-buildings',
+  );
+}
+
+export function createKnightsTowerStorehouseArt(
+  scene: Scene,
+  root: TransformNode,
+  obstacle: ArenaObstacle,
+  shadows: ShadowGenerator,
+): readonly Mesh[] {
+  return createBuildingsArt(
+    scene,
+    root,
+    [obstacle],
+    shadows,
+    TOWER_BUILDINGS,
+    'knights-tower-storehouse',
   );
 }
 

@@ -70,6 +70,13 @@ import {
   BRIDGE_FORD_SCENARIO_ID,
 } from '../../packages/simulation/src/bridgeFordScenario.js';
 import {
+  KNIGHTS_TOWER_PIER_PREFIX,
+  KNIGHTS_TOWER_SCENARIO_ID,
+  KNIGHTS_TOWER_STOREHOUSE_ID,
+  KNIGHTS_TOWER_WALL_PREFIX,
+  KNIGHTS_TOWER_WELL_ID,
+} from '../../packages/simulation/src/knightsTowerScenario.js';
+import {
   FLANKING_BUILDING_ID,
   FLANKING_TREE_ID,
 } from '../../packages/simulation/src/flankingScenario.js';
@@ -86,6 +93,7 @@ import { createCliffHamletArt, isCliffHamletObstacle } from './cliffHamletArt.js
 import {
   createCrossroadsInnArt,
   createFrankishEstateArt,
+  createKnightsTowerStorehouseArt,
   isFrankishEstateObstacle,
 } from './frankishEstateArt.js';
 import { createFieldstoneWallArt } from './fieldstoneWallArt.js';
@@ -2590,10 +2598,15 @@ export class BattlefieldScene {
         (!cliffHamlet || !isCliffHamletObstacle(obstacleId)),
     );
     const hamletYard = scenarioId === HAMLET_YARD_SCENARIO_ID;
+    const knightsTower = scenarioId === KNIGHTS_TOWER_SCENARIO_ID;
     for (const obstacle of ordinaryObstacles) {
       const isRidgeFence = obstacle.obstacleId === RIDGE_FENCE_OBSTACLE_ID;
       const isBarricade = obstacle.obstacleId === BARRICADE_OBSTACLE_ID;
       if (crossroadsBuildings.includes(obstacle)) continue;
+      if (knightsTower && obstacle.obstacleId === KNIGHTS_TOWER_STOREHOUSE_ID) {
+        createKnightsTowerStorehouseArt(this.scene, this.obstacleRoot, obstacle, this.shadows);
+        continue;
+      }
       if (
         scenarioId === BRIDGE_FORD_SCENARIO_ID &&
         obstacle.obstacleId.startsWith(BRIDGE_FORD_PARAPET_PREFIX)
@@ -2604,6 +2617,7 @@ export class BattlefieldScene {
       }
       const isCoveredWell =
         (hamletYard && obstacle.obstacleId === 'hamlet-yard-well') ||
+        (knightsTower && obstacle.obstacleId === KNIGHTS_TOWER_WELL_ID) ||
         (crossroadsInn && obstacle.obstacleId === CROSSROADS_INN_WELL_ID);
       if (isCoveredWell) {
         const { decoration } = createStoneWellArt(
@@ -2615,9 +2629,15 @@ export class BattlefieldScene {
         this.shadows.addShadowCaster(decoration, false);
         continue;
       }
-      if (crossroadsInn) {
-        const pier = obstacle.obstacleId.startsWith(CROSSROADS_INN_PIER_PREFIX);
-        if (pier || obstacle.obstacleId.startsWith(CROSSROADS_INN_WALL_PREFIX)) {
+      if (crossroadsInn || knightsTower) {
+        const pier = obstacle.obstacleId.startsWith(
+          knightsTower ? KNIGHTS_TOWER_PIER_PREFIX : CROSSROADS_INN_PIER_PREFIX,
+        );
+        const stoneWall = knightsTower
+          ? obstacle.obstacleId.startsWith(KNIGHTS_TOWER_WALL_PREFIX) ||
+            obstacle.obstacleId.startsWith('tower-')
+          : obstacle.obstacleId.startsWith(CROSSROADS_INN_WALL_PREFIX);
+        if (pier || stoneWall) {
           const wall = createFieldstoneWallArt(
             this.scene,
             this.obstacleRoot,

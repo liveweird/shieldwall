@@ -616,6 +616,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [ ] Extend the settlement with a well, working yards and fences in a playable layout whose physical cover and routes match the art.
 
 - [ ] **L20b — Knight’s tower**
+  - Status: Feedback. Knight’s Tower surrounds the Watchtower companies’ fighting deck with a fortified yard, a 3.2 m gateway, a storehouse and a covered well. A two-person company crossed the gateway, entered the tower, climbed to the 3 m deck and reformed in the courtyard. The four-stage route replayed exactly and passed both camera distances in the browser. [Knight’s Tower checkpoint](../docs/development/l20-knights-tower-checkpoint.md).
   - Build a fortified tower with grounds, a defensible gateway and believable service buildings. Provide an accessible upper position, a constrained entrance and room to contest the grounds. Build on L10 walkable structures.
 
 - [ ] **L20c — Inn at the crossroads**

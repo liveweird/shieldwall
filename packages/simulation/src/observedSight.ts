@@ -5,6 +5,7 @@ import type {
 } from '../../contracts/src/index.js';
 import { MAXIMUM_AMBIENT_SIGHT_METERS } from './environment.js';
 import { observedFireSightConditions } from './fireVision.js';
+import { KNIGHTS_TOWER_SCENARIO_ID } from './knightsTowerScenario.js';
 import { canSeeStandingTarget, createBattleVisibilityGeometry } from './perception.js';
 import { RAISED_BRIDGE_RULESET_ID } from './rulesets.js';
 import { TerrainModel } from './terrain.js';
@@ -45,7 +46,8 @@ type ObservedSightInput = Pick<
   | 'walkableStructure'
   | 'ownEntities'
   | 'ownGroups'
->;
+> &
+  Partial<Pick<FactionObservation, 'scenarioId'>>;
 
 function visibleVehicles(contacts: readonly VehicleContact[]): readonly VehicleSightInput[] {
   return Object.freeze(
@@ -86,12 +88,19 @@ export function createObservedSightJob(
   const terrain = observation.terrain
     ? new TerrainModel(bounds, structuredClone(observation.terrain))
     : undefined;
-  const bridgeSolids =
-    observation.rulesetId === RAISED_BRIDGE_RULESET_ID && observation.walkableStructure
-      ? new WalkableStructureGeometry(observation.walkableStructure, bounds, false, [], terrain)
-          .solids
+  const raisedBridge = observation.rulesetId === RAISED_BRIDGE_RULESET_ID;
+  const walkableSolids =
+    observation.walkableStructure &&
+    (raisedBridge || observation.scenarioId === KNIGHTS_TOWER_SCENARIO_ID)
+      ? new WalkableStructureGeometry(
+          observation.walkableStructure,
+          bounds,
+          false,
+          [],
+          raisedBridge ? terrain : undefined,
+        ).solids
       : [];
-  const geometry = createBattleVisibilityGeometry([...obstacles, ...bridgeSolids], terrain);
+  const geometry = createBattleVisibilityGeometry([...obstacles, ...walkableSolids], terrain);
   const environment = observation.environment
     ? structuredClone(observation.environment)
     : undefined;

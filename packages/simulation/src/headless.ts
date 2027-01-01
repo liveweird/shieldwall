@@ -235,6 +235,11 @@ import {
   TOWER_VISITOR_ID,
 } from './towerScenario.js';
 import {
+  createKnightsTowerScenario,
+  KNIGHTS_TOWER_COMPANY_ID,
+  KNIGHTS_TOWER_YARD_DESTINATION,
+} from './knightsTowerScenario.js';
+import {
   CLEARANCE_STATIONS,
   CLEARANCE_TRIAL_LAYOUTS,
   createClearanceTrialScenario,
@@ -1386,6 +1391,40 @@ export function raisedDeckRun(scenario = createRaisedDeckScenario()): HeadlessRu
   };
 }
 
+export function knightsTowerRun(): HeadlessRun {
+  const scenario = createKnightsTowerScenario();
+  const battleId = 'knights-tower-round-trip';
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'enter-courtyard', KNIGHTS_TOWER_COMPANY_ID, 1, {
+        kind: 'move',
+        destinationMeters: KNIGHTS_TOWER_YARD_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      }),
+      issue(183, 'enter-tower-room', KNIGHTS_TOWER_COMPANY_ID, 1, {
+        kind: 'move',
+        destinationMeters: TOWER_INTERIOR_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      }),
+      issue(308, 'climb-fighting-deck', KNIGHTS_TOWER_COMPANY_ID, 1, {
+        kind: 'move',
+        destinationMeters: TOWER_PLATFORM_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+      }),
+      issue(1_604, 'return-to-courtyard', KNIGHTS_TOWER_COMPANY_ID, 1, {
+        kind: 'move',
+        destinationMeters: KNIGHTS_TOWER_YARD_DESTINATION,
+        destinationSurfaceId: RAISED_DECK_GROUND_ID,
+      }),
+    ],
+    finalTick: 2_873,
+  };
+}
+
 export function raisedDeckGroupsRun(): HeadlessRun {
   const scenario = createRaisedDeckGroupsScenario();
   const battleId = `${scenario.scenarioId}-drill`;
@@ -2511,6 +2550,13 @@ async function main(): Promise<void> {
   }
   if (process.argv[2] === '--raised-deck') {
     process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckRun()))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--knights-tower') {
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(knightsTowerRun(), createRapierSpatialQueries))}\n`,
+    );
     return;
   }
   if (process.argv[2] === '--clearance-trial') {

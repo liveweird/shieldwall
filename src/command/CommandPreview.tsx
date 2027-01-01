@@ -246,7 +246,17 @@ import {
 } from '../../packages/simulation/src/raisedDeckRampScenario.js';
 import { createTowerCompaniesScenario } from '../../packages/simulation/src/towerCompaniesScenario.js';
 import { createRockShelterScenario } from '../../packages/simulation/src/rockShelterScenario.js';
-import { createTowerScenario } from '../../packages/simulation/src/towerScenario.js';
+import {
+  createTowerScenario,
+  TOWER_INTERIOR_DESTINATION,
+  TOWER_PLATFORM_DESTINATION,
+} from '../../packages/simulation/src/towerScenario.js';
+import {
+  createKnightsTowerScenario,
+  KNIGHTS_TOWER_COMPANY_ID,
+  KNIGHTS_TOWER_SCENARIO_ID,
+  KNIGHTS_TOWER_YARD_DESTINATION,
+} from '../../packages/simulation/src/knightsTowerScenario.js';
 import {
   CLEARANCE_TRIAL_LAYOUTS,
   createClearanceTrialScenario,
@@ -729,7 +739,9 @@ const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
 const isRaisedBridgeArena = query.get('arena') === RAISED_BRIDGE_SCENARIO_ID;
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
-const isTowerArena = query.get('arena') === 'watchtower' || isTowerCompaniesArena;
+const isKnightsTowerArena = query.get('arena') === KNIGHTS_TOWER_SCENARIO_ID;
+const isTowerArena =
+  query.get('arena') === 'watchtower' || isTowerCompaniesArena || isKnightsTowerArena;
 const isRockShelterArena = query.get('arena') === 'split-rock-shelter';
 const isRaisedDeckCombatArena =
   isTowerArena || isRockShelterArena || query.get('arena') === 'raised-deck-combat';
@@ -1171,6 +1183,7 @@ const commandArenas = [
   'watchtower',
   'split-rock-shelter',
   'watchtower-companies',
+  KNIGHTS_TOWER_SCENARIO_ID,
   'clearance-trial',
   'formation-contact',
   'turning-yard',
@@ -1392,6 +1405,8 @@ function createCommandScenario() {
       return createRockShelterScenario();
     case 'watchtower-companies':
       return createTowerCompaniesScenario();
+    case KNIGHTS_TOWER_SCENARIO_ID:
+      return createKnightsTowerScenario();
     case 'winter-meadow':
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
@@ -2123,8 +2138,13 @@ const scenarioGroups: ScenarioGroup[] = [
         'raised-deck-combat',
         isRaisedDeckCombatArena && !isTowerArena && !isRockShelterArena,
       ),
-      scenario('Watchtower', 'watchtower', isTowerArena && !isTowerCompaniesArena),
+      scenario(
+        'Watchtower',
+        'watchtower',
+        isTowerArena && !isTowerCompaniesArena && !isKnightsTowerArena,
+      ),
       scenario('Watchtower companies', 'watchtower-companies', isTowerCompaniesArena),
+      scenario('Knight’s Tower', KNIGHTS_TOWER_SCENARIO_ID, isKnightsTowerArena),
       scenario('Ember Meadow', 'fire', isFireArena),
     ],
   },
@@ -4326,6 +4346,8 @@ function CommandBattle({
               ) : isRaisedDeckArena ? (
                 isRockShelterArena ? (
                   'Split Rock Shelter'
+                ) : isKnightsTowerArena ? (
+                  'Knight’s Tower · Fortified courtyard'
                 ) : isTowerCompaniesArena ? (
                   'Watchtower · Company combat'
                 ) : isTowerArena ? (
@@ -5106,6 +5128,46 @@ function CommandBattle({
               </div>
             )}
 
+            {isKnightsTowerArena && selectedGroup?.groupId === KNIGHTS_TOWER_COMPANY_ID && (
+              <div className="command-preview__notice">
+                {[
+                  {
+                    label: 'Move into the courtyard',
+                    point: KNIGHTS_TOWER_YARD_DESTINATION,
+                    surface: 'ground',
+                  },
+                  {
+                    label: 'Enter the tower room',
+                    point: TOWER_INTERIOR_DESTINATION,
+                    surface: 'ground',
+                  },
+                  {
+                    label: 'Climb to the fighting deck',
+                    point: TOWER_PLATFORM_DESTINATION,
+                    surface: RAISED_DECK_PLATFORM_ID,
+                  },
+                ].map(({ label, point, surface }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(point.x));
+                      setDestinationZ(String(point.z));
+                      setDestinationSurfaceId(surface);
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: point,
+                        destinationSurfaceId: surface,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <form className="command-preview__order-form" onSubmit={issueMove}>
               {isRaisedDeckArena && (
                 <label>
@@ -5730,15 +5792,17 @@ function CommandBattle({
                   ? 'Order the walker to the bridge deck and then to the far bank. A ground order to the far bank uses the ford.'
                   : isRockShelterArena
                     ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
-                    : isTowerArena
-                      ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
-                      : isRaisedDeckCombatArena
-                        ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
-                        : isRaisedDeckStairArena
-                          ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
-                          : isRaisedDeckGroupsArena
-                            ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
-                            : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
+                    : isKnightsTowerArena
+                      ? 'Move through the courtyard gateway, then use the north doorway or the stair on the south side of the tower.'
+                      : isTowerArena
+                        ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
+                        : isRaisedDeckCombatArena
+                          ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
+                          : isRaisedDeckStairArena
+                            ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                            : isRaisedDeckGroupsArena
+                              ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                              : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}
