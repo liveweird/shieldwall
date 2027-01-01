@@ -34,4 +34,14 @@ Inspect `reed-wall-1` and `reed-wall-3` in Frankish Estate. In Frankish Estate A
 
 The production WebGL build showed 20 visible warriors in the estate opening and 24 in the archer opening. Both inspection and overview worked with Bow support and Shared CPU. The spearman keeps the original join at the palm while the exposed shaft and head fit the Frankish profile. Tests check the join, 2.15 m length and 1.6 m reach on both factions at both distances. All 85 focused asset, equipment and replay tests passed.
 
-The production archive contained 50 GLBs including all 15 fitted warrior pairs and no retired warrior files. The skinned crowd showed 200 formation models at 100 m and 20 inspection plus 180 formation models in a 9.5 m close sample. The six-phase WebGL run at 3024 × 1234 recorded 5.1, 0.7 and 2.5 FPS for the 200-figure overview, close view and sweep under heavy concurrent load. A separate 1920 × 1080 run failed the camera range check. Repeat the benchmark on an idle reference machine before signing off the rendering budget.
+The production archive contained 50 GLBs including all 15 fitted warrior pairs and no retired warrior files. The skinned crowd showed 200 formation models at 100 m and 20 inspection plus 180 formation models in a 9.5 m close sample. The six-phase WebGL run at 3024 × 1234 recorded 5.1, 0.7 and 2.5 FPS for the 200-figure overview, close view and sweep under heavy concurrent load. An initial 1920 × 1080 run failed the camera range check.
+
+After concurrent work subsided, Chrome ran the extracted [Fitted Warrior Roster archive](https://github.com/liveweird/shieldwall/releases/tag/fitted-warrior-roster) from `695e37c` at 1920 × 1080 on the reference Mac. WebGL 2 retained all 200 warriors during the 100 m overview, 9.5 m close view and full camera sweep. The sweep reached 28 high-detail figures. The isolated browser check also passed both screenshot comparisons.
+
+| 200 warriors at 1× | Average FPS | Frame p95 | Frame p99 |
+| --- | ---: | ---: | ---: |
+| Overview | 115.3 | 10.8 ms | 14.6 ms |
+| Close | 102.6 | 11.8 ms | 12.4 ms |
+| Sweep | 105.5 | 11.7 ms | 19.5 ms |
+
+The skinned crowd cleared the 60 FPS target in each phase. Full battles also include simulation and terrain costs. The [release evidence](https://github.com/liveweird/shieldwall/releases/download/fitted-warrior-roster/shieldwall-fitted-warrior-roster-evidence.tar.gz) includes all six samples, the 24-warrior controls, the browser checks and the model captures.
