@@ -1,6 +1,6 @@
 // Measured in thousandths of the supplied red_bow.glb's source unit.
 import { importSculpt, smooth, smoothCloth } from './import-sculpt.mjs';
-import { fitBow, fitBowClip, gripFrame, segmentBow, stowedBowGear } from './bow-rig.mjs';
+import { archerGear, fitBow, fitBowClip, gripFrame, segmentBow } from './bow-rig.mjs';
 import { paintSurface } from './paint-surface.mjs';
 
 const c = Math.cos(0.164),
@@ -25,6 +25,10 @@ const pivots = {
   'Foot.L': [91, -385, -143],
 };
 const frame = gripFrame(pivots['Hand.L'], [-0.4, 0.916, -0.033], [0.81, 0.34, 0.55]);
+const swordGrip = [
+  [-175, -72, -66],
+  [-185, -85, -5],
+].map(world);
 
 // Grow across UV seams on the detached forearms. Restrict the search
 // below the shoulders so the quiver strap and belt stay with the torso.
@@ -245,7 +249,7 @@ await importSculpt({
   fitClip: (clip, origins) => fitBowClip(clip, origins, 0.75),
   claspPoint: [-32, 228, -15],
   finish,
-  stowedGear: (joints) => stowedBowGear(joints, 'hill'),
+  extraGear: (joints, origins) => archerGear(joints, origins, 'hill', swordGrip),
   paint,
   hairMask,
 });

@@ -2125,6 +2125,7 @@ async function writeWarrior(filename, glb) {
 export {
   BinaryStore,
   JOINTS,
+  box,
   ellipsoid,
   emptyPrimitive,
   encodeGlb,
@@ -2132,6 +2133,7 @@ export {
   makeAnimations,
   makeFittedShield,
   tube,
+  wedge,
 };
 
 if (import.meta.main) {

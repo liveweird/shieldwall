@@ -202,9 +202,7 @@ test('switches to Green Sword when a spearman draws his spare and back to stock 
   await expect(defender).toHaveAttribute('data-warrior-art', 'stock');
 });
 
-test('loads Green Bow for a close archer and restores stock when he draws his sword', async ({
-  page,
-}) => {
+test('keeps Green Bow on the same archer through the bow and sword switch', async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript(() => {
@@ -241,11 +239,16 @@ test('loads Green Bow for a close archer and restores stock when he draws his sw
     await page.goto('/?mode=command&arena=custom&renderer=webgl');
     await page.getByLabel('Selected group').selectOption('reed-bowmen', { timeout: 45_000 });
     await page.getByLabel('Inspect warrior').selectOption('reed-bowmen-1');
-    await close.click();
-    await expect(archer).toHaveAttribute('data-warrior-detail', 'high');
-    await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+    await overlook.click();
+    await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
+    await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
     await expect(archer).toHaveAttribute('data-weapon-kind', 'sword');
-    expect(requests).toBe(0);
+
+    await close.click();
+    await expect.poll(() => requests).toBe(1);
+    await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
+    await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
+    await expect(archer).toHaveAttribute('data-weapon-kind', 'sword');
 
     await overlook.click();
     await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
@@ -253,7 +256,7 @@ test('loads Green Bow for a close archer and restores stock when he draws his sw
     await playUntilArcherState(page, 'Ranged phase', 'drawing');
     await expect(archer).toHaveAttribute('data-weapon-kind', 'bow');
     await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
-    expect(requests).toBe(0);
+    expect(requests).toBe(1);
 
     await close.click();
     await expect(archer).toHaveAttribute('data-warrior-detail', 'low');
@@ -295,7 +298,8 @@ test('loads Green Bow for a close archer and restores stock when he draws his sw
   await playUntilArcherState(page, 'Weapon mode', 'melee');
   await expect(archer).toHaveAttribute('data-weapon-kind', 'sword');
   await expect(archer).toHaveAttribute('data-warrior-detail', 'high');
-  await expect(archer).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(archer).toHaveAttribute('data-warrior-art', 'green-bow');
+  await capture('three-quarter', 'sidearm');
   expect(requests).toBe(1);
 });
 

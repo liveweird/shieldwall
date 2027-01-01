@@ -52,7 +52,7 @@ export async function importSculpt({
   fitClip,
   claspPoint,
   makeShield,
-  stowedGear,
+  extraGear,
   paint,
   hairMask,
   measure = ([, y]) => y,
@@ -255,15 +255,16 @@ export async function importSculpt({
       },
     },
   ];
-  if (makeShield || stowedGear) {
+  if (makeShield || extraGear) {
     materials.push({
-      name: makeShield ? (faction === 'hill' ? 'HillShield' : 'ReedShield') : 'StowedGear',
+      name: makeShield ? (faction === 'hill' ? 'HillShield' : 'ReedShield') : 'ArcherGear',
       doubleSided: true,
       pbrMetallicRoughness: { metallicFactor: 0.13, roughnessFactor: 0.64 },
     });
     if (makeShield) parts.set('Shield', makeShield(origins.get('Hand.L')));
-    if (stowedGear)
-      for (const [name, part] of Object.entries(stowedGear(nodeByJoint))) parts.set(name, part);
+    if (extraGear)
+      for (const [name, part] of Object.entries(extraGear(nodeByJoint, origins)))
+        parts.set(name, part);
   }
   // Overlay a gilt boss on the cloak clasp for the observed leader only.
   const clasp = emptyPrimitive(1);

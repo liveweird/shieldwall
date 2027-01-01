@@ -84,7 +84,7 @@ test('keeps Pike, Axe and Bow appearances when the camera changes detail', async
       await expect(projection).toHaveAttribute('data-warrior-detail', 'low');
       if (weapon === 'bow') {
         await expect(projection).toHaveAttribute('data-weapon-kind', 'sword');
-        await expect(projection).toHaveAttribute('data-warrior-art', 'stock');
+        await expect(projection).toHaveAttribute('data-warrior-art', art, assetTimeout);
         await page.getByRole('button', { name: 'Shoot visible targets', exact: true }).click();
         await playUntil(page, 'Ranged phase', 'drawing');
       }
@@ -106,7 +106,7 @@ test('keeps Pike, Axe and Bow appearances when the camera changes detail', async
         await playUntil(page, 'Weapon mode', 'melee');
         await expect(projection).toHaveAttribute('data-weapon-kind', 'sword');
         await expect(projection).toHaveAttribute('data-warrior-detail', 'low');
-        await expect(projection).toHaveAttribute('data-warrior-art', 'stock');
+        await expect(projection).toHaveAttribute('data-warrior-art', art);
       }
     });
   }

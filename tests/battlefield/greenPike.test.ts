@@ -400,6 +400,8 @@ describe.each(importedWarriors)(
             ).toBeLessThan(0.39);
             rigidVertices(skinnedMeshes('StowedShield'), prefix, 'Chest');
             rigidVertices(skinnedMeshes('StowedSword'), prefix, 'Hips');
+            rigidVertices(skinnedMeshes('Shield'), prefix, 'Hand.L');
+            rigidVertices(skinnedMeshes('Sword'), prefix, 'Hand.R');
           } else {
             expect(Math.abs(bindHeight(supportParts) - 0.9)).toBeLessThanOrEqual(0.025);
             rigidVertices(supportParts, prefix, 'Hand.L');
@@ -527,5 +529,140 @@ describe.each(importedWarriors)(
         engine.dispose();
       }
     });
+  },
+);
+
+it.each(['green-bow', 'green-bow-low', 'red-bow', 'red-bow-low'])(
+  '%s holds the sword across the fist throughout melee poses',
+  async (asset) => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    scene.useRightHandedSystem = true;
+    try {
+      const source = new URL(`../../public/assets/${asset}.glb`, import.meta.url);
+      const container = await loadWarriorContainer(await readFile(source), scene);
+      const prefix = asset + '-';
+      const instance = container.instantiateModelsToScene((name) => prefix + name, false);
+      const meshParts = (name: string) =>
+        instance.rootNodes
+          .flatMap((node) => [node, ...node.getDescendants(false)])
+          .filter((node): node is Mesh => node instanceof Mesh && node.getTotalVertices() > 0)
+          .filter((mesh) => belongsTo(mesh, name, prefix));
+      const sword = rigidVertices(meshParts('Sword'), prefix, 'Hand.R');
+      const tip = farthestVertex(sword, Vector3.Zero());
+      const pommel = farthestVertex(sword, tip.local);
+      const axis = tip.local.subtract(pommel.local).normalize();
+      const joint = (name: string) =>
+        scene.getTransformNodeByName(prefix + name)!.computeWorldMatrix(true);
+      const hand = joint('Hand.R');
+      const towardElbow = joint('LowerArm.R').getTranslation().subtract(hand.getTranslation());
+      expect(
+        Vector3.Dot(axis, towardElbow.normalize()),
+        'blade crosses away from the forearm',
+      ).toBeLessThan(-0.15);
+      expect(Vector3.Distance(tip.local, pommel.local), 'overall sword length').toBeCloseTo(
+        0.96,
+        2,
+      );
+
+      const grip = pommel.local.add(axis.scale(0.075));
+      const palmRadius = 0.052;
+      const bodies = meshParts('Body');
+      const palm = bodies.flatMap((mesh) => {
+        const bone = mesh.skeleton!.bones.find(
+          (bone) => bone.getTransformNode()?.name === prefix + 'Hand.R',
+        )!;
+        const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+        const joints = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind)!;
+        const weights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind)!;
+        const samples: RigidVertex[] = [];
+        for (let i = 0; i < mesh.getTotalVertices(); i++) {
+          if (joints[4 * i] !== bone.getIndex() || weights[4 * i] < 0.999) continue;
+          const local = Vector3.TransformCoordinates(
+            Vector3.FromArray(positions, 3 * i),
+            bone.getAbsoluteInverseBindMatrix(),
+          );
+          if (Vector3.Distance(local, grip) < palmRadius)
+            samples.push({ mesh, offset: 3 * i, local });
+        }
+        return samples;
+      });
+      for (const side of [-1, 1]) {
+        expect(
+          palm.some(({ local }) => side * (local.x - grip.x) > 0.015),
+          'hand geometry wraps around opposite sides of the hilt',
+        ).toBe(true);
+      }
+      const rig = new WarriorRig(instance.animationGroups, prefix);
+      for (const [clip, phase] of [
+        ['Idle', 0],
+        ['Idle', 0.5],
+        ['March', 0.25],
+        ['Guard', 0],
+        ['Guard', 0.5],
+        ['Block', 0.27],
+        ['Melee', 0.65],
+        ['GuardMelee', 0.65],
+      ] as const) {
+        rig.apply(clip, phase);
+        const posedPommel = skinnedPoint(pommel);
+        const posedTip = skinnedPoint(tip);
+        const posedAxis = posedTip.subtract(posedPommel).normalize();
+        const posedGrip = posedPommel.add(posedAxis.scale(0.075));
+        if (clip === 'Idle' || clip === 'Guard') {
+          // The shield is rigid on Hand.L, with a plane along local XY.
+          const toShield = joint('Hand.L').clone().invert();
+          const guard = Vector3.TransformCoordinates(
+            posedGrip.add(posedAxis.scale(0.075)),
+            toShield,
+          );
+          const blade = Vector3.TransformCoordinates(posedTip, toShield);
+          for (const depth of [0.0965, 0.105]) {
+            const crossing = (depth - guard.z) / (blade.z - guard.z);
+            if (crossing < 0 || crossing > 1 || !Number.isFinite(crossing)) continue;
+            const point = Vector3.Lerp(guard, blade, crossing);
+            expect(
+              Math.hypot(point.x, point.y),
+              `${clip} keeps the blade clear of the 0.45 m shield and blade width`,
+            ).toBeGreaterThan(0.49);
+          }
+        }
+        if (clip === 'Melee' || clip === 'GuardMelee') {
+          expect(posedTip.z, `${clip} brings the blade forward at contact`).toBeGreaterThan(0.2);
+          expect(posedTip.y, `${clip} keeps the blade off the ground at contact`).toBeGreaterThan(
+            0.4,
+          );
+          expect(
+            Math.abs(posedTip.x - joint('Hand.R').getTranslation().x),
+            `${clip} brings the blade in front of the sword hand at contact`,
+          ).toBeLessThan(0.2);
+        }
+        const posedBodies = new Map(
+          bodies.map((mesh) => {
+            mesh.skeleton!.prepare(true);
+            return [mesh, mesh.getPositionData(true)!];
+          }),
+        );
+        expect(
+          Math.max(
+            ...palm.map(({ mesh, offset }) =>
+              Vector3.Distance(
+                Vector3.TransformCoordinates(
+                  Vector3.FromArray(posedBodies.get(mesh)!, offset),
+                  mesh.computeWorldMatrix(true),
+                ),
+                posedGrip,
+              ),
+            ),
+          ),
+          `${clip} keeps the hilt in the palm`,
+        ).toBeLessThan(palmRadius + 0.001);
+      }
+      instance.dispose();
+      container.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
   },
 );
