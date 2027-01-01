@@ -22,3 +22,9 @@ docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulat
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --replay < bow-lanes.json > bow-lanes-replayed.json
 cmp bow-lanes.json bow-lanes-replayed.json
 ```
+
+## Wider comparison
+
+All 22 v2 traces replayed exactly across the 16 24-warrior and six 80-warrior seeds used in the v1 qualification. V2's 24-warrior sample produced 554 releases, 156 observed body hits and 152 arrow wounds. V1 produced 565 releases, 155 body hits and 153 arrow wounds. The observed friendly body hits rose from one to eight. Five of the six 80-warrior pairs had equivalent traces after comparing past build metadata and the trial's archer state. Seed `13120` accounts for every one of the eight 80-warrior releases. Neither 80-warrior version recorded a friendly body hit in this sample.
+
+The `13121` probe reproduced the archived V2 trace byte for byte. Reed bowman two released toward the Hill rider at tick 1189 through a clear nominal lane. The dispersed arrow hit a stationary allied rider at 1193. The same projectile engine with the same origin and undispersed launch velocity missed the stationary ally. No retained cohort was active for that shot. The other new friendly hits were outside this single-impact probe. These results leave the experiment separate from the Playtest build. The comparison and probe are under `test-results/overnight-2027-01-01/bow-lanes-experiment/`.
