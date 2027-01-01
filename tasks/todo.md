@@ -651,6 +651,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 
 - [ ] **L20j — Battlefield shadows**
   - Qualify readable, consistent terrain shadows from warriors, buildings and varied vegetation. Compare clear, overcast and low-light arenas at close and formation views. Check contact grounding, fog-of-war visibility and frame cost with dense scenes.
+  - Status: Feedback. The same 24-warrior Gate setup retained fitted bodies, gate boards and scrub in its shadow list across daylight, heavy rain and moonlight. Under moonlight none of the hidden Hill figures cast a shadow. Both paused camera views reused the cached map. Native 200-warrior comparisons covered six renderer or condition settings. In the 30-battle rain soak, all battles ended at tick 3,600 with identical terminal observations and all 33 monitored Workers retired. [Shadow checkpoint](../docs/development/l20-battlefield-shadows-checkpoint.md).
 
 - [ ] **L20k — Fire and battlefield lighting**
   - Build on S19a fire and S19b structures. Show localized light from burning buildings, objects and vegetation on nearby ground and warriors. Tie intensity, smoke and extinguishing to the visible fire state. Verify overlapping fires and day, dusk and night scenes.
