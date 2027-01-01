@@ -39,7 +39,9 @@ jobs:
             set -- /usr/share/nginx/html/assets/simulation.worker-*.js
             test -s "$1"
             wget -qO /dev/null "http://127.0.0.1:8080/assets/${1##*/}"
-            wget -qO /dev/null "http://127.0.0.1:8080/assets/warrior-reed-high.glb"
+            test -s /usr/share/nginx/html/assets/green-pike-low.glb
+            wget -qO /dev/null "http://127.0.0.1:8080/assets/green-pike-low.glb"
+            test -z "$(find /usr/share/nginx/html/assets -maxdepth 1 -name "warrior-*.glb" -print -quit)"
           '
 
       - name: Stop production preview

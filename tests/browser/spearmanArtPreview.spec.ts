@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { visibleWarriorMeshes } from './warriorMeshes.js';
 
 const greenPikeAsset = '/assets/green-pike.glb';
 
-test('shows one Norse spearman preview in the Shieldwall Drill', async ({ page }) => {
+test('focuses the Norse spearman preview while keeping the fitted formation', async ({ page }) => {
   test.setTimeout(150_000);
   const assetResponses: number[] = [];
   page.on('response', (response) => {
@@ -26,7 +27,7 @@ test('shows one Norse spearman preview in the Shieldwall Drill', async ({ page }
   await page.getByLabel('Inspect warrior').selectOption('reed-wall-2');
   const other = page.locator('output[data-entity-id="reed-wall-2"]');
   await expect(other).toHaveAttribute('data-warrior-detail', 'high');
-  await expect(other).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(other).toHaveAttribute('data-warrior-art', 'green-pike');
   await page.getByLabel('Inspect warrior').selectOption('reed-wall-1');
   await page.getByRole('button', { name: 'Focus group' }).click();
   await canvas.screenshot({ path: test.info().outputPath('spearman-formation.png') });
@@ -82,7 +83,7 @@ test('loads Green Pike during close inspection in a regular 12v12 skirmish', asy
   });
 });
 
-test('uses the stock high-detail warrior when Green Pike cannot load', async ({ page }) => {
+test('keeps a fitted fallback and its spear when both Green Pike assets fail', async ({ page }) => {
   test.setTimeout(120_000);
   const assetResponses: number[] = [];
   page.on('response', (response) => {
@@ -95,11 +96,16 @@ test('uses the stock high-detail warrior when Green Pike cannot load', async ({ 
   await page.getByRole('button', { name: 'Close inspection' }).click();
   await expect.poll(() => assetResponses).toEqual([404]);
   const projection = page.locator('output[data-entity-id="reed-wall-1"]');
-  await expect(projection).toHaveAttribute('data-warrior-detail', 'high', { timeout: 45_000 });
-  await expect(projection).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'low', { timeout: 45_000 });
+  await expect(projection).toHaveAttribute('data-warrior-art', 'green-sword');
+  await expect
+    .poll(() => visibleWarriorMeshes(page, 'reed-wall-1', ['Spear', 'Sword']))
+    .toEqual(['Spear']);
 });
 
-test('updates the high-detail art as a spear is dropped and picked up', async ({ page }) => {
+test('keeps the fitted body and updates the meshes when a spear is dropped and picked up', async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await page.goto('/?mode=command&arena=weapon-pickup&renderer=webgl');
   const inspect = page.getByLabel('Inspect warrior');
@@ -108,6 +114,9 @@ test('updates the high-detail art as a spear is dropped and picked up', async ({
   await close.click();
   const defender = page.locator('output[data-entity-id="reed-stance-defender-1"]');
   await expect(defender).toHaveAttribute('data-warrior-art', 'green-pike', { timeout: 45_000 });
+  await expect
+    .poll(() => visibleWarriorMeshes(page, 'reed-stance-defender-1', ['Spear']))
+    .toEqual(['Spear']);
 
   await page.getByRole('button', { name: 'Drop weapon' }).click();
   const play = page.getByRole('button', { name: '1×', exact: true });
@@ -115,19 +124,29 @@ test('updates the high-detail art as a spear is dropped and picked up', async ({
   const weapons = page.getByRole('list', { name: 'Visible weapons on the ground' });
   await expect(weapons.getByRole('listitem')).toContainText('Norse spear');
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await expect(defender).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(defender).toHaveAttribute('data-warrior-art', 'green-pike');
   await expect(defender).toHaveAttribute('data-warrior-detail', 'high');
+  await expect
+    .poll(() => visibleWarriorMeshes(page, 'reed-stance-defender-1', ['Spear']))
+    .toEqual([]);
 
   await page.getByLabel('Selected group').selectOption('reed-stance-reserve');
   await inspect.selectOption('reed-stance-reserve-1');
   await close.click();
   const reserve = page.locator('output[data-entity-id="reed-stance-reserve-1"]');
   await expect(reserve).toHaveAttribute('data-warrior-detail', 'high');
-  await expect(reserve).toHaveAttribute('data-warrior-art', 'stock');
+  await expect(reserve).toHaveAttribute('data-warrior-art', 'green-sword');
+  await expect(reserve).toHaveAttribute('data-weapon-kind', 'sword');
+  await expect
+    .poll(() => visibleWarriorMeshes(page, 'reed-stance-reserve-1', ['Sword', 'Spear']))
+    .toEqual([]);
   await weapons.getByRole('button', { name: 'Pick up' }).click();
   await play.click();
   await expect(reserve).toHaveAttribute('data-warrior-art', 'green-pike');
   await expect(reserve).toHaveAttribute('data-weapon-kind', 'spear');
+  await expect
+    .poll(() => visibleWarriorMeshes(page, 'reed-stance-reserve-1', ['Sword', 'Spear']))
+    .toEqual(['Spear']);
 });
 
 async function openSkirmishPreview(page: Page) {

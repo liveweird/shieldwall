@@ -348,15 +348,43 @@ describe.each(importedWarriors)(
       const scene = new Scene(engine);
       scene.useRightHandedSystem = true;
       try {
-        const stock = await loadWarriorContainer(
-          await readFile(
-            new URL(`../../public/assets/warrior-${faction}-high.glb`, import.meta.url),
-          ),
-          scene,
-        );
-        const referenceJoints = stock.skeletons[0].bones.map(({ name }) => name).sort();
-        const referenceClips = stock.animationGroups.map(({ name }) => name).sort();
-        stock.dispose();
+        const referenceJoints = [
+          'BowNock',
+          'Chest',
+          'Foot.L',
+          'Foot.R',
+          'Hand.L',
+          'Hand.R',
+          'Head',
+          'Hips',
+          'LowerArm.L',
+          'LowerArm.R',
+          'LowerLeg.L',
+          'LowerLeg.R',
+          'Neck',
+          'Root',
+          'Shoulder.L',
+          'Shoulder.R',
+          'Spine',
+          'UpperArm.L',
+          'UpperArm.R',
+          'UpperLeg.L',
+          'UpperLeg.R',
+        ];
+        const referenceClips = [
+          'Block',
+          'Bow',
+          'Fall',
+          'Guard',
+          'GuardMarch',
+          'GuardMelee',
+          'GuardThrust',
+          'Hit',
+          'Idle',
+          'March',
+          'Melee',
+          'Thrust',
+        ];
 
         const container = await loadWarriorContainer(await readFile(source), scene);
         const instance = container.instantiateModelsToScene((name) => prefix + name, false);

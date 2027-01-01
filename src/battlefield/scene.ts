@@ -81,6 +81,7 @@ import {
   CART_DRIVER_IDLE_CYCLE_TICKS,
   CART_REIN_SIDES,
   CartDrivingReins,
+  applyHillDriverMantle,
   cartDriverPosition,
   cartReinPath,
   visibleCartDrivers,
@@ -92,6 +93,7 @@ import {
   type WalkableStructureVisualTelemetry,
 } from './walkableStructureVisuals.js';
 import { applyWarriorAppearance } from './warriorAppearance.js';
+import { adaptFittedWarriorGear, createStowedSpear } from './fittedWarriorGear.js';
 import { loadWarriorContainer, WarriorRig, type WarriorRigSnapshot } from './warriorRig.js';
 import {
   initialWarriorPoseState,
@@ -231,7 +233,7 @@ export interface ProjectedOwnEntity {
   entityId: string;
   weaponKind: MeleeWeaponProfile['kind'] | 'bow';
   daggerMeshVisible?: boolean;
-  warriorArt: WarriorArt;
+  warriorArt?: WarriorArt;
   xRatio: number;
   yRatio: number;
   cameraPosition: { x: number; y: number; z: number };
@@ -275,7 +277,7 @@ export interface RoutePreviewTelemetry {
 type WarriorDetail = 'high' | 'low';
 const DOG_HANDLER_ART = { reed: 'green-axe-handler', hill: 'red-axe-handler' } as const;
 type DogHandlerArt = (typeof DOG_HANDLER_ART)[keyof typeof DOG_HANDLER_ART];
-type ImportedWarriorArt =
+type WarriorArt =
   | 'green-pike'
   | 'mounted-green-pike'
   | 'green-axe'
@@ -289,9 +291,9 @@ type ImportedWarriorArt =
   | 'red-bow'
   | 'red-sword'
   | 'cart-driver';
-type ImportedWarriorAsset = ImportedWarriorArt | `${ImportedWarriorArt}-low`;
-type WarriorArt = 'stock' | ImportedWarriorArt;
-const IMPORTED_WARRIOR_FALLBACK: Partial<Record<ImportedWarriorArt, ImportedWarriorArt>> = {
+type ImportedWarriorAsset = WarriorArt | `${WarriorArt}-low`;
+
+const IMPORTED_WARRIOR_FALLBACK: Partial<Record<WarriorArt, WarriorArt>> = {
   'mounted-green-pike': 'green-pike',
   'mounted-red-pike': 'red-pike',
   'green-axe-handler': 'green-axe',
@@ -300,7 +302,13 @@ const IMPORTED_WARRIOR_FALLBACK: Partial<Record<ImportedWarriorArt, ImportedWarr
   'red-axe-handler': 'red-axe',
 };
 export type WarriorCulture = 'norse' | 'frankish';
-type WarriorContainers = Readonly<Record<'reed' | 'hill', Record<WarriorDetail, AssetContainer>>>;
+type KitFaction = 'reed' | 'hill';
+interface WarriorSkinSource {
+  art: WarriorArt;
+  detail: WarriorDetail;
+  container: AssetContainer;
+}
+type WarriorDefaults = Record<KitFaction, WarriorSkinSource>;
 type RenderQualificationHost = {
   reset?: () => void;
   snapshot?: () => RenderQualificationSnapshot;
@@ -361,7 +369,7 @@ interface Figure {
   root: TransformNode;
   skin: FigureSkin;
   own: boolean;
-  kitFaction: keyof WarriorContainers;
+  kitFaction: KitFaction;
   equipmentKey: string;
   visibleGear: ReturnType<typeof visibleEquipment>;
   leader: boolean;
@@ -402,14 +410,26 @@ export function warriorCultureForObservation(
   return observation ? warriorCultureForRuleset(observation.rulesetId) : null;
 }
 
-function warriorAssetPath(
-  culture: WarriorCulture,
-  faction: 'reed' | 'hill',
-  detail: WarriorDetail,
-): string {
-  return culture === 'frankish'
-    ? `/assets/warrior-frankish-${faction}-${detail}.glb`
-    : `/assets/warrior-${faction}-${detail}.glb`;
+// Each side has a ready formation sculpt, including while its specialist kits stream.
+// If a pike is unavailable, the faction's swordsman can carry substitute gear.
+async function loadDefaultWarrior(
+  scene: Scene,
+  color: 'green' | 'red',
+): Promise<WarriorSkinSource> {
+  const load = async (art: WarriorArt): Promise<WarriorSkinSource> => {
+    const response = await fetch(`/assets/${art}-low.glb`, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error(`Cannot load ${art} (${response.status})`);
+    const container = await loadWarriorContainer(
+      new Uint8Array(await response.arrayBuffer()),
+      scene,
+    );
+    return { art, detail: 'low', container };
+  };
+  try {
+    return await load(`${color}-pike`);
+  } catch {
+    return load(`${color}-sword`);
+  }
 }
 
 type ObservedReaction = NonNullable<WarriorPoseInput['reaction']>;
@@ -503,9 +523,8 @@ function visibleEquipment(
   stowMelee: boolean;
   stowBow: boolean;
   stowWeapon: boolean;
-  rangedSword: boolean;
+  weaponKind: MeleeWeaponProfile['kind'];
   drivingCart: boolean;
-  dagger: boolean;
   arrowLength?: number;
 } {
   if (drivingCart)
@@ -515,9 +534,8 @@ function visibleEquipment(
       stowMelee: false,
       stowBow: false,
       stowWeapon: false,
-      rangedSword: false,
+      weaponKind: 'spear',
       drivingCart,
-      dagger: false,
     };
   const weapon = equipment ? getWeaponProfile(equipment.weaponProfileId) : undefined;
   const shield = equipment ? getShieldProfile(equipment.shieldProfileId) : undefined;
@@ -539,14 +557,13 @@ function visibleEquipment(
     if (shield || !equipment) nodes.add('Shield');
   }
   return {
-    key: [...nodes, ...(equipment?.weaponMissing ? ['EmptyWeaponHand'] : [])].join('|'),
+    key: [weaponNode, ...nodes, ...(equipment?.weaponMissing ? ['EmptyWeaponHand'] : [])].join('|'),
     nodes,
     stowMelee,
     stowBow,
     stowWeapon,
-    rangedSword: ranged && weapon?.kind === 'sword',
+    weaponKind: weapon?.kind ?? 'spear',
     drivingCart,
-    dagger: weapon?.kind === 'dagger',
     ...(equipment?.ranged
       ? { arrowLength: getArrowProfile(equipment.ranged.arrowProfileId)?.lengthMeters ?? 0.78 }
       : {}),
@@ -652,7 +669,7 @@ export class BattlefieldScene {
   private disposed = false;
   private readonly importedWarriorAssets = new Map<
     ImportedWarriorAsset,
-    { request: AbortController; container?: AssetContainer }
+    { request?: AbortController; container?: AssetContainer }
   >();
   private pointerDown: PointerPress | null = null;
   private commandInput = INSPECTION_INPUT;
@@ -667,14 +684,17 @@ export class BattlefieldScene {
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly warriorContainers: WarriorContainers,
+    private readonly warriorDefaults: WarriorDefaults,
     private readonly callbacks: BattlefieldCallbacks,
     private readonly warriorCulture: WarriorCulture,
     private readonly spearmanArtPreview: boolean,
     private readonly dromedaryHandlerArt: DromedaryHandlerArt,
     qualificationHost?: RenderQualificationHost,
   ) {
-    this.scene = warriorContainers.reed.low.scene;
+    this.scene = warriorDefaults.reed.container.scene;
+    for (const { art, container } of Object.values(warriorDefaults)) {
+      this.importedWarriorAssets.set(`${art}-low`, { container });
+    }
     this.engine = this.scene.getEngine();
     this.scene.doNotHandleCursors = true;
     this.scene.skipPointerMovePicking = true;
@@ -868,18 +888,13 @@ export class BattlefieldScene {
     const scene = new Scene(engine);
     scene.useRightHandedSystem = true;
     try {
-      const [ownHigh, ownLow, enemyHigh, enemyLow] = await Promise.all([
-        loadWarriorContainer(warriorAssetPath(culture, 'reed', 'high'), scene),
-        loadWarriorContainer(warriorAssetPath(culture, 'reed', 'low'), scene),
-        loadWarriorContainer(warriorAssetPath(culture, 'hill', 'high'), scene),
-        loadWarriorContainer(warriorAssetPath(culture, 'hill', 'low'), scene),
+      const [reed, hill] = await Promise.all([
+        loadDefaultWarrior(scene, 'green'),
+        loadDefaultWarrior(scene, 'red'),
       ]);
       const battlefield = new BattlefieldScene(
         canvas,
-        {
-          reed: { high: ownHigh, low: ownLow },
-          hill: { high: enemyHigh, low: enemyLow },
-        },
+        { reed, hill },
         callbacks,
         culture,
         spearmanArtPreview,
@@ -1596,7 +1611,7 @@ export class BattlefieldScene {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    for (const { request } of this.importedWarriorAssets.values()) request.abort();
+    for (const { request } of this.importedWarriorAssets.values()) request?.abort();
     this.unpublishRenderDiagnostics();
     this.resizeObserver.disconnect();
     this.keyboardCamera.dispose();
@@ -1619,10 +1634,6 @@ export class BattlefieldScene {
     this.dogLeads.clear();
     this.dromedaryLead?.dispose();
     this.rigidShieldBatches.dispose();
-    for (const containers of Object.values(this.warriorContainers)) {
-      containers.high.dispose();
-      containers.low.dispose();
-    }
     for (const { container } of this.importedWarriorAssets.values()) container?.dispose();
     this.importedWarriorAssets.clear();
     this.weather.dispose();
@@ -2720,7 +2731,7 @@ export class BattlefieldScene {
 
   private async loadWarriorArt(filename: ImportedWarriorAsset): Promise<void> {
     const request = new AbortController();
-    const asset: { request: AbortController; container?: AssetContainer } = { request };
+    const asset: { request?: AbortController; container?: AssetContainer } = { request };
     this.importedWarriorAssets.set(filename, asset);
     try {
       const response = await fetch(`/assets/${filename}.glb`, { signal: request.signal });
@@ -2739,14 +2750,17 @@ export class BattlefieldScene {
     }
   }
 
-  private warriorArtContainer(art: ImportedWarriorArt, detail: WarriorDetail) {
+  private warriorArtContainer(art: WarriorArt, detail: WarriorDetail) {
     const filename: ImportedWarriorAsset = detail === 'low' ? `${art}-low` : art;
     if (!this.importedWarriorAssets.has(filename)) void this.loadWarriorArt(filename);
     return this.importedWarriorAssets.get(filename)?.container;
   }
 
-  private availableWarriorSkin(art: ImportedWarriorArt | undefined, detail: WarriorDetail) {
-    if (!art) return undefined;
+  private availableWarriorSkin(
+    art: WarriorArt,
+    detail: WarriorDetail,
+    faction: KitFaction,
+  ): WarriorSkinSource {
     const fallback = IMPORTED_WARRIOR_FALLBACK[art];
     const candidates = fallback ? [art, fallback] : [art];
     for (const candidate of candidates) {
@@ -2758,66 +2772,48 @@ export class BattlefieldScene {
         if (low) return { art: candidate, detail: 'low' as const, container: low };
       }
     }
-    return undefined;
+    return this.warriorDefaults[faction];
   }
 
   private importedWarriorArtFor(
     entityId: string,
     own: boolean,
-    kitFaction: keyof WarriorContainers,
+    kitFaction: KitFaction,
     visible: Figure['visibleGear'],
     mounted: boolean,
     ridingHorse: boolean,
-  ): ImportedWarriorArt | undefined {
-    if (this.warriorCulture !== 'norse') return undefined;
-    if (visible.drivingCart) return kitFaction === 'reed' ? 'cart-driver' : undefined;
-    if (
-      own &&
-      kitFaction === 'reed' &&
-      !mounted &&
-      !ridingHorse &&
-      usesDromedaryHandlerArt(this.observation?.scenarioId, entityId)
-    )
-      return this.dromedaryHandlerArt;
-    const gear = visible.nodes;
-    if (
-      !this.spearmanArtPreview &&
-      !mounted &&
-      !ridingHorse &&
-      own &&
-      gear.has('Axe') &&
-      !gear.has('Quiver') &&
-      this.ownedDogHandlers.has(entityId)
-    )
-      return DOG_HANDLER_ART[kitFaction];
-    if (!this.spearmanArtPreview && (gear.has('Bow') || (!mounted && visible.rangedSword))) {
-      if (kitFaction === 'reed') return 'green-bow';
-      if (!mounted) return 'red-bow';
+  ): WarriorArt {
+    if (visible.drivingCart) return 'cart-driver';
+    if (own && !mounted && !ridingHorse) {
+      if (kitFaction === 'reed' && usesDromedaryHandlerArt(this.observation?.scenarioId, entityId))
+        return this.dromedaryHandlerArt;
+      if (
+        visible.weaponKind === 'axe' &&
+        !visible.nodes.has('Quiver') &&
+        this.ownedDogHandlers.has(entityId)
+      )
+        return DOG_HANDLER_ART[kitFaction];
     }
-    if (!gear.has('Shield') || gear.has('Quiver')) return undefined;
-    if (this.spearmanArtPreview)
-      return own && kitFaction === 'reed' && entityId === 'reed-wall-1' && gear.has('Spear')
-        ? 'green-pike'
-        : undefined;
-    if (kitFaction === 'hill') {
-      if (ridingHorse && gear.has('Spear')) return 'mounted-red-pike';
-      if (mounted) return undefined;
-      if (gear.has('Spear')) return 'red-pike';
-      if (gear.has('Axe')) return 'red-axe';
-      if (gear.has('Sword')) return 'red-sword';
-      return undefined;
+    // A quiver identifies the archer even during a swap. Losing a weapon or
+    // stowing the shield must never change the warrior's body.
+    const color = kitFaction === 'reed' ? 'green' : 'red';
+    if (visible.nodes.has('Quiver')) return `${color}-bow`;
+    switch (visible.weaponKind) {
+      case 'spear':
+        return ridingHorse ? `mounted-${color}-pike` : `${color}-pike`;
+      case 'axe':
+        return `${color}-axe`;
+      case 'dagger':
+      case 'sword':
+        return `${color}-sword`;
     }
-    if (gear.has('Spear')) return ridingHorse ? 'mounted-green-pike' : 'green-pike';
-    if (gear.has('Axe')) return 'green-axe';
-    if (!mounted && gear.has('Sword')) return 'green-sword';
-    return undefined;
   }
 
   private createFigureSkin(
     root: TransformNode,
     entityId: string,
     own: boolean,
-    kitFaction: keyof WarriorContainers,
+    kitFaction: KitFaction,
     leader: boolean,
     detail: WarriorDetail,
     visible: Figure['visibleGear'],
@@ -2832,21 +2828,23 @@ export class BattlefieldScene {
       mounted,
       ridingHorse,
     );
-    const imported = this.availableWarriorSkin(art, detail);
-    detail = imported?.detail ?? detail;
-    const container = imported?.container ?? this.warriorContainers[kitFaction][detail];
+    const imported = this.availableWarriorSkin(art, detail, kitFaction);
+    detail = imported.detail;
+    const { container } = imported;
     const prefix = `${own ? 'own' : 'contact'}-${entityId}-${detail}-`;
-    const instance = container.instantiateModelsToScene(
-      (name) => `${prefix}${name}`,
-      false,
-      visible.dagger
-        ? undefined
-        : {
-            predicate: (asset: unknown) =>
-              !(asset instanceof Node) || !belongsToSourceNode(asset, 'Dagger'),
-          },
-    );
+    const instance = container.instantiateModelsToScene((name) => `${prefix}${name}`, false);
     for (const node of instance.rootNodes) node.parent = root;
+    if (!visible.drivingCart && !isDromedaryHandlerArt(imported.art)) {
+      adaptFittedWarriorGear({
+        rootNodes: instance.rootNodes,
+        prefix,
+        culture: this.warriorCulture,
+        weaponKind: visible.weaponKind,
+        faction: kitFaction,
+        ranged: visible.nodes.has('Quiver'),
+        shield: visible.nodes.has('Shield') || visible.nodes.has('StowedShield'),
+      });
+    }
     const nodes = descendants(instance.rootNodes);
     const equipmentNodes = nodes.filter((node) =>
       [
@@ -2864,10 +2862,10 @@ export class BattlefieldScene {
     );
     for (const node of equipmentNodes) {
       const name = sourceName(node.name);
-      node.setEnabled(showsWarriorGear(imported?.art, visible.nodes, name));
+      node.setEnabled(showsWarriorGear(imported.art, visible.nodes, name));
     }
     const meshes = nodes.filter((node): node is Mesh => node instanceof Mesh);
-    const dromedaryHandler = isDromedaryHandlerArt(imported?.art);
+    const dromedaryHandler = isDromedaryHandlerArt(imported.art);
     // The quiver stays equipped when an archer draws his sword.
     applyWarriorAppearance(
       container,
@@ -2882,16 +2880,21 @@ export class BattlefieldScene {
             : 'infantry',
     );
     for (const mesh of meshes) {
+      if (
+        imported.art === 'cart-driver' &&
+        kitFaction === 'hill' &&
+        sourceName(mesh.name) === 'Body'
+      )
+        applyHillDriverMantle(mesh);
       this.setupWarriorMesh(mesh, entityId, own);
       if (detail === 'high') {
         mesh.receiveShadows = true;
         // A held weapon can leave its bind-pose bounds in a close view.
         if (
           belongsToSourceNode(mesh, 'Spear') ||
-          (imported &&
-            (belongsToSourceNode(mesh, 'Axe') ||
-              belongsToSourceNode(mesh, 'Bow') ||
-              belongsToSourceNode(mesh, 'Sword')))
+          belongsToSourceNode(mesh, 'Axe') ||
+          belongsToSourceNode(mesh, 'Bow') ||
+          belongsToSourceNode(mesh, 'Sword')
         )
           mesh.alwaysSelectAsActiveMesh = true;
       }
@@ -2902,11 +2905,11 @@ export class BattlefieldScene {
         node instanceof TransformNode && node.name === prefix + 'Hand.L',
     );
     const reinGrip =
-      imported?.art === 'mounted-green-pike' || imported?.art === 'mounted-red-pike'
+      imported.art === 'mounted-green-pike' || imported.art === 'mounted-red-pike'
         ? leftHand
         : undefined;
     const skin: FigureSkin = {
-      art: imported?.art ?? 'stock',
+      art: imported.art,
       detail,
       rootNodes: instance.rootNodes,
       animations: instance.animationGroups,
@@ -2914,9 +2917,9 @@ export class BattlefieldScene {
       equipmentNodes,
       meshes,
       leaderCloakMeshes,
-      rig: new WarriorRig(instance.animationGroups, prefix, imported?.art ?? 'stock'),
+      rig: new WarriorRig(instance.animationGroups, prefix, imported.art),
       ...(reinGrip ? { reinGrip } : {}),
-      ...((isDogHandlerArt(imported?.art) || dromedaryHandler) && leftHand
+      ...((isDogHandlerArt(imported.art) || dromedaryHandler) && leftHand
         ? { leadGrip: leftHand }
         : {}),
     };
@@ -2950,7 +2953,7 @@ export class BattlefieldScene {
       }
     }
     setLeaderCloakVisibility(skin, own, leader);
-    if (detail === 'low' && !imported) {
+    if (detail === 'low' && (skin.art === 'green-pike' || skin.art === 'red-pike')) {
       const rigidShield = this.rigidShieldBatches.attach(kitFaction, skin);
       if (rigidShield) skin.rigidShield = rigidShield;
     }
@@ -3006,11 +3009,8 @@ export class BattlefieldScene {
         figure.mounted,
         figure.ridingHorse,
       );
-      const imported = this.availableWarriorSkin(art, detail);
-      if (
-        figure.skin.detail !== (imported?.detail ?? detail) ||
-        figure.skin.art !== (imported?.art ?? 'stock')
-      )
+      const imported = this.availableWarriorSkin(art, detail, figure.kitFaction);
+      if (figure.skin.detail !== imported.detail || figure.skin.art !== imported.art)
         changes.push({ figure, detail });
     };
     for (const figure of this.figures.values()) {
@@ -3047,7 +3047,7 @@ export class BattlefieldScene {
       mounted,
       ridingHorse,
     );
-    // A fitted sculpt has different bind landmarks from the stock models.
+    // Only blend poses sampled from the same sculpt's bind landmarks.
     if (figure.skin.art !== previous.art) delete figure.poseTransition;
     this.setStowedGear(figure);
     this.applyFigurePose(figure, figure.lastPoseTick);
@@ -3078,19 +3078,24 @@ export class BattlefieldScene {
     shield.position.set(0, 1.16, -0.4);
     shield.material = this.gearWood;
     shield.parent = root;
-    const sidearm = MeshBuilder.CreateBox(
-      'stowed-sidearm',
-      {
-        width: shortSidearm ? 0.075 : 0.12,
-        height: sidearmLength,
-        depth: shortSidearm ? 0.05 : 0.08,
-      },
-      this.scene,
-    );
-    sidearm.position.set(0.34, shortSidearm ? 0.86 : 0.72, -0.07);
-    sidearm.rotation.z = -0.18;
-    sidearm.material = this.gearLeather;
-    sidearm.parent = root;
+    let sidearm: Mesh;
+    if (sidearmProfile?.kind === 'spear') {
+      sidearm = createStowedSpear(root, this.warriorCulture);
+    } else {
+      sidearm = MeshBuilder.CreateBox(
+        'stowed-sidearm',
+        {
+          width: shortSidearm ? 0.075 : 0.12,
+          height: sidearmLength,
+          depth: shortSidearm ? 0.05 : 0.08,
+        },
+        this.scene,
+      );
+      sidearm.position.set(0.34, shortSidearm ? 0.86 : 0.72, -0.07);
+      sidearm.rotation.z = -0.18;
+      sidearm.material = this.gearLeather;
+      sidearm.parent = root;
+    }
     const bow = MeshBuilder.CreateTube(
       'stowed-self-bow',
       {
@@ -3121,9 +3126,7 @@ export class BattlefieldScene {
     }
     const hasFittedGear = (name: string) =>
       visible.nodes.has(name) && skin.equipmentNodes.some((node) => sourceName(node.name) === name);
-    const fittedBow = skin.art === 'green-bow' || skin.art === 'red-bow';
-    const stowShield = fittedBow ? visible.nodes.has('StowedShield') : visible.stowMelee;
-    gear.shield.setEnabled(stowShield && !hasFittedGear('StowedShield'));
+    gear.shield.setEnabled(visible.nodes.has('StowedShield') && !hasFittedGear('StowedShield'));
     gear.sidearm.setEnabled(visible.stowWeapon && !hasFittedGear('StowedSword'));
     gear.bow.setEnabled(visible.stowBow);
   }
@@ -3151,18 +3154,32 @@ export class BattlefieldScene {
       mounted,
       ridingHorse,
     );
-    const imported = this.availableWarriorSkin(art, figure.skin.detail);
-    // Stock skins omit the dagger unless the loadout includes one.
+    const imported = this.availableWarriorSkin(art, figure.skin.detail, figure.kitFaction);
+    const changeKit =
+      figure.visibleGear.weaponKind !== visible.weaponKind ||
+      figure.visibleGear.nodes.has('Quiver') !== visible.nodes.has('Quiver');
+    if (changeKit) {
+      for (const mesh of Object.values(figure.stowedGear ?? {})) {
+        this.shadows.removeShadowCaster(mesh, false);
+        mesh.dispose();
+      }
+      delete figure.stowedGear;
+      if (equipment?.ranged && !drivingCart) {
+        figure.stowedGear = this.createStowedGear(figure.root, equipment);
+        for (const mesh of Object.values(figure.stowedGear))
+          this.setupWarriorMesh(mesh, figure.entityId, figure.own);
+      }
+    }
     const rebuild =
-      (figure.skin.art !== 'stock' && figure.skin.art !== (imported?.art ?? 'stock')) ||
-      (visible.dagger && !figure.visibleGear.dagger);
+      changeKit ||
+      figure.skin.art !== imported.art ||
+      figure.visibleGear.drivingCart !== visible.drivingCart;
     figure.equipmentKey = visible.key;
     figure.visibleGear = visible;
     if (rebuild) {
       this.replaceFigureSkin(figure, figure.skin.detail, mounted, ridingHorse);
       return;
     }
-    if (art && figure.skin.art === 'stock') this.figureDetailDirty = true;
     for (const node of figure.skin.equipmentNodes) {
       const name = sourceName(node.name);
       node.setEnabled(
@@ -3802,7 +3819,7 @@ export class BattlefieldScene {
         getWeaponProfile(entity.equipment?.weaponProfileId ?? '')?.kind ?? 'spear';
       this.callbacks.onProjectedOwnEntity({
         entityId: entity.entityId,
-        warriorArt: figure?.skin.art ?? 'stock',
+        warriorArt: figure?.skin.art,
         weaponKind: entity.weaponState?.mode === 'bow' ? 'bow' : sidearmKind,
         ...(sidearmKind === 'dagger'
           ? {

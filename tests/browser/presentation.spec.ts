@@ -44,7 +44,7 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   page,
 }) => {
   // Full shadows can make the 200-warrior camera cycle slow in software WebGL.
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
@@ -75,7 +75,7 @@ test('keeps the selected warrior in high detail during dense close inspection', 
   // The 50 fitted archers have a body, quiver, sword, shield, stowed bow and glTF root.
   // Also count two terrain casters and the Reed leader clasp.
   const fullShadowCasters = 150 * 4 + 50 * 6 + 2 + 1;
-  // The detail loader replaces the stock fallbacks in frame-sized batches.
+  // The detail loader replaces the initial fitted fallbacks in frame-sized batches.
   await expect.poll(casterCount, { timeout: 90_000 }).toBe(fullShadowCasters);
   const enemyMeshes = (await visual.getAttribute('data-enemy-meshes'))!;
   const fogEndMeters = (await visual.getAttribute('data-fog-end-meters'))!;
@@ -98,7 +98,7 @@ test('keeps the selected warrior in high detail during dense close inspection', 
 
   const projection = page.locator('[data-warrior-detail]');
   await expect(projection).toHaveAttribute('data-entity-id', 'reed-spearmen-45');
-  await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
+  await expect(projection).toHaveAttribute('data-warrior-detail', 'high', { timeout: 60_000 });
   await expect
     .poll(async () => Number(await visual.getAttribute('data-high-detail-warriors')))
     .toBe(24);

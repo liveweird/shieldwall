@@ -11,7 +11,10 @@ type Faction = 'reed' | 'hill';
 
 async function instantiateLowSkin(scene: Scene, faction: Faction) {
   const bytes = await readFile(
-    new URL(`../../public/assets/warrior-${faction}-low.glb`, import.meta.url),
+    new URL(
+      `../../public/assets/${faction === 'reed' ? 'green' : 'red'}-pike-low.glb`,
+      import.meta.url,
+    ),
   );
   const container = await loadWarriorContainer(bytes, scene);
   const instance = container.instantiateModelsToScene((name) => `${faction}-1-${name}`, false);
@@ -70,7 +73,7 @@ describe('rigid shield and spear batches', () => {
     expect(batches.attach('reed', { skeletons: [], meshes: [] })).toBeUndefined();
     expect(batches.snapshot()).toEqual({
       mode: 'fallback',
-      reason: 'expected 4 Shield primitives, found 0',
+      reason: 'expected 1 Shield primitives, found 0',
       factions: 0,
       batchMeshes: 0,
       instances: 0,
@@ -100,7 +103,7 @@ describe('rigid shield and spear batches', () => {
       ).toBeUndefined();
       expect(batches.snapshot()).toEqual({
         mode: 'fallback',
-        reason: 'expected 2 Spear primitives, found 0',
+        reason: 'expected 1 Spear primitives, found 0',
         factions: 0,
         batchMeshes: 0,
         instances: 0,
@@ -135,17 +138,17 @@ describe('rigid shield and spear batches', () => {
         expect(batches.snapshot()).toEqual({
           mode: 'active',
           factions: 1,
-          batchMeshes: 4,
+          batchMeshes: 1,
           instances: 1,
-          hiddenProxies: 4,
+          hiddenProxies: 1,
           items: {
-            shield: { batchMeshes: 4, instances: 1, hiddenProxies: 4 },
-            spear: { batchMeshes: 2, instances: 1, hiddenProxies: 2 },
+            shield: { batchMeshes: 1, instances: 1, hiddenProxies: 1 },
+            spear: { batchMeshes: 1, instances: 1, hiddenProxies: 1 },
           },
           reconciliations: 1,
         });
         const attachedProxies = handle.items.flatMap((entry) => entry.proxies);
-        expect(attachedProxies).toHaveLength(6);
+        expect(attachedProxies).toHaveLength(2);
         expect(new Set(attachedProxies)).toEqual(new Set(sourceProxies));
         expect(sourceProxies.every((proxy) => proxy.visibility === 0 && proxy.isPickable)).toBe(
           true,
@@ -156,12 +159,12 @@ describe('rigid shield and spear batches', () => {
         batches.update();
         expect(batches.snapshot()).toMatchObject({
           factions: 1,
-          batchMeshes: 4,
+          batchMeshes: 1,
           instances: 1,
-          hiddenProxies: 4,
+          hiddenProxies: 1,
           items: {
             shield: { instances: 1 },
-            spear: { instances: 0, hiddenProxies: 2 },
+            spear: { instances: 0, hiddenProxies: 1 },
           },
         });
 
@@ -195,14 +198,14 @@ describe('rigid shield and spear batches', () => {
       expect(batches.snapshot()).toMatchObject({
         mode: 'active',
         instances: 1,
-        hiddenProxies: 4,
-        items: { spear: { instances: 1, hiddenProxies: 2 } },
+        hiddenProxies: 1,
+        items: { spear: { instances: 1, hiddenProxies: 1 } },
       });
 
       const proxies = handle.items.flatMap((entry) => [...entry.proxies]);
-      expect(proxies.map((proxy) => proxy.visibility)).toEqual([0, 0, 0, 0, 0, 0]);
+      expect(proxies.map((proxy) => proxy.visibility)).toEqual([0, 0]);
       const batchMeshes = shadowMap.getCustomRenderList?.(0, proxies, proxies.length);
-      expect(batchMeshes).toHaveLength(6);
+      expect(batchMeshes).toHaveLength(2);
       const spearBatch = batchMeshes?.find((mesh) => mesh.name.includes('rigid-spear-batch'));
       if (!(spearBatch instanceof Mesh))
         throw new Error('The active Spear did not cast a batched shadow.');
@@ -214,7 +217,7 @@ describe('rigid shield and spear batches', () => {
       expect(batches.snapshot()).toMatchObject({
         mode: 'fallback',
         reason: 'test spear upload failure',
-        batchMeshes: 4,
+        batchMeshes: 1,
         instances: 0,
         hiddenProxies: 0,
       });

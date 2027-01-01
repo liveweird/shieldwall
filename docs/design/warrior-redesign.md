@@ -8,13 +8,19 @@ Start each warrior role from the concept sheet above. Northgard and Age of Empir
 - **Axemen** wear swept-back hair, full or tied beards and a sloping mantle. They carry a short, broad bearded axe. Its negative space and shorter line distinguish it from the spear above a shared shield outline.
 - **Archers** read as an open silhouette with a bowed stave and visible arrows above the shoulder. A close wool cap, short beard or bare chin and a diagonal leather strap leave the shoulders clear. The high quiver carries the cue from behind.
 - **Leaders** wear a broad draped mantle with a contrasting edge and a prominent clasp. Their role is readable with either a spear or a sword.
-- **Cultures and factions** have separate cues. Norse spear infantry wear a nasal helmet and shorter tunic. Frankish retainers wear open-faced iron helmets and longer tunics with woven borders. Raised straps divide the pointed crown into six plates. A riveted brow band and tapering cheek guards frame the face. Reed carries ochre reeds over cool blue-green or blue. Hill uses warmer paint with a ridge or stepped cross. Faction insignia use shape as well as color.
+- **Cultures and factions** had separate cues in the earlier art direction. Norse spear infantry wore a nasal helmet and shorter tunic. Frankish retainers wore open-faced iron helmets with a riveted brow band, six crown plates and tapering cheek guards. Their longer tunics had woven borders. The fitted roster keeps faction colors and shield emblems as the main visual distinction.
 
-The first playable pass rebuilds the faces, headwear, tunics, legs, sleeves and boots as shaped mesh surfaces. Cheeks and noses are part of the face geometry, and the arms and legs use blended weights around the elbows and knees. The higher-detail meshes add more contours for cloth folds and facial features. Equipment silhouettes follow the concept with a broader bearded axe, a more curved bow and a raised quiver.
+## Fitted roster
 
-The eight base warrior GLBs come from the [editable procedural source](../../tools/assets/generate-warriors.mjs). Both detail levels use the same measured equipment, shared skin and clip set. At inspection distance, the generator adds leg wraps, weave, pouches, shield grain, rivets and cloak fittings.
+Both cultures now use the same Green and Red sculpts for a given faction and role, including their original clothing and headgear. Frankish Estate adapts the weapons and shields to the [Frankish measurements](frankish-estate.md#replacement-warrior-models). The Hill cart and carriage driver wears a red version of the seated driver's mantle. A warrior who drops his weapon keeps his body. An archer retains his face and quiver through every weapon change.
 
-## Roster inspection
+## Earlier procedural roster
+
+The first playable pass rebuilt the faces, headwear, tunics, legs, sleeves and boots as shaped mesh surfaces. Cheeks and noses are part of the face geometry, and the arms and legs use blended weights around the elbows and knees. The higher-detail meshes add more contours for cloth folds and facial features. Equipment silhouettes follow the concept with a broader bearded axe, a more curved bow and a raised quiver.
+
+The eight retired warrior GLBs came from the [editable procedural source](../../tools/assets/generate-warriors.mjs). Both detail levels use the same measured equipment, shared skin and clip set. At inspection distance, the generator adds leg wraps, weave, pouches, shield grain, rivets and cloak fittings.
+
+### Earlier roster inspection
 
 The Norse spearman’s proportions now carry through to spear, axe, sword and bow users in both cultures and factions. Within each kit, role changes swap weapons, shields, quivers and the bordered leader cloak on the same body. The [appearance system](../../src/battlefield/warriorAppearance.ts) gives each warrior a stable combination of jaw shape, nose, brow, hair shade and length, moustache and beard. Numbered units in one formation cycle through twelve profiles. Haircuts, facial hair and headgear also depend on the role. The archery kit stays with its wearer when he draws his sword. High detail uses the sculpted anatomy and baked shading. The [formation model](../../tools/assets/warrior-distance.mjs) follows the same outline with fewer surfaces.
 
@@ -22,9 +28,11 @@ The Norse spearman’s proportions now carry through to spear, axe, sword and bo
 
 [Axeman portrait](reference/warrior-redesign/axe-face.png) · [Archer portrait](reference/warrior-redesign/archer-face.png) · [Archer line](reference/warrior-redesign/archer-line.png) · [Norse leader portrait](reference/warrior-redesign/leader-face.png)
 
-Select a friendly warrior and choose **Warrior angle** for a close view in the running game. Try [Frankish Estate](http://127.0.0.1:5173/?mode=command&arena=frankish-estate&renderer=webgl) for the segmented helmet, different beard cuts and longer tunic. Compare the [previous wool cap](reference/warrior-redesign/frankish-cloth-cap.png) with the [iron helmet in the same scene](reference/warrior-redesign/roster-frankish-retinue-leader.png). The current roster awaits the owner’s visual review.
+Select a friendly warrior and choose **Warrior angle** for a close view in the running game. Try [Frankish Estate](http://127.0.0.1:5173/?mode=command&arena=frankish-estate&renderer=webgl) for the segmented helmet, different beard cuts and longer tunic. Compare the [previous wool cap](reference/warrior-redesign/frankish-cloth-cap.png) with the [iron helmet in the same scene](reference/warrior-redesign/roster-frankish-retinue-leader.png). These captures document the earlier shared body.
 
 Commit `980a852` contains the complete S22b redesign, including the Norse and Frankish high- and low-detail models and the bow carry, draw and release. The remaining acceptance check is the owner's visual inspection of both rosters at formation distance and close range.
+
+L21 rebuilt the four generated Frankish assets for Reed and Hill at both detail levels. The pass reprofiled headwear, added woven tunic panels and repainted the shields on the shared Frankish body and rig. The later fitted Norse sculpts are a separate set of assets. In Frankish Estate, inspect `reed-wall-1` for the spear infantry and the retinue leader `reed-wall-3`. In Frankish Estate Archers, inspect `reed-reserve-1` for the archer's cap and kit.
 
 ### Archer stance
 
@@ -40,7 +48,7 @@ The [fitted archer rig](../../tools/assets/bow-rig.mjs) places the hilt using la
 
 ## Distance variants
 
-Each fitted warrior has a reduced version derived from the same model for formation views. It retains the silhouette, faction colors, equipment, skeleton, animation and appearance profile. The camera loads the fitted inspection asset on demand and keeps the reduced version visible while it loads. The regular kit covers incompatible equipment and missing assets. The battlefield still limits how many figures receive inspection detail at once.
+Each fitted warrior has a reduced version derived from the same model for formation views. It retains the silhouette, faction colors, equipment, skeleton, animation and appearance profile. The camera loads the fitted inspection asset on demand and keeps the reduced version visible while it loads. A fitted formation warrior from the same faction covers missing assets, with gear attached to the appropriate hand joints. The battlefield still limits how many figures receive inspection detail at once.
 
 Use **Overlook** and **Close inspection** on the same warrior to check the silhouette and colors in both directions. Equipment changes still follow the observed loadout, including an archer drawing a sword or a spearman losing his spear.
 
@@ -50,7 +58,7 @@ In the [12v12 spectator match](http://127.0.0.1:5173/?mode=command&arena=skirmis
 
 Compare the bottom-right figure on the [concept sheet](reference/warrior-redesign.png) with the [supplied sculpt](reference/warrior-redesign/red-sword-source.png). The [adapter](../../public/assets/README.md#red-sword) keeps the low cap, wine-red mantle, ivory edging and wrapped boots. It reshapes the folded brow, restores the eyes and colors the clasp and raised shield cross. The beard and hair share a warm base shade. Hill archers carrying a quiver retain their own equipment when they draw a sword.
 
-The [pose study](reference/warrior-redesign/red-sword-poses.png) shows the carry, guard, block, march and both swings. The source joined the pommel to the cloak. The adapter separates the grip, sleeve and mantle, closes the cut surfaces and blends the surrounding fabric into the shoulder and elbow motion. The sword measures 0.96 m and the shield spans 0.90 m. The fitted assets contain 43,122 triangles for inspection and 2,598 for formation views, including the optional leader clasp.
+The [pose study](reference/warrior-redesign/red-sword-poses.png) shows the carry, guard, block, march and both swings. The source joined the pommel to the cloak. The adapter separates the grip, sleeve and mantle, closes the cut surfaces and blends the surrounding fabric into the shoulder and elbow motion. The sword measures 0.96 m and the shield spans 0.90 m. The fitted assets contain 43,370 triangles for inspection and 2,598 for formation views, including the optional leader clasp.
 
 [Previous model](reference/warrior-redesign/red-sword-before-three-quarter.png) · [Previous face](reference/warrior-redesign/red-sword-before-face.png) · [Previous formation](reference/warrior-redesign/red-sword-before-formation.png)
 
@@ -82,7 +90,7 @@ Open the [12v12 spectator view](http://127.0.0.1:5173/?mode=command&arena=skirmi
 
 The [source sculpt](reference/warrior-redesign/red-axe-source.png) preserves the bare head, heavy brow, thick beard, asymmetrical red mantle and broad blade of the [concept sheet](reference/warrior-redesign.png). Both eye sockets were blank and the back of the mantle carried a patch of misplaced leg-wrap texture. The [importer](../../public/assets/README.md#red-axe) paints the eyes under the brow, repairs the wool and maps hair and beard together for the twelve appearance profiles. The concept shows a free offhand. The game equips these axemen with shields, so the offhand carries a 0.90 m round shield with the same stepped cross as Red Pike.
 
-The [pose study](reference/warrior-redesign/red-axe-poses.png) shows idle, guard, block and march above the windup and contact of regular and guarded axe swings. The 0.75 m axe follows the closed fist. Blended weights around the sleeves and hem keep the cloak from stretching toward the blade. The inspection asset has 47,260 triangles including the leader clasp. The formation asset has 3,123.
+The [pose study](reference/warrior-redesign/red-axe-poses.png) shows idle, guard, block and march above the windup and contact of regular and guarded axe swings. The 0.75 m axe follows the closed fist. Blended weights around the sleeves and hem keep the cloak from stretching toward the blade. The inspection asset has 48,220 triangles including the leader clasp. The formation asset has 3,123.
 
 [Grip](reference/warrior-redesign/red-axe-grip.png) · [Weapon side](reference/warrior-redesign/red-axe-side.png) · [Face](reference/warrior-redesign/red-axe-face.png) · [Front](reference/warrior-redesign/red-axe-front.png) · [Three-quarter view](reference/warrior-redesign/red-axe-three-quarter.png) · [Formation](reference/warrior-redesign/red-axe-formation.png)
 
@@ -94,7 +102,7 @@ In the [12v12 spectator view](http://127.0.0.1:5173/?mode=command&arena=skirmish
 
 The [supplied sculpt](reference/warrior-redesign/red-pike-source.png) matches the lower-left figure on the [concept sheet](reference/warrior-redesign.png) closely, down to the riveted helmet, ivory edging on the red mantle, leg wraps and stepped cross around the shield boss. The eyes were pale and blank. The [importer](../../public/assets/README.md#red-pike) restores the gaze, evens the beard and reduces discoloration on the cloak. The twelve appearance profiles tint the hair and beard together using the sculpt's chestnut base.
 
-The 2.20 m spear and 0.90 m shield move with the hands. The [pose study](reference/warrior-redesign/red-pike-poses.png) shows idle, guard, block and march above the windup and contact of regular and guarded thrusts. The shield rim moves independently of the sleeve. The cloak remains joined to the tunic and legs, so it follows their movement. The inspection model has 43,350 triangles including the leader clasp and the formation model has 2,552.
+The 2.20 m spear and 0.90 m shield move with the hands. The [pose study](reference/warrior-redesign/red-pike-poses.png) shows idle, guard, block and march above the windup and contact of regular and guarded thrusts. The shield rim moves independently of the sleeve. The cloak remains joined to the tunic and legs, so it follows their movement. The inspection model has 43,598 triangles including the leader clasp and the formation model has 2,552.
 
 [Front](reference/warrior-redesign/red-pike-front.png) · [Face](reference/warrior-redesign/red-pike-face.png) · [Three-quarter view](reference/warrior-redesign/red-pike-three-quarter.png) · [Formation](reference/warrior-redesign/red-pike-formation.png)
 
@@ -150,7 +158,7 @@ The recolor mask leaves some of the painted blond beard outside the tinted area.
 
 ## Norse spearman study
 
-Open the [12v12 inspection view](http://127.0.0.1:5173/?mode=command&arena=skirmish&warriorArt=spearman&renderer=webgl) or the [Shieldwall Drill](http://127.0.0.1:5173/?mode=command&arena=shieldwall&warriorArt=spearman&renderer=webgl) on the local dev server. The camera starts on Reed wall warrior 1. **Warrior angle** offers a face close-up, front, spear side, shield side, back and grip views. Drag to orbit. Close inspection returns to the starting angle. This comparison view limits Green Pike to Reed wall warrior 1 at both detail levels and leaves the original roster beside him. The earlier procedural study and its captures follow.
+Open the [12v12 inspection view](http://127.0.0.1:5173/?mode=command&arena=skirmish&warriorArt=spearman&renderer=webgl) or the [Shieldwall Drill](http://127.0.0.1:5173/?mode=command&arena=shieldwall&warriorArt=spearman&renderer=webgl) on the local dev server. The camera starts on Reed wall warrior 1. **Warrior angle** offers a face close-up, front, spear side, shield side, back and grip views. Drag to orbit. Close inspection returns to the starting angle. This view uses the same fitted roster as a normal battle. The earlier procedural study and its captures follow.
 
 Valheim is the primary reference for lean proportions and an agile guard. Compare the [character creation silhouette](https://aggronaut.com/2021/02/09/valheim-early-impressions/) with the [armed stance](https://files.vgtimes.com/download/posts/2021-02/thumbs/1613811271_valheim_beginner_tips_tricks_cover.0.webp). The spearman keeps Shieldwall's own iron helmet with a nasal guard, ochre reeds, short teal mantle and linen layers. Narrow lids, a low uneven brow, pronounced cheekbones and a compressed mouth give the face a stern expression. The forearm ridges, opposing thumb, curved fingers and flared tunic are modeled surfaces. The generator bakes contact shading into the body vertices. Hip, knee and ankle rotations plant the guard and release into the shared march. The full roster shares these stance changes and the asymmetric fall. Both hands wrap around vertical grips, with separate mounts behind the shield.
 
@@ -178,7 +186,7 @@ Asset validation reported zero errors and warnings across eight GLBs, including 
 
 ## Concept provenance
 
-The concept sheet is an original Shieldwall visual reference made with the built-in ImageGen tool. The shipped meshes, materials and embedded texture pixels are generated by the repository's asset source.
+The concept sheet is an original Shieldwall visual reference made with the built-in ImageGen tool. The [asset records](../../public/assets/README.md) identify each supplied sculpt and the fitting work.
 
 <details>
 <summary>ImageGen prompt</summary>

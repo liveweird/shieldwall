@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 /**
- * Original procedural Shieldwall warrior asset generator.
+ * Shared rig and mesh helpers for fitted warriors, plus the archived procedural roster.
  *
- * No third-party packages are used. The roster and optional preview use self-contained glTF 2.0
+ * No third-party packages are used. The archived roster and preview use self-contained glTF 2.0
  * binary files with embedded procedural textures, one humanoid skin, modular
  * equipment meshes, and authored animation clips.
  */
@@ -2115,7 +2115,7 @@ function encodeGlb(gltf, binary) {
 }
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const outputDirectory = resolve(projectRoot, 'public/assets');
+const outputDirectory = resolve(projectRoot, 'test-results/legacy-warriors');
 async function writeWarrior(filename, glb) {
   const file = resolve(outputDirectory, filename);
   await writeFile(file, glb);

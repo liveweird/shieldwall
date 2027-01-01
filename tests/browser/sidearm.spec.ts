@@ -29,6 +29,7 @@ test('draws the belt knife after the last arrow and renders the real mesh at bot
 
   await expect(detail('Arrows remaining')).toHaveText('1');
   await expect(projection).toHaveAttribute('data-dagger-mesh-visible', 'true');
+  await expect(projection).toHaveAttribute('data-warrior-art', 'green-bow');
   await expect(projection).toHaveAttribute('data-warrior-detail', 'low');
   await shoot.click();
   await play.click();
@@ -52,6 +53,7 @@ test('draws the belt knife after the last arrow and renders the real mesh at bot
   await page.getByLabel('Warrior angle').selectOption('spear');
   await expect(projection).toHaveAttribute('data-warrior-detail', 'high');
   await expect(projection).toHaveAttribute('data-dagger-mesh-visible', 'true');
+  await expect(projection).toHaveAttribute('data-warrior-art', 'green-bow');
   await battlefield.screenshot({ path: testInfo.outputPath('knife-close.png') });
   expect(workers.some((url) => url.includes('simulation.worker'))).toBe(true);
   expect(errors).toEqual([]);
