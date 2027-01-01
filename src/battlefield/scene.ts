@@ -226,7 +226,7 @@ export interface BattlefieldCommandInput {
   readonly selectedGroupIds: readonly string[];
   readonly canPlaceWaypoint: boolean;
   readonly canSetFacing: boolean;
-  readonly canAttack: boolean;
+  readonly canTargetEnemy: boolean;
 }
 
 const INSPECTION_INPUT: BattlefieldCommandInput = {
@@ -234,13 +234,13 @@ const INSPECTION_INPUT: BattlefieldCommandInput = {
   selectedGroupIds: [],
   canPlaceWaypoint: false,
   canSetFacing: false,
-  canAttack: false,
+  canTargetEnemy: false,
 };
 
 interface BattlefieldCallbacks {
   onSelectEntity(entityId: string): void;
   onSelectEntities(entityIds: readonly string[]): void;
-  onAttackEntity(entityId: string): void;
+  onAttackEntity(entityId: string, clickedAt: number): void;
   onMove(destination: BattlefieldMoveTarget, gesture?: BattlefieldMoveGesture): void;
   onRemoveWaypoint(index: number, preview: RoutePreview): void;
   onProjectedOwnEntity(projection: ProjectedOwnEntity | null): void;
@@ -1347,7 +1347,7 @@ export class BattlefieldScene {
       input.contextual !== previous.contextual ||
       input.canPlaceWaypoint !== previous.canPlaceWaypoint ||
       input.canSetFacing !== previous.canSetFacing ||
-      input.canAttack !== previous.canAttack
+      input.canTargetEnemy !== previous.canTargetEnemy
     ) {
       this.cancelPointerPress();
       this.commandInput = input;
@@ -1885,8 +1885,8 @@ export class BattlefieldScene {
     }
     if (target.kind === 'friendly') {
       this.callbacks.onSelectEntity(target.entityId);
-    } else if (target.kind === 'enemy' && this.commandInput.canAttack) {
-      this.callbacks.onAttackEntity(target.entityId);
+    } else if (target.kind === 'enemy' && this.commandInput.canTargetEnemy) {
+      this.callbacks.onAttackEntity(target.entityId, event.timeStamp);
     } else if (
       target.kind === 'surface' &&
       this.hasCommandSelection &&
@@ -2177,7 +2177,7 @@ export class BattlefieldScene {
       if (!pointer) return;
       const ray = this.pointerRay(pointer.x, pointer.y);
       const target = ray ? this.pickPointerTarget(ray) : undefined;
-      const attacking = target?.kind === 'enemy' && this.commandInput.canAttack;
+      const attacking = target?.kind === 'enemy' && this.commandInput.canTargetEnemy;
       const entity =
         target?.kind === 'friendly' || attacking ? this.figures.get(target.entityId) : undefined;
       this.hoverRing.setEnabled(entity !== undefined);

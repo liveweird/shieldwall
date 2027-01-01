@@ -78,6 +78,73 @@ function brakeAtMatchedSpeed(load: MountedChargeLoad) {
 }
 
 describe('L13g mounted charge', () => {
+  it('charges the observed enemy with the same mounted impact mechanics', () => {
+    const input = mountedChargeRun('open', 'standard');
+    input.commands![1].command.order = { kind: 'charge', targetEntityId: 'hill-foot-1' };
+    const trace = parseReplayTrace(runHeadless(input, createRapierSpatialQueries));
+    expect(trace.commands[1].outcome.status).toBe('executed');
+    const reed = trace.finalObservations!.find(({ factionId }) => factionId === 'reed')!;
+    expect(reedImpact(reed)).toMatchObject({
+      targetId: 'hill-foot-1',
+      result: 'hit',
+      mountedCharge: { speedMetersPerSecond: expect.any(Number) },
+    });
+    const replay = replayTrace(trace, createRapierSpatialQueries);
+    try {
+      expect(replay.exportTrace()).toEqual(trace);
+    } finally {
+      replay.dispose();
+    }
+  });
+
+  it('cancels a mounted enemy charge when fog hides the target on its execution tick', () => {
+    const input = mountedChargeRun('open', 'standard');
+    const [mount, charge] = input.commands!;
+    const { keyframes } = input.scenario.environment!;
+    const { forcing } = keyframes[0];
+    keyframes.push(
+      { tick: charge.receivedTick, forcing },
+      {
+        tick: charge.receivedTick + 1,
+        forcing: { ...forcing, meteorologicalOpticalRangeMeters: 5 },
+      },
+    );
+    const order = { kind: 'charge', targetEntityId: 'hill-foot-1' } as const;
+    const battle = new BattleSession(input.battleId, input.scenario, createRapierSpatialQueries);
+    try {
+      expect(battle.submit(mount.boundFactionId, { ...charge.command, order })).toMatchObject({
+        status: 'rejected',
+        reason: 'unsupported-order',
+      });
+      expect(battle.submit(mount.boundFactionId, mount.command).status).toBe('accepted');
+      battle.advanceTicks(charge.receivedTick);
+      expect(battle.observe('reed').enemyContacts).toMatchObject([
+        { entityId: 'hill-foot-1', visibility: 'visible' },
+      ]);
+      const command = { ...charge.command, commandId: 'charge-visible-enemy', order };
+      expect(battle.submit('reed', command)).toMatchObject({
+        status: 'accepted',
+        executeTick: charge.receivedTick + 1,
+      });
+      expect(battle.advanceTicks(1)).toMatchObject([
+        { commandId: command.commandId, status: 'cancelled', reason: 'target-unavailable' },
+      ]);
+      const reed = battle.observe('reed');
+      expect(reed.enemyContacts).toMatchObject([
+        { entityId: 'hill-foot-1', visibility: 'last-seen' },
+      ]);
+      expect(reed.ownGroups[0].activeOrder.kind).toBe('hold');
+      expect(
+        battle.submit('reed', { ...command, commandId: 'charge-last-seen-enemy' }),
+      ).toMatchObject({
+        status: 'rejected',
+        reason: 'target-unavailable',
+      });
+    } finally {
+      battle.dispose();
+    }
+  });
+
   it('measures body contact at speed, increased mass, and reduced rider control independently', () => {
     const standard = collect('open', 'standard');
     const ballast = collect('open', 'ballast');

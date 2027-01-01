@@ -3098,6 +3098,15 @@
         },
         {
           "type": "object",
+          "required": ["kind", "targetEntityId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "charge" },
+            "targetEntityId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "target"],
           "additionalProperties": false,
           "properties": {

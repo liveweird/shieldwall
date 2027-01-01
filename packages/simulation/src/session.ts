@@ -3363,6 +3363,7 @@ export class BattleSession {
     boundFactionId: Identifier,
     command: Command,
     phase: 'submission' | 'execution' | 'delivery' = 'execution',
+    chargeAtExecution?: MoveOrder | null,
   ): RejectionCode | undefined {
     if (!this.factionIds.has(boundFactionId)) return 'unknown-faction';
     if (command.battleId !== this.battleId) return 'wrong-battle';
@@ -3646,42 +3647,56 @@ export class BattleSession {
     }
     if (
       !this.shieldwallEnabled &&
-      ((command.order.kind === 'move' && command.order.style) ||
-        (command.order.kind === 'form' && command.order.formation.stance))
+      (order.kind === 'charge' ||
+        (order.kind === 'move' && order.style) ||
+        (order.kind === 'form' && order.formation.stance))
     )
       return 'unsupported-order';
-    if (order.kind === 'move') {
+    if (order.kind === 'move' || order.kind === 'charge') {
       if (this.walkableStructure) {
-        if (order.destinationSurfaceId === undefined) return 'unsupported-order';
+        if (order.kind !== 'move' || order.destinationSurfaceId === undefined)
+          return 'unsupported-order';
         return this.surfaceMoveRejection(group, order);
       }
-      if (order.style === 'charge') {
+      if (order.kind === 'charge' || order.style === 'charge') {
         const eligible = this.infantryCharges
           ? group.movementMemberIds.length > 0 &&
             group.movementMemberIds.every((id) => this.entityById.get(id)!.speciesId === 'human')
           : this.mounts && this.mountedOnlyGroupMembers(group).length === group.memberIds.length;
         if (!eligible) return 'unsupported-order';
       }
+      if (
+        order.kind === 'charge' &&
+        (command.delivery !== undefined || this.recipientNeedsVoiceDelivery(command))
+      )
+        return 'unsupported-order';
+      const move =
+        order.kind === 'move'
+          ? order
+          : chargeAtExecution === undefined
+            ? this.targetedChargeMove(boundFactionId, order.targetEntityId)
+            : chargeAtExecution;
+      if (!move) return 'target-unavailable';
       if (supportsMountedFordRuleset(this.scenario.rulesetId)) {
         const mounted = this.mountedOnlyGroupMembers(group);
         if (mounted.length > 0 && group.movementMemberIds.length > 0)
           return moveDestinationRejection(
-            order.destinationMeters,
+            move.destinationMeters,
             [],
             this.scenario.arenaBoundsMeters,
           );
         if (mounted.length > 0)
-          return this.mountedFordDestinationRejection(group, order.destinationMeters);
+          return this.mountedFordDestinationRejection(group, move.destinationMeters);
       }
       const rejection = this.ordinaryMoveDestinationRejection(
-        order.destinationMeters,
+        move.destinationMeters,
         group.offsets,
       );
       if (rejection) return rejection;
       return this.moveSuffixRejection(
         group,
-        order.remainingWaypointsMeters ?? [],
-        order.destinationFacingRadians,
+        move.remainingWaypointsMeters ?? [],
+        move.destinationFacingRadians,
       );
     }
     if (command.order.kind === 'engage' && !this.meleeCombat) return 'unsupported-order';
@@ -3738,6 +3753,20 @@ export class BattleSession {
       !this.contestedCrossingEntityIsAboard(targetId)
       ? visible
       : undefined;
+  }
+
+  private targetedChargeMove(
+    factionId: Identifier,
+    targetId: Identifier,
+    sight?: VisualFrame,
+  ): MoveOrder | undefined {
+    const position = this.visibleAttackContact(factionId, targetId, sight)?.positionMeters;
+    if (!position) return undefined;
+    return {
+      kind: 'move',
+      style: 'charge',
+      destinationMeters: { x: position.x, z: position.z },
+    };
   }
 
   private queuedWaypoint(group: GroupState, edit: WaypointEdit): MoveWaypoint | undefined {
@@ -3799,6 +3828,9 @@ export class BattleSession {
         } else if (order.kind === 'remove-waypoint') {
           const index = waypointIndex(plan.refs, order.target);
           if (plan.move && index !== -1) plan = this.projectWaypointRemoval(plan, index);
+        } else if (order.kind === 'charge') {
+          const move = this.targetedChargeMove(group.factionId, order.targetEntityId);
+          if (move) plan = { move, refs: moveRefs(move, commandId) };
         } else if (isGroupOrder(order)) {
           plan =
             order.kind === 'move'
@@ -4228,6 +4260,7 @@ export class BattleSession {
   private executeCurrentTick(): { outcomes: CommandOutcome[]; ordersExecuted: boolean } {
     const outcomes: CommandOutcome[] = [];
     let ordersExecuted = false;
+    let chargeSight: VisualFrame | undefined;
     const due: PendingCommand[] = [];
     for (let index = this.pending.length - 1; index >= 0; index -= 1) {
       if (this.pending[index].executeTick !== this.currentTick) continue;
@@ -4238,7 +4271,21 @@ export class BattleSession {
       const entry = this.submissions.get(pending.cacheKey);
       if (entry?.outcome.status !== 'accepted') continue;
       const order = entry.command.order;
-      const rejection = this.commandRejection(entry.boundFactionId, entry.command);
+      // Weather and dynamic occluders may change before the tick dispatches orders.
+      const chargeMove =
+        order.kind === 'charge'
+          ? (this.targetedChargeMove(
+              entry.boundFactionId,
+              order.targetEntityId,
+              (chargeSight ??= this.makePerceptionFrame()),
+            ) ?? null)
+          : undefined;
+      const rejection = this.commandRejection(
+        entry.boundFactionId,
+        entry.command,
+        'execution',
+        chargeMove,
+      );
       if (rejection) {
         const outcome: CommandOutcome = {
           schemaVersion: SCHEMA_VERSION,
@@ -4250,7 +4297,7 @@ export class BattleSession {
           reason:
             (order.kind === 'set-combat-formation' &&
               (rejection === 'unsupported-order' || rejection === 'courier-busy')) ||
-            (isWaypointEdit(order) &&
+            ((isWaypointEdit(order) || order.kind === 'charge') &&
               (rejection === 'unsupported-order' ||
                 rejection === 'waypoint-queue-full' ||
                 rejection === 'waypoint-unavailable' ||
@@ -4547,8 +4594,10 @@ export class BattleSession {
           changedOrder = false;
         }
       } else {
-        group.activeOrder = clone(order);
-        if (this.movementEnabled) this.installMovementOrder(group, order, entry.command.commandId);
+        const installed = order.kind === 'charge' ? chargeMove! : order;
+        group.activeOrder = clone(installed);
+        if (this.movementEnabled)
+          this.installMovementOrder(group, installed, entry.command.commandId);
       }
       if (changedOrder) {
         ordersExecuted = true;

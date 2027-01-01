@@ -32,7 +32,15 @@ import {
 } from '../../packages/contracts/src/index.js';
 import { formationRankWidths } from '../../packages/simulation/src/formationRanks.js';
 import { animalProfile } from '../../packages/simulation/src/animalProfiles.js';
-import { supportsMountedFordRuleset } from '../../packages/simulation/src/rulesets.js';
+import { canEngage, canFollowOrders } from '../../packages/simulation/src/morale.js';
+import {
+  DRAFT_TRANSPORT_RULESET_ID,
+  INFANTRY_CHARGE_RULESET_ID,
+  MOUNTED_CHARGE_RULESET_ID,
+  MOUNTED_COMBAT_RULESET_ID,
+  supportsCombinedSkirmishRuleset,
+  supportsMountedFordRuleset,
+} from '../../packages/simulation/src/rulesets.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
 import { WATER_DELIVERY_HANDLER_QUERY } from '../battlefield/dromedaryHandlerArt.js';
 import type { BattlefieldCommandInput, BattlefieldMoveGesture } from '../battlefield/scene.js';
@@ -693,13 +701,12 @@ function installedWaypointStops(group: ObservedGroup): ReferencedWaypoint[] {
   });
 }
 
-function pendingWaypointStops(
+function pendingGroupLifecycles(
   group: ObservedGroup,
   lifecycles: readonly LifecycleEntry[],
   observedTick: number,
-  includePendingMove: boolean,
-): ReferencedWaypoint[] | null {
-  const pending = lifecycles.filter(
+): LifecycleEntry[] {
+  return lifecycles.filter(
     ({ command, outcome }) =>
       command.groupId === group.groupId &&
       command.groupRevision === group.revision &&
@@ -707,6 +714,16 @@ function pendingWaypointStops(
         outcome.status === 'accepted' ||
         (outcome.status === 'executed' && outcome.executeTick > observedTick)),
   );
+}
+
+function pendingWaypointStops(
+  group: ObservedGroup,
+  lifecycles: readonly LifecycleEntry[],
+  observedTick: number,
+  includePendingMove: boolean,
+  includeEmptyReplacement = false,
+): ReferencedWaypoint[] | null {
+  const pending = pendingGroupLifecycles(group, lifecycles, observedTick);
   if (!pending.length) return null;
 
   let stops = installedWaypointStops(group);
@@ -736,10 +753,29 @@ function pendingWaypointStops(
       showPending = true;
     } else if (replacesMovePreview(order)) {
       stops = ordinaryMoveStops(order, commandId);
-      showPending = includePendingMove && stops.length > 0;
+      showPending = includePendingMove && (stops.length > 0 || includeEmptyReplacement);
     }
   }
   return showPending ? stops : null;
+}
+
+function canAppendAttackWaypoint(
+  group: ObservedGroup,
+  lifecycles: readonly LifecycleEntry[],
+  tick: number,
+): boolean {
+  const pendingReplacement = pendingGroupLifecycles(group, lifecycles, tick).find(
+    ({ command: { order } }) => isGroupOrder(order) || order.kind === 'charge',
+  )?.command.order;
+  const order =
+    pendingReplacement ??
+    (group.movement?.commandId && group.movement.status !== 'arrived'
+      ? group.activeOrder
+      : undefined);
+  if (order?.kind === 'charge' || (order?.kind === 'move' && order.style)) return false;
+  const stops =
+    pendingWaypointStops(group, lifecycles, tick, true, true) ?? installedWaypointStops(group);
+  return stops.length < MAX_MOVE_WAYPOINTS;
 }
 
 function reservesSplitId(entry: LifecycleEntry): boolean {
@@ -1852,6 +1888,16 @@ function replacesMovePreview(order: CommandOrder): boolean {
   );
 }
 
+const ENEMY_DOUBLE_CLICK_MS = 300;
+
+interface PendingEnemyClick {
+  entityId: string;
+  selection: string;
+  clickedAt: number;
+  timer: number;
+  flush(): void;
+}
+
 function describeCommand(command: Command): string {
   const target = `${command.groupId} r${command.groupRevision}`;
   if (command.order.kind === 'queue-waypoint') {
@@ -1864,6 +1910,9 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'queue-attack') {
     return `Queue attack on ${command.order.targetEntityId} · ${target}`;
+  }
+  if (command.order.kind === 'charge') {
+    return `Charge ${command.order.targetEntityId} · ${target}`;
   }
   if (command.order.kind === 'remove-waypoint') return `Remove waypoint · ${target}`;
   if (command.order.kind === 'split') {
@@ -2593,6 +2642,34 @@ function CommandBattle({
   const additionalGroupIdsRef = useRef<string[]>([]);
   const spearmanSelectionPendingRef = useRef(isSpearmanArtPreview);
   const observationRef = useRef<FactionObservation | null>(null);
+  const pendingEnemyClickRef = useRef<PendingEnemyClick | null>(null);
+  const [enemyOrderNotice, setEnemyOrderNotice] = useState('');
+  const cancelEnemyClick = useCallback(() => {
+    const pending = pendingEnemyClickRef.current;
+    pendingEnemyClickRef.current = null;
+    if (pending) window.clearTimeout(pending.timer);
+  }, []);
+  useEffect(() => {
+    const cancelOnVisibilityChange = () => {
+      if (document.hidden) cancelEnemyClick();
+    };
+    const cancelOnFocusChange = (event: FocusEvent) => {
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input, textarea, select, [contenteditable], dialog[open]')
+      )
+        cancelEnemyClick();
+    };
+    window.addEventListener('blur', cancelEnemyClick);
+    document.addEventListener('visibilitychange', cancelOnVisibilityChange);
+    document.addEventListener('focusin', cancelOnFocusChange);
+    return () => {
+      window.removeEventListener('blur', cancelEnemyClick);
+      document.removeEventListener('visibilitychange', cancelOnVisibilityChange);
+      document.removeEventListener('focusin', cancelOnFocusChange);
+      cancelEnemyClick();
+    };
+  }, [cancelEnemyClick]);
   const routePreviewRef = useRef<DisplayedRoutePreview | null>(null);
   const lifecyclesRef = useRef<LifecycleEntry[]>([]);
   const campaignTerminalSentRef = useRef(false);
@@ -2678,6 +2755,8 @@ function CommandBattle({
   const [waypointDraft, setWaypointDraft] = useState<WaypointDraft | null>(null);
 
   const clearGroupSelection = useCallback(() => {
+    cancelEnemyClick();
+    setEnemyOrderNotice('');
     selectionClearedRef.current = true;
     selectedGroupIdRef.current = '';
     selectedEntityIdRef.current = null;
@@ -2689,11 +2768,14 @@ function CommandBattle({
     setDisplayedRoutePreview(null);
     setWaypointDraft(null);
     setSplitSelection(null);
-  }, []);
+  }, [cancelEnemyClick]);
 
   function send(payload: WorkerRequestPayload) {
     const worker = workerRef.current;
     if (!worker) return;
+    if (payload.kind === 'set-rate' && rateRef.current === 0 && payload.rate !== 0) {
+      pendingEnemyClickRef.current?.flush();
+    }
     requestIdRef.current += 1;
     const request: WorkerRequest = {
       schemaVersion: 1,
@@ -3889,6 +3971,8 @@ function CommandBattle({
   }
 
   function chooseGroup(groupId: string) {
+    cancelEnemyClick();
+    setEnemyOrderNotice('');
     if (!groupId) {
       clearGroupSelection();
       return;
@@ -3923,6 +4007,8 @@ function CommandBattle({
       candidate.memberIds.includes(entityId),
     );
     if (!group) return;
+    cancelEnemyClick();
+    setEnemyOrderNotice('');
     if (group.groupId !== selectedGroupIdRef.current) {
       setWaypointDraft(null);
       setSplitSelection(null);
@@ -3990,9 +4076,6 @@ function CommandBattle({
   const facingGroups = observation
     ? battlefieldGroups.filter((group) => canPlanGroundWaypoints(observation, group))
     : [];
-  const attackGroups = facingGroups.filter(
-    (group) => !isRemoteOrderForGroup(observation, group.groupId, { kind: 'hold' }),
-  );
   const selectedCommandIds = new Set(battlefieldGroupIds);
   const commandGroups =
     observation?.ownGroups.filter(({ groupId }) => selectedCommandIds.has(groupId)) ?? [];
@@ -4220,19 +4303,16 @@ function CommandBattle({
     submitOrder(order, group);
   }
 
+  const combatSelection =
+    contextualControls && !ordersDisabled && !activeWaypointDraft && observation
+      ? selectionForEnemyOrder(observation, battlefieldGroupIds, lifecycles)
+      : undefined;
   const commandInput: BattlefieldCommandInput = {
     contextual: contextualControls,
     selectedGroupIds: battlefieldGroupIds,
     canPlaceWaypoint: battlefieldGroups.length > 0,
     canSetFacing: facingGroups.length > 0,
-    canAttack:
-      !activeWaypointDraft &&
-      attackGroups.length > 0 &&
-      observation?.ownEntities.some(
-        ({ meleeState, entityId }) =>
-          meleeState !== undefined &&
-          attackGroups.some(({ memberIds }) => memberIds.includes(entityId)),
-      ) === true,
+    canTargetEnemy: Boolean(combatSelection?.canAttack || combatSelection?.canCharge),
   };
 
   useEffect(() => {
@@ -4374,6 +4454,7 @@ function CommandBattle({
   ): Command | null {
     const current = observationRef.current;
     if (!group || !current || ordersDisabled) return null;
+    pendingEnemyClickRef.current?.flush();
     const remoteDeliveredOrder = isRemoteOrderForGroup(current, group.groupId, order);
     const command: Command = {
       schemaVersion: 1,
@@ -4480,6 +4561,8 @@ function CommandBattle({
 
   function updateWaypointDraft(destinations: MoveWaypoint[]) {
     if (!selectedGroup || !observation || !canPlanWaypoints || ordersDisabled) return;
+    cancelEnemyClick();
+    setEnemyOrderNotice('');
     setWaypointDraft({
       groupId: selectedGroup.groupId,
       groupRevision: selectedGroup.revision,
@@ -4598,31 +4681,147 @@ function CommandBattle({
     );
   }
 
-  function attackOnBattlefield(entityId: string) {
-    const current = observationRef.current;
-    if (!current || !commandInput.canAttack) return;
-    const target = current.enemyContacts.find(
-      (enemy) => enemy.entityId === entityId && enemy.visibility === 'visible',
-    );
-    if (!target) return;
-    const { x, z } = target.positionMeters;
-    clearDraftRoutePreview();
-    const groups = selectedBattlefieldGroups(current, [
-      selectedGroupIdRef.current,
-      ...additionalGroupIdsRef.current,
-    ]);
-    for (const group of groups) {
-      if (
+  function selectionForEnemyOrder(
+    current: FactionObservation,
+    ids: readonly string[],
+    currentLifecycles: readonly LifecycleEntry[],
+  ) {
+    const groups = selectedBattlefieldGroups(current, ids);
+    if (
+      !groups.length ||
+      groups.length !== ids.length ||
+      groups.some((group) => isRemoteOrderForGroup(current, group.groupId, { kind: 'hold' }))
+    )
+      return undefined;
+    const warriors = new Map(current.ownEntities.map((entity) => [entity.entityId, entity]));
+    const canAttack = groups.every(
+      (group) =>
         canPlanGroundWaypoints(current, group) &&
-        !isRemoteOrderForGroup(current, group.groupId, { kind: 'hold' })
-      ) {
-        submitOrder({ kind: 'queue-attack', targetEntityId: entityId }, group, { x, z });
+        canAppendAttackWaypoint(group, currentLifecycles, current.tick) &&
+        (group.movementMemberIds ?? group.memberIds).some((id) => {
+          const warrior = warriors.get(id);
+          return (
+            warrior?.meleeState !== undefined &&
+            canEngage(warrior) &&
+            Boolean(
+              warrior.equipment &&
+              (!warrior.equipment.weaponMissing ||
+                (warrior.equipment.ranged && warrior.ammunition?.arrowsRemaining)),
+            )
+          );
+        }),
+    );
+    const mountedRiders = new Set(
+      current.mounts
+        ?.filter(({ phase }) => phase === 'mounted')
+        .map(({ riderEntityId }) => riderEntityId),
+    );
+    const rulesetId = current.rulesetId;
+    const canCharge = groups.every((group) => {
+      if (rulesetId === INFANTRY_CHARGE_RULESET_ID) {
+        const members = group.movementMemberIds ?? group.memberIds;
+        return members.length > 0 && members.every((id) => warriors.get(id)?.speciesId === 'human');
       }
+      return (
+        (rulesetId === MOUNTED_COMBAT_RULESET_ID ||
+          rulesetId === MOUNTED_CHARGE_RULESET_ID ||
+          rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
+          supportsMountedFordRuleset(rulesetId) ||
+          supportsCombinedSkirmishRuleset(rulesetId)) &&
+        group.memberIds.every((id) => {
+          const warrior = warriors.get(id);
+          return warrior !== undefined && mountedRiders.has(id) && canFollowOrders(warrior);
+        })
+      );
+    });
+    return { groups, canAttack, canCharge };
+  }
+
+  function enemyOrderContext(entityId: string) {
+    const current = observationRef.current;
+    if (
+      !current ||
+      ordersDisabled ||
+      !contextualControls ||
+      activeWaypointDraft ||
+      (current.battleOutcome && current.battleOutcome.status !== 'ongoing')
+    )
+      return undefined;
+    const target = current.enemyContacts.find(
+      (enemy) =>
+        enemy.entityId === entityId &&
+        enemy.visibility === 'visible' &&
+        enemy.meleeState?.phase !== 'incapacitated',
+    );
+    if (!target) return undefined;
+    const selection = selectionForEnemyOrder(
+      current,
+      [selectedGroupIdRef.current, ...additionalGroupIdsRef.current],
+      lifecyclesRef.current,
+    );
+    if (selection) {
+      return {
+        ...selection,
+        target,
+        selection: JSON.stringify([
+          battleIdRef.current,
+          current.factionId,
+          selection.groups.map(({ groupId, revision }) => [groupId, revision]),
+        ]),
+      };
     }
+  }
+
+  function flushEnemyClick() {
+    const pending = pendingEnemyClickRef.current;
+    cancelEnemyClick();
+    setEnemyOrderNotice('');
+    if (!pending) return;
+    const context = enemyOrderContext(pending.entityId);
+    if (!context?.canAttack || context.selection !== pending.selection) return;
+    const { x, z } = context.target.positionMeters;
+    clearDraftRoutePreview();
+    for (const group of context.groups) {
+      submitOrder({ kind: 'queue-attack', targetEntityId: pending.entityId }, group, { x, z });
+    }
+  }
+
+  function attackOnBattlefield(entityId: string, clickedAt: number) {
+    const context = enemyOrderContext(entityId);
+    const pending = pendingEnemyClickRef.current;
+    if (
+      context &&
+      pending?.entityId === entityId &&
+      pending.selection === context.selection &&
+      clickedAt - pending.clickedAt < ENEMY_DOUBLE_CLICK_MS
+    ) {
+      cancelEnemyClick();
+      if (!context.canCharge) {
+        setEnemyOrderNotice('Charge is unavailable for this selection.');
+        return;
+      }
+      setEnemyOrderNotice('');
+      clearDraftRoutePreview();
+      for (const group of context.groups) {
+        submitOrder({ kind: 'charge', targetEntityId: entityId }, group);
+      }
+      return;
+    }
+    flushEnemyClick();
+    if (!context || (!context.canAttack && !context.canCharge)) return;
+    pendingEnemyClickRef.current = {
+      entityId,
+      selection: context.selection,
+      clickedAt,
+      timer: window.setTimeout(flushEnemyClick, ENEMY_DOUBLE_CLICK_MS),
+      flush: flushEnemyClick,
+    };
   }
 
   function toggleSplitMember(entityId: string) {
     if (!selectedGroup) return;
+    cancelEnemyClick();
+    setEnemyOrderNotice('');
     selectedEntityIdRef.current = entityId;
     setSelectedEntityId(entityId);
     setSplitSelection((current) => {
@@ -5273,17 +5472,19 @@ function CommandBattle({
             />
           </Suspense>
           <p className="command-preview__field-hints">
-            {isSpearmanArtPreview
-              ? 'Norse spearman preview · drag to orbit · scroll to zoom'
-              : isSpectatorMode
-                ? 'Click to inspect · Space to pause'
-                : !selectedGroup
-                  ? 'Click or drag a box to select · Shift-drag to rotate'
-                  : commandInput.canSetFacing
-                    ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${commandInput.canAttack ? ' · Click an enemy to queue an attack' : ''} · Esc to deselect`
-                    : commandInput.canPlaceWaypoint
-                      ? 'Click ground to move · Esc to deselect'
-                      : 'Click a friendly unit to select · Esc to deselect'}
+            <span role="status">{enemyOrderNotice}</span>
+            {!enemyOrderNotice &&
+              (isSpearmanArtPreview
+                ? 'Norse spearman preview · drag to orbit · scroll to zoom'
+                : isSpectatorMode
+                  ? 'Click to inspect · Space to pause'
+                  : !selectedGroup
+                    ? 'Click or drag a box to select · Shift-drag to rotate'
+                    : commandInput.canSetFacing
+                      ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${combatSelection?.canAttack ? ' · Click an enemy to queue Attack' : ''}${combatSelection?.canCharge ? ' · Double-click an enemy to Charge' : ''} · Esc to deselect`
+                      : commandInput.canPlaceWaypoint
+                        ? `Click ground to move${combatSelection?.canCharge ? ' · Double-click an enemy to Charge' : ''} · Esc to deselect`
+                        : 'Click a friendly unit to select · Esc to deselect')}
           </p>
         </section>
         <div

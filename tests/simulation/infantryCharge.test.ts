@@ -5,6 +5,7 @@ import { InfantryCharges } from '../../packages/simulation/src/infantryCharge.js
 import {
   createInfantryChargeScenario,
   INFANTRY_CHARGER_ID,
+  INFANTRY_CHARGE_TARGET_ID,
   type InfantryChargeLayout,
 } from '../../packages/simulation/src/infantryChargeScenario.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
@@ -83,6 +84,56 @@ function exercise(layout: InfantryChargeLayout) {
 }
 
 describe('L13f infantry charge through the authoritative movement and combat loop', () => {
+  it('replaces queued movement with a visible enemy charge and lands the body hit', () => {
+    const run = infantryChargeRun('rested');
+    const battle = new BattleSession(run.battleId, run.scenario, createRapierSpatialQueries);
+    try {
+      const { command } = run.commands![0];
+      const submit = (commandId: string, order: typeof command.order) =>
+        battle.submit('reed', { ...command, commandId, order });
+      expect(
+        submit('charge-own-warrior', { kind: 'charge', targetEntityId: INFANTRY_CHARGER_ID }),
+      ).toMatchObject({ status: 'rejected', reason: 'target-unavailable' });
+      const waypoint = { kind: 'queue-waypoint', waypoint: { x: 2, z: -4 } } as const;
+      expect(submit('earlier-waypoint', waypoint).status).toBe('accepted');
+      expect(
+        submit('charge-visible-warrior', {
+          kind: 'charge',
+          targetEntityId: INFANTRY_CHARGE_TARGET_ID,
+        }).status,
+      ).toBe('accepted');
+      expect(submit('later-waypoint', waypoint)).toMatchObject({
+        status: 'rejected',
+        reason: 'unsupported-order',
+      });
+      expect(battle.advanceTicks(1)).toMatchObject([
+        { commandId: 'charge-visible-warrior', status: 'executed' },
+      ]);
+      expect(battle.observe('reed').ownGroups[0]).toMatchObject({
+        activeOrder: { kind: 'move', style: 'charge', destinationMeters: { x: 0, z: 0 } },
+        movement: { commandId: 'charge-visible-warrior' },
+      });
+      const contact = Array.from({ length: 95 }, () => {
+        battle.advanceTicks(1);
+        return battle.observe('reed').infantryCharges?.[0]?.bodyContact;
+      }).find(Boolean);
+      expect(contact?.severityBonus).toBeGreaterThan(0.1);
+
+      const trace = battle.exportTrace();
+      expect(
+        trace.commands.find(({ command }) => command.commandId === 'earlier-waypoint'),
+      ).toMatchObject({ outcome: { status: 'cancelled', reason: 'superseded' } });
+      const replay = replayTrace(trace, createRapierSpatialQueries);
+      try {
+        expect(replay.exportTrace()).toEqual(trace);
+      } finally {
+        replay.dispose();
+      }
+    } finally {
+      battle.dispose();
+    }
+  });
+
   it('accelerates actual accepted steps, spends more stamina, and applies a bounded body-hit contribution', () => {
     const walk = exercise('walk-in');
     const rested = exercise('rested');

@@ -89,7 +89,7 @@ export interface BattlefieldViewProps {
   spearmanArtPreview?: boolean;
   onSelectEntity(entityId: string): void;
   onSelectEntities(entityIds: readonly string[]): void;
-  onAttackEntity(entityId: string): void;
+  onAttackEntity(entityId: string, clickedAt: number): void;
   onMove(destination: BattlefieldMoveTarget, gesture?: BattlefieldMoveGesture): void;
   onRemoveWaypoint?(index: number, preview: RoutePreview): void;
 }
@@ -428,7 +428,7 @@ export function BattlefieldView({
       {
         onSelectEntity: (entityId) => selectRef.current(entityId),
         onSelectEntities: (entityIds) => selectEntitiesRef.current(entityIds),
-        onAttackEntity: (entityId) => attackRef.current(entityId),
+        onAttackEntity: (entityId, clickedAt) => attackRef.current(entityId, clickedAt),
         onMove: (destination, gesture) => moveRef.current(destination, gesture),
         onRemoveWaypoint: (index, preview) => removeWaypointRef.current?.(index, preview),
         onVisibleCount: setVisibleCount,

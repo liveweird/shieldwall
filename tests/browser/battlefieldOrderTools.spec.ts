@@ -336,18 +336,16 @@ test('clicks a visible enemy to queue an attack between ground stops', async ({ 
   const firstX = await page.getByLabel('Destination X').inputValue();
   const firstZ = await page.getByLabel('Destination Z').inputValue();
 
+  const last = await offsetPoint(canvas, 140, 130);
+  await page.mouse.move(last.x, last.y);
+  await expect(canvas).toHaveAttribute('data-pointer-action', 'waypoint');
   const target = await projectedPoint(canvas, enemy, 'data-enemy-x-ratio', 'data-enemy-y-ratio');
   await page.mouse.move(target.x, target.y);
   await expect(canvas).toHaveAttribute('data-pointer-action', 'attack');
   await page.mouse.click(target.x, target.y);
-  await expect(lifecycle).toContainText('Queue attack on hill-duelist-1');
-  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(2);
-
-  const last = await offsetPoint(canvas, 140, 130);
-  await page.mouse.move(last.x, last.y);
-  await expect(canvas).toHaveAttribute('data-pointer-action', 'waypoint');
   await page.mouse.click(last.x, last.y);
   await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(3);
+  await expect(lifecycle).toContainText('Queue attack on hill-duelist-1');
   await expect(lifecycle.getByText(/Queue waypoint X /)).toHaveCount(2);
   const lastX = await page.getByLabel('Destination X').inputValue();
   const lastZ = await page.getByLabel('Destination Z').inputValue();
@@ -383,4 +381,124 @@ test('clicks a visible enemy to queue an attack between ground stops', async ({ 
   const intent = detail(page, 'Active intent');
   await expect(intent).toHaveText(`Move to X ${firstX}, Z ${firstZ} · 2 waypoints queued`);
   await expect(intent).toHaveText('Attack hill-duelist-1');
+});
+
+test('double-clicks a visible enemy to execute one Charge through the Worker', async ({ page }) => {
+  await page.goto('/?mode=command&arena=infantry-charge&renderer=webgl');
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  const enemy = page.locator('[data-enemy-entity-id]');
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  const trial = page.getByRole('region', { name: 'Charge Trial controls' });
+  const tick = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
+  const close = page.getByRole('button', { name: 'Close inspection', exact: true });
+  await expect(close).toBeEnabled({ timeout: 45_000 });
+  await close.click();
+  await expect(enemy).toHaveAttribute('data-enemy-entity-id', 'hill-charge-warrior');
+  const target = await projectedPoint(canvas, enemy, 'data-enemy-x-ratio', 'data-enemy-y-ratio');
+  await page.mouse.move(target.x, target.y);
+  await expect(canvas).toHaveAttribute('data-pointer-action', 'attack');
+
+  await page.mouse.dblclick(target.x, target.y);
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1);
+  await expect(lifecycle).toContainText('Charge hill-charge-warrior');
+  await expect(lifecycle.getByText(/Queue attack on/)).toHaveCount(0);
+  await expect(tick).toHaveText('0');
+
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect(lifecycle.getByText('executed', { exact: true })).toHaveCount(1);
+  await expect(trial.getByText(/Body hit at [23]\.[\d]+ m\/s/)).toBeVisible();
+  await expect(lifecycle.getByText(/Queue attack on/)).toHaveCount(0);
+});
+
+test('rejects an unavailable Charge and preserves the order of a later Attack and Hold', async ({
+  page,
+}) => {
+  await page.goto('/?mode=command&arena=duel&renderer=webgl');
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  const enemy = page.locator('[data-enemy-entity-id]');
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  const close = page.getByRole('button', { name: 'Close inspection', exact: true });
+  await expect(close).toBeEnabled({ timeout: 45_000 });
+  await close.click();
+  await expect(enemy).toHaveAttribute('data-enemy-entity-id', 'hill-duelist-1');
+  const target = await projectedPoint(canvas, enemy, 'data-enemy-x-ratio', 'data-enemy-y-ratio');
+  await page.mouse.move(target.x, target.y);
+  await expect(canvas).toHaveAttribute('data-pointer-action', 'attack');
+
+  await page.mouse.dblclick(target.x, target.y);
+  await expect(
+    page.getByText('Charge is unavailable for this selection.', { exact: true }),
+  ).toBeVisible();
+  await expect(lifecycle.getByRole('listitem')).toHaveCount(0);
+
+  await page.mouse.click(target.x, target.y);
+  await expect(lifecycle).toContainText('Queue attack on hill-duelist-1');
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1);
+  await expect(lifecycle.getByRole('listitem')).toHaveCount(1);
+
+  const fakeNow = new Date('2027-01-02T00:00:00Z');
+  await page.clock.install({ time: fakeNow });
+  await page.clock.pauseAt(new Date(fakeNow.getTime() + 10_000));
+  await page.mouse.click(target.x, target.y);
+  await page.getByRole('button', { name: 'Hold position', exact: true }).evaluate((button) => {
+    (button as HTMLButtonElement).click();
+  });
+  await page.clock.fastForward(350);
+  const orders = lifecycle.getByRole('listitem');
+  await expect(orders).toHaveCount(3);
+  await expect(orders.first()).toContainText('Holding position');
+  await expect(orders.nth(1)).toContainText('Queue attack on hill-duelist-1');
+});
+
+test('queues Attack across a selection only when both groups can add the order', async ({
+  page,
+}) => {
+  await page.goto('/?mode=command&arena=skirmish&renderer=webgl');
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  const selection = page.getByLabel('Selected group');
+  const projection = page.locator('[data-camera-z]');
+  const enemy = page.locator('[data-enemy-entity-id]');
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  const overlook = page.getByRole('button', { name: 'Overlook', exact: true });
+  await expect(overlook).toBeEnabled({ timeout: 45_000 });
+  await overlook.click();
+
+  async function boxSelect() {
+    await selection.selectOption('reed-wall');
+    await expect(projection).toHaveAttribute('data-entity-id', 'reed-wall-1');
+    const wall = await projectedPoint(canvas, projection, 'data-x-ratio', 'data-y-ratio');
+    await selection.selectOption('reed-reserve');
+    await expect(projection).toHaveAttribute('data-entity-id', 'reed-reserve-1');
+    const reserve = await projectedPoint(canvas, projection, 'data-x-ratio', 'data-y-ratio');
+    await canvas.press('Escape');
+    await expect(selection).toHaveValue('');
+    await page.mouse.move(Math.min(wall.x, reserve.x) - 16, Math.min(wall.y, reserve.y) - 16);
+    await page.mouse.down();
+    await page.mouse.move(Math.max(wall.x, reserve.x) + 16, Math.max(wall.y, reserve.y) + 16, {
+      steps: 6,
+    });
+    await page.mouse.up();
+    await expect(page.getByText('2 groups selected', { exact: true })).toBeVisible();
+  }
+
+  await boxSelect();
+  const target = await projectedPoint(canvas, enemy, 'data-enemy-x-ratio', 'data-enemy-y-ratio');
+  await page.mouse.move(target.x, target.y);
+  await expect(canvas).toHaveAttribute('data-pointer-action', 'attack');
+  await page.mouse.click(target.x, target.y);
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(2);
+  await expect(lifecycle).toContainText(/Queue attack on hill-.* · reed-wall/);
+  await expect(lifecycle).toContainText(/Queue attack on hill-.* · reed-reserve/);
+
+  await selection.selectOption('reed-wall');
+  await page.getByLabel('Destination X').fill('-4');
+  await page.getByLabel('Destination Z').fill('10');
+  await page.getByRole('button', { name: 'Withdraw facing held', exact: true }).click();
+  await expect(lifecycle).toContainText('Withdraw to X -4, Z 10 · reed-wall');
+
+  await boxSelect();
+  await page.mouse.move(target.x, target.y);
+  await expect(canvas).not.toHaveAttribute('data-pointer-action', 'attack');
+  await page.mouse.click(target.x, target.y);
+  await expect(lifecycle.getByRole('listitem')).toHaveCount(3);
 });
