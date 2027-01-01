@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 import type { FactionObservation, WorkerResponse } from '../../packages/contracts/src/index.js';
 
 const assetTimeout = { timeout: 45_000 };

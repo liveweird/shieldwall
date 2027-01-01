@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const arena = '/?mode=command&arena=combined-skirmish&size=24&spectate=1&renderer=webgl';
 const handlerAsset = /\/assets\/red-axe-handler(?:-low)?\.glb$/;

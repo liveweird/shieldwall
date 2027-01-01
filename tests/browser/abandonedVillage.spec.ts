@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './battlefieldTest.js';
 
 const timeout = { timeout: 60_000 };
 test.describe.configure({ timeout: 210_000 });
@@ -10,7 +10,6 @@ for (const { route, label } of [
   test(`reaches the Abandoned Village green by the ${route} route`, async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript(() => performance.setResourceTimingBufferSize(1_500));
     await page.goto('/?mode=command&arena=abandoned-village&renderer=webgl');
     await expect(page.getByText('Abandoned Village', { exact: true })).toBeVisible(timeout);
     await expect(page.getByLabel('Selected group')).toHaveValue('reed-village-line', timeout);

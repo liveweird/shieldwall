@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { trackWarriorMeshResources } from './warriorMeshes';
+import { expect, test } from './battlefieldTest.js';
 
 const ready = { timeout: 60_000 };
 test.describe.configure({ timeout: 210_000 });
@@ -11,7 +10,6 @@ for (const { route, label, hidden } of [
   test(`marches the same Old Cemetery line via ${route}`, async ({ page }, info) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await trackWarriorMeshResources(page);
     await page.goto('/?mode=command&arena=old-cemetery&renderer=webgl');
     await expect(page.getByText('Old Cemetery', { exact: true })).toBeVisible(ready);
     await expect(page.getByLabel('Selected group')).toHaveValue('reed-churchyard-line', ready);

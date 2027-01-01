@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { trackWarriorMeshResources, visibleWarriorMeshes } from './warriorMeshes.js';
+import { expect, test } from './battlefieldTest.js';
+import { visibleWarriorMeshes } from './warriorMeshes.js';
 
 const timeout = { timeout: 60_000 };
 const defenderId = 'reed-stance-defender-1';
@@ -15,7 +15,6 @@ for (const { mode, hold, pose, contact } of [
   }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await trackWarriorMeshResources(page);
     await page.goto(`/?mode=command&arena=shield-grip&grip=${mode}&renderer=webgl`);
     const comparison = page.getByRole('region', { name: 'Shield grip comparison' });
     const detail = (name: string) =>

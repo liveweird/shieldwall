@@ -1,11 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const timeout = { timeout: 45_000 };
 test.describe.configure({ timeout: 240_000 });
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => performance.setResourceTimingBufferSize(1_500));
-});
 
 function battleTick(page: Page) {
   return page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');

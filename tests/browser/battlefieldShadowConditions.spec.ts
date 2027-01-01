@@ -1,11 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 import type {
   SandboxConditions,
   SandboxConfiguration,
 } from '../../packages/contracts/src/index.js';
 import type { RenderQualificationSnapshot } from '../../src/battlefield/renderDiagnostics.js';
-import { trackWarriorMeshResources } from './warriorMeshes';
 
 const conditions = [
   'daylight',
@@ -116,7 +115,6 @@ for (const condition of conditions) {
     };
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await trackWarriorMeshResources(page);
     await page.addInitScript(() => {
       (
         window as Window & { __shieldwallRenderQualification?: QualificationHost }

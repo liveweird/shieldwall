@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const timeout = { timeout: 60_000 };
 
@@ -29,7 +29,6 @@ test('lays spots along an observed battle path and preserves them through pause'
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.addInitScript(() => performance.setResourceTimingBufferSize(1_500));
   await page.goto('/?mode=command&arena=ridge-fence&line=wounded&renderer=webgl');
   await expect(page.getByText(/Ridge and Fence · Wounded line/)).toBeVisible(timeout);
   await expect.poll(() => groundMarks(page), timeout).toEqual([]);

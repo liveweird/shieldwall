@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { trackWarriorMeshResources, visibleWarriorMeshes } from './warriorMeshes.js';
+import { expect, test, type Page } from './battlefieldTest.js';
+import { visibleWarriorMeshes } from './warriorMeshes.js';
 
 function metric(page: Page, name: string) {
   return page.getByText(name, { exact: true }).locator('..').locator('strong');
@@ -101,7 +101,6 @@ test('presents the observed Frankish retinues and estate through the real Worker
 
 test('commands Frankish archers and restarts the matched CPU comparison', async ({ page }) => {
   test.setTimeout(180_000);
-  await trackWarriorMeshResources(page);
   await page.setViewportSize({ width: 1024, height: 768 });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

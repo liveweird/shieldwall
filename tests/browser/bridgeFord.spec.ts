@@ -1,11 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './battlefieldTest.js';
 
 const timeout = { timeout: 60_000 };
 test.describe.configure({ timeout: 240_000 });
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => performance.setResourceTimingBufferSize(1_500));
-});
 
 for (const { crossing, label, firstX } of [
   { crossing: 'causeway', label: 'Cross the timber causeway', firstX: -6 },

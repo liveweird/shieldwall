@@ -1,7 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { trackWarriorMeshResources, visibleWarriorMeshes } from './warriorMeshes.js';
-
-test.beforeEach(({ page }) => trackWarriorMeshResources(page));
+import { expect, test, type Locator, type Page } from './battlefieldTest.js';
+import { visibleWarriorMeshes } from './warriorMeshes.js';
 
 const greenPikeAsset = '/assets/green-pike.glb';
 

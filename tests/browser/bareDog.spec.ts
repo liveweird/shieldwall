@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const freeDogUrl = '/?mode=command&arena=free-animals&renderer=webgl';
 const warDogUrl = '/?mode=command&arena=war-dogs&renderer=webgl';

@@ -1,6 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
-import { trackWarriorMeshResources } from './warriorMeshes';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const ready = { timeout: 60_000 };
 const lighting = ['day', 'dusk', 'night'] as const;
@@ -17,10 +16,19 @@ async function collectProbes(page: Page) {
       .getEntriesByType('resource')
       .find(({ name }) => new URL(name).pathname.endsWith('/@babylonjs_core.js'))?.name;
     if (!source) return null;
-    const { EngineStore, PointLight } = (await import(source)) as typeof import('@babylonjs/core');
+    const { ArcRotateCamera, EngineStore, PointLight, Vector3 } = (await import(
+      source
+    )) as typeof import('@babylonjs/core');
     const scene = EngineStore.LastCreatedScene;
     const canvas = scene?.getEngine().getRenderingCanvas();
-    if (!scene || !canvas) return null;
+    const camera = scene?.activeCamera;
+    if (!scene || !canvas || !(camera instanceof ArcRotateCamera)) return null;
+
+    // The usual close camera can place the gate between the camera and the lit ground.
+    // Look down over the gate to see both fires and the front of the fitted rank.
+    camera.setTarget(new Vector3(0, 0.2, 4.5));
+    camera.setPosition(new Vector3(0, 8, -2));
+    await new Promise<void>((resolve) => scene.onAfterRenderObservable.addOnce(() => resolve()));
     const { width, height } = canvas.getBoundingClientRect();
     const lights = scene.lights.filter(
       (light): light is InstanceType<typeof PointLight> =>
@@ -41,7 +49,9 @@ async function collectProbes(page: Page) {
         const sample = scene.pick(
           x * width,
           y * height,
-          (mesh) => mesh.name === 'heightfield-ground' || fittedMeshes.has(mesh),
+          (mesh) =>
+            fittedMeshes.has(mesh) ||
+            (mesh.isPickable && mesh.isEnabled() && mesh.isVisible && mesh.visibility > 0),
         );
         if (!sample?.pickedPoint || !sample.pickedMesh) continue;
         const distanceMargins = lights.map(
@@ -52,7 +62,7 @@ async function collectProbes(page: Page) {
         if (sample.pickedMesh.name === 'heightfield-ground') {
           if (overlaps) probes.push({ x, y, surface: 'ground' });
           else if (beyond) probes.push({ x, y, surface: 'beyond' });
-        } else if (overlaps) {
+        } else if (overlaps && fittedMeshes.has(sample.pickedMesh)) {
           probes.push({ x, y, surface: 'warrior' });
         }
       }
@@ -143,7 +153,6 @@ for (const preset of lighting) {
   }, info) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await trackWarriorMeshResources(page);
     await page.goto(`/?mode=command&arena=fire-lighting&light=${preset}&renderer=webgl`);
     await expect(page.getByRole('combobox', { name: 'Ambient light' })).toHaveValue(preset);
     const canvas = page.getByLabel('Tactical battlefield', { exact: true });

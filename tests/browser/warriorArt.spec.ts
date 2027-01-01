@@ -306,7 +306,8 @@ test('keeps Green Bow on the same archer through the bow and sword switch', asyn
 test('presents the skinned leader, axe and bow silhouettes at tactical inspection scale', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  // Software-rendered CI retains the full set of inspection captures.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {

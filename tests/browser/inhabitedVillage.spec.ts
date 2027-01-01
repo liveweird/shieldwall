@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { trackWarriorMeshResources } from './warriorMeshes';
+import { expect, test } from './battlefieldTest.js';
 
 const ready = { timeout: 60_000 };
 test.describe.configure({ timeout: 210_000 });
@@ -13,7 +12,6 @@ for (const { route, label } of [
   }, info) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await trackWarriorMeshResources(page);
     await page.goto('/?mode=command&arena=inhabited-village&renderer=webgl');
     await expect(page.getByText('Inhabited Village', { exact: true })).toBeVisible(ready);
     const group = page.getByLabel('Selected group');

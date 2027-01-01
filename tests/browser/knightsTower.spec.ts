@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const timeout = { timeout: 90_000 };
 
@@ -12,7 +12,6 @@ test('brings the same company through the Knight’s Tower gate, room and fighti
   test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.addInitScript(() => performance.setResourceTimingBufferSize(1_500));
   await page.goto('/?mode=command&arena=knights-tower&renderer=webgl');
   await expect(page.getByText('Knight’s Tower · Fortified courtyard')).toBeVisible(timeout);
   await expect(page.getByLabel('Selected group')).toHaveValue('reed-deck-archer', timeout);

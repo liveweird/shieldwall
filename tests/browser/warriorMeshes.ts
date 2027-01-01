@@ -1,10 +1,5 @@
 import type { Page } from '@playwright/test';
 
-export function trackWarriorMeshResources(page: Page) {
-  // The development build can load the shared renderer after Chrome's default 250 entries.
-  return page.addInitScript(() => performance.setResourceTimingBufferSize(1_500));
-}
-
 export async function visibleWarriorMeshes(page: Page, entityId: string, names: string[]) {
   return page.evaluate(
     async ({ entityId, names }) => {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 
 const timeout = { timeout: 45_000 };
 test.describe.configure({ timeout: 240_000 });

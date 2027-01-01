@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './battlefieldTest.js';
 import { completeFerryTransfer } from './ferryActions';
 
 const wait = { timeout: 60_000 };
@@ -28,7 +28,6 @@ for (const layout of ['clear', 'occupied']) {
   }, info) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript(() => performance.setResourceTimingBufferSize(1_500));
     await page.goto(url);
     const selection = page.getByRole('combobox', { name: 'Receiving cargo slot' });
     if (layout === 'occupied') {

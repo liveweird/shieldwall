@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 test('forms and withdraws a shieldwall through the observed worker and battlefield', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  // Software rendering can delay click stability and both battlefield captures.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?mode=command&arena=shieldwall&renderer=webgl');
