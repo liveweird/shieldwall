@@ -68,7 +68,7 @@ This file preserves the complete set of owner-stated gameplay, presentation and 
 | ID | Idea / requirement | Planned delivery |
 |---|---|---|
 | SW-031 | Independent animal entities with physical, perception, condition and behavior characteristics appropriate to the species. | S06, S24 |
-| SW-032 | Rideable horses, mounted movement/combat, separate rider and mount state, fatigue, wounds and fear. A solid barricade can stop a running horse. Mounted route and contact checks account for the obstacle, the horse's footprint and its gait. | S25 |
+| SW-032 | Rideable horses, mounted movement/combat, separate rider and mount state, fatigue, wounds and fear. A solid barricade can stop a running horse. Mounted route and contact checks account for the obstacle, the horse's footprint and its gait. Refresh the horse, mounted rider and fitted riding and draft tack as a coordinated set. | S25, [L23](todo.md#later-milestones) |
 | SW-033 | Horses can pull carts and carriages. Physical mass, load, traction and attachment affect transport. | S26 |
 | SW-034 | Aggressive trained war dogs that can attack the opposing party, with handlers, species-specific attacks, condition and behavior. | [S27](../docs/development/m5-war-dogs-checkpoint.md) |
 | SW-035 | Additional animal types, especially camels and elephants, where appropriate to period and culture. Dromedary Yard exercises neutral movement, clearance and observation. Nile Water Delivery exercises the first working role near 11th-century Fatimid Cairo, with paired loads and an on-foot handler. | [L03](todo.md#later-milestones), [Dromedary Yard design](../docs/design/dromedary.md), [Nile water delivery checkpoint](../docs/development/l03-water-delivery-checkpoint.md) |
