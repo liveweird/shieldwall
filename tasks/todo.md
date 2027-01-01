@@ -602,6 +602,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [ ] Give disabling wounds consequences for movement, weapon and shield control, action coordination and morale. Extend the L13h grip-loss behavior to cover the affected hand and its weapon or shield. Keep persistent equipment identity when an item drops.
   - [x] Show wound marks and active bleeding on the injured body region. Bleeding warriors leave blood marks on dry ground and level platforms while standing or moving. Mark intensity reflects the existing severity-dependent bleeding rate. Only the active faction’s observations drive the marks. Pause and replay preserve them.
   - [ ] Verify matched fatal and nonfatal impacts, bleeding progression, arm and leg impairment, morale and grip changes, and faint and heavy trails. Compare exposed melee and arrow hits through the same wound rules. L18 can supply the ranged baseline. [Wound design](../docs/design/equipment-and-condition.md#wound-effects-and-visible-bleeding).
+  - Wound Timing compares the identical torso cut at tick 9 against two prior bruises. The heavier bruise produces immediate incapacity. The lighter bruise leaves its first ground spot at tick 12 and incapacitates the defender at tick 27. Both drop the same persistent spear. Two browser checks and both replays passed. [Matched drill](../docs/development/l19-wound-marks-checkpoint.md#wound-timing-drill).
 
 <a id="l20-arena-worldbuilding"></a>
 

@@ -260,6 +260,7 @@ import {
 import { createReorientationScenario } from '../../packages/simulation/src/reorientationScenario.js';
 import {
   createEngagementStanceScenario,
+  ENGAGEMENT_DEFENDER_ID,
   ENGAGEMENT_STANCE_LAYOUTS,
   ENGAGEMENT_STANCES,
   type EngagementStanceLayout,
@@ -269,6 +270,10 @@ import {
   WEAPON_LOSS_LAYOUTS,
   type WeaponLossLayout,
 } from '../../packages/simulation/src/weaponLossScenario.js';
+import {
+  createWoundTimingScenario,
+  WOUND_TIMINGS,
+} from '../../packages/simulation/src/woundTimingScenario.js';
 import { createWeaponPickupScenario } from '../../packages/simulation/src/weaponPickupScenario.js';
 import {
   createSidearmScenario,
@@ -746,6 +751,7 @@ const isActiveDefenseArena = query.get('arena') === 'active-defense';
 const isEvasionArena = query.get('arena') === 'evasion-trial';
 const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
 const isWeaponLossArena = query.get('arena') === 'weapon-loss';
+const isWoundTimingArena = query.get('arena') === 'wound-timing';
 const isWeaponPickupArena = query.get('arena') === 'weapon-pickup';
 const isLastArrowArena = query.get('arena') === 'last-arrow';
 const sidearmLoadout = query.get('sidearm') === 'sword' ? 'sword' : 'knife';
@@ -1009,6 +1015,11 @@ const activeDefenseLabels: Record<ActiveDefenseLayout, string> = {
 };
 const weaponLossLayout =
   WEAPON_LOSS_LAYOUTS.find((layout) => layout === query.get('weapon-layout')) ?? 'spare';
+const woundTiming = WOUND_TIMINGS.find((timing) => timing === query.get('timing')) ?? 'immediate';
+const woundTimingLabels = {
+  immediate: 'Heavier earlier bruise',
+  delayed: 'Lighter earlier bruise',
+};
 const weaponLossLabels: Record<WeaponLossLayout, string> = {
   spare: 'Release with a spare',
   empty: 'Release the only weapon',
@@ -1069,6 +1080,7 @@ const hasTerrain =
   isEvasionArena ||
   isInfantryChargeArena ||
   isWeaponLossArena ||
+  isWoundTimingArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
   isVolleyYardArena ||
@@ -1168,6 +1180,7 @@ const commandArenas = [
   'evasion-trial',
   'infantry-charge',
   'weapon-loss',
+  'wound-timing',
   'weapon-pickup',
   'last-arrow',
   'volley-yard',
@@ -1262,6 +1275,7 @@ function commandArenaHref(
   if (arena === 'last-arrow' && sidearmLoadout === 'sword') params.set('sidearm', sidearmLoadout);
   if (arena === 'weapon-loss' && weaponLossLayout !== 'spare')
     params.set('weapon-layout', weaponLossLayout);
+  if (arena === 'wound-timing' && woundTiming !== 'immediate') params.set('timing', woundTiming);
   if (arena === 'melee-cadence' && meleeCadence === 'fixed') params.set('cadence', meleeCadence);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
     params.set('defense-layout', engagementStanceLayout);
@@ -1402,6 +1416,8 @@ function createCommandScenario() {
       return createSidearmScenario(sidearmLoadout);
     case 'weapon-loss':
       return createWeaponLossScenario(weaponLossLayout);
+    case 'wound-timing':
+      return createWoundTimingScenario(woundTiming);
     case 'weapon-pickup':
       return createWeaponPickupScenario();
     case 'melee-cadence':
@@ -2062,6 +2078,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Evasion Trial', 'evasion-trial', isEvasionArena),
       scenario('Charge Trial', 'infantry-charge', isInfantryChargeArena),
       scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
+      scenario('Wound Timing', 'wound-timing', isWoundTimingArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
       scenario('Last Arrow', 'last-arrow', isLastArrowArena),
       scenario('Volley Yard', 'volley-yard', isVolleyYardArena),
@@ -2933,6 +2950,22 @@ function CommandBattle({
           attackerId === EVASION_ATTACKER_ID && targetId === EVASION_DEFENDER_ID,
       )
     : undefined;
+  const woundDefender = isWoundTimingArena
+    ? observation?.ownEntities.find(({ entityId }) => entityId === ENGAGEMENT_DEFENDER_ID)
+    : undefined;
+  const woundImpact = woundDefender
+    ? observation?.meleeEvents?.find(
+        ({ targetId, result, region }) =>
+          targetId === woundDefender.entityId && result === 'hit' && region === 'torso',
+      )
+    : undefined;
+  const earlierBruise = woundDefender?.condition?.wounds.find(
+    ({ woundId }) => woundId === 'earlier-torso-bruise',
+  );
+  const woundIncapacity =
+    woundDefender?.meleeState?.phase === 'incapacitated'
+      ? woundDefender.meleeState.phaseStartedTick
+      : undefined;
   const selectedEntity = observation?.ownEntities.find(
     (entity) =>
       entity.entityId === selectedEntityId && selectedGroup?.memberIds.includes(entity.entityId),
@@ -4245,6 +4278,7 @@ function CommandBattle({
                       isEvasionArena ||
                       isInfantryChargeArena ||
                       isWeaponLossArena ||
+                      isWoundTimingArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
                       isFireArena ||
@@ -4329,6 +4363,8 @@ function CommandBattle({
                 `Last Arrow · ${sidearmLabels[sidearmLoadout]}`
               ) : isWeaponLossArena ? (
                 `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
+              ) : isWoundTimingArena ? (
+                'Wound Timing'
               ) : isWeaponPickupArena ? (
                 'Weapon Recovery · Shared equipment'
               ) : isMeleeCadenceArena ? (
@@ -6075,6 +6111,57 @@ function CommandBattle({
                   <option value="fixed">Held shield only</option>
                 </select>
               </label>
+            </section>
+          )}
+
+          {isWoundTimingArena && (
+            <section className="command-preview__weather-bar" aria-label="Wound timing comparison">
+              <label>
+                Earlier injury
+                <select
+                  value={woundTiming}
+                  onChange={(event) => {
+                    const next = new URL(commandArenaHref('wound-timing'), window.location.origin);
+                    next.searchParams.set('timing', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {WOUND_TIMINGS.map((timing) => (
+                    <option key={timing} value={timing}>
+                      {woundTimingLabels[timing]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {woundDefender && (
+                <dl>
+                  <div>
+                    <dt>Earlier torso bruise</dt>
+                    <dd>{earlierBruise ? displayPercent(earlierBruise.severity) : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Torso impact tick</dt>
+                    <dd>{woundImpact?.tick ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Blood loss</dt>
+                    <dd>{((woundDefender.condition?.bloodLossFraction ?? 0) * 100).toFixed(3)}%</dd>
+                  </div>
+                  <div>
+                    <dt>Incapacity tick</dt>
+                    <dd>{woundIncapacity ?? '—'}</dd>
+                  </div>
+                </dl>
+              )}
+              {!!observation?.groundWeapons?.length && (
+                <ul aria-label="Visible weapons on the ground">
+                  {observation.groundWeapons.map((weapon) => (
+                    <li key={weapon.weaponId} data-ground-weapon-id={weapon.weaponId}>
+                      {getWeaponProfile(weapon.weaponProfileId)?.label ?? weapon.weaponProfileId}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
 

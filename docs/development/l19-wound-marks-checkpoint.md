@@ -15,3 +15,23 @@ The Worker requests the active faction’s complete snapshot. Switching faction 
 Nine new authority tests covered private capacity, snapshot detachment, a fresh cut, incapacity, dry deck elevation, stair and water suppression, and the same paused or advancing ticks through the Worker. Five renderer tests covered shape, fading, same-tick reset and a terrain crease. The visual smoke sampled a pixel through fresh, faded and cleared states. The Ridge and Fence browser run showed the trail appearing as the wounded line moved, persisting through a paused camera change, and clearing on a clean restart. Twenty-three prior traces replayed byte for byte. Evidence is under `test-results/overnight-2027-01-01/l19-wound-trails/` and `test-results/overnight-2027-01-01/l19-ground-view/`.
 
 The full L19 task also covers immediate death, more disabling wounds and the associated grip and equipment behavior.
+
+## Wound Timing drill
+
+The **Wound Timing** drill compares two defenders in the same encounter. Both start with an authored blood loss of 41.910% and a prior blunt torso injury. The heavier bruise has severity 34%. The lighter bruise has severity 28%. Both then take the exact same torso cut at tick 9. These are provisional game fixture values.
+
+| Earlier bruise | New cut tick | Incapacity tick | First ground spot | Spear drop |
+| -------------- | -----------: | --------------: | ----------------: | ---------: |
+| Heavier | 9 | 9 | — | 9 |
+| Lighter | 9 | 27 | 12 | 27 |
+
+The heavier injury reaches the existing regional trauma rule at impact. The lighter injury remains active until the existing blood-loss rule incapacitates the defender. Both drop their original spear with identity `battlefield-weapon-3`. The timing panel reads the friendly defender and observed contacts after the group no longer contains that warrior. The bleed and drop rules come from Weapon Loss. The death, pain and shock proposals remain open under L19.
+
+Start at 1× and read the impact and incapacity ticks. Change **Earlier injury** to restart the comparison. [Heavier prior bruise](http://127.0.0.1:4186/?mode=command&arena=wound-timing&timing=immediate&renderer=webgl) · [Lighter prior bruise](http://127.0.0.1:4186/?mode=command&arena=wound-timing&timing=delayed&renderer=webgl).
+
+Seventeen tests passed for the matched drill, blood trails and existing weapon loss. Both tick-60 headless traces replayed exactly. Both browser tests showed the same impact time, the matched incapacity ticks and spear, and a clean restart. Evidence is under `test-results/overnight-2027-01-01/wound-timing/`.
+
+```sh
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --wound-timing immediate
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --wound-timing delayed
+```

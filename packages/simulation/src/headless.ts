@@ -262,6 +262,11 @@ import {
   type WeaponLossLayout,
 } from './weaponLossScenario.js';
 import {
+  createWoundTimingScenario,
+  WOUND_TIMINGS,
+  type WoundTiming,
+} from './woundTimingScenario.js';
+import {
   createWeaponPickupScenario,
   PICKUP_ENEMY_GROUP_ID,
   PICKUP_LAYOUTS,
@@ -1537,6 +1542,16 @@ export function weaponLossRun(layout: WeaponLossLayout): HeadlessRun {
   };
 }
 
+export function woundTimingRun(timing: WoundTiming): HeadlessRun {
+  const scenario = createWoundTimingScenario(timing);
+  return {
+    schemaVersion: 1,
+    battleId: `${scenario.scenarioId}-drill`,
+    scenario,
+    finalTick: 60,
+  };
+}
+
 export function weaponPickupRun(layout: WeaponPickupLayout): HeadlessRun {
   const scenario = createWeaponPickupScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -2646,6 +2661,15 @@ async function main(): Promise<void> {
     await initializeRapier();
     const run = weaponPickupRun(layout);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--wound-timing') {
+    const timing = WOUND_TIMINGS.find((candidate) => candidate === process.argv[3]);
+    if (!timing) throw new Error(`Choose ${WOUND_TIMINGS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(woundTimingRun(timing), createRapierSpatialQueries))}\n`,
+    );
     return;
   }
   if (process.argv[2] === '--mounted') {
