@@ -1040,9 +1040,16 @@ export class BattlefieldScene {
       this.animals ??= new AnimalVisuals(
         this.scene,
         this.shadows,
-        this.callbacks.onAnimalVisual,
+        (telemetry, horseVerticalOffsetChanged) => {
+          this.callbacks.onAnimalVisual(telemetry);
+          if (horseVerticalOffsetChanged) {
+            // Fitted footing can settle a horse while paused. Reposition its rider and shafts.
+            queueMicrotask(() => this.setObservation(this.observation));
+          }
+        },
         (riderId) =>
           this.figures.get(riderId)?.skin.reinGrip?.computeWorldMatrix(true).getTranslation(),
+        (x, z) => this.terrainModel?.sample({ x, z })?.heightMeters,
       );
       this.callbacks.onAnimalVisual(
         this.animals.update(observation.animalContacts, tackRoles, seatedRiders, collaredDogs),
@@ -3145,10 +3152,9 @@ export class BattlefieldScene {
       (node): node is TransformNode =>
         node instanceof TransformNode && node.name === prefix + 'Hand.L',
     );
+    // A spearman can mount while the seated sculpt is still unavailable.
     const reinGrip =
-      imported.art === 'mounted-green-pike' || imported.art === 'mounted-red-pike'
-        ? leftHand
-        : undefined;
+      visible.weaponKind === 'spear' && !visible.nodes.has('Quiver') ? leftHand : undefined;
     const skin: FigureSkin = {
       art: imported.art,
       detail,

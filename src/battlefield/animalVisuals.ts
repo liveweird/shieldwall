@@ -215,8 +215,12 @@ export class AnimalVisuals {
   constructor(
     private readonly scene: Scene,
     private readonly shadows: ShadowGenerator,
-    onDetailChange?: (telemetry: AnimalVisualTelemetry) => void,
+    onDetailChange?: (
+      telemetry: AnimalVisualTelemetry,
+      horseVerticalOffsetChanged: boolean,
+    ) => void,
     private readonly ridingReinGrip?: (riderId: string) => Vector3 | undefined,
+    private readonly horseGroundHeight?: (x: number, z: number) => number | undefined,
   ) {
     this.root = new TransformNode('observed-free-animals', scene);
     this.horseCoat = animalMaterial(scene, 'animal-horse-coat', new Color3(0.38, 0.28, 0.2));
@@ -237,12 +241,12 @@ export class AnimalVisuals {
     this.marker = animalMaterial(scene, 'animal-last-seen', new Color3(0.76, 0.54, 0.23));
     this.marker.emissiveColor = new Color3(0.18, 0.1, 0.025);
     this.beforeRender = this.scene.onBeforeRenderObservable.add(() => {
-      const horseChanged = this.updateHorseDetails();
+      const { changed: horseChanged, verticalOffsetChanged } = this.updateHorseDetails();
       const dogChanged = this.updateDogDetails();
       const dromedaryChanged = this.updateDromedaryDetails();
       if (horseChanged || dogChanged || dromedaryChanged) {
         this.shadows.getShadowMap()?.resetRefreshCounter();
-        onDetailChange?.(this.telemetry());
+        onDetailChange?.(this.telemetry(), verticalOffsetChanged);
       }
     });
   }
@@ -882,10 +886,11 @@ export class AnimalVisuals {
     return second && !this.incompatibleAssets.has(second) ? second : undefined;
   }
 
-  private updateHorseDetails(): boolean {
+  private updateHorseDetails(): { changed: boolean; verticalOffsetChanged: boolean } {
     const camera = this.scene.activeCamera;
-    if (!camera) return false;
+    if (!camera) return { changed: false, verticalOffsetChanged: false };
     let changed = false;
+    let verticalOffsetChanged = false;
     for (const contact of this.latest) {
       if (contact.species !== 'horse' || contact.visibility !== 'visible') continue;
       const visual = this.animals.get(contact.entityId);
@@ -916,12 +921,14 @@ export class AnimalVisuals {
           );
       }
       if (bodyChanged || tackChanged) {
+        const previousBob = horse.bobMeters;
         this.poseAnimal(visual, contact);
         changed = true;
+        verticalOffsetChanged ||= horse.bobMeters !== previousBob;
       }
       this.updateRidingRein(horse);
     }
-    return changed;
+    return { changed, verticalOffsetChanged };
   }
 
   private updateDogDetails(): boolean {
@@ -1699,7 +1706,7 @@ export class AnimalVisuals {
     // Drop the body to the ground as the legs fold under the torso.
     const bodyDrop = contact.body.withersHeightMeters * ANIMAL_LOW_POSE_DROP_FRACTION;
     const kneeling = packGear?.posture === 'kneeling';
-    const rootOffsetY =
+    let rootOffsetY =
       incapacitated || kneeling
         ? -bodyDrop
         : attacking
@@ -1707,15 +1714,18 @@ export class AnimalVisuals {
           : moving
             ? Math.abs(Math.sin(phase * 2)) * 0.025
             : 0;
+    const fittedHorse = horse?.fitted;
+    if (fittedHorse) {
+      rootOffsetY = fittedHorse.rig.apply(contact, gaitPhase, rootOffsetY, this.horseGroundHeight);
+    }
     this.placeAnimal(visual.root, contact, rootOffsetY, incapacitated ? 0.1 : 0);
     if (visual.horse) visual.horse.bobMeters = incapacitated ? 0 : rootOffsetY;
-    if (visual.horse?.fitted) {
-      visual.horse.fitted.rig.apply(contact, gaitPhase, rootOffsetY);
-      for (const { node, rest, offset, mountedRotation } of visual.horse.fitted.tack
-        ?.adjustedJoints ?? []) {
+    if (fittedHorse) {
+      for (const { node, rest, offset, mountedRotation } of fittedHorse.tack?.adjustedJoints ??
+        []) {
         node.position.copyFrom(rest);
         const rotation = (node.rotationQuaternion ??= Quaternion.Identity());
-        if (visual.horse.seated) {
+        if (horse?.seated) {
           node.position.addInPlace(offset);
           rotation.copyFrom(mountedRotation);
         } else rotation.set(0, 0, 0, 1);

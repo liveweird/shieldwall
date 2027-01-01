@@ -90,10 +90,14 @@ async function riderSkin(
   );
 }
 
-async function expectFittedRider(page: Page, detail: 'high' | 'low') {
+async function expectAlignedRider(
+  page: Page,
+  detail: 'high' | 'low',
+  material: 'RedPike' | 'MountedRedPike',
+) {
   await expect
     .poll(
-      async () => (await riderSkin(page, detail, 'MountedRedPike'))?.reinDistance ?? Infinity,
+      async () => (await riderSkin(page, detail, material))?.reinDistance ?? Infinity,
       assetTimeout,
     )
     .toBeLessThan(0.005);
@@ -119,12 +123,12 @@ test('renders the observed Hill rider at both mounted distances with aligned rei
   await expect.poll(() => riderSkin(page, 'low', 'RedPike'), assetTimeout).not.toBeNull();
   expect(loaded.size).toBe(0);
   await mount(page);
-  await expectFittedRider(page, 'low');
+  await expectAlignedRider(page, 'low', 'MountedRedPike');
 
   const clock = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
   const tick = await clock.textContent();
   await inspectHorse(page);
-  await expectFittedRider(page, 'high');
+  await expectAlignedRider(page, 'high', 'MountedRedPike');
   await expect(clock).toHaveText(tick!);
   expect(loaded).toEqual(
     new Set(['/assets/mounted-red-pike-low.glb', '/assets/mounted-red-pike.glb']),
@@ -150,9 +154,9 @@ test('retains the Hill spear model and riding tack when both mounted assets are 
   await expect
     .poll(() => attempted.has('/assets/mounted-red-pike-low.glb'), assetTimeout)
     .toBe(true);
-  await expect.poll(() => riderSkin(page, 'low', 'RedPike'), assetTimeout).not.toBeNull();
+  await expectAlignedRider(page, 'low', 'RedPike');
 
   await inspectHorse(page);
   await expect.poll(() => attempted.has('/assets/mounted-red-pike.glb'), assetTimeout).toBe(true);
-  await expect.poll(() => riderSkin(page, 'high', 'RedPike'), assetTimeout).not.toBeNull();
+  await expectAlignedRider(page, 'high', 'RedPike');
 });
