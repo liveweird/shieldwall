@@ -71,6 +71,8 @@ The current heightfield gives each ground position one walkable elevation. Cliff
 
 Enterable tower floors, stairs and walkways above traversable ground need explicitly connected walkable surfaces in L10. Identify the surface in navigation, movement destinations, camera picking and replays. Resolve floors, walls and openings from shared 3D geometry for sight, projectiles and passage. The first fixture should let a player order one group to walk under a platform and another to climb onto it. [Implementation backlog](../../tasks/todo.md).
 
+Raised Bridge adds an opt-in terrain-aware deck with two ramps. A ground order to the far bank uses the ford. A move onto the bridge picks a viable ramp and a subsequent ground order leaves the deck on the preferred bank. The terrain remains authoritative for water and footing under and beside the deck. The first ruleset uses singleton groups and one ramp per order. [Raised Bridge checkpoint](../development/l20-raised-bridge-checkpoint.md).
+
 ## Rugged terrain skirmishes
 
 Wooded Gorge uses hills and high banks to divide a dry valley floor from a longer ridge approach. Steep cliff and ravine sides constrain entry, and the floor opens into a bay where a line can reform. Reed can defend the screened floor in file or use the east ridge in formation where Hill's sentries can see it. The arena layout and balance are provisional. [Wooded Gorge checkpoint](../development/l14-wooded-gorge-checkpoint.md)

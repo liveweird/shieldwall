@@ -1,0 +1,117 @@
+import type { Scenario } from '../../contracts/src/index.js';
+import { createPerceptionScenario } from './demoScenario.js';
+import { RAISED_BRIDGE_RULESET_ID } from './rulesets.js';
+import { sampleTerrain } from './terrainScenario.js';
+import { GROUND_SUPPORT_ID } from './walkableStructure.js';
+
+export const RAISED_BRIDGE_SCENARIO_ID = 'raised-bridge';
+export const RAISED_BRIDGE_GROUND_ID = GROUND_SUPPORT_ID;
+export const RAISED_BRIDGE_PLATFORM_ID = 'raised-platform';
+export const RAISED_BRIDGE_SOUTH_RAMP_ID = 'bridge-south-ramp';
+export const RAISED_BRIDGE_NORTH_RAMP_ID = 'bridge-north-ramp';
+export const RAISED_BRIDGE_WALKER_ID = 'reed-bridge-walker';
+export const RAISED_BRIDGE_WATCH_ID = 'hill-bridge-watch';
+export const RAISED_BRIDGE_DECK_DESTINATION = { x: -6, z: 0 } as const;
+export const RAISED_BRIDGE_NORTH_DESTINATION = { x: -6, z: 12 } as const;
+export const RAISED_BRIDGE_SOUTH_DESTINATION = { x: -6, z: -12 } as const;
+export const RAISED_BRIDGE_LAYOUTS = ['open', 'blocked-ford'] as const;
+export type RaisedBridgeLayout = (typeof RAISED_BRIDGE_LAYOUTS)[number];
+
+const BOUNDS = { minX: -16, maxX: 16, minZ: -16, maxZ: 16 };
+const WATER_SURFACE_METERS = -0.25;
+const DEEP_BED_METERS = -1.65;
+const FORD_BED_METERS = -0.57;
+const FORD_CENTER_X = 6;
+const CHANNEL_HALF_WIDTH = 5;
+
+/** Two ramps reach the suspended deck while a shallow course crosses the same river farther east. */
+export function createRaisedBridgeScenario(layout: RaisedBridgeLayout = 'open'): Scenario {
+  const { entities: source, factionIds, tickHz } = createPerceptionScenario();
+  const reed = source.find(({ factionId }) => factionId === 'reed')!;
+  const hill = source.find(({ factionId }) => factionId === 'hill')!;
+  const entities: Scenario['entities'] = [
+    {
+      ...reed,
+      entityId: RAISED_BRIDGE_WALKER_ID,
+      positionMeters: { ...RAISED_BRIDGE_SOUTH_DESTINATION, y: 0 },
+      facingRadians: 0,
+    },
+    {
+      ...hill,
+      entityId: RAISED_BRIDGE_WATCH_ID,
+      positionMeters: { x: 12, y: 0, z: 9 },
+      facingRadians: Math.PI * 1.5,
+    },
+  ];
+
+  return {
+    schemaVersion: 1,
+    scenarioId: RAISED_BRIDGE_SCENARIO_ID,
+    rulesetId: RAISED_BRIDGE_RULESET_ID,
+    seed: 130_415,
+    tickHz,
+    arenaBoundsMeters: BOUNDS,
+    factionIds,
+    entities,
+    groups: entities.map(({ entityId, factionId, facingRadians }) => ({
+      factionId,
+      groupId: entityId,
+      memberIds: [entityId],
+      initialFormation: { filesPerRank: 1, facingRadians },
+    })),
+    contactPolicy: 'line-of-sight',
+    terrain: sampleTerrain(
+      BOUNDS,
+      64,
+      64,
+      (x, z) => {
+        if (Math.abs(z) >= CHANNEL_HALF_WIDTH) return 0;
+        const bank = Math.min(1, (CHANNEL_HALF_WIDTH - Math.abs(z)) / 3.5);
+        const ford =
+          layout === 'open' ? Math.min(1, Math.max(0, (4 - Math.abs(x - FORD_CENTER_X)) / 2)) : 0;
+        return bank * (DEEP_BED_METERS + (FORD_BED_METERS - DEEP_BED_METERS) * ford);
+      },
+      (x, z) => {
+        if (Math.abs(z) < 4.5)
+          return { surface: 'stone', waterSurfaceMeters: WATER_SURFACE_METERS };
+        if (Math.abs(x + 6) < 1.5 || Math.abs(x - FORD_CENTER_X) < 2) return { surface: 'earth' };
+        if (Math.abs(z) < 5.5) return { surface: 'mud' };
+        return { surface: 'grass' };
+      },
+    ),
+    walkableStructure: {
+      platforms: [
+        {
+          surfaceId: RAISED_BRIDGE_PLATFORM_ID,
+          boundsMeters: { minX: -7.5, maxX: -4.5, minZ: -5, maxZ: 5 },
+          elevationMeters: 2.5,
+          thicknessMeters: 0.25,
+        },
+      ],
+      stairs: [
+        {
+          connectionId: RAISED_BRIDGE_SOUTH_RAMP_ID,
+          fromSurfaceId: RAISED_BRIDGE_GROUND_ID,
+          toSurfaceId: RAISED_BRIDGE_PLATFORM_ID,
+          lowerLandingMeters: { x: -6, z: -10 },
+          upperLandingMeters: { x: -6, z: -5 },
+          widthMeters: 2.4,
+          surfaceKind: 'ramp',
+        },
+        {
+          connectionId: RAISED_BRIDGE_NORTH_RAMP_ID,
+          fromSurfaceId: RAISED_BRIDGE_GROUND_ID,
+          toSurfaceId: RAISED_BRIDGE_PLATFORM_ID,
+          lowerLandingMeters: { x: -6, z: 10 },
+          upperLandingMeters: { x: -6, z: 5 },
+          widthMeters: 2.4,
+          surfaceKind: 'ramp',
+        },
+      ],
+    },
+    surfaceAssignments: entities.map(({ entityId }) => ({
+      entityId,
+      supportId: RAISED_BRIDGE_GROUND_ID,
+    })),
+  };
+}

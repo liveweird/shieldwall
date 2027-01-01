@@ -50,6 +50,7 @@ export const OVERLAP_RULESET_ID = 'l10-overlap-v1';
 export const OVERLAP_V2_RULESET_ID = 'l10-overlap-v2';
 export const ROCK_SHELTER_RULESET_ID = 'l14a-rock-shelter-v1';
 export const OVERLAP_RAMP_RULESET_ID = 'l10-overlap-ramp-v1';
+export const RAISED_BRIDGE_RULESET_ID = 'l20d-bridge-v1';
 export const OVERLAP_COMBAT_RULESET_ID = 'l10-overlap-combat-v1';
 export const TOWER_RULESET_ID = 'l10-tower-v1';
 export const TOWER_COMPANIES_RULESET_ID = 'l10-tower-companies-v1';
@@ -275,6 +276,7 @@ export function supportsOverlapCombatRuleset(rulesetId: string | undefined): boo
   return (
     rulesetId === OVERLAP_COMBAT_RULESET_ID ||
     rulesetId === OVERLAP_RAMP_RULESET_ID ||
+    rulesetId === RAISED_BRIDGE_RULESET_ID ||
     supportsWalkablePerimeterRuleset(rulesetId)
   );
 }

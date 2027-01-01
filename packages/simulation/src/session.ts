@@ -169,6 +169,7 @@ import {
   PACK_DELIVERY_RULESET_ID,
   OVERLAP_COMBAT_RULESET_ID,
   OVERLAP_RAMP_RULESET_ID,
+  RAISED_BRIDGE_RULESET_ID,
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
@@ -284,6 +285,7 @@ import {
   type SupportedSweep,
 } from './surfaceMovement.js';
 import {
+  GROUND_SUPPORT_ID,
   SUPPORTED_BODY_HEIGHT_METERS,
   WalkableStructureGeometry,
   validateSurfaceAssignments,
@@ -553,7 +555,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case OVERLAP_COMBAT_RULESET_ID:
       return OVERLAP_COMBAT_RULESET_ID;
     case OVERLAP_RAMP_RULESET_ID:
-      return OVERLAP_RAMP_RULESET_ID;
+    case RAISED_BRIDGE_RULESET_ID:
+      return rulesetId;
     case ROCK_SHELTER_RULESET_ID:
       return ROCK_SHELTER_RULESET_ID;
     case TOWER_RULESET_ID:
@@ -1234,6 +1237,7 @@ export class BattleSession {
       );
     if (
       supportsOverlapRuleset(parsed.rulesetId) &&
+      parsed.rulesetId !== RAISED_BRIDGE_RULESET_ID &&
       parsed.terrain &&
       (parsed.terrain.heightsMeters.some((height) => Math.abs(height) > 1e-9) ||
         parsed.terrain.cells.some(
@@ -1281,6 +1285,7 @@ export class BattleSession {
           parsed.arenaBoundsMeters,
           parsed.rulesetId !== OVERLAP_RULESET_ID,
           supportsWalkablePerimeterRuleset(parsed.rulesetId) ? obstacles : undefined,
+          parsed.rulesetId === RAISED_BRIDGE_RULESET_ID ? this.terrain : undefined,
         );
         this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
         if (
@@ -4920,7 +4925,8 @@ export class BattleSession {
   private canLeaveBloodMark(entity: LivingEntity): boolean {
     if (!this.isOnFoot(entity.entityId)) return false;
     const support = this.surfaceAssignments?.get(entity.entityId)?.supportId;
-    if (support && this.walkableStructure?.connection(support)) return false;
+    if (support && support !== GROUND_SUPPORT_ID)
+      return this.walkableStructure?.connection(support) === undefined;
     return (this.terrain?.sample(entity.positionMeters)?.waterDepthMeters ?? 0) === 0;
   }
 
@@ -10175,6 +10181,7 @@ function validateScenarioReferences(
       (scenario.rulesetId === OVERLAP_RULESET_ID ||
         scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID ||
         scenario.rulesetId === OVERLAP_RAMP_RULESET_ID ||
+        scenario.rulesetId === RAISED_BRIDGE_RULESET_ID ||
         scenario.rulesetId === ROCK_SHELTER_RULESET_ID ||
         scenario.rulesetId === TOWER_RULESET_ID) &&
       group.memberIds.length !== 1
@@ -10234,7 +10241,8 @@ function validateScenarioReferences(
             formation,
             bounds,
             scenario.obstacles ?? [],
-            terrainNavigation,
+            // The singleton's assigned support has already validated its actual footprint.
+            scenario.rulesetId === RAISED_BRIDGE_RULESET_ID ? undefined : terrainNavigation,
           );
           aligned =
             plan !== undefined &&

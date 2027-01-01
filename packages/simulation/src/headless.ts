@@ -98,6 +98,14 @@ import {
   createBridgeFordScenario,
 } from './bridgeFordScenario.js';
 import {
+  createRaisedBridgeScenario,
+  RAISED_BRIDGE_DECK_DESTINATION,
+  RAISED_BRIDGE_GROUND_ID,
+  RAISED_BRIDGE_NORTH_DESTINATION,
+  RAISED_BRIDGE_PLATFORM_ID,
+  RAISED_BRIDGE_WALKER_ID,
+} from './raisedBridgeScenario.js';
+import {
   createFrankishArchersScenario,
   createFrankishEstateScenario,
   FRANKISH_ARCHERS_DESTINATION,
@@ -846,6 +854,30 @@ export function bridgeFordRun(crossing: keyof typeof BRIDGE_FORD_ROUTES): Headle
     ],
     finalTick: 650,
   };
+}
+
+export function raisedBridgeRun(crossing: 'bridge' | 'ford'): HeadlessRun {
+  const scenario = createRaisedBridgeScenario();
+  const battleId = `raised-bridge-${crossing}`;
+  const issue = trainingCommander(battleId);
+  const commands = [];
+  if (crossing === 'bridge') {
+    commands.push(
+      issue(0, 'climb-to-bridge-deck', RAISED_BRIDGE_WALKER_ID, 1, {
+        kind: 'move',
+        destinationMeters: RAISED_BRIDGE_DECK_DESTINATION,
+        destinationSurfaceId: RAISED_BRIDGE_PLATFORM_ID,
+      }),
+    );
+  }
+  commands.push(
+    issue(crossing === 'bridge' ? 250 : 0, 'cross-to-north-bank', RAISED_BRIDGE_WALKER_ID, 1, {
+      kind: 'move',
+      destinationMeters: RAISED_BRIDGE_NORTH_DESTINATION,
+      destinationSurfaceId: RAISED_BRIDGE_GROUND_ID,
+    }),
+  );
+  return { schemaVersion: 1, battleId, scenario, commands, finalTick: 900 };
 }
 
 export function frankishEstateRun(mode: 'opening' | 'skirmish', seed?: number): HeadlessRun {
@@ -2088,6 +2120,15 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(bridgeFordRun(crossing), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--raised-bridge') {
+    const crossing = process.argv[3];
+    if (crossing !== 'bridge' && crossing !== 'ford') throw new Error('Choose the bridge or ford.');
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(raisedBridgeRun(crossing), createRapierSpatialQueries))}\n`,
     );
     return;
   }

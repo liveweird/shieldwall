@@ -50,6 +50,7 @@ import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import {
   FRANKISH_ARCHERS_RULESET_ID,
   FRANKISH_RULESET_ID,
+  RAISED_BRIDGE_RULESET_ID,
   supportsMeleeCadence,
 } from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
@@ -951,6 +952,7 @@ export class BattlefieldScene {
       observation?.walkableStructure,
       bounds,
       observation?.scenarioId === 'split-rock-shelter',
+      observation?.rulesetId === RAISED_BRIDGE_RULESET_ID ? this.terrainModel : undefined,
     );
     this.updateHeardSounds();
     if (observation?.animalContacts !== undefined) {
@@ -1295,11 +1297,14 @@ export class BattlefieldScene {
       this.queueProjection();
       return;
     }
-    this.destinationMarker.position.set(
-      destination.x,
-      (destination.y ?? this.terrainMarkerHeight(destination)) + 0.045,
-      destination.z,
-    );
+    const showAboveWater =
+      this.observation?.rulesetId === RAISED_BRIDGE_RULESET_ID &&
+      destination.surfaceId === 'ground';
+    const elevation =
+      showAboveWater || destination.y === undefined
+        ? this.terrainMarkerHeight(destination)
+        : destination.y;
+    this.destinationMarker.position.set(destination.x, elevation + 0.045, destination.z);
     this.destinationMarker.setEnabled(true);
     this.queueHoverUpdate();
     this.queueProjection();
@@ -2287,13 +2292,19 @@ export class BattlefieldScene {
     hasSurface: boolean,
     showDetourMarkers: boolean,
   ): void {
-    const displayPoints =
-      this.terrainModel && !hasSurface
-        ? route
-            .slice(1)
-            .flatMap((point, index) =>
-              this.terrainModel!.splitGroundSegment({ from: route[index], to: point }),
-            )
+    const terrain = this.terrainModel;
+    const bridge = this.observation?.rulesetId === RAISED_BRIDGE_RULESET_ID;
+    const displayPoints: readonly RoutePreviewPoint[] =
+      terrain && (!hasSurface || bridge)
+        ? route.slice(1).flatMap<RoutePreviewPoint>((to, index) => {
+            const from = route[index];
+            if (hasSurface && (from.supportId !== 'ground' || to.supportId !== 'ground'))
+              return [from, to];
+            const points = terrain.splitGroundSegment({ from, to });
+            return bridge
+              ? points.map((point) => ({ ...point, y: this.terrainMarkerHeight(point) }))
+              : points;
+          })
         : route;
     const points = displayPoints.reduce<Vector3[]>((route, point) => {
       const next = new Vector3(
@@ -2314,7 +2325,7 @@ export class BattlefieldScene {
       this.createDashedRoute(points);
     }
     if (!showDetourMarkers) return;
-    const waypointPoints = this.terrainModel && !hasSurface ? route : points;
+    const waypointPoints = terrain && (!hasSurface || bridge) ? route : points;
     for (const [index, point] of waypointPoints.slice(1, -1).entries()) {
       const waypoint = MeshBuilder.CreateCylinder(
         `route-waypoint-${index}`,
@@ -2325,11 +2336,11 @@ export class BattlefieldScene {
         },
         this.scene,
       );
-      waypoint.position.set(
-        point.x,
-        (point.y ?? this.terrainMarkerHeight(point)) + ROUTE_HEIGHT_METERS,
-        point.z,
-      );
+      const elevation =
+        bridge && 'supportId' in point && point.supportId === 'ground'
+          ? this.terrainMarkerHeight(point)
+          : (point.y ?? this.terrainMarkerHeight(point));
+      waypoint.position.set(point.x, elevation + ROUTE_HEIGHT_METERS, point.z);
       waypoint.rotation.y = kind === 'single-file' ? Math.PI / 4 : 0;
       waypoint.material =
         kind === 'single-file' ? this.singleFileRouteMaterial : this.formationRouteMaterial;

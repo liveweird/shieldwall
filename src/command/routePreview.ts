@@ -25,6 +25,7 @@ import {
 } from '../../packages/simulation/src/terrainProfiles.js';
 import {
   OVERLAP_V2_RULESET_ID,
+  RAISED_BRIDGE_RULESET_ID,
   supportsMountedFordRuleset,
   supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
@@ -246,11 +247,16 @@ export function calculateRoutePreview(
     const radius = CHARACTER_RADIUS_METERS;
     const hasPerimeter = supportsWalkablePerimeterRuleset(observation.rulesetId);
     const groupsOnSurfaces = hasPerimeter || observation.rulesetId === OVERLAP_V2_RULESET_ID;
+    const bridgeTerrain =
+      observation.rulesetId === RAISED_BRIDGE_RULESET_ID && observation.terrain
+        ? new TerrainModel(arena, observation.terrain)
+        : undefined;
     const geometry = new WalkableStructureGeometry(
       observation.walkableStructure,
       arena,
       groupsOnSurfaces,
       hasPerimeter ? observation.obstacles : undefined,
+      bridgeTerrain,
     );
     const destinationPose = geometry.supportPose(destinationSurfaceId, destination, radius);
     const fromY = members.reduce(

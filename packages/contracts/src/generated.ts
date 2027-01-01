@@ -1013,7 +1013,7 @@ export interface WalkableStructure {
   platforms: WalkablePlatform[];
   /**
    * @minItems 1
-   * @maxItems 1
+   * @maxItems 2
    */
   stairs: WalkableStair[];
 }

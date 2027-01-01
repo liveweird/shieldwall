@@ -1,5 +1,6 @@
 import type { Identifier, PositionMeters, Tick } from '../../contracts/src/index.js';
 import {
+  GROUND_SUPPORT_ID,
   type SupportedPosition,
   type SurfaceRouteStep,
   WalkableStructureGeometry,
@@ -82,9 +83,26 @@ export function advanceSupportedStep(
     throw new RangeError('Surface movement endpoints must match their authored supports.');
 
   if (from.supportId !== target.supportId) {
-    if (distance3d(from.positionMeters, target.positionMeters) > EPSILON)
+    if (
+      distance3d(from.positionMeters, target.positionMeters) > EPSILON ||
+      !geometry.supportsTransition(from, target)
+    )
       throw new RangeError('Surface changes are only valid at a shared landing pose.');
     return Object.freeze({ position: freezeSupported(target), distanceMeters: 0, arrived: true });
+  }
+
+  if (from.supportId === GROUND_SUPPORT_ID) {
+    const positionMeters = geometry.limitBridgeGroundStep(
+      from.positionMeters,
+      target.positionMeters,
+      allowanceMeters,
+    );
+    if (positionMeters)
+      return Object.freeze({
+        position: freezeSupported({ supportId: from.supportId, positionMeters }),
+        distanceMeters: distance3d(from.positionMeters, positionMeters),
+        arrived: distance3d(positionMeters, target.positionMeters) <= EPSILON,
+      });
   }
 
   const distanceMeters = distance3d(from.positionMeters, target.positionMeters);

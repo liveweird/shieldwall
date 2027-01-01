@@ -2348,7 +2348,8 @@
                   "l10-tower-v1",
                   "l10-tower-companies-v1",
                   "l10-overlap-ramp-v1",
-                  "l14a-rock-shelter-v1"
+                  "l14a-rock-shelter-v1",
+                  "l20d-bridge-v1"
                 ]
               }
             }
@@ -2382,7 +2383,8 @@
                   "l10-overlap-v1",
                   "l10-overlap-v2",
                   "l10-overlap-combat-v1",
-                  "l10-overlap-ramp-v1"
+                  "l10-overlap-ramp-v1",
+                  "l20d-bridge-v1"
                 ]
               }
             }
@@ -2392,8 +2394,28 @@
         {
           "if": {
             "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l20d-bridge-v1" } }
+          },
+          "then": {
+            "required": ["terrain"],
             "properties": {
-              "rulesetId": { "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1"] }
+              "terrain": true,
+              "walkableStructure": { "$ref": "#/$defs/RaisedBridgeConnectionFields" }
+            }
+          },
+          "else": {
+            "properties": {
+              "walkableStructure": { "$ref": "#/$defs/SingleWalkableConnectionFields" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": {
+              "rulesetId": {
+                "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1", "l20d-bridge-v1"]
+              }
             }
           },
           "else": {
@@ -4020,7 +4042,8 @@
                   "l10-tower-v1",
                   "l10-tower-companies-v1",
                   "l10-overlap-ramp-v1",
-                  "l14a-rock-shelter-v1"
+                  "l14a-rock-shelter-v1",
+                  "l20d-bridge-v1"
                 ]
               }
             }
@@ -4051,8 +4074,28 @@
         {
           "if": {
             "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l20d-bridge-v1" } }
+          },
+          "then": {
+            "required": ["terrain"],
             "properties": {
-              "rulesetId": { "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1"] }
+              "terrain": true,
+              "walkableStructure": { "$ref": "#/$defs/RaisedBridgeConnectionFields" }
+            }
+          },
+          "else": {
+            "properties": {
+              "walkableStructure": { "$ref": "#/$defs/SingleWalkableConnectionFields" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": {
+              "rulesetId": {
+                "enum": ["l10-overlap-ramp-v1", "l14a-rock-shelter-v1", "l20d-bridge-v1"]
+              }
             }
           },
           "else": {
@@ -5596,6 +5639,24 @@
         "surfaceKind": { "const": "ramp" }
       }
     },
+    "RaisedBridgeConnectionFields": {
+      "type": "object",
+      "properties": {
+        "stairs": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["surfaceKind"],
+            "properties": { "surfaceKind": { "const": "ramp" } }
+          }
+        }
+      }
+    },
+    "SingleWalkableConnectionFields": {
+      "type": "object",
+      "properties": { "stairs": { "type": "array", "maxItems": 1 } }
+    },
     "WalkableStructure": {
       "type": "object",
       "required": ["platforms", "stairs"],
@@ -5610,7 +5671,7 @@
         "stairs": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 1,
+          "maxItems": 2,
           "items": { "$ref": "#/$defs/WalkableStair" }
         }
       }

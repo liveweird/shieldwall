@@ -203,6 +203,15 @@ import {
   createBridgeFordScenario,
 } from '../../packages/simulation/src/bridgeFordScenario.js';
 import {
+  createRaisedBridgeScenario,
+  RAISED_BRIDGE_DECK_DESTINATION,
+  RAISED_BRIDGE_NORTH_DESTINATION,
+  RAISED_BRIDGE_NORTH_RAMP_ID,
+  RAISED_BRIDGE_SCENARIO_ID,
+  RAISED_BRIDGE_SOUTH_DESTINATION,
+  RAISED_BRIDGE_SOUTH_RAMP_ID,
+} from '../../packages/simulation/src/raisedBridgeScenario.js';
+import {
   BARRICADE_DESTINATION,
   BARRICADE_LAYOUTS,
   createBarricadeScenario,
@@ -712,6 +721,7 @@ const isWinterMeadowArena = query.get('arena') === 'winter-meadow';
 const isRaisedDeckGroupsArena = query.get('arena') === 'raised-deck-groups';
 const isRaisedDeckStairArena = query.get('arena') === 'raised-deck-stair-exchange';
 const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
+const isRaisedBridgeArena = query.get('arena') === RAISED_BRIDGE_SCENARIO_ID;
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isTowerArena = query.get('arena') === 'watchtower' || isTowerCompaniesArena;
@@ -722,6 +732,7 @@ const raisedDeckCombatLayout =
   RAISED_DECK_COMBAT_LAYOUTS.find((layout) => layout === query.get('overlap-layout')) ?? 'deck';
 const isRaisedDeckArena =
   query.get('arena') === 'raised-deck' ||
+  isRaisedBridgeArena ||
   isRaisedDeckGroupsArena ||
   isRaisedDeckStairArena ||
   isRaisedDeckRampArena ||
@@ -1093,6 +1104,7 @@ const supportsRanged =
   isRangedDrill ||
   isRangedSkirmish ||
   isRaisedDeckCombatArena ||
+  isRaisedBridgeArena ||
   (supportsPerception && !isRaisedDeckArena);
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
 const isSpearmanArtPreview =
@@ -1139,6 +1151,7 @@ const commandArenas = [
   'weather-ford',
   'winter-meadow',
   'raised-deck',
+  RAISED_BRIDGE_SCENARIO_ID,
   'raised-deck-groups',
   'raised-deck-stair-exchange',
   'raised-deck-ramp',
@@ -1349,6 +1362,8 @@ function createCommandScenario() {
   switch (currentArena) {
     case 'raised-deck':
       return createRaisedDeckScenario();
+    case RAISED_BRIDGE_SCENARIO_ID:
+      return createRaisedBridgeScenario();
     case 'raised-deck-groups':
       return createRaisedDeckGroupsScenario();
     case 'raised-deck-stair-exchange':
@@ -1579,6 +1594,11 @@ function describeOrder(order: GroupOrder): string {
 }
 
 function destinationLevelLabel(surfaceId: string): string {
+  if (isRaisedBridgeArena) {
+    if (surfaceId === RAISED_DECK_PLATFORM_ID) return 'Bridge deck';
+    if (surfaceId === RAISED_BRIDGE_NORTH_RAMP_ID) return 'North ramp';
+    if (surfaceId === RAISED_BRIDGE_SOUTH_RAMP_ID) return 'South ramp';
+  }
   return surfaceId === RAISED_DECK_PLATFORM_ID
     ? isRockShelterArena
       ? 'Upper rock shelf'
@@ -2071,6 +2091,7 @@ const scenarioGroups: ScenarioGroup[] = [
         'Raised Deck',
         'raised-deck',
         isRaisedDeckArena &&
+          !isRaisedBridgeArena &&
           !isRaisedDeckGroupsArena &&
           !isRaisedDeckStairArena &&
           !isRaisedDeckRampArena &&
@@ -2079,6 +2100,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Raised Deck formations', 'raised-deck-groups', isRaisedDeckGroupsArena),
       scenario('Raised Deck stair exchange', 'raised-deck-stair-exchange', isRaisedDeckStairArena),
       scenario('Raised Deck ramp', 'raised-deck-ramp', isRaisedDeckRampArena),
+      scenario('Raised Bridge', RAISED_BRIDGE_SCENARIO_ID, isRaisedBridgeArena),
       scenario(
         'Raised Deck combat',
         'raised-deck-combat',
@@ -2365,50 +2387,54 @@ function CommandBattle({
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [remoteDelivery, setRemoteDelivery] = useState<'voice' | 'courier'>('voice');
   const [destinationX, setDestinationX] = useState(
-    isRaisedDeckArena
-      ? String(RAISED_DECK_DESTINATION.x)
-      : isWinterMeadowArena
-        ? String(WINTER_MARCH_DESTINATION.x)
-        : isCrossingArena
-          ? String(terrainGateOpeningOrders[0].destinationMeters.x)
-          : isMessengerArena
-            ? String(messengerOpeningDestination.x)
-            : isVoiceYardArena
-              ? String(VOICE_DRILL_DESTINATION.x)
-              : isDraftTransportArena
-                ? String(DRAFT_TARGET.x)
-                : isMountedChargeArena
-                  ? String(mountedChargeTarget.x)
-                  : isMountedHorsesArena
-                    ? String(MOUNTED_TARGET.x)
-                    : isMountedFordArena
-                      ? String(MOUNTED_FORD_TARGET.x)
-                      : isBarricadeTrial
-                        ? String(BARRICADE_DESTINATION.x)
-                        : '0',
+    isRaisedBridgeArena
+      ? String(RAISED_BRIDGE_DECK_DESTINATION.x)
+      : isRaisedDeckArena
+        ? String(RAISED_DECK_DESTINATION.x)
+        : isWinterMeadowArena
+          ? String(WINTER_MARCH_DESTINATION.x)
+          : isCrossingArena
+            ? String(terrainGateOpeningOrders[0].destinationMeters.x)
+            : isMessengerArena
+              ? String(messengerOpeningDestination.x)
+              : isVoiceYardArena
+                ? String(VOICE_DRILL_DESTINATION.x)
+                : isDraftTransportArena
+                  ? String(DRAFT_TARGET.x)
+                  : isMountedChargeArena
+                    ? String(mountedChargeTarget.x)
+                    : isMountedHorsesArena
+                      ? String(MOUNTED_TARGET.x)
+                      : isMountedFordArena
+                        ? String(MOUNTED_FORD_TARGET.x)
+                        : isBarricadeTrial
+                          ? String(BARRICADE_DESTINATION.x)
+                          : '0',
   );
   const [destinationZ, setDestinationZ] = useState(
-    isRaisedDeckArena
-      ? String(RAISED_DECK_DESTINATION.z)
-      : isWinterMeadowArena
-        ? String(WINTER_MARCH_DESTINATION.z)
-        : isCrossingArena
-          ? String(terrainGateOpeningOrders[0].destinationMeters.z)
-          : isMessengerArena
-            ? String(messengerOpeningDestination.z)
-            : isVoiceYardArena
-              ? String(VOICE_DRILL_DESTINATION.z)
-              : isDraftTransportArena
-                ? String(DRAFT_TARGET.z)
-                : isMountedChargeArena
-                  ? String(mountedChargeTarget.z)
-                  : isMountedHorsesArena
-                    ? String(MOUNTED_TARGET.z)
-                    : isMountedFordArena
-                      ? String(MOUNTED_FORD_TARGET.z)
-                      : isBarricadeTrial
-                        ? String(BARRICADE_DESTINATION.z)
-                        : '0',
+    isRaisedBridgeArena
+      ? String(RAISED_BRIDGE_DECK_DESTINATION.z)
+      : isRaisedDeckArena
+        ? String(RAISED_DECK_DESTINATION.z)
+        : isWinterMeadowArena
+          ? String(WINTER_MARCH_DESTINATION.z)
+          : isCrossingArena
+            ? String(terrainGateOpeningOrders[0].destinationMeters.z)
+            : isMessengerArena
+              ? String(messengerOpeningDestination.z)
+              : isVoiceYardArena
+                ? String(VOICE_DRILL_DESTINATION.z)
+                : isDraftTransportArena
+                  ? String(DRAFT_TARGET.z)
+                  : isMountedChargeArena
+                    ? String(mountedChargeTarget.z)
+                    : isMountedHorsesArena
+                      ? String(MOUNTED_TARGET.z)
+                      : isMountedFordArena
+                        ? String(MOUNTED_FORD_TARGET.z)
+                        : isBarricadeTrial
+                          ? String(BARRICADE_DESTINATION.z)
+                          : '0',
   );
   const [destinationSurfaceId, setDestinationSurfaceId] = useState('ground');
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
@@ -3316,6 +3342,11 @@ function CommandBattle({
   const selectedFooting = selectedEntity
     ? terrainModel?.sample(selectedEntity.positionMeters)
     : undefined;
+  const bridgeFooting =
+    isRaisedBridgeArena &&
+    observation?.ownSurfaceAssignments?.find(
+      ({ entityId, supportId }) => entityId === selectedEntity?.entityId && supportId !== 'ground',
+    )?.supportId;
   const raisedDeckPlatform = observation?.walkableStructure?.platforms.find(
     ({ surfaceId }) => surfaceId === RAISED_DECK_PLATFORM_ID,
   );
@@ -3326,7 +3357,7 @@ function CommandBattle({
   const selectedSupportId =
     selectedSupportCounts.size === 1 ? selectedSupportCounts.keys().next().value : undefined;
   const canFightOnSelectedSupport =
-    !isRaisedDeckCombatArena ||
+    !(isRaisedDeckCombatArena || isRaisedBridgeArena) ||
     (selectedSupportId !== undefined &&
       !observation?.walkableStructure?.stairs.some(
         ({ connectionId }) => connectionId === selectedSupportId,
@@ -4256,6 +4287,8 @@ function CommandBattle({
                 'Weather field · Stationary sight line'
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
+              ) : isRaisedBridgeArena ? (
+                'Raised Bridge · Bridge deck and shallow ford'
               ) : isRaisedDeckArena ? (
                 isRockShelterArena ? (
                   'Split Rock Shelter'
@@ -4997,6 +5030,46 @@ function CommandBattle({
               </div>
             )}
 
+            {isRaisedBridgeArena && selectedGroup && (
+              <div className="command-preview__notice">
+                {[
+                  {
+                    label: 'Go to the bridge deck',
+                    point: RAISED_BRIDGE_DECK_DESTINATION,
+                    surface: RAISED_DECK_PLATFORM_ID,
+                  },
+                  {
+                    label: 'Go to the north bank',
+                    point: RAISED_BRIDGE_NORTH_DESTINATION,
+                    surface: 'ground',
+                  },
+                  {
+                    label: 'Go to the south bank',
+                    point: RAISED_BRIDGE_SOUTH_DESTINATION,
+                    surface: 'ground',
+                  },
+                ].map(({ label, point, surface }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={ordersDisabled}
+                    onClick={() => {
+                      setDestinationX(String(point.x));
+                      setDestinationZ(String(point.z));
+                      setDestinationSurfaceId(surface);
+                      submitOrder({
+                        kind: 'move',
+                        destinationMeters: point,
+                        destinationSurfaceId: surface,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <form className="command-preview__order-form" onSubmit={issueMove}>
               {isRaisedDeckArena && (
                 <label>
@@ -5009,10 +5082,12 @@ function CommandBattle({
                       clearDraftRoutePreview();
                     }}
                   >
-                    <option value="ground">Ground · Y 0 m</option>
+                    <option value="ground">
+                      {isRaisedBridgeArena ? 'Ground' : 'Ground · Y 0 m'}
+                    </option>
                     <option value={RAISED_DECK_PLATFORM_ID}>
                       {destinationLevelLabel(RAISED_DECK_PLATFORM_ID)} · Y{' '}
-                      {raisedDeckPlatform?.elevationMeters ?? 3} m
+                      {raisedDeckPlatform?.elevationMeters ?? (isRaisedBridgeArena ? 2.5 : 3)} m
                     </option>
                   </select>
                 </label>
@@ -5609,19 +5684,25 @@ function CommandBattle({
               className="command-preview__weather-bar command-preview__structure-bar"
               aria-label="Raised Deck guidance"
             >
-              <strong>Two levels, one horizontal destination</strong>
+              <strong>
+                {isRaisedBridgeArena
+                  ? 'Two ways across the river'
+                  : 'Two levels, one horizontal destination'}
+              </strong>
               <span>
-                {isRockShelterArena
-                  ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
-                  : isTowerArena
-                    ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
-                    : isRaisedDeckCombatArena
-                      ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
-                      : isRaisedDeckStairArena
-                        ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
-                        : isRaisedDeckGroupsArena
-                          ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
-                          : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
+                {isRaisedBridgeArena
+                  ? 'Order the walker to the bridge deck and then to the far bank. A ground order to the far bank uses the ford.'
+                  : isRockShelterArena
+                    ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
+                    : isTowerArena
+                      ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
+                      : isRaisedDeckCombatArena
+                        ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
+                        : isRaisedDeckStairArena
+                          ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                          : isRaisedDeckGroupsArena
+                            ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                            : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}
@@ -8617,24 +8698,37 @@ function CommandBattle({
                         : '—'}
                     </dd>
                   </div>
-                  {selectedFooting && (
+                  {bridgeFooting && selectedEntity ? (
                     <>
                       <div>
                         <dt>Footing</dt>
-                        <dd>
-                          {selectedFooting.surface}
-                          {selectedFooting.vegetation ? ` · ${selectedFooting.vegetation}` : ''}
-                        </dd>
+                        <dd>{destinationLevelLabel(bridgeFooting)}</dd>
                       </div>
                       <div>
-                        <dt>Ground elevation</dt>
-                        <dd>{selectedFooting.heightMeters.toFixed(2)} m</dd>
-                      </div>
-                      <div>
-                        <dt>Water depth</dt>
-                        <dd>{selectedFooting.waterDepthMeters.toFixed(2)} m</dd>
+                        <dt>Support elevation</dt>
+                        <dd>{selectedEntity.positionMeters.y.toFixed(2)} m</dd>
                       </div>
                     </>
+                  ) : (
+                    selectedFooting && (
+                      <>
+                        <div>
+                          <dt>Footing</dt>
+                          <dd>
+                            {selectedFooting.surface}
+                            {selectedFooting.vegetation ? ` · ${selectedFooting.vegetation}` : ''}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Ground elevation</dt>
+                          <dd>{selectedFooting.heightMeters.toFixed(2)} m</dd>
+                        </div>
+                        <div>
+                          <dt>Water depth</dt>
+                          <dd>{selectedFooting.waterDepthMeters.toFixed(2)} m</dd>
+                        </div>
+                      </>
+                    )
                   )}
                   <div>
                     <dt>Weapon control</dt>
