@@ -5707,19 +5707,15 @@ function CommandBattle({
     ) {
       return;
     }
-    const { groups, unavailable } = currentMoveSelection(current);
-    if (unavailable || !groups.length) {
-      if (unavailable) setFieldOrderNotice(unavailable);
-      return;
-    }
-    if (gesture?.appendWaypoint && !activeWaypointDraft) {
-      const queueUnavailable = fieldWaypointUnavailable(current, groups, lifecyclesRef.current);
-      if (queueUnavailable) {
-        setFieldOrderNotice(queueUnavailable);
-        return;
-      }
-    }
     setFieldOrderNotice('');
+    const { groups, unavailable } = currentMoveSelection(current);
+    if (unavailable || !groups.length) return;
+    if (
+      gesture?.appendWaypoint &&
+      !activeWaypointDraft &&
+      fieldWaypointUnavailable(current, groups, lifecyclesRef.current)
+    )
+      return;
     const x = Math.round(point.x * 100) / 100;
     const z = Math.round(point.z * 100) / 100;
     const placements = battlefieldDestinations(current, groups, { x, z });
@@ -6531,7 +6527,7 @@ function CommandBattle({
                               : 'Click ground to move'
                             : fieldWaypointReason
                               ? `${fieldWaypointReason} Right-click ground to replace the route.`
-                              : 'Click a friendly unit to select',
+                              : (fieldMoveUnavailable ?? 'Click a friendly unit to select'),
                           contextualCombat?.canAttack
                             ? contextualCombat.containsMountedAttack
                               ? 'Click an enemy to Attack'

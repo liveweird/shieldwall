@@ -254,6 +254,8 @@ test('blocks battlefield Move for both selected groups while a Split is pending'
   const ground = { x: point.x(0.5) - 60, y: point.y(0.5) + 32 };
   await expect(move).toBeDisabled();
   await expect(move).toHaveAccessibleDescription('Wait for the selected group change to finish.');
+  const fieldHints = page.locator('.command-preview__field-hints');
+  await expect(fieldHints).toContainText('Wait for the selected group change to finish.');
   await expectNoMovePointer(page, canvas, ground);
   await page.mouse.click(ground.x, ground.y);
   await page.mouse.click(ground.x, ground.y, { button: 'right' });
@@ -265,4 +267,6 @@ test('blocks battlefield Move for both selected groups while a Split is pending'
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await expect(split.getByText('executed', { exact: true })).toBeVisible();
   await expect(orders).toHaveCount(1);
+  await expect(move).toBeEnabled();
+  await expect(fieldHints).not.toContainText('Wait for the selected group change to finish.');
 });
