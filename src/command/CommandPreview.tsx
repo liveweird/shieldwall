@@ -28,6 +28,7 @@ import {
   type ObservedGroup,
   type SandboxConfiguration,
   type Scenario,
+  type VehicleContact,
   type VehicleProfileId,
   type WorkerRequest,
   type WorkerRequestPayload,
@@ -38,6 +39,11 @@ import {
   hasMountedAttackWeapon,
   isObservedAttachedCombatTarget,
 } from '../../packages/simulation/src/mountedCombat.js';
+import {
+  CHARACTER_RADIUS_METERS,
+  segmentsWithinDistance,
+  staticSweepIsClear,
+} from '../../packages/simulation/src/spatial.js';
 import { moveDestinationRejection } from '../../packages/simulation/src/movement.js';
 import { canEngage, canFollowOrders } from '../../packages/simulation/src/morale.js';
 import {
@@ -761,6 +767,203 @@ function mountTargets(
       return { horse, distance, unavailable };
     })
     .sort((left, right) => left.distance - right.distance);
+}
+
+function canDrive({ capabilities }: Pick<LivingEntity, 'capabilities'>): boolean {
+  return capabilities.includes('drive-vehicle');
+}
+
+function observedDraftVehicles(observation: FactionObservation | null) {
+  return (
+    observation?.vehicleContacts?.filter(
+      ({ factionId, visibility }) =>
+        factionId === observation.factionId && visibility === 'visible',
+    ) ?? []
+  );
+}
+
+function observedDraftAccessIsBlocked(
+  observation: FactionObservation,
+  driver: LivingEntity,
+  horseId: string,
+  vehicle: VehicleContact,
+  terrain: TerrainModel | null,
+): boolean {
+  const sweep = { from: driver.positionMeters, to: vehicle.positionMeters };
+  const blocks = (point: GroundPointMeters, radius: number) =>
+    segmentsWithinDistance(sweep, { from: point, to: point }, CHARACTER_RADIUS_METERS + radius);
+  return (
+    (observation.arenaBoundsMeters !== undefined &&
+      !staticSweepIsClear(sweep, observation.arenaBoundsMeters, observation.obstacles ?? [])) ||
+    terrain?.inspectSweep(
+      sweep,
+      INFANTRY_TRAVERSAL_PROFILE,
+      observation.environment?.groundWetnessFraction,
+    ).traversable === false ||
+    observation.ownEntities.some(
+      ({ entityId, positionMeters }) =>
+        entityId !== driver.entityId && blocks(positionMeters, CHARACTER_RADIUS_METERS),
+    ) ||
+    observation.enemyContacts.some(
+      ({ visibility, positionMeters }) =>
+        visibility === 'visible' && blocks(positionMeters, CHARACTER_RADIUS_METERS),
+    ) ||
+    observation.animalContacts?.some(
+      ({ entityId, visibility, positionMeters, body }) =>
+        entityId !== horseId &&
+        visibility === 'visible' &&
+        blocks(positionMeters, body.clearanceRadiusMeters),
+    ) === true ||
+    observation.vehicleContacts?.some(
+      ({ vehicleId, visibility, positionMeters, body }) =>
+        vehicleId !== vehicle.vehicleId &&
+        visibility === 'visible' &&
+        blocks(positionMeters, Math.hypot(body.lengthMeters, body.widthMeters) / 2),
+    ) === true
+  );
+}
+
+function draftSetup(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  driver: LivingEntity,
+  lifecycles: readonly LifecycleEntry[],
+  terrain: TerrainModel | null,
+) {
+  const orders = observation.ownGroups.flatMap((ownGroup) =>
+    pendingGroupLifecycles(ownGroup, lifecycles, observation.tick).map(
+      ({ command }) => command.order,
+    ),
+  );
+  const pending = orders.find(
+    (order) =>
+      (order.kind === 'harness' || order.kind === 'unharness') &&
+      order.driverEntityId === driver.entityId,
+  );
+  const association = observation.harnesses?.find(
+    ({ driverEntityId }) => driverEntityId === driver.entityId,
+  );
+  const kind: 'harness' | 'unharness' =
+    association && association.phase !== 'harnessing' ? 'unharness' : 'harness';
+  let unavailable = pending ? 'A harness or unharness order is pending.' : undefined;
+  if (!unavailable && association?.phase === 'awaiting-landing')
+    unavailable = 'Waiting for clear footing.';
+  if (!unavailable && association && association.phase !== 'harnessed')
+    unavailable =
+      association.phase === 'harnessing'
+        ? 'The driver is harnessing.'
+        : 'The driver is unharnessing.';
+  if (!unavailable && !canFollowOrders(driver))
+    unavailable = 'The selected driver is unable to follow orders.';
+  if (
+    !unavailable &&
+    (observation.mounts?.some(({ riderEntityId }) => riderEntityId === driver.entityId) ||
+      orders.some(
+        (order) =>
+          (order.kind === 'mount' || order.kind === 'dismount') &&
+          order.riderEntityId === driver.entityId,
+      ))
+  )
+    unavailable = 'The selected driver must be on foot.';
+  if (!unavailable && isRemoteOrderForGroup(observation, group.groupId, { kind: 'hold' }))
+    unavailable = 'Give this order to the driver directly.';
+  const horses =
+    observation.animalContacts?.filter(
+      ({ profileId, visibility }) => profileId === 'horse-v1' && visibility === 'visible',
+    ) ?? [];
+  if (association)
+    return {
+      association,
+      pending,
+      kind,
+      unavailable,
+      horse: horses.find(({ entityId }) => entityId === association.horseEntityId),
+      vehicle: observation.vehicleContacts?.find(
+        ({ vehicleId }) => vehicleId === association.vehicleId,
+      ),
+      order: { kind: 'unharness', driverEntityId: driver.entityId } as const,
+    };
+
+  const vehicles = observedDraftVehicles(observation);
+  const reservedHorses = pendingHorseReservations(observation, lifecycles);
+  const reservedVehicles = new Set(
+    orders.flatMap((order) => (order.kind === 'harness' ? [order.vehicleId] : [])),
+  );
+  const occupiedHorses = new Set([
+    ...(observation.mounts?.map(({ horseEntityId }) => horseEntityId) ?? []),
+    ...(observation.harnesses
+      ?.filter(({ phase }) => phase !== 'awaiting-landing')
+      .map(({ horseEntityId }) => horseEntityId) ?? []),
+  ]);
+  const distanceFromDriver = ({ positionMeters }: Pick<LivingEntity, 'positionMeters'>) =>
+    Math.hypot(
+      positionMeters.x - driver.positionMeters.x,
+      positionMeters.z - driver.positionMeters.z,
+    );
+  const candidates = vehicles
+    .filter(({ status }) => status === 'intact')
+    .flatMap((vehicle) =>
+      horses
+        .filter((horse) => draftHitchIsAligned(horse, vehicle, vehicle.body.hitchOffsetMeters))
+        .map((horse) => {
+          const reserved =
+            reservedHorses.has(horse.entityId) || reservedVehicles.has(vehicle.vehicleId);
+          const occupied =
+            occupiedHorses.has(horse.entityId) ||
+            horse.activity === 'ridden' ||
+            horse.activity === 'pulling' ||
+            observation.harnesses?.some(({ vehicleId }) => vehicleId === vehicle.vehicleId);
+          const reason = occupied
+            ? 'The horse or vehicle is already in use.'
+            : reserved
+              ? 'A mount or harness order has reserved this horse or vehicle.'
+              : horseUnavailable(horse)
+                ? 'The horse is moving or unable to pull the vehicle.'
+                : Math.max(distanceFromDriver(horse), distanceFromDriver(vehicle)) >
+                    HARNESS_DISTANCE_METERS
+                  ? `Move the driver within ${HARNESS_DISTANCE_METERS} m of the horse and vehicle.`
+                  : observedDraftAccessIsBlocked(
+                        observation,
+                        driver,
+                        horse.entityId,
+                        vehicle,
+                        terrain,
+                      )
+                    ? 'The path from the driver to the vehicle is blocked.'
+                    : undefined;
+          return { horse, vehicle, reason };
+        }),
+    )
+    .sort((left, right) => distanceFromDriver(left.horse) - distanceFromDriver(right.horse));
+  const pair = candidates.find(({ reason }) => reason === undefined) ?? candidates[0];
+  const vehicle =
+    pair?.vehicle ??
+    vehicles.sort((left, right) => distanceFromDriver(left) - distanceFromDriver(right))[0];
+  return {
+    association,
+    pending,
+    kind,
+    unavailable:
+      unavailable ??
+      pair?.reason ??
+      (!pair
+        ? !vehicle
+          ? 'No owned vehicle in view.'
+          : vehicle.status === 'destroyed'
+            ? 'Vehicle destroyed.'
+            : 'No free horse aligned with the vehicle.'
+        : undefined),
+    horse: pair?.horse,
+    vehicle,
+    order: pair
+      ? ({
+          kind: 'harness',
+          driverEntityId: driver.entityId,
+          horseEntityId: pair.horse.entityId,
+          vehicleId: pair.vehicle.vehicleId,
+        } as const)
+      : undefined,
+  };
 }
 
 function groupMoveIntent(
@@ -2396,6 +2599,7 @@ function prepareBattlefieldCommandActions({
   combatUnavailable,
   commandTransportUnavailable,
   boardingUnavailable,
+  draftAction,
   combatSelection,
   activeEnemyAim,
   hasWaypointDraft,
@@ -2415,6 +2619,7 @@ function prepareBattlefieldCommandActions({
   combatUnavailable?: string;
   commandTransportUnavailable?: string;
   boardingUnavailable?: string;
+  draftAction?: BattlefieldCommandAction;
   combatSelection: ReturnType<typeof selectionForEnemyOrder>;
   activeEnemyAim?: keyof typeof enemyOrderLabels;
   hasWaypointDraft: boolean;
@@ -2450,6 +2655,7 @@ function prepareBattlefieldCommandActions({
         unavailable: withdrawal.unavailable,
       });
     }
+    if (draftAction) commandActions.push(draftAction);
     for (const kind of ['attack', 'charge'] as const) {
       const eligibility = combatSelection?.[kind];
       if (!eligibility?.supported) continue;
@@ -3978,18 +4184,11 @@ function CommandBattle({
     observation?.ownEntities.filter((entity) =>
       selectedGroup?.memberIds.includes(entity.entityId),
     ) ?? [];
-  const canDrive = ({ capabilities }: Pick<LivingEntity, 'capabilities'>) =>
-    capabilities.includes('drive-vehicle');
   const mountedRider = selectedMembers.find(canRide);
   const mountedAssociation = observation?.mounts?.find(
     ({ riderEntityId }) => riderEntityId === mountedRider?.entityId,
   );
   const draftDriver = selectedMembers.find(canDrive);
-  const unavailableHorseIds = new Set([
-    ...(observation?.mounts?.map(({ horseEntityId }) => horseEntityId) ?? []),
-    ...(observation?.harnesses?.map(({ horseEntityId }) => horseEntityId) ?? []),
-    ...(observation && draftDriver ? pendingHorseReservations(observation, lifecycles) : []),
-  ]);
   const visibleHorses =
     observation?.animalContacts?.filter(
       ({ profileId, visibility }) => profileId === 'horse-v1' && visibility === 'visible',
@@ -4006,7 +4205,15 @@ function CommandBattle({
       ?.groupId;
   }
   const showRiderPanel = showsMountedControls && (!isCombinedSkirmishArena || !!mountedRider);
-  const showDraftPanel = isDraftTransportArena || (isCombinedSkirmishArena && !!draftDriver);
+  const additionalDraftDriver = observation?.ownGroups.some(
+    ({ groupId, memberIds }) =>
+      additionalGroupIds.includes(groupId) &&
+      observation.ownEntities.some(
+        (entity) => memberIds.includes(entity.entityId) && canDrive(entity),
+      ),
+  );
+  const showDraftPanel =
+    isDraftTransportArena || (isCombinedSkirmishArena && (!!draftDriver || additionalDraftDriver));
   const riderGroupShortcut =
     !isSpectatorMode && showsMountedControls && !mountedRider
       ? groupWithMember(canRide)
@@ -4015,84 +4222,14 @@ function CommandBattle({
     !isSpectatorMode && (isDraftTransportArena || isCombinedSkirmishArena) && !draftDriver
       ? groupWithMember(canDrive)
       : undefined;
-  const pendingTransportOrder =
-    (showRiderPanel || showDraftPanel) && clock?.requestedRate === 0
-      ? pendingGroupCommand(selectedGroup, lifecycles)?.command.order.kind
+  const draft =
+    observation && selectedGroup && draftDriver
+      ? draftSetup(observation, selectedGroup, draftDriver, lifecycles, terrainModel)
       : undefined;
-  const draftHarness = observation?.harnesses?.find(
-    ({ driverEntityId }) => driverEntityId === draftDriver?.entityId,
-  );
-  const observedOwnedVehicles =
-    observation?.vehicleContacts?.filter(
-      ({ factionId, visibility }) =>
-        factionId === observation.factionId && visibility === 'visible',
-    ) ?? [];
-  const availableVehicles = observedOwnedVehicles.filter(
-    ({ vehicleId, status }) =>
-      status === 'intact' &&
-      !observation?.harnesses?.some((harness) => harness.vehicleId === vehicleId),
-  );
-  const draftPair = draftDriver
-    ? availableVehicles
-        .flatMap((vehicle) =>
-          visibleHorses
-            .filter(
-              (horse) =>
-                !unavailableHorseIds.has(horse.entityId) &&
-                draftHitchIsAligned(horse, vehicle, vehicle.body.hitchOffsetMeters),
-            )
-            .map((horse) => ({ vehicle, horse })),
-        )
-        .sort(
-          (left, right) =>
-            Math.hypot(
-              left.horse.positionMeters.x - draftDriver.positionMeters.x,
-              left.horse.positionMeters.z - draftDriver.positionMeters.z,
-            ) -
-            Math.hypot(
-              right.horse.positionMeters.x - draftDriver.positionMeters.x,
-              right.horse.positionMeters.z - draftDriver.positionMeters.z,
-            ),
-        )[0]
-    : undefined;
-  const draftVehicle = draftHarness
-    ? observation?.vehicleContacts?.find(({ vehicleId }) => vehicleId === draftHarness.vehicleId)
-    : (draftPair?.vehicle ??
-      observedOwnedVehicles.sort((left, right) => {
-        if (!draftDriver) return 0;
-        return (
-          Math.hypot(
-            left.positionMeters.x - draftDriver.positionMeters.x,
-            left.positionMeters.z - draftDriver.positionMeters.z,
-          ) -
-          Math.hypot(
-            right.positionMeters.x - draftDriver.positionMeters.x,
-            right.positionMeters.z - draftDriver.positionMeters.z,
-          )
-        );
-      })[0]);
-  const draftHorse = draftHarness
-    ? visibleHorses.find(({ entityId }) => entityId === draftHarness.horseEntityId)
-    : draftPair?.horse;
-  const draftHorseAvailable =
-    !!draftHorse &&
-    !!draftVehicle &&
-    !!draftDriver &&
-    draftHorse.activity !== 'fleeing' &&
-    draftHorse.activity !== 'incapacitated' &&
-    draftVehicle.status === 'intact' &&
-    Math.hypot(
-      draftHorse.positionMeters.x - draftDriver.positionMeters.x,
-      draftHorse.positionMeters.z - draftDriver.positionMeters.z,
-    ) <= HARNESS_DISTANCE_METERS &&
-    Math.hypot(
-      draftVehicle.positionMeters.x - draftDriver.positionMeters.x,
-      draftVehicle.positionMeters.z - draftDriver.positionMeters.z,
-    ) <= HARNESS_DISTANCE_METERS &&
-    !observation?.mounts?.some(
-      ({ riderEntityId, horseEntityId }) =>
-        riderEntityId === draftDriver.entityId || horseEntityId === draftHorse.entityId,
-    );
+  const draftHarness = draft?.association;
+  const draftHorse = draft?.horse;
+  const draftVehicle =
+    draft?.vehicle ?? (!draftDriver ? observedDraftVehicles(observation)[0] : undefined);
   const ownedFerry = observation?.ferryContacts?.find(
     ({ vesselId, factionId, visibility }) =>
       factionId === observation.factionId &&
@@ -4942,6 +5079,18 @@ function CommandBattle({
     combatUnavailable,
     commandTransportUnavailable,
     boardingUnavailable,
+    draftAction:
+      draft &&
+      observation?.harnesses &&
+      battlefieldGroupIds.length === 1 &&
+      selectedGroup?.memberIds.length === 1
+        ? {
+            slot: 'draft',
+            icon: draft.kind,
+            label: draft.kind === 'harness' ? 'Harness horse' : 'Unharness',
+            unavailable: commandUnavailable ?? commandTransportUnavailable ?? draft.unavailable,
+          }
+        : undefined,
     combatSelection,
     activeEnemyAim,
     hasWaypointDraft: Boolean(activeWaypointDraft),
@@ -4962,6 +5111,10 @@ function CommandBattle({
       if (combatSelection && !ordersDisabled) toggleEnemyAim(icon, combatSelection.selection);
       return;
     }
+    if (icon === 'harness' || icon === 'unharness') {
+      issueDraftCommand(icon);
+      return;
+    }
     if (icon === 'mount') {
       mountWithSelection();
       return;
@@ -4980,6 +5133,30 @@ function CommandBattle({
     );
     if (groups.some((group) => !group)) return;
     for (const group of groups) submitOrder({ kind: icon }, group);
+  }
+
+  function issueDraftCommand(kind: 'harness' | 'unharness') {
+    const current = observationRef.current;
+    if (!current?.harnesses || ordersDisabled || additionalGroupIdsRef.current.length) return;
+    const group = current.ownGroups.find(
+      ({ groupId, revision }) =>
+        groupId === selectedGroupIdRef.current &&
+        groupId === selectedGroup?.groupId &&
+        revision === selectedGroup.revision,
+    );
+    if (group?.memberIds.length !== 1 || !canPlaceGroupMove(current, group)) return;
+    const driver = current.ownEntities.find(({ entityId }) => entityId === group.memberIds[0]);
+    if (!driver || !canDrive(driver)) return;
+    const setup = draftSetup(current, group, driver, lifecyclesRef.current, terrainModel);
+    if (setup.unavailable || setup.order?.kind !== kind) return;
+    if (
+      setup.order.kind === 'harness' &&
+      (draft?.order?.kind !== 'harness' ||
+        draft.order.horseEntityId !== setup.order.horseEntityId ||
+        draft.order.vehicleId !== setup.order.vehicleId)
+    )
+      return;
+    submitOrder(setup.order, group);
   }
 
   function mountWithSelection(horseId?: string) {
@@ -6508,26 +6685,17 @@ function CommandBattle({
                 aria-live="polite"
                 data-harness-phase={draftHarness?.phase ?? 'separate'}
               >
-                {!draftDriver
-                  ? 'Select the driver group to harness.'
-                  : pendingTransportOrder === 'harness'
+                {!draftDriver ||
+                selectedGroup?.memberIds.length !== 1 ||
+                additionalGroupIds.length > 0
+                  ? 'Select the driver group alone to harness.'
+                  : draft?.pending?.kind === 'harness' && clock?.requestedRate === 0
                     ? 'Harness order queued. Choose 1× to start.'
                     : draftHarness?.phase === 'awaiting-landing'
                       ? 'Waiting for clear footing.'
                       : draftHarness
                         ? draftHarness.phase[0].toUpperCase() + draftHarness.phase.slice(1)
-                        : !draftVehicle
-                          ? 'No owned vehicle in view.'
-                          : draftVehicle.status === 'destroyed'
-                            ? 'Vehicle destroyed.'
-                            : draftHorseAvailable
-                              ? 'Ready to harness.'
-                              : !draftHorse
-                                ? 'No free horse aligned with the vehicle.'
-                                : draftHorse.activity === 'fleeing' ||
-                                    draftHorse.activity === 'incapacitated'
-                                  ? 'The horse cannot pull the vehicle in its current condition.'
-                                  : `Move the driver within ${HARNESS_DISTANCE_METERS} m of the horse and vehicle.`}
+                        : (draft?.unavailable ?? 'Ready to harness.')}
               </p>
               {draftHorse?.ownHorseCondition && (
                 <p>
@@ -6550,40 +6718,6 @@ function CommandBattle({
                 </p>
               )}
               <div className="command-preview__order-actions">
-                <button
-                  type="button"
-                  disabled={ordersDisabled || !draftHorseAvailable || draftHarness !== undefined}
-                  onClick={() => {
-                    const current = observationRef.current;
-                    if (
-                      current &&
-                      draftDriver &&
-                      draftHorse &&
-                      draftVehicle &&
-                      !pendingHorseReservations(current, lifecyclesRef.current).has(
-                        draftHorse.entityId,
-                      )
-                    )
-                      submitOrder({
-                        kind: 'harness',
-                        driverEntityId: draftDriver.entityId,
-                        horseEntityId: draftHorse.entityId,
-                        vehicleId: draftVehicle.vehicleId,
-                      });
-                  }}
-                >
-                  Harness horse
-                </button>
-                <button
-                  type="button"
-                  disabled={ordersDisabled || !draftDriver || draftHarness?.phase !== 'harnessed'}
-                  onClick={() => {
-                    if (draftDriver)
-                      submitOrder({ kind: 'unharness', driverEntityId: draftDriver.entityId });
-                  }}
-                >
-                  Unharness
-                </button>
                 <button
                   type="button"
                   disabled={
