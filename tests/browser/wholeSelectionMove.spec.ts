@@ -188,8 +188,9 @@ test('blocks battlefield Move during pending boarding and after passengers board
   await expect(disembark).toBeDisabled();
   await expect(disembark).toHaveAccessibleDescription('Select one group to use the ferry.');
   const cross = page.getByRole('button', { name: 'Cross to other landing', exact: true });
-  await expect(cross).toBeDisabled();
-  await expect(cross).toHaveAccessibleDescription('Select one group to use the ferry.');
+  const cancel = page.getByRole('button', { name: 'Cancel transfer', exact: true });
+  await expect(cross).toHaveCount(0);
+  await expect(cancel).toHaveCount(0);
   await expect(ferry).toHaveText('Passengers aboard. Select one group to use the ferry.');
   await disembark.press('Enter');
   await expect(move).toBeDisabled();

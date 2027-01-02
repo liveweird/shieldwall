@@ -22,6 +22,8 @@ const commandIcons = {
   'pick-up-shield': 'M9 10 3 12v4c0 3 2 5 6 7 4-2 6-4 6-7v-4l-6-2Zm8-3 3-4 3 4m-3-4v12',
   'board-ferry': 'M3 16h18l-3 4H6zm9-13v10m-4-4 4 4 4-4',
   'disembark-ferry': 'M3 16h18l-3 4H6zm9-3V3m-4 4 4-4 4 4',
+  'cross-ferry': 'M3 16h18l-3 4H6zm2-6h14m-5-5 5 5-5 5',
+  'cancel-ferry': 'M3 16h18l-3 4H6zm5-13 8 8m0-8-8 8',
 } as const;
 
 export type BattlefieldCommandIcon = keyof typeof commandIcons;

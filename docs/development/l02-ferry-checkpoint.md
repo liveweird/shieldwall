@@ -1,12 +1,14 @@
 # L02 passenger ferry checkpoint
 
-Open the [Ferry drill](http://127.0.0.1:5173/?mode=command&arena=ferry). Select `reed-ferry-crew`, move to X 0, Z 8 on the south bank and choose **Board ferry**. Resume time, wait for the manifest, then choose **Cross to other landing**. Once docked, choose **Disembark** and move inland. To return, stage at X 0, Z −8 and board again.
+Open the [Ferry drill](http://127.0.0.1:5173/?mode=command&arena=ferry). Select `reed-ferry-crew`, move to X 0, Z 8 on the south bank and choose **Board ferry** on the Battlefield commands rail. Resume time, wait for the manifest, then use **Cross to other landing**. Once docked, use **Disembark** and move inland. To return, stage at X 0, Z −8 and use the same commands in the opposite direction. The Ferry panel shows the current phase and landing.
 
-Choose **Occupied** under **Receiving landing** for the same crossing with four friendly guards on the north landing. Disembark stays pending while the group is aboard. Select `reed-landing-guard` and move to X 6, Z −11. The waiting transfer commits once its receiving paths and slots clear. **Cancel transfer** releases a boarding reservation or keeps the group aboard if unloading was pending. [Water transport rules](../design/water-transport.md) · [Battle protocol](../architecture/battle-protocol.md#ferry-shuttle)
+Choose **Occupied** under **Receiving landing** for the same crossing with four friendly guards on the north landing. Disembark stays pending while the group is aboard. Select `reed-landing-guard` and move to X 6, Z −11. The waiting transfer commits once its receiving paths and slots clear. Use **Cancel transfer** on the command rail to release a boarding reservation or stay aboard during a pending disembark. Select the passenger group alone to control the ferry. [Water transport rules](../design/water-transport.md) · [Battle protocol](../architecture/battle-protocol.md#ferry-shuttle)
 
 ## Matched round trips
 
 Both cases use the same fixed seed and scheduled commands up to the blocked landing. An ordinary Move across the channel reaches `blocked` with `no-route`. Each ferry transfer retains the original three passenger IDs, group revision and equipment. All three finish inland at Z 12 after walking off the ferry on the south bank.
+
+Chromium used the shared rail for both crossings and brought the three passengers back to the south landing at Z 8 m. The occupied browser case cancelled a pending disembark, confirmed that the group stayed aboard, and retried the order. The retry completed after the guards cleared the landing. Evidence is under `test-results/l25-ferry-cross-cancel-rail/`.
 
 | Event | Clear landing tick | Occupied landing tick |
 |---|---:|---:|
