@@ -43,6 +43,7 @@ import {
   INFANTRY_CHARGE_RULESET_ID,
   MOUNTED_CHARGE_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
+  RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
   RAISED_BRIDGE_RULESET_ID,
   supportsCombinedSkirmishRuleset,
   supportsEngagementStance,
@@ -266,7 +267,7 @@ import {
   INHABITED_VILLAGE_SCENARIO_ID,
 } from '../../packages/simulation/src/inhabitedVillageScenario.js';
 import {
-  createRaisedBridgeCompanyScenario,
+  createRaisedBridgeCompanyWaypointsScenario,
   createRaisedBridgeScenario,
   RAISED_BRIDGE_COMPANY_SCENARIO_ID,
   RAISED_BRIDGE_DECK_DESTINATION,
@@ -591,10 +592,15 @@ function canPlanGroundWaypoints(observation: FactionObservation, group: Observed
 }
 
 function canPlanBridgeWaypoints(observation: FactionObservation, group: ObservedGroup): boolean {
+  const requiredMembers =
+    observation.rulesetId === RAISED_BRIDGE_RULESET_ID
+      ? 1
+      : observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID
+        ? 2
+        : undefined;
   return (
-    observation.rulesetId === RAISED_BRIDGE_RULESET_ID &&
-    group.memberIds.length === 1 &&
-    (group.movementMemberIds?.length ?? 1) === 1
+    group.memberIds.length === requiredMembers &&
+    (group.movementMemberIds ?? group.memberIds).length === requiredMembers
   );
 }
 
@@ -1663,7 +1669,7 @@ function createCommandScenario() {
     case RAISED_BRIDGE_SCENARIO_ID:
       return createRaisedBridgeScenario();
     case RAISED_BRIDGE_COMPANY_SCENARIO_ID:
-      return createRaisedBridgeCompanyScenario();
+      return createRaisedBridgeCompanyWaypointsScenario();
     case 'raised-deck-groups':
       return createRaisedDeckGroupsScenario();
     case 'raised-deck-stair-exchange':
