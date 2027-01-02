@@ -37,6 +37,7 @@ import {
 import {
   OVERLAP_V2_RULESET_ID,
   RAISED_DECK_WAYPOINTS_RULESET_ID,
+  TOWER_COMPANIES_RECOVERY_RULESET_ID,
   supportsRaisedBridgeCompaniesRuleset,
   supportsRaisedBridgeRankRuleset,
   supportsBridgeCompanyWaypointGroup,
@@ -231,6 +232,36 @@ function mountedFordRoutePreview(
   return { kind: 'formation', destination, ...first };
 }
 
+export const STAIR_RECOVERY_UNAVAILABLE =
+  'Wait for the company to finish crossing the stair before moving back.';
+
+export function stairRecoveryUnavailable(
+  group: ObservedGroup | undefined,
+  destinationSurfaceId: string | undefined,
+): string | undefined {
+  const recovery = group?.stairRecovery;
+  return recovery && recovery.sourceSupportId === destinationSurfaceId && !recovery.available
+    ? STAIR_RECOVERY_UNAVAILABLE
+    : undefined;
+}
+
+export const STAIR_RECOVERY_DESTINATION_UNAVAILABLE =
+  'Choose a recovery stop with room for the whole company.';
+
+export function stairRecoveryDestinationUnavailable(
+  observation: FactionObservation,
+  placements: readonly { group: ObservedGroup; destination: GroundPointMeters }[],
+  surfaceId: string,
+): string | undefined {
+  for (const { group, destination } of placements) {
+    if (group.stairRecovery?.sourceSupportId !== surfaceId) continue;
+    const unavailable = stairRecoveryUnavailable(group, surfaceId);
+    if (unavailable) return unavailable;
+    const preview = calculateRoutePreview(observation, group.groupId, destination, surfaceId);
+    if (!preview || preview.kind === 'unreachable') return STAIR_RECOVERY_DESTINATION_UNAVAILABLE;
+  }
+}
+
 /** Estimate a friendly group's route from terrain and the faction's planning geometry. */
 export function calculateRoutePreview(
   observation: FactionObservation,
@@ -272,11 +303,18 @@ export function calculateRoutePreview(
   const centroid = memberCentroid(members);
   const shifting = supportsShiftingTerrainGateRuleset(observation.rulesetId);
   const observedOffsets = shifting ? group.moveDestinationOffsetsMeters : undefined;
+  const destinationOffsets = group.moveDestinationOffsetsMeters;
+  const towerOffsets =
+    observation.rulesetId === TOWER_COMPANIES_RECOVERY_RULESET_ID &&
+    destinationOffsets?.length === group.memberIds.length
+      ? members.map(({ entityId }) => destinationOffsets[group.memberIds.indexOf(entityId)])
+      : undefined;
   const offsets =
+    towerOffsets ??
     observedOffsets ??
-    members.map((member) => ({
-      x: member.positionMeters.x - centroid.x,
-      z: member.positionMeters.z - centroid.z,
+    members.map(({ positionMeters }) => ({
+      x: positionMeters.x - centroid.x,
+      z: positionMeters.z - centroid.z,
     }));
   const team =
     members.length === 1
@@ -336,6 +374,15 @@ export function calculateRoutePreview(
       bridgeTerrain,
     );
     const destinationPose = geometry.supportPose(destinationSurfaceId, destination, radius);
+    if (supportIds.size === 1 && stairRecoveryUnavailable(group, destinationSurfaceId))
+      return {
+        kind: 'unreachable',
+        points: [],
+        destination: destinationPose
+          ? { ...destinationPose, supportId: destinationSurfaceId }
+          : copiedDestination,
+        destinationSurfaceId,
+      };
     const fromY = members.reduce(
       (total, { positionMeters }) => total + positionMeters.y / members.length,
       0,
@@ -411,6 +458,37 @@ export function calculateRoutePreview(
       if (supportIds.size > 1) return { ...unreachable, kind: 'single-file', reason: 'in-transit' };
       if (slots.some((slot) => !slot)) return unreachable;
       if (supportIds.size === 1 && fromSupportId === destinationSurfaceId) {
+        const scattered = towerOffsets?.some(
+          ({ x, z }, index) =>
+            Math.hypot(
+              centroid.x + x - members[index].positionMeters.x,
+              centroid.z + z - members[index].positionMeters.z,
+            ) > 1e-8,
+        );
+        if (scattered || group.stairRecovery?.sourceSupportId === destinationSurfaceId) {
+          const routes = members.map(({ positionMeters }, index) =>
+            geometry.restingPointRoute(fromSupportId, positionMeters, slots[index]!, radius, []),
+          );
+          if (routes.some((route) => route === undefined)) return unreachable;
+          const movingIndex = members.findIndex(
+            ({ positionMeters }, index) =>
+              Math.hypot(positionMeters.x - slots[index]!.x, positionMeters.z - slots[index]!.z) >
+              1e-8,
+          );
+          const index = Math.max(0, movingIndex);
+          return {
+            kind: 'formation',
+            points: [
+              { ...members[index].positionMeters, supportId: fromSupportId },
+              ...routes[index]!.map(({ positionMeters, supportId }) => ({
+                ...positionMeters,
+                supportId,
+              })),
+            ],
+            destination: endpoint,
+            destinationSurfaceId,
+          };
+        }
         const route = geometry.restingTranslationRoute(
           fromSupportId,
           centroid,

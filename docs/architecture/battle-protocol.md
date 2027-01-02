@@ -200,6 +200,12 @@ Projectile observations may carry `observedTick` and `firstObservedTick` in plac
 
 Orders and tactical routes continue to use X/Z coordinates. The authoritative session lifts accepted poses and collision sweeps to the heightfield, using the same facets for sight, melee obstruction, arrow ground contact and rendered terrain. A destination that cannot hold the movement footprint reports `impassable-terrain`. Otherwise the terrain planner may detour through admissible space or report a blocked route. Navigation profiles supply eligibility and cost, with infantry wading defined by the bed-to-water depth. Movement, stamina and formation progress remain fixed-tick. See the [terrain design](../design/terrain.md) for the lattice, capability rules and rendering agreement.
 
+## Staged stair recovery
+
+`l10-tower-companies-v2` accepts a regular Move back onto the stair transfer's source support while the full company is still on that support and the reserved stair approach has yet to begin. The simulation preflights every member's recovery path, releases the old transfer when the replacement executes, and moves the original formation to its new destination with normal swept clearance.
+
+For a company staging or crossing under this ruleset, the owning faction can receive `ownGroups[].stairRecovery` with its `sourceSupportId` and an `available` flag. The other faction receives no recovery state. Earlier rulesets omit the field and preserve their prior acceptance and replay behavior.
+
 ## Coordinated terrain traffic
 
 `m3-terrain-traffic-v1` inherits `m3-terrain-v1` and uses the same scenario, command and observation shapes. All reservations and temporary staging paths are internal. A group retains its submitted destination, command identity and preferred formation while making room. The group reports `blocked / occupied` when it is waiting or its space is unavailable. Faction observations continue to expose friendly movement lifecycle and permitted enemy contacts.

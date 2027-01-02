@@ -568,6 +568,9 @@ import {
   calculateRoutePreview,
   calculateWaypointRoutePreview,
   mountedWaypointAssociation,
+  stairRecoveryDestinationUnavailable,
+  STAIR_RECOVERY_DESTINATION_UNAVAILABLE,
+  STAIR_RECOVERY_UNAVAILABLE,
   type RoutePreview,
 } from './routePreview.js';
 import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/storage.js';
@@ -1485,7 +1488,9 @@ const bridgeBriefing = isBridgeFordArena
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isKnightsTowerRankArena = query.get('arena') === KNIGHTS_TOWER_RANK_SCENARIO_ID;
-const towerRankGuardSetup = query.get('tower-guards') === 'guarded' ? 'guarded' : 'clear';
+const towerGuardQuery = query.get('tower-guards');
+const towerRankGuardSetup =
+  towerGuardQuery === 'guarded' || towerGuardQuery === 'recovery' ? towerGuardQuery : 'clear';
 const isKnightsTowerArena =
   query.get('arena') === KNIGHTS_TOWER_SCENARIO_ID || isKnightsTowerRankArena;
 const isTowerArena =
@@ -2164,7 +2169,7 @@ function commandArenaHref(
   if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
   if (arena === 'winter-meadow' && winterLayout !== 'dry')
     params.set('winter-layout', winterLayout);
-  if (arena === KNIGHTS_TOWER_RANK_SCENARIO_ID && towerRankGuardSetup === 'guarded')
+  if (arena === KNIGHTS_TOWER_RANK_SCENARIO_ID && towerRankGuardSetup !== 'clear')
     params.set('tower-guards', towerRankGuardSetup);
   if (arena === 'clearance-trial' && clearanceLayout !== 'posts')
     params.set('clearance-layout', clearanceLayout);
@@ -5959,6 +5964,11 @@ function CommandBattle({
       ? commandGroups.filter((group) => canPlanGroundWaypoints(observation, group))
       : [];
   const enteredDestination = { x: Number(destinationX), z: Number(destinationZ) };
+  const coordinateEntryValid =
+    destinationX.trim() &&
+    destinationZ.trim() &&
+    Number.isFinite(enteredDestination.x) &&
+    Number.isFinite(enteredDestination.z);
   const draftRankPlanUnavailable =
     observation && activeWaypointDraft
       ? bridgeRankWaypointPlanUnavailable(
@@ -5974,13 +5984,23 @@ function CommandBattle({
           { ...enteredDestination, surfaceId: destinationSurfaceId },
         ])
       : undefined;
+  const coordinateRecoveryUnavailable =
+    observation &&
+    coordinateEntryValid &&
+    commandGroups.some(
+      ({ stairRecovery }) => stairRecovery?.sourceSupportId === destinationSurfaceId,
+    )
+      ? stairRecoveryDestinationUnavailable(
+          observation,
+          battlefieldDestinations(observation, commandGroups, enteredDestination),
+          destinationSurfaceId,
+        )
+      : undefined;
   const coordinateMoveUnavailable =
     fieldMoveUnavailable ??
     (activeWaypointDraft ? WAYPOINT_PLAN_UNAVAILABLE : undefined) ??
-    (!destinationX.trim() ||
-    !destinationZ.trim() ||
-    !Number.isFinite(enteredDestination.x) ||
-    !Number.isFinite(enteredDestination.z)
+    coordinateRecoveryUnavailable ??
+    (!coordinateEntryValid
       ? 'Enter destination coordinates.'
       : observation
         ? commandGroups.length > 1
@@ -6589,6 +6609,11 @@ function CommandBattle({
     contextual: contextualControls,
     selectedGroupIds: battlefieldGroupIds,
     canPlaceWaypoint: activeEnemyAim !== undefined || canPlaceFieldWaypoint,
+    unavailableMoveSupportIds: activeEnemyAim
+      ? []
+      : commandGroups.flatMap(({ stairRecovery }) =>
+          stairRecovery && !stairRecovery.available ? [stairRecovery.sourceSupportId] : [],
+        ),
     canSetFacing: facingGroups.length > 0,
     canTargetEnemy: Boolean(
       activeEnemyAim || contextualCombat?.canAttack || contextualCombat?.canCharge,
@@ -6877,7 +6902,9 @@ function CommandBattle({
     if (
       fieldOrderNotice === OUTSIDE_SELECTION_DESTINATION ||
       fieldOrderNotice === IMPASSABLE_SELECTION_DESTINATION ||
-      fieldOrderNotice === BRIDGE_RANK_DESTINATION_UNAVAILABLE
+      fieldOrderNotice === BRIDGE_RANK_DESTINATION_UNAVAILABLE ||
+      fieldOrderNotice === STAIR_RECOVERY_DESTINATION_UNAVAILABLE ||
+      fieldOrderNotice === STAIR_RECOVERY_UNAVAILABLE
     )
       setFieldOrderNotice('');
   }
@@ -6962,6 +6989,7 @@ function CommandBattle({
     const placements = battlefieldDestinations(current, groups, enteredDestination);
     if (
       placements.length !== groups.length ||
+      stairRecoveryDestinationUnavailable(current, placements, destinationSurfaceId) ||
       sharedMoveDestinationUnavailable(current, placements, terrainModel) ||
       bridgeRankDestinationUnavailable(current, groups[0], enteredDestination, destinationSurfaceId)
     )
@@ -7172,6 +7200,7 @@ function CommandBattle({
         ).map(({ point }) => point))
       : undefined;
     const destinationUnavailable =
+      stairRecoveryDestinationUnavailable(current, placements, surfaceId) ??
       sharedMoveDestinationUnavailable(
         current,
         placements,

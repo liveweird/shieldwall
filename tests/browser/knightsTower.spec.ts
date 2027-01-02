@@ -130,6 +130,10 @@ const rankRoutes = [
     name: 'shows occupied stair staging after a direct descent order in the guarded setup',
     route: 'guarded-direct',
   },
+  {
+    name: 'reforms on the guarded deck after a blocked descent and returns without restarting',
+    route: 'guarded-recovery',
+  },
 ] as const;
 
 async function playTowerRank(
@@ -147,9 +151,10 @@ async function playTowerRank(
   const guardSetup = page.getByLabel('Deck guards');
   await expect(guardSetup).toHaveValue('clear');
   if (route !== 'clear') {
-    await guardSetup.selectOption('guarded');
-    await expect(page).toHaveURL(/tower-guards=guarded/u);
-    await expect(guardSetup).toHaveValue('guarded');
+    const setup = route === 'guarded-recovery' ? 'recovery' : 'guarded';
+    await guardSetup.selectOption(setup);
+    await expect(page).toHaveURL(new RegExp(`tower-guards=${setup}`, 'u'));
+    await expect(guardSetup).toHaveValue(setup);
   }
   await expect(page.getByText('Knight’s Tower · Six-warrior rank', { exact: true })).toBeVisible(
     ready,
@@ -162,10 +167,13 @@ async function playTowerRank(
   const movement = detail(page, 'Movement');
   const position = detail(page, 'Group position');
   const guidance = page.getByRole('region', { name: 'Knight’s Tower route' });
-  if (route !== 'clear')
+  if (route === 'guarded-recovery') {
+    await expect(guidance).toContainText('Recovery stop · Raised platform · X -1.75, Z -1.50 m');
+  } else if (route !== 'clear') {
     await expect(guidance).toContainText(
       'South deck staging · Raised platform · X -0.75, Z -1.50 m',
     );
+  }
   await page.getByRole('button', { name: 'Overlook', exact: true }).click();
   await canvas.screenshot({ path: testInfo.outputPath('knights-tower-rank-overlook.png') });
 
@@ -204,27 +212,73 @@ async function playTowerRank(
   }
 
   await issueMove(page, 'ground', '0', '7');
-  if (route === 'guarded-direct') {
+  if (route === 'guarded-direct' || route === 'guarded-recovery') {
     await advanceBattleToTick(page, 4_791, '4×');
     await expect(movement).toHaveText('moving');
     await advanceBattleToTick(page, 4_792, '4×');
     await expect(movement).toHaveText('blocked · occupied');
     await expect(currentLevel).toHaveText('Raised platform');
     await expect(detail(page, 'Members')).toHaveText('6');
-    const restart = page.getByRole('link', { name: 'Restart Knight’s Tower rank', exact: true });
-    await expect(guidance).toContainText('Restart Knight’s Tower rank and use the staging stop');
     await canvas.screenshot({ path: testInfo.outputPath('knights-tower-occupied-staging.png') });
-    await restart.click();
-    await expect(guardSetup).toHaveValue('guarded');
-    await expect(
-      page.getByText('Battle tick', { exact: true }).locator('..').locator('strong'),
-    ).toHaveText('0');
-    expect(errors).toEqual([]);
-    return;
+    if (route === 'guarded-direct') {
+      const restart = page.getByRole('link', { name: 'Restart Knight’s Tower rank', exact: true });
+      await expect(guidance).toContainText('Restart Knight’s Tower rank and use the staging stop');
+      await restart.click();
+      await expect(guardSetup).toHaveValue('guarded');
+      await expect(
+        page.getByText('Battle tick', { exact: true }).locator('..').locator('strong'),
+      ).toHaveText('0');
+      expect(errors).toEqual([]);
+      return;
+    }
+    const rail = page.getByRole('group', { name: 'Battlefield commands' });
+    const move = rail.getByRole('button', { name: 'Issue move', exact: true });
+    await page.getByLabel('Destination level').selectOption('raised-platform');
+    await page.getByLabel('Destination X').fill('-2.5');
+    await page.getByLabel('Destination Z').fill('-1.5');
+    await expect(move).toBeDisabled();
+    await expect(move).toHaveAccessibleDescription(
+      'Choose a recovery stop with room for the whole company.',
+    );
+    await issueMove(page, 'raised-platform', '-1.75', '-1.5');
+    await advanceBattleToTick(page, 5_232, '4×');
+    await expect(movement).toHaveText('moving');
+    await advanceBattleToTick(page, 5_233, '4×');
+    await expect(movement).toHaveText('arrived');
+    await expect(position).toHaveText('X -1.75, Z -1.50 m · Y 3.00 m');
+    await expect(currentLevel).toHaveText('Raised platform');
+    await expect(detail(page, 'Members')).toHaveText('6');
+    await canvas.screenshot({ path: testInfo.outputPath('knights-tower-recovered-deck.png') });
+    await issueMove(page, 'ground', '0', '7');
+    await advanceBattleToTick(page, 5_753, '4×');
+    await page.getByLabel('Destination level').selectOption('raised-platform');
+    await page.getByLabel('Destination X').fill('-1.75');
+    await page.getByLabel('Destination Z').fill('-1.5');
+    await expect(move).toBeDisabled();
+    await expect(move).toHaveAccessibleDescription(
+      'Wait for the company to finish crossing the stair before moving back.',
+    );
+    const platform = page.locator('[data-raised-x-ratio]');
+    const deckPoint = [
+      Number(await platform.getAttribute('data-raised-x-ratio')) + 0.02,
+      Number(await platform.getAttribute('data-raised-y-ratio')),
+    ] as const;
+    const bounds = await canvas.boundingBox();
+    if (!bounds) throw new Error('Battlefield canvas is unavailable.');
+    await canvas.hover({
+      position: { x: bounds.width * deckPoint[0], y: bounds.height * deckPoint[1] },
+    });
+    await expect(canvas).toHaveAttribute('data-pointer-action', 'waypoint-unavailable');
+    await clickMapPoint(page, deckPoint);
+    await expect(move).toHaveAccessibleDescription(
+      'Wait for the company to finish crossing the stair before moving back.',
+    );
+    await advanceBattleToTick(page, 5_754, '4×');
+  } else {
+    await advanceBattleToTick(page, route === 'clear' ? 5_060 : 5_000, '4×');
   }
-  await advanceBattleToTick(page, route === 'clear' ? 5_060 : 5_000, '4×');
   await expect(currentLevel).toContainText('Stair · 1');
-  const returnTick = route === 'clear' ? 8_651 : 8_593;
+  const returnTick = route === 'clear' ? 8_651 : route === 'guarded-recovery' ? 9_394 : 8_593;
   for (const tick of [6_100, 7_200, 8_300, returnTick - 1])
     await advanceBattleToTick(page, tick, '4×');
   await expect(movement).toHaveText('moving');
@@ -248,7 +302,7 @@ async function playTowerRank(
   }
   await expect(
     page.getByRole('region', { name: 'Command lifecycle' }).getByText('executed', { exact: true }),
-  ).toHaveCount(route === 'clear' ? 4 : 5);
+  ).toHaveCount(route === 'clear' ? 4 : route === 'guarded-recovery' ? 6 : 5);
   await canvas.screenshot({ path: testInfo.outputPath('knights-tower-rank-return.png') });
   expect(errors).toEqual([]);
 }

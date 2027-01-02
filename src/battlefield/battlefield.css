@@ -26,7 +26,8 @@
   cursor: pointer;
 }
 
-.shieldwall-battlefield canvas[data-pointer-action='mount-unavailable'] {
+.shieldwall-battlefield canvas[data-pointer-action='mount-unavailable'],
+.shieldwall-battlefield canvas[data-pointer-action='waypoint-unavailable'] {
   cursor: not-allowed;
 }
 

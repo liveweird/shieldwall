@@ -1,5 +1,6 @@
 import type { GroundPointMeters } from '../../packages/contracts/src/index.js';
 import {
+  KNIGHTS_TOWER_RECOVERY_DESTINATION,
   KNIGHTS_TOWER_SOUTH_DECK_DESTINATION,
   KNIGHTS_TOWER_YARD_DESTINATION,
   type KnightsTowerGuardSetup,
@@ -32,11 +33,22 @@ export function KnightsTowerRouteGuide({
             {formatPoint(KNIGHTS_TOWER_SOUTH_DECK_DESTINATION)}
           </li>
         )}
+        {rankSetup === 'recovery' && (
+          <li>
+            Recovery stop · Raised platform · {formatPoint(KNIGHTS_TOWER_RECOVERY_DESTINATION)}
+          </li>
+        )}
       </ol>
       <p>
         {rankSetup && 'The company starts in two files and uses the stair in single file. '}
         To descend the south stair and return, use the courtyard destination again.
       </p>
+      {rankSetup === 'recovery' && (
+        <p>
+          If the direct descent stalls during staging, use Move to the recovery stop while Issue
+          move is available. Wait for the company to reform, then try the courtyard again.
+        </p>
+      )}
       {rankSetup === 'guarded' && (
         <p>
           Stage on the south deck before ordering the return. If the guards block the direct
@@ -65,16 +77,17 @@ export function KnightsTowerGuardControls({
           value={setup}
           onChange={(event) => {
             const next = new URL(arenaHref, window.location.origin);
-            if (event.target.value === 'guarded') next.searchParams.set('tower-guards', 'guarded');
-            else next.searchParams.delete('tower-guards');
+            if (event.target.value === 'clear') next.searchParams.delete('tower-guards');
+            else next.searchParams.set('tower-guards', event.target.value);
             window.location.assign(next);
           }}
         >
           <option value="clear">Clear staging</option>
           <option value="guarded">Guarded staging</option>
+          <option value="recovery">Guarded recovery</option>
         </select>
       </label>
-      <span>Changing the guard positions restarts the drill.</span>
+      <span>Changing the setup restarts the drill.</span>
     </section>
   );
 }

@@ -35,3 +35,11 @@ docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulat
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --replay < knights-tower-rank.json > knights-tower-rank-replayed.json
 cmp knights-tower-rank.json knights-tower-rank-replayed.json
 ```
+
+## Recover after blockage
+
+Choose **Guarded recovery** under **Deck guards**. Enter the tower by the same four ordinary Move destinations. On the fighting deck, try **Ground**, X 0, Z 7 directly. The guards cause the descent to report **blocked · occupied** at tick 4,792, while all six Reed warriors remain on the raised deck. Order a Move to **Raised platform**, X −1.75, Z −1.50. The company reforms on the deck by tick 5,233. Retry the courtyard destination and the same two-file formation arrives at tick 9,394.
+
+This drill uses `l10-tower-companies-v2`. Recovery is available only while every surviving member is on the transfer's source support and the group has yet to begin its clear reserved approach. Once that approach begins, the command rail explains why a move back to the source support must wait. In the verified retry that boundary is tick 5,753, just before the first stair admission at 5,754. The original pair, clear rank and Guarded staging drills continue to use their earlier ruleset.
+
+The fixed-seed path checks covered 140,910 friendly pair sweeps and 112,728 friendly/guard pair sweeps, with a maximum of one stair occupant. Replay the recovery with `--knights-tower-rank-guarded recovery` in the headless runner.

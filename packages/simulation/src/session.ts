@@ -263,6 +263,8 @@ import {
   supportsOverlapCombatRuleset,
   TOWER_RULESET_ID,
   TOWER_COMPANIES_RULESET_ID,
+  TOWER_COMPANIES_RECOVERY_RULESET_ID,
+  supportsTowerCompaniesRuleset,
   supportsWalkablePerimeterRuleset,
   ROCK_SHELTER_RULESET_ID,
   supportsPerceptionRuleset,
@@ -643,6 +645,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return ROCK_SHELTER_RULESET_ID;
     case TOWER_RULESET_ID:
     case TOWER_COMPANIES_RULESET_ID:
+    case TOWER_COMPANIES_RECOVERY_RULESET_ID:
       return rulesetId;
     case MELEE_CLEARANCE_RULESET_ID:
       return MELEE_CLEARANCE_SESSION_BUILD;
@@ -1406,7 +1409,7 @@ export class BattleSession {
         this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
         if (
           parsed.rulesetId === OVERLAP_V2_RULESET_ID ||
-          parsed.rulesetId === TOWER_COMPANIES_RULESET_ID ||
+          supportsTowerCompaniesRuleset(parsed.rulesetId) ||
           supportsRaisedBridgeCompaniesRuleset(parsed.rulesetId)
         ) {
           for (const group of parsed.groups) {
@@ -1538,11 +1541,11 @@ export class BattleSession {
     const skirmishEnabled = supportsSkirmishRuleset(this.scenario.rulesetId);
     const moraleEnabled =
       this.scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID ||
-      this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID ||
+      supportsTowerCompaniesRuleset(this.scenario.rulesetId) ||
       skirmishEnabled;
     this.shieldwallEnabled =
       this.scenario.rulesetId === SHIELDWALL_RULESET_ID ||
-      (moraleEnabled && this.scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID);
+      (moraleEnabled && !supportsTowerCompaniesRuleset(this.scenario.rulesetId));
     this.characterConditionEnabled =
       this.scenario.rulesetId === CHARACTER_CONDITION_RULESET_ID ||
       this.scenario.rulesetId === MELEE_RULESET_ID ||
@@ -1658,7 +1661,7 @@ export class BattleSession {
             }
           : undefined,
         !supportsOverlapCombatRuleset(this.scenario.rulesetId) ||
-          this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID,
+          supportsTowerCompaniesRuleset(this.scenario.rulesetId),
         onRangedDiagnostic,
       );
       this.rangedCombat.initialize(this.entities);
@@ -1668,10 +1671,9 @@ export class BattleSession {
     }
     for (const entity of this.entities) this.entityById.set(entity.entityId, entity);
     if (moraleEnabled) {
-      this.moraleSystem =
-        this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID
-          ? new MoraleSystem(this.towerMoraleDistance, this.towerMoraleDistance)
-          : new MoraleSystem();
+      this.moraleSystem = supportsTowerCompaniesRuleset(this.scenario.rulesetId)
+        ? new MoraleSystem(this.towerMoraleDistance, this.towerMoraleDistance)
+        : new MoraleSystem();
       this.moraleSystem.initialize(
         this.entities,
         this.scenario.groups.map(({ groupId, memberIds }) => ({
@@ -2279,7 +2281,7 @@ export class BattleSession {
   ): GroupState {
     const members = memberIds.map((id) => this.entityById.get(id)!);
     const movementMembers =
-      this.moraleSystem && this.scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID
+      this.moraleSystem && !supportsTowerCompaniesRuleset(this.scenario.rulesetId)
         ? members.filter((member) => this.canMoveOnFoot(member))
         : members;
     const { centroid, offsets } = formationGeometry(
@@ -3225,6 +3227,10 @@ export class BattleSession {
           const targetEntityId = this.attackWaypointTarget(group, ref);
           return targetEntityId ? [{ ref, targetEntityId }] : [];
         });
+        const transfer =
+          this.scenario.rulesetId === TOWER_COMPANIES_RECOVERY_RULESET_ID
+            ? this.stairGroupTransfers.get(group)
+            : undefined;
         return {
           groupId: group.groupId,
           revision: group.revision,
@@ -3245,6 +3251,14 @@ export class BattleSession {
           (includesMoveDestinationOffsets &&
             !(mountedFord && this.mountedOnlyGroupMembers(group).length > 0))
             ? { moveDestinationOffsetsMeters: group.offsets }
+            : {}),
+          ...(transfer && transfer.sourceId !== transfer.destinationId
+            ? {
+                stairRecovery: {
+                  sourceSupportId: transfer.sourceId,
+                  available: this.canRecoverStagedStairTransfer(group, transfer),
+                },
+              }
             : {}),
           ...(includeMoveFrameFacing && this.movementEnabled && !this.walkableStructure
             ? {
@@ -3666,7 +3680,7 @@ export class BattleSession {
         supportsOverlapCombatRuleset(this.scenario.rulesetId) &&
         (order.kind === 'engage' ||
           order.kind === 'shoot' ||
-          (order.kind === 'rally' && this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID)) &&
+          (order.kind === 'rally' && supportsTowerCompaniesRuleset(this.scenario.rulesetId))) &&
         supportIds.size === 1 &&
         !this.walkableStructure.connection(supportId);
       const surfaceWaypointEdit =
@@ -4421,12 +4435,13 @@ export class BattleSession {
     }
     if (group.memberIds.length > 1 || this.stairGroupTransfers.has(group)) {
       const transfer = this.stairGroupTransfers.get(group);
-      if (transfer)
-        return transfer.destinationId !== order.destinationSurfaceId
-          ? 'unsupported-order'
-          : this.surfaceGroupDestinationSlots(group, order)
-            ? undefined
-            : 'impassable-terrain';
+      if (transfer) {
+        if (transfer.destinationId !== order.destinationSurfaceId) {
+          const recovery = this.planStagedStairRecovery(group, transfer, order);
+          return typeof recovery === 'string' ? recovery : undefined;
+        }
+        return this.surfaceGroupDestinationSlots(group, order) ? undefined : 'impassable-terrain';
+      }
       return this.surfaceGroupRoute(group, order) || this.planSurfaceGroupTransfer(group, order)
         ? undefined
         : 'impassable-terrain';
@@ -5447,11 +5462,69 @@ export class BattleSession {
     );
   }
 
+  private canRecoverStagedStairTransfer(group: GroupState, transfer: StairGroupTransfer): boolean {
+    return (
+      this.scenario.rulesetId === TOWER_COMPANIES_RECOVERY_RULESET_ID &&
+      transfer.phase === 'stage' &&
+      transfer.leg === 'approach' &&
+      transfer.nextMember === 0 &&
+      group.memberIds.every(
+        (id) => this.surfaceAssignments!.get(id)?.supportId === transfer.sourceId,
+      ) &&
+      this.surfaceTransferCanStop(group)
+    );
+  }
+
+  private planStagedStairRecovery(
+    group: GroupState,
+    transfer: StairGroupTransfer,
+    order: MoveOrder,
+  ): StairGroupTransfer | RejectionCode {
+    if (
+      order.destinationSurfaceId !== transfer.sourceId ||
+      !this.canRecoverStagedStairTransfer(group, transfer)
+    )
+      return 'unsupported-order';
+
+    const destinations = this.surfaceGroupDestinationSlots(group, order);
+    if (
+      !destinations ||
+      !group.memberIds.every((id, index) =>
+        this.walkableStructure!.restingPointRoute(
+          transfer.sourceId,
+          this.entityById.get(id)!.positionMeters,
+          destinations[index],
+          CHARACTER_RADIUS_METERS,
+          [],
+        ),
+      )
+    )
+      return 'impassable-terrain';
+
+    // A staged company is scattered, so reform each body into its own slot without translating a rigid rank.
+    return {
+      ...transfer,
+      phase: 'reform',
+      destinationId: transfer.sourceId,
+      nextMember: transfer.members.length,
+      members: transfer.members.map((member) => ({
+        ...member,
+        destination: destinations[group.memberIds.indexOf(member.entityId)],
+      })),
+    };
+  }
+
   private installSurfaceMovementOrder(
     group: GroupState,
     order: GroupOrder,
     commandId: Identifier,
   ): void {
+    const transfer = this.stairGroupTransfers.get(group);
+    const recovery =
+      order.kind === 'move' && transfer && transfer.destinationId !== order.destinationSurfaceId
+        ? this.planStagedStairRecovery(group, transfer, order)
+        : undefined;
+    if (typeof recovery === 'string') return;
     group.route = [];
     group.passage = undefined;
     group.reformation = undefined;
@@ -5476,11 +5549,11 @@ export class BattleSession {
       };
       return;
     }
-    if (group.memberIds.length > 1 || this.stairGroupTransfers.has(group)) {
+    if (group.memberIds.length > 1 || transfer) {
       this.surfaceGroupRoutes.delete(group);
-      const transfer = this.stairGroupTransfers.get(group);
       if (order.kind === 'move') {
-        if (transfer) {
+        if (recovery) this.stairGroupTransfers.set(group, recovery);
+        else if (transfer) {
           const slots = this.surfaceGroupDestinationSlots(group, order)!;
           for (const member of transfer.members)
             member.destination = slots[group.memberIds.indexOf(member.entityId)];
@@ -7967,7 +8040,7 @@ export class BattleSession {
 
   private surfaceGroupCanMove(group: GroupState): boolean {
     return (
-      this.scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID ||
+      !supportsTowerCompaniesRuleset(this.scenario.rulesetId) ||
       group.memberIds.every((id) => canFollowOrders(this.entityById.get(id)!))
     );
   }
@@ -7995,7 +8068,7 @@ export class BattleSession {
     const stepAllowance = (entity: LivingEntity) =>
       characterReadiness(entity.equipment!, entity.condition!, entity.ammunition)
         .movementSpeedMetersPerSecond / TICK_HZ;
-    if (this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID) {
+    if (supportsTowerCompaniesRuleset(this.scenario.rulesetId)) {
       for (const group of this.groups.values()) {
         const travelPending =
           this.surfaceGroupRoutes.has(group) ||
@@ -8471,7 +8544,7 @@ export class BattleSession {
       group.centroid =
         status === 'arrived' &&
         group.activeOrder.kind === 'move' &&
-        this.scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID
+        !supportsTowerCompaniesRuleset(this.scenario.rulesetId)
           ? clone(group.activeOrder.destinationMeters)
           : formationGeometry(members).centroid;
       this.updateMovement(
@@ -10599,7 +10672,7 @@ export class BattleSession {
     this.moraleProjection = projectMorale(
       this.entities,
       this.moraleGroups(),
-      this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID ? this.towerMoraleDistance : undefined,
+      supportsTowerCompaniesRuleset(this.scenario.rulesetId) ? this.towerMoraleDistance : undefined,
     );
     for (const entity of this.entities) {
       if (!entity.moraleState) continue;
@@ -10612,7 +10685,7 @@ export class BattleSession {
   }
 
   private reconcileMovementParticipants(): void {
-    if (this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID) return;
+    if (supportsTowerCompaniesRuleset(this.scenario.rulesetId)) return;
     for (const group of [...this.groups.values()]) {
       const current = group.memberIds.filter((id) => this.canMoveOnFoot(this.entityById.get(id)!));
       if (
@@ -10735,7 +10808,7 @@ export class BattleSession {
         continue;
       const remaining = group.memberIds.filter((id) => !incapacitated.has(id));
       if (remaining.length === group.memberIds.length) continue;
-      if (this.scenario.rulesetId === TOWER_COMPANIES_RULESET_ID) {
+      if (supportsTowerCompaniesRuleset(this.scenario.rulesetId)) {
         this.reconcileTowerCasualties(group, remaining, incapacitated);
         continue;
       }
@@ -10974,11 +11047,11 @@ function validateScenarioReferences(
   }
   const moraleEnabled =
     scenario.rulesetId === LEADERSHIP_MORALE_RULESET_ID ||
-    scenario.rulesetId === TOWER_COMPANIES_RULESET_ID ||
+    supportsTowerCompaniesRuleset(scenario.rulesetId) ||
     skirmishEnabled;
   const shieldwallEnabled =
     scenario.rulesetId === SHIELDWALL_RULESET_ID ||
-    (moraleEnabled && scenario.rulesetId !== TOWER_COMPANIES_RULESET_ID);
+    (moraleEnabled && !supportsTowerCompaniesRuleset(scenario.rulesetId));
   const meleeEnabled =
     scenario.rulesetId === MELEE_RULESET_ID ||
     supportsOverlapCombatRuleset(scenario.rulesetId) ||
