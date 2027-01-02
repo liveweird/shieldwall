@@ -604,6 +604,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - The six-seed 80-warrior opening probe recorded 968 friendly-lane vetoes in 1,080 group evaluations. In 314 vetoes another eligible archer in the same group had a clear nearest nominal lane. Only seed 13120 started a draw, and the sample released no arrows. All six instrumented traces matched the controls byte for byte. [Opening probe](../docs/development/hamlet-yard-and-arrow-effectiveness.md#six-matched-80-warrior-openings).
 
   - A separate strict-majority experiment kept the eight Reed draws active for 30 more ticks in seed `13120` with 80 warriors. At tick 801, clear lanes fell to four of eight. Advance cancelled all eight before release, and both runs fired zero arrows. The 24-warrior control matched. The experimental rule stays isolated. [Strict-majority probe](../docs/development/hamlet-yard-and-arrow-effectiveness.md#strict-majority-bow-commitment).
+  - The [Wide Archer Deployment prerelease](https://github.com/liveweird/shieldwall/releases/tag/wide-archer-deployment) offers an east-flank Reed bow rank in the 80-actor Standard orders preset. Six previously silent CPU opening pairs released eight arrows each, with zero friendly contacts through battle end. The default seed also passed. Twelve archive browser cases and 1,718 container tests passed. [Wide Archer Deployment checkpoint](../docs/development/l18-wide-archer-deployment-checkpoint.md).
 
 <a id="l19-wound-effects-and-visible-bleeding"></a>
 
