@@ -371,6 +371,7 @@ import {
 import { createReorientationScenario } from '../../packages/simulation/src/reorientationScenario.js';
 import {
   createEngagementStanceScenario,
+  ENGAGEMENT_DEFENDER_GROUP_ID,
   ENGAGEMENT_DEFENDER_ID,
   ENGAGEMENT_STANCE_LAYOUTS,
   ENGAGEMENT_STANCES,
@@ -398,6 +399,12 @@ import {
   WOUND_INTERRUPTION_MODES,
   WOUND_INTERRUPTION_SCENARIO_ID,
 } from '../../packages/simulation/src/woundInterruptionScenario.js';
+import {
+  createWoundMoraleScenario,
+  WOUND_MORALE_CHECKPOINTS,
+  WOUND_MORALE_MODES,
+  WOUND_MORALE_SCENARIO_ID,
+} from '../../packages/simulation/src/woundMoraleScenario.js';
 import {
   createShieldGripScenario,
   SHIELD_GRIP_MODES,
@@ -1383,6 +1390,7 @@ const isWeaponLossArena = query.get('arena') === 'weapon-loss';
 const isWoundTimingArena = query.get('arena') === 'wound-timing';
 const isFreshLegWoundArena = query.get('arena') === FRESH_LEG_WOUND_SCENARIO_ID;
 const isWoundInterruptionArena = query.get('arena') === WOUND_INTERRUPTION_SCENARIO_ID;
+const isWoundMoraleArena = query.get('arena') === WOUND_MORALE_SCENARIO_ID;
 const isShieldGripArena = query.get('arena') === SHIELD_GRIP_SCENARIO_ID;
 const isShieldDropArena = query.get('arena') === SHIELD_DROP_SCENARIO_ID;
 const isShieldComparisonArena = isShieldGripArena || isShieldDropArena;
@@ -1673,11 +1681,20 @@ const woundInterruptionLabels = {
   legacy: 'Flank cut under the previous rule',
   blocked: 'Shield block',
 };
+const woundMoraleMode =
+  WOUND_MORALE_MODES.find((mode) => mode === query.get('wound-morale')) ?? 'rout';
+const woundMoraleLabels = {
+  rout: 'Low morale, flank cut',
+  steady: 'Steady morale, flank cut',
+  blocked: 'Low morale, shield block',
+};
 const trialPauseTicks = isWoundInterruptionArena
   ? WOUND_INTERRUPTION_CHECKPOINTS
-  : isFreshLegWoundArena
-    ? [FRESH_LEG_WOUND_OPENING_TICK]
-    : [];
+  : isWoundMoraleArena
+    ? WOUND_MORALE_CHECKPOINTS
+    : isFreshLegWoundArena
+      ? [FRESH_LEG_WOUND_OPENING_TICK]
+      : [];
 const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropMode = SHIELD_DROP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropLabels = {
@@ -1761,6 +1778,7 @@ const hasTerrain =
   isWoundTimingArena ||
   isFreshLegWoundArena ||
   isWoundInterruptionArena ||
+  isWoundMoraleArena ||
   isShieldComparisonArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
@@ -1877,6 +1895,7 @@ const commandArenas = [
   'wound-timing',
   FRESH_LEG_WOUND_SCENARIO_ID,
   WOUND_INTERRUPTION_SCENARIO_ID,
+  WOUND_MORALE_SCENARIO_ID,
   SHIELD_GRIP_SCENARIO_ID,
   SHIELD_DROP_SCENARIO_ID,
   'weapon-pickup',
@@ -1980,6 +1999,8 @@ function commandArenaHref(
     params.set('leg', freshLegWoundMode);
   if (arena === WOUND_INTERRUPTION_SCENARIO_ID && woundInterruptionMode !== 'interrupted')
     params.set('interruption', woundInterruptionMode);
+  if (arena === WOUND_MORALE_SCENARIO_ID && woundMoraleMode !== 'rout')
+    params.set('wound-morale', woundMoraleMode);
   if (arena === SHIELD_GRIP_SCENARIO_ID && shieldGripMode !== 'injured')
     params.set('grip', shieldGripMode);
   if (arena === SHIELD_DROP_SCENARIO_ID && shieldDropMode !== 'injured')
@@ -2139,6 +2160,8 @@ function createCommandScenario() {
       return createFreshLegWoundScenario(freshLegWoundMode);
     case WOUND_INTERRUPTION_SCENARIO_ID:
       return createWoundInterruptionScenario(woundInterruptionMode);
+    case WOUND_MORALE_SCENARIO_ID:
+      return createWoundMoraleScenario(woundMoraleMode);
     case SHIELD_GRIP_SCENARIO_ID:
       return createShieldGripScenario(shieldGripMode);
     case SHIELD_DROP_SCENARIO_ID:
@@ -3740,6 +3763,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Wound Timing', 'wound-timing', isWoundTimingArena),
       scenario('Leg Wound', FRESH_LEG_WOUND_SCENARIO_ID, isFreshLegWoundArena),
       scenario('Wound Interruption', WOUND_INTERRUPTION_SCENARIO_ID, isWoundInterruptionArena),
+      scenario('Wound Morale', WOUND_MORALE_SCENARIO_ID, isWoundMoraleArena),
       scenario('Shield Grip', SHIELD_GRIP_SCENARIO_ID, isShieldGripArena),
       scenario('Shield Drop', SHIELD_DROP_SCENARIO_ID, isShieldDropArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
@@ -4684,6 +4708,7 @@ function CommandBattle({
     isWoundTimingArena ||
     isFreshLegWoundArena ||
     isWoundInterruptionArena ||
+    isWoundMoraleArena ||
     isShieldComparisonArena
       ? observation?.ownEntities.find(({ entityId }) => entityId === ENGAGEMENT_DEFENDER_ID)
       : undefined;
@@ -4701,7 +4726,11 @@ function CommandBattle({
       ? woundDefender.meleeState.phaseStartedTick
       : undefined;
   const firstWoundTrialContact =
-    (isShieldComparisonArena || isFreshLegWoundArena || isWoundInterruptionArena) && woundDefender
+    (isShieldComparisonArena ||
+      isFreshLegWoundArena ||
+      isWoundInterruptionArena ||
+      isWoundMoraleArena) &&
+    woundDefender
       ? observation?.meleeEvents?.find(({ targetId }) => targetId === woundDefender.entityId)
       : undefined;
   const woundTrialContactLabel = firstWoundTrialContact
@@ -4711,6 +4740,9 @@ function CommandBattle({
     isWoundInterruptionArena && woundDefender
       ? observation?.meleeEvents?.find(({ attackerId }) => attackerId === woundDefender.entityId)
       : undefined;
+  const woundMoraleGroup = isWoundMoraleArena
+    ? observation?.ownGroups.find(({ groupId }) => groupId === ENGAGEMENT_DEFENDER_GROUP_ID)
+    : undefined;
   const shieldGripReadiness =
     isShieldComparisonArena && woundDefender?.equipment && woundDefender.condition
       ? characterReadiness(
@@ -6742,6 +6774,7 @@ function CommandBattle({
                       isWoundTimingArena ||
                       isFreshLegWoundArena ||
                       isWoundInterruptionArena ||
+                      isWoundMoraleArena ||
                       isShieldComparisonArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
@@ -6847,6 +6880,8 @@ function CommandBattle({
                 'Leg Wound'
               ) : isWoundInterruptionArena ? (
                 'Wound Interruption'
+              ) : isWoundMoraleArena ? (
+                'Wound Morale'
               ) : isShieldDropArena ? (
                 'Shield Drop'
               ) : isShieldGripArena ? (
@@ -9036,6 +9071,64 @@ function CommandBattle({
                         ? `Tick ${firstSpearContact.tick} · ${firstSpearContact.result.replaceAll('-', ' ')}`
                         : '—'}
                     </dd>
+                  </div>
+                </dl>
+              )}
+            </section>
+          )}
+
+          {isWoundMoraleArena && (
+            <section className="command-preview__weather-bar" aria-label="Wound morale comparison">
+              <label>
+                Morale comparison
+                <select
+                  value={woundMoraleMode}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref(WOUND_MORALE_SCENARIO_ID),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('wound-morale', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {WOUND_MORALE_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {woundMoraleLabels[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>Resume to compare the opening hit and the defender’s response.</p>
+              {woundDefender && (
+                <dl>
+                  <div>
+                    <dt>Incoming strike</dt>
+                    <dd>{woundTrialContactLabel}</dd>
+                  </div>
+                  <div>
+                    <dt>Morale state</dt>
+                    <dd>{woundDefender.moraleState?.status ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Morale</dt>
+                    <dd>
+                      {woundDefender.condition?.morale === undefined
+                        ? '—'
+                        : `${(woundDefender.condition.morale * 100).toFixed(2)}%`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Available to move</dt>
+                    <dd>
+                      {woundMoraleGroup
+                        ? (woundMoraleGroup.movementMemberIds ?? woundMoraleGroup.memberIds).length
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Defender position</dt>
+                    <dd>{displayPoint(woundDefender.positionMeters)}</dd>
                   </div>
                 </dl>
               )}

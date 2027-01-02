@@ -95,3 +95,15 @@ Open **Wound Interruption**. Playback pauses at tick 9 for the incoming strike, 
 The **Flank cut with interruption** and **Flank cut under the previous rule** trials apply the same left-leg cut of severity 0.586747 at tick 9. Both spear wind-ups started at tick 1 with their strikes scheduled at tick 11. Both spent the same stamina. Under the trial rule, the wound interrupts the pending strike and keeps its original recovery deadline. Under the previous rule, the spear makes a shield contact at tick 11. The **Shield block** control likewise completes the pending spear strike. Both rules can start another wind-up at tick 27.
 
 The opt-in game rule uses a provisional 0.50 threshold for an individual newly applied melee injury to a surviving fighter still winding up. A 0.448239 test wound left the pending strike intact. Two strikes that resolved on the same tick remained committed even with a qualifying 0.638905 wound. The visible interrupted recovery shows a hit reaction followed by an ordinary stance or gait. The three drill replays matched byte for byte.
+
+## Wound Morale trial
+
+Open **Wound Morale**. Playback pauses at the tick-9 strike and again at tick 29 to show the defender’s response. The two flank trials use the same positions, equipment, seed and strike. The defender’s starting morale is the only gameplay setting that changes between them. The third comparison keeps the lower starting morale and puts the shield in the path of the strike.
+
+| Comparison | Morale just before and after the strike | State after contact |
+| --- | --- | --- |
+| Low morale, flank cut | 0.298792 → 0.181256 | Routing |
+| Steady morale, flank cut | 0.698792 → 0.581256 | Steady |
+| Low morale, shield block | 0.298788 → 0.298636 | Shaken |
+
+Both flank strikes cause the same 0.586747 left-leg cut and the same absolute morale loss. The routing defender stays in the group under Hold and leaves its ordered movement roster. It retreats more than 0.8 m by tick 29 without a command. Both controls hold position. All four warriors remain conscious in every run. The same Engagement Stance rules govern all three cases, and all three replays match byte for byte.
