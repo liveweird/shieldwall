@@ -5,10 +5,12 @@ import {
   parseScenario,
 } from '../../packages/contracts/src/index.js';
 import {
+  createCpuListeningPostScenario,
   createListeningYardScenario,
   createListeningYardClashScenario,
   LISTENING_SCOUT_ID,
 } from '../../packages/simulation/src/listeningYardScenario.js';
+import { createFrankishArchersScenario } from '../../packages/simulation/src/frankishEstateScenario.js';
 import { createWeatherScenario } from '../../packages/simulation/src/weatherScenario.js';
 
 const scenario = createListeningYardScenario();
@@ -16,6 +18,17 @@ const older = createWeatherScenario('daylight');
 const clashes = createListeningYardClashScenario();
 
 describe('Listening Yard contracts', () => {
+  it('reserves the listening-post and bow-support doctrines for their own rulesets', () => {
+    const post = createCpuListeningPostScenario();
+    const bowSupport = createFrankishArchersScenario('bow-support');
+    expect(parseScenario(post)).toEqual(post);
+    expect(parseScenario(bowSupport)).toEqual(bowSupport);
+    for (const previous of [scenario, older, bowSupport]) {
+      expect(() => parseScenario({ ...previous, skirmish: post.skirmish })).toThrow(ContractError);
+    }
+    expect(() => parseScenario({ ...post, skirmish: bowSupport.skirmish })).toThrow(ContractError);
+  });
+
   it('scopes authored patrol movement to the footstep ruleset', () => {
     expect(parseScenario(scenario)).toEqual(scenario);
     expect(parseScenario(clashes)).toEqual(clashes);

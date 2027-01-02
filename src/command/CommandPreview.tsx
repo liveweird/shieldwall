@@ -513,9 +513,9 @@ import {
   createFrankishEstateScenario,
 } from '../../packages/simulation/src/frankishEstateScenario.js';
 import {
+  createCpuListeningPostScenario,
   createListeningYardClashScenario,
   createListeningYardScenario,
-  LISTENING_YARD_LAYOUTS,
   type ListeningYardLayout,
 } from '../../packages/simulation/src/listeningYardScenario.js';
 import {
@@ -569,6 +569,8 @@ import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/
 import { campaignChapter, createCampaignScenario } from '../campaign/manifest.js';
 import { claimAttempt, completeAttempt, readCampaign } from '../campaign/storage.js';
 import { CriticalImpactComparison, criticalCasualties } from './CriticalImpactComparison.js';
+import { CombinedSkirmishControls } from './CombinedSkirmishControls.js';
+import { ListeningYardControls, type ListeningDrill } from './ListeningYardControls.js';
 import {
   ShieldRecoveryTrial,
   shieldPickupAction,
@@ -1361,9 +1363,12 @@ const isSkirmishArena = query.get('arena') === 'skirmish';
 const isRangedSkirmish = query.get('arena') === 'ranged-skirmish';
 const isCombinedSkirmishArena = query.get('arena') === 'combined-skirmish';
 const isMessengerCpuArena = query.get('arena') === 'messenger-cpu';
+const isListeningYardArena = query.get('arena') === 'listening-yard';
+const isCpuListeningPost = isListeningYardArena && query.get('listening-source') === 'cpu-post';
 const isSpectatorMode =
   !hasCampaignQuery &&
   (isMessengerCpuArena ||
+    isCpuListeningPost ||
     ((isSkirmishArena || isRangedSkirmish || isCombinedSkirmishArena) &&
       query.get('spectate') === '1'));
 const isRangedDrill = query.get('arena') === 'ranged';
@@ -1526,7 +1531,6 @@ const isWarDogsArena = query.get('arena') === 'war-dogs';
 const isFrankishArchersArena = query.get('arena') === 'frankish-archers';
 const isFrankishEstateArena = query.get('arena') === 'frankish-estate' || isFrankishArchersArena;
 const frankishDoctrine = query.get('doctrine') === 'shared' ? 'shared' : 'bow-support';
-const isListeningYardArena = query.get('arena') === 'listening-yard';
 const isVoiceYardArena = query.get('arena') === 'voice-yard';
 const isMessengerGateArena = query.get('arena') === 'messenger-gate';
 const isMessengerPursuitArena = query.get('arena') === 'messenger-pursuit';
@@ -1553,6 +1557,11 @@ const showsMountedControls =
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
 const combinedBowCommitment = isCombinedSkirmishArena && query.get('bow-commitment') === '1';
+const combinedWideBows =
+  isCombinedSkirmishArena &&
+  combinedSkirmishSize === 80 &&
+  !combinedBowCommitment &&
+  query.get('bow-position') === 'wide';
 const combinedSeedArgument = query.get('seed');
 const combinedSeed =
   isCombinedSkirmishArena &&
@@ -1569,6 +1578,11 @@ const packDeliveryLayout: PackDeliveryLayout =
 const listeningYardLayout: ListeningYardLayout =
   query.get('listening-layout') === 'rain' ? 'rain' : 'quiet';
 const listeningYardClashes = query.get('listening-source') === 'clashes';
+const listeningDrill: ListeningDrill = isCpuListeningPost
+  ? 'cpu-post'
+  : listeningYardClashes
+    ? 'clashes'
+    : 'footsteps';
 const terrainGateLayout: TerrainGateLayout =
   TERRAIN_GATE_LAYOUTS.find((layout) => layout === query.get('crossing-layout')) ?? 'narrow';
 const terrainGateLayoutLabels: Record<TerrainGateLayout, string> = {
@@ -2200,10 +2214,11 @@ function commandArenaHref(
     params.set('size', String(combinedSkirmishSize));
     if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
     if (combinedBowCommitment) params.set('bow-commitment', '1');
+    if (combinedWideBows) params.set('bow-position', 'wide');
   }
   if (arena === 'listening-yard') {
     if (listeningYardLayout === 'rain') params.set('listening-layout', 'rain');
-    if (listeningYardClashes) params.set('listening-source', 'clashes');
+    if (listeningDrill !== 'footsteps') params.set('listening-source', listeningDrill);
   }
   if (arena === 'voice-yard' && voiceYardLayout !== 'clear')
     params.set('voice-layout', voiceYardLayout);
@@ -2231,7 +2246,20 @@ function freeAnimalHref(drill: FreeAnimalDrill): string {
   return `/?${params.toString()}`;
 }
 
-function combinedSkirmishHref(size: 24 | 80 | 200, bowCommitment = combinedBowCommitment): string {
+function changeListeningYardConditions(layout: ListeningYardLayout, source: ListeningDrill) {
+  const next = new URL(commandArenaHref('listening-yard'), window.location.origin);
+  if (layout === 'quiet') next.searchParams.delete('listening-layout');
+  else next.searchParams.set('listening-layout', layout);
+  if (source === 'footsteps') next.searchParams.delete('listening-source');
+  else next.searchParams.set('listening-source', source);
+  window.location.assign(next);
+}
+
+function combinedSkirmishHref(
+  size: 24 | 80 | 200,
+  bowCommitment = combinedBowCommitment,
+  wideBows = combinedWideBows,
+): string {
   const params = new URLSearchParams({
     mode: 'command',
     arena: 'combined-skirmish',
@@ -2240,11 +2268,20 @@ function combinedSkirmishHref(size: 24 | 80 | 200, bowCommitment = combinedBowCo
   if (isSpectatorMode) params.set('spectate', '1');
   if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
   if (bowCommitment) params.set('bow-commitment', '1');
+  if (size === 80 && !bowCommitment && wideBows) params.set('bow-position', 'wide');
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
   }
   return `/?${params.toString()}`;
+}
+
+function changeCombinedSkirmishControls(
+  size: 24 | 80 | 200,
+  bowCommitment: boolean,
+  wideBows: boolean,
+) {
+  window.location.assign(combinedSkirmishHref(size, bowCommitment, wideBows));
 }
 
 function createCommandScenario() {
@@ -2336,6 +2373,7 @@ function createCommandScenario() {
     case 'shifting-traffic':
       return createShiftingTrafficScenario(shiftingTrafficMode);
     case 'listening-yard':
+      if (isCpuListeningPost) return createCpuListeningPostScenario(listeningYardLayout);
       return listeningYardClashes
         ? createListeningYardClashScenario(listeningYardLayout)
         : createListeningYardScenario(listeningYardLayout);
@@ -2363,6 +2401,7 @@ function createCommandScenario() {
           ? createCombinedEngagementModeScenario({ seed: combinedSeed })
           : createCombinedSkirmishScenario(combinedSkirmishSize, {
               bowCommitment: combinedBowCommitment,
+              ...(combinedWideBows ? { bowPosition: 'wide' } : {}),
             });
       if (combinedSeed !== undefined) scenario.seed = combinedSeed;
       if (isSpectatorMode && scenario.skirmish) {
@@ -7306,7 +7345,7 @@ function CommandBattle({
               ) : isFrankishEstateArena ? (
                 'Frankish Estate · Reed retinue versus Hill retinue'
               ) : isListeningYardArena ? (
-                `Listening Yard · ${listeningYardClashes ? 'Melee clashes · ' : ''}${listeningYardLayout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}`
+                `Listening Yard · ${isCpuListeningPost ? 'CPU listening post · ' : listeningYardClashes ? 'Melee clashes · ' : ''}${listeningYardLayout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}`
               ) : isVoiceYardArena ? (
                 `Voice Yard · ${voiceYardLayout === 'clear' ? 'Clear call' : voiceYardLayout === 'rain' ? 'Heavy rain' : 'Screened receiver'}`
               ) : isMessengerArena ? (
@@ -7479,9 +7518,11 @@ function CommandBattle({
                   : isFreeAnimalsArena
                     ? 'Observe the animals as they move and react'
                     : isListeningYardArena
-                      ? listeningYardClashes
-                        ? 'Listen for weapon clashes from behind the storehouse'
-                        : 'Listen for the hidden patrol without revealing its position'
+                      ? isCpuListeningPost
+                        ? 'Watch the scout respond to sounds from beyond the storehouse'
+                        : listeningYardClashes
+                          ? 'Listen for weapon clashes from behind the storehouse'
+                          : 'Listen for the hidden patrol without revealing its position'
                       : isRaisedDeckArena
                         ? 'Move both Reed walkers to the same X and Z on separate levels'
                         : isWinterMeadowArena
@@ -7656,7 +7697,7 @@ function CommandBattle({
               selectedGroupId={selectedGroupId}
               selectedEntityId={selectedEntityId}
               spearmanArtPreview={isSpearmanArtPreview}
-              showHeardSoundClasses={isListeningYardArena && listeningYardClashes}
+              showHeardSoundClasses={isListeningYardArena && listeningDrill !== 'footsteps'}
               moveDestination={
                 battleEnded || isSpectatorMode
                   ? null
@@ -10389,43 +10430,12 @@ function CommandBattle({
           )}
 
           {isCombinedSkirmishArena && (
-            <section
-              className="command-preview__weather-bar command-preview__structure-bar"
-              aria-label="Combined skirmish controls"
-            >
-              <label htmlFor="combined-size-setting">
-                Mixed population
-                <select
-                  id="combined-size-setting"
-                  value={String(combinedSkirmishSize)}
-                  onChange={(event) =>
-                    window.location.assign(
-                      combinedSkirmishHref(Number(event.target.value) as 24 | 80 | 200),
-                    )
-                  }
-                >
-                  <option value="24">24 actors</option>
-                  <option value="80">80 actors</option>
-                  <option value="200">200 actors</option>
-                </select>
-              </label>
-              <label htmlFor="combined-bow-setting">
-                CPU archer orders
-                <select
-                  id="combined-bow-setting"
-                  value={combinedBowCommitment ? 'finish' : 'standard'}
-                  onChange={(event) =>
-                    window.location.assign(
-                      combinedSkirmishHref(combinedSkirmishSize, event.target.value === 'finish'),
-                    )
-                  }
-                >
-                  <option value="standard">Standard orders</option>
-                  <option value="finish">Finish viable draws</option>
-                </select>
-              </label>
-              <span>Mounted, draft, dog-supported and foot units share one observed battle.</span>
-            </section>
+            <CombinedSkirmishControls
+              size={combinedSkirmishSize}
+              bowCommitment={combinedBowCommitment}
+              wideBows={combinedWideBows}
+              onChange={changeCombinedSkirmishControls}
+            />
           )}
 
           {isDromedaryArena && (
@@ -10549,61 +10559,12 @@ function CommandBattle({
           )}
 
           {isListeningYardArena && (
-            <section
-              className="command-preview__weather-bar command-preview__structure-bar"
-              aria-label="Listening Yard conditions"
-            >
-              <label htmlFor="listening-layout-setting">
-                Listening conditions
-                <select
-                  id="listening-layout-setting"
-                  value={listeningYardLayout}
-                  onChange={(event) => {
-                    const next = new URL(
-                      commandArenaHref('listening-yard'),
-                      window.location.origin,
-                    );
-                    const layout = event.target.value as ListeningYardLayout;
-                    if (layout === 'quiet') next.searchParams.delete('listening-layout');
-                    else next.searchParams.set('listening-layout', layout);
-                    window.location.assign(next);
-                  }}
-                >
-                  {LISTENING_YARD_LAYOUTS.map((layout) => (
-                    <option key={layout} value={layout}>
-                      {layout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label htmlFor="listening-source-setting">
-                Listening drill
-                <select
-                  id="listening-source-setting"
-                  value={listeningYardClashes ? 'clashes' : 'footsteps'}
-                  onChange={(event) => {
-                    const next = new URL(
-                      commandArenaHref('listening-yard'),
-                      window.location.origin,
-                    );
-                    if (event.target.value === 'clashes') {
-                      next.searchParams.set('listening-source', 'clashes');
-                    } else {
-                      next.searchParams.delete('listening-source');
-                    }
-                    window.location.assign(next);
-                  }}
-                >
-                  <option value="footsteps">Footsteps</option>
-                  <option value="clashes">Melee clashes</option>
-                </select>
-              </label>
-              <span>
-                {listeningYardClashes
-                  ? 'The clock pauses at the first clash, then again at tick 89. In rain, move the listener from X 0, Z 5 toward X 0, Z 2 after the first pause and resume to listen from cover.'
-                  : 'Reports give direction only: nearby footsteps may come from either side, with allegiance and range unknown. Move the listener from X 0, Z 5 toward X 0, Z 2 while remaining behind the storehouse.'}
-              </span>
-            </section>
+            <ListeningYardControls
+              observation={observation}
+              layout={listeningYardLayout}
+              source={listeningDrill}
+              onConditionsChange={changeListeningYardConditions}
+            />
           )}
 
           {isVoiceYardArena && (

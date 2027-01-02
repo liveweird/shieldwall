@@ -18,6 +18,7 @@ import {
 import { createWeatherDefinition } from './weatherScenario.js';
 
 export type CombinedSkirmishSize = 24 | 80 | 200;
+export type CombinedBowPosition = 'standard' | 'wide';
 
 export const COMBINED_MOUNT_TARGET: GroundPointMeters = { x: -24, z: -12 };
 export const COMBINED_CART_TARGET: GroundPointMeters = { x: -14, z: -10 };
@@ -137,6 +138,7 @@ function addFormationRows(
   role: 'line' | 'bow',
   count: number,
   facingRadians: number,
+  offsetXMeters = 0,
 ): void {
   const maximumRow = role === 'line' ? MAX_FORMATION_ROW : MAX_BOW_ROW;
   const equipment = role === 'line' ? SPEAR_LOADOUT : BOW_LOADOUT;
@@ -162,7 +164,7 @@ function addFormationRows(
           entityId,
           factionId,
           {
-            x: centerX + (index - (rowCount - 1) / 2) * FORMATION_SPACING_METERS,
+            x: centerX + (index - (rowCount - 1) / 2) * FORMATION_SPACING_METERS + offsetXMeters,
             y: 0,
             z: centerZ,
           },
@@ -276,7 +278,10 @@ function addSpecialists(
 /** A deterministic mixed-force battle with symmetric specialist roles and 24/80/200 actors. */
 export function createCombinedSkirmishScenario(
   size: CombinedSkirmishSize = 24,
-  { bowCommitment = false }: { readonly bowCommitment?: boolean } = {},
+  {
+    bowCommitment = false,
+    bowPosition = 'standard',
+  }: { readonly bowCommitment?: boolean; readonly bowPosition?: CombinedBowPosition } = {},
 ): Scenario {
   const entities: Scenario['entities'] = [];
   const groups: Scenario['groups'] = [];
@@ -285,17 +290,26 @@ export function createCombinedSkirmishScenario(
   const ordinaryHumansPerFaction = size / 2 - 7;
   const bowCount = size === 24 ? 2 : size === 80 ? 8 : 24;
   const lineCount = ordinaryHumansPerFaction - bowCount;
+  const wideBows = size === 80 && !bowCommitment && bowPosition === 'wide';
 
   for (const factionId of ['reed', 'hill'] as const) {
     const facingRadians = factionId === 'reed' ? Math.PI : 0;
+    const bowOffsetXMeters = wideBows && factionId === 'reed' ? 10 : 0;
     addFormationRows({ entities, groups }, factionId, 'line', lineCount, facingRadians);
-    addFormationRows({ entities, groups }, factionId, 'bow', bowCount, facingRadians);
+    addFormationRows(
+      { entities, groups },
+      factionId,
+      'bow',
+      bowCount,
+      facingRadians,
+      bowOffsetXMeters,
+    );
     addSpecialists({ entities, groups }, animals, vehicles, factionId);
   }
 
   return {
     schemaVersion: 1,
-    scenarioId: `m5-combined-skirmish-${size}`,
+    scenarioId: `m5-combined-skirmish-${size}${wideBows ? '-wide-bows' : ''}`,
     rulesetId: bowCommitment ? BOW_COMMITMENT_RULESET_ID : COMBINED_SKIRMISH_RULESET_ID,
     seed: 150_500 + size,
     tickHz: TICK_HZ,
