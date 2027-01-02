@@ -13,6 +13,10 @@ const commandIcons = {
   dismount: 'M4 20h10m-5-2V3m-4 11 4 4 4-4m1-8h6v4h-6',
   harness: 'M3 9h6v6H3zm12 0h6v6h-6zm-6 3h6',
   unharness: 'M3 9h6v6H3zm12 0h6v6h-6zm-5 5 4-4',
+  'dog-follow': 'M5 8h7l4 4-4 4H5m13-8 4 4-4 4',
+  'dog-hold': 'M7 6h10l4 4v4l-4 4H7l-4-4v-4zm3 3v6m4-6v6',
+  'dog-release': 'M3 15h5l4-6h9m-4-4 4 4-4 4M5 9v1',
+  'dog-recall': 'M8 5 3 10l5 5m-5-5h11a5 5 0 0 1 0 10h-3',
 } as const;
 
 export type BattlefieldCommandIcon = keyof typeof commandIcons;
