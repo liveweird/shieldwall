@@ -1009,7 +1009,7 @@
         "timeLimitTicks": { "type": "integer", "minimum": 30, "maximum": 18000 },
         "breakGraceTicks": { "type": "integer", "minimum": 1, "maximum": 1800 },
         "breakSteadyFraction": { "type": "number", "minimum": 0, "maximum": 0.5 },
-        "aiDoctrine": { "enum": ["bow-support"] }
+        "aiDoctrine": { "enum": ["bow-support", "listening-post"] }
       }
     },
     "BattleOutcome": {
@@ -2892,9 +2892,28 @@
         },
         {
           "if": { "properties": { "rulesetId": { "const": "l04-frankish-v2" } } },
-          "else": {
+          "then": {
             "properties": {
-              "skirmish": { "type": "object", "properties": { "aiDoctrine": false } }
+              "skirmish": {
+                "type": "object",
+                "properties": { "aiDoctrine": { "const": "bow-support" } }
+              }
+            }
+          },
+          "else": {
+            "if": { "properties": { "rulesetId": { "const": "l05-clashes-v1" } } },
+            "then": {
+              "properties": {
+                "skirmish": {
+                  "type": "object",
+                  "properties": { "aiDoctrine": { "const": "listening-post" } }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "skirmish": { "type": "object", "properties": { "aiDoctrine": false } }
+              }
             }
           }
         }

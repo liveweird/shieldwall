@@ -1007,7 +1007,7 @@ export interface SkirmishSpec {
   timeLimitTicks: number;
   breakGraceTicks: number;
   breakSteadyFraction: number;
-  aiDoctrine?: 'bow-support';
+  aiDoctrine?: 'bow-support' | 'listening-post';
 }
 export interface Terrain {
   cellsX: number;
