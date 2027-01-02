@@ -51,7 +51,6 @@ import {
   weaponPickupLoadout,
   weaponPickupPositionUnavailable,
 } from '../../packages/simulation/src/weaponPossession.js';
-import { shieldPickupLoadout } from '../../packages/simulation/src/shieldPossession.js';
 import {
   moveDestinationRejection,
   rotateOffset,
@@ -79,7 +78,6 @@ import {
   supportsSurfaceWaypointGroup,
   supportsTargetedChargeSkirmishRuleset,
   supportsWeaponLoss,
-  supportsShieldPickup,
   supportsWeaponPickup,
   supportsTerrainRuleset,
 } from '../../packages/simulation/src/rulesets.js';
@@ -446,7 +444,6 @@ import {
   createShieldPickupScenario,
   SHIELD_PICKUP_CHECKPOINTS,
   SHIELD_PICKUP_LAYOUTS,
-  SHIELD_PICKUP_RESERVE_ID,
   SHIELD_PICKUP_SCENARIO_ID,
 } from '../../packages/simulation/src/shieldPickupScenario.js';
 import { createWeaponPickupScenario } from '../../packages/simulation/src/weaponPickupScenario.js';
@@ -566,6 +563,11 @@ import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/
 import { campaignChapter, createCampaignScenario } from '../campaign/manifest.js';
 import { claimAttempt, completeAttempt, readCampaign } from '../campaign/storage.js';
 import { CriticalImpactComparison, criticalCasualties } from './CriticalImpactComparison.js';
+import {
+  ShieldRecoveryTrial,
+  shieldPickupAction,
+  type ShieldChoice,
+} from './ShieldRecoveryTrial.js';
 import { WoundResponseComparison } from './WoundResponseComparison.js';
 import './command.css';
 
@@ -1802,11 +1804,6 @@ const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip
 const shieldDropMode = SHIELD_DROP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldPickupLayout =
   SHIELD_PICKUP_LAYOUTS.find((layout) => layout === query.get('shield-pickup')) ?? 'friendly';
-const shieldPickupLabels = {
-  friendly: 'Clear reach',
-  blocked: 'Obstructed reach',
-  'weak-grip': 'Wounded shield arm',
-};
 const shieldDropLabels = {
   injured: 'Injured arm on the flank',
   centered: 'Injured arm behind the shield',
@@ -2978,12 +2975,6 @@ interface WeaponChoice {
   weaponId: string;
 }
 
-type ShieldPickupCommand = Extract<CommandOrder, { kind: 'pick-up-shield' }>;
-interface ShieldChoice {
-  selection: string;
-  shieldId: string;
-}
-
 function fieldWeaponAction(
   observation: FactionObservation,
   group: ObservedGroup,
@@ -3092,6 +3083,12 @@ function fieldWeaponAction(
   };
 }
 
+function changeShieldRecoveryLayout(layout: string) {
+  const next = new URL(commandArenaHref(SHIELD_PICKUP_SCENARIO_ID), window.location.origin);
+  next.searchParams.set('shield-pickup', layout);
+  window.location.assign(next);
+}
+
 function fieldShieldPickup(
   observation: FactionObservation,
   group: ObservedGroup,
@@ -3100,90 +3097,22 @@ function fieldShieldPickup(
   choice: ShieldChoice | null,
   terrain: TerrainModel | null,
 ) {
-  if (!supportsShieldPickup(observation.rulesetId)) return undefined;
-  const warrior = observation.ownEntities.find(
-    ({ entityId }) => entityId === selectedEntityId && group.memberIds.includes(entityId),
-  );
-  const selection = JSON.stringify([
-    observation.battleId,
-    group.groupId,
-    group.revision,
-    warrior?.entityId,
-  ]);
-  const action: BattlefieldCommandAction = {
-    slot: 'shield',
-    icon: 'pick-up-shield',
-    label: 'Pick up shield',
-  };
-  let unavailable: string | undefined;
-  if (selectionHasPendingRegroup(observation, [group], lifecycles)) {
-    unavailable = PENDING_REGROUP_UNAVAILABLE;
-  } else if (!warrior?.equipment) {
-    unavailable = 'Inspect one warrior to pick up a shield.';
-  } else if (!canFollowOrders(warrior)) {
-    unavailable = 'The selected warrior is unable to follow orders.';
-  } else if (!warrior.equipment.shieldMissing) {
-    unavailable = 'The selected warrior already carries a shield.';
-  } else if (observation.shieldPickups?.some(({ entityId }) => entityId === warrior.entityId)) {
-    unavailable = 'The selected warrior is picking up a shield.';
-  } else if (
-    pendingGroupLifecycles(group, lifecycles, observation.tick).some(({ command }) => {
-      const order = command.order;
-      return order.kind === 'pick-up-shield' && order.entityId === warrior.entityId;
-    })
-  ) {
-    unavailable = 'A shield pickup is pending.';
-  } else if (warrior.weaponState && warrior.weaponState.mode !== 'melee') {
-    unavailable = 'Switch to melee before picking up a shield.';
-  } else if (warrior.meleeState && warrior.meleeState.phase !== 'ready') {
-    unavailable = 'Wait for the selected warrior to finish their attack or recovery.';
-  }
-  if (!warrior || unavailable) {
-    return { action: { ...action, unavailable }, selection, order: undefined, targetId: undefined };
-  }
-
-  const candidates = (observation.groundShields ?? []).map((shield) => {
-    const position = weaponPickupPositionUnavailable(warrior, shield);
-    const reason =
-      position === 'height'
-        ? 'The shield is at a different height.'
-        : position === 'distance'
-          ? 'Move the warrior within reach of the shield.'
-          : !shieldPickupLoadout(warrior, shield)
-            ? 'The selected warrior cannot grip this shield.'
-            : observedWeaponPickupIsBlocked(observation, warrior, shield, terrain ?? undefined)
-              ? 'The path to the shield is blocked.'
-              : undefined;
-    return { shieldId: shield.shieldId, reason };
-  });
-  const chosenId = choice?.selection === selection ? choice.shieldId : undefined;
-  const eligible = candidates.filter(({ reason }) => reason === undefined);
-  const candidate = chosenId
-    ? candidates.find(({ shieldId }) => shieldId === chosenId)
-    : eligible.length === 1
-      ? eligible[0]
-      : candidates.length === 1
-        ? candidates[0]
-        : undefined;
-  const targetId = candidate?.shieldId;
-  const order: ShieldPickupCommand | undefined = targetId
-    ? { kind: 'pick-up-shield', entityId: warrior.entityId, shieldId: targetId }
+  const pendingRegroup = selectionHasPendingRegroup(observation, [group], lifecycles)
+    ? PENDING_REGROUP_UNAVAILABLE
     : undefined;
-  return {
-    action: {
-      ...action,
-      unavailable: candidate
-        ? candidate.reason
-        : chosenId
-          ? 'The selected shield is no longer visible.'
-          : candidates.length
-            ? 'Select a visible shield to pick up.'
-            : 'No visible shield to pick up.',
-    },
-    order,
-    targetId,
-    selection,
-  };
+  const pendingPickup = pendingGroupLifecycles(group, lifecycles, observation.tick).some(
+    ({ command: { order } }) =>
+      order.kind === 'pick-up-shield' && order.entityId === selectedEntityId,
+  );
+  return shieldPickupAction(
+    observation,
+    group,
+    selectedEntityId,
+    pendingRegroup,
+    pendingPickup,
+    choice,
+    terrain,
+  );
 }
 
 type PassengerFerryCommand = 'board-ferry' | 'disembark-ferry' | 'cross-ferry' | 'cancel-ferry';
@@ -5977,14 +5906,6 @@ function CommandBattle({
         )
       : undefined;
   const fieldEquipment = fieldWeapon ?? fieldShield;
-  const visibleGroundShields = observation?.groundShields ?? [];
-  const showShieldChoices =
-    fieldShield &&
-    visibleGroundShields.length > 0 &&
-    (visibleGroundShields.length > 1 || shieldChoice?.selection === fieldShield.selection);
-  const shieldPickupReserve = isShieldPickupArena
-    ? observation?.ownEntities.find(({ entityId }) => entityId === SHIELD_PICKUP_RESERVE_ID)
-    : undefined;
   const passengerFerry = observation
     ? stockFerryControls(observation, battlefieldGroupIds, lifecycles)
     : undefined;
@@ -9754,85 +9675,14 @@ function CommandBattle({
           )}
 
           {isShieldPickupArena && (
-            <section
-              className="command-preview__weather-bar command-preview__structure-bar"
-              aria-label="Shield recovery trial"
-            >
-              <label>
-                Recovery conditions
-                <select
-                  value={shieldPickupLayout}
-                  onChange={(event) => {
-                    const next = new URL(
-                      commandArenaHref(SHIELD_PICKUP_SCENARIO_ID),
-                      window.location.origin,
-                    );
-                    next.searchParams.set('shield-pickup', event.target.value);
-                    window.location.assign(next);
-                  }}
-                >
-                  {SHIELD_PICKUP_LAYOUTS.map((layout) => (
-                    <option key={layout} value={layout}>
-                      {shieldPickupLabels[layout]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <span>
-                Play to the first pause, inspect the Reed reserve behind the defender, and use Pick
-                up shield. Resume to check the pickup in progress and its outcome.
-              </span>
-              {shieldPickupReserve?.equipment && (
-                <dl>
-                  <div>
-                    <dt>Reserve shield</dt>
-                    <dd>
-                      {shieldPickupReserve.equipment.shieldMissing
-                        ? 'None'
-                        : getShieldProfile(shieldPickupReserve.equipment.shieldProfileId)?.label}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-              {showShieldChoices && (
-                <label>
-                  Shield to pick up
-                  <select
-                    value={fieldShield.targetId ?? ''}
-                    onChange={(event) =>
-                      setShieldChoice(
-                        event.target.value
-                          ? { selection: fieldShield.selection, shieldId: event.target.value }
-                          : null,
-                      )
-                    }
-                  >
-                    <option value="">Select a visible shield</option>
-                    {visibleGroundShields.map(({ shieldId, shieldProfileId, positionMeters }) => (
-                      <option key={shieldId} value={shieldId}>
-                        {getShieldProfile(shieldProfileId)?.label ?? shieldProfileId} ·{' '}
-                        {displayPoint(positionMeters)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {!!observation?.groundShields?.length && (
-                <ul aria-label="Visible shields on the ground">
-                  {observation.groundShields.map(({ shieldId, shieldProfileId, droppedTick }) => (
-                    <li key={shieldId} data-ground-shield-id={shieldId}>
-                      {getShieldProfile(shieldProfileId)?.label ?? shieldProfileId} · Dropped at
-                      tick {droppedTick}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {observation?.shieldPickups?.map(({ entityId, finishTick }) => (
-                <p key={entityId} role="status">
-                  {entityId} picking up a shield · Finishes at tick {finishTick}
-                </p>
-              ))}
-            </section>
+            <ShieldRecoveryTrial
+              observation={observation}
+              layout={shieldPickupLayout}
+              onLayoutChange={changeShieldRecoveryLayout}
+              action={fieldShield}
+              choice={shieldChoice}
+              onChoiceChange={setShieldChoice}
+            />
           )}
 
           {(isWeaponLossArena || isWeaponPickupArena) && (
