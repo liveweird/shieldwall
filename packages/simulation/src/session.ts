@@ -192,8 +192,11 @@ import {
   RAISED_BRIDGE_COMPANIES_RULESET_ID,
   RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
   RAISED_BRIDGE_RANK_RULESET_ID,
+  RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID,
   RAISED_BRIDGE_RANK_SIZE,
   supportsRaisedBridgeCompaniesRuleset,
+  supportsRaisedBridgeRankRuleset,
+  supportsBridgeCompanyWaypointGroup,
   supportsRaisedBridgeRuleset,
   OVERLAP_RULESET_ID,
   RAISED_DECK_WAYPOINTS_RULESET_ID,
@@ -616,6 +619,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case RAISED_BRIDGE_COMPANIES_RULESET_ID:
     case RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID:
     case RAISED_BRIDGE_RANK_RULESET_ID:
+    case RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID:
       return rulesetId;
     case ROCK_SHELTER_RULESET_ID:
       return ROCK_SHELTER_RULESET_ID;
@@ -2539,7 +2543,8 @@ export class BattleSession {
         this.advanceSurfaceMovement();
         if (
           supportsSurfaceWaypointGroup(this.scenario.rulesetId, 1) ||
-          supportsSurfaceWaypointGroup(this.scenario.rulesetId, 2)
+          supportsSurfaceWaypointGroup(this.scenario.rulesetId, 2) ||
+          this.scenario.rulesetId === RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID
         )
           this.advanceMoveWaypoints();
         if (!this.rangedCombat) this.publishPerception();
@@ -3891,10 +3896,7 @@ export class BattleSession {
   }
 
   private supportsCompanyWaypoints(group: GroupState): boolean {
-    return (
-      this.scenario.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID &&
-      group.memberIds.length === 2
-    );
+    return supportsBridgeCompanyWaypointGroup(this.scenario.rulesetId, group.memberIds.length);
   }
 
   private canEditMountedWaypoints(group: GroupState): boolean {
@@ -4431,7 +4433,7 @@ export class BattleSession {
   ): (readonly SurfaceRouteStep[])[] | undefined {
     if (
       this.supportsCompanyWaypoints(group) ||
-      this.scenario.rulesetId === RAISED_BRIDGE_RANK_RULESET_ID
+      supportsRaisedBridgeRankRuleset(this.scenario.rulesetId)
     )
       return planBridgeCompanyLeg(
         this.walkableStructure!,
@@ -11046,7 +11048,7 @@ function validateScenarioReferences(
     )
       invalidScenario(`Raised deck group ${group.groupId} must remain a singleton.`);
     if (supportsRaisedBridgeCompaniesRuleset(scenario.rulesetId)) {
-      if (scenario.rulesetId === RAISED_BRIDGE_RANK_RULESET_ID) {
+      if (supportsRaisedBridgeRankRuleset(scenario.rulesetId)) {
         if (group.memberIds.length > RAISED_BRIDGE_RANK_SIZE)
           invalidScenario(`Raised bridge group ${group.groupId} supports at most six warriors.`);
       } else if (group.memberIds.length > 2) {

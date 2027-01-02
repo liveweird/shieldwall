@@ -36,10 +36,10 @@ import {
 } from '../../packages/simulation/src/terrainProfiles.js';
 import {
   OVERLAP_V2_RULESET_ID,
-  RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
-  RAISED_BRIDGE_RANK_RULESET_ID,
   RAISED_DECK_WAYPOINTS_RULESET_ID,
   supportsRaisedBridgeCompaniesRuleset,
+  supportsRaisedBridgeRankRuleset,
+  supportsBridgeCompanyWaypointGroup,
   supportsRaisedBridgeRuleset,
   supportsSurfaceWaypointGroup,
   supportsMountedFordRuleset,
@@ -243,9 +243,8 @@ export function calculateRoutePreview(
   if (!group || !arena) return null;
 
   if (
-    observation.rulesetId === RAISED_BRIDGE_RANK_RULESET_ID ||
-    (observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID &&
-      group.memberIds.length === 2) ||
+    supportsRaisedBridgeRankRuleset(observation.rulesetId) ||
+    supportsBridgeCompanyWaypointGroup(observation.rulesetId, group.memberIds.length) ||
     (observation.rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID && group.memberIds.length === 1)
   ) {
     if (!destinationSurfaceId) return null;
@@ -664,16 +663,17 @@ function supportedWaypointRoutePreview(
   group: ObservedGroup,
   destinations: readonly MoveWaypoint[],
 ): RoutePreview | null {
-  const bridgeRank = observation.rulesetId === RAISED_BRIDGE_RANK_RULESET_ID;
+  const bridgeRank = supportsRaisedBridgeRankRuleset(observation.rulesetId);
   const company =
-    bridgeRank || observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID;
+    bridgeRank || supportsBridgeCompanyWaypointGroup(observation.rulesetId, group.memberIds.length);
   const structure = observation.walkableStructure;
   const memberIds = group.movementMemberIds ?? group.memberIds;
   if (
     !structure ||
-    !(bridgeRank
-      ? destinations.length === 1
-      : supportsSurfaceWaypointGroup(observation.rulesetId, group.memberIds.length)) ||
+    !(
+      (bridgeRank && destinations.length === 1) ||
+      supportsSurfaceWaypointGroup(observation.rulesetId, group.memberIds.length)
+    ) ||
     memberIds.length !== group.memberIds.length
   )
     return null;

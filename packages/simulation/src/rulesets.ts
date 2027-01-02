@@ -61,6 +61,7 @@ export const RAISED_BRIDGE_RULESET_ID = 'l20d-bridge-v1';
 export const RAISED_BRIDGE_COMPANIES_RULESET_ID = 'l20d-bridge-companies-v1';
 export const RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID = 'l20d-bridge-companies-v2';
 export const RAISED_BRIDGE_RANK_RULESET_ID = 'l20d-bridge-companies-v3';
+export const RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID = 'l20d-bridge-companies-v4';
 export const RAISED_BRIDGE_RANK_SIZE = 6;
 export const OVERLAP_COMBAT_RULESET_ID = 'l10-overlap-combat-v1';
 export const TOWER_RULESET_ID = 'l10-tower-v1';
@@ -362,7 +363,25 @@ export function supportsRaisedBridgeCompaniesRuleset(rulesetId: string | undefin
   return (
     rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID ||
     rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID ||
-    rulesetId === RAISED_BRIDGE_RANK_RULESET_ID
+    supportsRaisedBridgeRankRuleset(rulesetId)
+  );
+}
+
+export function supportsRaisedBridgeRankRuleset(rulesetId: string | undefined): boolean {
+  return (
+    rulesetId === RAISED_BRIDGE_RANK_RULESET_ID ||
+    rulesetId === RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID
+  );
+}
+
+export function supportsBridgeCompanyWaypointGroup(
+  rulesetId: string | undefined,
+  memberCount: number,
+): boolean {
+  return (
+    (rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID && memberCount === 2) ||
+    (rulesetId === RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID &&
+      memberCount === RAISED_BRIDGE_RANK_SIZE)
   );
 }
 
@@ -373,7 +392,7 @@ export function supportsSurfaceWaypointGroup(
   return (
     (memberCount === 1 &&
       (rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID || rulesetId === RAISED_BRIDGE_RULESET_ID)) ||
-    (memberCount === 2 && rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID)
+    supportsBridgeCompanyWaypointGroup(rulesetId, memberCount)
   );
 }
 
