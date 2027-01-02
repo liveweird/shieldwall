@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 
 const commandIcons = {
   move: 'M3 12h17m-7-7 7 7-7 7',
+  withdraw: 'M17 7h3v10h-3M4 12h11m-6-5-5 5 5 5',
   attack: 'm4 20 4-4m-2-2 4 4m-2-2L18 6l3-3-1 5L10 18',
   charge: 'm4 6 6 6-6 6m6-12 6 6-6 6m6-12 6 6-6 6',
   engage: 'm4 20 4-4m-2-2 4 4m-2-2L18 6l3-3-1 5L10 18M4 4l5 5m5 5 6 6m-5-2 3-3',

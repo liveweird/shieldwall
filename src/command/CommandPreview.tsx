@@ -38,6 +38,7 @@ import {
   hasMountedAttackWeapon,
   isObservedAttachedCombatTarget,
 } from '../../packages/simulation/src/mountedCombat.js';
+import { moveDestinationRejection } from '../../packages/simulation/src/movement.js';
 import { canEngage, canFollowOrders } from '../../packages/simulation/src/morale.js';
 import {
   DEFAULT_ENGAGEMENT_STANCE,
@@ -55,6 +56,7 @@ import {
   supportsMountedFordRuleset,
   supportsSurfaceWaypointGroup,
   supportsTargetedChargeSkirmishRuleset,
+  supportsTerrainRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
 import { WATER_DELIVERY_HANDLER_QUERY } from '../battlefield/dromedaryHandlerArt.js';
@@ -2148,6 +2150,74 @@ function selectedTransportTransitions(
   return transitioning;
 }
 
+function groundWithdrawal(
+  observation: FactionObservation,
+  groups: readonly ObservedGroup[],
+  lifecycles: readonly LifecycleEntry[],
+  destination: GroundPointMeters,
+  terrain: TerrainModel | null,
+  coordinateUnavailable?: string,
+) {
+  // Only withdrawal-enabled simulations publish shield stance, including unbraced warriors.
+  if (
+    !groups.length ||
+    !observation.ownEntities.some(({ shieldBraced }) => shieldBraced !== undefined)
+  )
+    return undefined;
+  const transitioning = selectedTransportTransitions(observation, groups, lifecycles);
+  if (groups.some((group) => !canPlanGroundWaypoints(observation, group, transitioning)))
+    return undefined;
+
+  const placements = battlefieldDestinations(observation, groups, destination);
+  const warriors = new Map(observation.ownEntities.map((entity) => [entity.entityId, entity]));
+  let unavailable = coordinateUnavailable;
+  if (!unavailable && transitioning.size)
+    unavailable = 'Wait for mounting, dismounting, or harnessing to finish.';
+  if (
+    !unavailable &&
+    (placements.length !== groups.length ||
+      groups.some(
+        (group) =>
+          !(group.movementMemberIds ?? group.memberIds).some((id) => {
+            const warrior = warriors.get(id);
+            return warrior !== undefined && canFollowOrders(warrior);
+          }),
+      ))
+  )
+    unavailable = 'A selected group has no warriors available to move.';
+
+  const bounds = observation.arenaBoundsMeters;
+  const terrainRequired = supportsTerrainRuleset(observation.rulesetId);
+  if (!unavailable && groups.length > 1) {
+    if (!bounds) unavailable = 'Waiting for battlefield destination data.';
+    else if (
+      terrainRequired &&
+      (!terrain ||
+        groups.some(({ moveDestinationOffsetsMeters }) => !moveDestinationOffsetsMeters?.length))
+    )
+      unavailable =
+        'This terrain requires formation footprints to check a shared withdrawal. Order each group individually.';
+  }
+  if (!unavailable && bounds) {
+    for (const { group, destination } of placements) {
+      const rejection = moveDestinationRejection(
+        destination,
+        group.moveDestinationOffsetsMeters ?? [],
+        bounds,
+        terrain ?? undefined,
+      );
+      if (rejection) {
+        unavailable =
+          rejection === 'outside-arena'
+            ? 'A selected group’s destination is outside the arena.'
+            : 'A selected group’s destination is in impassable terrain.';
+        break;
+      }
+    }
+  }
+  return { placements, unavailable };
+}
+
 function attackForGroup(
   observation: FactionObservation,
   group: ObservedGroup,
@@ -2302,6 +2372,7 @@ function prepareBattlefieldCommandActions({
   selectedMemberCount,
   commandUnavailable,
   coordinateMoveUnavailable,
+  withdrawal,
   combatUnavailable,
   commandTransportUnavailable,
   boardingUnavailable,
@@ -2320,6 +2391,7 @@ function prepareBattlefieldCommandActions({
   selectedMemberCount: number;
   commandUnavailable?: string;
   coordinateMoveUnavailable?: string;
+  withdrawal: ReturnType<typeof groundWithdrawal>;
   combatUnavailable?: string;
   commandTransportUnavailable?: string;
   boardingUnavailable?: string;
@@ -2350,6 +2422,14 @@ function prepareBattlefieldCommandActions({
         unavailable: commandUnavailable ?? commandTransportUnavailable,
       },
     );
+    if (withdrawal) {
+      commandActions.push({
+        slot: 'withdraw',
+        icon: 'withdraw',
+        label: 'Withdraw facing held',
+        unavailable: withdrawal.unavailable,
+      });
+    }
     for (const kind of ['attack', 'charge'] as const) {
       const eligibility = combatSelection?.[kind];
       if (!eligibility?.supported) continue;
@@ -4767,6 +4847,16 @@ function CommandBattle({
     selectedMemberCount: selectedCommandMembers.size,
     commandUnavailable,
     coordinateMoveUnavailable,
+    withdrawal: observation
+      ? groundWithdrawal(
+          observation,
+          commandGroups,
+          lifecycles,
+          enteredDestination,
+          terrainModel,
+          coordinateMoveUnavailable,
+        )
+      : undefined,
     combatUnavailable,
     commandTransportUnavailable,
     boardingUnavailable,
@@ -4782,6 +4872,10 @@ function CommandBattle({
 
   function issueBattlefieldCommand(icon: BattlefieldCommandIcon) {
     if (icon === 'move') return;
+    if (icon === 'withdraw') {
+      issueWithdrawal();
+      return;
+    }
     if (icon === 'attack' || icon === 'charge') {
       if (combatSelection && !ordersDisabled) toggleEnemyAim(icon, combatSelection.selection);
       return;
@@ -5181,6 +5275,35 @@ function CommandBattle({
         },
         group,
       );
+    }
+  }
+
+  function issueWithdrawal() {
+    const current = observationRef.current;
+    if (!current || coordinateMoveUnavailable || ordersDisabled) return;
+    const ids = [selectedGroupIdRef.current, ...additionalGroupIdsRef.current];
+    const groups = selectedBattlefieldGroups(current, ids);
+    if (
+      groups.length !== commandGroups.length ||
+      groups.length !== ids.length ||
+      groups.some(
+        (group) =>
+          !commandGroups.some(
+            ({ groupId, revision }) => groupId === group.groupId && revision === group.revision,
+          ),
+      )
+    )
+      return;
+    const withdrawal = groundWithdrawal(
+      current,
+      groups,
+      lifecyclesRef.current,
+      enteredDestination,
+      terrainModel,
+    );
+    if (!withdrawal || withdrawal.unavailable) return;
+    for (const { group, destination } of withdrawal.placements) {
+      submitOrder({ kind: 'move', style: 'withdraw', destinationMeters: destination }, group);
     }
   }
 
@@ -6836,25 +6959,6 @@ function CommandBattle({
                       onClick={() => updateWaypointDraft([])}
                     >
                       Plan waypoints
-                    </button>
-                  )}
-                  {supportsShieldwall && (
-                    <button
-                      type="button"
-                      disabled={!selectedGroup || ordersDisabled || selectedGroupOnFerry}
-                      onClick={() => {
-                        const x = Number(destinationX);
-                        const z = Number(destinationZ);
-                        if (Number.isFinite(x) && Number.isFinite(z))
-                          submitOrder({
-                            kind: 'move',
-                            destinationMeters: { x, z },
-                            ...(isRaisedDeckArena ? { destinationSurfaceId } : {}),
-                            style: 'withdraw',
-                          });
-                      }}
-                    >
-                      Withdraw facing held
                     </button>
                   )}
                 </div>
