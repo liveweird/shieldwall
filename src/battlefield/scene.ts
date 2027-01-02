@@ -80,7 +80,10 @@ import {
   KNIGHTS_TOWER_WALL_PREFIX,
   KNIGHTS_TOWER_WELL_ID,
 } from '../../packages/simulation/src/knightsTowerScenario.js';
-import { MARSH_BASIN_SCENARIO_ID } from '../../packages/simulation/src/marshBasinScenario.js';
+import {
+  MARSH_BASIN_RANK_SCENARIO_ID,
+  MARSH_BASIN_SCENARIO_ID,
+} from '../../packages/simulation/src/marshBasinScenario.js';
 import {
   ABANDONED_VILLAGE_RUBBLE_PREFIX,
   ABANDONED_VILLAGE_SCENARIO_ID,
@@ -2612,7 +2615,7 @@ export class BattlefieldScene {
         ? 'riverbank-port'
         : scenarioId?.startsWith('wooded-gorge-') || scenarioId === 'split-rock-shelter'
           ? 'wooded-gorge'
-          : scenarioId === MARSH_BASIN_SCENARIO_ID
+          : scenarioId === MARSH_BASIN_SCENARIO_ID || scenarioId === MARSH_BASIN_RANK_SCENARIO_ID
             ? 'marsh'
             : scenarioId === INHABITED_VILLAGE_SCENARIO_ID
               ? 'inhabited-village'
