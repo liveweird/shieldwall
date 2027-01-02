@@ -606,6 +606,22 @@ function battlefieldDestinations(
   }));
 }
 
+const OUTSIDE_SELECTION_DESTINATION = 'A selected group’s destination is outside the arena.';
+
+function sharedMoveLeavesArena(
+  observation: FactionObservation,
+  placements: ReturnType<typeof battlefieldDestinations>,
+): boolean {
+  const bounds = observation.arenaBoundsMeters;
+  return (
+    placements.length > 1 &&
+    bounds !== undefined &&
+    placements.some(
+      ({ destination }) => moveDestinationRejection(destination, [], bounds) !== undefined,
+    )
+  );
+}
+
 function ferryControlsGroup(observation: FactionObservation, groupId: string): boolean {
   return (
     observation.ferryContacts?.some(
@@ -2504,7 +2520,7 @@ function groundWithdrawal(
       if (rejection) {
         unavailable =
           rejection === 'outside-arena'
-            ? 'A selected group’s destination is outside the arena.'
+            ? OUTSIDE_SELECTION_DESTINATION
             : 'A selected group’s destination is in impassable terrain.';
         break;
       }
@@ -5403,7 +5419,14 @@ function CommandBattle({
     !Number.isFinite(enteredDestination.x) ||
     !Number.isFinite(enteredDestination.z)
       ? 'Enter destination coordinates.'
-      : undefined);
+      : observation &&
+          commandGroups.length > 1 &&
+          sharedMoveLeavesArena(
+            observation,
+            battlefieldDestinations(observation, commandGroups, enteredDestination),
+          )
+        ? OUTSIDE_SELECTION_DESTINATION
+        : undefined);
   const combatUnavailable =
     commandUnavailable ??
     commandTransportUnavailable ??
@@ -6138,6 +6161,10 @@ function CommandBattle({
     send({ kind: 'submit-command', command });
   }
 
+  function clearSharedMoveBoundsNotice() {
+    if (fieldOrderNotice === OUTSIDE_SELECTION_DESTINATION) setFieldOrderNotice('');
+  }
+
   function issueMove(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const current = observationRef.current;
@@ -6166,7 +6193,8 @@ function CommandBattle({
     }
     if (coordinateMoveUnavailable) return;
     const placements = battlefieldDestinations(current, groups, enteredDestination);
-    if (placements.length !== groups.length) return;
+    if (placements.length !== groups.length || sharedMoveLeavesArena(current, placements)) return;
+    clearSharedMoveBoundsNotice();
     for (const { group, destination } of placements) {
       submitOrder(
         {
@@ -6315,6 +6343,10 @@ function CommandBattle({
     const z = Math.round(point.z * 100) / 100;
     const placements = battlefieldDestinations(current, groups, { x, z });
     if (placements.length !== groups.length) return;
+    if (sharedMoveLeavesArena(current, placements)) {
+      setFieldOrderNotice(OUTSIDE_SELECTION_DESTINATION);
+      return;
+    }
     const facingRadians = gesture?.facingRadians;
     setDestinationX(String(x));
     setDestinationZ(String(z));
@@ -7781,6 +7813,7 @@ function CommandBattle({
                     value={destinationX}
                     onChange={(event) => {
                       setDestinationX(event.target.value);
+                      clearSharedMoveBoundsNotice();
                       clearDraftRoutePreview();
                     }}
                   />
@@ -7795,6 +7828,7 @@ function CommandBattle({
                     value={destinationZ}
                     onChange={(event) => {
                       setDestinationZ(event.target.value);
+                      clearSharedMoveBoundsNotice();
                       clearDraftRoutePreview();
                     }}
                   />

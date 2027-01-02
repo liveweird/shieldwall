@@ -6,6 +6,9 @@ usage() {
   cat >&2 <<EOF
 Usage: $0 <preview-base-url> <new-output-directory>
 
+Use SHIELDWALL_QUALIFICATION_CASE=firelight-handoffs with a Vite dev server
+to measure matched stable and alternating local firelight rankings.
+
 Environment:
   SHIELDWALL_QUALIFICATION_CHROME_EXECUTABLE
       Host Chrome executable (default: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome)
@@ -179,13 +182,18 @@ if [ -n "$profile_mode" ]; then
   )
 fi
 
+driver_script=scripts/qualification/browser.ts
+if [ "${SHIELDWALL_QUALIFICATION_CASE:-}" = 'firelight-handoffs' ]; then
+  driver_script=scripts/qualification/firelightHandoffs.ts
+fi
+
 set +e
 docker run --pull=never --rm --init --shm-size 1g \
   --mount "type=bind,source=$profile/DevToolsActivePort,target=/run/shieldwall-cdp,readonly" \
   --env SHIELDWALL_QUALIFICATION_CDP_PORT_FILE=/run/shieldwall-cdp \
   --env "SHIELDWALL_QUALIFICATION_BASE_URL=$preview_base_url" \
   "${driver_arguments[@]}" \
-  "$driver_image_id" pnpm exec tsx scripts/qualification/browser.ts \
+  "$driver_image_id" pnpm exec tsx "$driver_script" \
   >"$output_directory/report.json" 2>"$output_directory/driver.log"
 driver_status=$?
 set -e
