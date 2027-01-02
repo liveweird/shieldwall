@@ -133,6 +133,12 @@ test('blocks battlefield Move during pending boarding and after passengers board
   const passenger = ['reed-ferry-crew', 'reed-passenger-1'] as const;
   const landingGuard = ['reed-landing-guard', 'reed-guard-1'] as const;
   const pending = await selectGroupPair(page, passenger, landingGuard);
+  const board = page
+    .getByRole('group', { name: 'Battlefield commands' })
+    .getByRole('button', { name: 'Board ferry', exact: true });
+  await expect(board).toBeDisabled();
+  await expect(board).toHaveAccessibleDescription('Select one group to use the ferry.');
+  await board.press('Enter');
   const pendingGround = {
     x: pending.point.x(pending.second.x) - 48,
     y: pending.point.y(pending.second.y) - 20,
@@ -153,6 +159,16 @@ test('blocks battlefield Move during pending boarding and after passengers board
   await expect(orders).toHaveCount(2);
 
   const { canvas, point, second: guard } = await selectGroupPair(page, passenger, landingGuard);
+  const disembark = page
+    .getByRole('group', { name: 'Battlefield commands' })
+    .getByRole('button', { name: 'Disembark', exact: true });
+  await expect(disembark).toBeDisabled();
+  await expect(disembark).toHaveAccessibleDescription('Select one group to use the ferry.');
+  const cross = page.getByRole('button', { name: 'Cross to other landing', exact: true });
+  await expect(cross).toBeDisabled();
+  await expect(cross).toHaveAccessibleDescription('Select one group to use the ferry.');
+  await expect(ferry).toHaveText('Passengers aboard. Select one group to use the ferry.');
+  await disembark.press('Enter');
   await expect(move).toBeDisabled();
   await expect(move).toHaveAccessibleDescription(
     'Disembark the selected groups to give this order.',
