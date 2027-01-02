@@ -65,7 +65,7 @@ export function planBridgeCompanyRoute(
   return route;
 }
 
-/** Plan one leg for a two-person company in member order, ignoring external occupancy. */
+/** Plan a company leg in member order, ignoring external occupancy. */
 export function planBridgeCompanyLeg(
   geometry: WalkableStructureGeometry,
   origins: readonly SupportedPosition[],
@@ -74,7 +74,7 @@ export function planBridgeCompanyLeg(
   supportId: Identifier,
   radiusMeters: number,
 ): { destinations: SupportedPosition[]; routes: (readonly SurfaceRouteStep[])[] } | undefined {
-  if (origins.length !== 2 || offsets.length !== 2 || geometry.connection(supportId))
+  if (!origins.length || offsets.length !== origins.length || geometry.connection(supportId))
     return undefined;
   if (!geometry.supportPose(supportId, anchor, radiusMeters)) return undefined;
   const destinations: SupportedPosition[] = [];
@@ -92,35 +92,39 @@ export function planBridgeCompanyLeg(
     destinations.push(destination);
     routes.push(route);
   }
-  const [left, right] = destinations.map(({ positionMeters }) => positionMeters);
-  if (
-    supportedSweepsConflict(
-      { from: left, to: left },
-      { from: right, to: right },
-      radiusMeters * 2,
-      SUPPORTED_BODY_HEIGHT_METERS,
-    )
-  )
-    return undefined;
-
-  // A member can settle while the other still needs the shared ramp and its exit path.
+  const diameter = radiusMeters * 2;
   for (const [index, { positionMeters: settled }] of destinations.entries()) {
-    const other = 1 - index;
-    let previous = origins[other];
-    let passedRamp = geometry.connection(previous.supportId) !== undefined;
-    for (const next of routes[other]) {
-      passedRamp ||= geometry.connection(next.supportId) !== undefined;
+    for (const [other, destination] of destinations.entries()) {
+      if (other === index) continue;
+      const settledSweep = { from: settled, to: settled };
       if (
-        (passedRamp || next.kind === 'approach') &&
+        other > index &&
         supportedSweepsConflict(
-          { from: previous.positionMeters, to: next.positionMeters },
-          { from: settled, to: settled },
-          radiusMeters * 2,
+          settledSweep,
+          { from: destination.positionMeters, to: destination.positionMeters },
+          diameter,
           SUPPORTED_BODY_HEIGHT_METERS,
         )
       )
         return undefined;
-      previous = next;
+
+      // A member can settle while another still needs the shared ramp and exit path.
+      let previous = origins[other];
+      let passedRamp = geometry.connection(previous.supportId) !== undefined;
+      for (const next of routes[other]) {
+        passedRamp ||= geometry.connection(next.supportId) !== undefined;
+        if (
+          (passedRamp || next.kind === 'approach') &&
+          supportedSweepsConflict(
+            { from: previous.positionMeters, to: next.positionMeters },
+            settledSweep,
+            diameter,
+            SUPPORTED_BODY_HEIGHT_METERS,
+          )
+        )
+          return undefined;
+        previous = next;
+      }
     }
   }
   return { destinations, routes };

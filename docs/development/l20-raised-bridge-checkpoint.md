@@ -46,3 +46,11 @@ cmp bridge-company.json bridge-company-replayed.json
 ## Ordinary battlefield movement
 
 Ordinary primary clicks pick the raised deck and the far bank. One Move carries the two-warrior rank across both ramps. Ground waypoints still guide both routes in Causeway and Ford. The Field briefing describes each route. Five focused browser cases passed on the extracted game files, and ten standard browser cases passed on the final archive. All five headless replays matched exactly. The full verification ran 1,528 tests and the local preview served all 139 game files with matching hashes. [Bridge and Ford prerelease](https://github.com/liveweird/shieldwall/releases/tag/bridge-and-ford).
+
+## Six-warrior rank
+
+Open **Raised Bridge rank**. Select the Reed rank and click ground on the far bank at X −6, Z 14. The ordinary Move carries the six warriors onto both ramps in single file and reforms them across six slots on the far bank. The route preview and order check use the same per-warrior routes and landing footprint. The deck cannot hold the full rank. The request to settle at Z 12 also leaves too little room for the outer warriors to pass their teammates.
+
+The northbound rank arrived at tick 2,046. Both directions passed the individual support and elevation checks, including all 15 pair sweeps per tick. The two ramps each hosted at most one warrior of the rank at a time, and different supports could be occupied concurrently. The final bank positions range from X −8.5 to −3.5 at one-metre intervals.
+
+A held rank resumes from its actual supports when the player reissues Move. A watcher standing in the outer receiving slot keeps the rank from reporting arrival. When the watcher clears the slot, the original Move finishes. All three archived two-warrior v2 controls match byte for byte. The six-warrior rank uses one direct destination per Move.
