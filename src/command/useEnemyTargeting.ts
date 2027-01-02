@@ -10,6 +10,7 @@ export interface EnemyOrderContext {
   groups: ObservedGroup[];
   target: FactionObservation['enemyContacts'][number];
   selection: string;
+  mountedAttack: boolean;
   attack: Eligibility;
   charge: Eligibility;
   canAttack: boolean;
@@ -36,10 +37,14 @@ export function enemySelectionKey(
   observation: FactionObservation,
   groups: readonly ObservedGroup[],
 ): string {
+  const selectedMembers = new Set(groups.flatMap(({ memberIds }) => memberIds));
   return JSON.stringify([
     observation.battleId,
     observation.factionId,
     groups.map(({ groupId, revision }) => [groupId, revision]),
+    observation.mounts
+      ?.filter(({ riderEntityId }) => selectedMembers.has(riderEntityId))
+      .map(({ riderEntityId, horseEntityId, phase }) => [riderEntityId, horseEntityId, phase]),
   ]);
 }
 

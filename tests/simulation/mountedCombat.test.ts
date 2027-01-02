@@ -98,6 +98,30 @@ describe('S25 mounted combat contacts', () => {
     );
   });
 
+  it('does not lead controlled Attack acquisition while the mount coasts from canter', () => {
+    const rider = warrior('reed-rider', 'reed', { x: 0, y: 0.45, z: 0 });
+    const target = warrior('hill-foot', 'hill', { x: 0, y: 0, z: 3 });
+    const mount = {
+      state: horse('reed-horse', 0, 'canter', 4),
+      factionId: rider.factionId,
+      riderEntityId: rider.entityId,
+      controlledAttack: true,
+    } as const;
+    const melee = new MeleeCombat(47);
+    melee.initialize([rider, target]);
+    const attackers = new Set([rider.entityId]);
+    melee.prepareTick(1, [rider, target], attackers);
+    melee.acquireAttacks(
+      1,
+      [rider, target],
+      attackers,
+      'all-visible-sandbox',
+      undefined,
+      context([], [mount]),
+    );
+    expect(rider.meleeState?.phase).toBe('ready');
+  });
+
   it('leads canter acquisition but still requires physical forward contact', () => {
     const runCharge = (turnAway: boolean) => {
       const rider = warrior('reed-rider', 'reed', { x: 0, y: 0.45, z: 0 });

@@ -107,7 +107,12 @@ import {
   meleeLaneIsBlocked,
 } from './combatFormation.js';
 import { fallenBodyContact, firstBodyContact } from './meleeGeometry.js';
-import { type HorseCombatHit, type MountedCombatContext } from './mountedCombat.js';
+import {
+  hasMountedAttackWeapon,
+  MOUNTED_ATTACK_STANDOFF_METERS,
+  type HorseCombatHit,
+  type MountedCombatContext,
+} from './mountedCombat.js';
 import { ProjectileSystem } from './projectiles.js';
 import { RangedCombat, type RangedDiagnosticEvent } from './ranged.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
@@ -615,6 +620,8 @@ interface GroupState {
   // An untouched route can derive its references from the movement command and stop indices.
   moveWaypointRefs?: MoveWaypointRef[];
   attackApproach?: { position: GroundPointMeters; ranged: boolean; memberId: Identifier };
+  mountedAttackTargetId?: Identifier;
+  mountedAttackFacingRadians?: number;
   pendingDestinationFacingRadians?: number;
   // March headings can change independently of the footprint's orientation.
   movementFrameFacingRadians: number;
@@ -3103,6 +3110,9 @@ export class BattleSession {
           revision: group.revision,
           memberIds: group.memberIds,
           activeOrder: group.activeOrder,
+          ...(group.mountedAttackTargetId
+            ? { mountedAttackTargetId: group.mountedAttackTargetId }
+            : {}),
           ...(group.movement === undefined ? {} : { movement: this.observedGroupMovement(group)! }),
           ...(group.formation === undefined ? {} : { formation: group.formation }),
           ...(group.engagementStance === undefined
@@ -3402,6 +3412,19 @@ export class BattleSession {
     }
     if (group.revision !== command.groupRevision) return 'stale-group';
     const order = command.order;
+    if (order.kind === 'attack') {
+      if (
+        (this.scenario.rulesetId !== MOUNTED_COMBAT_RULESET_ID &&
+          this.scenario.rulesetId !== MOUNTED_CHARGE_RULESET_ID) ||
+        command.delivery !== undefined ||
+        !this.mountedAttackRider(group)
+      )
+        return 'unsupported-order';
+      const sight = phase === 'submission' ? this.perceptionFrame : this.makePerceptionFrame();
+      return sight && this.visibleAttackContact(boundFactionId, order.targetEntityId, sight)
+        ? undefined
+        : 'target-unavailable';
+    }
     const surfaceWaypoints = this.supportsSurfaceWaypoints(group);
     if (
       order.kind === 'move' &&
@@ -4459,6 +4482,7 @@ export class BattleSession {
               (rejection === 'unsupported-order' || rejection === 'courier-busy')) ||
             ((isWaypointEdit(order) ||
               order.kind === 'charge' ||
+              order.kind === 'attack' ||
               (order.kind === 'move' && order.remainingWaypointsMeters?.some(isSurfaceWaypoint))) &&
               (rejection === 'unsupported-order' ||
                 rejection === 'waypoint-queue-full' ||
@@ -4723,6 +4747,14 @@ export class BattleSession {
           },
         });
         continue;
+      } else if (order.kind === 'attack') {
+        this.meleeCombat!.interruptAttack(
+          this.entityById.get(group.memberIds[0])!,
+          this.currentTick,
+        );
+        group.activeOrder = { kind: 'hold' };
+        this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
+        group.mountedAttackTargetId = order.targetEntityId;
       } else if (order.kind === 'queue-waypoint' || order.kind === 'queue-attack') {
         const waypoint = this.queuedWaypoint(group, order)!;
         const move = unfinishedMove(group, this.currentTick);
@@ -4916,6 +4948,11 @@ export class BattleSession {
   }
 
   private installMovementOrder(group: GroupState, order: GroupOrder, commandId: Identifier): void {
+    if (group.mountedAttackTargetId) {
+      this.meleeCombat!.interruptAttack(this.entityById.get(group.memberIds[0])!, this.currentTick);
+      group.mountedAttackTargetId = undefined;
+      group.mountedAttackFacingRadians = undefined;
+    }
     if (order.kind !== 'move' || group.movement?.commandId !== commandId) {
       group.moveWaypointRefs = undefined;
       group.attackApproach = undefined;
@@ -5951,6 +5988,75 @@ export class BattleSession {
     return riderLoadKilograms(rider) + (this.mountedChargeLoads.get(rider.entityId) ?? 0);
   }
 
+  private mountedAttackRider(group: GroupState): LivingEntity | undefined {
+    if (group.memberIds.length !== 1) return undefined;
+    const rider = this.entityById.get(group.memberIds[0])!;
+    const mount = this.mounts?.get(rider.entityId);
+    if (
+      mount?.phase !== 'mounted' ||
+      rider.speciesId !== 'human' ||
+      !canEngage(rider) ||
+      !hasMountedAttackWeapon(rider) ||
+      this.animals!.states.some(
+        (horse) => horse.entityId === mount.horseEntityId && horse.activity === 'incapacitated',
+      )
+    )
+      return undefined;
+    return rider;
+  }
+
+  private refreshMountedAttacks(sight: VisualFrame | undefined, steer: boolean): void {
+    for (const group of this.groups.values()) {
+      if (!group.mountedAttackTargetId) continue;
+      const rider = this.mountedAttackRider(group);
+      const contact =
+        rider &&
+        sight &&
+        this.visibleAttackContact(group.factionId, group.mountedAttackTargetId, sight);
+      if (!rider || !contact) {
+        this.installMovementOrder(group, group.activeOrder, group.movement!.commandId!);
+        this.updateMountedProgress(group, 'holding');
+        continue;
+      }
+      if (!steer) continue;
+      const target = contact.positionMeters;
+      const direction =
+        distanceSquared(target, rider.positionMeters) > 1e-8
+          ? normalizedTravelFacing(target, rider.positionMeters)
+          : rider.facingRadians + Math.PI;
+      const horseRadius = animalProfile('horse-v1').body.clearanceRadiusMeters;
+      const angles = [
+        0,
+        Math.PI / 6,
+        -Math.PI / 6,
+        Math.PI / 3,
+        -Math.PI / 3,
+        Math.PI / 2,
+        -Math.PI / 2,
+        Math.PI,
+      ];
+      const destination = angles
+        .map((offset) => ({
+          x: target.x + Math.sin(direction + offset) * MOUNTED_ATTACK_STANDOFF_METERS,
+          z: target.z + Math.cos(direction + offset) * MOUNTED_ATTACK_STANDOFF_METERS,
+        }))
+        .find((point) =>
+          staticSweepIsClear(
+            { from: point, to: point, deviationMeters: horseRadius - CHARACTER_RADIUS_METERS },
+            this.scenario.arenaBoundsMeters,
+            this.physicalLayout.obstacles,
+          ),
+        );
+      if (destination)
+        this.mountedDestinations.set(group, new Map([[rider.entityId, destination]]));
+      else this.mountedDestinations.delete(group);
+      group.mountedAttackFacingRadians = normalizedTravelFacing(
+        destination ?? rider.positionMeters,
+        target,
+      );
+    }
+  }
+
   private ridingInputs(): ReadonlyMap<Identifier, AnimalRidingInput> | undefined {
     if (!this.mounts?.size && !this.harnesses?.size && !this.warDogs) return undefined;
     const inputs = new Map<Identifier, AnimalRidingInput>();
@@ -6068,11 +6174,14 @@ export class BattleSession {
               : 'walk'
             : isCharge(order)
               ? 'canter'
-              : order.kind === 'move' && !isWithdrawal(order)
+              : group.mountedAttackTargetId || (order.kind === 'move' && !isWithdrawal(order))
                 ? 'trot'
                 : 'walk',
           destinationMeters,
           ...(order.kind === 'form' ? { facingRadians: order.formation.facingRadians } : {}),
+          ...(group.mountedAttackFacingRadians !== undefined
+            ? { facingRadians: group.mountedAttackFacingRadians }
+            : {}),
         });
       }
     }
@@ -8490,6 +8599,8 @@ export class BattleSession {
       this.vehicles?.beginMovementTick();
       const ambientSightRange = this.environment!.current.ambientSightRangeMeters;
       const dynamicSight = vehicleSightConditions(this.vehicles?.states ?? [], this.fireSight);
+      if (orderedGroups.some((group) => group.mountedAttackTargetId))
+        this.refreshMountedAttacks(this.makePerceptionFrame(), true);
       this.animals.advance(this.currentTick, {
         warriorStarts: startPositions,
         warriorSweeps: accepted,
@@ -9303,6 +9414,17 @@ export class BattleSession {
     const useStance = supportsEngagementStance(this.scenario.rulesetId) && sight !== undefined;
     const intents = new Map<string, CombatIntent>();
     for (const group of this.groups.values()) {
+      const mountedTarget = group.mountedAttackTargetId;
+      if (mountedTarget) {
+        const rider = this.mountedAttackRider(group);
+        if (rider && sight && this.visibleAttackContact(group.factionId, mountedTarget, sight))
+          intents.set(rider.entityId, {
+            kind: 'melee',
+            targets: new Set([mountedTarget]),
+            orderedTarget: mountedTarget,
+          });
+        continue;
+      }
       const targetId = this.activeAttackTarget(group);
       if (targetId) {
         const contact =
@@ -9571,6 +9693,11 @@ export class BattleSession {
           ),
         )
       : undefined;
+    const controlledRiders = new Set(
+      [...this.groups.values()].flatMap((group) =>
+        group.mountedAttackTargetId ? group.memberIds : [],
+      ),
+    );
     return {
       ...(calibratedCharge ? { calibratedCharge } : {}),
       horses: this.animals!.states.flatMap((state) => {
@@ -9581,6 +9708,9 @@ export class BattleSession {
               {
                 state,
                 riderEntityId: rider?.entityId,
+                ...(rider && controlledRiders.has(rider.entityId)
+                  ? { controlledAttack: true }
+                  : {}),
                 ...(rider &&
                 chargingRiders?.has(rider.entityId) &&
                 this.mounts?.get(rider.entityId)?.phase === 'mounted'
@@ -9649,7 +9779,12 @@ export class BattleSession {
         ? this.entities.filter(({ entityId }) => !this.ferries!.hasEntityAboard(entityId))
         : this.entities;
     this.acoustics?.advance(tick, this.entities, startPositions, this.environment!.current);
-    const priorAutomaticCombat = this.automaticCombatIntents();
+    const hasMountedAttacks = [...this.groups.values()].some(
+      (group) => group.mountedAttackTargetId,
+    );
+    const freshMountedSight = hasMountedAttacks ? this.makePerceptionFrame() : undefined;
+    if (hasMountedAttacks) this.refreshMountedAttacks(freshMountedSight, false);
+    const priorAutomaticCombat = this.automaticCombatIntents(freshMountedSight);
     melee.prepareTick(
       tick,
       this.entities,
@@ -9801,6 +9936,7 @@ export class BattleSession {
     const acquisitionSight = this.changedMountRiders.size
       ? this.makePerceptionFrame()
       : actionSight;
+    if (hasMountedAttacks) this.refreshMountedAttacks(acquisitionSight, false);
     this.reconcileMovementParticipants();
     this.refreshShieldBraces();
     const automatic = this.automaticCombatIntents(acquisitionSight);

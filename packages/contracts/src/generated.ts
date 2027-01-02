@@ -179,6 +179,10 @@ export type CommandOrder =
       targetEntityId: Identifier;
     }
   | {
+      kind: 'attack';
+      targetEntityId: Identifier;
+    }
+  | {
       kind: 'remove-waypoint';
       target: MoveWaypointRef;
     }
@@ -1149,6 +1153,7 @@ export interface ObservedGroup {
    */
   memberIds: Identifier[];
   activeOrder: GroupOrder;
+  mountedAttackTargetId?: Identifier;
   movement?: GroupMovementState;
   formation?: FormationSpec;
   engagementStance?: EngagementStance;

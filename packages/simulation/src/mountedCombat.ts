@@ -1,8 +1,24 @@
 import type {
   AnimalReplayState,
+  LivingEntity,
   MountedChargeContact,
   PositionMeters,
 } from '../../contracts/src/index.js';
+import { getWeaponProfile } from './equipment.js';
+
+// Keep the horse outside the foot target's collision envelope.
+export const MOUNTED_ATTACK_STANDOFF_METERS = 1.6;
+
+export function hasMountedAttackWeapon(rider: LivingEntity): boolean {
+  const { equipment, weaponState } = rider;
+  return (
+    equipment !== undefined &&
+    !equipment.weaponMissing &&
+    (weaponState === undefined || weaponState.mode === 'melee') &&
+    (getWeaponProfile(equipment.weaponProfileId)?.reachMeters ?? 0) >=
+      MOUNTED_ATTACK_STANDOFF_METERS
+  );
+}
 
 export interface MountedHorseCombatant {
   /** S27 also carries authored trained dogs through this compatibility adapter. */
@@ -10,6 +26,7 @@ export interface MountedHorseCombatant {
   readonly factionId?: string;
   readonly riderEntityId?: string;
   readonly chargeLoadKilograms?: number;
+  readonly controlledAttack?: true;
   /** Tick-start pose used for relative projectile sweeps. */
   readonly startPositionMeters?: PositionMeters;
 }

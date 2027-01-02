@@ -3116,6 +3116,15 @@
         },
         {
           "type": "object",
+          "required": ["kind", "targetEntityId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "attack" },
+            "targetEntityId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "target"],
           "additionalProperties": false,
           "properties": {
@@ -3503,6 +3512,7 @@
         "activeOrder": {
           "$ref": "#/$defs/GroupOrder"
         },
+        "mountedAttackTargetId": { "$ref": "#/$defs/Identifier" },
         "movement": {
           "$ref": "#/$defs/GroupMovementState"
         },

@@ -427,6 +427,10 @@ export class MeleeCombat {
   }
 
   abandonWeapon(entity: LivingEntity, tick: number): void {
+    this.interruptAttack(entity, tick);
+  }
+
+  interruptAttack(entity: LivingEntity, tick: number): void {
     this.cancelWindUp(entity, tick);
   }
 
@@ -447,7 +451,7 @@ export class MeleeCombat {
     const hand = handPosition(attacker, profile.handLateralOffsetMeters);
     const attackerMount = horseForRider(mounted, attacker.entityId);
     const canterLeadMeters =
-      attackerMount?.state.gait === 'canter'
+      !attackerMount?.controlledAttack && attackerMount?.state.gait === 'canter'
         ? (attackerMount.state.speedMetersPerSecond * profile.windUpTicks) / TICK_HZ
         : 0;
     const acquisitionHand = {
@@ -792,12 +796,14 @@ export class MeleeCombat {
     const control = characterReadiness(attacker.equipment, attacker.condition).weaponControl;
     const mount = horseForRider(mounted, attacker.entityId);
     const alignment = mount ? Math.abs(signedFacingDelta(attacker, first.position)) : 0;
-    const mountedCharge = mounted?.calibratedCharge
-      ? calibratedMountedCharge(mount, alignment, control)
-      : undefined;
+    const mountedCharge =
+      mounted?.calibratedCharge && !mount?.controlledAttack
+        ? calibratedMountedCharge(mount, alignment, control)
+        : undefined;
     const mountedBonus = mounted?.calibratedCharge
       ? (mountedCharge?.severityBonus ?? 0)
       : mount &&
+          !mount.controlledAttack &&
           mount.state.gait === 'canter' &&
           mount.state.speedMetersPerSecond >= 3 &&
           alignment <= Math.PI / 10
