@@ -13,6 +13,12 @@ import {
   RAISED_BRIDGE_SOUTH_DESTINATION,
   RAISED_BRIDGE_SOUTH_RAMP_ID,
 } from '../../packages/simulation/src/raisedBridgeScenario.js';
+import {
+  createMountedPassageWaypointsScenario,
+  MOUNTED_PASSAGE_RIDERS,
+} from '../../packages/simulation/src/mountedPassageScenario.js';
+import { initializeRapier } from '../../packages/simulation/src/rapier.js';
+import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
 import { vehicleProfile } from '../../packages/simulation/src/vehicleProfiles.js';
 import {
@@ -363,7 +369,51 @@ describe('ordered waypoint route preview', () => {
     expect(snapshot.ownEntities[0].positionMeters).toEqual({ x: -2, y: 0, z: 6 });
   });
 
-  it('limits waypoint estimates to foot movement', () => {
+  it('projects the mounted horse to the start of each subsequent supported leg', async () => {
+    await initializeRapier();
+    const battleId = 'mounted-waypoint-preview';
+    const battle = new BattleSession(
+      battleId,
+      createMountedPassageWaypointsScenario(),
+      createRapierSpatialQueries,
+    );
+    const { groupId, riderId, horseId } = MOUNTED_PASSAGE_RIDERS[0];
+    try {
+      expect(
+        battle.submit('reed', {
+          schemaVersion: 1,
+          battleId,
+          commandId: 'mount-for-preview',
+          issuerFactionId: 'reed',
+          groupId,
+          groupRevision: 1,
+          order: { kind: 'mount', riderEntityId: riderId, horseEntityId: horseId },
+        }).status,
+      ).toBe('accepted');
+      battle.advanceTicks(60);
+      const snapshot = battle.observe('reed', false, true);
+      const horse = snapshot.animalContacts?.find(({ entityId }) => entityId === horseId);
+      expect(horse?.ownHorseCondition).toBeDefined();
+      const first = { x: -1, z: 9 };
+      const last = { x: -4, z: 9 };
+      const route = calculateWaypointRoutePreview(snapshot, groupId, [first, last]);
+      expect(route?.kind).toBe('formation');
+      expect(route?.legs).toHaveLength(2);
+      expect(route?.legs?.[0].points[0]).toMatchObject({
+        x: horse?.positionMeters.x,
+        z: horse?.positionMeters.z,
+      });
+      expect(route?.legs?.[1].points[0]).toEqual(first);
+      expect(route?.destination).toEqual(last);
+      expect(
+        calculateWaypointRoutePreview(snapshot, groupId, [{ ...first, facingRadians: 0 }]),
+      ).toBeNull();
+    } finally {
+      battle.dispose();
+    }
+  });
+
+  it('limits legacy waypoint estimates to foot movement', () => {
     const snapshot = observation([{ x: -5, z: 0 }]);
     snapshot.mounts = [
       { riderEntityId: snapshot.ownEntities[0].entityId, horseEntityId: 'horse', phase: 'mounted' },

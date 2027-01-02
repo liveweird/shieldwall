@@ -141,6 +141,7 @@ import {
   TERRAIN_GATES_V8_RULESET_ID,
   TERRAIN_GATES_V9_RULESET_ID,
   TERRAIN_GATES_V10_RULESET_ID,
+  TERRAIN_GATES_V11_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -228,6 +229,7 @@ import {
   supportsFerryRuleset,
   supportsFerryCargoRuleset,
   supportsMountedFordRuleset,
+  supportsMountedPassageWaypoints,
   supportsOverlapRuleset,
   supportsOverlapCombatRuleset,
   TOWER_RULESET_ID,
@@ -443,6 +445,7 @@ export {
   TERRAIN_GATES_V8_RULESET_ID,
   TERRAIN_GATES_V9_RULESET_ID,
   TERRAIN_GATES_V10_RULESET_ID,
+  TERRAIN_GATES_V11_RULESET_ID,
   WEATHER_RULESET_ID,
   WEATHER_V2_RULESET_ID,
   WINTER_RULESET_ID,
@@ -522,6 +525,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case TERRAIN_GATES_V8_RULESET_ID:
     case TERRAIN_GATES_V9_RULESET_ID:
     case TERRAIN_GATES_V10_RULESET_ID:
+    case TERRAIN_GATES_V11_RULESET_ID:
       return rulesetId;
     case WEATHER_RULESET_ID:
       return WEATHER_SESSION_BUILD;
@@ -757,8 +761,12 @@ function isSurfaceWaypoint(
   return waypoint.surfaceId !== undefined && waypoint.facingRadians === undefined;
 }
 
-function unfinishedMove(group: GroupState, executeTick: Tick): MoveOrder | undefined {
-  const { activeOrder, movement } = group;
+function unfinishedMove(
+  group: GroupState,
+  executeTick: Tick,
+  movement: GroupMovementState | undefined,
+): MoveOrder | undefined {
+  const { activeOrder } = group;
   if (
     activeOrder.kind === 'move' &&
     movement?.commandId !== undefined &&
@@ -1312,7 +1320,10 @@ export class BattleSession {
       } catch (error) {
         invalidScenario(error instanceof Error ? error.message : 'Terrain data is invalid.');
       }
-      if (parsed.rulesetId === TERRAIN_GATES_V10_RULESET_ID)
+      if (
+        parsed.rulesetId === TERRAIN_GATES_V10_RULESET_ID ||
+        supportsMountedPassageWaypoints(parsed.rulesetId)
+      )
         this.mountedPassageTraffic = new MountedPassageTraffic(this.terrain, obstacles);
       this.naturalTerrainGates = terrainGatesForRuleset(
         this.terrain,
@@ -3124,7 +3135,7 @@ export class BattleSession {
         const move =
           includeMoveWaypointRefs &&
           this.waypointEditingAllowed(group, { issuerFactionId: factionId, groupId: group.groupId })
-            ? unfinishedMove(group, this.currentTick + 1)
+            ? unfinishedMove(group, this.currentTick + 1, this.waypointMovement(group))
             : undefined;
         const refs =
           move &&
@@ -3835,6 +3846,24 @@ export class BattleSession {
     );
   }
 
+  private canEditMountedWaypoints(group: GroupState): boolean {
+    return (
+      supportsMountedPassageWaypoints(this.scenario.rulesetId) &&
+      group.memberIds.length === 1 &&
+      this.mounts?.get(group.memberIds[0])?.phase === 'mounted' &&
+      canFollowOrders(this.entityById.get(group.memberIds[0])!)
+    );
+  }
+
+  private waypointMovement(group: GroupState): GroupMovementState | undefined {
+    if (!this.canEditMountedWaypoints(group)) return group.movement;
+    const progress = this.mountedProgress.get(group);
+    // An order installed this tick has not yet been sampled at the new destination.
+    return progress?.commandId === group.movement?.commandId
+      ? (progress ?? group.movement)
+      : group.movement;
+  }
+
   private waypointEditingAllowed(
     group: GroupState,
     recipient: Pick<Command, 'issuerFactionId' | 'groupId'>,
@@ -3843,9 +3872,11 @@ export class BattleSession {
       this.movementEnabled &&
       (!this.walkableStructure || this.supportsSurfaceWaypoints(group)) &&
       !this.recipientNeedsVoiceDelivery(recipient) &&
-      !group.memberIds.some(
-        (id) => this.mounts?.has(id) || this.harnesses?.has(id) || this.ferries?.controlsEntity(id),
-      )
+      (this.canEditMountedWaypoints(group) ||
+        !group.memberIds.some(
+          (id) =>
+            this.mounts?.has(id) || this.harnesses?.has(id) || this.ferries?.controlsEntity(id),
+        ))
     );
   }
 
@@ -3942,7 +3973,7 @@ export class BattleSession {
     targetSight?: VisualFrame,
   ): RejectionCode | undefined {
     const executeTick = this.currentTick + (submitting ? 1 : 0);
-    const installedMove = unfinishedMove(group, executeTick);
+    const installedMove = unfinishedMove(group, executeTick, this.waypointMovement(group));
     let plan: WaypointPlan = installedMove
       ? {
           move: installedMove,
@@ -4007,6 +4038,20 @@ export class BattleSession {
       }
     }
     const { move, refs, stopFacing } = plan;
+    if (this.canEditMountedWaypoints(group)) {
+      if (move?.style || edit.kind === 'queue-attack') return 'unsupported-order';
+      if (edit.kind === 'queue-waypoint') {
+        if (edit.waypoint.facingRadians !== undefined || edit.waypoint.surfaceId !== undefined)
+          return 'unsupported-order';
+        if (refs.length >= MAX_MOVE_WAYPOINTS) return 'waypoint-queue-full';
+        return this.mountedFordDestinationRejection(group, edit.waypoint);
+      }
+      const index = waypointIndex(refs, edit.target);
+      if (!move || index === -1) return 'waypoint-unavailable';
+      if (index !== 0) return undefined;
+      const next = this.projectWaypointRemoval(plan, index).move;
+      return next && this.mountedFordDestinationRejection(group, next.destinationMeters);
+    }
     if (this.supportsSurfaceWaypoints(group)) {
       if (edit.kind !== 'queue-waypoint' && !plan.surfaceQueue) return 'unsupported-order';
       if (!group.memberIds.every((id) => canFollowOrders(this.entityById.get(id)!)))
@@ -4768,6 +4813,7 @@ export class BattleSession {
             this.currentTick,
           ),
         );
+        this.clearMountedWaypointPlan(group, entry.command.commandId);
         this.changedMountRiders.add(order.riderEntityId);
         this.mountOrders.set(order.riderEntityId, entry);
         continue;
@@ -4828,7 +4874,7 @@ export class BattleSession {
           order,
           sharedAttackOrder ? targetSight : undefined,
         )!;
-        const move = unfinishedMove(group, this.currentTick);
+        const move = unfinishedMove(group, this.currentTick, this.waypointMovement(group));
         if (move) {
           group.moveWaypointRefs = [
             ...groupMoveRefs(group, move),
@@ -4849,7 +4895,7 @@ export class BattleSession {
           group.waypointCommandId = entry.command.commandId;
         }
       } else if (order.kind === 'remove-waypoint') {
-        const move = unfinishedMove(group, this.currentTick)!;
+        const move = unfinishedMove(group, this.currentTick, this.waypointMovement(group))!;
         const refs = groupMoveRefs(group, move);
         const index = waypointIndex(refs, order.target);
         const remaining = this.projectWaypointRemoval({ move, refs }, index);
@@ -5758,6 +5804,13 @@ export class BattleSession {
     outcomes.push(outcome);
   }
 
+  private clearMountedWaypointPlan(group: GroupState, commandId: Identifier): void {
+    if (!supportsMountedPassageWaypoints(this.scenario.rulesetId) || !group.waypointCommandId)
+      return;
+    group.activeOrder = { kind: 'hold' };
+    this.installMovementOrder(group, group.activeOrder, commandId);
+  }
+
   private advanceMountTransitions(outcomes: CommandOutcome[]): void {
     const horses = new Map(this.animals!.states.map((state) => [state.entityId, state]));
     const strandedRiders: Identifier[] = [];
@@ -5785,6 +5838,11 @@ export class BattleSession {
           ready &&
           horse.speedMetersPerSecond <= MAX_BOARDING_SPEED_METERS_PER_SECOND)
       ) {
+        if (forced && supportsMountedPassageWaypoints(this.scenario.rulesetId)) {
+          const group = [...this.groups.values()].find(({ memberIds }) => memberIds.includes(id));
+          if (group?.waypointCommandId)
+            this.clearMountedWaypointPlan(group, group.waypointCommandId);
+        }
         const landing = this.mountLanding(rider, horse, forced);
         if (landing) {
           this.mounts!.delete(id);
@@ -6267,7 +6325,10 @@ export class BattleSession {
       if (group.activeOrder.kind !== 'move') continue;
       if (group.movementMemberIds.length && group.movement?.status !== 'arrived')
         activeFootFactions.add(group.factionId);
-      const commandId = group.movement?.commandId;
+      const commandId =
+        this.canEditMountedWaypoints(group) && group.waypointCommandId
+          ? (group.moveWaypointRefs?.[0]?.commandId ?? group.movement?.commandId)
+          : group.movement?.commandId;
       if (!commandId || group.memberIds.length !== 1) continue;
       const pair = this.mounts!.get(group.memberIds[0]);
       if (pair?.phase !== 'mounted') continue;
@@ -6559,6 +6620,7 @@ export class BattleSession {
     const mounted = this.mountedProgress.get(group);
     const foot = group.movement;
     if (!mounted || !foot) return foot;
+    if (this.canEditMountedWaypoints(group) && mounted.commandId !== foot.commandId) return foot;
     if (!group.movementMemberIds.length) return mounted;
     if (foot.status === 'moving' || mounted.status === 'holding' || mounted.status === 'arrived')
       return foot;
@@ -8754,18 +8816,19 @@ export class BattleSession {
   private advanceMoveWaypoints(): void {
     for (const installed of this.groups.values()) {
       let group = installed;
+      let movement = this.waypointMovement(group);
       while (
         group.activeOrder.kind === 'move' &&
-        group.movement?.status === 'arrived' &&
-        group.movement.commandId &&
+        movement?.status === 'arrived' &&
+        movement.commandId &&
         !this.activeAttackTarget(group)
       ) {
-        const commandId = group.movement.commandId;
+        const commandId = movement.commandId;
         const facing = group.pendingDestinationFacingRadians;
         if (facing !== undefined) {
           group.pendingDestinationFacingRadians = undefined;
           this.installReorientation(group, facing, commandId);
-          if (group.movement.status !== 'arrived') break;
+          if (group.movement?.status !== 'arrived') break;
         }
         const suffix = group.activeOrder.remainingWaypointsMeters;
         if (!suffix) break;
@@ -8775,6 +8838,7 @@ export class BattleSession {
           moveWithSuffix(moveToWaypoint(waypoint), remainingWaypointsMeters),
           groupMoveRefs(group, group.activeOrder).slice(1),
         );
+        movement = this.waypointMovement(group);
       }
       if (group !== installed) this.markTrafficPlanningDirty(group.factionId);
     }
@@ -8941,7 +9005,7 @@ export class BattleSession {
       attackApproach: undefined,
     };
     this.groups.set(group.groupId, group);
-    if (order.destinationSurfaceId !== undefined) {
+    if (order.destinationSurfaceId !== undefined || this.canEditMountedWaypoints(group)) {
       this.installMovementOrder(group, order, commandId);
       return group;
     }

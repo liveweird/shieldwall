@@ -1,6 +1,6 @@
 import type { Scenario } from '../../contracts/src/index.js';
 import { createMountedScenario } from './mountedScenario.js';
-import { TERRAIN_GATES_V10_RULESET_ID } from './rulesets.js';
+import { TERRAIN_GATES_V10_RULESET_ID, TERRAIN_GATES_V11_RULESET_ID } from './rulesets.js';
 import { applyTerrain, sampleTerrain } from './terrainScenario.js';
 
 export const MOUNTED_PASSAGE_CASES = [
@@ -103,4 +103,9 @@ export function createMountedPassageScenario(
     },
     terrain,
   );
+}
+
+/** The authored mounted passage with singleton mounted waypoint editing. */
+export function createMountedPassageWaypointsScenario(control?: MountedPassageCase): Scenario {
+  return { ...createMountedPassageScenario(control), rulesetId: TERRAIN_GATES_V11_RULESET_ID };
 }
