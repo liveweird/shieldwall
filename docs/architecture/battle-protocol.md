@@ -106,6 +106,8 @@ An ordinary on-foot `move` can include one to seven `remainingWaypointsMeters` a
 
 A player Worker can request `includeMoveFrameFacing` at initialization. Owned ground groups then expose `moveFrameFacingRadians` for planning an endpoint turn using the formation's current bearing, even after the warriors have changed their headings for travel. The route preview estimates the travel legs and depicts requested facings. Turn clearance is checked by the session. Replay and headless traces use the default observation projection.
 
+A player Worker can request `includeMoveDestinationOffsets` to check a shared Move against the same ordinary terrain footprints used by command ingress. The observation sets `includesMoveDestinationOffsets` and supplies exact slots for eligible own groups. The request keeps specialized mounted and connected-surface destinations on their existing geometry paths. The flag is scoped to the requesting player Worker. Default observation, CPU, and replay readers retain their original projection.
+
 ## Static spatial adapter
 
 The `m1-rapier-spatial-v1` ruleset inherits formation orders, dynamic groups and adaptive movement. The session requires an explicitly supplied static spatial factory. Both browser Worker and headless entry points initialize the same Rapier WebAssembly runtime and supply the same adapter. The initialized session owns a static collision world with fixed cuboids matching arena obstacle footprints and heights. The world is freed when the session is disposed. Earlier rulesets retain their original analytical collision behavior and replay identities.

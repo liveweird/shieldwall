@@ -407,6 +407,7 @@ export type RejectionCode =
 export type FactionObservation = {
   schemaVersion: 1;
   rulesetId?: Identifier;
+  includesMoveDestinationOffsets?: true;
   scenarioId: Identifier;
   factionId: Identifier;
   tick: Tick;
@@ -648,6 +649,7 @@ export type WorkerRequestPayload =
       playerFactionId: Identifier;
       includeMoveFrameFacing?: true;
       includeMoveWaypointRefs?: true;
+      includeMoveDestinationOffsets?: true;
       includeOwnBloodMarks?: true;
       initialRate: BattleRate;
     }

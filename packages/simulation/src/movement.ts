@@ -16,6 +16,27 @@ import { INFANTRY_TRAVERSAL_PROFILE, type TerrainTraversalProfile } from './terr
 
 export const GROUP_SPEED_METERS_PER_SECOND = 1.8;
 
+const FULL_TURN = 2 * Math.PI;
+
+export function normalizedFacing(facing: number): number {
+  const remainder = facing % FULL_TURN;
+  const normalized = remainder < 0 ? remainder + FULL_TURN : remainder;
+  return normalized === FULL_TURN ? 0 : normalized;
+}
+
+export function shortestFacingTurn(from: number, to: number): number {
+  const clockwise = normalizedFacing(to - from);
+  return clockwise > Math.PI ? clockwise - FULL_TURN : clockwise;
+}
+
+export function rotateOffset(
+  offset: GroundPointMeters,
+  sine: number,
+  cosine: number,
+): GroundPointMeters {
+  return { x: offset.x * cosine + offset.z * sine, z: offset.z * cosine - offset.x * sine };
+}
+
 /** Ordinary move ingress checks the exact arena bounds and the desired endpoint footprint. */
 export function moveDestinationRejection(
   destination: GroundPointMeters,
