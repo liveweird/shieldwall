@@ -419,6 +419,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Scope the contested crossing with provisional stranded crew actions, observation-driven CPU rescue and skirmish outcome rules. [Contested crossing](../docs/design/ferry-contested-crossing.md).
   - [x] Implement the opt-in contested crossing with shore combat, player and CPU rescue, and attachment-aware steady force counts. [Ferry protocol](../docs/architecture/battle-protocol.md#ferry-shuttle).
   - [x] Qualify the matched intact, rescued, blocked and unavailable cases. Terminal ordering, observation boundaries, exact new and archived replays and the player run through the Worker passed. [Contested Crossing checkpoint](../docs/development/l02-contested-crossing-checkpoint.md).
+  - The [Passenger Ferry Crossing prerelease](https://github.com/liveweird/shieldwall/releases/tag/stock-ferry-crossing) qualifies both stock crossings and the occupied disembark cancellation with shared icons. Twenty-two archive browser checks and 1,735 containerized tests passed. Both original stock traces remained byte-identical. [Passenger Ferry checkpoint](../docs/development/l02-ferry-checkpoint.md).
+
 - [ ] **L03 — Additional animal species**
   - Scope: camels, elephants and other species appropriate to the culture, period and region.
   - Acceptance: validated profiles and historically supported roles with species-specific size, locomotion, load, fear, condition and command behavior.
@@ -808,3 +810,4 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - The [Terrain Route Waypoints prerelease](https://github.com/liveweird/shieldwall/releases/tag/terrain-route-waypoints) replaces the fixed route buttons in Marsh Basin, Old Cemetery, Inhabited Village and Cliff Hamlet Hillside with shared Move controls and arrival headings.
   - The [Draft and Walk-In Move prerelease](https://github.com/liveweird/shieldwall/releases/tag/draft-and-walk-in-move) uses the ordinary Move controls to drive hitched carts and carriages or walk to the Charge Trial marker. The cart team in Combined Skirmish uses the same controls.
   - The [Shared Ground Charge prerelease](https://github.com/liveweird/shieldwall/releases/tag/shared-ground-charge) supports an exact ground destination on the shared Charge action wherever a charged Move is supported. Targeted Charge and contextual enemy clicks keep their ordinary enemy selection.
+  - The [Passenger Ferry Crossing prerelease](https://github.com/liveweird/shieldwall/releases/tag/stock-ferry-crossing) puts the stock Passenger Ferry crossing and transfer cancellation on the shared rail. Chromium qualified the full return trip, occupied cancellation and retry, and mixed-selection controls.
