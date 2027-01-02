@@ -1,6 +1,6 @@
 # L20h Inhabited Village
 
-Open `/?mode=command&arena=inhabited-village`. Select Reed's six-warrior wall and choose **Enter through the south gate** or **Take the west chapel lane**. Both routes reach the stone square at X 0, Z 2. The other troops initially hold, so the two approaches can be compared in the same 24-warrior settlement.
+Open `/?mode=command&arena=inhabited-village`. Select Reed's six-warrior wall and open **Inhabited Village route coordinates**. For the south gate, enter X 0, Z 2 and choose **Issue move**. For the west chapel lane, use **Plan waypoints** to add (−21, −20), (−21, −4), (0, −4), and (0, 2) in X/Z order, then choose **Issue route**. Set **Arrival heading (degrees)** to 0 at each stop for both routes. The other troops initially hold, so the two approaches can be compared in the same 24-warrior settlement.
 
 ## Settlement layout
 
@@ -17,7 +17,7 @@ All 20 authored obstacles fit the existing observation limit and use the same me
 
 Both routes start with the same six warriors and end with the same north-facing six-file formation in the square. The west lane carries the rank sideways past the gate one warrior at a time. Both paths use the normal fixed-tick movement and cover rules. The two browser cases check the observed gate passage, the final rank, the shared destination and restart. Captures include the village overlook and both gates, with a higher view at the west gate to keep the roof clear of the line.
 
-Both CLI traces replay byte for byte. The original Cliff Hamlet climb trace matches its pre-village baseline. Local evidence is in `test-results/overnight-2027-01-01/inhabited-village/`.
+Both CLI traces replay byte for byte. The original Cliff Hamlet climb trace matches its pre-village baseline. Local evidence is in `test-results/l25-village-hillside-waypoints/` and `test-results/overnight-2027-01-01/inhabited-village/`.
 
 ```sh
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --inhabited-village west < /dev/null > inhabited-village.json

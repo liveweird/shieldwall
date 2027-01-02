@@ -1,19 +1,45 @@
-import { expect, test, type Page } from '@playwright/test';
+import { advanceBattleToTick, installBattleClockCheckpoint } from './battleClock.js';
+import { expect, test } from './battlefieldTest.js';
+import { detail, expectGroupPosition } from './bridgeMap.js';
 
 const timeout = { timeout: 60_000 };
 test.describe.configure({ timeout: 210_000 });
 
-function detail(page: Page, name: string) {
-  return page.getByText(name, { exact: true }).locator('..').locator('dd');
-}
+const routes = [
+  {
+    name: 'firm',
+    guide: 'Firm ridge',
+    midpoint: 280,
+    midpointX: -7,
+    arrival: 568,
+    stops: [
+      [-5, -7.5],
+      [-7, 0],
+      [-5, 7.5],
+      [0, 11],
+    ],
+  },
+  {
+    name: 'mud',
+    guide: 'Mud channel',
+    midpoint: 348,
+    midpointX: 5,
+    arrival: 717,
+    stops: [
+      [5, -7.5],
+      [5, 7.5],
+      [0, 11],
+    ],
+  },
+] as const;
 
-for (const { route, label } of [
-  { route: 'firm', label: 'Take the firm ridge' },
-  { route: 'mud', label: 'Wade through the mud' },
-]) {
-  test(`crosses Marsh Basin by the ${route} route`, async ({ page }, testInfo) => {
+for (const { name, guide, midpoint, midpointX, arrival, stops } of routes) {
+  test(`crosses Marsh Basin by the ${name} route with an ordinary planned Move`, async ({
+    page,
+  }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    await installBattleClockCheckpoint(page);
     await page.goto('/?mode=command&arena=marsh-basin&renderer=webgl');
     await expect(page.getByText('Marsh Basin', { exact: true })).toBeVisible(timeout);
     await expect(page.getByLabel('Selected group')).toHaveValue('reed-marsh-line', timeout);
@@ -28,36 +54,41 @@ for (const { route, label } of [
     await page.getByLabel('Inspect warrior').selectOption('reed-marsh-line-1');
     const canvas = page.getByLabel('Tactical battlefield', { exact: true });
 
-    if (route === 'firm') {
+    if (name === 'firm') {
       await page.getByRole('button', { name: 'Overlook', exact: true }).click();
       await canvas.screenshot({ path: testInfo.outputPath('marsh-basin-overlook.png') });
     }
 
-    await page.getByRole('button', { name: label, exact: true }).click();
+    await page.getByText('Marsh route coordinates', { exact: true }).click();
+    await expect(page.getByText(guide, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Plan waypoints', exact: true }).click();
+    await page.getByLabel('Arrival heading (degrees)', { exact: true }).fill('0');
+    for (const [x, z] of stops) {
+      await page.getByLabel('Destination X').fill(String(x));
+      await page.getByLabel('Destination Z').fill(String(z));
+      await page.getByRole('button', { name: 'Add waypoint', exact: true }).click();
+    }
+    const planned = page.getByRole('list', { name: 'Planned waypoints' });
+    await expect(planned.getByRole('listitem')).toHaveText(
+      stops.map(([x, z]) => `X ${x}, Z ${z} · Face 0°`),
+    );
+    await page.getByRole('button', { name: 'Issue route', exact: true }).click();
     const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
-    await expect(lifecycle.getByText('accepted', { exact: true })).toBeVisible(timeout);
-    await page.getByRole('button', { name: '1×', exact: true }).click();
-    const position = detail(page, 'Group position');
-    await expect
-      .poll(
-        async () => {
-          const current = (await position.textContent())?.match(/Z (-?[\d.]+) m/);
-          return current ? Math.abs(Number(current[1])) < 2 : false;
-        },
-        { ...timeout, intervals: [100, 200] },
-      )
-      .toBe(true);
-    await page.getByRole('button', { name: 'Pause', exact: true }).click();
-    if (route === 'firm') {
+    await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1, timeout);
+    await advanceBattleToTick(page, midpoint, '4×');
+    await expect(lifecycle.getByText('executed', { exact: true })).toHaveCount(1, timeout);
+    await expectGroupPosition(page, midpointX, 0);
+    if (name === 'firm') {
       await expect(detail(page, 'Water depth')).toHaveText('0.00 m', timeout);
     } else {
-      const depth = Number.parseFloat((await detail(page, 'Water depth').textContent()) ?? '');
-      expect(depth).toBeGreaterThan(0.2);
+      await expect(detail(page, 'Water depth')).toHaveText('0.32 m', timeout);
       await page.getByRole('button', { name: 'Close inspection', exact: true }).click();
       await canvas.screenshot({ path: testInfo.outputPath('marsh-basin-wading.png') });
     }
-    await page.getByRole('button', { name: '4×', exact: true }).click();
-    await expect(position).toHaveText('X 0.00, Z 11.00 m', timeout);
+    await advanceBattleToTick(page, arrival - 1, '4×');
+    await expect(detail(page, 'Movement')).toHaveText('moving', timeout);
+    await advanceBattleToTick(page, arrival, '4×');
+    await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 11.00 m', timeout);
     await expect(detail(page, 'Movement')).toHaveText('arrived', timeout);
     expect(errors).toEqual([]);
   });
