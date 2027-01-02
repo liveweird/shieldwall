@@ -46,6 +46,7 @@ import {
   MOUNTED_COMBAT_RULESET_ID,
   RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
   RAISED_BRIDGE_RULESET_ID,
+  TARGETED_CHARGE_SKIRMISH_RULESET_ID,
   supportsCombinedSkirmishRuleset,
   supportsEngagementStance,
   supportsMountedFordRuleset,
@@ -60,6 +61,7 @@ import {
   createMoraleScenario,
   createSkirmishScenario,
   createCpuSkirmishScenario,
+  createTargetedChargeSkirmishScenario,
   createRangedScenario,
   createRangedSkirmishScenario,
   createPerceptionScenario,
@@ -607,6 +609,44 @@ function canPlanBridgeWaypoints(observation: FactionObservation, group: Observed
     group.memberIds.length === requiredMembers &&
     (group.movementMemberIds ?? group.memberIds).length === requiredMembers
   );
+}
+
+function skirmishFootChargeUnavailable(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  warriors: ReadonlyMap<string, LivingEntity>,
+): string | undefined {
+  const members = group.movementMemberIds ?? group.memberIds;
+  if (
+    !canPlanGroundWaypoints(observation, group) ||
+    !members.length ||
+    members.some((id) => {
+      const warrior = warriors.get(id);
+      return (
+        warrior?.speciesId !== 'human' ||
+        !warrior.equipment ||
+        warrior.equipment.weaponMissing ||
+        !canEngage(warrior)
+      );
+    })
+  ) {
+    return 'All advancing warriors in the selected group must be armed and ready to charge on foot.';
+  }
+  if (
+    observation.infantryCharges?.some(
+      ({ entityId, phase }) => phase === 'approach' && members.includes(entityId),
+    )
+  ) {
+    return 'The selected group is already charging.';
+  }
+  if (
+    observation.infantryCharges?.some(
+      ({ entityId, phase }) => phase === 'recovery' && members.includes(entityId),
+    )
+  ) {
+    return 'Wait for the selected group to recover from its charge.';
+  }
+  return undefined;
 }
 
 function pendingGroupCommand(
@@ -1863,7 +1903,9 @@ function createCommandScenario() {
       return scenario;
     }
     case 'skirmish':
-      return createSkirmishScenario(skirmishSize);
+      return skirmishSize === 12 && !isSpearmanArtPreview
+        ? createTargetedChargeSkirmishScenario()
+        : createSkirmishScenario(skirmishSize);
     case 'morale':
       return createMoraleScenario();
     case 'shieldwall':
@@ -2149,7 +2191,8 @@ function selectionForEnemyOrder(
       .map(({ riderEntityId }) => riderEntityId),
   );
   const rulesetId = current.rulesetId;
-  const infantryChargeRules = rulesetId === INFANTRY_CHARGE_RULESET_ID;
+  const skirmishFootCharge = rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID;
+  const infantryChargeRules = skirmishFootCharge || rulesetId === INFANTRY_CHARGE_RULESET_ID;
   const mountedChargeRules =
     rulesetId === MOUNTED_COMBAT_RULESET_ID ||
     rulesetId === MOUNTED_CHARGE_RULESET_ID ||
@@ -2171,6 +2214,7 @@ function selectionForEnemyOrder(
     groupBusy ??
     groups
       .map((group) => {
+        if (skirmishFootCharge) return skirmishFootChargeUnavailable(current, group, warriors);
         if (infantryChargeRules) {
           const members = group.movementMemberIds ?? group.memberIds;
           if (!members.length) return 'A selected group has no warriors ready to charge.';

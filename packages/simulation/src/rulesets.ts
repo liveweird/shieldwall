@@ -1,4 +1,5 @@
 /** Feature boundaries for battle identities shared by simulation and consumers. */
+export const TARGETED_CHARGE_SKIRMISH_RULESET_ID = 'm2-ai-skirmish-v2';
 export const PERCEPTION_RULESET_ID = 'm3-perception-v1';
 export const TERRAIN_RULESET_ID = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_RULESET_ID = 'm3-terrain-traffic-v1';

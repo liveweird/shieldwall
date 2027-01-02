@@ -190,6 +190,7 @@ import {
   EVASIVE_FOOTWORK_RULESET_ID,
   supportsLocalGuard,
   INFANTRY_CHARGE_RULESET_ID,
+  TARGETED_CHARGE_SKIRMISH_RULESET_ID,
   WEAPON_LOSS_RULESET_ID,
   SHIELD_GRIP_RULESET_ID,
   WEAPON_PICKUP_RULESET_ID,
@@ -466,6 +467,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return LEADERSHIP_MORALE_SESSION_BUILD;
     case SKIRMISH_RULESET_ID:
       return SKIRMISH_SESSION_BUILD;
+    case TARGETED_CHARGE_SKIRMISH_RULESET_ID:
+      return TARGETED_CHARGE_SKIRMISH_RULESET_ID;
     case RANGED_RULESET_ID:
       return RANGED_SESSION_BUILD;
     case PERCEPTION_RULESET_ID:
@@ -961,6 +964,7 @@ export function usesRapierSpatialQueries(rulesetId: string): boolean {
 export function supportsSkirmishRuleset(rulesetId: string): boolean {
   return (
     rulesetId === SKIRMISH_RULESET_ID ||
+    rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID ||
     rulesetId === FERRY_CONTESTED_RULESET_ID ||
     (!supportsOverlapCombatRuleset(rulesetId) && supportsRangedRuleset(rulesetId))
   );
@@ -1672,7 +1676,10 @@ export class BattleSession {
         invalidScenario('Evasion armor requires one load per existing actor.');
       this.evasionArmorMass.set(entityId, massKilograms);
     }
-    if (this.scenario.rulesetId === INFANTRY_CHARGE_RULESET_ID)
+    if (
+      this.scenario.rulesetId === INFANTRY_CHARGE_RULESET_ID ||
+      this.scenario.rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID
+    )
       this.infantryCharges = new InfantryCharges();
     this.refreshShieldBraces();
     this.refreshMoraleProjection();
@@ -3139,7 +3146,9 @@ export class BattleSession {
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
       scenarioId: this.scenario.scenarioId,
-      ...(this.perceptionFrame ? { rulesetId: this.scenario.rulesetId } : {}),
+      ...(this.perceptionFrame || this.scenario.rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID
+        ? { rulesetId: this.scenario.rulesetId }
+        : {}),
       factionId,
       tick: this.currentTick,
       tickHz: TICK_HZ,
@@ -3700,10 +3709,22 @@ export class BattleSession {
         return this.surfaceMoveRejection(group, order);
       }
       if (order.kind === 'charge' || order.style === 'charge') {
-        const eligible = this.infantryCharges
-          ? group.movementMemberIds.length > 0 &&
-            group.movementMemberIds.every((id) => this.entityById.get(id)!.speciesId === 'human')
-          : this.mounts && this.mountedOnlyGroupMembers(group).length === group.memberIds.length;
+        const eligible =
+          this.scenario.rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID
+            ? order.kind === 'charge' &&
+              group.movementMemberIds.length > 0 &&
+              group.movementMemberIds.every(
+                (id) =>
+                  this.canJoinSkirmishCharge(this.entityById.get(id)!) &&
+                  !this.infantryCharges?.hasActiveAttempt(id, this.currentTick),
+              )
+            : this.infantryCharges
+              ? group.movementMemberIds.length > 0 &&
+                group.movementMemberIds.every(
+                  (id) => this.entityById.get(id)!.speciesId === 'human',
+                )
+              : this.mounts &&
+                this.mountedOnlyGroupMembers(group).length === group.memberIds.length;
         if (!eligible) return 'unsupported-order';
       }
       if (
@@ -8007,6 +8028,16 @@ export class BattleSession {
     }
   }
 
+  private canJoinSkirmishCharge(entity: LivingEntity): boolean {
+    return (
+      entity.speciesId === 'human' &&
+      this.isOnFoot(entity.entityId) &&
+      canEngage(entity) &&
+      entity.equipment !== undefined &&
+      !entity.equipment.weaponMissing
+    );
+  }
+
   private infantryChargeIntents(): ReadonlyMap<LivingEntity, string> {
     const intents = new Map<LivingEntity, string>();
     for (const group of this.groups.values()) {
@@ -8015,7 +8046,12 @@ export class BattleSession {
         continue;
       for (const id of group.movementMemberIds) {
         const entity = this.entityById.get(id)!;
-        if (canEngage(entity)) intents.set(entity, commandId);
+        if (
+          this.scenario.rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID
+            ? this.canJoinSkirmishCharge(entity)
+            : canEngage(entity)
+        )
+          intents.set(entity, commandId);
       }
     }
     return intents;
@@ -9841,6 +9877,7 @@ export class BattleSession {
           }
         : undefined,
       orderedCombatTargets(automatic),
+      this.infantryCharges,
     );
     this.refreshShieldBraces();
   }
