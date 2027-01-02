@@ -2188,6 +2188,7 @@
               "l01-mounted-ford-v1",
               "l01-mounted-ford-v2",
               "l08-terrain-gates-v10",
+              "l08-terrain-gates-v11",
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
@@ -2314,7 +2315,11 @@
           }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l08-terrain-gates-v10" } } },
+          "if": {
+            "properties": {
+              "rulesetId": { "enum": ["l08-terrain-gates-v10", "l08-terrain-gates-v11"] }
+            }
+          },
           "then": {
             "required": ["terrain", "environment", "fire"],
             "properties": {
@@ -4420,6 +4425,7 @@
                   "l01-mounted-ford-v1",
                   "l01-mounted-ford-v2",
                   "l08-terrain-gates-v10",
+                  "l08-terrain-gates-v11",
                   "m5-draft-transport-v1",
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1",
@@ -4492,6 +4498,7 @@
                   "l01-mounted-ford-v1",
                   "l01-mounted-ford-v2",
                   "l08-terrain-gates-v10",
+                  "l08-terrain-gates-v11",
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
@@ -4562,6 +4569,7 @@
               "l08-terrain-gates-v8",
               "l08-terrain-gates-v9",
               "l08-terrain-gates-v10",
+              "l08-terrain-gates-v11",
               "l20d-bridge-companies-v1",
               "l20d-bridge-companies-v2"
             ]
@@ -5088,6 +5096,7 @@
               "l01-mounted-ford-v1",
               "l01-mounted-ford-v2",
               "l08-terrain-gates-v10",
+              "l08-terrain-gates-v11",
               "m5-draft-transport-v1",
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
@@ -5237,6 +5246,7 @@
                   "l01-mounted-ford-v1",
                   "l01-mounted-ford-v2",
                   "l08-terrain-gates-v10",
+                  "l08-terrain-gates-v11",
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",

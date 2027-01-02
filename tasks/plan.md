@@ -321,6 +321,8 @@ Give the draft driver one Harness horse and Unharness slot. Switch the label whe
 
 Show Follow dog, Hold dog, Release dog and Recall dog in Battlefield commands when every selected group has an observed handler and dog. A dog out of command range or a pending regroup disables the shared order. Keep the handler and dog panel available to inspect status and condition.
 
+In Mounted Passage, one seated rider can queue ordinary ground stops and remove a marker while paused. Use the horse’s clearance for every leg and advance only after the horse settles at the current stop. The existing controls replace the queue with a direct Move, Hold or Charge. A dismount clears mounted stops. Keep the earlier mounted passage ruleset available for replay.
+
 ### Tactical HUD
 
 Give most of the playable viewport to the battlefield. Keep time controls and the objective visible, and group selection, movement, and combat actions in one command rail. Put the scenario library behind a single action. Use disclosures for display settings, perception controls, formation editing, regrouping, and the field briefing. On narrow windows, stack the command rail beneath the battlefield and keep controls reachable without horizontal scrolling. The title menu leads to skirmishes, scenario setup, the campaign, and spectator mode.

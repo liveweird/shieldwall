@@ -14,6 +14,7 @@ import {
   planBridgeCompanyRoute,
 } from '../../packages/simulation/src/bridgeCompanyRoute.js';
 import { planFormationRoute } from '../../packages/simulation/src/movement.js';
+import { canFollowOrders } from '../../packages/simulation/src/morale.js';
 import { KNIGHTS_TOWER_SCENARIO_ID } from '../../packages/simulation/src/knightsTowerScenario.js';
 import { planObservedMountedRoute } from '../../packages/simulation/src/observedMountedPlanning.js';
 import {
@@ -41,6 +42,7 @@ import {
   supportsRaisedBridgeRuleset,
   supportsSurfaceWaypointGroup,
   supportsMountedFordRuleset,
+  supportsMountedPassageWaypoints,
   supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
   supportsShiftingTerrainGateRuleset,
@@ -719,6 +721,17 @@ function supportedWaypointRoutePreview(
   };
 }
 
+export function mountedWaypointAssociation(observation: FactionObservation, group: ObservedGroup) {
+  if (!supportsMountedPassageWaypoints(observation.rulesetId) || group.memberIds.length !== 1)
+    return undefined;
+  const riderId = group.memberIds[0];
+  const rider = observation.ownEntities.find(({ entityId }) => entityId === riderId);
+  if (!rider || !canFollowOrders(rider)) return undefined;
+  return observation.mounts?.find(
+    ({ riderEntityId, phase }) => riderEntityId === riderId && phase === 'mounted',
+  );
+}
+
 /**
  * Estimate an ordered ground march assuming the group reforms at each stop.
  * The same observed conditions apply to every leg. A single-file leg may depict
@@ -734,8 +747,14 @@ export function calculateWaypointRoutePreview(
   if (!group || !destinations.length || !arena) return null;
 
   const groupMemberIds = new Set(group.memberIds);
+  const mountedWaypoint = mountedWaypointAssociation(observation, group);
   if (
-    observation.mounts?.some(({ riderEntityId }) => groupMemberIds.has(riderEntityId)) ||
+    (!mountedWaypoint &&
+      observation.mounts?.some(({ riderEntityId }) => groupMemberIds.has(riderEntityId))) ||
+    (mountedWaypoint &&
+      destinations.some(
+        ({ surfaceId, facingRadians }) => surfaceId !== undefined || facingRadians !== undefined,
+      )) ||
     observation.harnesses?.some(({ driverEntityId }) => groupMemberIds.has(driverEntityId)) ||
     observation.ferryContacts?.some(({ ownState }) => ownState?.manifest?.groupId === groupId)
   ) {
@@ -825,6 +844,18 @@ export function calculateWaypointRoutePreview(
       source = {
         ...source,
         ownGroups: projectedGroups,
+        ...(mountedWaypoint && source.animalContacts
+          ? {
+              animalContacts: source.animalContacts.map((animal) =>
+                animal.entityId === mountedWaypoint.horseEntityId
+                  ? {
+                      ...animal,
+                      positionMeters: { ...animal.positionMeters, x: stop.x, z: stop.z },
+                    }
+                  : animal,
+              ),
+            }
+          : {}),
         ownEntities: members.map((member) => {
           const offset = endpointOffsets.get(member.entityId)!;
           return {

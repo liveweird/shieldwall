@@ -61,6 +61,7 @@ import {
   supportsEngagementStance,
   supportsMountedAttack,
   supportsMountedFordRuleset,
+  supportsMountedPassageWaypoints,
   supportsSurfaceWaypointGroup,
   supportsTargetedChargeSkirmishRuleset,
   supportsTerrainRuleset,
@@ -160,7 +161,7 @@ import {
   type MountedFordCurrentPreset,
 } from '../../packages/simulation/src/mountedFordScenario.js';
 import {
-  createMountedPassageScenario,
+  createMountedPassageWaypointsScenario,
   MOUNTED_PASSAGE_RIDERS,
 } from '../../packages/simulation/src/mountedPassageScenario.js';
 import {
@@ -483,6 +484,7 @@ import {
 import {
   calculateRoutePreview,
   calculateWaypointRoutePreview,
+  mountedWaypointAssociation,
   type RoutePreview,
 } from './routePreview.js';
 import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/storage.js';
@@ -2082,7 +2084,7 @@ function createCommandScenario() {
     case 'mounted-charge':
       return createMountedChargeScenario(mountedChargeLayout, mountedChargeLoad);
     case 'mounted-passage':
-      return createMountedPassageScenario();
+      return createMountedPassageWaypointsScenario();
     case 'mounted-ford':
       return createMountedFordScenario(mountedFordCurrent);
     case 'free-animals':
@@ -3987,7 +3989,10 @@ function CommandBattle({
           currentPreview.source === 'move' &&
           currentPreview.commandId !== undefined &&
           currentPreview.commandId === previousGroup?.movement?.commandId &&
-          currentPreview.commandId !== previewedGroup?.movement?.commandId;
+          (currentPreview.commandId !== previewedGroup?.movement?.commandId ||
+            (supportsMountedPassageWaypoints(nextObservation.rulesetId) &&
+              previousGroup.activeOrder.kind === 'move' &&
+              activeMove?.kind !== 'move'));
         if (deliveryChangedPreview && previewedGroup) {
           const replacementIntent =
             previewedGroup.activeOrder.kind === 'move' &&
@@ -4946,6 +4951,14 @@ function CommandBattle({
     canPlanWaypoints &&
     selectedGroup !== undefined &&
     !isRemoteOrderForGroup(observation, selectedGroup.groupId, { kind: 'hold' });
+  const canQueueMountedWaypoints = Boolean(
+    observation &&
+    selectedGroup &&
+    additionalGroupIds.length === 0 &&
+    mountedWaypointAssociation(observation, selectedGroup) &&
+    selectedTransportTransitions(observation, [selectedGroup], lifecycles).size === 0,
+  );
+  const canQueueBattlefieldWaypoints = canQueueWaypoints || canQueueMountedWaypoints;
   const minimumDraftStops = canQueueWaypoints ? 2 : 1;
   const activeWaypointDraft =
     canPlanWaypoints &&
@@ -5377,9 +5390,10 @@ function CommandBattle({
     orderHistory: readonly LifecycleEntry[],
   ): string | undefined {
     const supportedStop = groups.length === 1 && canPlanSupportedWaypoints(current, groups[0]);
+    const mountedStop = groups.length === 1 && mountedWaypointAssociation(current, groups[0]);
     for (const group of groups) {
       if (
-        (!supportedStop && !canPlanGroundWaypoints(current, group)) ||
+        (!supportedStop && !mountedStop && !canPlanGroundWaypoints(current, group)) ||
         isRemoteOrderForGroup(current, group.groupId, { kind: 'hold' })
       )
         continue;
@@ -5449,8 +5463,9 @@ function CommandBattle({
     displayedRoutePreview.groupId === selectedGroup?.groupId &&
     displayedRoutePreview.groupRevision === selectedGroup?.revision;
   const attackWaypointsInstalled = Boolean(selectedGroup?.attackWaypoints?.length);
-  const pendingBridgeOrder =
-    supportedWaypoints && selectedGroup && observation
+  const usesDedicatedWaypointRoute = supportedWaypoints || canQueueMountedWaypoints;
+  const pendingWaypointOrder =
+    usesDedicatedWaypointRoute && selectedGroup && observation
       ? pendingGroupLifecycles(selectedGroup, lifecycles, observation.tick).find(
           ({ command: { order } }) =>
             isGroupOrder(order) ||
@@ -5458,31 +5473,31 @@ function CommandBattle({
             order.kind === 'remove-waypoint',
         )?.command.order
       : undefined;
-  const bridgeWaypointRoute =
-    supportedWaypoints &&
-    (pendingBridgeOrder
-      ? pendingBridgeOrder.kind === 'queue-waypoint' ||
-        pendingBridgeOrder.kind === 'remove-waypoint' ||
-        (pendingBridgeOrder.kind === 'move' &&
-          Boolean(pendingBridgeOrder.remainingWaypointsMeters?.length))
+  const hasQueuedWaypointRoute =
+    usesDedicatedWaypointRoute &&
+    (pendingWaypointOrder
+      ? pendingWaypointOrder.kind === 'queue-waypoint' ||
+        pendingWaypointOrder.kind === 'remove-waypoint' ||
+        (pendingWaypointOrder.kind === 'move' &&
+          Boolean(pendingWaypointOrder.remainingWaypointsMeters?.length))
       : Boolean(selectedGroup?.moveWaypointRefs?.length));
-  const includePendingWaypointMove = supportedWaypoints
-    ? bridgeWaypointRoute
+  const includePendingWaypointMove = usesDedicatedWaypointRoute
+    ? hasQueuedWaypointRoute
     : displayedWaypointRoute || attackWaypointsInstalled;
   const canEditWaypointMarkers = contextualControls && canPlaceMove;
   const liveWaypointStops =
-    !ordersDisabled && canQueueWaypoints && selectedGroup && observation
+    !ordersDisabled && canQueueBattlefieldWaypoints && selectedGroup && observation
       ? pendingWaypointStops(
           selectedGroup,
           lifecycles,
           observation.tick,
-          bridgeWaypointRoute,
-          bridgeWaypointRoute,
+          hasQueuedWaypointRoute,
+          hasQueuedWaypointRoute,
           supportedWaypoints,
         )
       : null;
   const removableWaypointStops =
-    canQueueWaypoints && selectedGroup && observation
+    canQueueBattlefieldWaypoints && selectedGroup && observation
       ? (liveWaypointStops ??
         (includePendingWaypointMove
           ? pendingWaypointStops(
@@ -5799,7 +5814,13 @@ function CommandBattle({
       (!canPlanGroundWaypoints(currentObservation, currentGroup) &&
         !(
           additionalGroupIdsRef.current.length === 0 &&
-          canPlanSupportedWaypoints(currentObservation, currentGroup)
+          (canPlanSupportedWaypoints(currentObservation, currentGroup) ||
+            (mountedWaypointAssociation(currentObservation, currentGroup) &&
+              selectedTransportTransitions(
+                currentObservation,
+                [currentGroup],
+                lifecyclesRef.current,
+              ).size === 0))
         ))
     )
       return;
@@ -5870,12 +5891,16 @@ function CommandBattle({
       groups.length === 1 &&
       additionalGroupIdsRef.current.length === 0 &&
       canPlanSupportedWaypoints(current, groups[0]);
+    const appendMountedStop =
+      groups.length === 1 &&
+      additionalGroupIdsRef.current.length === 0 &&
+      mountedWaypointAssociation(current, groups[0]);
     const waypoint = {
       x,
       z,
       ...(appendSupportedStop
         ? { surfaceId: point.surfaceId ?? 'ground' }
-        : facingRadians !== undefined
+        : !appendMountedStop && facingRadians !== undefined
           ? { facingRadians }
           : {}),
     };
@@ -5892,7 +5917,10 @@ function CommandBattle({
     if (gesture?.appendWaypoint) clearDraftRoutePreview();
     for (const { group, destination } of placements) {
       const supportsWaypoints = canPlanGroundWaypoints(current, group);
-      if (gesture?.appendWaypoint && (supportsWaypoints || appendSupportedStop)) {
+      if (
+        gesture?.appendWaypoint &&
+        (supportsWaypoints || appendSupportedStop || appendMountedStop)
+      ) {
         submitOrder({ kind: 'queue-waypoint', waypoint: { ...waypoint, ...destination } }, group);
       } else {
         submitOrder(
@@ -6629,7 +6657,7 @@ function CommandBattle({
                   ? null
                   : activeWaypointDraft
                     ? (activeWaypointDraft.destinations.at(-1) ?? null)
-                    : bridgeWaypointRoute
+                    : hasQueuedWaypointRoute
                       ? (removableWaypointStops.at(-1)?.point ?? null)
                       : liveWaypointStops
                         ? (liveWaypointStops.at(-1)?.point ?? null)
@@ -6666,7 +6694,9 @@ function CommandBattle({
                           canPlaceFieldWaypoint
                             ? commandInput.canSetFacing
                               ? 'Click ground to add a stop · Shift-drag to face · Click a stop to remove'
-                              : 'Click ground to move'
+                              : canQueueMountedWaypoints
+                                ? 'Click ground to add a stop · Click a stop to remove'
+                                : 'Click ground to move'
                             : fieldWaypointReason
                               ? `${fieldWaypointReason} Right-click ground to replace the route.`
                               : (fieldMoveUnavailable ?? 'Click a friendly unit to select'),
