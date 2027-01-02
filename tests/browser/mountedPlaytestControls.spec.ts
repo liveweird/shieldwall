@@ -19,7 +19,7 @@ const drills = [
     queued: 'Harness order queued. Choose 1× to start.',
     phaseAttribute: 'data-harness-phase',
     phase: 'harnessed',
-    followUp: 'Drive to marker',
+    followUp: 'Issue move',
   },
 ] as const;
 
