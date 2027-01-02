@@ -221,6 +221,7 @@ import {
   COMBINED_CART_TARGET,
   COMBINED_MOUNT_TARGET,
   createCombinedEngagementModeScenario,
+  createCombinedWoundScenario,
   createCombinedSkirmishScenario,
 } from '../../packages/simulation/src/combinedSkirmishScenario.js';
 import {
@@ -569,7 +570,11 @@ import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/
 import { campaignChapter, createCampaignScenario } from '../campaign/manifest.js';
 import { claimAttempt, completeAttempt, readCampaign } from '../campaign/storage.js';
 import { CriticalImpactComparison, criticalCasualties } from './CriticalImpactComparison.js';
-import { CombinedSkirmishControls } from './CombinedSkirmishControls.js';
+import {
+  CombinedSkirmishControls,
+  type CombinedSkirmishSettings,
+} from './CombinedSkirmishControls.js';
+import { WoundPreparationStatus } from './WoundPreparationStatus.js';
 import { ListeningYardControls, type ListeningDrill } from './ListeningYardControls.js';
 import {
   ShieldRecoveryTrial,
@@ -1562,6 +1567,18 @@ const combinedWideBows =
   combinedSkirmishSize === 80 &&
   !combinedBowCommitment &&
   query.get('bow-position') === 'wide';
+const combinedWoundEffects =
+  isCombinedSkirmishArena &&
+  combinedSkirmishSize === 24 &&
+  !combinedBowCommitment &&
+  !isSpectatorMode &&
+  query.get('wound-effects') === 'response';
+const combinedSettings: CombinedSkirmishSettings = {
+  size: combinedSkirmishSize,
+  bowCommitment: combinedBowCommitment,
+  wideBows: combinedWideBows,
+  woundEffects: combinedWoundEffects,
+};
 const combinedSeedArgument = query.get('seed');
 const combinedSeed =
   isCombinedSkirmishArena &&
@@ -2215,6 +2232,7 @@ function commandArenaHref(
     if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
     if (combinedBowCommitment) params.set('bow-commitment', '1');
     if (combinedWideBows) params.set('bow-position', 'wide');
+    if (combinedWoundEffects) params.set('wound-effects', 'response');
   }
   if (arena === 'listening-yard') {
     if (listeningYardLayout === 'rain') params.set('listening-layout', 'rain');
@@ -2255,11 +2273,12 @@ function changeListeningYardConditions(layout: ListeningYardLayout, source: List
   window.location.assign(next);
 }
 
-function combinedSkirmishHref(
-  size: 24 | 80 | 200,
-  bowCommitment = combinedBowCommitment,
-  wideBows = combinedWideBows,
-): string {
+function combinedSkirmishHref({
+  size,
+  bowCommitment,
+  wideBows,
+  woundEffects,
+}: CombinedSkirmishSettings = combinedSettings): string {
   const params = new URLSearchParams({
     mode: 'command',
     arena: 'combined-skirmish',
@@ -2269,6 +2288,8 @@ function combinedSkirmishHref(
   if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
   if (bowCommitment) params.set('bow-commitment', '1');
   if (size === 80 && !bowCommitment && wideBows) params.set('bow-position', 'wide');
+  if (size === 24 && !bowCommitment && !isSpectatorMode && woundEffects)
+    params.set('wound-effects', 'response');
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
@@ -2276,12 +2297,8 @@ function combinedSkirmishHref(
   return `/?${params.toString()}`;
 }
 
-function changeCombinedSkirmishControls(
-  size: 24 | 80 | 200,
-  bowCommitment: boolean,
-  wideBows: boolean,
-) {
-  window.location.assign(combinedSkirmishHref(size, bowCommitment, wideBows));
+function changeCombinedSkirmishControls(settings: CombinedSkirmishSettings) {
+  window.location.assign(combinedSkirmishHref(settings));
 }
 
 function createCommandScenario() {
@@ -2398,7 +2415,9 @@ function createCommandScenario() {
     case 'combined-skirmish': {
       const scenario =
         combinedSkirmishSize === 24 && !combinedBowCommitment && !isSpectatorMode
-          ? createCombinedEngagementModeScenario({ seed: combinedSeed })
+          ? combinedWoundEffects
+            ? createCombinedWoundScenario({ seed: combinedSeed })
+            : createCombinedEngagementModeScenario({ seed: combinedSeed })
           : createCombinedSkirmishScenario(combinedSkirmishSize, {
               bowCommitment: combinedBowCommitment,
               ...(combinedWideBows ? { bowPosition: 'wide' } : {}),
@@ -3935,7 +3954,7 @@ const scenarioGroups: ScenarioGroup[] = [
         : []),
       {
         title: 'Combined skirmish',
-        href: combinedSkirmishHref(combinedSkirmishSize),
+        href: combinedSkirmishHref(),
         restart: isCombinedSkirmishArena ? 'Restart combined skirmish' : undefined,
       },
       scenario('Mixed skirmish', 'ranged-skirmish', isRangedSkirmish, 'Restart mixed skirmish'),
@@ -10431,9 +10450,8 @@ function CommandBattle({
 
           {isCombinedSkirmishArena && (
             <CombinedSkirmishControls
-              size={combinedSkirmishSize}
-              bowCommitment={combinedBowCommitment}
-              wideBows={combinedWideBows}
+              settings={combinedSettings}
+              spectator={isSpectatorMode}
               onChange={changeCombinedSkirmishControls}
             />
           )}
@@ -12223,6 +12241,14 @@ function CommandBattle({
                         {selectedEntity.meleeState.phase}
                       </dd>
                     </div>
+                  )}
+                  {combinedWoundEffects && observation && (
+                    <WoundPreparationStatus
+                      tick={observation.tick}
+                      response={observation.ownWoundResponses?.find(
+                        ({ entityId }) => entityId === selectedEntity.entityId,
+                      )}
+                    />
                   )}
                   {selectedCadenceImpact && (
                     <div>

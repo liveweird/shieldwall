@@ -1,14 +1,20 @@
-export function CombinedSkirmishControls({
-  size,
-  bowCommitment,
-  wideBows,
-  onChange,
-}: {
+export interface CombinedSkirmishSettings {
   size: 24 | 80 | 200;
   bowCommitment: boolean;
   wideBows: boolean;
-  onChange: (size: 24 | 80 | 200, bowCommitment: boolean, wideBows: boolean) => void;
+  woundEffects: boolean;
+}
+
+export function CombinedSkirmishControls({
+  settings,
+  spectator,
+  onChange,
+}: {
+  settings: CombinedSkirmishSettings;
+  spectator: boolean;
+  onChange: (settings: CombinedSkirmishSettings) => void;
 }) {
+  const { size, bowCommitment, wideBows, woundEffects } = settings;
   return (
     <section
       className="command-preview__weather-bar command-preview__structure-bar"
@@ -20,7 +26,10 @@ export function CombinedSkirmishControls({
           id="combined-size-setting"
           value={size}
           onChange={(event) =>
-            onChange(Number(event.target.value) as 24 | 80 | 200, bowCommitment, wideBows)
+            onChange({
+              ...settings,
+              size: Number(event.target.value) as CombinedSkirmishSettings['size'],
+            })
           }
         >
           <option value="24">24 actors</option>
@@ -33,7 +42,9 @@ export function CombinedSkirmishControls({
         <select
           id="combined-bow-setting"
           value={bowCommitment ? 'finish' : 'standard'}
-          onChange={(event) => onChange(size, event.target.value === 'finish', wideBows)}
+          onChange={(event) =>
+            onChange({ ...settings, bowCommitment: event.target.value === 'finish' })
+          }
         >
           <option value="standard">Standard orders</option>
           <option value="finish">Finish viable draws</option>
@@ -45,10 +56,25 @@ export function CombinedSkirmishControls({
           <select
             id="combined-bow-position-setting"
             value={wideBows ? 'wide' : 'standard'}
-            onChange={(event) => onChange(size, bowCommitment, event.target.value === 'wide')}
+            onChange={(event) => onChange({ ...settings, wideBows: event.target.value === 'wide' })}
           >
             <option value="standard">Behind the line</option>
             <option value="wide">East flank</option>
+          </select>
+        </label>
+      )}
+      {size === 24 && !bowCommitment && !spectator && (
+        <label htmlFor="combined-wound-effects">
+          Wound effects
+          <select
+            id="combined-wound-effects"
+            value={woundEffects ? 'response' : 'standard'}
+            onChange={(event) =>
+              onChange({ ...settings, woundEffects: event.target.value === 'response' })
+            }
+          >
+            <option value="standard">Standard combat</option>
+            <option value="response">Wound response and fatalities</option>
           </select>
         </label>
       )}

@@ -2212,6 +2212,7 @@
               "m5-combined-skirmish-v1",
               "m5-combined-skirmish-v2",
               "m5-combined-skirmish-v3",
+              "m5-combined-skirmish-v4",
               "l18-bow-commitment-v1",
               "l03-dromedary-v1",
               "l03-pack-delivery-v1"
@@ -2835,6 +2836,7 @@
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
                   "m5-combined-skirmish-v3",
+                  "m5-combined-skirmish-v4",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -2852,6 +2854,7 @@
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
                   "m5-combined-skirmish-v3",
+                  "m5-combined-skirmish-v4",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -3998,7 +4001,13 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l19-wound-response-v1", "l19-wound-response-v2"] }
+              "rulesetId": {
+                "enum": [
+                  "l19-wound-response-v1",
+                  "l19-wound-response-v2",
+                  "m5-combined-skirmish-v4"
+                ]
+              }
             }
           },
           "then": {
@@ -4010,7 +4019,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l19-critical-impact-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l19-critical-impact-v1", "m5-combined-skirmish-v4"] }
+            }
           },
           "then": { "required": ["ownFatalities"], "properties": { "ownFatalities": true } },
           "else": { "properties": { "ownFatalities": false } }
@@ -4051,7 +4062,8 @@
                 "enum": [
                   "l19-wound-interruption-v1",
                   "l19-wound-response-v1",
-                  "l19-wound-response-v2"
+                  "l19-wound-response-v2",
+                  "m5-combined-skirmish-v4"
                 ]
               }
             }
@@ -4181,7 +4193,12 @@
                 "required": ["rulesetId"],
                 "properties": {
                   "rulesetId": {
-                    "enum": ["m3-perception-v2", "m2-ai-skirmish-v3", "m5-combined-skirmish-v3"]
+                    "enum": [
+                      "m3-perception-v2",
+                      "m2-ai-skirmish-v3",
+                      "m5-combined-skirmish-v3",
+                      "m5-combined-skirmish-v4"
+                    ]
                   }
                 }
               }
@@ -4728,6 +4745,7 @@
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
                   "m5-combined-skirmish-v3",
+                  "m5-combined-skirmish-v4",
                   "l18-bow-commitment-v1",
                   "l03-dromedary-v1",
                   "l03-pack-delivery-v1"
@@ -4800,6 +4818,7 @@
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
                   "m5-combined-skirmish-v3",
+                  "m5-combined-skirmish-v4",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -4818,6 +4837,7 @@
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
                   "m5-combined-skirmish-v3",
+                  "m5-combined-skirmish-v4",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -4839,6 +4859,7 @@
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
                   "m5-combined-skirmish-v3",
+                  "m5-combined-skirmish-v4",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -5437,6 +5458,7 @@
               "m5-combined-skirmish-v1",
               "m5-combined-skirmish-v2",
               "m5-combined-skirmish-v3",
+              "m5-combined-skirmish-v4",
               "l18-bow-commitment-v1",
               "l03-dromedary-v1",
               "l03-pack-delivery-v1"
@@ -5586,6 +5608,7 @@
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
                   "m5-combined-skirmish-v3",
+                  "m5-combined-skirmish-v4",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -5603,6 +5626,7 @@
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
                   "m5-combined-skirmish-v3",
+                  "m5-combined-skirmish-v4",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -5623,6 +5647,7 @@
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
                   "m5-combined-skirmish-v3",
+                  "m5-combined-skirmish-v4",
                   "l18-bow-commitment-v1"
                 ]
               }

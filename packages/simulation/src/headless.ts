@@ -149,6 +149,13 @@ import {
 import { createWeatherFordScenario, createWeatherScenario } from './weatherScenario.js';
 import { createFireScenario } from './fireScenario.js';
 import { createFreeAnimalScenario } from './animalScenario.js';
+import {
+  COMBINED_REED_MOUNT_ID,
+  COMBINED_REED_RIDER_GROUP_ID,
+  COMBINED_REED_RIDER_ID,
+  createCombinedEngagementModeScenario,
+  createCombinedWoundScenario,
+} from './combinedSkirmishScenario.js';
 import { createDromedaryScenario, DROMEDARY_LAYOUTS } from './dromedaryScenario.js';
 import {
   createPackDeliveryScenario,
@@ -1895,6 +1902,31 @@ export function arrowWoundResponseRun(mode: ArrowWoundResponseMode): HeadlessRun
   };
 }
 
+export function combinedWoundRun(mode: 'wounds' | 'control' = 'wounds'): HeadlessRun {
+  const scenario =
+    mode === 'wounds' ? createCombinedWoundScenario() : createCombinedEngagementModeScenario();
+  const battleId = `combined-wounds-${mode}`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(0, 'mount', COMBINED_REED_RIDER_GROUP_ID, 1, {
+        kind: 'mount',
+        riderEntityId: COMBINED_REED_RIDER_ID,
+        horseEntityId: COMBINED_REED_MOUNT_ID,
+      }),
+      issue(0, 'move', 'reed-line-1', 1, {
+        kind: 'move',
+        destinationMeters: { x: 5, z: -6 },
+      }),
+      issue(0, 'shoot', 'reed-bow-1', 1, { kind: 'shoot' }),
+    ],
+    finalTick: scenario.skirmish!.timeLimitTicks,
+  };
+}
+
 export function weaponPickupRun(layout: WeaponPickupLayout): HeadlessRun {
   const scenario = createWeaponPickupScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -3181,6 +3213,14 @@ async function main(): Promise<void> {
     if (!mode) throw new Error(`Choose ${ARROW_WOUND_RESPONSE_MODES.join(', ')}.`);
     await initializeRapier();
     const run = arrowWoundResponseRun(mode);
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--combined-wounds') {
+    const mode = process.argv[3] ?? 'wounds';
+    if (mode !== 'wounds' && mode !== 'control') throw new Error('Choose wounds or control.');
+    await initializeRapier();
+    const run = combinedWoundRun(mode);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }

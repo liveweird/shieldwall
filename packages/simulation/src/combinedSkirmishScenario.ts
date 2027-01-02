@@ -12,6 +12,7 @@ import {
 import {
   BOW_COMMITMENT_RULESET_ID,
   COMBINED_ENGAGEMENT_MODE_RULESET_ID,
+  COMBINED_WOUND_RULESET_ID,
   COMBINED_SHARED_ATTACK_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
 } from './rulesets.js';
@@ -364,5 +365,13 @@ export function createCombinedEngagementModeScenario(options: { seed?: number } 
   return {
     ...createCombinedSharedAttackScenario(options),
     rulesetId: COMBINED_ENGAGEMENT_MODE_RULESET_ID,
+  };
+}
+
+/** Wound response and critical outcomes in the same authored 24-actor mixed battle. */
+export function createCombinedWoundScenario(options: { seed?: number } = {}): Scenario {
+  return {
+    ...createCombinedEngagementModeScenario(options),
+    rulesetId: COMBINED_WOUND_RULESET_ID,
   };
 }
