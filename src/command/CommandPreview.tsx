@@ -42,6 +42,7 @@ import {
 } from '../../packages/simulation/src/mountedCombat.js';
 import {
   CHARACTER_RADIUS_METERS,
+  distanceSquared,
   segmentsWithinDistance,
   staticSweepIsClear,
 } from '../../packages/simulation/src/spatial.js';
@@ -58,6 +59,7 @@ import {
 } from '../../packages/simulation/src/engagementStance.js';
 import {
   DRAFT_TRANSPORT_RULESET_ID,
+  FERRY_RULESET_ID,
   INFANTRY_CHARGE_RULESET_ID,
   MOUNTED_CHARGE_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -201,6 +203,7 @@ import {
   type FerryContestedLayout,
 } from '../../packages/simulation/src/ferryContestedScenario.js';
 import { SHUTTLE_FERRY_PROFILE } from '../../packages/simulation/src/ferryProfiles.js';
+import { ferryDeckPosition } from '../../packages/simulation/src/ferryRescueGeometry.js';
 import {
   createWarDogScenario,
   WAR_DOG_LAYOUTS,
@@ -217,6 +220,7 @@ import {
   MAX_BOARDING_SPEED_METERS_PER_SECOND,
   MOUNT_DISTANCE_METERS,
   riderCanMount,
+  riderLoadKilograms,
 } from '../../packages/simulation/src/mounts.js';
 import {
   draftHitchIsAligned,
@@ -2791,6 +2795,179 @@ function fieldWeaponAction(
   };
 }
 
+type PassengerFerryCommand = 'board-ferry' | 'disembark-ferry' | 'cross-ferry' | 'cancel-ferry';
+
+export function stockFerryControls(
+  observation: FactionObservation,
+  selectedIds: readonly string[],
+  lifecycles: readonly LifecycleEntry[],
+) {
+  if (observation.rulesetId !== FERRY_RULESET_ID) return undefined;
+  const vessel = observation.ferryContacts?.find(
+    ({ visibility, factionId }) => visibility === 'visible' && factionId === observation.factionId,
+  )?.ownState;
+  const manifest = vessel?.manifest;
+  const selectingPassengers = manifest && selectedIds.includes(manifest.groupId);
+  const disembarking = selectingPassengers && manifest.phase !== 'boarding';
+  const group =
+    selectedIds.length === 1
+      ? observation.ownGroups.find(({ groupId }) => groupId === selectedIds[0])
+      : undefined;
+  const pending = new Set(
+    lifecycles.flatMap((entry) => {
+      const { groupId, groupRevision, order } = entry.command;
+      if (
+        order.kind !== 'board-ferry' &&
+        order.kind !== 'disembark-ferry' &&
+        order.kind !== 'cross-ferry' &&
+        order.kind !== 'cancel-ferry'
+      )
+        return [];
+      return order.vesselId === vessel?.vesselId &&
+        orderPendingInObservation(entry, observation.tick) &&
+        observation.ownGroups.some(
+          (candidate) => candidate.groupId === groupId && candidate.revision === groupRevision,
+        )
+        ? [order.kind]
+        : [];
+    }),
+  );
+  const landings = observation.ferryLandings ?? [];
+  const corridor = observation.ferryCorridors?.find(
+    ({ corridorId }) => corridorId === vessel?.corridorId,
+  );
+  const landing = landings.find(({ landingId }) => landingId === vessel?.landingId);
+  const destination = landings.find(
+    ({ landingId }) => landingId !== vessel?.landingId && corridor?.landingIds.includes(landingId),
+  );
+  const allSettled =
+    group &&
+    manifest?.groupId === group.groupId &&
+    manifest.groupRevision === group.revision &&
+    manifest.memberIds.length === group.memberIds.length &&
+    manifest.memberIds.every((id, index) => id === group.memberIds[index]);
+  const selectionUnavailable = !group
+    ? 'Select one group to use the ferry.'
+    : selectionHasPendingRegroup(observation, [group], lifecycles)
+      ? PENDING_REGROUP_UNAVAILABLE
+      : !vessel
+        ? 'No owned ferry in view.'
+        : vessel.status === 'destroyed'
+          ? 'The ferry is wrecked.'
+          : undefined;
+  const dockUnavailable = pending.size
+    ? 'A ferry order is pending.'
+    : vessel?.phase !== 'docked' || !landing
+      ? 'Wait for the ferry to dock.'
+      : undefined;
+  let unavailable = selectionUnavailable ?? dockUnavailable;
+  let crossUnavailable = unavailable;
+  if (!crossUnavailable && (manifest?.groupId !== group?.groupId || manifest?.phase !== 'aboard'))
+    crossUnavailable = 'Select the group aboard the ferry.';
+  if (!crossUnavailable && !allSettled) crossUnavailable = 'The passenger roster has changed.';
+  if (!crossUnavailable && vessel?.moored) crossUnavailable = 'The ferry is moored.';
+  if (!crossUnavailable && !destination) crossUnavailable = 'No other landing is available.';
+  const cancelUnavailable =
+    selectionUnavailable ??
+    (!group || manifest?.groupId !== group.groupId || manifest.phase === 'aboard'
+      ? 'No passenger transfer is active.'
+      : pending.has('cancel-ferry')
+        ? 'A cancel order is pending.'
+        : undefined);
+
+  if (!unavailable && disembarking && manifest.phase !== 'aboard')
+    unavailable = 'Wait for the passenger transfer to finish.';
+  if (!unavailable && !disembarking && group && vessel && landing) {
+    unavailable = manifest
+      ? 'The ferry already has a passenger group.'
+      : !destination
+        ? 'No other landing is available.'
+        : ferryBoardingUnavailable(observation, group, vessel, landing, destination);
+  }
+  const action: BattlefieldCommandAction = {
+    slot: 'passenger-ferry',
+    icon: disembarking ? 'disembark-ferry' : 'board-ferry',
+    label: disembarking ? 'Disembark' : 'Board ferry',
+    unavailable,
+  };
+  const aboardUnavailable = disembarking ? unavailable : crossUnavailable;
+  return {
+    action,
+    group,
+    vessel,
+    destination,
+    crossUnavailable,
+    cancelUnavailable,
+    aboardUnavailable,
+  };
+}
+
+function ferryBoardingUnavailable(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  vessel: NonNullable<NonNullable<FactionObservation['ferryContacts']>[number]['ownState']>,
+  landing: NonNullable<FactionObservation['ferryLandings']>[number],
+  destination: NonNullable<FactionObservation['ferryLandings']>[number],
+): string | undefined {
+  const profile = SHUTTLE_FERRY_PROFILE;
+  if (
+    group.memberIds.length >
+    Math.min(
+      profile.capacityPassengers,
+      landing.shoreSlotsMeters.length,
+      destination.shoreSlotsMeters.length,
+    )
+  )
+    return 'The selected group will not fit at both landings.';
+  const actors = new Map(observation.ownEntities.map((entity) => [entity.entityId, entity]));
+  const members: LivingEntity[] = [];
+  for (const id of group.memberIds) {
+    const member = actors.get(id);
+    if (!member || !canFollowOrders(member))
+      return 'Every selected passenger must be able to follow orders.';
+    members.push(member);
+  }
+  if (
+    members.reduce((mass, member) => mass + riderLoadKilograms(member), 0) >
+    profile.capacityMassKilograms + 1e-9
+  )
+    return 'The selected group exceeds the ferry’s load limit.';
+  if (
+    members.some(
+      ({ positionMeters }, index) =>
+        distanceSquared(positionMeters, landing.shoreSlotsMeters[index]) >
+        profile.stagingDistanceMeters ** 2 + 1e-9,
+    )
+  )
+    return 'Move the selected group onto the landing slots to board.';
+
+  const memberIds = new Set(group.memberIds);
+  const blockers = [
+    ...observation.ownEntities.filter(({ entityId }) => !memberIds.has(entityId)),
+    ...observation.enemyContacts.filter(({ visibility }) => visibility === 'visible'),
+  ];
+  if (
+    members.some((member, index) => {
+      const sweep = {
+        from: member.positionMeters,
+        to: ferryDeckPosition(vessel.positionMeters, vessel.facingRadians, profile, index),
+      };
+      return (
+        (observation.arenaBoundsMeters !== undefined &&
+          !staticSweepIsClear(sweep, observation.arenaBoundsMeters, observation.obstacles ?? [])) ||
+        blockers.some(({ positionMeters }) =>
+          segmentsWithinDistance(
+            sweep,
+            { from: positionMeters, to: positionMeters },
+            2 * CHARACTER_RADIUS_METERS,
+          ),
+        )
+      );
+    })
+  )
+    return 'A passenger’s path to the ferry is blocked.';
+}
+
 function prepareBattlefieldCommandActions({
   observation,
   commandGroups,
@@ -2804,6 +2981,7 @@ function prepareBattlefieldCommandActions({
   boardingUnavailable,
   draftAction,
   weaponAction,
+  ferryAction,
   dogSelection,
   combatSelection,
   activeEnemyAim,
@@ -2826,6 +3004,7 @@ function prepareBattlefieldCommandActions({
   boardingUnavailable?: string;
   draftAction?: BattlefieldCommandAction;
   weaponAction?: BattlefieldCommandAction;
+  ferryAction?: BattlefieldCommandAction;
   dogSelection: ReturnType<typeof selectionForDogCommands>;
   combatSelection: ReturnType<typeof selectionForEnemyOrder>;
   activeEnemyAim?: keyof typeof enemyOrderLabels;
@@ -2864,6 +3043,7 @@ function prepareBattlefieldCommandActions({
     }
     if (draftAction) commandActions.push(draftAction);
     if (weaponAction) commandActions.push(weaponAction);
+    if (ferryAction) commandActions.push(ferryAction);
     if (dogSelection) {
       for (const icon of dogCommandIcons) {
         commandActions.push({
@@ -5282,6 +5462,12 @@ function CommandBattle({
           terrainModel,
         )
       : undefined;
+  const passengerFerry = observation
+    ? stockFerryControls(observation, battlefieldGroupIds, lifecycles)
+    : undefined;
+  const passengerCrossUnavailable = passengerFerry
+    ? (commandUnavailable ?? passengerFerry.crossUnavailable)
+    : undefined;
   const commandActions = prepareBattlefieldCommandActions({
     observation,
     commandGroups,
@@ -5325,6 +5511,12 @@ function CommandBattle({
             commandUnavailable ?? commandTransportUnavailable ?? fieldWeapon.action.unavailable,
         }
       : undefined,
+    ferryAction: passengerFerry
+      ? {
+          ...passengerFerry.action,
+          unavailable: commandUnavailable ?? passengerFerry.action.unavailable,
+        }
+      : undefined,
     dogSelection,
     combatSelection,
     activeEnemyAim,
@@ -5358,6 +5550,10 @@ function CommandBattle({
       issueWeaponCommand(icon);
       return;
     }
+    if (icon === 'board-ferry' || icon === 'disembark-ferry') {
+      issuePassengerFerryOrder(icon);
+      return;
+    }
     if (icon === 'mount') {
       mountWithSelection();
       return;
@@ -5376,6 +5572,35 @@ function CommandBattle({
     );
     if (groups.some((group) => !group)) return;
     for (const group of groups) submitOrder({ kind: icon }, group);
+  }
+
+  function issuePassengerFerryOrder(kind: PassengerFerryCommand) {
+    const current = observationRef.current;
+    if (
+      !current ||
+      ordersDisabled ||
+      additionalGroupIdsRef.current.length ||
+      (current.battleOutcome && current.battleOutcome.status !== 'ongoing')
+    )
+      return;
+    const ferry = stockFerryControls(current, [selectedGroupIdRef.current], lifecyclesRef.current);
+    if (
+      !ferry?.group ||
+      !ferry.vessel ||
+      ferry.group.groupId !== selectedGroup?.groupId ||
+      ferry.group.revision !== selectedGroup.revision ||
+      ferry.vessel.vesselId !== passengerFerry?.vessel?.vesselId
+    )
+      return;
+    const { vesselId } = ferry.vessel;
+    if (kind === 'cross-ferry') {
+      if (!ferry.crossUnavailable && ferry.destination)
+        submitOrder({ kind, vesselId, landingId: ferry.destination.landingId }, ferry.group);
+    } else if (kind === 'cancel-ferry') {
+      if (!ferry.cancelUnavailable) submitOrder({ kind, vesselId }, ferry.group);
+    } else if (ferry.action.icon === kind && !ferry.action.unavailable) {
+      submitOrder({ kind, vesselId }, ferry.group);
+    }
   }
 
   function issueWeaponCommand(kind: WeaponCommand['kind']) {
@@ -10271,12 +10496,21 @@ function CommandBattle({
                               : ferryState?.phase === 'blocked'
                                 ? 'The ferry is waiting for its channel route to clear.'
                                 : ferryManifest?.phase === 'aboard'
-                                  ? ferryCargoTransfer
-                                    ? 'Passengers aboard.'
-                                    : 'Passengers aboard. Ready to cross or disembark.'
-                                  : canBoardFerry
-                                    ? 'Ferry docked and ready to board.'
-                                    : 'Move the selected group onto the landing slots to board.'}
+                                  ? passengerFerry
+                                    ? passengerFerry.aboardUnavailable
+                                      ? `Passengers aboard. ${passengerFerry.aboardUnavailable}`
+                                      : passengerCrossUnavailable
+                                        ? 'Passengers aboard. Ready to disembark.'
+                                        : 'Passengers aboard. Ready to cross or disembark.'
+                                    : ferryCargoTransfer
+                                      ? 'Passengers aboard.'
+                                      : 'Passengers aboard. Ready to cross or disembark.'
+                                  : passengerFerry
+                                    ? (passengerFerry.action.unavailable ??
+                                      'Ferry docked and ready to board.')
+                                    : canBoardFerry
+                                      ? 'Ferry docked and ready to board.'
+                                      : 'Move the selected group onto the landing slots to board.'}
               </p>
               {isFerryFireArena && ferryState && (
                 <p
@@ -10335,79 +10569,99 @@ function CommandBattle({
                 </p>
               )}
               <div className="command-preview__order-actions" aria-label="Ferry commands">
+                {!passengerFerry && (
+                  <button
+                    type="button"
+                    disabled={
+                      ordersDisabled ||
+                      ferryDestroyed ||
+                      !selectedGroup ||
+                      !canBoardFerry ||
+                      ferryState?.phase !== 'docked' ||
+                      ferryManifest !== undefined
+                    }
+                    onClick={() =>
+                      submitOrder({
+                        kind: 'board-ferry',
+                        vesselId: ownedFerry.vesselId,
+                      })
+                    }
+                  >
+                    Board ferry
+                  </button>
+                )}
                 <button
                   type="button"
+                  aria-describedby={
+                    passengerCrossUnavailable ? 'stock-ferry-cross-unavailable' : undefined
+                  }
                   disabled={
-                    ordersDisabled ||
-                    ferryDestroyed ||
-                    !selectedGroup ||
-                    !canBoardFerry ||
-                    ferryState?.phase !== 'docked' ||
-                    ferryManifest !== undefined
+                    passengerFerry
+                      ? ordersDisabled || !!passengerCrossUnavailable
+                      : ordersDisabled ||
+                        ferryDestroyed ||
+                        !selectedGroupOwnsFerry ||
+                        ferryManifest?.phase !== 'aboard' ||
+                        ferryState?.phase !== 'docked' ||
+                        ferryState?.moored === true ||
+                        ferryCargoTransferActive ||
+                        !ferryDestinationLanding
                   }
                   onClick={() =>
-                    submitOrder({
-                      kind: 'board-ferry',
-                      vesselId: ownedFerry.vesselId,
-                    })
-                  }
-                >
-                  Board ferry
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    ordersDisabled ||
-                    ferryDestroyed ||
-                    !selectedGroupOwnsFerry ||
-                    ferryManifest?.phase !== 'aboard' ||
-                    ferryState?.phase !== 'docked' ||
-                    ferryState?.moored === true ||
-                    ferryCargoTransferActive ||
-                    !ferryDestinationLanding
-                  }
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'cross-ferry',
-                      vesselId: ownedFerry.vesselId,
-                      landingId: ferryDestinationLanding!.landingId,
-                    })
+                    passengerFerry
+                      ? issuePassengerFerryOrder('cross-ferry')
+                      : submitOrder({
+                          kind: 'cross-ferry',
+                          vesselId: ownedFerry.vesselId,
+                          landingId: ferryDestinationLanding!.landingId,
+                        })
                   }
                 >
                   Cross to other landing
                 </button>
+                {passengerCrossUnavailable && (
+                  <span id="stock-ferry-cross-unavailable" hidden>
+                    {passengerCrossUnavailable}
+                  </span>
+                )}
+                {!passengerFerry && (
+                  <button
+                    type="button"
+                    disabled={
+                      ordersDisabled ||
+                      ferryDestroyed ||
+                      !selectedGroupOwnsFerry ||
+                      ferryManifest?.phase !== 'aboard' ||
+                      ferryState?.phase !== 'docked' ||
+                      ferryCargoTransferActive
+                    }
+                    onClick={() =>
+                      submitOrder({
+                        kind: 'disembark-ferry',
+                        vesselId: ownedFerry.vesselId,
+                      })
+                    }
+                  >
+                    Disembark
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={
-                    ordersDisabled ||
-                    ferryDestroyed ||
-                    !selectedGroupOwnsFerry ||
-                    ferryManifest?.phase !== 'aboard' ||
-                    ferryState?.phase !== 'docked' ||
-                    ferryCargoTransferActive
+                    passengerFerry
+                      ? ordersDisabled || !!passengerFerry.cancelUnavailable
+                      : ordersDisabled ||
+                        ferryDestroyed ||
+                        !selectedGroupOwnsFerry ||
+                        (!ferryTransferActive && !ferryCargoTransferActive)
                   }
                   onClick={() =>
-                    submitOrder({
-                      kind: 'disembark-ferry',
-                      vesselId: ownedFerry.vesselId,
-                    })
-                  }
-                >
-                  Disembark
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    ordersDisabled ||
-                    ferryDestroyed ||
-                    !selectedGroupOwnsFerry ||
-                    (!ferryTransferActive && !ferryCargoTransferActive)
-                  }
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'cancel-ferry',
-                      vesselId: ownedFerry.vesselId,
-                    })
+                    passengerFerry
+                      ? issuePassengerFerryOrder('cancel-ferry')
+                      : submitOrder({
+                          kind: 'cancel-ferry',
+                          vesselId: ownedFerry.vesselId,
+                        })
                   }
                 >
                   Cancel transfer
