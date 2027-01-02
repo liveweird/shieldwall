@@ -1143,6 +1143,8 @@ function reservesSplitId(entry: LifecycleEntry): boolean {
   );
 }
 
+const WAYPOINT_PLAN_UNAVAILABLE = 'Finish or cancel the waypoint plan.';
+
 const rates: BattleRate[] = [0, 1, 2, 4];
 const query = new URLSearchParams(location.search);
 const campaignRunId = query.get('campaignRun');
@@ -2674,7 +2676,7 @@ function prepareBattlefieldCommandActions({
         pressed: activeEnemyAim === kind,
         unavailable:
           commandUnavailable ??
-          (hasWaypointDraft ? 'Finish or cancel the waypoint plan.' : undefined) ??
+          (hasWaypointDraft ? WAYPOINT_PLAN_UNAVAILABLE : undefined) ??
           eligibility.unavailable ??
           (visibleTarget
             ? undefined
@@ -2738,7 +2740,11 @@ function prepareBattlefieldCommandActions({
           slot: 'ride',
           icon: 'mount',
           label: 'Mount horse',
-          unavailable: commandUnavailable ?? commandTransportUnavailable ?? boardingUnavailable,
+          unavailable:
+            commandUnavailable ??
+            commandTransportUnavailable ??
+            (hasWaypointDraft ? WAYPOINT_PLAN_UNAVAILABLE : undefined) ??
+            boardingUnavailable,
         });
       } else if (allSeated) {
         const unavailable =
@@ -4978,7 +4984,7 @@ function CommandBattle({
   const enteredDestination = { x: Number(destinationX), z: Number(destinationZ) };
   const coordinateMoveUnavailable =
     fieldMoveUnavailable ??
-    (activeWaypointDraft ? 'Finish or cancel the waypoint plan.' : undefined) ??
+    (activeWaypointDraft ? WAYPOINT_PLAN_UNAVAILABLE : undefined) ??
     (!destinationX.trim() ||
     !destinationZ.trim() ||
     !Number.isFinite(enteredDestination.x) ||
@@ -5088,7 +5094,11 @@ function CommandBattle({
             slot: 'draft',
             icon: draft.kind,
             label: draft.kind === 'harness' ? 'Harness horse' : 'Unharness',
-            unavailable: commandUnavailable ?? commandTransportUnavailable ?? draft.unavailable,
+            unavailable:
+              commandUnavailable ??
+              commandTransportUnavailable ??
+              (activeWaypointDraft ? WAYPOINT_PLAN_UNAVAILABLE : undefined) ??
+              draft.unavailable,
           }
         : undefined,
     combatSelection,
@@ -5136,6 +5146,10 @@ function CommandBattle({
   }
 
   function issueDraftCommand(kind: 'harness' | 'unharness') {
+    if (activeWaypointDraft) {
+      setFieldOrderNotice(WAYPOINT_PLAN_UNAVAILABLE);
+      return;
+    }
     const current = observationRef.current;
     if (!current?.harnesses || ordersDisabled || additionalGroupIdsRef.current.length) return;
     const group = current.ownGroups.find(
@@ -5161,12 +5175,16 @@ function CommandBattle({
 
   function mountWithSelection(horseId?: string) {
     clearEnemyAim();
+    if (activeWaypointDraft) {
+      setFieldOrderNotice(WAYPOINT_PLAN_UNAVAILABLE);
+      return;
+    }
     const current = observationRef.current;
     if (
       !current ||
       ordersDisabled ||
       (current.battleOutcome && current.battleOutcome.status !== 'ongoing') ||
-      (horseId !== undefined && (!contextualControls || activeWaypointDraft))
+      (horseId !== undefined && !contextualControls)
     )
       return;
     const context = mountSelection(
