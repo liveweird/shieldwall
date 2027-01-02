@@ -68,6 +68,7 @@ import {
   MOUNTED_CHARGE_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
   RAISED_BRIDGE_RANK_RULESET_ID,
+  RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID,
   supportsCombinedSkirmishRuleset,
   supportsEngagementModes,
   supportsEngagementStance,
@@ -306,6 +307,7 @@ import {
 import {
   createRaisedBridgeCompanyWaypointsScenario,
   createRaisedBridgeRankScenario,
+  createRaisedBridgeRankWaypointsScenario,
   createRaisedBridgeScenario,
   RAISED_BRIDGE_COMPANY_SCENARIO_ID,
   RAISED_BRIDGE_DECK_DESTINATION,
@@ -313,6 +315,7 @@ import {
   RAISED_BRIDGE_NORTH_RAMP_ID,
   RAISED_BRIDGE_RANK_NORTH_DESTINATION,
   RAISED_BRIDGE_RANK_SCENARIO_ID,
+  RAISED_BRIDGE_RANK_WAYPOINTS_SCENARIO_ID,
   RAISED_BRIDGE_SCENARIO_ID,
   RAISED_BRIDGE_SOUTH_RAMP_ID,
 } from '../../packages/simulation/src/raisedBridgeScenario.js';
@@ -658,8 +661,28 @@ function bridgeRankDestinationUnavailable(
   destination: GroundPointMeters,
   surfaceId: string,
 ): string | undefined {
-  if (observation.rulesetId !== RAISED_BRIDGE_RANK_RULESET_ID || !group) return;
+  if (
+    !group ||
+    (observation.rulesetId !== RAISED_BRIDGE_RANK_RULESET_ID &&
+      observation.rulesetId !== RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID)
+  )
+    return;
   const preview = calculateMovePreview(observation, group.groupId, destination, surfaceId);
+  return preview?.kind === 'unreachable' ? BRIDGE_RANK_DESTINATION_UNAVAILABLE : undefined;
+}
+
+function bridgeRankWaypointPlanUnavailable(
+  observation: FactionObservation,
+  group: ObservedGroup | undefined,
+  waypoints: readonly MoveWaypoint[],
+): string | undefined {
+  if (
+    observation.rulesetId !== RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID ||
+    !group ||
+    !waypoints.length
+  )
+    return;
+  const preview = calculateWaypointRoutePreview(observation, group.groupId, waypoints);
   return preview?.kind === 'unreachable' ? BRIDGE_RANK_DESTINATION_UNAVAILABLE : undefined;
 }
 
@@ -1381,20 +1404,25 @@ const isRaisedDeckGroupsArena = query.get('arena') === 'raised-deck-groups';
 const isRaisedDeckStairArena = query.get('arena') === 'raised-deck-stair-exchange';
 const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
 const isRaisedBridgeCompanyArena = query.get('arena') === RAISED_BRIDGE_COMPANY_SCENARIO_ID;
-const isRaisedBridgeRankArena = query.get('arena') === RAISED_BRIDGE_RANK_SCENARIO_ID;
+const isRaisedBridgeRankWaypointsArena =
+  query.get('arena') === RAISED_BRIDGE_RANK_WAYPOINTS_SCENARIO_ID;
+const isRaisedBridgeRankArena =
+  query.get('arena') === RAISED_BRIDGE_RANK_SCENARIO_ID || isRaisedBridgeRankWaypointsArena;
 const isRaisedBridgeArena =
   query.get('arena') === RAISED_BRIDGE_SCENARIO_ID ||
   isRaisedBridgeCompanyArena ||
   isRaisedBridgeRankArena;
 const bridgeBriefing = isBridgeFordArena
   ? 'Select the line and click the near and far ends of the timber causeway or the shallow ford to place Move waypoints. Then click the far bank.'
-  : isRaisedBridgeRankArena
-    ? 'Select the six-warrior rank and click the far bank. They cross the ramps in single file and reform on arrival.'
-    : isRaisedBridgeCompanyArena
-      ? 'Select the rank and click the far bank. Move takes both ramps and reforms the line on arrival.'
-      : isRaisedBridgeArena
-        ? 'Select the walker and click the deck. Once the walker reaches it, click the far bank to descend the opposite ramp. From the starting bank, clicking ground on the far bank takes the ford.'
-        : undefined;
+  : isRaisedBridgeRankWaypointsArena
+    ? 'Queue stops on the banks. The six-warrior rank settles into formation at each stop before continuing.'
+    : isRaisedBridgeRankArena
+      ? 'Select the six-warrior rank and click the far bank. They cross the ramps in single file and reform on arrival.'
+      : isRaisedBridgeCompanyArena
+        ? 'Select the rank and click the far bank. Move takes both ramps and reforms the line on arrival.'
+        : isRaisedBridgeArena
+          ? 'Select the walker and click the deck. Once the walker reaches it, click the far bank to descend the opposite ramp. From the starting bank, clicking ground on the far bank takes the ford.'
+          : undefined;
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isKnightsTowerArena = query.get('arena') === KNIGHTS_TOWER_SCENARIO_ID;
@@ -1926,6 +1954,7 @@ const commandArenas = [
   RAISED_BRIDGE_SCENARIO_ID,
   RAISED_BRIDGE_COMPANY_SCENARIO_ID,
   RAISED_BRIDGE_RANK_SCENARIO_ID,
+  RAISED_BRIDGE_RANK_WAYPOINTS_SCENARIO_ID,
   'raised-deck-groups',
   'raised-deck-stair-exchange',
   'raised-deck-ramp',
@@ -2173,6 +2202,8 @@ function createCommandScenario() {
       return createRaisedBridgeCompanyWaypointsScenario();
     case RAISED_BRIDGE_RANK_SCENARIO_ID:
       return createRaisedBridgeRankScenario();
+    case RAISED_BRIDGE_RANK_WAYPOINTS_SCENARIO_ID:
+      return createRaisedBridgeRankWaypointsScenario();
     case 'raised-deck-groups':
       return createRaisedDeckGroupsScenario();
     case 'raised-deck-stair-exchange':
@@ -3883,7 +3914,16 @@ const scenarioGroups: ScenarioGroup[] = [
         RAISED_BRIDGE_COMPANY_SCENARIO_ID,
         isRaisedBridgeCompanyArena,
       ),
-      scenario('Raised Bridge rank', RAISED_BRIDGE_RANK_SCENARIO_ID, isRaisedBridgeRankArena),
+      scenario(
+        'Raised Bridge rank',
+        RAISED_BRIDGE_RANK_SCENARIO_ID,
+        isRaisedBridgeRankArena && !isRaisedBridgeRankWaypointsArena,
+      ),
+      scenario(
+        'Raised Bridge rank waypoints',
+        RAISED_BRIDGE_RANK_WAYPOINTS_SCENARIO_ID,
+        isRaisedBridgeRankWaypointsArena,
+      ),
       scenario(
         'Raised Deck combat',
         'raised-deck-combat',
@@ -5640,6 +5680,21 @@ function CommandBattle({
       ? commandGroups.filter((group) => canPlanGroundWaypoints(observation, group))
       : [];
   const enteredDestination = { x: Number(destinationX), z: Number(destinationZ) };
+  const draftRankPlanUnavailable =
+    observation && activeWaypointDraft
+      ? bridgeRankWaypointPlanUnavailable(
+          observation,
+          commandGroups[0],
+          activeWaypointDraft.destinations,
+        )
+      : undefined;
+  const draftRankAppendUnavailable =
+    observation && activeWaypointDraft
+      ? bridgeRankWaypointPlanUnavailable(observation, commandGroups[0], [
+          ...activeWaypointDraft.destinations,
+          { ...enteredDestination, surfaceId: destinationSurfaceId },
+        ])
+      : undefined;
   const coordinateMoveUnavailable =
     fieldMoveUnavailable ??
     (activeWaypointDraft ? WAYPOINT_PLAN_UNAVAILABLE : undefined) ??
@@ -6412,6 +6467,15 @@ function CommandBattle({
     const { groups, unavailable } = currentMoveSelection(current);
     if (unavailable || !groups.length) return;
     if (activeWaypointDraft) {
+      const unavailable = bridgeRankWaypointPlanUnavailable(
+        current,
+        groups[0],
+        activeWaypointDraft.destinations,
+      );
+      if (unavailable) {
+        setFieldOrderNotice(unavailable);
+        return;
+      }
       const [first, ...remainingWaypointsMeters] = activeWaypointDraft.destinations;
       if (first && activeWaypointDraft.destinations.length >= minimumDraftStops) {
         const { facingRadians, surfaceId, ...destinationMeters } = first;
@@ -6488,6 +6552,15 @@ function CommandBattle({
 
   function updateWaypointDraft(destinations: MoveWaypoint[]) {
     if (!selectedGroup || !observation || !canPlanWaypoints || ordersDisabled) return;
+    const unavailable = bridgeRankWaypointPlanUnavailable(
+      observationRef.current ?? observation,
+      selectedGroup,
+      destinations,
+    );
+    if (unavailable) {
+      setFieldOrderNotice(unavailable);
+      return;
+    }
     cancelEnemyClick();
     clearEnemyAim();
     setFieldOrderNotice('');
@@ -6534,15 +6607,27 @@ function CommandBattle({
       return;
     }
     if (isRemoteOrderForGroup(currentObservation, currentGroup.groupId, { kind: 'hold' })) return;
-    const waypoint = (pendingWaypointStops(
-      currentGroup,
-      lifecyclesRef.current,
-      currentObservation.tick,
-      includePendingWaypointMove,
-      supportedWaypoints,
-      supportedWaypoints,
-    ) ?? installedWaypointStops(currentGroup, supportedWaypoints))[index];
+    const stops =
+      pendingWaypointStops(
+        currentGroup,
+        lifecyclesRef.current,
+        currentObservation.tick,
+        includePendingWaypointMove,
+        supportedWaypoints,
+        supportedWaypoints,
+      ) ?? installedWaypointStops(currentGroup, supportedWaypoints);
+    const waypoint = stops[index];
     if (waypoint && key === `issued:${waypoint.ref.commandId}:${waypoint.ref.index}`) {
+      const unavailable = bridgeRankWaypointPlanUnavailable(
+        currentObservation,
+        currentGroup,
+        stops.filter((_, offset) => offset !== index).map(({ point }) => point),
+      );
+      if (unavailable) {
+        setFieldOrderNotice(unavailable);
+        return;
+      }
+      clearMoveDestinationNotice();
       submitOrder({ kind: 'remove-waypoint', target: waypoint.ref });
     }
   }
@@ -6588,6 +6673,18 @@ function CommandBattle({
     const z = Math.round(point.z * 100) / 100;
     const placements = battlefieldDestinations(current, groups, { x, z });
     if (placements.length !== groups.length) return;
+    const surfaceId = point.surfaceId ?? 'ground';
+    const rank = groups[0];
+    const rankWaypoint =
+      current.rulesetId === RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID &&
+      (gesture?.appendWaypoint || activeWaypointDraft);
+    const earlierPoints = rankWaypoint
+      ? (activeWaypointDraft?.destinations ??
+        (
+          pendingWaypointStops(rank, lifecyclesRef.current, current.tick, true, true, true) ??
+          installedWaypointStops(rank, true)
+        ).map(({ point }) => point))
+      : undefined;
     const destinationUnavailable =
       sharedMoveDestinationUnavailable(
         current,
@@ -6595,7 +6692,9 @@ function CommandBattle({
         terrainModel,
         gesture?.appendWaypoint ? lifecyclesRef.current : undefined,
       ) ??
-      bridgeRankDestinationUnavailable(current, groups[0], { x, z }, point.surfaceId ?? 'ground');
+      (earlierPoints
+        ? bridgeRankWaypointPlanUnavailable(current, rank, [...earlierPoints, { x, z, surfaceId }])
+        : bridgeRankDestinationUnavailable(current, rank, { x, z }, surfaceId));
     if (destinationUnavailable) {
       setFieldOrderNotice(destinationUnavailable);
       return;
@@ -6932,6 +7031,8 @@ function CommandBattle({
                 'Weather field · Stationary sight line'
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
+              ) : isRaisedBridgeRankWaypointsArena ? (
+                'Raised Bridge · Bank waypoints'
               ) : isRaisedBridgeRankArena ? (
                 'Raised Bridge · Six-warrior rank'
               ) : isRaisedBridgeArena ? (
@@ -8129,8 +8230,11 @@ function CommandBattle({
                       type="button"
                       disabled={
                         !canMoveSelection ||
-                        activeWaypointDraft.destinations.length >= MAX_MOVE_WAYPOINTS
+                        activeWaypointDraft.destinations.length >= MAX_MOVE_WAYPOINTS ||
+                        Boolean(draftRankAppendUnavailable)
                       }
+                      title={draftRankAppendUnavailable}
+                      aria-description={draftRankAppendUnavailable}
                       onClick={addWaypointFromCoordinates}
                     >
                       Add waypoint
@@ -8148,8 +8252,11 @@ function CommandBattle({
                       type="submit"
                       disabled={
                         !canMoveSelection ||
-                        activeWaypointDraft.destinations.length < minimumDraftStops
+                        activeWaypointDraft.destinations.length < minimumDraftStops ||
+                        Boolean(draftRankPlanUnavailable)
                       }
+                      title={draftRankPlanUnavailable}
+                      aria-description={draftRankPlanUnavailable}
                     >
                       Issue route
                     </button>

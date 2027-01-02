@@ -4,6 +4,7 @@ import {
   RAISED_BRIDGE_COMPANIES_RULESET_ID,
   RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
   RAISED_BRIDGE_RANK_RULESET_ID,
+  RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID,
   RAISED_BRIDGE_RANK_SIZE,
   RAISED_BRIDGE_RULESET_ID,
 } from './rulesets.js';
@@ -13,6 +14,7 @@ import { GROUND_SUPPORT_ID } from './walkableStructure.js';
 export const RAISED_BRIDGE_SCENARIO_ID = 'raised-bridge';
 export const RAISED_BRIDGE_COMPANY_SCENARIO_ID = 'raised-bridge-company';
 export const RAISED_BRIDGE_RANK_SCENARIO_ID = 'raised-bridge-rank';
+export const RAISED_BRIDGE_RANK_WAYPOINTS_SCENARIO_ID = 'raised-bridge-rank-waypoints';
 export const RAISED_BRIDGE_RANK_NORTH_DESTINATION = { x: -6, z: 14 } as const;
 export const RAISED_BRIDGE_RANK_SOUTH_DESTINATION = { x: -6, z: -14 } as const;
 export const RAISED_BRIDGE_COMPANY_GROUP_ID = 'reed-bridge-company';
@@ -209,5 +211,16 @@ export function createRaisedBridgeRankScenario(
       entityId,
       supportId: RAISED_BRIDGE_GROUND_ID,
     })),
+  };
+}
+
+/** The same six-file drill with explicit ground waypoints enabled. */
+export function createRaisedBridgeRankWaypointsScenario(
+  layout: RaisedBridgeLayout = 'blocked-ford',
+): Scenario {
+  return {
+    ...createRaisedBridgeRankScenario(layout),
+    scenarioId: RAISED_BRIDGE_RANK_WAYPOINTS_SCENARIO_ID,
+    rulesetId: RAISED_BRIDGE_RANK_WAYPOINTS_RULESET_ID,
   };
 }

@@ -54,3 +54,11 @@ Open **Raised Bridge rank**. Select the Reed rank and click ground on the far ba
 The northbound rank arrived at tick 2,046. Both directions passed the individual support and elevation checks, including all 15 pair sweeps per tick. The two ramps each hosted at most one warrior of the rank at a time, and different supports could be occupied concurrently. The final bank positions range from X −8.5 to −3.5 at one-metre intervals.
 
 A held rank resumes from its actual supports when the player reissues Move. A watcher standing in the outer receiving slot keeps the rank from reporting arrival. When the watcher clears the slot, the original Move finishes. All three archived two-warrior v2 controls match byte for byte. The six-warrior rank uses one direct destination per Move.
+
+## Six-warrior bank waypoints
+
+Open **Raised Bridge rank waypoints**. Queue ground stops on the banks, or plan a route with X −6, Z 14 followed by X −6, Z −14. All six warriors settle into rank at the north bank before the return leg starts. The original Move keeps its identity as the first waypoint is consumed.
+
+The preview checks the next leg from the six slots at the earlier stop. A direct crossing from the south cannot finish at Z 12. The same Z 12 stop is reachable after settling at Z 14 on the north bank. Removing the earlier stop makes that route unsafe and preserves the existing queue. The deck remains too narrow to receive the rank.
+
+Ordinary Hold clears the queue. An occupied receiving slot delays the next leg until the watcher moves away. The queued and planned round trips passed the support, ramp-capacity and all-pair sweep checks. Both replay exactly, and five archived v2 and v3 controls match byte for byte.
