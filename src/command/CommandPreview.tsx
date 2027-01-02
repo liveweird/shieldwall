@@ -563,6 +563,7 @@ import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/
 import { campaignChapter, createCampaignScenario } from '../campaign/manifest.js';
 import { claimAttempt, completeAttempt, readCampaign } from '../campaign/storage.js';
 import { CriticalImpactComparison, criticalCasualties } from './CriticalImpactComparison.js';
+import { CombinedSkirmishControls } from './CombinedSkirmishControls.js';
 import {
   ShieldRecoveryTrial,
   shieldPickupAction,
@@ -1546,6 +1547,11 @@ const showsMountedControls =
 const combinedSkirmishSize =
   query.get('size') === '200' ? 200 : query.get('size') === '80' ? 80 : 24;
 const combinedBowCommitment = isCombinedSkirmishArena && query.get('bow-commitment') === '1';
+const combinedWideBows =
+  isCombinedSkirmishArena &&
+  combinedSkirmishSize === 80 &&
+  !combinedBowCommitment &&
+  query.get('bow-position') === 'wide';
 const combinedSeedArgument = query.get('seed');
 const combinedSeed =
   isCombinedSkirmishArena &&
@@ -2186,6 +2192,7 @@ function commandArenaHref(
     params.set('size', String(combinedSkirmishSize));
     if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
     if (combinedBowCommitment) params.set('bow-commitment', '1');
+    if (combinedWideBows) params.set('bow-position', 'wide');
   }
   if (arena === 'listening-yard') {
     if (listeningYardLayout === 'rain') params.set('listening-layout', 'rain');
@@ -2217,7 +2224,11 @@ function freeAnimalHref(drill: FreeAnimalDrill): string {
   return `/?${params.toString()}`;
 }
 
-function combinedSkirmishHref(size: 24 | 80 | 200, bowCommitment = combinedBowCommitment): string {
+function combinedSkirmishHref(
+  size: 24 | 80 | 200,
+  bowCommitment = combinedBowCommitment,
+  wideBows = combinedWideBows,
+): string {
   const params = new URLSearchParams({
     mode: 'command',
     arena: 'combined-skirmish',
@@ -2226,11 +2237,20 @@ function combinedSkirmishHref(size: 24 | 80 | 200, bowCommitment = combinedBowCo
   if (isSpectatorMode) params.set('spectate', '1');
   if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
   if (bowCommitment) params.set('bow-commitment', '1');
+  if (size === 80 && !bowCommitment && wideBows) params.set('bow-position', 'wide');
   for (const name of ['renderer', 'vision']) {
     const value = query.get(name);
     if (value !== null) params.set(name, value);
   }
   return `/?${params.toString()}`;
+}
+
+function changeCombinedSkirmishControls(
+  size: 24 | 80 | 200,
+  bowCommitment: boolean,
+  wideBows: boolean,
+) {
+  window.location.assign(combinedSkirmishHref(size, bowCommitment, wideBows));
 }
 
 function createCommandScenario() {
@@ -2347,6 +2367,7 @@ function createCommandScenario() {
           ? createCombinedEngagementModeScenario({ seed: combinedSeed })
           : createCombinedSkirmishScenario(combinedSkirmishSize, {
               bowCommitment: combinedBowCommitment,
+              ...(combinedWideBows ? { bowPosition: 'wide' } : {}),
             });
       if (combinedSeed !== undefined) scenario.seed = combinedSeed;
       if (isSpectatorMode && scenario.skirmish) {
@@ -10361,43 +10382,12 @@ function CommandBattle({
           )}
 
           {isCombinedSkirmishArena && (
-            <section
-              className="command-preview__weather-bar command-preview__structure-bar"
-              aria-label="Combined skirmish controls"
-            >
-              <label htmlFor="combined-size-setting">
-                Mixed population
-                <select
-                  id="combined-size-setting"
-                  value={String(combinedSkirmishSize)}
-                  onChange={(event) =>
-                    window.location.assign(
-                      combinedSkirmishHref(Number(event.target.value) as 24 | 80 | 200),
-                    )
-                  }
-                >
-                  <option value="24">24 actors</option>
-                  <option value="80">80 actors</option>
-                  <option value="200">200 actors</option>
-                </select>
-              </label>
-              <label htmlFor="combined-bow-setting">
-                CPU archer orders
-                <select
-                  id="combined-bow-setting"
-                  value={combinedBowCommitment ? 'finish' : 'standard'}
-                  onChange={(event) =>
-                    window.location.assign(
-                      combinedSkirmishHref(combinedSkirmishSize, event.target.value === 'finish'),
-                    )
-                  }
-                >
-                  <option value="standard">Standard orders</option>
-                  <option value="finish">Finish viable draws</option>
-                </select>
-              </label>
-              <span>Mounted, draft, dog-supported and foot units share one observed battle.</span>
-            </section>
+            <CombinedSkirmishControls
+              size={combinedSkirmishSize}
+              bowCommitment={combinedBowCommitment}
+              wideBows={combinedWideBows}
+              onChange={changeCombinedSkirmishControls}
+            />
           )}
 
           {isDromedaryArena && (
