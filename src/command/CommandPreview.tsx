@@ -4381,6 +4381,7 @@ function CommandBattle({
     clickEnemy,
   } = useEnemyTargeting();
   const routePreviewRef = useRef<DisplayedRoutePreview | null>(null);
+  const arrivalFacingRef = useRef<HTMLInputElement | null>(null);
   const lifecyclesRef = useRef<LifecycleEntry[]>([]);
   const campaignTerminalSentRef = useRef(false);
   const [status, setStatus] = useState<ConnectionStatus>('initializing');
@@ -5726,6 +5727,7 @@ function CommandBattle({
     (observation !== null &&
       selectedGroup !== undefined &&
       canPlanGroundWaypoints(observation, selectedGroup));
+  const canSetArrivalFacing = canPlanWaypoints && !supportedWaypoints && !additionalGroupIds.length;
   const canQueueWaypoints =
     canPlanWaypoints &&
     selectedGroup !== undefined &&
@@ -6681,6 +6683,13 @@ function CommandBattle({
       setFieldOrderNotice('');
   }
 
+  function enteredArrivalFacing() {
+    const degrees = arrivalFacingRef.current?.valueAsNumber;
+    return degrees !== undefined && Number.isFinite(degrees)
+      ? (normalizedDegrees(degrees) * Math.PI) / 180
+      : undefined;
+  }
+
   function issueMove(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const current = observationRef.current;
@@ -6725,12 +6734,14 @@ function CommandBattle({
     )
       return;
     clearMoveDestinationNotice();
+    const facingRadians = enteredArrivalFacing();
     for (const { group, destination } of placements) {
       submitOrder(
         {
           kind: 'move',
           destinationMeters: destination,
           ...(isRaisedDeckArena ? { destinationSurfaceId } : {}),
+          ...(facingRadians !== undefined ? { destinationFacingRadians: facingRadians } : {}),
         },
         group,
       );
@@ -6758,7 +6769,13 @@ function CommandBattle({
   function previewDraftRoute() {
     const x = Number(destinationX);
     const z = Number(destinationZ);
-    if (!selectedGroup || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    if (
+      !selectedGroup ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(z) ||
+      arrivalFacingRef.current?.reportValidity() === false
+    )
+      return;
     setRoutePreview(
       previewFor(
         selectedGroup.groupId,
@@ -6767,6 +6784,8 @@ function CommandBattle({
         'draft',
         undefined,
         isRaisedDeckArena ? destinationSurfaceId : undefined,
+        undefined,
+        enteredArrivalFacing(),
       ),
     );
   }
@@ -6861,8 +6880,21 @@ function CommandBattle({
   function addWaypointFromCoordinates() {
     const x = Number(destinationX);
     const z = Number(destinationZ);
-    if (destinationX.trim() && destinationZ.trim() && Number.isFinite(x) && Number.isFinite(z))
-      appendWaypoint({ x, z, ...(supportedWaypoints ? { surfaceId: destinationSurfaceId } : {}) });
+    if (
+      !destinationX.trim() ||
+      !destinationZ.trim() ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(z) ||
+      arrivalFacingRef.current?.reportValidity() === false
+    )
+      return;
+    const facingRadians = enteredArrivalFacing();
+    appendWaypoint({
+      x,
+      z,
+      ...(supportedWaypoints ? { surfaceId: destinationSurfaceId } : {}),
+      ...(facingRadians !== undefined ? { facingRadians } : {}),
+    });
   }
 
   function moveOnBattlefield(
@@ -8283,35 +8315,20 @@ function CommandBattle({
             )}
 
             {isAbandonedVillageArena && selectedGroup?.groupId === ABANDONED_VILLAGE_GROUP_ID && (
-              <div className="command-preview__notice">
-                <p id="abandoned-village-help">
-                  The old lane leads straight to the green. The ruined yard screens the approach and
-                  leaves two narrow breaks through its walls.
+              <details className="command-preview__notice">
+                <summary>Village route coordinates</summary>
+                <p>
+                  The lane is exposed. To take it, enter the green as the destination and choose
+                  Issue move. For the screened yard, choose Plan waypoints and add each stop. Set
+                  Arrival heading to 0° at each stop for this drill.
                 </p>
-                {[
-                  { label: 'Advance along the village lane', route: ABANDONED_VILLAGE_ROUTES.lane },
-                  { label: 'Slip through the ruined yard', route: ABANDONED_VILLAGE_ROUTES.yard },
-                ].map(({ label, route: [destination, ...remaining] }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-describedby="abandoned-village-help"
-                    disabled={ordersDisabled}
-                    onClick={() => {
-                      setDestinationX(String(ABANDONED_VILLAGE_GREEN.x));
-                      setDestinationZ(String(ABANDONED_VILLAGE_GREEN.z));
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: destination,
-                        destinationFacingRadians: 0,
-                        ...(remaining.length ? { remainingWaypointsMeters: remaining } : {}),
-                      });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+                <p>Village green · {displayPoint(ABANDONED_VILLAGE_GREEN)}</p>
+                <ol aria-label="Ruined yard waypoints">
+                  {ABANDONED_VILLAGE_ROUTES.yard.map((point) => (
+                    <li key={`${point.x}:${point.z}`}>{displayPoint(point)}</li>
+                  ))}
+                </ol>
+              </details>
             )}
 
             {isOldCemeteryArena && selectedGroup?.groupId === OLD_CEMETERY_GROUP_ID && (
@@ -8437,6 +8454,21 @@ function CommandBattle({
                   />
                 </label>
               </div>
+              {canSetArrivalFacing && (
+                <label
+                  key={`${selectedGroupId}:${selectedGroup?.revision}:${activeWaypointDraft ? 'plan' : 'move'}`}
+                >
+                  Arrival heading (degrees)
+                  <input
+                    ref={arrivalFacingRef}
+                    type="number"
+                    step="any"
+                    placeholder="Optional"
+                    disabled={!canMoveSelection}
+                    onChange={clearDraftRoutePreview}
+                  />
+                </label>
+              )}
               {activeWaypointDraft ? (
                 <>
                   {activeWaypointDraft.destinations.length > 0 && (
@@ -8480,6 +8512,7 @@ function CommandBattle({
                     </button>
                     <button
                       type="submit"
+                      formNoValidate
                       disabled={
                         !canMoveSelection ||
                         activeWaypointDraft.destinations.length < minimumDraftStops ||
