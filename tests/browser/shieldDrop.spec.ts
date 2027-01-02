@@ -1,3 +1,4 @@
+import { advanceBattleToTick, installBattleClockCheckpoint } from './battleClock.js';
 import { expect, test, type Page } from './battlefieldTest.js';
 import { visibleWarriorMeshes } from './warriorMeshes.js';
 
@@ -29,6 +30,7 @@ async function groundBoard(page: Page, id: string) {
 test('moves the shield from the injured warrior to one persistent ground object', async ({
   page,
 }) => {
+  await installBattleClockCheckpoint(page);
   await page.goto('/?mode=command&arena=shield-drop&renderer=webgl');
   const { ground, detail } = comparison(page);
   const projection = page.locator(`output[data-entity-id="${defenderId}"]`);
@@ -40,13 +42,12 @@ test('moves the shield from the injured warrior to one persistent ground object'
   await expect.poll(shieldMeshes, ready).toEqual(['Shield']);
   const readiness = page.getByRole('region', { name: 'Warrior readiness' });
   const weapon = readiness.getByText('Weapon', { exact: true }).locator('..').locator('dd');
-  const equippedBefore = await weapon.textContent();
-  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect(weapon).toHaveText('Norse sword');
+  await advanceBattleToTick(page, 9, '1×');
   await expect(detail('First contact')).toHaveText('Tick 9 · hit · left arm', ready);
   await expect(detail('Shield hold')).toHaveText('Dropped');
   await expect(detail('Carried shield')).toHaveText('None');
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await expect(weapon).toHaveText(equippedBefore!);
+  await expect(weapon).toHaveText('Norse sword');
   const item = ground.getByRole('listitem');
   await expect(item).toHaveCount(1);
   await expect(item).toContainText('Dropped at tick 9');
@@ -79,12 +80,12 @@ for (const [mode, impact] of [
   test(`${mode} comparison retains its observed shield after the first strike`, async ({
     page,
   }) => {
+    await installBattleClockCheckpoint(page);
     await page.goto(`/?mode=command&arena=shield-drop&grip=${mode}&renderer=webgl`);
     const { ground, detail } = comparison(page);
     await expect(detail('Carried shield')).toHaveText('Norse round shield', ready);
-    await page.getByRole('button', { name: '1×', exact: true }).click();
+    await advanceBattleToTick(page, 9, '1×');
     await expect(detail('First contact')).toHaveText(`Tick 9 · ${impact}`, ready);
-    await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(detail('Carried shield')).toHaveText('Norse round shield');
     await expect(ground).toHaveCount(0);
   });
