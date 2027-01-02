@@ -1,6 +1,6 @@
 # M4 Cliff Hamlet checkpoint
 
-Cliff Hamlet is a 12 versus 12 Norse skirmish against the Hill CPU. Four cottages frame the lower muster. A tower marks the upper courtyard. Select **Reed wall**, queue **Advance up the path** while paused, then resume at 1× or 4×. Use **Overlook** to follow the route and **Close inspection** to inspect a selected warrior.
+Cliff Hamlet is a 12 versus 12 Norse skirmish against the Hill CPU. Four cottages frame the lower muster. A tower marks the upper courtyard. Select **Reed wall**, enter X 0, Z 10 while paused and choose **Issue move**. Resume at 1× or 4×, then use **Overlook** to follow the route or **Close inspection** to inspect a selected warrior.
 
 ## Terrain and simulation
 

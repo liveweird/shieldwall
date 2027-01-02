@@ -8132,90 +8132,39 @@ function CommandBattle({
               )}
 
             {isFlankingTrial && (
-              <div className="command-preview__notice">
-                <p id="flanking-opening-help">
-                  Send Reed wall by the {flankingApproach} approach to X{' '}
-                  {FLANKING_WAYPOINTS[flankingApproach].x}, Z{' '}
-                  {FLANKING_WAYPOINTS[flankingApproach].z}. From there, use the normal movement form
-                  to reach the shared contact point at X {FLANKING_CONTACT_POINT.x}, Z{' '}
-                  {FLANKING_CONTACT_POINT.z}.
+              <section className="command-preview__notice" aria-label="Flanking Trial route">
+                <p>
+                  Select Reed wall. Enter the opening coordinates and choose Issue move. After
+                  arrival, enter the contact coordinates and repeat.
                 </p>
-                <button
-                  type="button"
-                  aria-describedby="flanking-opening-help"
-                  disabled={
-                    !selectedGroup || selectedGroup.groupId !== 'reed-wall' || ordersDisabled
-                  }
-                  onClick={() => {
-                    const destination = FLANKING_WAYPOINTS[flankingApproach];
-                    setDestinationX(String(destination.x));
-                    setDestinationZ(String(destination.z));
-                    submitOrder({
-                      kind: 'move',
-                      destinationMeters: destination,
-                    });
-                  }}
-                >
-                  Issue {flankingApproach} opening order
-                </button>
-                {selectedGroup && selectedGroup.groupId !== 'reed-wall' && (
-                  <p className="command-preview__field-help">
-                    Select reed-wall to issue this order.
-                  </p>
-                )}
-              </div>
+                <ol>
+                  <li>Opening · {displayPoint(FLANKING_WAYPOINTS[flankingApproach])}</li>
+                  <li>Contact point · {displayPoint(FLANKING_CONTACT_POINT)}</li>
+                </ol>
+              </section>
             )}
 
             {isCliffHamletArena && selectedGroup?.groupId === 'reed-wall' && (
-              <div className="command-preview__notice">
-                <p id="cliff-path-help">
-                  Reed wall starts at the foot of the path to the tower. Advance to the courtyard
-                  and reform on the high ground.
+              <section className="command-preview__notice" aria-label="Cliff Hamlet route">
+                <p>
+                  Enter the courtyard destination and choose Issue move. Reed wall will follow the
+                  tower path and reform on the high ground.
                 </p>
-                <button
-                  type="button"
-                  aria-describedby="cliff-path-help"
-                  disabled={ordersDisabled}
-                  onClick={() => {
-                    const destination = CLIFF_HAMLET_ASCENT_DESTINATION;
-                    setDestinationX(String(destination.x));
-                    setDestinationZ(String(destination.z));
-                    submitOrder({
-                      kind: 'move',
-                      destinationMeters: destination,
-                    });
-                  }}
-                >
-                  Advance up the path
-                </button>
-              </div>
+                <p>Courtyard · {displayPoint(CLIFF_HAMLET_ASCENT_DESTINATION)}</p>
+              </section>
             )}
 
             {isHamletYardArena && selectedGroup?.groupId === 'reed-wall' && (
-              <div className="command-preview__notice">
-                <p id="hamlet-yard-help">
-                  The open approach has room to form up. The fenced yard offers cover through a
-                  narrower gate.
+              <section className="command-preview__notice" aria-label="Hamlet Yard routes">
+                <p>
+                  Enter a destination and choose Issue move. The open approach has room to form up.
+                  The fenced yard offers cover through a narrower gate.
                 </p>
-                {[
-                  { label: 'Take the open approach', destination: hamletYardOpenDestination },
-                  { label: 'Go through the yard gate', destination: hamletYardGateDestination },
-                ].map(({ label, destination }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-describedby="hamlet-yard-help"
-                    disabled={ordersDisabled}
-                    onClick={() => {
-                      setDestinationX(String(destination.x));
-                      setDestinationZ(String(destination.z));
-                      submitOrder({ kind: 'move', destinationMeters: destination });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+                <ul>
+                  <li>Open approach · {displayPoint(hamletYardOpenDestination)}</li>
+                  <li>Fenced yard · {displayPoint(hamletYardGateDestination)}</li>
+                </ul>
+              </section>
             )}
 
             {isCrossroadsInnArena && selectedGroup?.groupId === 'reed-wall' && (
