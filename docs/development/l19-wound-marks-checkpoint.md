@@ -107,3 +107,17 @@ Open **Wound Morale**. Playback pauses at the tick-9 strike and again at tick 29
 | Low morale, shield block | 0.298788 → 0.298636 | Shaken |
 
 Both flank strikes cause the same 0.586747 left-leg cut and the same absolute morale loss. The routing defender stays in the group under Hold and leaves its ordered movement roster. It retreats more than 0.8 m by tick 29 without a command. Both controls hold position. All four warriors remain conscious in every run. The same Engagement Stance rules govern all three cases, and all three replays match byte for byte.
+
+## Bow Wound Interruption trial
+
+Open **Bow Wound Interruption**. Two archers 28 m apart use ordinary Shoot orders. Hill releases at tick 91 and pierces Reed’s left arm at tick 110 with severity 0.506798. Playback pauses at the hit, the planned tick-120 release and the end of the interrupted recovery at tick 140.
+
+| Reed comparison | First Reed release | Observed outcome |
+| --- | ---: | --- |
+| Left arm, interruption | — | Bow control falls from 0.598258 to 0.343262. Reed keeps three arrows and starts a fresh draw at 140. |
+| Right arm bruise | 120 | The same fresh wound leaves 0.498849 bow control. Reed completes the draw. |
+| Left arm, previous rule | 120 | The same bruise and puncture allow the scheduled release under the previous rule. |
+| Release on the hit tick | 110 | The due shot releases and travels through the impact tick. |
+| Arrow in flight before the hit | 109 | The earlier shot remains in flight while Reed reacts to the hit. |
+
+The opt-in rule cancels a held draw or aim when the newly committed arrow wound to the arm brings viable bow control below a provisional 0.40 threshold. It keeps exertion spent, the Shoot order and ammunition, and uses the existing 30-tick recovery. The pose shows a visible hit without a release for the interrupted draw. A visible same-tick release still shows its proper contact pose. The five comparisons replay exactly.

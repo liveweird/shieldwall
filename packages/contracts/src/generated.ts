@@ -151,6 +151,7 @@ export type RangedState =
       phase: 'drawing' | 'aiming' | 'recovery';
       phaseStartedTick: Tick;
       phaseEndsTick: Tick;
+      drawInterrupted?: true;
     };
 export type AnimalProfileId = 'horse-v1' | 'dog-v1' | 'dromedary-v1';
 export type VehicleProfileId = 'cart-v1' | 'carriage-v1';

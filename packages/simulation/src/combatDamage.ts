@@ -216,7 +216,7 @@ export class CombatDamage {
     entities: readonly LivingEntity[],
     proposals: readonly DamageProposal[],
     animalAttackerIds: ReadonlySet<string> = new Set(),
-    onNewWound?: (target: LivingEntity, proposal: DamageProposal) => void,
+    onNewWound?: (target: LivingEntity, proposal: DamageProposal, wound: Wound) => void,
   ): readonly string[] {
     this.validateTick(tick);
     const byId = new Map<string, LivingEntity>();
@@ -312,13 +312,14 @@ export class CombatDamage {
         const woundId = uniqueWoundId(ids, this.seed, proposal, tick);
         ids.add(woundId);
         if (proposal.sourceKind === 'fire') this.fireWounds.set(targetId, woundId);
-        condition.wounds.push({
+        const wound: Wound = {
           woundId,
           region: proposal.region,
           kind: proposal.kind,
           severity: proposal.severity,
-        });
-        onNewWound?.(target, proposal);
+        };
+        condition.wounds.push(wound);
+        onNewWound?.(target, proposal, wound);
       }
       if (traumaIncapacitating(condition)) {
         this.incapacitate(target, tick, newlyIncapacitated);

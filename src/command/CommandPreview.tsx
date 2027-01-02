@@ -406,6 +406,12 @@ import {
   WOUND_MORALE_SCENARIO_ID,
 } from '../../packages/simulation/src/woundMoraleScenario.js';
 import {
+  createBowWoundInterruptionScenario,
+  BOW_WOUND_INTERRUPTION_CHECKPOINTS,
+  BOW_WOUND_INTERRUPTION_MODES,
+  BOW_WOUND_INTERRUPTION_SCENARIO_ID,
+} from '../../packages/simulation/src/bowWoundInterruptionScenario.js';
+import {
   createShieldGripScenario,
   SHIELD_GRIP_MODES,
   SHIELD_GRIP_SCENARIO_ID,
@@ -1391,6 +1397,7 @@ const isWoundTimingArena = query.get('arena') === 'wound-timing';
 const isFreshLegWoundArena = query.get('arena') === FRESH_LEG_WOUND_SCENARIO_ID;
 const isWoundInterruptionArena = query.get('arena') === WOUND_INTERRUPTION_SCENARIO_ID;
 const isWoundMoraleArena = query.get('arena') === WOUND_MORALE_SCENARIO_ID;
+const isBowWoundInterruptionArena = query.get('arena') === BOW_WOUND_INTERRUPTION_SCENARIO_ID;
 const isShieldGripArena = query.get('arena') === SHIELD_GRIP_SCENARIO_ID;
 const isShieldDropArena = query.get('arena') === SHIELD_DROP_SCENARIO_ID;
 const isShieldComparisonArena = isShieldGripArena || isShieldDropArena;
@@ -1688,13 +1695,24 @@ const woundMoraleLabels = {
   steady: 'Steady morale, flank cut',
   blocked: 'Low morale, shield block',
 };
-const trialPauseTicks = isWoundInterruptionArena
-  ? WOUND_INTERRUPTION_CHECKPOINTS
-  : isWoundMoraleArena
-    ? WOUND_MORALE_CHECKPOINTS
-    : isFreshLegWoundArena
-      ? [FRESH_LEG_WOUND_OPENING_TICK]
-      : [];
+const bowWoundInterruptionMode =
+  BOW_WOUND_INTERRUPTION_MODES.find((mode) => mode === query.get('bow-wound')) ?? 'interrupted';
+const bowWoundInterruptionLabels = {
+  interrupted: 'Left arm, interruption',
+  control: 'Right arm bruise',
+  legacy: 'Left arm, previous rule',
+  'same-tick': 'Release on the hit tick',
+  'in-flight': 'Arrow in flight before the hit',
+};
+const trialPauseTicks = isBowWoundInterruptionArena
+  ? BOW_WOUND_INTERRUPTION_CHECKPOINTS
+  : isWoundInterruptionArena
+    ? WOUND_INTERRUPTION_CHECKPOINTS
+    : isWoundMoraleArena
+      ? WOUND_MORALE_CHECKPOINTS
+      : isFreshLegWoundArena
+        ? [FRESH_LEG_WOUND_OPENING_TICK]
+        : [];
 const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropMode = SHIELD_DROP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropLabels = {
@@ -1779,6 +1797,7 @@ const hasTerrain =
   isFreshLegWoundArena ||
   isWoundInterruptionArena ||
   isWoundMoraleArena ||
+  isBowWoundInterruptionArena ||
   isShieldComparisonArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
@@ -1896,6 +1915,7 @@ const commandArenas = [
   FRESH_LEG_WOUND_SCENARIO_ID,
   WOUND_INTERRUPTION_SCENARIO_ID,
   WOUND_MORALE_SCENARIO_ID,
+  BOW_WOUND_INTERRUPTION_SCENARIO_ID,
   SHIELD_GRIP_SCENARIO_ID,
   SHIELD_DROP_SCENARIO_ID,
   'weapon-pickup',
@@ -2001,6 +2021,8 @@ function commandArenaHref(
     params.set('interruption', woundInterruptionMode);
   if (arena === WOUND_MORALE_SCENARIO_ID && woundMoraleMode !== 'rout')
     params.set('wound-morale', woundMoraleMode);
+  if (arena === BOW_WOUND_INTERRUPTION_SCENARIO_ID && bowWoundInterruptionMode !== 'interrupted')
+    params.set('bow-wound', bowWoundInterruptionMode);
   if (arena === SHIELD_GRIP_SCENARIO_ID && shieldGripMode !== 'injured')
     params.set('grip', shieldGripMode);
   if (arena === SHIELD_DROP_SCENARIO_ID && shieldDropMode !== 'injured')
@@ -2162,6 +2184,8 @@ function createCommandScenario() {
       return createWoundInterruptionScenario(woundInterruptionMode);
     case WOUND_MORALE_SCENARIO_ID:
       return createWoundMoraleScenario(woundMoraleMode);
+    case BOW_WOUND_INTERRUPTION_SCENARIO_ID:
+      return createBowWoundInterruptionScenario(bowWoundInterruptionMode);
     case SHIELD_GRIP_SCENARIO_ID:
       return createShieldGripScenario(shieldGripMode);
     case SHIELD_DROP_SCENARIO_ID:
@@ -3764,6 +3788,11 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Leg Wound', FRESH_LEG_WOUND_SCENARIO_ID, isFreshLegWoundArena),
       scenario('Wound Interruption', WOUND_INTERRUPTION_SCENARIO_ID, isWoundInterruptionArena),
       scenario('Wound Morale', WOUND_MORALE_SCENARIO_ID, isWoundMoraleArena),
+      scenario(
+        'Bow Wound Interruption',
+        BOW_WOUND_INTERRUPTION_SCENARIO_ID,
+        isBowWoundInterruptionArena,
+      ),
       scenario('Shield Grip', SHIELD_GRIP_SCENARIO_ID, isShieldGripArena),
       scenario('Shield Drop', SHIELD_DROP_SCENARIO_ID, isShieldDropArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
@@ -4709,6 +4738,7 @@ function CommandBattle({
     isFreshLegWoundArena ||
     isWoundInterruptionArena ||
     isWoundMoraleArena ||
+    isBowWoundInterruptionArena ||
     isShieldComparisonArena
       ? observation?.ownEntities.find(({ entityId }) => entityId === ENGAGEMENT_DEFENDER_ID)
       : undefined;
@@ -4743,6 +4773,22 @@ function CommandBattle({
   const woundMoraleGroup = isWoundMoraleArena
     ? observation?.ownGroups.find(({ groupId }) => groupId === ENGAGEMENT_DEFENDER_GROUP_ID)
     : undefined;
+  const bowWoundTrialEvents =
+    isBowWoundInterruptionArena && woundDefender ? observation?.rangedEvents : undefined;
+  const bowWoundImpact = bowWoundTrialEvents?.find(
+    (event) => event.kind === 'impact' && event.targetId === woundDefender?.entityId,
+  );
+  const bowWoundFirstRelease = bowWoundTrialEvents?.find(
+    (event) => event.kind === 'release' && event.shooterId === woundDefender?.entityId,
+  );
+  const bowWoundReadiness =
+    isBowWoundInterruptionArena && woundDefender?.equipment && woundDefender.condition
+      ? characterReadiness(
+          woundDefender.equipment,
+          woundDefender.condition,
+          woundDefender.ammunition,
+        )
+      : undefined;
   const shieldGripReadiness =
     isShieldComparisonArena && woundDefender?.equipment && woundDefender.condition
       ? characterReadiness(
@@ -6775,6 +6821,7 @@ function CommandBattle({
                       isFreshLegWoundArena ||
                       isWoundInterruptionArena ||
                       isWoundMoraleArena ||
+                      isBowWoundInterruptionArena ||
                       isShieldComparisonArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
@@ -6882,6 +6929,8 @@ function CommandBattle({
                 'Wound Interruption'
               ) : isWoundMoraleArena ? (
                 'Wound Morale'
+              ) : isBowWoundInterruptionArena ? (
+                'Bow Wound Interruption'
               ) : isShieldDropArena ? (
                 'Shield Drop'
               ) : isShieldGripArena ? (
@@ -9129,6 +9178,72 @@ function CommandBattle({
                   <div>
                     <dt>Defender position</dt>
                     <dd>{displayPoint(woundDefender.positionMeters)}</dd>
+                  </div>
+                </dl>
+              )}
+            </section>
+          )}
+
+          {isBowWoundInterruptionArena && (
+            <section
+              className="command-preview__weather-bar"
+              aria-label="Bow wound interruption comparison"
+            >
+              <label>
+                Bow comparison
+                <select
+                  value={bowWoundInterruptionMode}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref(BOW_WOUND_INTERRUPTION_SCENARIO_ID),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('bow-wound', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {BOW_WOUND_INTERRUPTION_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {bowWoundInterruptionLabels[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>Resume to compare the incoming hit, the planned release and the next draw.</p>
+              {woundDefender && (
+                <dl>
+                  <div>
+                    <dt>Incoming arrow</dt>
+                    <dd>
+                      {bowWoundImpact?.kind === 'impact'
+                        ? `Tick ${bowWoundImpact.tick} · ${bowWoundImpact.result.replaceAll('-', ' ')}${bowWoundImpact.region ? ` · ${bowWoundImpact.region.replaceAll('-', ' ')}` : ''}`
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Bow phase</dt>
+                    <dd>
+                      {woundDefender.rangedState?.phase === 'recovery' &&
+                      woundDefender.rangedState.drawInterrupted
+                        ? 'Interrupted draw'
+                        : (woundDefender.rangedState?.phase ?? '—')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>First Reed release</dt>
+                    <dd>{bowWoundFirstRelease?.tick ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Arrows left</dt>
+                    <dd>{woundDefender.ammunition?.arrowsRemaining ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Bow control</dt>
+                    <dd>
+                      {bowWoundReadiness?.bowControl === undefined
+                        ? '—'
+                        : displayPercent(bowWoundReadiness.bowControl)}
+                    </dd>
                   </div>
                 </dl>
               )}

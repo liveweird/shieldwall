@@ -78,6 +78,7 @@ export function supportsFormationContact(rulesetId: string | undefined): boolean
 
 export const ENGAGEMENT_STANCE_RULESET_ID = 'l13-engagement-stance-v1';
 export const WOUND_INTERRUPTION_RULESET_ID = 'l19-wound-interruption-v1';
+export const BOW_WOUND_INTERRUPTION_RULESET_ID = 'l19-bow-wound-interruption-v1';
 export const LOCAL_GUARD_RULESET_ID = 'l13-local-guard-v1';
 export const ARCHER_DISTRIBUTION_RULESET_ID = 'l16-archer-distribution-v1';
 
@@ -115,6 +116,7 @@ export function supportsEngagementStance(rulesetId: string | undefined): boolean
   return (
     rulesetId === ENGAGEMENT_STANCE_RULESET_ID ||
     rulesetId === WOUND_INTERRUPTION_RULESET_ID ||
+    rulesetId === BOW_WOUND_INTERRUPTION_RULESET_ID ||
     supportsLocalGuard(rulesetId) ||
     supportsActiveDefense(rulesetId) ||
     rulesetId === SIDEARM_RULESET_ID ||
