@@ -109,7 +109,9 @@ test('replaces an active passage plan with a checked withdrawal', async ({ page 
   await page.goto('/?mode=command&arena=cliff-hamlet&renderer=webgl');
   const phase = page.getByText('Formation phase', { exact: true }).locator('..').locator('dd');
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
-  const advance = page.getByRole('button', { name: 'Advance up the path', exact: true });
+  await page.getByLabel('Destination X').fill('0');
+  await page.getByLabel('Destination Z').fill('10');
+  const advance = page.getByRole('button', { name: 'Issue move', exact: true });
   await expect(advance).toBeEnabled(ready);
   await advance.click();
   const resume = page.getByRole('button', { name: '1×', exact: true });

@@ -4,7 +4,7 @@ Flanking Trial is a daylight skirmish against the Hill CPU. Each side fields eig
 
 ## Play the opening
 
-Choose **Open ground** or **Sheltered route** under **Opening approach**, then issue the opening move while the battle is paused. The drill shows the first waypoint and the shared point for the next order. If Hill intercepts the line, use **Formation** to face the threat and **Engage nearby** to fight. Use **Overlook** to see how the two lanes meet, and **Close inspection** on a warrior to follow footing, spacing and wounds. Both views use Reed's contacts.
+Choose **Open ground** or **Sheltered route** under **Opening approach**, enter the shown coordinates and choose **Issue move** while paused. Both approaches then use a second Move to X 0, Z 12. If Hill intercepts the line, use **Formation** to face the threat and **Engage nearby** to fight. Use **Overlook** to see how the two lanes meet, and **Close inspection** on a warrior to follow footing, spacing and wounds. Both views use Reed's contacts.
 
 The tree trunk and building have solid footprints. Sight can also be obscured by the authored woodland around the tree. Arrows can pass through that foliage and still collide with the trunk, building or ground.
 

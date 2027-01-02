@@ -2,7 +2,7 @@
 
 ## Hamlet Yard
 
-Open Hamlet Yard from the scenario menu and select **Reed wall**. Issue **Take the open approach** or **Go through the yard gate** while paused, then start the clock. Restart the scenario to compare the other approach at the same seed. The two openings are also available as [headless runs](#reproduce-the-checks).
+Open Hamlet Yard from the scenario menu and select **Reed wall**. Enter X −5, Z −12.5 for the open approach or X 5.5, Z −12.5 for the fenced yard. Choose **Issue move** while paused, then start the clock. Restart the scenario to compare the other approach at the same seed. The two openings are also available as [headless runs](#reproduce-the-checks).
 
 The new layout uses the original Cliff Hamlet terrain and 12v12 roster. The lower yard borrows the central opening and square well from the [hamlet study](../design/reference/environment/layouts/hamlet-fieldstone-24x20m-plan.png) and fits them to the valley. The timber sides are solid at the same height as their cover geometry. Two posts leave a 2.8 m opening. The well uses a flush plank cover so the visible top agrees with the volume that stops a descending arrow.
 

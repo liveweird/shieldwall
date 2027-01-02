@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { advanceBattleToTick, installBattleClockCheckpoint } from './battleClock.js';
 
 function metric(page: Page, name: string): Locator {
   return page.getByText(name, { exact: true }).locator('..').locator('strong');
@@ -15,6 +16,7 @@ test('switches matched approaches and submits opening and contact moves through 
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
+  await installBattleClockCheckpoint(page);
   await page.goto('/?mode=command&arena=flanking-trial&approach=open&renderer=webgl');
   await expect(page.getByText('Flanking Trial · Open approach')).toBeVisible();
   const approach = page.getByRole('combobox', { name: 'Opening approach' });
@@ -29,6 +31,22 @@ test('switches matched approaches and submits opening and contact moves through 
   await expect(metric(page, 'Battle tick')).toHaveText('0');
   const openStart = await detail(page, 'Group position').textContent();
   const openStamina = await detail(page, 'Average stamina').textContent();
+  const directions = page.getByRole('region', { name: 'Flanking Trial route' });
+  const x = page.getByLabel('Destination X');
+  const z = page.getByLabel('Destination Z');
+  const move = page.getByRole('button', { name: 'Issue move', exact: true });
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+
+  await expect(directions).toContainText('Opening · X -14.00, Z 12.00 m');
+  await x.fill('-14');
+  await z.fill('12');
+  await move.click();
+  await expect(lifecycle).toContainText('Move to X -14, Z 12');
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1);
+  await expect(metric(page, 'Battle tick')).toHaveText('0');
+  await advanceBattleToTick(page, 321, '4×');
+  await expect(detail(page, 'Group position')).toHaveText('X -14.00, Z 12.00 m');
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
 
   await approach.selectOption('sheltered');
   await expect(page).toHaveURL(/arena=flanking-trial.*approach=sheltered.*renderer=webgl/);
@@ -38,36 +56,26 @@ test('switches matched approaches and submits opening and contact moves through 
   await expect(detail(page, 'Group position')).toHaveText(openStart!);
   await expect(detail(page, 'Average stamina')).toHaveText(openStamina!);
 
-  const opening = page.getByRole('button', { name: 'Issue sheltered opening order' });
-  const openingHelp = (await page.locator('#flanking-opening-help').textContent()) ?? '';
-  const coordinates = openingHelp.match(
-    /approach to X (-?\d+(?:\.\d+)?), Z (-?\d+(?:\.\d+)?).*contact point at X (-?\d+(?:\.\d+)?), Z (-?\d+(?:\.\d+)?)/,
-  );
-  expect(coordinates, 'Flanking help should expose both route destinations').not.toBeNull();
-  const [, waypointX, waypointZ, contactX, contactZ] = coordinates!;
-  await expect(opening).toHaveAccessibleDescription(new RegExp(`X ${waypointX}, Z ${waypointZ}`));
-  await opening.click();
-  await expect(page.getByLabel('Destination X')).toHaveValue(waypointX!);
-  await expect(page.getByLabel('Destination Z')).toHaveValue(waypointZ!);
-
-  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
-  await expect(lifecycle.getByText('accepted', { exact: true })).toBeVisible();
+  await expect(directions).toContainText('Opening · X 14.00, Z 12.00 m');
+  await expect(directions).toContainText('Contact point · X 0.00, Z 12.00 m');
+  await x.fill('14');
+  await z.fill('12');
+  await move.click();
+  await expect(lifecycle).toContainText('Move to X 14, Z 12');
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1);
   await expect(metric(page, 'Battle tick')).toHaveText('0');
 
-  await page.getByRole('button', { name: '1×', exact: true }).click();
-  await expect(lifecycle.getByText('executed', { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect.poll(async () => detail(page, 'Group position').textContent()).not.toBe(openStart);
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await advanceBattleToTick(page, 364, '4×');
+  await expect(lifecycle.getByText('executed', { exact: true })).toHaveCount(1);
+  await expect(detail(page, 'Group position')).toHaveText('X 14.00, Z 12.00 m');
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
 
-  await page.getByLabel('Destination X').fill(contactX!);
-  await page.getByLabel('Destination Z').fill(contactZ!);
-  await page.getByRole('button', { name: 'Issue move' }).click();
-  await expect(lifecycle.getByText('accepted', { exact: true }).first()).toBeVisible();
-  await expect(lifecycle).toContainText(`Move to X ${Number(contactX)}, Z ${Number(contactZ)}`);
+  await x.fill('0');
+  await z.fill('12');
+  await move.click();
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1);
+  await expect(lifecycle).toContainText('Move to X 0, Z 12');
+  await expect(metric(page, 'Battle tick')).toHaveText('364');
   expect(errors).toEqual([]);
 });
 

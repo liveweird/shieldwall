@@ -54,7 +54,7 @@ Open the [traffic training arena](http://localhost:5173/?mode=command&arena=traf
 
 The [Stone Gates drill](http://localhost:5173/?mode=command&arena=terrain-traffic) queues four formations through two offset gates on uneven ground. The [traffic checkpoint](docs/development/m3-terrain-traffic-checkpoint.md) lists the four destinations and the deterministic replay.
 
-Open [Cliff Hamlet](http://localhost:5173/?mode=command&arena=cliff-hamlet) to assault a hilltop tower above four cottages. While paused, select Reed wall and issue **Advance up the path** to queue the courtyard move. Resume and use **Overlook** to follow the column or inspect a warrior up close. The Hill CPU defends the upper ground. [Cliff Hamlet checkpoint](docs/development/m4-cliff-hamlet-checkpoint.md).
+Open [Cliff Hamlet](http://localhost:5173/?mode=command&arena=cliff-hamlet) to assault a hilltop tower above four cottages. While paused, select Reed wall, enter X 0, Z 10, and choose **Issue move**. Resume and use **Overlook** to follow the column or inspect a warrior up close. The Hill CPU defends the upper ground. [Cliff Hamlet checkpoint](docs/development/m4-cliff-hamlet-checkpoint.md).
 
 Open [Cliff Hamlet Hillside](http://localhost:5173/?mode=command&arena=cliff-hamlet-hillside) to take the same six-warrior rank up a gentle switchback or a steeper climb screened by trees. Both approach buttons lead to the hilltop tower courtyard. [Hillside checkpoint](docs/development/l20a-cliff-hamlet-hillside-checkpoint.md)
 
