@@ -1,10 +1,7 @@
 # L13f Charge Trial
 
 Open **Scenarios → Charge Trial** in the [command preview](/?mode=command&arena=infantry-charge).
-Choose an **Approach**, issue **Charge lane**, and run the clock. In the walk-in variant, enter
-X 0, Z −0.75 and choose **Issue move**. Use **Engage nearby** after arrival. In the interrupted variant, select
-**Hold position** while the warrior is approaching. The same Worker controls movement, attack
-commitment, and recovery.
+Choose an **Approach** and enter X 0, Z −0.75. Select **Charge**, choose **Confirm charge destination**, then run the clock. In the walk-in variant, choose **Issue move** and use **Engage nearby** after arrival. In the interrupted variant, select **Hold position** while the warrior is approaching. The same Worker controls movement, attack commitment and recovery.
 
 The trial uses a new infantry ruleset and the existing Move charge style. Only legal, accepted
 sweeps build acceleration. Terrain determines traversed distance and effort. A sharp turn discards
@@ -40,7 +37,7 @@ values before the final wound cap.
 The simulation suite checks actual speed against legal movement, verifies two-file cohesion,
 checks load and readiness separately at the same speed, and replays the matched traces exactly.
 The browser test issues the actual Worker command and checks commitment, body-contact telemetry,
-recovery, and the matched layout picker.
+recovery and the matched layout picker. The shared ground Charge case reproduced the rested 3.09 m/s body hit and the low screen’s weapon obstruction.
 
 ```sh
 docker compose run --build --rm -T tools pnpm test tests/simulation/infantryCharge.test.ts

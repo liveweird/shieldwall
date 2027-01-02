@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { confirmGroundCharge } from './groundCharge.js';
 
 const freeHorseUrl = '/?mode=command&arena=free-animals&renderer=webgl';
 const mountedHorseUrl = '/?mode=command&arena=mounted-horses&mounted-layout=open&renderer=webgl';
@@ -98,7 +99,7 @@ test('keeps the fitted horse through mounting and the charge gait', async ({ pag
   await expect(status).toHaveAttribute('data-animal-horse-detail', 'high');
   await page.screenshot({ path: test.info().outputPath('fitted-mounted.png') });
 
-  await page.getByRole('button', { name: 'Charge target', exact: true }).click();
+  await confirmGroundCharge(page, { x: 0, z: -10 });
   await expect(status).toHaveAttribute('data-animal-gait', 'canter');
   await expect
     .poll(async () => Number(await status.getAttribute('data-animal-gait-phase')))

@@ -9,7 +9,7 @@ const drills = [
     queued: 'Mount order queued. Choose 1× to start.',
     phaseAttribute: 'data-mount-phase',
     phase: 'mounted',
-    followUp: 'Charge target',
+    followUp: 'Charge',
   },
   {
     arena: 'draft-transport&draft-profile=carriage-v1&draft-load=loaded&draft-layout=grade',

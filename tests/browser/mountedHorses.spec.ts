@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { confirmGroundCharge } from './groundCharge.js';
 
 test('mounts, charges, and exposes the matched barricade trial', async ({ page }) => {
   test.setTimeout(150_000);
@@ -17,7 +18,7 @@ test('mounts, charges, and exposes the matched barricade trial', async ({ page }
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await expect.poll(() => mountStatus.getAttribute('data-mount-phase')).toBe('mounted');
 
-  const charge = page.getByRole('button', { name: 'Charge target' });
+  const charge = page.getByRole('button', { name: 'Charge', exact: true });
   await expect(charge).toBeEnabled();
   expect(
     await charge.evaluate((button) => {
@@ -28,7 +29,7 @@ test('mounts, charges, and exposes the matched barricade trial', async ({ page }
       );
     }),
   ).toBe(true);
-  await charge.click();
+  await confirmGroundCharge(page, { x: 0, z: -10 });
   const animalStatus = page.getByRole('status', { name: 'Observed animal status' });
   await expect(animalStatus).toHaveAttribute('data-animal-activity', 'ridden');
   await expect.poll(() => animalStatus.getAttribute('data-animal-gait')).toBe('canter');
