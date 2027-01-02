@@ -672,6 +672,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
 - [ ] **L20f — Abandoned village**
   - Status: Feedback. Abandoned Village pairs an exposed lane with a screened route through two ruin openings. The same two-warrior rank reached the green at tick 372 by the lane and 744 through the yard. The sentry saw the lane crossing and lost sight of the yard. Both routes passed browser and exact replay checks. [Abandoned Village checkpoint](../docs/development/l20-abandoned-village-checkpoint.md).
   - Use collapsed buildings, regrowth, ruined fences and overgrown lanes to change cover and create gaps. Keep intact walls, rubble, apertures and accessible yards consistent with the physical layout.
+  - The [Arrival Facing prerelease](https://github.com/liveweird/shieldwall/releases/tag/arrival-facing) preserves the established 372- and 744-tick arrivals using ordinary Move and explicit headings. Sixteen archive browser checks and 1,734 containerized tests passed. [Abandoned Village checkpoint](../docs/development/l20-abandoned-village-checkpoint.md).
 
 - [ ] **L20g — Old cemetery**
   - Build a chapel and churchyard with graves, a wall, trees and paths. Keep the main approaches readable and qualify when the wall, gate and denser grave rows change movement and cover.
@@ -787,3 +788,4 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Show Engage at will, Engage when attacked and Preserve formation in a separate persistent mode control. Show mixed settings for groups with different modes.
   - [x] Verify ordinary bridge movement, queued waypoints on connected walkable surfaces, multi-selection, changing eligibility, mounted and dismounted states, gesture dispatch without duplicate orders, and mode persistence across orders. Recheck direct orders during pause and when targets become unavailable.
   - The [Courtyard Move prerelease](https://github.com/liveweird/shieldwall/releases/tag/courtyard-move) replaces location-specific Move buttons in Knight’s Tower and Crossroads Inn with the shared coordinate, waypoint and battlefield controls. Both arena route checks passed in production Chromium.
+  - The [Arrival Facing prerelease](https://github.com/liveweird/shieldwall/releases/tag/arrival-facing) adds optional arrival facing in degrees to ordinary ground Move and planned stops for one eligible infantry group. The two Abandoned Village routes match their established arrival ticks in Chromium.
