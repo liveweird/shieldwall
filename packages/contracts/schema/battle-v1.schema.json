@@ -2394,6 +2394,7 @@
                   "l10-overlap-combat-v1",
                   "l10-tower-v1",
                   "l10-tower-companies-v1",
+                  "l10-tower-companies-v2",
                   "l10-overlap-ramp-v1",
                   "l14a-rock-shelter-v1",
                   "l20d-bridge-v1",
@@ -2419,7 +2420,11 @@
         },
         {
           "if": {
-            "properties": { "rulesetId": { "enum": ["l10-tower-v1", "l10-tower-companies-v1"] } }
+            "properties": {
+              "rulesetId": {
+                "enum": ["l10-tower-v1", "l10-tower-companies-v1", "l10-tower-companies-v2"]
+              }
+            }
           },
           "then": {
             "required": ["obstacles"],
@@ -3675,6 +3680,16 @@
           "maxItems": 200,
           "items": { "$ref": "#/$defs/GroundPointMeters" }
         },
+        "stairRecovery": {
+          "description": "Owned active cross-support transfer readiness for recovery on its source support.",
+          "type": "object",
+          "required": ["sourceSupportId", "available"],
+          "additionalProperties": false,
+          "properties": {
+            "sourceSupportId": { "$ref": "#/$defs/Identifier" },
+            "available": { "type": "boolean" }
+          }
+        },
         "cohesion": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     },
@@ -4432,6 +4447,7 @@
                   "l10-overlap-combat-v1",
                   "l10-tower-v1",
                   "l10-tower-companies-v1",
+                  "l10-tower-companies-v2",
                   "l10-overlap-ramp-v1",
                   "l14a-rock-shelter-v1",
                   "l20d-bridge-v1",
@@ -4867,6 +4883,20 @@
           },
           "then": { "required": ["warDogs"], "properties": { "warDogs": true } },
           "else": { "properties": { "warDogs": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l10-tower-companies-v2" } }
+          },
+          "else": {
+            "properties": {
+              "ownGroups": {
+                "type": "array",
+                "items": { "type": "object", "properties": { "stairRecovery": false } }
+              }
+            }
+          }
         }
       ],
       "if": {
@@ -4895,6 +4925,7 @@
                   "l08-terrain-gates-v9",
                   "l08-terrain-gates-v10",
                   "l08-terrain-gates-v11",
+                  "l10-tower-companies-v2",
                   "l20d-bridge-companies-v1",
                   "l20d-bridge-companies-v2",
                   "l20d-bridge-companies-v3",

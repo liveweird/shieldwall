@@ -232,6 +232,7 @@ export interface BattlefieldCommandInput {
   readonly contextual: boolean;
   readonly selectedGroupIds: readonly string[];
   readonly canPlaceWaypoint: boolean;
+  readonly unavailableMoveSupportIds: readonly string[];
   readonly canSetFacing: boolean;
   readonly canTargetEnemy: boolean;
   readonly canTargetMount: boolean;
@@ -242,6 +243,7 @@ const INSPECTION_INPUT: BattlefieldCommandInput = {
   contextual: false,
   selectedGroupIds: [],
   canPlaceWaypoint: false,
+  unavailableMoveSupportIds: [],
   canSetFacing: false,
   canTargetEnemy: false,
   canTargetMount: false,
@@ -1402,7 +1404,11 @@ export class BattlefieldScene {
       this.queueHoverUpdate();
     } else if (
       input.availableMountIds.length !== previous.availableMountIds.length ||
-      input.availableMountIds.some((id, index) => id !== previous.availableMountIds[index])
+      input.availableMountIds.some((id, index) => id !== previous.availableMountIds[index]) ||
+      input.unavailableMoveSupportIds.length !== previous.unavailableMoveSupportIds.length ||
+      input.unavailableMoveSupportIds.some(
+        (id, index) => id !== previous.unavailableMoveSupportIds[index],
+      )
     ) {
       this.commandInput = input;
       this.queueHoverUpdate();
@@ -2281,6 +2287,7 @@ export class BattlefieldScene {
         | 'remove-waypoint'
         | 'attack'
         | 'waypoint'
+        | 'waypoint-unavailable'
         | 'mount'
         | 'mount-unavailable'
         | undefined;
@@ -2295,10 +2302,16 @@ export class BattlefieldScene {
         target?.kind === 'surface' &&
         ray &&
         this.hasCommandSelection &&
-        this.commandInput.canPlaceWaypoint &&
-        this.pickMoveDestination(ray)
+        this.commandInput.canPlaceWaypoint
       ) {
-        action = 'waypoint';
+        const destination = this.pickMoveDestination(ray);
+        if (destination) {
+          action = this.commandInput.unavailableMoveSupportIds.includes(
+            destination.surfaceId ?? 'ground',
+          )
+            ? 'waypoint-unavailable'
+            : 'waypoint';
+        }
       }
       if (action) this.canvas.dataset.pointerAction = action;
       else this.canvas.removeAttribute('data-pointer-action');

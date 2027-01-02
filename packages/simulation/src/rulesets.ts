@@ -68,6 +68,7 @@ export const RAISED_BRIDGE_RANK_SIZE = 6;
 export const OVERLAP_COMBAT_RULESET_ID = 'l10-overlap-combat-v1';
 export const TOWER_RULESET_ID = 'l10-tower-v1';
 export const TOWER_COMPANIES_RULESET_ID = 'l10-tower-companies-v1';
+export const TOWER_COMPANIES_RECOVERY_RULESET_ID = 'l10-tower-companies-v2';
 export const MELEE_CLEARANCE_RULESET_ID = 'l13-melee-clearance-v1';
 export const FORMATION_CONTACT_RULESET_ID = 'l13-formation-contact-v1';
 export const MELEE_CADENCE_RULESET_ID = 'l17-melee-cadence-v1';
@@ -311,6 +312,7 @@ export function supportsWeatherRuleset(rulesetId: string | undefined): boolean {
 
 export function supportsMoveDestinationOffsets(rulesetId: string | undefined): boolean {
   return (
+    rulesetId === TOWER_COMPANIES_RECOVERY_RULESET_ID ||
     rulesetId === WEATHER_V2_RULESET_ID ||
     rulesetId === COVER_ROUTING_RULESET_ID ||
     rulesetId === FRANKISH_RULESET_ID ||
@@ -432,7 +434,13 @@ export function supportsRaisedBridgeRuleset(rulesetId: string | undefined): bool
 }
 
 export function supportsTowerRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === TOWER_RULESET_ID || rulesetId === TOWER_COMPANIES_RULESET_ID;
+  return rulesetId === TOWER_RULESET_ID || supportsTowerCompaniesRuleset(rulesetId);
+}
+
+export function supportsTowerCompaniesRuleset(rulesetId: string | undefined): boolean {
+  return (
+    rulesetId === TOWER_COMPANIES_RULESET_ID || rulesetId === TOWER_COMPANIES_RECOVERY_RULESET_ID
+  );
 }
 
 export function supportsWalkablePerimeterRuleset(rulesetId: string | undefined): boolean {

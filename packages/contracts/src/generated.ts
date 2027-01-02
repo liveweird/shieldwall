@@ -1235,6 +1235,13 @@ export interface ObservedGroup {
    * @maxItems 200
    */
   moveDestinationOffsetsMeters?: GroundPointMeters[];
+  /**
+   * Owned active cross-support transfer readiness for recovery on its source support.
+   */
+  stairRecovery?: {
+    sourceSupportId: Identifier;
+    available: boolean;
+  };
   cohesion?: number;
 }
 export interface EnemyContact {
