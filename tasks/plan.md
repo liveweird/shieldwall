@@ -285,6 +285,8 @@ The standard 12v12 Skirmish lets eligible armed foot groups Charge a visible tar
 
 Contextual Mount uses the exact visible horse under the pointer. The rail selects the nearest eligible horse, and both inputs use the same rider, distance, speed, and reservation checks. A capable rider can inspect the reason an observed horse is unavailable by clicking it. Recheck access and ownership in the simulation. Verify a paused Mount through both visual detail levels, repeat clicks during a queued order, and a click on a distant horse while another horse is eligible nearby.
 
+In the mounted combat and charge trials, an eligible single rider can Attack the selected enemy at a controlled trot. Use the existing horse collision and steering rules, require a weapon long enough to reach past the horse's clearance, and let ordinary melee geometry resolve the strike. Pursue the same enemy while it stays visible. End pursuit on lost sight, dismount, or a replacement order. Double-click Charge keeps its existing impact rules.
+
 #### Commands and behavior modes
 
 Give controllable units a common set of commands such as Move, Attack, Charge, Guard and Flee. Add commands for unit capabilities, such as Dismount for a rider and Scale wall for troops equipped with a ladder. Arena geometry and objects provide valid targets and routes for these commands. An ordinary Move can lead across a bridge, through a ford or up a connected ramp. Pick the deck with Move or place an ordinary waypoint on it to guide the route. Use the field briefing for scenario-specific instructions on issuing the ordinary orders.

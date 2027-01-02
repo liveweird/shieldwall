@@ -34,6 +34,7 @@ import {
 } from '../../packages/contracts/src/index.js';
 import { formationRankWidths } from '../../packages/simulation/src/formationRanks.js';
 import { animalProfile } from '../../packages/simulation/src/animalProfiles.js';
+import { hasMountedAttackWeapon } from '../../packages/simulation/src/mountedCombat.js';
 import { canEngage, canFollowOrders } from '../../packages/simulation/src/morale.js';
 import {
   DEFAULT_ENGAGEMENT_STANCE,
@@ -2152,11 +2153,25 @@ function selectionForEnemyOrder(
     return undefined;
   const warriors = new Map(current.ownEntities.map((entity) => [entity.entityId, entity]));
   const transitioning = selectedTransportTransitions(current, groups, currentLifecycles);
-  const attackSupported = groups.every(
-    (group) =>
-      canPlanGroundWaypoints(current, group, transitioning) &&
-      group.memberIds.some((id) => warriors.get(id)?.meleeState !== undefined),
-  );
+  const rulesetId = current.rulesetId;
+  const singletonRider =
+    groups.length === 1 && groups[0]?.memberIds.length === 1
+      ? warriors.get(groups[0].memberIds[0]!)
+      : undefined;
+  const mayUseMountedAttack =
+    singletonRider !== undefined &&
+    canRide(singletonRider) &&
+    (rulesetId === MOUNTED_COMBAT_RULESET_ID || rulesetId === MOUNTED_CHARGE_RULESET_ID);
+  const attackMount = mayUseMountedAttack
+    ? current.mounts?.find(({ riderEntityId }) => riderEntityId === singletonRider.entityId)
+    : undefined;
+  const attackSupported =
+    mayUseMountedAttack ||
+    groups.every(
+      (group) =>
+        canPlanGroundWaypoints(current, group, transitioning) &&
+        group.memberIds.some((id) => warriors.get(id)?.meleeState !== undefined),
+    );
   const groupBusy = groups.some((group) => !canPlaceGroupMove(current, group))
     ? 'A selected group is busy with an assigned task.'
     : undefined;
@@ -2165,32 +2180,37 @@ function selectionForEnemyOrder(
       ? 'Wait for mounting, dismounting, or harnessing to finish.'
       : undefined) ??
     groupBusy ??
-    groups
-      .map((group) => {
-        if (
-          !(group.movementMemberIds ?? group.memberIds).some((id) => {
-            const warrior = warriors.get(id);
-            return (
-              warrior?.meleeState !== undefined &&
-              canEngage(warrior) &&
-              Boolean(
-                warrior.equipment &&
-                (!warrior.equipment.weaponMissing ||
-                  (warrior.equipment.ranged && warrior.ammunition?.arrowsRemaining)),
-              )
-            );
+    (attackMount && mayUseMountedAttack
+      ? !canEngage(singletonRider)
+        ? 'The rider is unable to attack.'
+        : !hasMountedAttackWeapon(singletonRider)
+          ? 'The rider needs a melee weapon with enough reach to attack from the saddle.'
+          : undefined
+      : groups
+          .map((group) => {
+            if (
+              !(group.movementMemberIds ?? group.memberIds).some((id) => {
+                const warrior = warriors.get(id);
+                return (
+                  warrior?.meleeState !== undefined &&
+                  canEngage(warrior) &&
+                  Boolean(
+                    warrior.equipment &&
+                    (!warrior.equipment.weaponMissing ||
+                      (warrior.equipment.ranged && warrior.ammunition?.arrowsRemaining)),
+                  )
+                );
+              })
+            )
+              return 'A selected group has no warriors ready to attack.';
+            return attackWaypointUnavailable(group, currentLifecycles, current.tick);
           })
-        )
-          return 'A selected group has no warriors ready to attack.';
-        return attackWaypointUnavailable(group, currentLifecycles, current.tick);
-      })
-      .find((reason) => reason !== undefined);
+          .find((reason) => reason !== undefined));
   const mountedRiders = new Set(
     current.mounts
       ?.filter(({ phase }) => phase === 'mounted')
       .map(({ riderEntityId }) => riderEntityId),
   );
-  const rulesetId = current.rulesetId;
   const skirmishFootCharge = rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID;
   const infantryChargeRules = skirmishFootCharge || rulesetId === INFANTRY_CHARGE_RULESET_ID;
   const mountedChargeRules =
@@ -2242,6 +2262,7 @@ function selectionForEnemyOrder(
   return {
     groups,
     selection: enemySelectionKey(current, groups),
+    mountedAttack: attackMount?.phase === 'mounted',
     attack: { supported: attackSupported, unavailable: attackUnavailable },
     charge: { supported: chargeSupported, unavailable: chargeUnavailable },
     canAttack: attackSupported && !attackUnavailable,
@@ -2438,6 +2459,9 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'queue-attack') {
     return `Queue attack on ${command.order.targetEntityId} · ${target}`;
+  }
+  if (command.order.kind === 'attack') {
+    return `Attack ${command.order.targetEntityId} · ${target}`;
   }
   if (command.order.kind === 'charge') {
     return `Charge ${command.order.targetEntityId} · ${target}`;
@@ -4902,11 +4926,13 @@ function CommandBattle({
           : null) ??
         installedWaypointStops(selectedGroup, bridgeWaypoints))
       : [];
-  const activeAttackTarget = selectedGroup?.attackWaypoints?.find(
-    ({ ref }) =>
-      ref.commandId === selectedGroup.moveWaypointRefs?.[0]?.commandId &&
-      ref.index === selectedGroup.moveWaypointRefs[0].index,
-  )?.targetEntityId;
+  const activeAttackTarget =
+    selectedGroup?.mountedAttackTargetId ??
+    selectedGroup?.attackWaypoints?.find(
+      ({ ref }) =>
+        ref.commandId === selectedGroup.moveWaypointRefs?.[0]?.commandId &&
+        ref.index === selectedGroup.moveWaypointRefs[0].index,
+    )?.targetEntityId;
   const displayedStops = displayedRoutePreview?.preview.stops;
   const showWaypointMarkers =
     canEditWaypointMarkers &&
@@ -5317,17 +5343,22 @@ function CommandBattle({
   }
 
   function attackOnBattlefield(entityId: string, clickedAt: number) {
-    clickEnemy(entityId, clickedAt, enemyOrderContext, (kind, { target, groups }) => {
-      clearDraftRoutePreview();
-      for (const group of groups) {
-        if (kind === 'charge') {
-          submitOrder({ kind: 'charge', targetEntityId: target.entityId }, group);
-        } else {
-          const { x, z } = target.positionMeters;
-          submitOrder({ kind: 'queue-attack', targetEntityId: target.entityId }, group, { x, z });
+    clickEnemy(
+      entityId,
+      clickedAt,
+      enemyOrderContext,
+      (kind, { target, groups, mountedAttack }) => {
+        clearDraftRoutePreview();
+        for (const group of groups) {
+          if (kind === 'charge' || mountedAttack) {
+            submitOrder({ kind, targetEntityId: target.entityId }, group);
+          } else {
+            const { x, z } = target.positionMeters;
+            submitOrder({ kind: 'queue-attack', targetEntityId: target.entityId }, group, { x, z });
+          }
         }
-      }
-    });
+      },
+    );
   }
 
   function toggleSplitMember(entityId: string) {
@@ -6006,7 +6037,7 @@ function CommandBattle({
                       : commandInput.canSetFacing
                         ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${contextualCombat?.canAttack ? ' · Click an enemy to queue Attack' : ''}${contextualCombat?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
                         : commandInput.canPlaceWaypoint
-                          ? `Click ground to move${contextualCombat?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
+                          ? `Click ground to move${contextualCombat?.canAttack ? ' · Click an enemy to Attack' : ''}${contextualCombat?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
                           : 'Click a friendly unit to select · Esc to deselect')}
           </p>
         </section>

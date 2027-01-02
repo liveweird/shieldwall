@@ -13,6 +13,7 @@ import {
   MOUNTED_RIDER_ID,
   MOUNTED_TARGET,
 } from '../../packages/simulation/src/mountedScenario.js';
+import { createMountedChargeScenario } from '../../packages/simulation/src/mountedChargeScenario.js';
 import { FixedTickScheduler } from '../../packages/simulation/src/clock.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
@@ -467,6 +468,174 @@ describe('S25 mounted battle session', () => {
       expect(observation.ownGroups[0].movement).toMatchObject({ status: 'blocked' });
       expect(horse(session).positionMeters.z).toBeGreaterThan(1);
       expect(observation.mounts?.[0].phase).toBe('mounted');
+    } finally {
+      session.dispose();
+    }
+  });
+});
+
+describe('targeted mounted Attack', () => {
+  const attack = { kind: 'attack', targetEntityId: 'hill-foot-1' } as const;
+
+  it('rejects a weapon too short for the mounted approach clearance', () => {
+    const scenario = createMountedScenario();
+    const rider = scenario.entities.find(({ entityId }) => entityId === MOUNTED_RIDER_ID)!;
+    rider.equipment = { ...rider.equipment!, weaponProfileId: 'norse-axe' };
+    const session = battle(scenario);
+    try {
+      expect(command(session, MOUNT, 'mount').status).toBe('accepted');
+      session.advanceTicks(25);
+      expect(session.observe('reed').mounts?.[0]?.phase).toBe('mounted');
+      expect(command(session, attack, 'short-weapon')).toMatchObject({
+        status: 'rejected',
+        reason: 'unsupported-order',
+      });
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it.each([createMountedScenario, createMountedChargeScenario])(
+    'pursues a moving opponent past a nearer decoy in %s and makes ordinary weapon contact',
+    (createScenario) => {
+      const scenario = createScenario();
+      const opponent = scenario.entities[1];
+      scenario.entities.push({
+        ...structuredClone(opponent),
+        entityId: 'hill-decoy',
+        positionMeters: { x: 2.4, y: 0, z: 1 },
+      });
+      scenario.groups.push({ factionId: 'hill', groupId: 'decoy', memberIds: ['hill-decoy'] });
+      const session = battle(scenario);
+      try {
+        expect(command(session, attack, 'foot-attack')).toMatchObject({
+          status: 'rejected',
+          reason: 'unsupported-order',
+        });
+        expect(command(session, MOUNT, 'mount').status).toBe('accepted');
+        session.advanceTicks(25);
+        expect(
+          command(
+            session,
+            { kind: 'queue-attack', targetEntityId: attack.targetEntityId },
+            'legacy',
+          ),
+        ).toMatchObject({
+          status: 'rejected',
+          reason: 'unsupported-order',
+        });
+        expect(
+          command(session, { ...attack, targetEntityId: MOUNTED_RIDER_ID }, 'friendly'),
+        ).toMatchObject({
+          status: 'rejected',
+          reason: 'target-unavailable',
+        });
+        expect(command(session, attack, 'pursuit').status).toBe('accepted');
+        expect(
+          command(
+            session,
+            { kind: 'move', destinationMeters: { x: -5, z: -9 } },
+            'evade',
+            'hill-foot',
+            'hill',
+          ).status,
+        ).toBe('accepted');
+        session.advanceTicks(1);
+        const { ownGroups } = parseFactionObservation(session.observe('reed'));
+        expect(ownGroups[0]).toMatchObject({
+          activeOrder: { kind: 'hold' },
+          mountedAttackTargetId: attack.targetEntityId,
+        });
+        for (let index = 0; index < 410; index += 1) {
+          if (
+            session
+              .observe('reed')
+              .meleeEvents?.some(
+                ({ attackerId, result }) => attackerId === MOUNTED_RIDER_ID && result === 'hit',
+              )
+          )
+            break;
+          session.advanceTicks(1);
+        }
+        const events = session
+          .observe('reed')
+          .meleeEvents?.filter(({ attackerId }) => attackerId === MOUNTED_RIDER_ID);
+        expect(events).toContainEqual(
+          expect.objectContaining({ result: 'hit', targetId: attack.targetEntityId }),
+        );
+        expect(
+          events?.every(
+            (event) =>
+              event.targetId === attack.targetEntityId && event.mountedCharge === undefined,
+          ),
+        ).toBe(true);
+        replay(session);
+      } finally {
+        session.dispose();
+      }
+    },
+  );
+
+  it('stops pursuit when the target is hidden, including on the execution tick', () => {
+    for (const fogTick of [26, 40]) {
+      const scenario = createMountedScenario();
+      const { forcing } = scenario.environment!.keyframes[0];
+      scenario.environment!.keyframes.push(
+        { tick: fogTick - 1, forcing },
+        {
+          tick: fogTick,
+          forcing: { ...forcing, meteorologicalOpticalRangeMeters: 5 },
+        },
+      );
+      const session = battle(scenario);
+      try {
+        command(session, MOUNT, 'mount');
+        session.advanceTicks(25);
+        expect(command(session, attack, 'before-fog').status).toBe('accepted');
+        const outcomes = session.advanceTicks(fogTick - 25);
+        expect(outcomes.find(({ commandId }) => commandId === 'before-fog')).toMatchObject(
+          fogTick === 26
+            ? { status: 'cancelled', reason: 'target-unavailable' }
+            : { status: 'executed' },
+        );
+        expect(session.observe('reed').ownGroups[0].mountedAttackTargetId).toBeUndefined();
+        session.advanceTicks(35);
+        expect(horse(session).routeMeters).toEqual([]);
+        expect(horse(session).speedMetersPerSecond).toBe(0);
+      } finally {
+        session.dispose();
+      }
+    }
+  });
+
+  it('clears pursuit on a replacement and never transfers the horse path after dismount', () => {
+    const session = battle();
+    try {
+      command(session, MOUNT, 'mount');
+      session.advanceTicks(25);
+      for (const [index, order] of (
+        [
+          { kind: 'hold' },
+          CHARGE,
+          { kind: 'move', destinationMeters: { x: 0, z: 5 } },
+          DISMOUNT,
+        ] as const
+      ).entries()) {
+        expect(command(session, attack, `pursue-${index}`).status).toBe('accepted');
+        session.advanceTicks(12);
+        expect(session.observe('reed').ownGroups[0].mountedAttackTargetId).toBe(
+          attack.targetEntityId,
+        );
+        expect(command(session, order, `replace-${index}`).status).toBe('accepted');
+        session.advanceTicks(1);
+        expect(session.observe('reed').ownGroups[0].mountedAttackTargetId).toBeUndefined();
+      }
+      session.advanceTicks(60);
+      expect(session.observe('reed').mounts ?? []).toEqual([]);
+      const landed = rider(session).positionMeters;
+      session.advanceTicks(35);
+      expect(rider(session).positionMeters).toEqual(landed);
+      expect(session.observe('reed').ownGroups[0].activeOrder.kind).toBe('hold');
     } finally {
       session.dispose();
     }
