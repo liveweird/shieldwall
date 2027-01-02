@@ -3902,10 +3902,18 @@
             }
           },
           "else": {
-            "properties": {
-              "ownGroups": {
-                "type": "array",
-                "items": { "type": "object", "properties": { "engagementStance": false } }
+            "if": {
+              "not": {
+                "required": ["rulesetId"],
+                "properties": { "rulesetId": { "const": "m3-perception-v2" } }
+              }
+            },
+            "then": {
+              "properties": {
+                "ownGroups": {
+                  "type": "array",
+                  "items": { "type": "object", "properties": { "engagementStance": false } }
+                }
               }
             }
           }
