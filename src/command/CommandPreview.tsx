@@ -581,13 +581,17 @@ function ferryControlsGroup(observation: FactionObservation, groupId: string): b
   );
 }
 
-function canPlanGroundWaypoints(observation: FactionObservation, group: ObservedGroup): boolean {
+function canPlanGroundWaypoints(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  transitioningMembers?: ReadonlySet<string>,
+): boolean {
+  const usesTransport = (id: string) =>
+    group.memberIds.includes(id) && !transitioningMembers?.has(id);
   return (
     !observation.walkableStructure &&
-    !observation.mounts?.some(({ riderEntityId }) => group.memberIds.includes(riderEntityId)) &&
-    !observation.harnesses?.some(({ driverEntityId }) =>
-      group.memberIds.includes(driverEntityId),
-    ) &&
+    !observation.mounts?.some(({ riderEntityId }) => usesTransport(riderEntityId)) &&
+    !observation.harnesses?.some(({ driverEntityId }) => usesTransport(driverEntityId)) &&
     !ferryControlsGroup(observation, group.groupId)
   );
 }
@@ -2065,6 +2069,32 @@ function canRide({ capabilities }: Pick<LivingEntity, 'capabilities'>): boolean 
   return capabilities.includes('mount-horse') && !capabilities.includes('drive-vehicle');
 }
 
+function selectedTransportTransitions(
+  observation: FactionObservation,
+  groups: readonly ObservedGroup[],
+  lifecycles: readonly LifecycleEntry[],
+): ReadonlySet<string> {
+  const members = new Set(groups.flatMap(({ memberIds }) => memberIds));
+  const transitioning = new Set<string>();
+  for (const { riderEntityId, phase } of observation.mounts ?? []) {
+    if (phase !== 'mounted' && members.has(riderEntityId)) transitioning.add(riderEntityId);
+  }
+  for (const { driverEntityId, phase } of observation.harnesses ?? []) {
+    if (phase !== 'harnessed' && members.has(driverEntityId)) transitioning.add(driverEntityId);
+  }
+  for (const group of groups) {
+    for (const {
+      command: { order },
+    } of pendingGroupLifecycles(group, lifecycles, observation.tick)) {
+      if (order.kind === 'mount' || order.kind === 'dismount')
+        transitioning.add(order.riderEntityId);
+      if (order.kind === 'harness' || order.kind === 'unharness')
+        transitioning.add(order.driverEntityId);
+    }
+  }
+  return transitioning;
+}
+
 function selectionForEnemyOrder(
   current: FactionObservation,
   ids: readonly string[],
@@ -2079,15 +2109,19 @@ function selectionForEnemyOrder(
   )
     return undefined;
   const warriors = new Map(current.ownEntities.map((entity) => [entity.entityId, entity]));
+  const transitioning = selectedTransportTransitions(current, groups, currentLifecycles);
   const attackSupported = groups.every(
     (group) =>
-      canPlanGroundWaypoints(current, group) &&
+      canPlanGroundWaypoints(current, group, transitioning) &&
       group.memberIds.some((id) => warriors.get(id)?.meleeState !== undefined),
   );
   const groupBusy = groups.some((group) => !canPlaceGroupMove(current, group))
     ? 'A selected group is busy with an assigned task.'
     : undefined;
   const attackUnavailable =
+    (transitioning.size > 0
+      ? 'Wait for mounting, dismounting, or harnessing to finish.'
+      : undefined) ??
     groupBusy ??
     groups
       .map((group) => {
