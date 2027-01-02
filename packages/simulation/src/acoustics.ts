@@ -66,6 +66,16 @@ export function canHearReferenceFootstep(
   );
 }
 
+/** Audibility of a clash at the position of its physical contact. */
+export function canHearMeleeClash(
+  listener: FootstepListenerPose,
+  contactPositionMeters: PositionMeters,
+  environment: ObservedEnvironment,
+  geometry: VisibilityGeometry,
+): boolean {
+  return canHearSound(listener, contactPositionMeters, environment, geometry);
+}
+
 function canHearSound(
   listener: FootstepListenerPose,
   sourcePositionMeters: PositionMeters,
@@ -192,7 +202,8 @@ export class AcousticSystem {
       if (!isConscious(listener)) continue;
       for (const { attackerId, targetId, contactPositionMeters } of clashes) {
         if (listener.entityId === attackerId || listener.entityId === targetId) continue;
-        if (!canHearSound(listener, contactPositionMeters, environment, this.geometry)) continue;
+        if (!canHearMeleeClash(listener, contactPositionMeters, environment, this.geometry))
+          continue;
         const sourceKey = [attackerId, targetId].sort().join('\u0000');
         this.recordSound(
           tick,
