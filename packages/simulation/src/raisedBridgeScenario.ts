@@ -1,6 +1,10 @@
 import type { Scenario } from '../../contracts/src/index.js';
 import { createPerceptionScenario } from './demoScenario.js';
-import { RAISED_BRIDGE_COMPANIES_RULESET_ID, RAISED_BRIDGE_RULESET_ID } from './rulesets.js';
+import {
+  RAISED_BRIDGE_COMPANIES_RULESET_ID,
+  RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
+  RAISED_BRIDGE_RULESET_ID,
+} from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 import { GROUND_SUPPORT_ID } from './walkableStructure.js';
 
@@ -154,5 +158,15 @@ export function createRaisedBridgeCompanyScenario(
       entityId,
       supportId: RAISED_BRIDGE_GROUND_ID,
     })),
+  };
+}
+
+/** The playable company drill opts into support-aware formation waypoints. */
+export function createRaisedBridgeCompanyWaypointsScenario(
+  layout: RaisedBridgeLayout = 'blocked-ford',
+): Scenario {
+  return {
+    ...createRaisedBridgeCompanyScenario(layout),
+    rulesetId: RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
   };
 }

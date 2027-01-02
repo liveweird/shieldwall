@@ -2354,7 +2354,8 @@
                   "l10-overlap-ramp-v1",
                   "l14a-rock-shelter-v1",
                   "l20d-bridge-v1",
-                  "l20d-bridge-companies-v1"
+                  "l20d-bridge-companies-v1",
+                  "l20d-bridge-companies-v2"
                 ]
               }
             }
@@ -2390,7 +2391,8 @@
                   "l10-overlap-combat-v1",
                   "l10-overlap-ramp-v1",
                   "l20d-bridge-v1",
-                  "l20d-bridge-companies-v1"
+                  "l20d-bridge-companies-v1",
+                  "l20d-bridge-companies-v2"
                 ]
               }
             }
@@ -2401,7 +2403,9 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l20d-bridge-v1", "l20d-bridge-companies-v1"] }
+              "rulesetId": {
+                "enum": ["l20d-bridge-v1", "l20d-bridge-companies-v1", "l20d-bridge-companies-v2"]
+              }
             }
           },
           "then": {
@@ -2426,7 +2430,8 @@
                   "l10-overlap-ramp-v1",
                   "l14a-rock-shelter-v1",
                   "l20d-bridge-v1",
-                  "l20d-bridge-companies-v1"
+                  "l20d-bridge-companies-v1",
+                  "l20d-bridge-companies-v2"
                 ]
               }
             }
@@ -4082,7 +4087,8 @@
                   "l10-overlap-ramp-v1",
                   "l14a-rock-shelter-v1",
                   "l20d-bridge-v1",
-                  "l20d-bridge-companies-v1"
+                  "l20d-bridge-companies-v1",
+                  "l20d-bridge-companies-v2"
                 ]
               }
             }
@@ -4114,7 +4120,9 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l20d-bridge-v1", "l20d-bridge-companies-v1"] }
+              "rulesetId": {
+                "enum": ["l20d-bridge-v1", "l20d-bridge-companies-v1", "l20d-bridge-companies-v2"]
+              }
             }
           },
           "then": {
@@ -4139,7 +4147,8 @@
                   "l10-overlap-ramp-v1",
                   "l14a-rock-shelter-v1",
                   "l20d-bridge-v1",
-                  "l20d-bridge-companies-v1"
+                  "l20d-bridge-companies-v1",
+                  "l20d-bridge-companies-v2"
                 ]
               }
             }
@@ -4502,7 +4511,8 @@
               "l08-terrain-gates-v8",
               "l08-terrain-gates-v9",
               "l08-terrain-gates-v10",
-              "l20d-bridge-companies-v1"
+              "l20d-bridge-companies-v1",
+              "l20d-bridge-companies-v2"
             ]
           }
         }

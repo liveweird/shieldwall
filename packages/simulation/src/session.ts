@@ -171,6 +171,8 @@ import {
   OVERLAP_RAMP_RULESET_ID,
   RAISED_BRIDGE_RULESET_ID,
   RAISED_BRIDGE_COMPANIES_RULESET_ID,
+  RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
+  supportsRaisedBridgeCompaniesRuleset,
   supportsRaisedBridgeRuleset,
   OVERLAP_RULESET_ID,
   OVERLAP_V2_RULESET_ID,
@@ -295,7 +297,7 @@ import {
   validateSurfaceAssignments,
   type SurfaceRouteStep,
 } from './walkableStructure.js';
-import { planBridgeCompanyRoute } from './bridgeCompanyRoute.js';
+import { planBridgeCompanyLeg, planBridgeCompanyRoute } from './bridgeCompanyRoute.js';
 import { planStairGroupTransfer, type StairGroupTransfer } from './surfaceGroups.js';
 import { mountedFordTraversalProfile } from './mountedFordTraversal.js';
 import { MountedPassageTraffic, type MountedPassageIntent } from './mountedPassageTraffic.js';
@@ -562,6 +564,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case OVERLAP_RAMP_RULESET_ID:
     case RAISED_BRIDGE_RULESET_ID:
     case RAISED_BRIDGE_COMPANIES_RULESET_ID:
+    case RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID:
       return rulesetId;
     case ROCK_SHELTER_RULESET_ID:
       return ROCK_SHELTER_RULESET_ID;
@@ -1306,7 +1309,7 @@ export class BattleSession {
         if (
           parsed.rulesetId === OVERLAP_V2_RULESET_ID ||
           parsed.rulesetId === TOWER_COMPANIES_RULESET_ID ||
-          parsed.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID
+          supportsRaisedBridgeCompaniesRuleset(parsed.rulesetId)
         ) {
           for (const group of parsed.groups) {
             if (group.memberIds.length < 2) continue;
@@ -2462,7 +2465,11 @@ export class BattleSession {
       }
       if (this.walkableStructure) {
         this.advanceSurfaceMovement();
-        if (this.scenario.rulesetId === RAISED_BRIDGE_RULESET_ID) this.advanceMoveWaypoints();
+        if (
+          this.scenario.rulesetId === RAISED_BRIDGE_RULESET_ID ||
+          this.scenario.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID
+        )
+          this.advanceMoveWaypoints();
         if (!this.rangedCombat) this.publishPerception();
       } else if (this.movementEnabled) {
         this.advanceMovement(ordersExecuted);
@@ -3746,7 +3753,17 @@ export class BattleSession {
   }
 
   private supportsSurfaceWaypoints(group: GroupState): boolean {
-    return this.scenario.rulesetId === RAISED_BRIDGE_RULESET_ID && group.memberIds.length === 1;
+    return (
+      (this.scenario.rulesetId === RAISED_BRIDGE_RULESET_ID && group.memberIds.length === 1) ||
+      this.supportsCompanyWaypoints(group)
+    );
+  }
+
+  private supportsCompanyWaypoints(group: GroupState): boolean {
+    return (
+      this.scenario.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID &&
+      group.memberIds.length === 2
+    );
   }
 
   private waypointEditingAllowed(
@@ -3890,7 +3907,7 @@ export class BattleSession {
     const { move, refs, stopFacing } = plan;
     if (this.supportsSurfaceWaypoints(group)) {
       if (edit.kind !== 'queue-waypoint' && !plan.surfaceQueue) return 'unsupported-order';
-      if (!canFollowOrders(this.entityById.get(group.memberIds[0])!))
+      if (!group.memberIds.every((id) => canFollowOrders(this.entityById.get(id)!)))
         return 'recipient-unavailable';
       if (edit.kind === 'queue-waypoint') {
         if (refs.length >= MAX_MOVE_WAYPOINTS) return 'waypoint-queue-full';
@@ -4124,7 +4141,7 @@ export class BattleSession {
       this.scenario.arenaBoundsMeters,
     );
     if (outside) return outside;
-    if (this.scenario.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID) {
+    if (supportsRaisedBridgeCompaniesRuleset(this.scenario.rulesetId)) {
       if (hasMoveStopPlan(order)) return 'unsupported-order';
       return this.bridgeCompanyRoutes(group, order) ? undefined : 'impassable-terrain';
     }
@@ -4165,12 +4182,13 @@ export class BattleSession {
     group: GroupState,
     order: MoveOrder,
   ): RejectionCode | undefined {
+    if (
+      this.supportsCompanyWaypoints(group) &&
+      (order.style || order.destinationFacingRadians !== undefined)
+    )
+      return 'unsupported-order';
     const geometry = this.walkableStructure!;
-    const entity = this.entityById.get(group.memberIds[0])!;
-    let origin = {
-      supportId: this.surfaceAssignments!.get(entity.entityId)!.supportId,
-      positionMeters: entity.positionMeters,
-    };
+    let origins = this.bridgeCompanyOrigins(group);
     const stops = [
       { ...order.destinationMeters, surfaceId: order.destinationSurfaceId },
       ...(order.remainingWaypointsMeters ?? []),
@@ -4180,19 +4198,48 @@ export class BattleSession {
       const point = { x: stop.x, z: stop.z };
       const outside = moveDestinationRejection(point, [], this.scenario.arenaBoundsMeters);
       if (outside) return outside;
+      if (this.supportsCompanyWaypoints(group)) {
+        const leg = planBridgeCompanyLeg(
+          geometry,
+          origins,
+          point,
+          group.offsets,
+          stop.surfaceId,
+          CHARACTER_RADIUS_METERS,
+        );
+        if (!leg) return 'impassable-terrain';
+        origins = leg.destinations;
+        continue;
+      }
       const positionMeters = geometry.supportPose(stop.surfaceId, point, CHARACTER_RADIUS_METERS);
       if (!positionMeters || geometry.connection(stop.surfaceId)) return 'impassable-terrain';
       const destination = { supportId: stop.surfaceId, positionMeters };
-      if (!geometry.route(origin, destination, CHARACTER_RADIUS_METERS))
+      if (!geometry.route(origins[0], destination, CHARACTER_RADIUS_METERS))
         return 'impassable-terrain';
-      origin = destination;
+      origins = [destination];
     }
+  }
+
+  private bridgeCompanyOrigins(group: GroupState) {
+    return group.memberIds.map((id) => ({
+      supportId: this.surfaceAssignments!.get(id)!.supportId,
+      positionMeters: this.entityById.get(id)!.positionMeters,
+    }));
   }
 
   private bridgeCompanyRoutes(
     group: GroupState,
     order: Extract<GroupOrder, { kind: 'move' }>,
   ): (readonly SurfaceRouteStep[])[] | undefined {
+    if (this.supportsCompanyWaypoints(group))
+      return planBridgeCompanyLeg(
+        this.walkableStructure!,
+        this.bridgeCompanyOrigins(group),
+        order.destinationMeters,
+        group.offsets,
+        order.destinationSurfaceId!,
+        CHARACTER_RADIUS_METERS,
+      )?.routes;
     const slots = this.surfaceGroupDestinationSlots(group, order);
     if (!slots) return undefined;
     const routes: (readonly SurfaceRouteStep[])[] = [];
@@ -5023,7 +5070,7 @@ export class BattleSession {
     group.passage = undefined;
     group.reformation = undefined;
     group.nextRecoveryTick = undefined;
-    if (this.scenario.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID) {
+    if (supportsRaisedBridgeCompaniesRuleset(this.scenario.rulesetId)) {
       const routes = order.kind === 'move' ? this.bridgeCompanyRoutes(group, order)! : [];
       for (const [index, entityId] of group.memberIds.entries()) {
         if (!this.walkableStructure!.connection(this.surfaceAssignments!.get(entityId)!.supportId))
@@ -7485,7 +7532,7 @@ export class BattleSession {
           this.updateMovement(group, { status: 'blocked', reason: 'morale' });
       }
     }
-    const bridgeCompanies = this.scenario.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID;
+    const bridgeCompanies = supportsRaisedBridgeCompaniesRuleset(this.scenario.rulesetId);
     const moving = [...this.groups.values()]
       .filter(
         (group) =>
@@ -10424,7 +10471,7 @@ function validateScenarioReferences(
       group.memberIds.length !== 1
     )
       invalidScenario(`Raised deck group ${group.groupId} must remain a singleton.`);
-    if (scenario.rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID && group.memberIds.length > 2)
+    if (supportsRaisedBridgeCompaniesRuleset(scenario.rulesetId) && group.memberIds.length > 2)
       invalidScenario(`Raised bridge group ${group.groupId} supports at most two warriors.`);
     if (
       supportsDynamicGroups(scenario.rulesetId) &&

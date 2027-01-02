@@ -293,6 +293,8 @@ For the first engagement-mode slice, apply each preset atomically to the group's
 
 For connected-surface waypoints, first qualify an ordinary Move queue for the single walker in Raised Bridge. Carry the selected support on each waypoint, including ground. Validate the projected route before a stop is added or removed, and advance after the walker settles on the current support. Keep the existing single Move and ground-only queues compatible. Verify deck and far-bank stops ordered while paused, elevated markers, and atomic rejection when removing the deck would leave an impassable crossing. Qualify companies separately after the single-walker route.
 
+The Raised Bridge Companies fixture queues the same Move stops for a two-warrior rank. Plan both paths at every stop using the starting formation offsets. Both warriors must reach their slots before the next leg. The company can remove the deck stop when both routes still fit over the ramps. Reject a stop that would leave one warrior blocking the other's path. Keep the original company ruleset for previous replays.
+
 ### Tactical HUD
 
 Give most of the playable viewport to the battlefield. Keep time controls and the objective visible, and group selection, movement, and combat actions in one command rail. Put the scenario library behind a single action. Use disclosures for display settings, perception controls, formation editing, regrouping, and the field briefing. On narrow windows, stack the command rail beneath the battlefield and keep controls reachable without horizontal scrolling. The title menu leads to skirmishes, scenario setup, the campaign, and spectator mode.

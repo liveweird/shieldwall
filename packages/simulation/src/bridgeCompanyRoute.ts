@@ -1,5 +1,8 @@
+import type { GroundPointMeters, Identifier } from '../../contracts/src/index.js';
+import { supportedSweepsConflict } from './surfaceMovement.js';
 import {
   GROUND_SUPPORT_ID,
+  SUPPORTED_BODY_HEIGHT_METERS,
   type SupportedPosition,
   type SurfaceRouteStep,
   type WalkableStructureGeometry,
@@ -60,4 +63,65 @@ export function planBridgeCompanyRoute(
     previous = waypoint;
   }
   return route;
+}
+
+/** Plan one leg for a two-person company in member order, ignoring external occupancy. */
+export function planBridgeCompanyLeg(
+  geometry: WalkableStructureGeometry,
+  origins: readonly SupportedPosition[],
+  anchor: GroundPointMeters,
+  offsets: readonly GroundPointMeters[],
+  supportId: Identifier,
+  radiusMeters: number,
+): { destinations: SupportedPosition[]; routes: (readonly SurfaceRouteStep[])[] } | undefined {
+  if (origins.length !== 2 || offsets.length !== 2 || geometry.connection(supportId))
+    return undefined;
+  if (!geometry.supportPose(supportId, anchor, radiusMeters)) return undefined;
+  const destinations: SupportedPosition[] = [];
+  const routes: (readonly SurfaceRouteStep[])[] = [];
+  for (const [index, offset] of offsets.entries()) {
+    const positionMeters = geometry.supportPose(
+      supportId,
+      { x: anchor.x + offset.x, z: anchor.z + offset.z },
+      radiusMeters,
+    );
+    if (!positionMeters) return undefined;
+    const destination = { supportId, positionMeters };
+    const route = planBridgeCompanyRoute(geometry, origins[index], destination, radiusMeters);
+    if (!route) return undefined;
+    destinations.push(destination);
+    routes.push(route);
+  }
+  const [left, right] = destinations.map(({ positionMeters }) => positionMeters);
+  if (
+    supportedSweepsConflict(
+      { from: left, to: left },
+      { from: right, to: right },
+      radiusMeters * 2,
+      SUPPORTED_BODY_HEIGHT_METERS,
+    )
+  )
+    return undefined;
+
+  // A member can settle while the other still needs the shared ramp and its exit path.
+  for (const [index, { positionMeters: settled }] of destinations.entries()) {
+    const other = 1 - index;
+    let previous = origins[other];
+    let passedRamp = geometry.connection(previous.supportId) !== undefined;
+    for (const next of routes[other]) {
+      passedRamp ||= geometry.connection(next.supportId) !== undefined;
+      if (
+        (passedRamp || next.kind === 'approach') &&
+        supportedSweepsConflict(
+          { from: previous.positionMeters, to: next.positionMeters },
+          { from: settled, to: settled },
+          radiusMeters * 2,
+          SUPPORTED_BODY_HEIGHT_METERS,
+        )
+      )
+        return undefined;
+      previous = next;
+    }
+  }
+  return { destinations, routes };
 }
