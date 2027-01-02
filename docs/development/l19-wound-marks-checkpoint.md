@@ -87,3 +87,11 @@ Open **Leg Wound** and play the opening. The Worker pauses at the tick-9 contact
 | Shield block | 10 | 120 | 111 ticks | 1.629 m/s |
 
 Both defenders stayed steady and reached the six-metre destination with no additional wounds. In the exact trace, the fresh cut produced 23 faction-private ground marks and 0.729% blood loss at arrival. The shield-block trace had zero marks and blood loss. Both replays matched byte for byte. The comparison uses the existing Engagement Stance ruleset and ordinary Move speed and damage calculations.
+
+## Wound Interruption trial
+
+Open **Wound Interruption**. Playback pauses at tick 9 for the incoming strike, at tick 11 for the scheduled spear contact and at tick 27 for the next wind-up. The three comparisons let the player inspect the same timing from close and formation views.
+
+The **Flank cut with interruption** and **Flank cut under the previous rule** trials apply the same left-leg cut of severity 0.586747 at tick 9. Both spear wind-ups started at tick 1 with their strikes scheduled at tick 11. Both spent the same stamina. Under the trial rule, the wound interrupts the pending strike and keeps its original recovery deadline. Under the previous rule, the spear makes a shield contact at tick 11. The **Shield block** control likewise completes the pending spear strike. Both rules can start another wind-up at tick 27.
+
+The opt-in game rule uses a provisional 0.50 threshold for an individual newly applied melee injury to a surviving fighter still winding up. A 0.448239 test wound left the pending strike intact. Two strikes that resolved on the same tick remained committed even with a qualifying 0.638905 wound. The visible interrupted recovery shows a hit reaction followed by an ordinary stance or gait. The three drill replays matched byte for byte.

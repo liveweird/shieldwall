@@ -125,6 +125,7 @@ export type MeleeState =
       phaseStartedTick: Tick;
       phaseEndsTick: Tick;
       strikeResolved?: true;
+      attackInterrupted?: true;
     };
 export type Tick = number;
 export type LeadershipRoleId = 'norse-retinue-leader' | 'norse-hersir' | 'frankish-retinue-leader';

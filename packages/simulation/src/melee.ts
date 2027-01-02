@@ -406,7 +406,7 @@ export class MeleeCombat {
     if (!Number.isSafeInteger(tick) || tick < 0) throw new RangeError('Melee tick must be valid.');
   }
 
-  private cancelWindUp(entity: LivingEntity, tick: number): void {
+  private cancelWindUp(entity: LivingEntity, tick: number, attackInterrupted = false): void {
     const state = entity.meleeState;
     if (state?.phase !== 'wind-up') return;
     const pending = this.pending.get(entity.entityId);
@@ -414,6 +414,7 @@ export class MeleeCombat {
       phase: 'recovery',
       phaseStartedTick: tick,
       phaseEndsTick: pending?.recoveryEndsTick ?? state.phaseEndsTick,
+      ...(attackInterrupted ? { attackInterrupted: true } : {}),
     };
     this.pending.delete(entity.entityId);
   }
@@ -432,8 +433,8 @@ export class MeleeCombat {
     this.interruptAttack(entity, tick);
   }
 
-  interruptAttack(entity: LivingEntity, tick: number): void {
-    this.cancelWindUp(entity, tick);
+  interruptAttack(entity: LivingEntity, tick: number, attackInterrupted = false): void {
+    this.cancelWindUp(entity, tick, attackInterrupted);
   }
 
   private beginAttack(
