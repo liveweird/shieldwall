@@ -30,6 +30,7 @@ import {
   type Scenario,
   type VehicleContact,
   type VehicleProfileId,
+  type WarDogOrder,
   type WorkerRequest,
   type WorkerRequestPayload,
 } from '../../packages/contracts/src/index.js';
@@ -1049,6 +1050,32 @@ function orderPendingInObservation({ outcome }: LifecycleEntry, observedTick: nu
     outcome.status === 'accepted' ||
     (outcome.status === 'executed' && outcome.executeTick > observedTick)
   );
+}
+
+const PENDING_REGROUP_UNAVAILABLE = 'Wait for the selected group change to finish.';
+
+function selectionHasPendingRegroup(
+  observation: FactionObservation,
+  groups: readonly ObservedGroup[],
+  lifecycles: readonly LifecycleEntry[],
+): boolean {
+  const selectedRevisions = new Map(groups.map(({ groupId, revision }) => [groupId, revision]));
+  return lifecycles.some((entry) => {
+    const { groupId, groupRevision, order } = entry.command;
+    if (
+      (order.kind !== 'split' && order.kind !== 'merge') ||
+      !orderPendingInObservation(entry, observation.tick) ||
+      !observation.ownGroups.some(
+        (group) => group.groupId === groupId && group.revision === groupRevision,
+      )
+    )
+      return false;
+    return (
+      selectedRevisions.get(groupId) === groupRevision ||
+      (order.kind === 'merge' &&
+        selectedRevisions.get(order.sourceGroupId) === order.sourceGroupRevision)
+    );
+  });
 }
 
 function pendingGroupLifecycles(
@@ -2590,6 +2617,48 @@ function selectionForEnemyOrder(
   };
 }
 
+const dogCommandIcons = ['dog-follow', 'dog-hold', 'dog-release', 'dog-recall'] as const;
+const dogCommands = {
+  'dog-follow': { action: 'follow', label: 'Follow dog' },
+  'dog-hold': { action: 'hold', label: 'Hold dog' },
+  'dog-release': { action: 'release', label: 'Release dog' },
+  'dog-recall': { action: 'recall', label: 'Recall dog' },
+} as const;
+
+function isDogCommandIcon(icon: BattlefieldCommandIcon): icon is keyof typeof dogCommands {
+  return Object.hasOwn(dogCommands, icon);
+}
+
+function selectionForDogCommands(
+  observation: FactionObservation,
+  groups: readonly ObservedGroup[],
+  lifecycles: readonly LifecycleEntry[],
+) {
+  if (!groups.length || !observation.warDogs?.length) return undefined;
+  const handlers = new Set(
+    observation.ownEntities
+      .filter(({ capabilities }) => capabilities.includes('handle-war-dog'))
+      .map(({ entityId }) => entityId),
+  );
+  const pairs = [];
+  for (const group of groups) {
+    const dogs = observation.warDogs.filter(
+      ({ handlerEntityId }) =>
+        handlers.has(handlerEntityId) && group.memberIds.includes(handlerEntityId),
+    );
+    if (!dogs.length) return undefined;
+    pairs.push(...dogs.map((dog) => ({ group, dog })));
+  }
+  return {
+    pairs,
+    unavailable: selectionHasPendingRegroup(observation, groups, lifecycles)
+      ? PENDING_REGROUP_UNAVAILABLE
+      : pairs.some(({ dog }) => !dog.canCommand)
+        ? 'A selected dog is out of command.'
+        : undefined,
+  };
+}
+
 function prepareBattlefieldCommandActions({
   observation,
   commandGroups,
@@ -2602,6 +2671,7 @@ function prepareBattlefieldCommandActions({
   commandTransportUnavailable,
   boardingUnavailable,
   draftAction,
+  dogSelection,
   combatSelection,
   activeEnemyAim,
   hasWaypointDraft,
@@ -2622,6 +2692,7 @@ function prepareBattlefieldCommandActions({
   commandTransportUnavailable?: string;
   boardingUnavailable?: string;
   draftAction?: BattlefieldCommandAction;
+  dogSelection: ReturnType<typeof selectionForDogCommands>;
   combatSelection: ReturnType<typeof selectionForEnemyOrder>;
   activeEnemyAim?: keyof typeof enemyOrderLabels;
   hasWaypointDraft: boolean;
@@ -2658,6 +2729,17 @@ function prepareBattlefieldCommandActions({
       });
     }
     if (draftAction) commandActions.push(draftAction);
+    if (dogSelection) {
+      for (const icon of dogCommandIcons) {
+        commandActions.push({
+          slot: icon,
+          icon,
+          label: dogCommands[icon].label,
+          unavailable:
+            commandUnavailable ?? commandTransportUnavailable ?? dogSelection.unavailable,
+        });
+      }
+    }
     for (const kind of ['attack', 'charge'] as const) {
       const eligibility = combatSelection?.[kind];
       if (!eligibility?.supported) continue;
@@ -4902,27 +4984,9 @@ function CommandBattle({
       : groups.some((group) => !canPlaceGroupMove(current, group, orderHistory))
         ? 'A selected group is busy with its assigned task.'
         : undefined;
-    const pendingRegroup = orderHistory.some((entry) => {
-      const { groupId, groupRevision, order } = entry.command;
-      if (
-        (order.kind !== 'split' && order.kind !== 'merge') ||
-        !orderPendingInObservation(entry, current.tick) ||
-        !current.ownGroups.some(
-          (group) => group.groupId === groupId && group.revision === groupRevision,
-        )
-      )
-        return false;
-      return (
-        ids.has(groupId) ||
-        (order.kind === 'merge' &&
-          groups.some(
-            ({ groupId, revision }) =>
-              groupId === order.sourceGroupId && revision === order.sourceGroupRevision,
-          ))
-      );
-    });
     let movementUnavailable: string | undefined;
-    if (pendingRegroup) movementUnavailable = 'Wait for the selected group change to finish.';
+    if (selectionHasPendingRegroup(current, groups, orderHistory))
+      movementUnavailable = PENDING_REGROUP_UNAVAILABLE;
     else if (
       groups.some((group) =>
         pendingGroupLifecycles(group, orderHistory, current.tick).some(
@@ -5065,6 +5129,9 @@ function CommandBattle({
     !ordersDisabled && !activeWaypointDraft && enemyAim?.selection === combatSelection?.selection
       ? enemyAim?.kind
       : undefined;
+  const dogSelection = observation
+    ? selectionForDogCommands(observation, commandGroups, lifecycles)
+    : undefined;
   const commandActions = prepareBattlefieldCommandActions({
     observation,
     commandGroups,
@@ -5101,6 +5168,7 @@ function CommandBattle({
               draft.unavailable,
           }
         : undefined,
+    dogSelection,
     combatSelection,
     activeEnemyAim,
     hasWaypointDraft: Boolean(activeWaypointDraft),
@@ -5125,6 +5193,10 @@ function CommandBattle({
       issueDraftCommand(icon);
       return;
     }
+    if (isDogCommandIcon(icon)) {
+      issueDogCommand(dogCommands[icon].action);
+      return;
+    }
     if (icon === 'mount') {
       mountWithSelection();
       return;
@@ -5143,6 +5215,58 @@ function CommandBattle({
     );
     if (groups.some((group) => !group)) return;
     for (const group of groups) submitOrder({ kind: icon }, group);
+  }
+
+  function issueDogCommand(action: WarDogOrder['action']) {
+    const current = observationRef.current;
+    if (
+      !current ||
+      !dogSelection ||
+      ordersDisabled ||
+      commandUnavailable ||
+      commandTransportUnavailable
+    )
+      return;
+    const ids = new Set([selectedGroupIdRef.current, ...additionalGroupIdsRef.current]);
+    const groups = current.ownGroups.filter(({ groupId }) => ids.has(groupId));
+    if (
+      groups.length !== ids.size ||
+      groups.length !== commandGroups.length ||
+      groups.some(
+        (group) =>
+          !commandGroups.some(
+            ({ groupId, revision }) => groupId === group.groupId && revision === group.revision,
+          ) || !canPlaceGroupMove(current, group, lifecyclesRef.current),
+      )
+    )
+      return;
+    const selection = selectionForDogCommands(current, groups, lifecyclesRef.current);
+    if (
+      !selection ||
+      selection.unavailable ||
+      selection.pairs.length !== dogSelection.pairs.length ||
+      selection.pairs.some(
+        ({ group, dog }) =>
+          !dogSelection.pairs.some(
+            (previous) =>
+              previous.group.groupId === group.groupId &&
+              previous.dog.handlerEntityId === dog.handlerEntityId &&
+              previous.dog.dogEntityId === dog.dogEntityId,
+          ),
+      )
+    )
+      return;
+    for (const { group, dog } of selection.pairs) {
+      submitOrder(
+        {
+          kind: 'war-dog',
+          action,
+          handlerEntityId: dog.handlerEntityId,
+          dogEntityId: dog.dogEntityId,
+        },
+        group,
+      );
+    }
   }
 
   function issueDraftCommand(kind: 'harness' | 'unharness') {
@@ -10336,25 +10460,6 @@ function CommandBattle({
                     Fear {Math.round(selectedWarDog.fearFraction * 100)}%{' · '}
                     Injury {Math.round(selectedWarDog.injuryFraction * 100)}%
                   </p>
-                  <div className="command-preview__order-actions" aria-label="War dog commands">
-                    {(['follow', 'hold', 'release', 'recall'] as const).map((action) => (
-                      <button
-                        key={action}
-                        type="button"
-                        disabled={ordersDisabled || !selectedWarDog.canCommand}
-                        onClick={() =>
-                          submitOrder({
-                            kind: 'war-dog',
-                            handlerEntityId: selectedWarDog.handlerEntityId,
-                            dogEntityId: selectedWarDog.dogEntityId,
-                            action,
-                          })
-                        }
-                      >
-                        {action[0].toUpperCase() + action.slice(1)} dog
-                      </button>
-                    ))}
-                  </div>
                 </>
               ) : isSpectatorMode ? (
                 <p>Select the handler's group to inspect the dog.</p>

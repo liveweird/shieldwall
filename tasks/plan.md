@@ -317,6 +317,8 @@ Show **Withdraw facing held** as a battlefield command when the selection shares
 
 Give the draft driver one Harness horse and Unharness slot. Switch the label when the observed attachment changes. Require selection of the driver alone, a visible horse lined up with an owned vehicle, and clear observed access. Explain a pending order or visible obstruction while leaving the draft status and drive controls available. The simulation checks the attachment again when the order runs. An open waypoint draft must be finished or cancelled before Mount or Harness becomes available.
 
+Show Follow dog, Hold dog, Release dog and Recall dog in Battlefield commands when every selected group has an observed handler and dog. A dog out of command range or a pending regroup disables the shared order. Keep the handler and dog panel available to inspect status and condition.
+
 ### Tactical HUD
 
 Give most of the playable viewport to the battlefield. Keep time controls and the objective visible, and group selection, movement, and combat actions in one command rail. Put the scenario library behind a single action. Use disclosures for display settings, perception controls, formation editing, regrouping, and the field briefing. On narrow windows, stack the command rail beneath the battlefield and keep controls reachable without horizontal scrolling. The title menu leads to skirmishes, scenario setup, the campaign, and spectator mode.

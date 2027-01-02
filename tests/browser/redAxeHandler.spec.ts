@@ -96,7 +96,9 @@ test('renders Red Axe and the lead at both detail levels only from Hill’s view
 
   await inspectHillPair(page);
   await expectHillPair(page, 'high');
-  await expect(button('Release dog')).toBeDisabled();
+  for (const label of ['Follow dog', 'Hold dog', 'Release dog', 'Recall dog']) {
+    await expect(button(label)).toHaveCount(0);
+  }
   const tick = await warrior.getAttribute('data-pose-tick');
   expect(tick).not.toBeNull();
   expect(responses.get('/assets/red-axe-handler.glb')).toBe(200);
