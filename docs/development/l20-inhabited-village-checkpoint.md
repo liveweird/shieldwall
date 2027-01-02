@@ -1,6 +1,6 @@
 # L20h Inhabited Village
 
-Open `/?mode=command&arena=inhabited-village`. Select Reed's six-warrior wall and open **Inhabited Village route coordinates**. For the south gate, enter X 0, Z 2 and choose **Issue move**. For the west chapel lane, use **Plan waypoints** to add (−21, −20), (−21, −4), (0, −4), and (0, 2) in X/Z order, then choose **Issue route**. Set **Arrival heading (degrees)** to 0 at each stop for both routes. The other troops initially hold, so the two approaches can be compared in the same 24-warrior settlement.
+Open [Inhabited Village locally](http://127.0.0.1:4173/?mode=command&arena=inhabited-village). Select Reed's six-warrior wall and use the shared **Move** controls. For the south gate, enter X 0, Z 2, set **Arrival heading (degrees)** to 0 and choose **Issue move**. For the west chapel lane, use **Plan waypoints** to add (−21, −20), (−21, −4), (0, −4), and (0, 2) in X/Z order, set **Arrival heading (degrees)** to 0 at each stop, then choose **Issue route** to start the planned Move. The other troops initially hold, so the two approaches can be compared in the same 24-warrior settlement.
 
 ## Settlement layout
 

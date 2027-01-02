@@ -2,7 +2,7 @@
 
 Abandoned Village pairs the exposed settlement lane with a sheltered route through a ruined yard. Standing walls still block movement and sight, while lower rubble hides the feet and leaves the upper body exposed. The southern and western breaks are real openings in the yard. Scrub reclaims the village edges, and remnants of a roofless house stand across the lane from the yard.
 
-Open **Village route coordinates**. To take the lane, enter X 0 m, Z 7 m and set **Arrival heading (degrees)** to 0, then choose **Issue move**. For the yard, choose **Plan waypoints**, add (−6.3, −8), (−6.3, −1), (−10.7, −1), (−10.7, 4.7) and (0, 7) in X/Z order, keeping the field at 0 for each stop, then choose **Issue route**. Both routes bring the two-person line from X 0 m, Z −12 m to the same green. The yard runs through a 2.7 m southern opening and a 3 m western break. [Local production preview](http://127.0.0.1:4173/?mode=command&arena=abandoned-village&renderer=webgl).
+Select the Reed pair and use the shared **Move** controls. For the lane, enter X 0 m, Z 7 m, set **Arrival heading (degrees)** to 0 and choose **Issue move**. For the yard, choose **Plan waypoints**, then add (−6.3, −8), (−6.3, −1), (−10.7, −1), (−10.7, 4.7) and (0, 7) in X/Z order with the heading set to 0 at each stop. Choose **Issue route** to start the planned Move. Both routes bring the two-person line from X 0 m, Z −12 m to the same green. The yard runs through a 2.7 m southern opening and a 3 m western break. [Local production preview](http://127.0.0.1:4173/?mode=command&arena=abandoned-village&renderer=webgl).
 
 | Route | Arrival tick | Battle seconds | Seen by Hill at the measured midpoint |
 | ----- | -----------: | -------------: | ------------------------------------: |

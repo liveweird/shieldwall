@@ -1,6 +1,6 @@
 # L20g Old Cemetery
 
-Open `/?mode=command&arena=old-cemetery`. Select the Reed churchyard line and open **Cemetery route coordinates**. Use **Plan waypoints** to add either approach, with **Arrival heading (degrees)** set to 0 at each stop. Choose **Issue route**. Both paths enter the 2.8 m south gate and assemble at X 0, Z 5. The west path passes behind the chapel. The shorter east path comes into view of the Hill sentry.
+Open [Old Cemetery locally](http://127.0.0.1:4173/?mode=command&arena=old-cemetery). Select the Reed churchyard line and choose **Plan waypoints**. Use **Cemetery route coordinates** to find each stop. Set **Arrival heading (degrees)** to 0 at each stop and choose **Issue route**. Both paths enter the 2.8 m south gate and assemble at X 0, Z 5. The west path passes behind the chapel. The shorter east path comes into view of the Hill sentry.
 
 ## Geometry and evidence
 
