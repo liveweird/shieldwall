@@ -140,7 +140,7 @@ Use `--cliff-hamlet` to record the six-warrior climb from the hamlet to the towe
 
 Use `--free-animals` and `--free-animals-hazard` to record the neutral animal drills and their diagnostic terminal states. Run `docker compose run --build --rm -T tools pnpm exec tsx scripts/qualification/freeAnimals.ts` for fixed-tick and observation timings at 24, 80 and 200 combined actors.
 
-Open [Mounted approach](http://127.0.0.1:5173/?mode=command&arena=mounted-horses) in the local preview. Select the rider, issue **Mount horse**, and resume battle time to complete mounting. Use **Charge target** to run at the opponent, **Dismount** to return to foot movement, and **Approach layout** to switch between the open and barricaded lanes. Pass `--mounted open` or `--mounted barricaded` to the headless runner to replay either opening with scheduled orders.
+Open [Mounted approach](http://127.0.0.1:5173/?mode=command&arena=mounted-horses) in the local preview. Select the rider, issue **Mount horse**, and resume battle time to complete mounting. For the matched approach, enter the displayed destination, select **Charge**, then choose **Confirm charge destination**. Use **Dismount** to return to foot movement and **Approach layout** to switch lanes. Pass `--mounted open` or `--mounted barricaded` to the headless runner to replay either opening with scheduled orders.
 
 Open [Draft transport](http://127.0.0.1:5173/?mode=command&arena=draft-transport) to harness and drive a cargo cart or carriage. Compare empty and loaded teams on the level lane, muddy grade and narrow gate, or observe attachment and cargo damage in the fire yard. The headless runner accepts `--draft [cart|carriage] [loaded|empty] [lane|grade|gate|fire]`.
 

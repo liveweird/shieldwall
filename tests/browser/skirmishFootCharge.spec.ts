@@ -12,6 +12,11 @@ test('charges a visible enemy in the standard 12v12 skirmish', async ({ page }) 
     .getByRole('group', { name: 'Battlefield commands' })
     .getByRole('button', { name: 'Charge', exact: true });
   await expect(charge).toBeEnabled();
+  await charge.click();
+  await expect(charge).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Confirm charge destination' })).toHaveCount(0);
+  await charge.click();
+  await expect(charge).toHaveAttribute('aria-pressed', 'false');
   await canvas.scrollIntoViewIfNeeded();
   const enemy = page.locator('[data-enemy-entity-id]');
   await expect(enemy).toHaveAttribute('data-enemy-entity-id', /^hill-/);

@@ -1,6 +1,6 @@
 # S25 mounted combat checkpoint
 
-The [mounted approach drill](http://127.0.0.1:5173/?mode=command&arena=mounted-horses) starts a rider beside a free horse. Issue **Mount horse**, let the battle clock advance, then use **Charge target** or an ordinary move. Use **Dismount** to return to foot movement. **Approach layout** switches between an open lane and a solid barricade with room to detour.
+The [mounted approach drill](http://127.0.0.1:5173/?mode=command&arena=mounted-horses) starts a rider beside a free horse. Issue **Mount horse** and let the battle clock advance. For the matched charge, enter X 0, Z −10, select **Charge**, then choose **Confirm charge destination**. Use **Issue move** for ordinary travel and **Dismount** to return to foot movement. **Approach layout** switches between an open lane and a solid barricade with room to detour.
 
 The rider stays in a command group and the horse remains a separate animal. Mount and dismount orders reserve the pair, run on the battle clock and complete only after the eligibility or landing checks. Rider load and horse condition affect gait and stopping room. The battle checks the horse and rider separately during melee and arrow contact. The browser shows a seated rider, animated gaits and the owner's horse condition. [Design and calibration](../design/animals.md#s25-mounted-approach) · [Battle protocol](../architecture/battle-protocol.md#mounted-combat).
 

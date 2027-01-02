@@ -487,7 +487,6 @@ import {
 import {
   createInfantryChargeScenario,
   INFANTRY_CHARGE_DESTINATION,
-  INFANTRY_CHARGE_GROUP_ID,
   INFANTRY_CHARGE_LAYOUTS,
   INFANTRY_CHARGER_ID,
   type InfantryChargeLayout,
@@ -745,6 +744,24 @@ function sharedMoveDestinationUnavailable(
     if (rejection === 'outside-arena') return OUTSIDE_SELECTION_DESTINATION;
     if (rejection === 'impassable-terrain') return IMPASSABLE_SELECTION_DESTINATION;
   }
+}
+
+function groundChargeDestinationUnavailable(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  destination: GroundPointMeters,
+  terrain: TerrainModel | null,
+): string | undefined {
+  const bounds = observation.arenaBoundsMeters;
+  if (!bounds) return;
+  const rejection = moveDestinationRejection(
+    destination,
+    group.moveDestinationOffsetsMeters ?? [],
+    bounds,
+    terrain ?? undefined,
+  );
+  if (rejection === 'outside-arena') return OUTSIDE_SELECTION_DESTINATION;
+  if (rejection === 'impassable-terrain') return IMPASSABLE_SELECTION_DESTINATION;
 }
 
 function ferryControlsGroup(observation: FactionObservation, groupId: string): boolean {
@@ -2972,8 +2989,17 @@ function selectionForEnemyOrder(
             return warrior !== undefined && canRide(warrior);
           }),
     );
+  const groundChargeSupported =
+    chargeSupported &&
+    groups.length === 1 &&
+    (rulesetId === INFANTRY_CHARGE_RULESET_ID ||
+      (groups[0].memberIds.length === 1 &&
+        (rulesetId === MOUNTED_COMBAT_RULESET_ID ||
+          rulesetId === MOUNTED_CHARGE_RULESET_ID ||
+          supportsCombinedSkirmishRuleset(rulesetId))));
   const chargeUnavailable =
     groupBusy ??
+    (transitioning.size ? 'Wait for mounting, dismounting, or harnessing to finish.' : undefined) ??
     groups
       .map((group) => {
         if (skirmishFootCharge) return skirmishFootChargeUnavailable(current, group, warriors);
@@ -3008,6 +3034,7 @@ function selectionForEnemyOrder(
     containsMountedAttack,
     attack: { supported: attackSupported, unavailable: attackUnavailable },
     charge: { supported: chargeSupported, unavailable: chargeUnavailable },
+    groundChargeSupported,
     canAttack: attackSupported && !attackUnavailable,
     canCharge: chargeSupported && !chargeUnavailable,
   };
@@ -3481,7 +3508,7 @@ function prepareBattlefieldCommandActions({
           commandUnavailable ??
           (hasWaypointDraft ? WAYPOINT_PLAN_UNAVAILABLE : undefined) ??
           eligibility.unavailable ??
-          (visibleTarget
+          (visibleTarget || (kind === 'charge' && combatSelection?.groundChargeSupported)
             ? undefined
             : needsFootTarget
               ? 'No visible enemy on foot can be targeted.'
@@ -4392,6 +4419,7 @@ function CommandBattle({
   } = useEnemyTargeting();
   const routePreviewRef = useRef<DisplayedRoutePreview | null>(null);
   const arrivalFacingRef = useRef<HTMLInputElement | null>(null);
+  const chargeButtonRef = useRef<HTMLButtonElement | null>(null);
   const lifecyclesRef = useRef<LifecycleEntry[]>([]);
   const campaignTerminalSentRef = useRef(false);
   const [status, setStatus] = useState<ConnectionStatus>('initializing');
@@ -4430,7 +4458,9 @@ function CommandBattle({
                         ? String(MOUNTED_FORD_TARGET.x)
                         : isBarricadeTrial
                           ? String(BARRICADE_DESTINATION.x)
-                          : String(isFreshLegWoundArena ? FRESH_LEG_WOUND_DESTINATION.x : 0),
+                          : isInfantryChargeArena
+                            ? String(INFANTRY_CHARGE_DESTINATION.x)
+                            : String(isFreshLegWoundArena ? FRESH_LEG_WOUND_DESTINATION.x : 0),
   );
   const [destinationZ, setDestinationZ] = useState(
     isRaisedBridgeArena
@@ -4462,7 +4492,9 @@ function CommandBattle({
                         ? String(MOUNTED_FORD_TARGET.z)
                         : isBarricadeTrial
                           ? String(BARRICADE_DESTINATION.z)
-                          : String(isFreshLegWoundArena ? FRESH_LEG_WOUND_DESTINATION.z : 0),
+                          : isInfantryChargeArena
+                            ? String(INFANTRY_CHARGE_DESTINATION.z)
+                            : String(isFreshLegWoundArena ? FRESH_LEG_WOUND_DESTINATION.z : 0),
   );
   const [destinationSurfaceId, setDestinationSurfaceId] = useState('ground');
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
@@ -5972,6 +6004,19 @@ function CommandBattle({
     !ordersDisabled && !activeWaypointDraft && enemyAim?.selection === combatSelection?.selection
       ? enemyAim?.kind
       : undefined;
+  const choosingChargeDestination =
+    activeEnemyAim === 'charge' && combatSelection?.groundChargeSupported;
+  const groundChargeUnavailable =
+    choosingChargeDestination && observation
+      ? (combatSelection.charge.unavailable ??
+        coordinateMoveUnavailable ??
+        groundChargeDestinationUnavailable(
+          observation,
+          combatSelection.groups[0],
+          enteredDestination,
+          terrainModel,
+        ))
+      : undefined;
   const dogSelection = observation
     ? selectionForDogCommands(observation, commandGroups, lifecycles)
     : undefined;
@@ -6698,6 +6743,40 @@ function CommandBattle({
     return degrees !== undefined && Number.isFinite(degrees)
       ? (normalizedDegrees(degrees) * Math.PI) / 180
       : undefined;
+  }
+
+  function confirmChargeDestination() {
+    const current = observationRef.current;
+    if (
+      !current ||
+      ordersDisabled ||
+      !choosingChargeDestination ||
+      groundChargeUnavailable ||
+      (current.battleOutcome && current.battleOutcome.status !== 'ongoing')
+    )
+      return;
+    const selection = selectionForEnemyOrder(
+      current,
+      [selectedGroupIdRef.current, ...additionalGroupIdsRef.current],
+      lifecyclesRef.current,
+      canPlaceGroupMove,
+    );
+    if (selection?.selection !== enemyAim?.selection || !selection?.groundChargeSupported) return;
+    const { unavailable } = currentMoveSelection(current);
+    const group = selection.groups[0];
+    const reason =
+      selection.charge.unavailable ??
+      unavailable ??
+      groundChargeDestinationUnavailable(current, group, enteredDestination, terrainModel);
+    if (reason) {
+      clearEnemyAim();
+      setFieldOrderNotice(reason);
+      return;
+    }
+    if (
+      submitOrder({ kind: 'move', destinationMeters: enteredDestination, style: 'charge' }, group)
+    )
+      chargeButtonRef.current?.focus();
   }
 
   function issueMove(event: FormEvent<HTMLFormElement>) {
@@ -7798,9 +7877,11 @@ function CommandBattle({
           </Suspense>
           <p className="command-preview__field-hints">
             <span role="status">
-              {activeEnemyAim
-                ? `Choose a visible enemy to ${enemyOrderLabels[activeEnemyAim]}. Esc cancels.`
-                : fieldOrderNotice}
+              {choosingChargeDestination
+                ? 'Confirm the ground destination below the command icons or click a visible enemy. Esc cancels.'
+                : activeEnemyAim
+                  ? `Choose a visible enemy to ${enemyOrderLabels[activeEnemyAim]}. Esc cancels.`
+                  : fieldOrderNotice}
             </span>
             {!activeEnemyAim &&
               !fieldOrderNotice &&
@@ -7874,7 +7955,26 @@ function CommandBattle({
             {battlefieldGroupIds.length > 1 && <p>{battlefieldGroupIds.length} groups selected</p>}
             {selectedForMove?.hasRemoteGroup && <p>Order remote groups individually.</p>}
             {commandActions.length > 0 && (
-              <BattlefieldCommandBar actions={commandActions} onExecute={issueBattlefieldCommand} />
+              <BattlefieldCommandBar
+                actions={commandActions}
+                buttonRefs={{ charge: chargeButtonRef }}
+                onExecute={issueBattlefieldCommand}
+              />
+            )}
+            {choosingChargeDestination && (
+              <>
+                <p className="command-preview__field-help" id="charge-destination-details">
+                  {groundChargeUnavailable ?? displayPoint(enteredDestination)}
+                </p>
+                <button
+                  type="button"
+                  disabled={groundChargeUnavailable !== undefined}
+                  aria-describedby="charge-destination-details"
+                  onClick={confirmChargeDestination}
+                >
+                  Confirm charge destination
+                </button>
+              </>
             )}
             {(riderGroupShortcut || driverGroupShortcut) && (
               <div className="command-preview__order-actions">
@@ -7916,29 +8016,12 @@ function CommandBattle({
                   {' · '}Injury {Math.round(mountedHorse.ownHorseCondition.injuryFraction * 100)}%
                 </p>
               )}
-              <div className="command-preview__order-actions" hidden={isSpectatorMode}>
-                {!isMountedFordArena && (
-                  <button
-                    type="button"
-                    disabled={
-                      ordersDisabled ||
-                      !mountedRider ||
-                      battlefieldGroupIds.length !== 1 ||
-                      selectedGroup?.memberIds.length !== 1 ||
-                      mountedAssociation?.phase !== 'mounted'
-                    }
-                    onClick={() =>
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: mountedTarget,
-                        style: 'charge',
-                      })
-                    }
-                  >
-                    Charge target
-                  </button>
-                )}
-              </div>
+              {!isSpectatorMode && combatSelection?.groundChargeSupported && (
+                <p>
+                  Practice marker · {displayPoint(mountedTarget)}. Enter the coordinates before
+                  choosing Charge.
+                </p>
+              )}
             </section>
           )}
           {showDraftPanel && (
@@ -9122,19 +9205,10 @@ function CommandBattle({
                   Enter {displayPoint(INFANTRY_CHARGE_DESTINATION)} and choose Issue move.
                 </span>
               ) : (
-                <button
-                  type="button"
-                  disabled={ordersDisabled || selectedGroup?.groupId !== INFANTRY_CHARGE_GROUP_ID}
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'move',
-                      destinationMeters: INFANTRY_CHARGE_DESTINATION,
-                      style: 'charge',
-                    })
-                  }
-                >
-                  Charge lane
-                </button>
+                <span>
+                  Enter the practice marker before choosing Charge ·{' '}
+                  {displayPoint(INFANTRY_CHARGE_DESTINATION)}
+                </span>
               )}
               <output data-charge-phase={infantryCharge?.phase ?? 'ready'}>
                 {infantryCharge?.phase === 'approach'

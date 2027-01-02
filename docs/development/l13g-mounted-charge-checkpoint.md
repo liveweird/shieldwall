@@ -4,7 +4,7 @@ Mounted Charge adds an opt-in `l13-mounted-charge-v1` ruleset to the existing mo
 
 ## Reproduce the drill
 
-Open [Mounted Charge](http://127.0.0.1:5173/?mode=command&arena=mounted-charge). Use **Mount horse**, start the clock, then use **Charge target** after the rider is seated. **Approach** and **Rider load and condition** change the matched setup and start a fresh run. The calibration panel shows the rider's contact outcome and measurements from a qualified body hit. Browser input time affects the exact strike geometry. The fixed-tick headless trials receive Mount at tick 0 and Charge at tick 30.
+Open [Mounted Charge](http://127.0.0.1:5173/?mode=command&arena=mounted-charge). Use **Mount horse** and start the clock. Once the rider is seated, enter the displayed marker coordinates, select **Charge**, and choose **Confirm charge destination**. **Approach** and **Rider load and condition** change the matched setup and start a fresh run. The calibration panel shows the contact outcome and measurements from a qualified body hit. The fixed-tick headless trials receive Mount at tick 0 and Charge at tick 30. The same timing in Chromium reproduced the ballast contact at tick 175 and the stationary blocked approach through tick 240.
 
 ```sh
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --mounted-charge open ballast >test-results/l13g-ballast.json

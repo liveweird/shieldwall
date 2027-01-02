@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type Ref } from 'react';
 
 const commandIcons = {
   move: 'M3 12h17m-7-7 7 7-7 7',
@@ -37,9 +37,11 @@ export interface BattlefieldCommandAction {
 
 export function BattlefieldCommandBar({
   actions,
+  buttonRefs,
   onExecute,
 }: {
   actions: BattlefieldCommandAction[];
+  buttonRefs?: Partial<Record<BattlefieldCommandIcon, Ref<HTMLButtonElement>>>;
   onExecute: (icon: BattlefieldCommandIcon) => void;
 }) {
   const id = useId();
@@ -53,6 +55,7 @@ export function BattlefieldCommandBar({
         {actions.map(({ slot, icon, label, unavailable, pressed, form }) => (
           <button
             key={slot}
+            ref={buttonRefs?.[icon]}
             type={form ? 'submit' : 'button'}
             form={form}
             aria-disabled={Boolean(unavailable)}

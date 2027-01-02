@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { advanceBattleToTick, installBattleClockCheckpoint } from './battleClock.js';
 import { detail } from './bridgeMap.js';
+import { confirmGroundCharge } from './groundCharge.js';
 
 test('charges through the actual Worker and reports a body hit and recovery', async ({ page }) => {
   test.setTimeout(100_000);
@@ -28,12 +29,20 @@ test('charges through the actual Worker and reports a body hit and recovery', as
   });
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
   const tick = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
-  await trial.getByRole('button', { name: 'Charge lane' }).click();
+  await page.getByRole('button', { name: 'Plan waypoints', exact: true }).click();
+  const charge = page
+    .getByRole('group', { name: 'Battlefield commands' })
+    .getByRole('button', { name: 'Charge', exact: true });
+  await expect(charge).toBeDisabled();
+  await expect(charge).toHaveAccessibleDescription(/finish or cancel the waypoint plan/i);
+  await page.getByRole('button', { name: 'Cancel plan', exact: true }).click();
+  await confirmGroundCharge(page, { x: 0, z: -0.75 });
+  await expect(lifecycle.getByText('Charge to X 0, Z -0.75 · reed-charge-line r1')).toBeVisible();
   await expect(lifecycle.getByText('accepted', { exact: true })).toBeVisible();
   await expect(tick).toHaveText('0');
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await expect(lifecycle.getByText('executed', { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(trial.getByText(/Body hit at [23]\.[\d]+ m\/s/)).toBeVisible();
+  await expect(trial.getByText('Body hit at 3.09 m/s')).toBeVisible();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(phase).toHaveAttribute(
     'data-observed-phases',
@@ -68,4 +77,24 @@ test('uses ordinary Move for the walk-in comparison', async ({ page }) => {
   await expect(detail(page, 'Movement')).toHaveText('arrived');
   await expect(trial.locator('[data-charge-phase]')).toHaveAttribute('data-charge-phase', 'ready');
   await expect(lifecycle.getByText('executed', { exact: true })).toHaveCount(1);
+});
+
+test('keeps the fixed charge line through the visible but obstructing screen', async ({ page }) => {
+  test.setTimeout(100_000);
+  await installBattleClockCheckpoint(page);
+  await page.goto('/?mode=command&arena=infantry-charge&charge-layout=screen&renderer=webgl');
+  await expect(page.getByLabel('Selected group')).toHaveValue('reed-charge-line', {
+    timeout: 45_000,
+  });
+  await expect(page.getByText('Visible warriors: 2', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Destination Z')).toHaveValue('-0.75');
+  await confirmGroundCharge(page, { x: 0, z: -0.75 });
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  await expect(lifecycle.getByText('Charge to X 0, Z -0.75 · reed-charge-line r1')).toBeVisible();
+  await advanceBattleToTick(page, 100, '4×');
+  const obstruction = page
+    .locator('[data-melee-result="obstructed"]')
+    .filter({ hasText: 'reed-charge-warrior → hill-charge-warrior' });
+  await expect(obstruction.first()).toBeVisible();
+  await expect(page.getByText(/Body hit at/)).toHaveCount(0);
 });
