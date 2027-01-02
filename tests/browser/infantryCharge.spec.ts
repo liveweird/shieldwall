@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { advanceBattleToTick, installBattleClockCheckpoint } from './battleClock.js';
+import { detail } from './bridgeMap.js';
 
 test('charges through the actual Worker and reports a body hit and recovery', async ({ page }) => {
   test.setTimeout(100_000);
@@ -45,4 +47,25 @@ test('charges through the actual Worker and reports a body hit and recovery', as
   await expect(page.getByText('Charge Trial · Fatigued charge', { exact: true })).toBeVisible();
   await expect(tick).toHaveText('0');
   expect(errors).toEqual([]);
+});
+
+test('uses ordinary Move for the walk-in comparison', async ({ page }) => {
+  test.setTimeout(100_000);
+  await installBattleClockCheckpoint(page);
+  await page.goto('/?mode=command&arena=infantry-charge&charge-layout=walk-in&renderer=webgl');
+  await expect(page.getByLabel('Selected group')).toHaveValue('reed-charge-line', {
+    timeout: 45_000,
+  });
+  const trial = page.getByRole('region', { name: 'Charge Trial controls' });
+  await expect(trial.getByText('Enter X 0.00, Z -0.75 m and choose Issue move.')).toBeVisible();
+  await page.getByLabel('Destination X').fill('0');
+  await page.getByLabel('Destination Z').fill('-0.75');
+  await page.getByRole('button', { name: 'Issue move', exact: true }).click();
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1);
+  await advanceBattleToTick(page, 180, '4×');
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z -0.75 m');
+  await expect(detail(page, 'Movement')).toHaveText('arrived');
+  await expect(trial.locator('[data-charge-phase]')).toHaveAttribute('data-charge-phase', 'ready');
+  await expect(lifecycle.getByText('executed', { exact: true })).toHaveCount(1);
 });

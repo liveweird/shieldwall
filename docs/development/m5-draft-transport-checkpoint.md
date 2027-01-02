@@ -1,6 +1,6 @@
 # S26 draft transport checkpoint
 
-Open the [draft transport drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport). Select the driver, choose **Harness horse** and advance battle time. Use **Drive to marker** to run the authored route or issue an ordinary move. **Hold position** brakes the team. **Unharness** stops and releases it when the driver has a clear place to step down.
+Open the [draft transport drill](http://127.0.0.1:5173/?mode=command&arena=draft-transport). Select the driver, choose **Harness horse** and advance battle time. Enter X 0, Z −10 and choose **Issue move** to follow the authored route. Click open ground to drive to another reachable destination. **Hold position** brakes the team. **Unharness** stops and releases it when the driver has a clear place to step down.
 
 The vehicle, load and route selectors restart the same initial trial. The cart has two wheels and the heavier carriage has four. The horse, driver and vehicle keep separate poses and condition, and the driver's group supplies the assembly's orders. In the fire yard, park the team and let the fire run to see cargo damage, release and the resulting wreck. [Design and historical references](../design/draft-transport.md) · [Battle protocol](../architecture/battle-protocol.md#draft-transport).
 

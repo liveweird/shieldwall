@@ -7968,25 +7968,11 @@ function CommandBattle({
                   {Math.round(draftVehicle.ownVehicleCondition.cargoConditionFraction * 100)}%
                 </p>
               )}
-              <div className="command-preview__order-actions">
-                <button
-                  type="button"
-                  disabled={
-                    ordersDisabled ||
-                    !draftDriver ||
-                    !selectedGroup?.memberIds.includes(draftDriver.entityId) ||
-                    draftHarness?.phase !== 'harnessed'
-                  }
-                  onClick={() =>
-                    submitOrder({
-                      kind: 'move',
-                      destinationMeters: draftTarget,
-                    })
-                  }
-                >
-                  Drive to marker
-                </button>
-              </div>
+              {!isSpectatorMode &&
+                !additionalGroupIds.length &&
+                draftHarness?.phase === 'harnessed' && (
+                  <p>Enter {displayPoint(draftTarget)}, then choose Issue move.</p>
+                )}
             </section>
           )}
           <section
@@ -9111,19 +9097,25 @@ function CommandBattle({
                   ))}
                 </select>
               </label>
-              <button
-                type="button"
-                disabled={ordersDisabled || selectedGroup?.groupId !== INFANTRY_CHARGE_GROUP_ID}
-                onClick={() =>
-                  submitOrder({
-                    kind: 'move',
-                    destinationMeters: INFANTRY_CHARGE_DESTINATION,
-                    ...(infantryChargeLayout === 'walk-in' ? {} : { style: 'charge' }),
-                  })
-                }
-              >
-                {infantryChargeLayout === 'walk-in' ? 'Walk in' : 'Charge lane'}
-              </button>
+              {infantryChargeLayout === 'walk-in' ? (
+                <span>
+                  Enter {displayPoint(INFANTRY_CHARGE_DESTINATION)} and choose Issue move.
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={ordersDisabled || selectedGroup?.groupId !== INFANTRY_CHARGE_GROUP_ID}
+                  onClick={() =>
+                    submitOrder({
+                      kind: 'move',
+                      destinationMeters: INFANTRY_CHARGE_DESTINATION,
+                      style: 'charge',
+                    })
+                  }
+                >
+                  Charge lane
+                </button>
+              )}
               <output data-charge-phase={infantryCharge?.phase ?? 'ready'}>
                 {infantryCharge?.phase === 'approach'
                   ? `Approach · ${infantryCharge.speedMetersPerSecond.toFixed(2)} m/s`

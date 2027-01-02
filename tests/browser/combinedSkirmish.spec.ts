@@ -37,7 +37,9 @@ test('coordinates mounted, draft, and dog-supported units in one skirmish', asyn
   const cartHarness = page.getByRole('status', { name: 'Draft harness status' });
   await expect.poll(() => cartHarness.getAttribute('data-harness-phase')).toBe('harnessed');
   await page.getByRole('combobox', { name: 'Inspect animal' }).selectOption('reed-cart-horse');
-  await page.getByRole('button', { name: 'Drive to marker' }).click();
+  await page.getByLabel('Destination X').fill('-14');
+  await page.getByLabel('Destination Z').fill('-10');
+  await page.getByRole('button', { name: 'Issue move', exact: true }).click();
   await expect(page.getByRole('status', { name: 'Observed animal status' })).toHaveAttribute(
     'data-animal-activity',
     'pulling',

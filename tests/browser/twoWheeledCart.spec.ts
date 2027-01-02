@@ -154,7 +154,9 @@ for (const vehicle of draftVehicles) {
     const hitched = await vehicleState(page, vehicle);
     expect(hitched?.wheelAngles).toHaveLength(wheelCount);
 
-    await page.getByRole('button', { name: 'Drive to marker', exact: true }).click();
+    await page.getByLabel('Destination X').fill('0');
+    await page.getByLabel('Destination Z').fill('-10');
+    await page.getByRole('button', { name: 'Issue move', exact: true }).click();
     await expect(animalStatus).toHaveAttribute('data-animal-activity', 'pulling');
     await expect
       .poll(async () => {

@@ -113,7 +113,9 @@ for (const profile of ['cart-v1', 'carriage-v1'] as const) {
     await expect(animal(page)).toHaveAttribute('data-animal-observed-tick', tick!);
     expect(requested).toEqual(new Set(['/assets/cart-driver.glb', '/assets/cart-driver-low.glb']));
 
-    await button(page, 'Drive to marker').click();
+    await page.getByLabel('Destination X').fill('0');
+    await page.getByLabel('Destination Z').fill('-10');
+    await button(page, 'Issue move').click();
     await button(page, '1×').click();
     await expect(animal(page)).toHaveAttribute('data-animal-activity', 'pulling', assetTimeout);
     await expectSeatedDriver(page, 'high');

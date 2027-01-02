@@ -54,9 +54,11 @@ test('harnesses and drives the loaded draft cart', async ({ page }) => {
     .locator('canvas')
     .screenshot({ path: test.info().outputPath('draft-cart-loaded.png') });
 
-  const drive = page.getByRole('button', { name: 'Drive to marker' });
-  await expect(drive).toBeEnabled();
-  await drive.click();
+  await expect(page.getByText('Enter X 0.00, Z -10.00 m, then choose Issue move.')).toBeVisible();
+  await expect(page.getByLabel('Arrival heading (degrees)', { exact: true })).toHaveCount(0);
+  await page.getByLabel('Destination X').fill('0');
+  await page.getByLabel('Destination Z').fill('-10');
+  await page.getByRole('button', { name: 'Issue move', exact: true }).click();
   const animalStatus = page.getByRole('status', { name: 'Observed animal status' });
   await expect(animalStatus).toHaveAttribute('data-animal-activity', 'pulling');
   await page.getByRole('button', { name: 'Hold position', exact: true }).click();

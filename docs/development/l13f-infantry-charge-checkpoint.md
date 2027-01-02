@@ -1,8 +1,8 @@
 # L13f Charge Trial
 
 Open **Scenarios → Charge Trial** in the [command preview](/?mode=command&arena=infantry-charge).
-Choose an **Approach**, issue **Charge lane**, and run the clock. The walk-in variant uses **Walk
-in** and the ordinary **Engage nearby** command at the marker. In the interrupted variant, select
+Choose an **Approach**, issue **Charge lane**, and run the clock. In the walk-in variant, enter
+X 0, Z −0.75 and choose **Issue move**. Use **Engage nearby** after arrival. In the interrupted variant, select
 **Hold position** while the warrior is approaching. The same Worker controls movement, attack
 commitment, and recovery.
 
