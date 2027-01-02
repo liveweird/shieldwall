@@ -1125,6 +1125,7 @@ export function BattlefieldView({
         data-route-preview-scene
         data-kind={routePreviewTelemetry?.kind}
         data-waypoint-count={routePreviewTelemetry?.waypointCount}
+        data-stop-count={routePreview?.stops?.length}
         data-facing-arrow-count={routePreviewTelemetry?.facingArrowCount}
         data-endpoint-x={routePreviewTelemetry?.endpoint.x}
         data-endpoint-y={routePreviewTelemetry?.endpoint.y}

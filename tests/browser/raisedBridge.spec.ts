@@ -72,6 +72,55 @@ test('routes the same ground order through the ford while keeping the bridge dry
   expect(errors).toEqual([]);
 });
 
+test('edits deck and far-bank stops while paused and crosses with one queued route', async ({
+  page,
+}) => {
+  await page.goto('/?mode=command&arena=raised-bridge&renderer=webgl');
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  const route = page.locator('[data-route-preview-scene]');
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  const tick = page.getByText('Battle tick', { exact: true }).locator('..').locator('strong');
+  await expect(page.getByLabel('Selected group')).toHaveValue('reed-bridge-walker', timeout);
+  await page.getByRole('button', { name: 'Overlook', exact: true }).click();
+
+  await clickMapPoint(page, bridgeMapPoints.deck);
+  await expect(lifecycle).toContainText(/Queue waypoint .* · Bridge deck · reed-bridge-walker/);
+  await expect(page.locator('[data-surface-id]')).toHaveAttribute('data-y', '2.5');
+  await clickMapPoint(page, bridgeMapPoints.farBank);
+  await expect(lifecycle).toContainText(/Queue waypoint .* · Ground · reed-bridge-walker/);
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(2);
+  await expect(route).toHaveAttribute('data-stop-count', '2');
+  await expect(route).toHaveAttribute('data-endpoint-surface', 'ground');
+  await expect(tick).toHaveText('0');
+
+  const bounds = await canvas.boundingBox();
+  if (!bounds) throw new Error('Battlefield canvas is unavailable.');
+  const [deckX, deckY] = bridgeMapPoints.deck;
+  await page.mouse.move(bounds.x + bounds.width * deckX, bounds.y + bounds.height * deckY);
+  await expect(canvas).toHaveAttribute('data-pointer-action', 'remove-waypoint');
+  await clickMapPoint(page, bridgeMapPoints.deck);
+  const removal = lifecycle.getByRole('listitem').filter({ hasText: 'Remove waypoint' });
+  await expect(removal.getByText('accepted', { exact: true })).toBeVisible();
+  await expect(route).toHaveAttribute('data-stop-count', '1');
+
+  await page.getByRole('button', { name: 'Hold position', exact: true }).click();
+  await expect(lifecycle.getByRole('listitem').first()).toContainText('Holding position');
+  await clickMapPoint(page, bridgeMapPoints.deck);
+  await clickMapPoint(page, bridgeMapPoints.farBank);
+  await expect(route).toHaveAttribute('data-stop-count', '2');
+  await expect(tick).toHaveText('0');
+
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  const level = detail(page, 'Current level');
+  await expect(level).toHaveText('South ramp', timeout);
+  await expect(level).toHaveText('Bridge deck', timeout);
+  await expect(level).toHaveText('North ramp', timeout);
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Movement')).toHaveText('arrived', timeout);
+  await expect(level).toHaveText('Ground');
+  await expectGroupPosition(page, -6, 12);
+});
+
 test('takes a two-warrior rank across both bridge ramps with one order', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

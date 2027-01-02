@@ -1380,13 +1380,7 @@ export class BattlefieldScene {
       this.queueProjection();
       return;
     }
-    const showAboveWater =
-      supportsRaisedBridgeRuleset(this.observation?.rulesetId) &&
-      destination.surfaceId === 'ground';
-    const elevation =
-      showAboveWater || destination.y === undefined
-        ? this.terrainMarkerHeight(destination)
-        : destination.y;
+    const elevation = this.supportMarkerHeight(destination);
     this.destinationMarker.position.set(destination.x, elevation + 0.045, destination.z);
     this.destinationMarker.setEnabled(true);
     this.queueHoverUpdate();
@@ -2132,14 +2126,17 @@ export class BattlefieldScene {
 
   private editableDestinationIndex(preview: RoutePreview): number | undefined {
     const destination = this.moveDestination;
-    if (!destination || (destination.surfaceId && destination.surfaceId !== 'ground')) return;
+    if (!destination) return;
+    const supportId = destination.surfaceId ?? 'ground';
+    if (supportId !== 'ground' && !supportsRaisedBridgeRuleset(this.observation?.rulesetId)) return;
     const candidates = preview.stops?.flatMap((stop, index) => {
       const tolerance = DESTINATION_MATCH_TOLERANCE_METERS;
       return preview.waypointEditKeys?.[index] !== undefined &&
+        (stop.surfaceId ?? 'ground') === supportId &&
         Math.abs(stop.x - destination.x) <= tolerance &&
         Math.abs(stop.z - destination.z) <= tolerance &&
         (destination.y === undefined ||
-          Math.abs(destination.y - this.terrainMarkerHeight(stop)) <= tolerance)
+          Math.abs(destination.y - this.supportMarkerHeight(stop)) <= tolerance)
         ? [index]
         : [];
     });
@@ -2331,7 +2328,14 @@ export class BattlefieldScene {
     this.waypointMarkers.clear();
     if (!preview) return;
     if (preview.legs && preview.stops) {
-      for (const leg of preview.legs) this.drawRouteLeg(leg.points, leg.kind, false, false);
+      for (const leg of preview.legs) {
+        this.drawRouteLeg(
+          leg.points,
+          leg.kind,
+          leg.points.some(({ supportId }) => !!supportId),
+          false,
+        );
+      }
       for (const [index, stop] of preview.stops.entries()) {
         const attack = preview.waypointKinds?.[index] === 'attack';
         const marker = MeshBuilder.CreateTorus(
@@ -2343,7 +2347,7 @@ export class BattlefieldScene {
           },
           this.scene,
         );
-        marker.position.set(stop.x, this.terrainMarkerHeight(stop) + ROUTE_HEIGHT_METERS, stop.z);
+        marker.position.set(stop.x, this.supportMarkerHeight(stop) + ROUTE_HEIGHT_METERS, stop.z);
         if (attack) marker.rotation.y = Math.PI / 4;
         const markerMaterial =
           index === preview.blockedWaypointIndex
@@ -2514,6 +2518,20 @@ export class BattlefieldScene {
     mesh.isPickable = false;
     mesh.checkCollisions = false;
     mesh.receiveShadows = false;
+  }
+
+  private supportMarkerHeight(point: RoutePreviewPoint & { surfaceId?: string }): number {
+    const supportId = point.supportId ?? point.surfaceId;
+    if (supportsRaisedBridgeRuleset(this.observation?.rulesetId)) {
+      if (supportId === 'ground') return this.terrainMarkerHeight(point);
+      if (point.y === undefined && supportId) {
+        const platform = this.observation?.walkableStructure?.platforms.find(
+          ({ surfaceId }) => surfaceId === supportId,
+        );
+        if (platform) return platform.elevationMeters;
+      }
+    }
+    return point.y ?? this.terrainMarkerHeight(point);
   }
 
   private terrainMarkerHeight(point: GroundPointMeters): number {
