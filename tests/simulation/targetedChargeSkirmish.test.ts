@@ -190,6 +190,7 @@ describe('Targeted infantry charge in the flat skirmish', () => {
       const initial = battle.observe('reed');
       expect(parseFactionObservation(initial)).toMatchObject({
         rulesetId: TARGETED_CHARGE_SKIRMISH_RULESET_ID,
+        scenarioId: 'skirmish-12v12',
         infantryCharges: [],
       });
       expect(initial.ownEntities).toHaveLength(12);
