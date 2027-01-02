@@ -497,8 +497,19 @@ test('queues Attack across a selection only when both groups can add the order',
   await expect(lifecycle).toContainText('Withdraw to X -4, Z 10 · reed-wall');
 
   await boxSelect();
+  const commands = page.getByRole('group', { name: 'Battlefield commands' });
+  const attack = commands.getByRole('button', { name: 'Attack', exact: true });
+  await expect(attack).toBeDisabled();
+  await expect(attack).toHaveAccessibleDescription(
+    'Attack cannot be queued during a charge or withdrawal.',
+  );
+  await expect(commands.getByRole('button', { name: 'Charge', exact: true })).toBeEnabled();
   await page.mouse.move(target.x, target.y);
-  await expect(canvas).not.toHaveAttribute('data-pointer-action', 'attack');
+  await expect(canvas).toHaveAttribute('data-pointer-action', 'attack');
+  const fakeNow = new Date('2027-01-02T00:00:00Z');
+  await page.clock.install({ time: fakeNow });
+  await page.clock.pauseAt(new Date(fakeNow.getTime() + 10_000));
   await page.mouse.click(target.x, target.y);
+  await page.clock.fastForward(350);
   await expect(lifecycle.getByRole('listitem')).toHaveCount(3);
 });
