@@ -8187,75 +8187,43 @@ function CommandBattle({
             )}
 
             {isCrossroadsInnArena && selectedGroup?.groupId === 'reed-wall' && (
-              <div className="command-preview__notice">
-                <p id="crossroads-inn-help">
-                  The main road gives the rank room. The stable yard screens the approach and
-                  funnels the rank through the exit onto the junction.
-                </p>
-                {[
-                  { label: 'Take the main road', route: CROSSROADS_INN_ROUTES.road },
-                  { label: 'Use the stable yard', route: CROSSROADS_INN_ROUTES.yard },
-                ].map(({ label, route: [destination, ...remaining] }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-describedby="crossroads-inn-help"
-                    disabled={ordersDisabled}
-                    onClick={() => {
-                      const finalDestination = remaining.at(-1) ?? destination;
-                      setDestinationX(String(finalDestination.x));
-                      setDestinationZ(String(finalDestination.z));
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: destination,
-                        ...(remaining.length > 0 ? { remainingWaypointsMeters: remaining } : {}),
-                      });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <details className="command-preview__notice">
+                <summary>Crossroads Inn route coordinates</summary>
+                <dl>
+                  <div>
+                    <dt>Main road</dt>
+                    <dd>
+                      The road gives the rank room. Enter{' '}
+                      {displayPoint(CROSSROADS_INN_ROUTES.road[0])} and choose Issue move.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Stable yard</dt>
+                    <dd>
+                      The yard screens the approach. Choose Plan waypoints, add each stop in order,
+                      then choose Issue route.{' '}
+                      {CROSSROADS_INN_ROUTES.yard.map((point) => displayPoint(point)).join(' → ')}
+                    </dd>
+                  </div>
+                </dl>
+              </details>
             )}
 
             {isKnightsTowerArena && selectedGroup?.groupId === KNIGHTS_TOWER_COMPANY_ID && (
-              <div className="command-preview__notice">
-                {[
-                  {
-                    label: 'Move into the courtyard',
-                    point: KNIGHTS_TOWER_YARD_DESTINATION,
-                    surface: 'ground',
-                  },
-                  {
-                    label: 'Enter the tower room',
-                    point: TOWER_INTERIOR_DESTINATION,
-                    surface: 'ground',
-                  },
-                  {
-                    label: 'Climb to the fighting deck',
-                    point: TOWER_PLATFORM_DESTINATION,
-                    surface: RAISED_DECK_PLATFORM_ID,
-                  },
-                ].map(({ label, point, surface }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    disabled={ordersDisabled}
-                    onClick={() => {
-                      setDestinationX(String(point.x));
-                      setDestinationZ(String(point.z));
-                      setDestinationSurfaceId(surface);
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: point,
-                        destinationSurfaceId: surface,
-                      });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <section className="command-preview__notice" aria-label="Knight’s Tower route">
+                <p>
+                  Set Destination level and coordinates, then choose Issue move. Wait for arrival at
+                  each stop. Click open ground or the visible deck to move directly to that level.
+                </p>
+                <ol>
+                  <li>Courtyard · Ground · {displayPoint(KNIGHTS_TOWER_YARD_DESTINATION)}</li>
+                  <li>Tower room · Ground · {displayPoint(TOWER_INTERIOR_DESTINATION)}</li>
+                  <li>
+                    Fighting deck · Raised platform · {displayPoint(TOWER_PLATFORM_DESTINATION)}
+                  </li>
+                </ol>
+                <p>To descend the south stair and return, use the courtyard destination again.</p>
+              </section>
             )}
 
             {isMarshBasinRankArena && selectedGroup?.groupId === MARSH_BASIN_GROUP_ID && (
@@ -9010,7 +8978,7 @@ function CommandBattle({
             </section>
           )}
 
-          {isRaisedDeckArena && !isRaisedBridgeArena && (
+          {isRaisedDeckArena && !isRaisedBridgeArena && !isKnightsTowerArena && (
             <section
               className="command-preview__weather-bar command-preview__structure-bar"
               aria-label="Raised Deck guidance"
@@ -9019,17 +8987,15 @@ function CommandBattle({
               <span>
                 {isRockShelterArena
                   ? 'Order the north walker to Ground at X 0, Z 0.6. Use X 5.75, Z 0.6 for the open control. The south ramp leads to the upper rock shelf.'
-                  : isKnightsTowerArena
-                    ? 'Move through the courtyard gateway, then use the north doorway or the stair on the south side of the tower.'
-                    : isTowerArena
-                      ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
-                      : isRaisedDeckCombatArena
-                        ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
-                        : isRaisedDeckStairArena
-                          ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
-                          : isRaisedDeckGroupsArena
-                            ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
-                            : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
+                  : isTowerArena
+                    ? 'Use the north doorway to enter the ground room. Choose Raised platform to climb the south stair.'
+                    : isRaisedDeckCombatArena
+                      ? 'Issue Shoot along the same level. Move on the current support or cross the stair to engage from the other level.'
+                      : isRaisedDeckStairArena
+                        ? 'Send the ground formation to Raised platform and the deck formation to Ground near X −2.35, Z −11.25. Friendly warriors cross single file.'
+                        : isRaisedDeckGroupsArena
+                          ? 'Send both formations to X 0, Z 0 on their current levels. Right-clicking the deck selects its level.'
+                          : 'Send the ground walker and stair walker to X 0, Z 0. Choose Ground or Raised platform explicitly; right-clicking the deck selects its level.'}
               </span>
             </section>
           )}
