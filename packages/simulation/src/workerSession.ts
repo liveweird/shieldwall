@@ -30,6 +30,7 @@ interface ActiveBattle {
   includeMoveFrameFacing: boolean;
   includeMoveWaypointRefs: boolean;
   includeOwnBloodMarks: boolean;
+  includeMoveDestinationOffsets: boolean;
   lastPulse: ClockPulse;
   knownOutcomes: Map<string, CommandOutcome['status']>;
 }
@@ -203,6 +204,8 @@ export class WorkerSession {
         includeMoveWaypointRefs:
           payload.kind === 'initialize' && payload.includeMoveWaypointRefs === true,
         includeOwnBloodMarks: payload.includeOwnBloodMarks === true,
+        includeMoveDestinationOffsets:
+          payload.kind === 'initialize' && payload.includeMoveDestinationOffsets === true,
         lastPulse: EMPTY_PULSE,
         knownOutcomes: new Map(),
       };
@@ -255,6 +258,7 @@ export class WorkerSession {
       active.includeMoveFrameFacing,
       active.includeMoveWaypointRefs,
       active.includeOwnBloodMarks,
+      active.includeMoveDestinationOffsets,
     );
   }
 

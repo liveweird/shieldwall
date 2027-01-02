@@ -4614,29 +4614,37 @@
         }
       ],
       "if": {
-        "required": ["rulesetId"],
-        "properties": {
-          "rulesetId": {
-            "enum": [
-              "m3-weather-v2",
-              "m4-cover-routing-v1",
-              "l04-frankish-v1",
-              "l04-frankish-v2",
-              "l05-footsteps-v1",
-              "l08-terrain-gates-v3",
-              "l08-terrain-gates-v4",
-              "l08-terrain-gates-v5",
-              "l08-terrain-gates-v6",
-              "l08-terrain-gates-v7",
-              "l08-terrain-gates-v8",
-              "l08-terrain-gates-v9",
-              "l08-terrain-gates-v10",
-              "l08-terrain-gates-v11",
-              "l20d-bridge-companies-v1",
-              "l20d-bridge-companies-v2"
-            ]
+        "anyOf": [
+          {
+            "required": ["includesMoveDestinationOffsets"],
+            "properties": { "includesMoveDestinationOffsets": { "const": true } }
+          },
+          {
+            "required": ["rulesetId"],
+            "properties": {
+              "rulesetId": {
+                "enum": [
+                  "m3-weather-v2",
+                  "m4-cover-routing-v1",
+                  "l04-frankish-v1",
+                  "l04-frankish-v2",
+                  "l05-footsteps-v1",
+                  "l08-terrain-gates-v3",
+                  "l08-terrain-gates-v4",
+                  "l08-terrain-gates-v5",
+                  "l08-terrain-gates-v6",
+                  "l08-terrain-gates-v7",
+                  "l08-terrain-gates-v8",
+                  "l08-terrain-gates-v9",
+                  "l08-terrain-gates-v10",
+                  "l08-terrain-gates-v11",
+                  "l20d-bridge-companies-v1",
+                  "l20d-bridge-companies-v2"
+                ]
+              }
+            }
           }
-        }
+        ]
       },
       "else": {
         "properties": {
@@ -4666,6 +4674,7 @@
           "const": 1
         },
         "rulesetId": { "$ref": "#/$defs/Identifier" },
+        "includesMoveDestinationOffsets": { "const": true },
         "scenarioId": {
           "$ref": "#/$defs/Identifier"
         },
@@ -4915,6 +4924,7 @@
             },
             "includeMoveFrameFacing": { "const": true },
             "includeMoveWaypointRefs": { "const": true },
+            "includeMoveDestinationOffsets": { "const": true },
             "includeOwnBloodMarks": { "const": true },
             "initialRate": {
               "$ref": "#/$defs/BattleRate"

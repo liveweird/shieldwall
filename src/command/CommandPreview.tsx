@@ -51,7 +51,11 @@ import {
   weaponPickupLoadout,
   weaponPickupPositionUnavailable,
 } from '../../packages/simulation/src/weaponPossession.js';
-import { moveDestinationRejection } from '../../packages/simulation/src/movement.js';
+import {
+  moveDestinationRejection,
+  rotateOffset,
+  shortestFacingTurn,
+} from '../../packages/simulation/src/movement.js';
 import { canEngage, canFollowOrders } from '../../packages/simulation/src/morale.js';
 import {
   DEFAULT_ENGAGEMENT_STANCE,
@@ -608,18 +612,32 @@ function battlefieldDestinations(
 
 const OUTSIDE_SELECTION_DESTINATION = 'A selected group’s destination is outside the arena.';
 
-function sharedMoveLeavesArena(
+const IMPASSABLE_SELECTION_DESTINATION = 'A selected group’s destination is in impassable terrain.';
+
+function sharedMoveDestinationUnavailable(
   observation: FactionObservation,
   placements: ReturnType<typeof battlefieldDestinations>,
-): boolean {
+  terrain: TerrainModel | null,
+  queuedOrders?: readonly LifecycleEntry[],
+): string | undefined {
   const bounds = observation.arenaBoundsMeters;
-  return (
-    placements.length > 1 &&
-    bounds !== undefined &&
-    placements.some(
-      ({ destination }) => moveDestinationRejection(destination, [], bounds) !== undefined,
-    )
-  );
+  if (placements.length < 2 || !bounds) return;
+  for (const { group, destination } of placements) {
+    const offsets =
+      terrain && canPlanGroundWaypoints(observation, group)
+        ? queuedOrders
+          ? queuedMoveDestinationOffsets(group, queuedOrders, observation.tick)
+          : group.moveDestinationOffsetsMeters
+        : undefined;
+    const rejection = moveDestinationRejection(
+      destination,
+      offsets ?? [],
+      bounds,
+      terrain ?? undefined,
+    );
+    if (rejection === 'outside-arena') return OUTSIDE_SELECTION_DESTINATION;
+    if (rejection === 'impassable-terrain') return IMPASSABLE_SELECTION_DESTINATION;
+  }
 }
 
 function ferryControlsGroup(observation: FactionObservation, groupId: string): boolean {
@@ -1167,6 +1185,32 @@ function pendingWaypointStops(
     }
   }
   return showPending ? stops : null;
+}
+
+function queuedMoveDestinationOffsets(
+  group: ObservedGroup,
+  lifecycles: readonly LifecycleEntry[],
+  tick: number,
+): readonly GroundPointMeters[] | undefined {
+  let offsets = group.moveDestinationOffsetsMeters;
+  if (!offsets?.length) return offsets;
+  const pendingFormation = pendingGroupLifecycles(group, lifecycles, tick).some(
+    ({ command: { order } }) => order.kind === 'form' || order.kind === 'reorient',
+  );
+  if (pendingFormation) return;
+  const stops =
+    pendingWaypointStops(group, lifecycles, tick, true, true) ?? installedWaypointStops(group);
+  let facing = group.moveFrameFacingRadians;
+  if (facing === undefined) return;
+  for (const { point } of stops) {
+    if (point.facingRadians === undefined || point.facingRadians === facing) continue;
+    const turn = shortestFacingTurn(facing, point.facingRadians);
+    const sine = Math.sin(turn);
+    const cosine = Math.cos(turn);
+    offsets = offsets.map((offset) => rotateOffset(offset, sine, cosine));
+    facing = point.facingRadians;
+  }
+  return offsets;
 }
 
 function waypointQueueUnavailable(
@@ -2521,7 +2565,7 @@ function groundWithdrawal(
         unavailable =
           rejection === 'outside-arena'
             ? OUTSIDE_SELECTION_DESTINATION
-            : 'A selected group’s destination is in impassable terrain.';
+            : IMPASSABLE_SELECTION_DESTINATION;
         break;
       }
     }
@@ -4534,6 +4578,7 @@ function CommandBattle({
         includeMoveFrameFacing: true,
         includeMoveWaypointRefs: true,
         includeOwnBloodMarks: true,
+        includeMoveDestinationOffsets: true,
         initialRate: 0,
       });
     }
@@ -5419,13 +5464,12 @@ function CommandBattle({
     !Number.isFinite(enteredDestination.x) ||
     !Number.isFinite(enteredDestination.z)
       ? 'Enter destination coordinates.'
-      : observation &&
-          commandGroups.length > 1 &&
-          sharedMoveLeavesArena(
+      : observation && commandGroups.length > 1
+        ? sharedMoveDestinationUnavailable(
             observation,
             battlefieldDestinations(observation, commandGroups, enteredDestination),
+            terrainModel,
           )
-        ? OUTSIDE_SELECTION_DESTINATION
         : undefined);
   const combatUnavailable =
     commandUnavailable ??
@@ -6161,8 +6205,12 @@ function CommandBattle({
     send({ kind: 'submit-command', command });
   }
 
-  function clearSharedMoveBoundsNotice() {
-    if (fieldOrderNotice === OUTSIDE_SELECTION_DESTINATION) setFieldOrderNotice('');
+  function clearSharedMoveDestinationNotice() {
+    if (
+      fieldOrderNotice === OUTSIDE_SELECTION_DESTINATION ||
+      fieldOrderNotice === IMPASSABLE_SELECTION_DESTINATION
+    )
+      setFieldOrderNotice('');
   }
 
   function issueMove(event: FormEvent<HTMLFormElement>) {
@@ -6193,8 +6241,12 @@ function CommandBattle({
     }
     if (coordinateMoveUnavailable) return;
     const placements = battlefieldDestinations(current, groups, enteredDestination);
-    if (placements.length !== groups.length || sharedMoveLeavesArena(current, placements)) return;
-    clearSharedMoveBoundsNotice();
+    if (
+      placements.length !== groups.length ||
+      sharedMoveDestinationUnavailable(current, placements, terrainModel)
+    )
+      return;
+    clearSharedMoveDestinationNotice();
     for (const { group, destination } of placements) {
       submitOrder(
         {
@@ -6343,8 +6395,14 @@ function CommandBattle({
     const z = Math.round(point.z * 100) / 100;
     const placements = battlefieldDestinations(current, groups, { x, z });
     if (placements.length !== groups.length) return;
-    if (sharedMoveLeavesArena(current, placements)) {
-      setFieldOrderNotice(OUTSIDE_SELECTION_DESTINATION);
+    const destinationUnavailable = sharedMoveDestinationUnavailable(
+      current,
+      placements,
+      terrainModel,
+      gesture?.appendWaypoint ? lifecyclesRef.current : undefined,
+    );
+    if (destinationUnavailable) {
+      setFieldOrderNotice(destinationUnavailable);
       return;
     }
     const facingRadians = gesture?.facingRadians;
@@ -7813,7 +7871,7 @@ function CommandBattle({
                     value={destinationX}
                     onChange={(event) => {
                       setDestinationX(event.target.value);
-                      clearSharedMoveBoundsNotice();
+                      clearSharedMoveDestinationNotice();
                       clearDraftRoutePreview();
                     }}
                   />
@@ -7828,7 +7886,7 @@ function CommandBattle({
                     value={destinationZ}
                     onChange={(event) => {
                       setDestinationZ(event.target.value);
-                      clearSharedMoveBoundsNotice();
+                      clearSharedMoveDestinationNotice();
                       clearDraftRoutePreview();
                     }}
                   />
