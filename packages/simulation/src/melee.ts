@@ -367,6 +367,7 @@ export class MeleeCombat {
     mounted?: MountedCombatContext,
     allowedTargets?: ReadonlyMap<string, ReadonlySet<string>>,
     orderedTargets?: ReadonlyMap<string, string>,
+    restrictAnimalAcquisition = false,
   ): void {
     this.validateTick(tick);
     const sorted = [...entities].sort((a, b) => compareIdentifiers(a.entityId, b.entityId));
@@ -395,6 +396,7 @@ export class MeleeCombat {
           mounted,
           allowedTargets?.get(entity.entityId),
           orderedTargets?.get(entity.entityId),
+          restrictAnimalAcquisition,
         );
       }
     }
@@ -442,6 +444,7 @@ export class MeleeCombat {
     mounted?: MountedCombatContext,
     allowedTargets?: ReadonlySet<string>,
     orderedTarget?: string,
+    restrictAnimalAcquisition = false,
   ): void {
     if (!attacker.equipment || attacker.equipment.weaponMissing || !attacker.condition) return;
     const equipment = resolveEquipment(attacker.equipment);
@@ -486,6 +489,9 @@ export class MeleeCombat {
         (candidate) =>
           candidate.factionId !== undefined &&
           (orderedTarget === undefined || candidate.state.entityId === orderedTarget) &&
+          (!restrictAnimalAcquisition ||
+            allowedTargets === undefined ||
+            allowedTargets.has(candidate.state.entityId)) &&
           candidate.factionId !== attacker.factionId &&
           candidate.state.activity !== 'incapacitated' &&
           candidate.riderEntityId !== attacker.entityId &&

@@ -39,6 +39,7 @@ export const DRAFT_TRANSPORT_RULESET_ID = 'm5-draft-transport-v1';
 export const WAR_DOG_RULESET_ID = 'm5-war-dogs-v1';
 export const COMBINED_SKIRMISH_RULESET_ID = 'm5-combined-skirmish-v1';
 export const COMBINED_SHARED_ATTACK_RULESET_ID = 'm5-combined-skirmish-v2';
+export const COMBINED_ENGAGEMENT_MODE_RULESET_ID = 'm5-combined-skirmish-v3';
 export const BOW_COMMITMENT_RULESET_ID = 'l18-bow-commitment-v1';
 export const MOUNTED_FORD_RULESET_ID = 'l01-mounted-ford-v1';
 export const MOUNTED_FORD_CURRENT_RULESET_ID = 'l01-mounted-ford-v2';
@@ -126,9 +127,16 @@ export function supportsTargetedChargeSkirmishRuleset(rulesetId: string | undefi
 
 export function supportsEngagementModes(rulesetId: string | undefined): boolean {
   return (
-    rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID ||
+    supportsReactiveBowReplies(rulesetId) ||
     rulesetId === FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID ||
     supportsEngagementStance(rulesetId)
+  );
+}
+
+export function supportsReactiveBowReplies(rulesetId: string | undefined): boolean {
+  return (
+    rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID ||
+    rulesetId === COMBINED_ENGAGEMENT_MODE_RULESET_ID
   );
 }
 
@@ -213,10 +221,17 @@ export function supportsFireRuleset(rulesetId: string | undefined): boolean {
   );
 }
 
+export function supportsCombinedSharedAttack(rulesetId: string | undefined): boolean {
+  return (
+    rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID ||
+    rulesetId === COMBINED_ENGAGEMENT_MODE_RULESET_ID
+  );
+}
+
 export function supportsCombinedSkirmishRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === COMBINED_SKIRMISH_RULESET_ID ||
-    rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID ||
+    supportsCombinedSharedAttack(rulesetId) ||
     rulesetId === BOW_COMMITMENT_RULESET_ID
   );
 }
@@ -225,7 +240,7 @@ export function supportsMountedAttack(rulesetId: string | undefined): boolean {
   return (
     rulesetId === MOUNTED_COMBAT_RULESET_ID ||
     rulesetId === MOUNTED_CHARGE_RULESET_ID ||
-    rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID
+    supportsCombinedSharedAttack(rulesetId)
   );
 }
 

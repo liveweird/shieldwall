@@ -2192,6 +2192,7 @@
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
               "m5-combined-skirmish-v2",
+              "m5-combined-skirmish-v3",
               "l18-bow-commitment-v1",
               "l03-dromedary-v1",
               "l03-pack-delivery-v1"
@@ -2761,6 +2762,7 @@
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
+                  "m5-combined-skirmish-v3",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -2777,6 +2779,7 @@
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
+                  "m5-combined-skirmish-v3",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -3916,7 +3919,11 @@
             "if": {
               "not": {
                 "required": ["rulesetId"],
-                "properties": { "rulesetId": { "enum": ["m3-perception-v2", "m2-ai-skirmish-v3"] } }
+                "properties": {
+                  "rulesetId": {
+                    "enum": ["m3-perception-v2", "m2-ai-skirmish-v3", "m5-combined-skirmish-v3"]
+                  }
+                }
               }
             },
             "then": {
@@ -4417,6 +4424,7 @@
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
+                  "m5-combined-skirmish-v3",
                   "l18-bow-commitment-v1",
                   "l03-dromedary-v1",
                   "l03-pack-delivery-v1"
@@ -4487,6 +4495,7 @@
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
+                  "m5-combined-skirmish-v3",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -4504,6 +4513,7 @@
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
+                  "m5-combined-skirmish-v3",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -4524,6 +4534,7 @@
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
+                  "m5-combined-skirmish-v3",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -5081,6 +5092,7 @@
               "m5-war-dogs-v1",
               "m5-combined-skirmish-v1",
               "m5-combined-skirmish-v2",
+              "m5-combined-skirmish-v3",
               "l18-bow-commitment-v1",
               "l03-dromedary-v1",
               "l03-pack-delivery-v1"
@@ -5228,6 +5240,7 @@
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
+                  "m5-combined-skirmish-v3",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -5244,6 +5257,7 @@
                   "m5-draft-transport-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
+                  "m5-combined-skirmish-v3",
                   "l18-bow-commitment-v1"
                 ]
               }
@@ -5263,6 +5277,7 @@
                   "m5-war-dogs-v1",
                   "m5-combined-skirmish-v1",
                   "m5-combined-skirmish-v2",
+                  "m5-combined-skirmish-v3",
                   "l18-bow-commitment-v1"
                 ]
               }
