@@ -198,6 +198,11 @@ export type CommandOrder =
       weaponId: Identifier;
     }
   | {
+      kind: 'pick-up-shield';
+      entityId: Identifier;
+      shieldId: Identifier;
+    }
+  | {
       kind: 'set-engagement-stance';
       stance: EngagementStance;
     }
@@ -353,6 +358,7 @@ export type CommandOutcome =
         | 'mount-unavailable'
         | 'harness-unavailable'
         | 'weapon-unavailable'
+        | 'shield-unavailable'
         | 'war-dog-unavailable'
         | 'ferry-unavailable'
         | 'commander-unavailable'
@@ -398,6 +404,7 @@ export type RejectionCode =
   | 'mount-unavailable'
   | 'harness-unavailable'
   | 'weapon-unavailable'
+  | 'shield-unavailable'
   | 'war-dog-unavailable'
   | 'ferry-unavailable'
   | 'commander-busy'
@@ -431,6 +438,10 @@ export type FactionObservation = {
    * @maxItems 400
    */
   groundWeapons?: GroundWeapon[];
+  /**
+   * @maxItems 200
+   */
+  shieldPickups?: ShieldPickup[];
   /**
    * @maxItems 200
    */
@@ -1163,6 +1174,12 @@ export interface GroundWeapon {
   positionMeters: PositionMeters;
   droppedTick: Tick;
   condition: number;
+}
+export interface ShieldPickup {
+  entityId: Identifier;
+  shieldId: Identifier;
+  startTick: Tick;
+  finishTick: Tick;
 }
 export interface WeaponPickup {
   entityId: Identifier;
