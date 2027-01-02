@@ -321,6 +321,10 @@ Give the draft driver one Harness horse and Unharness slot. Switch the label whe
 
 Show Follow dog, Hold dog, Release dog and Recall dog in Battlefield commands when every selected group has an observed handler and dog. A dog out of command range or a pending regroup disables the shared order. Keep the handler and dog panel available to inspect status and condition.
 
+Use one weapon slot for the inspected warrior in Weapon Loss and Weapon Recovery. In Weapon Recovery, an empty hand changes Drop weapon to Pick up weapon. Base the target and disabled reason on visible weapons and observed reach. Keep the ground weapon list for choosing among items. Independent warriors can try to pick up the same weapon and the simulation awards possession once.
+
+Give the passenger Ferry drill a Board ferry and Disembark slot for one selected group. Check observed staging, clearance and both landing capacities before boarding. A docked group can disembark with its current revision after a passenger casualty. Cross and Cancel stay with the ferry status. An occupied shore can leave the group waiting aboard.
+
 In Mounted Passage, one seated rider can queue ordinary ground stops and remove a marker while paused. Use the horse’s clearance for every leg and advance only after the horse settles at the current stop. The existing controls replace the queue with a direct Move, Hold or Charge. A dismount clears mounted stops. Keep the earlier mounted passage ruleset available for replay.
 
 ### Tactical HUD

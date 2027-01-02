@@ -247,7 +247,11 @@ import {
   supportsWeatherRuleset,
   supportsMoveDestinationOffsets,
 } from './rulesets.js';
-import { WeaponPossession } from './weaponPossession.js';
+import {
+  WeaponPossession,
+  weaponPickupHandPath,
+  weaponPickupPositionUnavailable,
+} from './weaponPossession.js';
 import {
   automaticCombatIntent,
   observedBowThreat,
@@ -666,7 +670,6 @@ interface WeaponPickupAssignment {
 }
 
 const WEAPON_PICKUP_TICKS = 17;
-const WEAPON_PICKUP_REACH_METERS = 1.15;
 
 interface ReorientationPlan {
   readonly center: GroundPointMeters;
@@ -4950,17 +4953,13 @@ export class BattleSession {
       !weapon ||
       !canFollowOrders(entity) ||
       !this.weaponPossession!.canCollect(entity, weapon) ||
-      Math.abs(entity.positionMeters.y - weapon.positionMeters.y) > 0.4 ||
-      distanceSquared(entity.positionMeters, weapon.positionMeters) >
-        WEAPON_PICKUP_REACH_METERS ** 2
+      weaponPickupPositionUnavailable(entity, weapon)
     )
       return false;
-    const item = { ...weapon.positionMeters, y: weapon.positionMeters.y + 0.18 };
-    const reachFrom = { ...entity.positionMeters, y: entity.positionMeters.y + 0.96 };
-    const reach = { from: reachFrom, to: item };
+    const reach = weaponPickupHandPath(entity, weapon);
     return (
-      this.perceptionFrame?.factionSeesPoint(entity.factionId, item) === true &&
-      !this.visibilityGeometry!.blocksVision(reachFrom, item) &&
+      this.perceptionFrame?.factionSeesPoint(entity.factionId, reach.to) === true &&
+      !this.visibilityGeometry!.blocksVision(reach.from, reach.to) &&
       !this.entities.some(
         (other) =>
           other !== entity &&
