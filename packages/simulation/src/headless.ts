@@ -275,6 +275,7 @@ import {
   TOWER_VISITOR_ID,
 } from './towerScenario.js';
 import {
+  createKnightsTowerRankScenario,
   createKnightsTowerScenario,
   KNIGHTS_TOWER_COMPANY_ID,
   KNIGHTS_TOWER_YARD_DESTINATION,
@@ -1642,9 +1643,12 @@ export function raisedDeckRun(scenario = createRaisedDeckScenario()): HeadlessRu
   };
 }
 
-export function knightsTowerRun(): HeadlessRun {
-  const scenario = createKnightsTowerScenario();
-  const battleId = 'knights-tower-round-trip';
+export function knightsTowerRun(rank = false): HeadlessRun {
+  const scenario = rank ? createKnightsTowerRankScenario() : createKnightsTowerScenario();
+  const battleId = `${scenario.scenarioId}-round-trip`;
+  const [courtyard, room, deck, returned] = rank
+    ? [182, 307, 4_511, 8_651]
+    : [183, 308, 1_604, 2_873];
   const issue = trainingCommander(battleId);
   return {
     schemaVersion: 1,
@@ -1656,23 +1660,23 @@ export function knightsTowerRun(): HeadlessRun {
         destinationMeters: KNIGHTS_TOWER_YARD_DESTINATION,
         destinationSurfaceId: RAISED_DECK_GROUND_ID,
       }),
-      issue(183, 'enter-tower-room', KNIGHTS_TOWER_COMPANY_ID, 1, {
+      issue(courtyard, 'enter-tower-room', KNIGHTS_TOWER_COMPANY_ID, 1, {
         kind: 'move',
         destinationMeters: TOWER_INTERIOR_DESTINATION,
         destinationSurfaceId: RAISED_DECK_GROUND_ID,
       }),
-      issue(308, 'climb-fighting-deck', KNIGHTS_TOWER_COMPANY_ID, 1, {
+      issue(room, 'climb-fighting-deck', KNIGHTS_TOWER_COMPANY_ID, 1, {
         kind: 'move',
         destinationMeters: TOWER_PLATFORM_DESTINATION,
         destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
       }),
-      issue(1_604, 'return-to-courtyard', KNIGHTS_TOWER_COMPANY_ID, 1, {
+      issue(deck, 'return-to-courtyard', KNIGHTS_TOWER_COMPANY_ID, 1, {
         kind: 'move',
         destinationMeters: KNIGHTS_TOWER_YARD_DESTINATION,
         destinationSurfaceId: RAISED_DECK_GROUND_ID,
       }),
     ],
-    finalTick: 2_873,
+    finalTick: returned,
   };
 }
 
@@ -3014,10 +3018,11 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckRun()))}\n`);
     return;
   }
-  if (process.argv[2] === '--knights-tower') {
+  if (process.argv[2] === '--knights-tower' || process.argv[2] === '--knights-tower-rank') {
     await initializeRapier();
+    const rank = process.argv[2] === '--knights-tower-rank';
     process.stdout.write(
-      `${JSON.stringify(runHeadless(knightsTowerRun(), createRapierSpatialQueries))}\n`,
+      `${JSON.stringify(runHeadless(knightsTowerRun(rank), createRapierSpatialQueries))}\n`,
     );
     return;
   }

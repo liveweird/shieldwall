@@ -13,6 +13,8 @@ Use **Issue move** at each destination in the table and let both warriors arrive
 
 Both warriors entered through the measured courtyard and room openings. They kept clearance from the stone walls, climbed single file, and recovered their 0.9 m spacing in the courtyard. The yard and tower use the existing fieldstone pieces with flush joints. The storehouse roof ends at its solid 3.2 m cover boundary, and the covered well matches its obstacle. The route preview bends around the ground side of the solid stair on entry and exit. [Environment references](../design/reference/environment/README.md).
 
+The six-warrior exercise qualifies the same route with a two-file company and different guard positions on the east deck. [Knight’s Tower rank](l20-knights-tower-rank-checkpoint.md).
+
 ## Verification
 
 Browser tests confirmed the four arrivals at the established ticks with ordinary Move. A primary click on the west side of the deck issued an ordinary Move at Y 3 m in Chromium. The exact headless trace still matches the earlier release and its own replay. Evidence is under `test-results/l20-knights-tower-move/`.

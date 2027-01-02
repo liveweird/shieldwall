@@ -5,7 +5,7 @@ import type {
 } from '../../contracts/src/index.js';
 import { MAXIMUM_AMBIENT_SIGHT_METERS } from './environment.js';
 import { observedFireSightConditions } from './fireVision.js';
-import { KNIGHTS_TOWER_SCENARIO_ID } from './knightsTowerScenario.js';
+import { isKnightsTowerScenario } from './knightsTowerScenario.js';
 import { canSeeStandingTarget, createBattleVisibilityGeometry } from './perception.js';
 import { supportsRaisedBridgeRuleset } from './rulesets.js';
 import { TerrainModel } from './terrain.js';
@@ -91,7 +91,7 @@ export function createObservedSightJob(
   const raisedBridge = supportsRaisedBridgeRuleset(observation.rulesetId);
   const walkableSolids =
     observation.walkableStructure &&
-    (raisedBridge || observation.scenarioId === KNIGHTS_TOWER_SCENARIO_ID)
+    (raisedBridge || isKnightsTowerScenario(observation.scenarioId))
       ? new WalkableStructureGeometry(
           observation.walkableStructure,
           bounds,

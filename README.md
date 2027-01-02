@@ -58,6 +58,8 @@ Open [Cliff Hamlet](http://localhost:5173/?mode=command&arena=cliff-hamlet) to a
 
 Open [Cliff Hamlet Hillside](http://localhost:5173/?mode=command&arena=cliff-hamlet-hillside) to take the same six-warrior rank up a gentle switchback or a steeper climb screened by trees. Use **Plan waypoints** to follow either route to the hilltop courtyard. [Hillside checkpoint](docs/development/l20a-cliff-hamlet-hillside-checkpoint.md)
 
+Play [Knight’s Tower rank](http://localhost:5173/?mode=command&arena=knights-tower-rank) to take six warriors through the courtyard and tower room, up the fighting stair, and back down. Use **Issue move** with the appropriate level at each stop. [Destination coordinates and verification](docs/development/l20-knights-tower-rank-checkpoint.md)
+
 Open [Frankish Estate](http://localhost:5173/?mode=command&arena=frankish-estate) for a 12v12 Carolingian farmstead skirmish. Reed wall can move up the west track to X −6, Z 3. Reed reserve can go around the barn to X 19, Z −6. Use **Close inspection** on the retinue leader to see the Carolingian sword and round shield. [Frankish Estate design](docs/design/frankish-estate.md)
 
 Open [Frankish Estate Archers](http://localhost:5173/?mode=command&arena=frankish-archers) for the same estate with three foot archers per retinue. Select Reed archers to issue **Shoot visible targets** or inspect a warrior's twelve-arrow quiver. Use **Hill CPU doctrine** to restart with shared CPU behavior or bow support. Pass `--frankish-archers shared` or `--frankish-archers bow-support` to the headless runner with an optional seed. [Frankish Estate Archers design](docs/design/frankish-estate.md#frankish-estate-archers)

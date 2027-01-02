@@ -1,0 +1,24 @@
+# Knight’s Tower rank
+
+The six-warrior rank visits the courtyard, ground room and fighting deck before returning to the courtyard. It starts as two files of three, with 0.9 m between neighboring slots. The two Hill sentries stand along the east edge of the deck, leaving the stair staging area clear. The courtyard and room use their existing north openings. The south stair handles the rank in single file in both directions.
+
+Select **Knight’s Tower rank** in Scenarios and use **Issue move** at each destination. Wait for the formation to arrive before giving the next order. The shared destination level distinguishes the deck from the room and courtyard. [Local production preview](http://127.0.0.1:4173/?mode=command&arena=knights-tower-rank&renderer=webgl).
+
+| Stage | Destination level | X, Z (m) | Arrival tick |
+| --- | --- | --- | ---: |
+| Courtyard | Ground | 0, 7 | 182 |
+| Tower room | Ground | 0, 0.6 | 307 |
+| Fighting deck | Raised platform | −0.75, 0 | 4,511 |
+| Return | Ground | 0, 7 | 8,651 |
+
+## Verification
+
+The rank uses at most one stair occupant at a time. At each arrival all six recover their two-file formation on the selected level. The simulation checked continuous body clearance against the walls, 129,765 Reed–Reed sweeps and 103,812 Reed–Hill sweeps. Both development and production Chromium reached the four arrival ticks through ordinary Move. The new trace replays byte for byte, and the original two-warrior tower trace matches its archived version. Evidence is under `test-results/l20-knights-tower-rank/`.
+
+The six-warrior control kept the sentries in the original two-warrior positions. The rank reached the fighting deck on the same tick and reported occupied staging at tick 4,792 after the return order. No member entered the stair by tick 9,511. The staging comparison used the same six Reed warriors and the same four moves.
+
+```sh
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --knights-tower-rank > knights-tower-rank.json
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --replay < knights-tower-rank.json > knights-tower-rank-replayed.json
+cmp knights-tower-rank.json knights-tower-rank-replayed.json
+```
