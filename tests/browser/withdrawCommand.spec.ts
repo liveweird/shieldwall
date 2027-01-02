@@ -78,7 +78,7 @@ test('withdraws two formations from the rail and holds their original facing', a
   }
 });
 
-test('requires known formation footprints to withdraw multiple groups on legacy terrain', async ({
+test('checks both observed formation footprints before a shared Ford withdrawal', async ({
   page,
 }) => {
   await page.goto('/?mode=command&arena=ford&renderer=webgl');
@@ -87,19 +87,22 @@ test('requires known formation footprints to withdraw multiple groups on legacy 
   await overview.click();
   await selectWallAndReserve(page);
   const withdraw = page.getByRole('button', { name: 'Withdraw facing held', exact: true });
-  await page.getByLabel('Destination X').fill('-8');
-  await page.getByLabel('Destination Z').fill('12');
+  const destinationX = page.getByLabel('Destination X');
+  const destinationZ = page.getByLabel('Destination Z');
+  await destinationX.fill('3');
+  await destinationZ.fill('0');
   await expect(withdraw).toBeDisabled();
   await expect(withdraw).toHaveAccessibleDescription(
-    'This terrain requires formation footprints to check a shared withdrawal. Order each group individually.',
+    'A selected group’s destination is in impassable terrain.',
   );
   await withdraw.press('Enter');
   const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
   await expect(lifecycle.getByRole('listitem')).toHaveCount(0);
-  await page.getByLabel('Selected group').selectOption('reed-wall');
+  await destinationX.fill('-8');
+  await destinationZ.fill('12');
   await expect(withdraw).toBeEnabled();
   await withdraw.click();
-  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(1);
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(2);
 });
 
 test('replaces an active passage plan with a checked withdrawal', async ({ page }) => {

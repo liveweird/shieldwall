@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { ContractError, parseFactionObservation } from '../../packages/contracts/src/index.js';
+import {
+  ContractError,
+  parseFactionObservation,
+  parseWorkerRequest,
+} from '../../packages/contracts/src/index.js';
+import { createFordScenario } from '../../packages/simulation/src/terrainScenario.js';
 
 const observation = {
   schemaVersion: 1,
@@ -74,4 +79,48 @@ it('rejects endpoint offsets for rulesets without the preflight capability', () 
   expect(
     parseFactionObservation({ ...observation, rulesetId: 'm3-weather-v1', ownGroups: [group] }),
   ).toHaveProperty('ownGroups', [group]);
+});
+
+it('allows endpoint offsets on a marked ordinary terrain observation', () => {
+  const input = {
+    ...observation,
+    rulesetId: 'm3-terrain-v1',
+    includesMoveDestinationOffsets: true,
+    ownGroups: [{ ...group, moveDestinationOffsetsMeters: [{ x: 0.75, z: 0 }] }],
+  };
+  expect(parseFactionObservation(input)).toEqual(input);
+  expect(() =>
+    parseFactionObservation({ ...input, includesMoveDestinationOffsets: false }),
+  ).toThrow(ContractError);
+});
+
+it('accepts only a true opt-in on player initialization', () => {
+  const request = {
+    schemaVersion: 1,
+    messageKind: 'request',
+    requestId: 'ford-preview',
+    payload: {
+      kind: 'initialize',
+      battleId: 'endpoint-contract',
+      scenario: createFordScenario(),
+      playerFactionId: 'reed',
+      initialRate: 0,
+      includeMoveDestinationOffsets: true,
+    },
+  };
+  expect(parseWorkerRequest(request)).toEqual(request);
+  expect(() =>
+    parseWorkerRequest({
+      ...request,
+      payload: { ...request.payload, includeMoveDestinationOffsets: false },
+    }),
+  ).toThrow(ContractError);
+
+  const { playerFactionId, ...payload } = request.payload;
+  expect(() =>
+    parseWorkerRequest({
+      ...request,
+      payload: { ...payload, kind: 'initialize-spectator', viewFactionId: playerFactionId },
+    }),
+  ).toThrow(ContractError);
 });

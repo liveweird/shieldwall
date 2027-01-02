@@ -9,6 +9,19 @@ import {
   createDemoScenario,
   createTacticalScenario,
 } from '../../packages/simulation/src/demoScenario.js';
+import {
+  createMountedFordScenario,
+  MOUNTED_FORD_FOOT_GROUP_ID,
+} from '../../packages/simulation/src/mountedFordScenario.js';
+import {
+  MOUNTED_GROUP_ID,
+  MOUNTED_HORSE_ID,
+  MOUNTED_RIDER_ID,
+} from '../../packages/simulation/src/mountedScenario.js';
+import { createRaisedDeckScenario } from '../../packages/simulation/src/raisedDeckScenario.js';
+import { initializeRapier } from '../../packages/simulation/src/rapier.js';
+import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
+import { createFordScenario } from '../../packages/simulation/src/terrainScenario.js';
 import { FixedTickScheduler } from '../../packages/simulation/src/clock.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
 import { WorkerSession } from '../../packages/simulation/src/workerSession.js';
@@ -23,9 +36,12 @@ const move: Command = {
   order: { kind: 'move', destinationMeters: { x: 5, z: 0 } },
 };
 
-function harness() {
+function harness(spatialFactory?: ConstructorParameters<typeof WorkerSession>[1]) {
   const responses: WorkerResponse[] = [];
-  const worker = new WorkerSession((response) => responses.push(parseWorkerResponse(response)));
+  const worker = new WorkerSession(
+    (response) => responses.push(parseWorkerResponse(response)),
+    spatialFactory,
+  );
   let counter = 0;
   function send(payload: WorkerRequestPayload, now = 0) {
     worker.receive(
@@ -38,6 +54,153 @@ function harness() {
 }
 
 describe('shared worker session adapter', () => {
+  it('projects exact authored player footprints only on opted-in paused Ford views', async () => {
+    await initializeRapier();
+    const { worker, send } = harness(createRapierSpatialQueries);
+    try {
+      const initialization = {
+        kind: 'initialize',
+        battleId: 'battle-1',
+        scenario: createFordScenario(),
+        playerFactionId: 'reed',
+        initialRate: 0,
+      } as const;
+      const legacy = send(initialization);
+      expect(legacy?.kind).toBe('ready');
+      if (legacy?.kind !== 'ready') throw new Error('Expected legacy Ford observation.');
+      expect(legacy.observation).not.toHaveProperty('includesMoveDestinationOffsets');
+      for (const group of legacy.observation.ownGroups) {
+        expect(group).not.toHaveProperty('moveDestinationOffsetsMeters');
+      }
+      worker.dispose();
+
+      const ready = send({ ...initialization, includeMoveDestinationOffsets: true });
+      expect(ready?.kind).toBe('ready');
+      if (ready?.kind !== 'ready') throw new Error('Expected opted-in Ford observation.');
+      expect(ready.observation).toMatchObject({ includesMoveDestinationOffsets: true, tick: 0 });
+      const groups = ready.observation.ownGroups;
+      const wallOffsets = [-2.625, -1.875, -1.125, -0.375, 0.375, 1.125, 1.875, 2.625].map((x) => ({
+        x,
+        z: 0,
+      }));
+      const reserveOffsets = [-1.5, -0.5, 0.5, 1.5].map((x) => ({ x, z: 0 }));
+      expect(
+        groups.map(({ groupId, moveDestinationOffsetsMeters }) => [
+          groupId,
+          moveDestinationOffsetsMeters,
+        ]),
+      ).toEqual([
+        ['reed-wall', wallOffsets],
+        ['reed-reserve', reserveOffsets],
+      ]);
+      groups[0].moveDestinationOffsetsMeters![0].x = -20;
+      const fordEdge = { kind: 'move', destinationMeters: { x: 5, z: 0 } } as const;
+      expect(
+        send({
+          kind: 'submit-command',
+          command: { ...move, commandId: 'wide-ford-edge', groupId: 'reed-wall', order: fordEdge },
+        }),
+      ).toMatchObject({
+        kind: 'command-outcome',
+        outcome: { status: 'rejected', reason: 'impassable-terrain' },
+      });
+      expect(
+        send({
+          kind: 'submit-command',
+          command: {
+            ...move,
+            commandId: 'narrow-ford-edge',
+            groupId: 'reed-reserve',
+            order: fordEdge,
+          },
+        }),
+      ).toMatchObject({
+        kind: 'command-outcome',
+        outcome: { status: 'accepted' },
+      });
+      expect(send({ kind: 'observe' })).toMatchObject({
+        kind: 'frame',
+        observation: {
+          includesMoveDestinationOffsets: true,
+          tick: 0,
+          ownGroups: [
+            { groupId: 'reed-wall', moveDestinationOffsetsMeters: wallOffsets },
+            { groupId: 'reed-reserve', moveDestinationOffsetsMeters: reserveOffsets },
+          ],
+        },
+      });
+    } finally {
+      worker.dispose();
+    }
+  });
+
+  it('does not expose the ordinary footprint capability on walkable supports', async () => {
+    await initializeRapier();
+    const { worker, send } = harness(createRapierSpatialQueries);
+    try {
+      const ready = send({
+        kind: 'initialize',
+        battleId: 'battle-1',
+        scenario: createRaisedDeckScenario(),
+        playerFactionId: 'reed',
+        initialRate: 0,
+        includeMoveDestinationOffsets: true,
+      });
+      expect(ready?.kind).toBe('ready');
+      if (ready?.kind !== 'ready') throw new Error('Expected raised deck observation.');
+      expect(ready.observation).toHaveProperty('walkableStructure');
+      expect(ready.observation).not.toHaveProperty('includesMoveDestinationOffsets');
+      for (const group of ready.observation.ownGroups) {
+        expect(group).not.toHaveProperty('moveDestinationOffsetsMeters');
+      }
+    } finally {
+      worker.dispose();
+    }
+  });
+
+  it('omits a newly seated Mounted Ford group and retains an ordinary foot group', async () => {
+    await initializeRapier();
+    const battle = new BattleSession(
+      'battle-1',
+      createMountedFordScenario(),
+      createRapierSpatialQueries,
+    );
+    try {
+      const group = battle
+        .observe('reed')
+        .ownGroups.find(({ groupId }) => groupId === MOUNTED_GROUP_ID)!;
+      const before = battle.observe('reed', false, false, false, true);
+      expect(before.ownGroups.find(({ groupId }) => groupId === MOUNTED_GROUP_ID)).toHaveProperty(
+        'moveDestinationOffsetsMeters',
+        [{ x: 0, z: 0 }],
+      );
+      expect(
+        battle.submit('reed', {
+          ...move,
+          commandId: 'mount-for-preview',
+          groupId: MOUNTED_GROUP_ID,
+          groupRevision: group.revision,
+          order: {
+            kind: 'mount',
+            riderEntityId: MOUNTED_RIDER_ID,
+            horseEntityId: MOUNTED_HORSE_ID,
+          },
+        }).status,
+      ).toBe('accepted');
+      battle.advanceTicks(30);
+      const after = battle.observe('reed', false, false, false, true);
+      expect(after).toHaveProperty('includesMoveDestinationOffsets', true);
+      expect(
+        after.ownGroups.find(({ groupId }) => groupId === MOUNTED_GROUP_ID),
+      ).not.toHaveProperty('moveDestinationOffsetsMeters');
+      expect(
+        after.ownGroups.find(({ groupId }) => groupId === MOUNTED_FORD_FOOT_GROUP_ID),
+      ).toHaveProperty('moveDestinationOffsetsMeters', [{ x: 0, z: 0 }]);
+    } finally {
+      battle.dispose();
+    }
+  });
+
   it('exposes an opted-in formation frame without substituting a warrior’s travel heading', () => {
     const { worker, send } = harness();
     try {

@@ -41,6 +41,29 @@ async function selectGroupPair(
   return { canvas, point: { x, y }, second };
 }
 
+async function projectGround(page: Page, position: { x: number; y: number; z: number }) {
+  return page.evaluate(async ({ x, y, z }) => {
+    const source = performance
+      .getEntriesByType('resource')
+      .find(({ name }) => new URL(name).pathname.endsWith('/@babylonjs_core.js'))?.name;
+    if (!source) throw new Error('Missing Babylon resource');
+    const { EngineStore, Matrix, Vector3 } = (await import(
+      source
+    )) as typeof import('@babylonjs/core');
+    const scene = EngineStore.LastCreatedScene;
+    const camera = scene?.activeCamera;
+    if (!scene || !camera) throw new Error('Missing tactical camera');
+    const { width, height } = scene.getEngine().getRenderingCanvas()!;
+    const projected = Vector3.Project(
+      new Vector3(x, y, z),
+      Matrix.Identity(),
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(width, height),
+    );
+    return { x: projected.x / width, y: projected.y / height };
+  }, position);
+}
+
 async function expectNoMovePointer(page: Page, canvas: Locator, ground: { x: number; y: number }) {
   await page.mouse.move(ground.x, ground.y);
   await page.evaluate(
@@ -310,26 +333,7 @@ test('blocks a shared Move when one formation would leave the arena', async ({ p
   await move.press('Enter');
   await expect(orders).toHaveCount(0);
 
-  const ground = await page.evaluate(async () => {
-    const source = performance
-      .getEntriesByType('resource')
-      .find(({ name }) => new URL(name).pathname.endsWith('/@babylonjs_core.js'))?.name;
-    if (!source) throw new Error('Missing Babylon resource');
-    const { EngineStore, Matrix, Vector3 } = (await import(
-      source
-    )) as typeof import('@babylonjs/core');
-    const scene = EngineStore.LastCreatedScene;
-    const camera = scene?.activeCamera;
-    if (!scene || !camera) throw new Error('Missing tactical camera');
-    const { width, height } = scene.getEngine().getRenderingCanvas()!;
-    const projected = Vector3.Project(
-      new Vector3(18, 0, 10),
-      Matrix.Identity(),
-      scene.getTransformMatrix(),
-      camera.viewport.toGlobal(width, height),
-    );
-    return { x: projected.x / width, y: projected.y / height };
-  });
+  const ground = await projectGround(page, { x: 18, y: 0, z: 10 });
   await page.mouse.move(point.x(ground.x), point.y(ground.y));
   await expect(canvas).toHaveAttribute('data-pointer-action', 'waypoint');
   for (const button of ['left', 'right'] as const) {
@@ -345,4 +349,67 @@ test('blocks a shared Move when one formation would leave the arena', async ({ p
   await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(2);
   await expect(lifecycle).toContainText('Move to X 11');
   await expect(lifecycle).toContainText('Move to X 17');
+});
+
+async function selectFordPair(page: Page) {
+  await page.goto('/?mode=command&arena=ford&renderer=webgl');
+  const overlook = page.getByRole('button', { name: 'Overlook', exact: true });
+  await expect(overlook).toBeEnabled({ timeout: 45_000 });
+  await overlook.click();
+  return selectGroupPair(page, ['reed-wall', 'reed-wall-1'], ['reed-reserve', 'reed-reserve-1']);
+}
+
+const blockedFormation = 'A selected group’s destination is in impassable terrain.';
+
+test('blocks shared Ford Move when a formation slot would be in deep water', async ({ page }) => {
+  const { point } = await selectFordPair(page);
+  const move = page.getByRole('button', { name: 'Issue move', exact: true });
+  const orders = page.getByRole('region', { name: 'Command lifecycle' });
+  const destinationX = page.getByLabel('Destination X');
+  const hints = page.locator('.command-preview__field-hints');
+  await destinationX.fill('3');
+  await page.getByLabel('Destination Z').fill('0');
+  await expect(move).toBeDisabled();
+  await expect(move).toHaveAccessibleDescription(blockedFormation);
+  await move.press('Enter');
+  await expect(orders.getByRole('listitem')).toHaveCount(0);
+
+  const shallows = await projectGround(page, { x: 3, y: -0.37, z: 0 });
+  for (const button of ['right', 'left'] as const) {
+    await page.mouse.click(point.x(shallows.x), point.y(shallows.y), { button });
+    await expect(hints).toContainText(blockedFormation);
+    await expect(orders.getByRole('listitem')).toHaveCount(0);
+  }
+  await expect(destinationX).toHaveValue('3');
+  await destinationX.fill('0');
+  await expect(hints).not.toContainText(blockedFormation);
+  await expect(move).toBeEnabled();
+  await move.click();
+  await expect(orders.getByText('accepted', { exact: true })).toHaveCount(2);
+  await expect(orders).toContainText('Move to X -3, Z -2');
+  await expect(orders).toContainText('Move to X 3, Z 2');
+});
+
+test('uses the facing at the prior queued stop for a shared Ford waypoint', async ({ page }) => {
+  const { canvas, point } = await selectFordPair(page);
+  const orders = page.getByRole('region', { name: 'Command lifecycle' });
+  const hints = page.locator('.command-preview__field-hints');
+  const dryStop = await projectGround(page, { x: -8, y: 0.28, z: 14 });
+  const east = await projectGround(page, { x: -3, y: 0.28, z: 14 });
+  await page.keyboard.down('Shift');
+  await page.mouse.move(point.x(dryStop.x), point.y(dryStop.y));
+  await page.mouse.down();
+  await page.mouse.move(point.x(east.x), point.y(east.y), { steps: 6 });
+  await expect(canvas).toHaveAttribute('data-facing-gesture', '');
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(orders.getByText('accepted', { exact: true })).toHaveCount(2);
+
+  const shallows = await projectGround(page, { x: 3, y: -0.37, z: 0 });
+  await page.mouse.click(point.x(shallows.x), point.y(shallows.y), { button: 'right' });
+  await expect(hints).toContainText(blockedFormation);
+  await expect(orders.getByRole('listitem')).toHaveCount(2);
+  await page.mouse.click(point.x(shallows.x), point.y(shallows.y));
+  await expect(orders.getByText('accepted', { exact: true })).toHaveCount(4);
+  await expect(hints).not.toContainText(blockedFormation);
 });

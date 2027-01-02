@@ -94,7 +94,10 @@ import {
 import {
   GROUP_SPEED_METERS_PER_SECOND,
   moveDestinationRejection,
+  normalizedFacing,
   planFormationRoute,
+  rotateOffset,
+  shortestFacingTurn,
   stepToward,
 } from './movement.js';
 import { advanceCharacterCondition, characterReadiness } from './characterCondition.js';
@@ -690,23 +693,7 @@ interface ReorientationPlan {
   progress: number;
 }
 
-const FULL_TURN = 2 * Math.PI;
 const MAX_TURN_STEP = Math.PI / 36;
-
-function normalizedFacing(facing: number): number {
-  const remainder = facing % FULL_TURN;
-  const normalized = remainder < 0 ? remainder + FULL_TURN : remainder;
-  return normalized === FULL_TURN ? 0 : normalized;
-}
-
-function shortestFacingTurn(from: number, to: number): number {
-  const clockwise = normalizedFacing(to - from);
-  return clockwise > Math.PI ? clockwise - FULL_TURN : clockwise;
-}
-
-function rotateOffset(offset: GroundPointMeters, sine: number, cosine: number): GroundPointMeters {
-  return { x: offset.x * cosine + offset.z * sine, z: offset.z * cosine - offset.x * sine };
-}
 
 function hasMoveStopPlan(order: CommandOrder): boolean {
   return (
@@ -3109,6 +3096,7 @@ export class BattleSession {
     includeMoveFrameFacing = false,
     includeMoveWaypointRefs = false,
     includeOwnBloodMarks = false,
+    includeMoveDestinationOffsets = false,
   ): FactionObservation {
     return clone(
       this.assembleObservation(
@@ -3116,6 +3104,7 @@ export class BattleSession {
         includeMoveFrameFacing,
         includeMoveWaypointRefs,
         includeOwnBloodMarks,
+        includeMoveDestinationOffsets,
       ),
     );
   }
@@ -3126,6 +3115,7 @@ export class BattleSession {
     includeMoveFrameFacing = false,
     includeMoveWaypointRefs = false,
     includeOwnBloodMarks = false,
+    includeMoveDestinationOffsets = false,
   ): FactionObservation {
     if (!this.factionIds.has(factionId)) {
       throw new ContractError('invalid-payload', [`Unknown faction ${JSON.stringify(factionId)}.`]);
@@ -3144,6 +3134,15 @@ export class BattleSession {
     const contestedShuttle = this.scenario.waterTransport?.vessels.find(
       ({ vesselId }) => vesselId === rescue?.disabledVesselId,
     );
+    const includesMoveDestinationOffsets =
+      includeMoveDestinationOffsets &&
+      this.movementEnabled &&
+      !!this.terrain &&
+      !this.walkableStructure;
+    const rulesetIncludesMoveDestinationOffsets = supportsMoveDestinationOffsets(
+      this.scenario.rulesetId,
+    );
+    const mountedFord = supportsMountedFordRuleset(this.scenario.rulesetId);
     const ownGroups: ObservedGroup[] = [...this.groups.values()]
       .filter((group) => group.factionId === factionId)
       .map((group) => {
@@ -3178,7 +3177,9 @@ export class BattleSession {
           ...(group.combatFormation === undefined
             ? {}
             : { combatFormation: group.combatFormation }),
-          ...(supportsMoveDestinationOffsets(this.scenario.rulesetId)
+          ...(rulesetIncludesMoveDestinationOffsets ||
+          (includesMoveDestinationOffsets &&
+            !(mountedFord && this.mountedOnlyGroupMembers(group).length > 0))
             ? { moveDestinationOffsetsMeters: group.offsets }
             : {}),
           ...(includeMoveFrameFacing && this.movementEnabled && !this.walkableStructure
@@ -3221,6 +3222,7 @@ export class BattleSession {
       tickHz: TICK_HZ,
       ownEntities,
       ownGroups,
+      ...(includesMoveDestinationOffsets ? { includesMoveDestinationOffsets: true as const } : {}),
       ...(this.voiceOrders
         ? {
             ...(commander ? { commander } : {}),
