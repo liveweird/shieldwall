@@ -108,16 +108,14 @@ test('evacuates the crew from a blocked quay-fire wreck while cargo remains aboa
   await expect(ferryStatus).toHaveAttribute('data-transfer-phase', 'awaiting-landing');
   await expect(ferryStatus).toContainText('Evacuation is blocked');
   await expect(cargoStatus).toHaveAttribute('data-cargo-location', `aboard:${FERRY_ID}`);
-  for (const action of [
-    'Board ferry',
-    'Cross to other landing',
-    'Disembark',
-    'Cancel transfer',
-    'Load cargo',
-    'Unload cargo',
-  ]) {
+  for (const action of ['Board ferry', 'Cross to other landing', 'Disembark', 'Cancel transfer']) {
     await expect(page.getByRole('button', { name: action, exact: true })).toBeDisabled();
   }
+  const rail = page.getByRole('group', { name: 'Battlefield commands' });
+  await expect(rail.getByRole('button', { name: 'Load cargo', exact: true })).toHaveCount(0);
+  const unload = rail.getByRole('button', { name: 'Unload cargo', exact: true });
+  await expect(unload).toBeDisabled();
+  await expect(unload).toHaveAccessibleDescription('The ferry is wrecked.');
   await moveSelectedGroup(page, '-6', '11', () =>
     expect(ferryStatus).toHaveAttribute('data-transfer-phase', 'empty', { timeout: 60_000 }),
   );

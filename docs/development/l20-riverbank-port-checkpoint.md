@@ -1,6 +1,6 @@
 # L20i Riverbank Port
 
-Open `/?mode=command&arena=riverbank-port` in the command preview. Use **Receiving cargo slot** to compare Clear and Occupied. Stage Reed's two-person ferry crew at X 0, Z 8, board, load the 96 kg crate and cross to the north landing. In the Occupied layout, move the landing guard to X 6, Z −11 to clear the unloading slot. Disembark and follow the north-bank track to the warehouse frontage.
+Open `/?mode=command&arena=riverbank-port` in the command preview. Use **Receiving cargo slot** to compare Clear and Occupied. Stage Reed's two-person ferry crew at X 0, Z 8 and board. Choose **Load cargo** on the Battlefield commands rail and cross to the north landing. Choose **Unload cargo** in the same slot. In the Occupied layout, move the landing guard to X 6, Z −11 to clear the unloading slot. Disembark and follow the north-bank track to the warehouse frontage.
 
 ## Ground and cover
 

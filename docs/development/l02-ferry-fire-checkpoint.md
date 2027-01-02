@@ -1,6 +1,6 @@
 # L02 Quay Fire checkpoint
 
-Open the [occupied Quay Fire drill](http://127.0.0.1:5173/?mode=command&arena=ferry-fire&ferry-layout=occupied). Move `reed-ferry-crew` to X 0, Z 8. Board and load the crate, then put `reed-landing-guard` at X −1.5, Z 8 before ignition. The ferry is moored and starts at 4.5% integrity. When the wreck forms, the crew waits aboard until the receiving shore is clear. Move the guard to X −6, Z 11 and then move the evacuated crew to X 0, Z 12. The crate stays aboard the wreck.
+Open the [occupied Quay Fire drill](http://127.0.0.1:5173/?mode=command&arena=ferry-fire&ferry-layout=occupied). Move `reed-ferry-crew` to X 0, Z 8. Board and choose **Load cargo** on the Battlefield commands rail, then put `reed-landing-guard` at X −1.5, Z 8 before ignition. The ferry is moored and starts at 4.5% integrity. When the wreck forms, the crew waits aboard until the receiving shore is clear. Move the guard to X −6, Z 11 and then move the evacuated crew to X 0, Z 12. The crate stays aboard the wreck, and **Unload cargo** shows that the ferry is wrecked.
 
 Choose **Clear** under **Evacuation landing** to run the same fire with no guard in the way. Fire damage precedes transfers on the destruction tick. The wreck retains its position and collision footprint, and each warrior retains their identity and equipment. [Dockside damage rules](../design/water-transport.md#dockside-damage-and-evacuation) · [Battle protocol](../architecture/battle-protocol.md#ferry-shuttle)
 
