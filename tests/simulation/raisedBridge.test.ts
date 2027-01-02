@@ -4,6 +4,7 @@ import {
   parseScenario,
   type CommandOrder,
   type GroundPointMeters,
+  type MoveWaypoint,
   type PositionMeters,
 } from '../../packages/contracts/src/index.js';
 import { createBattleVisibilityGeometry } from '../../packages/simulation/src/perception.js';
@@ -293,6 +294,198 @@ describe('raised bridge over a fordable river', () => {
       battle.dispose();
     }
   }, 25_000);
+
+  it.each(['queued stops', 'tagged Move suffix'] as const)(
+    'crosses a blocked ford in one run using %s and stable waypoint identities',
+    (orderForm) => {
+      const battle = new BattleSession(BATTLE_ID, createRaisedBridgeScenario('blocked-ford'));
+      const deck = { ...RAISED_BRIDGE_DECK_DESTINATION, surfaceId: RAISED_BRIDGE_PLATFORM_ID };
+      const bank = { ...RAISED_BRIDGE_NORTH_DESTINATION, surfaceId: RAISED_BRIDGE_GROUND_ID };
+      const firstRef = { commandId: 'deck', index: 0 };
+      const finalRef =
+        orderForm === 'queued stops'
+          ? { commandId: 'bank', index: 0 }
+          : { commandId: 'deck', index: 1 };
+      const removeDeck = { kind: 'remove-waypoint', target: firstRef } as const;
+      const observeGroup = () =>
+        parseFactionObservation(battle.observe('reed', false, true)).ownGroups[0];
+      const supports = new Set([RAISED_BRIDGE_GROUND_ID]);
+
+      try {
+        if (orderForm === 'queued stops') {
+          expect(submit(battle, 'deck', { kind: 'queue-waypoint', waypoint: deck }).status).toBe(
+            'accepted',
+          );
+          expect(submit(battle, 'bank', { kind: 'queue-waypoint', waypoint: bank }).status).toBe(
+            'accepted',
+          );
+        } else {
+          expect(
+            submit(battle, 'deck', {
+              kind: 'move',
+              destinationMeters: RAISED_BRIDGE_DECK_DESTINATION,
+              destinationSurfaceId: RAISED_BRIDGE_PLATFORM_ID,
+              remainingWaypointsMeters: [bank],
+            }).status,
+          ).toBe('accepted');
+        }
+        expect(battle.tick).toBe(0);
+        expect(submit(battle, 'remove-deck-while-paused', removeDeck)).toMatchObject({
+          status: 'rejected',
+          reason: 'impassable-terrain',
+        });
+        battle.advanceTicks(1);
+        const installed = observeGroup();
+        expect(installed).toMatchObject({
+          activeOrder: {
+            destinationSurfaceId: RAISED_BRIDGE_PLATFORM_ID,
+            remainingWaypointsMeters: [bank],
+          },
+          movement: { commandId: 'deck' },
+          moveWaypointRefs: [firstRef, finalRef],
+        });
+        expect(submit(battle, 'remove-active-deck', removeDeck)).toMatchObject({
+          status: 'rejected',
+          reason: 'impassable-terrain',
+        });
+        expect(observeGroup()).toEqual(installed);
+
+        let visitedDeckStop = false;
+        const final = advanceUntil(
+          battle,
+          ({ movement }) => movement === 'arrived',
+          (_, next) => {
+            supports.add(next.support);
+            if (next.support === RAISED_BRIDGE_PLATFORM_ID && next.position.z === deck.z) {
+              const group = observeGroup();
+              visitedDeckStop = true;
+              expect(next.position).toEqual({ ...RAISED_BRIDGE_DECK_DESTINATION, y: 2.5 });
+              expect(group).toMatchObject({
+                activeOrder: { destinationSurfaceId: RAISED_BRIDGE_GROUND_ID },
+                movement: { commandId: 'deck' },
+                moveWaypointRefs: [finalRef],
+              });
+            }
+          },
+        );
+        expect(visitedDeckStop).toBe(true);
+        expect([...supports]).toEqual([
+          RAISED_BRIDGE_GROUND_ID,
+          RAISED_BRIDGE_SOUTH_RAMP_ID,
+          RAISED_BRIDGE_PLATFORM_ID,
+          RAISED_BRIDGE_NORTH_RAMP_ID,
+        ]);
+        expect(final.position).toEqual({ ...RAISED_BRIDGE_NORTH_DESTINATION, y: 0 });
+        expect(observeGroup().movement?.commandId).toBe('deck');
+        expectExactReplay(battle);
+      } finally {
+        battle.dispose();
+      }
+    },
+    25_000,
+  );
+
+  it('can remove the deck before departure when the resulting route can use the shallow ford', () => {
+    const battle = new BattleSession(BATTLE_ID, createRaisedBridgeScenario());
+    const queue = (id: string, waypoint: MoveWaypoint) =>
+      submit(battle, id, { kind: 'queue-waypoint', waypoint });
+    try {
+      expect(
+        submit(
+          battle,
+          'legacy-to-deck',
+          move(RAISED_BRIDGE_PLATFORM_ID, RAISED_BRIDGE_DECK_DESTINATION),
+        ).status,
+      ).toBe('accepted');
+      battle.advanceTicks(1);
+      expect(battle.observe('reed', false, true).ownGroups[0].moveWaypointRefs).toBeUndefined();
+      const removeDeck = {
+        kind: 'remove-waypoint',
+        target: { commandId: 'legacy-to-deck', index: 0 },
+      } as const;
+      expect(submit(battle, 'remove-legacy', removeDeck)).toMatchObject({
+        status: 'rejected',
+        reason: 'unsupported-order',
+      });
+      expect(
+        queue('bank', { ...RAISED_BRIDGE_NORTH_DESTINATION, surfaceId: RAISED_BRIDGE_GROUND_ID })
+          .status,
+      ).toBe('accepted');
+      expect(submit(battle, 'remove-deck-after-append', removeDeck).status).toBe('accepted');
+      battle.advanceTicks(1);
+      expect(battle.observe('reed', false, true).ownGroups[0]).toMatchObject({
+        activeOrder: { destinationSurfaceId: RAISED_BRIDGE_GROUND_ID },
+        movement: { commandId: 'legacy-to-deck' },
+        moveWaypointRefs: [{ commandId: 'bank', index: 0 }],
+      });
+      expect(
+        advanceUntil(
+          battle,
+          ({ movement }) => movement === 'arrived',
+          (_, current) => {
+            expect(current.support).toBe(RAISED_BRIDGE_GROUND_ID);
+          },
+        ).position,
+      ).toEqual({ ...RAISED_BRIDGE_NORTH_DESTINATION, y: 0 });
+      expectExactReplay(battle);
+    } finally {
+      battle.dispose();
+    }
+  }, 25_000);
+
+  it('requires explicit resting support on bridge waypoints and keeps explicit Move as a replacement', () => {
+    const battle = new BattleSession(BATTLE_ID, createRaisedBridgeScenario('blocked-ford'));
+    try {
+      const deck = { ...RAISED_BRIDGE_DECK_DESTINATION, surfaceId: RAISED_BRIDGE_PLATFORM_ID };
+      const bank = { ...RAISED_BRIDGE_NORTH_DESTINATION, surfaceId: RAISED_BRIDGE_GROUND_ID };
+      expect(
+        submit(battle, 'no-tag', {
+          kind: 'queue-waypoint',
+          waypoint: RAISED_BRIDGE_DECK_DESTINATION,
+        }),
+      ).toMatchObject({
+        status: 'rejected',
+        reason: 'unsupported-order',
+      });
+      expect(
+        submit(battle, 'old-suffix', {
+          kind: 'move',
+          destinationMeters: RAISED_BRIDGE_DECK_DESTINATION,
+          destinationSurfaceId: RAISED_BRIDGE_PLATFORM_ID,
+          remainingWaypointsMeters: [RAISED_BRIDGE_NORTH_DESTINATION],
+        }),
+      ).toMatchObject({ status: 'rejected', reason: 'unsupported-order' });
+      expect(
+        submit(battle, 'ramp-stop', {
+          kind: 'queue-waypoint',
+          waypoint: { x: -6, z: -7.5, surfaceId: RAISED_BRIDGE_SOUTH_RAMP_ID },
+        }),
+      ).toMatchObject({ status: 'rejected', reason: 'impassable-terrain' });
+      expect(submit(battle, 'deck', { kind: 'queue-waypoint', waypoint: deck }).status).toBe(
+        'accepted',
+      );
+      expect(submit(battle, 'bank', { kind: 'queue-waypoint', waypoint: bank }).status).toBe(
+        'accepted',
+      );
+      expect(
+        submit(
+          battle,
+          'replace-crossing',
+          move(RAISED_BRIDGE_PLATFORM_ID, RAISED_BRIDGE_DECK_DESTINATION),
+        ).status,
+      ).toBe('accepted');
+      battle.advanceTicks(1);
+      const group = battle.observe('reed', false, true).ownGroups[0];
+      expect(group.moveWaypointRefs).toBeUndefined();
+      expect(group.movement?.commandId).toBe('replace-crossing');
+      expect(group.activeOrder).toEqual(
+        move(RAISED_BRIDGE_PLATFORM_ID, RAISED_BRIDGE_DECK_DESTINATION),
+      );
+      expectExactReplay(battle);
+    } finally {
+      battle.dispose();
+    }
+  });
 
   it('lets separate singleton groups ascend opposite ramps in the same tick', () => {
     const scenario = createRaisedBridgeScenario('blocked-ford');

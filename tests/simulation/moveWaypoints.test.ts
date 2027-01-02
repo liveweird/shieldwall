@@ -108,6 +108,33 @@ function command(
   };
 }
 
+it('rejects explicit surface tags in ordinary ground queues and Move suffixes', () => {
+  const session = new BattleSession('ground-waypoints', scenario());
+  try {
+    expect(
+      session.submit(
+        'reed',
+        command(session, 'tagged-queue', {
+          kind: 'queue-waypoint',
+          waypoint: { ...end, surfaceId: 'ground' },
+        }),
+      ),
+    ).toMatchObject({ status: 'rejected', reason: 'unsupported-order' });
+    expect(
+      session.submit(
+        'reed',
+        command(session, 'tagged-suffix', {
+          kind: 'move',
+          destinationMeters: corner,
+          remainingWaypointsMeters: [{ ...end, surfaceId: 'ground' }],
+        }),
+      ),
+    ).toMatchObject({ status: 'rejected', reason: 'unsupported-order' });
+  } finally {
+    session.dispose();
+  }
+});
+
 function queue(
   session: BattleSession,
   commandId: string,

@@ -114,7 +114,8 @@
       "properties": {
         "x": { "type": "number" },
         "z": { "type": "number" },
-        "facingRadians": { "$ref": "#/$defs/FacingRadians" }
+        "facingRadians": { "$ref": "#/$defs/FacingRadians" },
+        "surfaceId": { "$ref": "#/$defs/Identifier" }
       }
     },
     "ArenaBoundsMeters": {

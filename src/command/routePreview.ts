@@ -30,6 +30,7 @@ import {
 import {
   OVERLAP_V2_RULESET_ID,
   RAISED_BRIDGE_COMPANIES_RULESET_ID,
+  RAISED_BRIDGE_RULESET_ID,
   supportsRaisedBridgeRuleset,
   supportsMountedFordRuleset,
   supportsTerrainGateRuleset,
@@ -50,7 +51,7 @@ export interface RoutePreview {
   readonly destinationSurfaceId?: string;
   readonly terrainCostMeters?: number;
   readonly reason?: 'mixed-mounts' | 'unaligned-formation' | 'in-transit';
-  readonly stops?: readonly MoveWaypoint[];
+  readonly stops?: readonly (MoveWaypoint & RoutePreviewPoint)[];
   readonly waypointEditKeys?: readonly string[];
   readonly waypointKinds?: readonly ('move' | 'attack')[];
   readonly legs?: readonly RoutePreviewLeg[];
@@ -597,6 +598,72 @@ export function calculateRoutePreview(
   };
 }
 
+function bridgeWaypointRoutePreview(
+  observation: FactionObservation,
+  arena: ArenaBoundsMeters,
+  group: ObservedGroup,
+  destinations: readonly MoveWaypoint[],
+): RoutePreview | null {
+  const members = selectedMembers(observation, group);
+  const [walker] = members;
+  const structure = observation.walkableStructure;
+  if (!structure || group.memberIds.length !== 1 || members.length !== 1) return null;
+  const assignment = observation.ownSurfaceAssignments?.find(
+    ({ entityId }) => entityId === walker.entityId,
+  );
+  if (!assignment) return null;
+
+  const terrain = previewTerrainModel(observation, arena);
+  const geometry = new WalkableStructureGeometry(structure, arena, false, undefined, terrain);
+  const radius = CHARACTER_RADIUS_METERS;
+  const projectedStops = destinations.map((waypoint) => {
+    const supportId = waypoint.surfaceId;
+    const positionMeters =
+      supportId && waypoint.facingRadians === undefined && !geometry.connection(supportId)
+        ? geometry.supportPose(supportId, { x: waypoint.x, z: waypoint.z }, radius)
+        : undefined;
+    const stop = positionMeters ? { ...waypoint, ...positionMeters, supportId } : { ...waypoint };
+    return { positionMeters, supportId, stop };
+  });
+  const stops = projectedStops.map(({ stop }) => stop);
+  const legs: RoutePreviewLeg[] = [];
+  const points: RoutePreviewPoint[] = [];
+  let from = { positionMeters: walker.positionMeters, supportId: assignment.supportId };
+
+  for (const [index, { positionMeters, supportId, stop }] of projectedStops.entries()) {
+    const to = positionMeters && supportId ? { positionMeters, supportId } : undefined;
+    const route = to ? geometry.route(from, to, radius) : undefined;
+    if (!route || !to) {
+      return {
+        kind: 'unreachable',
+        points,
+        destination: stop,
+        destinationSurfaceId: supportId,
+        legs,
+        stops,
+        blockedWaypointIndex: index,
+      };
+    }
+
+    const legPoints = [
+      { ...from.positionMeters, supportId: from.supportId },
+      ...route.map((step) => ({ ...step.positionMeters, supportId: step.supportId })),
+    ];
+    legs.push({ kind: 'formation', points: legPoints });
+    points.push(...(index === 0 ? legPoints : legPoints.slice(1)));
+    from = to;
+  }
+
+  return {
+    kind: 'formation',
+    points,
+    destination: stops[stops.length - 1],
+    destinationSurfaceId: from.supportId,
+    legs,
+    stops,
+  };
+}
+
 /**
  * Estimate an ordered ground march assuming the group reforms at each stop.
  * The same observed conditions apply to every leg. A single-file leg may depict
@@ -608,13 +675,8 @@ export function calculateWaypointRoutePreview(
   destinations: readonly MoveWaypoint[],
 ): RoutePreview | null {
   const group = observation.ownGroups.find((candidate) => candidate.groupId === groupId);
-  if (
-    !group ||
-    !destinations.length ||
-    !observation.arenaBoundsMeters ||
-    observation.walkableStructure
-  )
-    return null;
+  const arena = observation.arenaBoundsMeters;
+  if (!group || !destinations.length || !arena) return null;
 
   const groupMemberIds = new Set(group.memberIds);
   if (
@@ -624,6 +686,11 @@ export function calculateWaypointRoutePreview(
   ) {
     return null;
   }
+
+  if (observation.walkableStructure)
+    return observation.rulesetId === RAISED_BRIDGE_RULESET_ID
+      ? bridgeWaypointRoutePreview(observation, arena, group, destinations)
+      : null;
 
   const members = selectedMembers(observation, group);
   const centroid = memberCentroid(members);

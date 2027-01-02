@@ -1111,6 +1111,7 @@ export interface MoveWaypoint {
   x: number;
   z: number;
   facingRadians?: FacingRadians;
+  surfaceId?: Identifier;
 }
 export interface WarDogOrder {
   kind: 'war-dog';
