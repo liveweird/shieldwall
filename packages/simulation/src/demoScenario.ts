@@ -351,7 +351,6 @@ export function createSkirmishScenario(size: 12 | 40 = 12): Scenario {
 export function createTargetedChargeSkirmishScenario(): Scenario {
   return {
     ...createSkirmishScenario(),
-    scenarioId: 'targeted-charge-skirmish-12v12',
     rulesetId: TARGETED_CHARGE_SKIRMISH_RULESET_ID,
   };
 }
