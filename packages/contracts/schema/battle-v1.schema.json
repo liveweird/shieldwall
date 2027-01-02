@@ -4980,8 +4980,13 @@
             },
             "rate": {
               "$ref": "#/$defs/BattleRate"
+            },
+            "pauseAtTick": {
+              "$ref": "#/$defs/Tick"
             }
-          }
+          },
+          "if": { "required": ["rate"], "properties": { "rate": { "const": 0 } } },
+          "then": { "properties": { "pauseAtTick": false } }
         },
         {
           "type": "object",

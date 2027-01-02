@@ -76,3 +76,14 @@ Open **Shield Drop** and choose a trial comparison. The injured flank trial appl
 | Injured flank under the previous rule | Same left-arm hit at tick 9 | Shield stays held and unbraced |
 
 The observed shield disappears from the hand at both camera distances and remains on the ground through pause. A later centered attack can reach the warrior’s former shield coverage without a shield interception. A shield stowed on an archer’s back keeps its mass and rear protection through an actual left-arm wound and subsequent switch to melee. The simulation assigns shield IDs at setup, so an earlier unseen drop cannot affect a later visible shield’s identity. Shield pickup stays in the L19 backlog.
+
+## Leg Wound trial
+
+Open **Leg Wound** and play the opening. The Worker pauses at the tick-9 contact, even at 4×. Issue the preset Move to X0/Z−6 while paused, then resume. Changing **Opening strike** restarts the scenario with the same defender, seed, equipment and route. The attacker lands either the flank cut or the centered shield block.
+
+| Opening contact | Move executes | Arrival | Travel | First step speed |
+| --- | ---: | ---: | ---: | ---: |
+| Left-leg cut, severity 0.586747 | 10 | 147 | 138 ticks | 1.318 m/s |
+| Shield block | 10 | 120 | 111 ticks | 1.629 m/s |
+
+Both defenders stayed steady and reached the six-metre destination with no additional wounds. In the exact trace, the fresh cut produced 23 faction-private ground marks and 0.729% blood loss at arrival. The shield-block trace had zero marks and blood loss. Both replays matched byte for byte. The comparison uses the existing Engagement Stance ruleset and ordinary Move speed and damage calculations.

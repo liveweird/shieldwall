@@ -670,6 +670,7 @@ export type WorkerRequestPayload =
   | {
       kind: 'set-rate';
       rate: BattleRate;
+      pauseAtTick?: Tick;
     }
   | {
       kind: 'set-suspended';

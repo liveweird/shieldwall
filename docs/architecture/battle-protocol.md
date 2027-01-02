@@ -242,6 +242,8 @@ The scheduler rounds absolute monotonic wall timestamps to integer microseconds 
 
 Each scheduler pulse permits at most eight consecutive ticks. If more are due, whole-step wall-time debt is discarded and overload is reported. The fraction remaining can contribute toward the next tick. There are no skipped gameplay ticks or altered physics time steps. The worker reports requested rate, suspension, pulse step count, elapsed wall time, overload and discontinuity separately from gameplay observations. The eventual tactical UI can aggregate effective elapsed speed from these diagnostics.
 
+A player `set-rate` request can pair a positive rate with `pauseAtTick`. The Worker executes at most the ticks remaining to that boundary, then reports zero requested rate. A boundary already reached pauses on receipt. A later rate request replaces the boundary, and suspension preserves it. Leg Wound uses this control to present the same paused opening before the player submits Move.
+
 ## Replay and verification
 
 The replay file includes scenario and ruleset identity, the initial scenario, the seed, simulation behavior revision, tick-stamped submission attempts and lifecycle outcomes, and the final tick. Movement traces include final observations for both factions. These are privileged headless diagnostics. The headless replay adapter validates the schema, verifies metadata and order/tick constraints, resubmits commands through normal session ingress at recorded tick boundaries and compares the resulting trace, including movement observations when present. Wall-clock rate, delays and hardware measurements are excluded. The legacy trace format remains supported.

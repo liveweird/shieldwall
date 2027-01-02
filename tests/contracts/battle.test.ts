@@ -174,6 +174,17 @@ describe('versioned battle contracts', () => {
       payload: { kind: 'set-rate', rate: 4 },
     };
     expect(parseWorkerRequest(request)).toEqual(request);
+    const boundedRate = { ...request, payload: { kind: 'set-rate', rate: 4, pauseAtTick: 9 } };
+    expect(parseWorkerRequest(boundedRate)).toEqual(boundedRate);
+    for (const payload of [
+      { kind: 'set-rate', rate: 0, pauseAtTick: 9 },
+      { kind: 'set-rate', rate: 1, pauseAtTick: -1 },
+      { kind: 'set-rate', rate: 1, pauseAtTick: 1.5 },
+      { kind: 'set-rate', rate: 1, pauseAtTick: Number.MAX_SAFE_INTEGER + 1 },
+      { kind: 'observe', pauseAtTick: 9 },
+    ]) {
+      expect(() => parseWorkerRequest({ ...request, payload })).toThrow(ContractError);
+    }
     expect(() =>
       parseWorkerRequest({ ...request, payload: { kind: 'set-rate', rate: 3 } }),
     ).toThrow(ContractError);
