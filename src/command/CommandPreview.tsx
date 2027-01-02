@@ -203,7 +203,7 @@ import {
   COMBINED_CARRIAGE_TARGET,
   COMBINED_CART_TARGET,
   COMBINED_MOUNT_TARGET,
-  createCombinedSharedAttackScenario,
+  createCombinedEngagementModeScenario,
   createCombinedSkirmishScenario,
 } from '../../packages/simulation/src/combinedSkirmishScenario.js';
 import {
@@ -2046,7 +2046,7 @@ function createCommandScenario() {
     case 'combined-skirmish': {
       const scenario =
         combinedSkirmishSize === 24 && !combinedBowCommitment && !isSpectatorMode
-          ? createCombinedSharedAttackScenario({ seed: combinedSeed })
+          ? createCombinedEngagementModeScenario({ seed: combinedSeed })
           : createCombinedSkirmishScenario(combinedSkirmishSize, {
               bowCommitment: combinedBowCommitment,
             });
@@ -2357,6 +2357,17 @@ function engagementModeValue(
         ENGAGEMENT_MODES[mode].combatFormation === combatFormation,
     ) ?? 'custom'
   );
+}
+
+function engagementModePendingReason(
+  observation: FactionObservation,
+  groups: readonly ObservedGroup[],
+  lifecycles: readonly LifecycleEntry[],
+): string | undefined {
+  if (selectionHasPendingRegroup(observation, groups, lifecycles))
+    return PENDING_REGROUP_UNAVAILABLE;
+  if (selectedTransportTransitions(observation, groups, lifecycles).size)
+    return 'Wait for mounting, dismounting, or harnessing to finish.';
 }
 
 function canSetGroupEngagementMode(observation: FactionObservation, group: ObservedGroup): boolean {
@@ -5561,6 +5572,12 @@ function CommandBattle({
     commandGroups.length > 0 &&
     commandGroups.length === selectedCommandIds.size &&
     commandGroups.every((group) => canSetGroupEngagementMode(observation, group));
+  const engagementModeUnavailable =
+    commandUnavailable ??
+    commandTransportUnavailable ??
+    (canSetEngagementMode
+      ? engagementModePendingReason(observation, commandGroups, lifecycles)
+      : undefined);
   const engagementMode = canSetEngagementMode
     ? engagementModeValue(
         commandGroups.map((group) =>
@@ -5596,10 +5613,11 @@ function CommandBattle({
     const groups = current.ownGroups.filter((group) => ids.has(group.groupId));
     if (
       groups.length !== ids.size ||
+      engagementModePendingReason(current, groups, lifecyclesRef.current) ||
       groups.some(
         (group) =>
           !canSetGroupEngagementMode(current, group) ||
-          !canPlaceGroupMove(current, group) ||
+          !canPlaceGroupMove(current, group, lifecyclesRef.current) ||
           !commandGroups.some(
             ({ groupId, revision }) => groupId === group.groupId && revision === group.revision,
           ),
@@ -6888,34 +6906,44 @@ function CommandBattle({
             </div>
 
             {engagementMode !== undefined && (
-              <label>
-                Engagement mode
-                <select
-                  value={engagementMode}
-                  disabled={ordersDisabled || commandTransportUnavailable !== undefined}
-                  onChange={(event) => {
-                    const mode = engagementModeOptions.find(
-                      (candidate) => candidate === event.target.value,
-                    );
-                    if (mode) issueEngagementMode(mode);
-                  }}
-                >
-                  <option value="default" disabled>
-                    Scenario default
-                  </option>
-                  <option value="custom" disabled>
-                    Custom
-                  </option>
-                  <option value="mixed" disabled>
-                    Mixed
-                  </option>
-                  {engagementModeOptions.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {engagementModeLabels[mode]}
+              <>
+                <label>
+                  Engagement mode
+                  <select
+                    value={engagementMode}
+                    disabled={ordersDisabled || engagementModeUnavailable !== undefined}
+                    aria-describedby={
+                      engagementModeUnavailable ? 'engagement-mode-unavailable' : undefined
+                    }
+                    onChange={(event) => {
+                      const mode = engagementModeOptions.find(
+                        (candidate) => candidate === event.target.value,
+                      );
+                      if (mode) issueEngagementMode(mode);
+                    }}
+                  >
+                    <option value="default" disabled>
+                      Scenario default
                     </option>
-                  ))}
-                </select>
-              </label>
+                    <option value="custom" disabled>
+                      Custom
+                    </option>
+                    <option value="mixed" disabled>
+                      Mixed
+                    </option>
+                    {engagementModeOptions.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {engagementModeLabels[mode]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {engagementModeUnavailable && (
+                  <p className="command-preview__field-help" id="engagement-mode-unavailable">
+                    {engagementModeUnavailable}
+                  </p>
+                )}
+              </>
             )}
 
             {canSetCombatFormation && (

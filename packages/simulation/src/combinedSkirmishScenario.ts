@@ -11,6 +11,7 @@ import {
 } from '../../contracts/src/index.js';
 import {
   BOW_COMMITMENT_RULESET_ID,
+  COMBINED_ENGAGEMENT_MODE_RULESET_ID,
   COMBINED_SHARED_ATTACK_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
 } from './rulesets.js';
@@ -341,5 +342,13 @@ export function createCombinedSharedAttackScenario({ seed }: { seed?: number } =
     ...scenario,
     rulesetId: COMBINED_SHARED_ATTACK_RULESET_ID,
     seed: seed ?? scenario.seed,
+  };
+}
+
+/** The authored 24-actor mixed battle with opt-in foot engagement modes. */
+export function createCombinedEngagementModeScenario(options: { seed?: number } = {}): Scenario {
+  return {
+    ...createCombinedSharedAttackScenario(options),
+    rulesetId: COMBINED_ENGAGEMENT_MODE_RULESET_ID,
   };
 }

@@ -163,8 +163,10 @@ import {
   WAR_DOG_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
   COMBINED_SHARED_ATTACK_RULESET_ID,
+  COMBINED_ENGAGEMENT_MODE_RULESET_ID,
   BOW_COMMITMENT_RULESET_ID,
   supportsCombinedSkirmishRuleset,
+  supportsCombinedSharedAttack,
   supportsMountedAttack,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   MOUNTED_FORD_RULESET_ID,
@@ -213,6 +215,7 @@ import {
   ARCHER_DISTRIBUTION_RULESET_ID,
   supportsEngagementStance,
   supportsEngagementModes,
+  supportsReactiveBowReplies,
   supportsWeaponLoss,
   supportsWeaponPickup,
   STRUCTURES_RULESET_ID,
@@ -555,6 +558,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return WAR_DOG_RULESET_ID;
     case COMBINED_SKIRMISH_RULESET_ID:
     case COMBINED_SHARED_ATTACK_RULESET_ID:
+    case COMBINED_ENGAGEMENT_MODE_RULESET_ID:
       return rulesetId;
     case BOW_COMMITMENT_RULESET_ID:
       return BOW_COMMITMENT_RULESET_ID;
@@ -2499,8 +2503,7 @@ export class BattleSession {
           this.shootingEntityIds(automatic),
           this.meleeRequestedIds(automatic),
         );
-        if (this.scenario.rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID)
-          this.rememberBowReplies(automatic);
+        if (supportsReactiveBowReplies(this.scenario.rulesetId)) this.rememberBowReplies(automatic);
       }
       if (this.walkableStructure) {
         this.advanceSurfaceMovement();
@@ -3879,7 +3882,7 @@ export class BattleSession {
     sight: VisualFrame,
   ): EnemyContact | undefined {
     const contact = this.visibleAttackContact(factionId, targetId, sight);
-    if (!contact || this.scenario.rulesetId !== COMBINED_SHARED_ATTACK_RULESET_ID) return contact;
+    if (!contact || !supportsCombinedSharedAttack(this.scenario.rulesetId)) return contact;
 
     // Match the observation's joint-visibility rule at this exact sight snapshot.
     // A concealed mount or vehicle must not change the order's public result.
@@ -4499,7 +4502,7 @@ export class BattleSession {
   } {
     const outcomes: CommandOutcome[] = [];
     let ordersExecuted = false;
-    const sharedAttack = this.scenario.rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID;
+    const sharedAttack = supportsCombinedSharedAttack(this.scenario.rulesetId);
     let targetSight: VisualFrame | undefined;
     const due: PendingCommand[] = [];
     for (let index = this.pending.length - 1; index >= 0; index -= 1) {
@@ -8790,7 +8793,7 @@ export class BattleSession {
   }
 
   private advanceAttackWaypoints(targetSight?: VisualFrame): void {
-    const sharedAttack = this.scenario.rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID;
+    const sharedAttack = supportsCombinedSharedAttack(this.scenario.rulesetId);
     for (const installed of this.groups.values()) {
       let group = installed;
       while (group.activeOrder.kind === 'move') {
@@ -9544,7 +9547,7 @@ export class BattleSession {
           : automaticCombatIntent(entity, engagementStance, contacts);
         if (intent) intents.set(id, intent);
         else if (
-          this.scenario.rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID &&
+          supportsReactiveBowReplies(this.scenario.rulesetId) &&
           engagementStance === 'attack-when-engaged' &&
           this.hasAttackBow(entity)
         ) {
@@ -10112,6 +10115,7 @@ export class BattleSession {
       acquisitionSight && this.mountedCombatContext(acquisitionSight, horseHits),
       meleeTargets,
       orderedCombatTargets(automatic),
+      this.scenario.rulesetId === COMBINED_ENGAGEMENT_MODE_RULESET_ID,
     );
     ranged?.acquireAttacks(
       tick,
@@ -10121,8 +10125,7 @@ export class BattleSession {
       acquisitionSight,
       orderedCombatTargets(automatic),
     );
-    if (this.scenario.rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID)
-      this.rememberBowReplies(automatic);
+    if (supportsReactiveBowReplies(this.scenario.rulesetId)) this.rememberBowReplies(automatic);
     this.refreshShieldBraces();
     if (this.packDelivery) this.advancePackDelivery();
     this.publishPerception();
