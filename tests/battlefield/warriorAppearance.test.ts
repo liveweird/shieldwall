@@ -35,6 +35,50 @@ describe('warrior appearance', () => {
     }
   });
 
+  it.each(['green-pike', 'green-pike-low'])(
+    '%s includes the upper beard in its tint and protects the cheek and collar',
+    async (asset) => {
+      const engine = new NullEngine();
+      const scene = new Scene(engine);
+      try {
+        const bytes = await readFile(new URL(`../../public/assets/${asset}.glb`, import.meta.url));
+        const container = await loadWarriorContainer(bytes, scene);
+        const body = container.meshes.find(
+          (mesh): mesh is Mesh => mesh.name === 'Body' && mesh instanceof Mesh,
+        );
+        if (!body) throw new Error('Green Pike body mesh is missing.');
+        const strands = new Set<number>(body.metadata.gltf.extras.strands);
+        const positions = vertexData(body, VertexBuffer.PositionKind);
+        const millimeters = 836 / 1.94;
+        const upperBeard: number[] = [];
+        const cheeksAndCollar: number[] = [];
+        for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+          const x = 5 - positions[vertex * 3] * millimeters;
+          const y = positions[vertex * 3 + 1] * millimeters - 425;
+          const z = positions[vertex * 3 + 2] * millimeters;
+          const side = 0.84 * x - 0.54 * z;
+          const forward = 0.54 * x + 0.84 * z;
+          if (Math.abs(side - 7) < 55 && y > 266 && y < 291 && forward > 66)
+            upperBeard.push(vertex);
+          if (
+            (Math.abs(side - 6) < 31 && y > 308 && y < 332 && forward > 30) ||
+            (side > -77 && side < -18 && y > 195 && y < 234 && forward > -28)
+          )
+            cheeksAndCollar.push(vertex);
+        }
+        expect(upperBeard.length).toBeGreaterThan(0);
+        expect(upperBeard.filter((vertex) => strands.has(vertex)).length).toBeGreaterThan(
+          upperBeard.length * 0.8,
+        );
+        expect(cheeksAndCollar.length).toBeGreaterThan(0);
+        expect(cheeksAndCollar.every((vertex) => !strands.has(vertex))).toBe(true);
+      } finally {
+        scene.dispose();
+        engine.dispose();
+      }
+    },
+  );
+
   it.each([
     ['green-pike', 'reed-wall', 'infantry'],
     ['green-pike-low', 'reed-wall', 'infantry'],

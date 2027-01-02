@@ -109,22 +109,53 @@ function fitEquipment(name, p, [x, y, z], lo, hi) {
   }
 }
 
-function hairMask(body, albedo, info) {
-  // Select warm, low-red blond strands inside the head volume. Store only their
-  // vertex indices so runtime variations don't require texture readbacks.
+// The upper beard edge, traced in the sculpt's head frame from its
+// left sideburn over the moustache to the right sideburn.
+const beardOutline = [
+  [-46, 331],
+  [-41, 281],
+  [-31, 275],
+  [-24, 279],
+  [-9, 292],
+  [12, 299],
+  [20, 297],
+  [28, 291],
+  [38, 282],
+  [43, 278],
+  [48, 302],
+  [52, 331],
+];
 
+function beardTopAt(side) {
+  const edge = beardOutline.findIndex(([right]) => right > side);
+  if (edge < 1) return Infinity;
+  const [left, leftHeight] = beardOutline[edge - 1];
+  const [right, rightHeight] = beardOutline[edge];
+  return leftHeight + ((side - left) / (right - left)) * (rightHeight - leftHeight);
+}
+
+function hairMask(body, albedo, { width, height }) {
   const strands = [];
   for (const [i, [x, y, z]] of body.points.entries()) {
-    if (y < 205 || y > 319 || x < -134 || x > 93) continue;
-    // Skin highlights and the shoulder braid can be close to blond in the
-    // source atlas. Protect the cheeks, eyes and collar from hair dye.
-    const forward = 0.84 * (z + 30) + 0.54 * (x + 35);
-    if ((forward > 27 && y > 262) || (forward > -15 && y < 218)) continue;
-    const u = Math.floor(body.uvs[i * 2] * info.width),
-      v = Math.floor(body.uvs[i * 2 + 1] * info.height);
-    const offset = (v * info.width + u) * 3;
+    if (y < 235 || y > 331 || x < -134 || x > 93) continue;
+    const forward = 0.54 * (x + 35) + 0.84 * (z + 30);
+    const side = 0.84 * (x + 35) - 0.54 * (z + 30);
+
+    // The projected cheek boundary protects face highlights even where
+    // they have a similar color to the moustache. The depth test avoids
+    // cutting the hair behind the ears with the front outline.
+    if (forward > 27 && y > beardTopAt(side)) continue;
+    // Leave the golden collar cord below the hairline at its source color.
+    if (y < 245 && forward < 50) continue;
+
+    // The matte ochre strands have less red than the exposed skin. Keep
+    // the lips out even where the texture blends into the moustache.
+    if (forward > 41 && Math.hypot((side - 10) / 13, (y - 278) / 4) < 1) continue;
+    const u = Math.min(width - 1, Math.floor(body.uvs[i * 2] * width));
+    const v = Math.min(height - 1, Math.floor(body.uvs[i * 2 + 1] * height));
+    const offset = (v * width + u) * 3;
     const [r, g, b] = albedo.subarray(offset, offset + 3);
-    if (r > g * 1.08 && r < g * 1.46 && b < g * 0.85 && g > 42) strands.push(i);
+    if (r > g * 1.08 && r < g * 1.47 && b < g * 0.85 && g > 42) strands.push(i);
   }
 
   return strands;
