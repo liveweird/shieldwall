@@ -11,6 +11,8 @@ const commandIcons = {
   shoot: 'M5 3c9 0 16 7 16 16L5 3Zm2 14L21 3m-5 0h5v5M3 21l4-4',
   mount: 'M4 20h10m-5 0V5m-4 4 4-4 4 4m1 5h6v4h-6',
   dismount: 'M4 20h10m-5-2V3m-4 11 4 4 4-4m1-8h6v4h-6',
+  harness: 'M3 9h6v6H3zm12 0h6v6h-6zm-6 3h6',
+  unharness: 'M3 9h6v6H3zm12 0h6v6h-6zm-5 5 4-4',
 } as const;
 
 export type BattlefieldCommandIcon = keyof typeof commandIcons;

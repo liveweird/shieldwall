@@ -313,6 +313,8 @@ The Raised Deck walker can queue a platform stop and a ground stop at the same m
 
 Show **Withdraw facing held** as a battlefield command when the selection shares ordinary foot withdrawal. Use the existing destination coordinates. Apply one relative translation to eligible formations and preserve each group’s facing, including when replacing an active passage plan. Require the authoritative formation footprints for a shared terrain withdrawal. When an older terrain drill cannot publish them, allow individual withdrawals.
 
+Give the draft driver one Harness horse and Unharness slot. Switch the label when the observed attachment changes. Require selection of the driver alone, a visible horse lined up with an owned vehicle, and clear observed access. Explain a pending order or visible obstruction while leaving the draft status and drive controls available. The simulation checks the attachment again when the order runs.
+
 ### Tactical HUD
 
 Give most of the playable viewport to the battlefield. Keep time controls and the objective visible, and group selection, movement, and combat actions in one command rail. Put the scenario library behind a single action. Use disclosures for display settings, perception controls, formation editing, regrouping, and the field briefing. On narrow windows, stack the command rail beneath the battlefield and keep controls reachable without horizontal scrolling. The title menu leads to skirmishes, scenario setup, the campaign, and spectator mode.
