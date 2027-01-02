@@ -3847,7 +3847,9 @@
           "if": {
             "required": ["rulesetId"],
             "properties": {
-              "rulesetId": { "enum": ["l13-infantry-charge-v1", "m2-ai-skirmish-v2"] }
+              "rulesetId": {
+                "enum": ["l13-infantry-charge-v1", "m2-ai-skirmish-v2", "m2-ai-skirmish-v3"]
+              }
             }
           },
           "then": { "required": ["infantryCharges"], "properties": { "infantryCharges": true } },
@@ -3912,7 +3914,7 @@
             "if": {
               "not": {
                 "required": ["rulesetId"],
-                "properties": { "rulesetId": { "const": "m3-perception-v2" } }
+                "properties": { "rulesetId": { "enum": ["m3-perception-v2", "m2-ai-skirmish-v3"] } }
               }
             },
             "then": {

@@ -200,6 +200,8 @@ import {
   supportsLocalGuard,
   INFANTRY_CHARGE_RULESET_ID,
   TARGETED_CHARGE_SKIRMISH_RULESET_ID,
+  FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID,
+  supportsTargetedChargeSkirmishRuleset,
   WEAPON_LOSS_RULESET_ID,
   SHIELD_GRIP_RULESET_ID,
   WEAPON_PICKUP_RULESET_ID,
@@ -479,7 +481,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case SKIRMISH_RULESET_ID:
       return SKIRMISH_SESSION_BUILD;
     case TARGETED_CHARGE_SKIRMISH_RULESET_ID:
-      return TARGETED_CHARGE_SKIRMISH_RULESET_ID;
+    case FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID:
+      return rulesetId;
     case RANGED_RULESET_ID:
       return RANGED_SESSION_BUILD;
     case PERCEPTION_RULESET_ID:
@@ -980,7 +983,7 @@ export function usesRapierSpatialQueries(rulesetId: string): boolean {
 export function supportsSkirmishRuleset(rulesetId: string): boolean {
   return (
     rulesetId === SKIRMISH_RULESET_ID ||
-    rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID ||
+    supportsTargetedChargeSkirmishRuleset(rulesetId) ||
     rulesetId === FERRY_CONTESTED_RULESET_ID ||
     (!supportsOverlapCombatRuleset(rulesetId) && supportsRangedRuleset(rulesetId))
   );
@@ -1155,6 +1158,7 @@ export class BattleSession {
   private groundWetness = 0;
   private snowCover = 0;
   private visibilityGeometry?: VisibilityGeometry;
+  private flatEngagementGeometry?: VisibilityGeometry;
   private readonly perceptionMemory?: PerceptionMemory;
   private readonly observationProjection?: ObservationProjection;
   private readonly acoustics?: AcousticSystem;
@@ -1695,7 +1699,7 @@ export class BattleSession {
     }
     if (
       this.scenario.rulesetId === INFANTRY_CHARGE_RULESET_ID ||
-      this.scenario.rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID
+      supportsTargetedChargeSkirmishRuleset(this.scenario.rulesetId)
     )
       this.infantryCharges = new InfantryCharges();
     this.refreshShieldBraces();
@@ -3171,7 +3175,7 @@ export class BattleSession {
       schemaVersion: SCHEMA_VERSION,
       battleId: this.battleId,
       scenarioId: this.scenario.scenarioId,
-      ...(this.perceptionFrame || this.scenario.rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID
+      ...(this.perceptionFrame || supportsTargetedChargeSkirmishRuleset(this.scenario.rulesetId)
         ? { rulesetId: this.scenario.rulesetId }
         : {}),
       factionId,
@@ -3748,22 +3752,18 @@ export class BattleSession {
         return this.surfaceMoveRejection(group, order);
       }
       if (order.kind === 'charge' || order.style === 'charge') {
-        const eligible =
-          this.scenario.rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID
-            ? order.kind === 'charge' &&
-              group.movementMemberIds.length > 0 &&
-              group.movementMemberIds.every(
-                (id) =>
-                  this.canJoinSkirmishCharge(this.entityById.get(id)!) &&
-                  !this.infantryCharges?.hasActiveAttempt(id, this.currentTick),
-              )
-            : this.infantryCharges
-              ? group.movementMemberIds.length > 0 &&
-                group.movementMemberIds.every(
-                  (id) => this.entityById.get(id)!.speciesId === 'human',
-                )
-              : this.mounts &&
-                this.mountedOnlyGroupMembers(group).length === group.memberIds.length;
+        const eligible = supportsTargetedChargeSkirmishRuleset(this.scenario.rulesetId)
+          ? order.kind === 'charge' &&
+            group.movementMemberIds.length > 0 &&
+            group.movementMemberIds.every(
+              (id) =>
+                this.canJoinSkirmishCharge(this.entityById.get(id)!) &&
+                !this.infantryCharges?.hasActiveAttempt(id, this.currentTick),
+            )
+          : this.infantryCharges
+            ? group.movementMemberIds.length > 0 &&
+              group.movementMemberIds.every((id) => this.entityById.get(id)!.speciesId === 'human')
+            : this.mounts && this.mountedOnlyGroupMembers(group).length === group.memberIds.length;
         if (!eligible) return 'unsupported-order';
       }
       if (
@@ -8220,7 +8220,7 @@ export class BattleSession {
       for (const id of group.movementMemberIds) {
         const entity = this.entityById.get(id)!;
         if (
-          this.scenario.rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID
+          supportsTargetedChargeSkirmishRuleset(this.scenario.rulesetId)
             ? this.canJoinSkirmishCharge(entity)
             : canEngage(entity)
         )
@@ -9146,6 +9146,9 @@ export class BattleSession {
     if (!engaging.length) return;
 
     const sight = this.makePerceptionFrame();
+    const personalSight = engaging.some((group) => this.usesFlatEngagementMode(group))
+      ? this.makeFlatEngagementFrame()
+      : undefined;
     for (const group of engaging) {
       const orderCommandId = group.movement?.commandId;
       let anchors = this.combatFormationAnchors.get(group.groupId);
@@ -9155,8 +9158,9 @@ export class BattleSession {
       }
       const members = group.movementMemberIds.map((id) => this.entityById.get(id)!);
       const { obstacles } = this.layoutFor(group.factionId);
+      const groupSight = this.usesFlatEngagementMode(group) ? personalSight : sight;
       const visibleOpponents =
-        !sight && this.scenario.contactPolicy === 'all-visible-sandbox'
+        !groupSight && this.scenario.contactPolicy === 'all-visible-sandbox'
           ? this.entities.filter(
               (entity) => entity.factionId !== group.factionId && !entity.condition?.incapacitated,
             )
@@ -9177,7 +9181,7 @@ export class BattleSession {
         ) {
           const approaches = localCombatApproaches(
             entity,
-            sight?.contactsFor(entityId) ?? visibleOpponents,
+            groupSight?.contactsFor(entityId) ?? visibleOpponents,
             this.entities,
             obstacles,
           );
@@ -9476,8 +9480,9 @@ export class BattleSession {
 
   private automaticCombatIntents(
     sight = this.perceptionFrame,
+    modeSight = sight,
   ): ReadonlyMap<string, CombatIntent> | undefined {
-    const useStance = supportsEngagementModes(this.scenario.rulesetId) && sight !== undefined;
+    const useStance = supportsEngagementModes(this.scenario.rulesetId) && modeSight !== undefined;
     const intents = new Map<string, CombatIntent>();
     for (const group of this.groups.values()) {
       const mountedTarget = group.mountedAttackTargetId;
@@ -9513,7 +9518,9 @@ export class BattleSession {
       if (!useStance) continue;
       const { activeOrder, engagementStance, movement } = group;
       if (!engagementStance || engagementStance === 'remain-passive') continue;
+      const localEngage = this.usesFlatEngagementMode(group) && activeOrder.kind === 'engage';
       const mayDefend =
+        localEngage ||
         activeOrder.kind === 'hold' ||
         activeOrder.kind === 'shoot' ||
         (movement?.status === 'arrived' &&
@@ -9528,12 +9535,10 @@ export class BattleSession {
           (activeOrder.kind === 'shoot' && (entity.ammunition?.arrowsRemaining ?? 0) > 0)
         )
           continue;
-        const contacts = sight.contactsFor(id);
-        const intent: CombatIntent | undefined = automaticCombatIntent(
-          entity,
-          engagementStance,
-          contacts,
-        );
+        const contacts = modeSight.contactsFor(id);
+        const intent: CombatIntent | undefined = localEngage
+          ? { kind: 'melee', targets: new Set(contacts.map(({ entityId }) => entityId)) }
+          : automaticCombatIntent(entity, engagementStance, contacts);
         if (intent) intents.set(id, intent);
         else if (
           this.scenario.rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID &&
@@ -9592,7 +9597,7 @@ export class BattleSession {
   }
 
   private engagedEntityIds(
-    automatic?: ReadonlyMap<string, AutomaticCombatIntent>,
+    automatic?: ReadonlyMap<string, CombatIntent>,
     acquiring = false,
   ): Set<string> {
     const ids = new Set(
@@ -9620,11 +9625,14 @@ export class BattleSession {
         }),
     );
     for (const [id, intent] of automatic ?? []) {
-      const weapon = this.entityById.get(id)!.weaponState;
+      const entity = this.entityById.get(id)!;
       if (
         intent.kind === 'melee' &&
+        (this.scenario.rulesetId !== FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID ||
+          (!this.infantryCharges?.isRecovering(id, this.currentTick) &&
+            (!acquiring || intent.orderedTarget !== undefined || canEngage(entity)))) &&
         (!acquiring || !this.formationContactRelieving.has(id)) &&
-        (weapon === undefined || weapon.mode === 'melee')
+        (entity.weaponState === undefined || entity.weaponState.mode === 'melee')
       )
         ids.add(id);
     }
@@ -9679,6 +9687,19 @@ export class BattleSession {
     return new Map(
       this.scenario.factionIds.map((factionId) => [factionId, this.legacyEnemyContacts(factionId)]),
     );
+  }
+
+  private usesFlatEngagementMode(group: GroupState): boolean {
+    return (
+      this.scenario.rulesetId === FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID &&
+      group.engagementStance !== undefined
+    );
+  }
+
+  /** A private combat snapshot, separate from the public flat skirmish contact policy. */
+  private makeFlatEngagementFrame(): VisualFrame {
+    this.flatEngagementGeometry ??= createBattleVisibilityGeometry(this.physicalLayout.obstacles);
+    return createVisualFrame(this.currentTick, this.entities, this.flatEngagementGeometry);
   }
 
   private makePerceptionFrame(): VisualFrame | undefined {
@@ -10108,7 +10129,20 @@ export class BattleSession {
     this.refreshShieldBraces();
     const previousGroups = this.moraleSystem ? this.moraleGroups() : [];
     const previousLeaders = this.moraleProjection?.leaderByGroup;
-    const automatic = this.automaticCombatIntents();
+    const modeSight =
+      this.scenario.rulesetId === FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID &&
+      [...this.groups.values()].some((group) => this.usesFlatEngagementMode(group))
+        ? this.makeFlatEngagementFrame()
+        : undefined;
+    const automatic = this.automaticCombatIntents(undefined, modeSight);
+    const modeTargets =
+      modeSight && automatic
+        ? new Map(
+            [...automatic].flatMap(([id, intent]) =>
+              intent.kind === 'melee' ? [[id, intent.targets] as const] : [],
+            ),
+          )
+        : undefined;
     this.meleeCombat!.advance(
       this.currentTick,
       this.entities,
@@ -10118,7 +10152,7 @@ export class BattleSession {
       (incapacitatedIds) => {
         this.removeIncapacitatedMembers(incapacitatedIds);
         this.refreshShieldBraces();
-        return this.engagedEntityIds(automatic);
+        return this.engagedEntityIds(automatic, modeSight !== undefined);
       },
       this.moraleSystem && previousLeaders
         ? (incapacitatedIds) => {
@@ -10137,11 +10171,12 @@ export class BattleSession {
             else this.refreshMoraleProjection();
             this.reconcileMovementParticipants();
             this.refreshShieldBraces();
-            return this.engagedEntityIds(automatic);
+            return this.engagedEntityIds(automatic, modeSight !== undefined);
           }
         : undefined,
       orderedCombatTargets(automatic),
       this.infantryCharges,
+      modeTargets,
     );
     this.refreshShieldBraces();
   }

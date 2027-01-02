@@ -45,18 +45,17 @@ import {
 } from '../../packages/simulation/src/engagementStance.js';
 import {
   DRAFT_TRANSPORT_RULESET_ID,
-  ENGAGEMENT_MODE_SKIRMISH_RULESET_ID,
   INFANTRY_CHARGE_RULESET_ID,
   MOUNTED_CHARGE_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
   RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
   RAISED_BRIDGE_RULESET_ID,
-  TARGETED_CHARGE_SKIRMISH_RULESET_ID,
   supportsCombinedSkirmishRuleset,
   supportsEngagementModes,
   supportsEngagementStance,
   supportsMountedAttack,
   supportsMountedFordRuleset,
+  supportsTargetedChargeSkirmishRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
 import { WATER_DELIVERY_HANDLER_QUERY } from '../battlefield/dromedaryHandlerArt.js';
@@ -65,6 +64,7 @@ import {
   createChokepointScenario,
   createConditionScenario,
   createEngagementModeSkirmishScenario,
+  createFlatEngagementModeSkirmishScenario,
   createMeleeScenario,
   createMoraleScenario,
   createSkirmishScenario,
@@ -1917,9 +1917,10 @@ function createCommandScenario() {
       return scenario;
     }
     case 'skirmish':
-      return skirmishSize === 12 && !isSpearmanArtPreview
+      if (skirmishSize !== 12 || isSpearmanArtPreview) return createSkirmishScenario(skirmishSize);
+      return contactPolicy === 'hidden' || isSpectatorMode
         ? createTargetedChargeSkirmishScenario()
-        : createSkirmishScenario(skirmishSize);
+        : createFlatEngagementModeSkirmishScenario();
     case 'morale':
       return createMoraleScenario();
     case 'shieldwall':
@@ -2111,8 +2112,7 @@ function engagementModeValue(
 function canSetGroupEngagementMode(observation: FactionObservation, group: ObservedGroup): boolean {
   return (
     supportsEngagementModes(observation.rulesetId) &&
-    (group.engagementStance !== undefined ||
-      observation.rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID) &&
+    (group.engagementStance !== undefined || !supportsEngagementStance(observation.rulesetId)) &&
     canPlanGroundWaypoints(observation, group) &&
     !isRemoteOrderForGroup(observation, group.groupId, { kind: 'hold' })
   );
@@ -2239,7 +2239,7 @@ function selectionForEnemyOrder(
       ?.filter(({ phase }) => phase === 'mounted')
       .map(({ riderEntityId }) => riderEntityId),
   );
-  const skirmishFootCharge = rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID;
+  const skirmishFootCharge = supportsTargetedChargeSkirmishRuleset(rulesetId);
   const infantryChargeRules = skirmishFootCharge || rulesetId === INFANTRY_CHARGE_RULESET_ID;
   const mountedChargeRules =
     rulesetId === MOUNTED_COMBAT_RULESET_ID ||

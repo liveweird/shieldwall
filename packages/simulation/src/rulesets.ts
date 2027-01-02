@@ -1,5 +1,6 @@
 /** Feature boundaries for battle identities shared by simulation and consumers. */
 export const TARGETED_CHARGE_SKIRMISH_RULESET_ID = 'm2-ai-skirmish-v2';
+export const FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID = 'm2-ai-skirmish-v3';
 export const PERCEPTION_RULESET_ID = 'm3-perception-v1';
 export const ENGAGEMENT_MODE_SKIRMISH_RULESET_ID = 'm3-perception-v2';
 export const TERRAIN_RULESET_ID = 'm3-terrain-v1';
@@ -115,8 +116,19 @@ export function supportsEngagementStance(rulesetId: string | undefined): boolean
   );
 }
 
+export function supportsTargetedChargeSkirmishRuleset(rulesetId: string | undefined): boolean {
+  return (
+    rulesetId === TARGETED_CHARGE_SKIRMISH_RULESET_ID ||
+    rulesetId === FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID
+  );
+}
+
 export function supportsEngagementModes(rulesetId: string | undefined): boolean {
-  return rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID || supportsEngagementStance(rulesetId);
+  return (
+    rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID ||
+    rulesetId === FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID ||
+    supportsEngagementStance(rulesetId)
+  );
 }
 
 export function supportsLocalGuard(rulesetId: string | undefined): boolean {
