@@ -386,6 +386,13 @@ import {
   WOUND_TIMINGS,
 } from '../../packages/simulation/src/woundTimingScenario.js';
 import {
+  createFreshLegWoundScenario,
+  FRESH_LEG_WOUND_DESTINATION,
+  FRESH_LEG_WOUND_MODES,
+  FRESH_LEG_WOUND_OPENING_TICK,
+  FRESH_LEG_WOUND_SCENARIO_ID,
+} from '../../packages/simulation/src/freshLegWoundScenario.js';
+import {
   createShieldGripScenario,
   SHIELD_GRIP_MODES,
   SHIELD_GRIP_SCENARIO_ID,
@@ -1368,6 +1375,7 @@ const isEvasionArena = query.get('arena') === 'evasion-trial';
 const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
 const isWeaponLossArena = query.get('arena') === 'weapon-loss';
 const isWoundTimingArena = query.get('arena') === 'wound-timing';
+const isFreshLegWoundArena = query.get('arena') === FRESH_LEG_WOUND_SCENARIO_ID;
 const isShieldGripArena = query.get('arena') === SHIELD_GRIP_SCENARIO_ID;
 const isShieldDropArena = query.get('arena') === SHIELD_DROP_SCENARIO_ID;
 const isShieldComparisonArena = isShieldGripArena || isShieldDropArena;
@@ -1648,6 +1656,9 @@ const woundTimingLabels = {
   immediate: 'Heavier earlier bruise',
   delayed: 'Lighter earlier bruise',
 };
+const freshLegWoundMode =
+  FRESH_LEG_WOUND_MODES.find((mode) => mode === query.get('leg')) ?? 'injured';
+const freshLegWoundLabels = { injured: 'Flank cut', blocked: 'Shield block' };
 const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropMode = SHIELD_DROP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropLabels = {
@@ -1729,6 +1740,7 @@ const hasTerrain =
   isInfantryChargeArena ||
   isWeaponLossArena ||
   isWoundTimingArena ||
+  isFreshLegWoundArena ||
   isShieldComparisonArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
@@ -1843,6 +1855,7 @@ const commandArenas = [
   'infantry-charge',
   'weapon-loss',
   'wound-timing',
+  FRESH_LEG_WOUND_SCENARIO_ID,
   SHIELD_GRIP_SCENARIO_ID,
   SHIELD_DROP_SCENARIO_ID,
   'weapon-pickup',
@@ -1942,6 +1955,8 @@ function commandArenaHref(
   if (arena === 'weapon-loss' && weaponLossLayout !== 'spare')
     params.set('weapon-layout', weaponLossLayout);
   if (arena === 'wound-timing' && woundTiming !== 'immediate') params.set('timing', woundTiming);
+  if (arena === FRESH_LEG_WOUND_SCENARIO_ID && freshLegWoundMode !== 'injured')
+    params.set('leg', freshLegWoundMode);
   if (arena === SHIELD_GRIP_SCENARIO_ID && shieldGripMode !== 'injured')
     params.set('grip', shieldGripMode);
   if (arena === SHIELD_DROP_SCENARIO_ID && shieldDropMode !== 'injured')
@@ -2097,6 +2112,8 @@ function createCommandScenario() {
       return createWeaponLossScenario(weaponLossLayout);
     case 'wound-timing':
       return createWoundTimingScenario(woundTiming);
+    case FRESH_LEG_WOUND_SCENARIO_ID:
+      return createFreshLegWoundScenario(freshLegWoundMode);
     case SHIELD_GRIP_SCENARIO_ID:
       return createShieldGripScenario(shieldGripMode);
     case SHIELD_DROP_SCENARIO_ID:
@@ -3696,6 +3713,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Charge Trial', 'infantry-charge', isInfantryChargeArena),
       scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
       scenario('Wound Timing', 'wound-timing', isWoundTimingArena),
+      scenario('Leg Wound', FRESH_LEG_WOUND_SCENARIO_ID, isFreshLegWoundArena),
       scenario('Shield Grip', SHIELD_GRIP_SCENARIO_ID, isShieldGripArena),
       scenario('Shield Drop', SHIELD_DROP_SCENARIO_ID, isShieldDropArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
@@ -4072,7 +4090,7 @@ function CommandBattle({
                         ? String(MOUNTED_FORD_TARGET.x)
                         : isBarricadeTrial
                           ? String(BARRICADE_DESTINATION.x)
-                          : '0',
+                          : String(isFreshLegWoundArena ? FRESH_LEG_WOUND_DESTINATION.x : 0),
   );
   const [destinationZ, setDestinationZ] = useState(
     isRaisedBridgeArena
@@ -4102,7 +4120,7 @@ function CommandBattle({
                         ? String(MOUNTED_FORD_TARGET.z)
                         : isBarricadeTrial
                           ? String(BARRICADE_DESTINATION.z)
-                          : '0',
+                          : String(isFreshLegWoundArena ? FRESH_LEG_WOUND_DESTINATION.z : 0),
   );
   const [destinationSurfaceId, setDestinationSurfaceId] = useState('ground');
   const [lifecycles, setLifecycles] = useState<LifecycleEntry[]>([]);
@@ -4142,6 +4160,15 @@ function CommandBattle({
       if (!worker) return;
       if (payload.kind === 'set-rate' && rateRef.current === 0 && payload.rate !== 0) {
         flushPendingEnemyClick();
+      }
+      if (
+        isFreshLegWoundArena &&
+        !isSpectatorMode &&
+        payload.kind === 'set-rate' &&
+        payload.rate !== 0 &&
+        (observationRef.current?.tick ?? 0) < FRESH_LEG_WOUND_OPENING_TICK
+      ) {
+        payload = { ...payload, pauseAtTick: FRESH_LEG_WOUND_OPENING_TICK };
       }
       requestIdRef.current += 1;
       const request: WorkerRequest = {
@@ -4632,7 +4659,7 @@ function CommandBattle({
       )
     : undefined;
   const woundDefender =
-    isWoundTimingArena || isShieldComparisonArena
+    isWoundTimingArena || isFreshLegWoundArena || isShieldComparisonArena
       ? observation?.ownEntities.find(({ entityId }) => entityId === ENGAGEMENT_DEFENDER_ID)
       : undefined;
   const woundImpact = woundDefender
@@ -4648,10 +4675,13 @@ function CommandBattle({
     woundDefender?.meleeState?.phase === 'incapacitated'
       ? woundDefender.meleeState.phaseStartedTick
       : undefined;
-  const firstShieldGripContact =
-    isShieldComparisonArena && woundDefender
+  const firstWoundTrialContact =
+    (isShieldComparisonArena || isFreshLegWoundArena) && woundDefender
       ? observation?.meleeEvents?.find(({ targetId }) => targetId === woundDefender.entityId)
       : undefined;
+  const woundTrialContactLabel = firstWoundTrialContact
+    ? `Tick ${firstWoundTrialContact.tick} · ${firstWoundTrialContact.result.replaceAll('-', ' ')}${firstWoundTrialContact.region ? ` · ${firstWoundTrialContact.region.replaceAll('-', ' ')}` : ''}`
+    : '—';
   const shieldGripReadiness =
     isShieldComparisonArena && woundDefender?.equipment && woundDefender.condition
       ? characterReadiness(
@@ -6681,6 +6711,7 @@ function CommandBattle({
                       isInfantryChargeArena ||
                       isWeaponLossArena ||
                       isWoundTimingArena ||
+                      isFreshLegWoundArena ||
                       isShieldComparisonArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
@@ -6782,6 +6813,8 @@ function CommandBattle({
                 `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
               ) : isWoundTimingArena ? (
                 'Wound Timing'
+              ) : isFreshLegWoundArena ? (
+                'Leg Wound'
               ) : isShieldDropArena ? (
                 'Shield Drop'
               ) : isShieldGripArena ? (
@@ -8873,6 +8906,54 @@ function CommandBattle({
             </section>
           )}
 
+          {isFreshLegWoundArena && (
+            <section className="command-preview__weather-bar" aria-label="Leg wound comparison">
+              <label>
+                Opening strike
+                <select
+                  value={freshLegWoundMode}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref(FRESH_LEG_WOUND_SCENARIO_ID),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('leg', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {FRESH_LEG_WOUND_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {freshLegWoundLabels[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                Play the opening. The battle pauses at the first contact. Issue Move and resume.
+              </p>
+              {woundDefender && (
+                <dl>
+                  <div>
+                    <dt>First contact</dt>
+                    <dd>{woundTrialContactLabel}</dd>
+                  </div>
+                  <div>
+                    <dt>Position Z</dt>
+                    <dd>{woundDefender.positionMeters.z.toFixed(2)} m</dd>
+                  </div>
+                  <div>
+                    <dt>Wounds</dt>
+                    <dd>{woundDefender.condition?.wounds.length ?? 0}</dd>
+                  </div>
+                  <div>
+                    <dt>Blood loss</dt>
+                    <dd>{((woundDefender.condition?.bloodLossFraction ?? 0) * 100).toFixed(3)}%</dd>
+                  </div>
+                </dl>
+              )}
+            </section>
+          )}
+
           {isShieldComparisonArena && (
             <section
               className="command-preview__weather-bar"
@@ -8931,11 +9012,7 @@ function CommandBattle({
                   </div>
                   <div>
                     <dt>First contact</dt>
-                    <dd>
-                      {firstShieldGripContact
-                        ? `Tick ${firstShieldGripContact.tick} · ${firstShieldGripContact.result.replaceAll('-', ' ')}${firstShieldGripContact.region ? ` · ${firstShieldGripContact.region.replaceAll('-', ' ')}` : ''}`
-                        : '—'}
-                    </dd>
+                    <dd>{woundTrialContactLabel}</dd>
                   </div>
                 </dl>
               )}

@@ -5,6 +5,7 @@ import {
   SCHEMA_VERSION,
   type ClockStatus,
   type CommandOutcome,
+  type Tick,
   type WorkerErrorCode,
   type WorkerRequest,
   type WorkerResponse,
@@ -31,6 +32,7 @@ interface ActiveBattle {
   includeMoveWaypointRefs: boolean;
   includeOwnBloodMarks: boolean;
   includeMoveDestinationOffsets: boolean;
+  pauseAtTick?: Tick;
   lastPulse: ClockPulse;
   knownOutcomes: Map<string, CommandOutcome['status']>;
 }
@@ -112,10 +114,19 @@ export class WorkerSession {
           }
           active.viewFactionId = payload.factionId;
           break;
-        case 'set-rate':
-          active.clock.setRate(active.session.battleFinished ? 0 : payload.rate, nowMs);
+        case 'set-rate': {
+          if (active.spectator && payload.pauseAtTick !== undefined) {
+            this.sendError(requestId, 'read-only', 'Only player battles can pause at a tick.');
+            return;
+          }
+          const targetReached =
+            payload.pauseAtTick !== undefined && payload.pauseAtTick <= active.session.tick;
+          const rate = active.session.battleFinished || targetReached ? 0 : payload.rate;
+          active.clock.setRate(rate, nowMs);
+          active.pauseAtTick = rate === 0 ? undefined : payload.pauseAtTick;
           active.lastPulse = EMPTY_PULSE;
           break;
+        }
         case 'set-suspended':
           active.clock.setSuspended(payload.suspended, nowMs);
           active.lastPulse = EMPTY_PULSE;
@@ -137,10 +148,17 @@ export class WorkerSession {
     const pulse = active.clock.pulse(nowMs);
     if (pulse.steps > 0) {
       const before = active.session.tick;
-      const outcomes = active.session.advanceTicks(pulse.steps, true);
+      const steps =
+        active.pauseAtTick === undefined
+          ? pulse.steps
+          : Math.min(pulse.steps, active.pauseAtTick - before);
+      const outcomes = active.session.advanceTicks(steps, true);
       if (outcomes.length > 0) this.publishTerminalOutcomes(active);
       active.lastPulse = { ...pulse, steps: active.session.tick - before };
-      if (active.session.battleFinished) active.clock.setRate(0, nowMs);
+      if (active.session.battleFinished || active.session.tick === active.pauseAtTick) {
+        active.clock.setRate(0, nowMs);
+        active.pauseAtTick = undefined;
+      }
     } else {
       active.lastPulse = pulse;
     }

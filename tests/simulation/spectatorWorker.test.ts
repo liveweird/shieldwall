@@ -107,6 +107,10 @@ describe('watch-only CPU battle Worker', () => {
           initialRate: 0,
         }),
       ).toMatchObject({ kind: 'ready', observation: { tick: 0, factionId: 'reed' } });
+      expect(send({ kind: 'set-rate', rate: 4, pauseAtTick: 9 })).toMatchObject({
+        kind: 'error',
+        code: 'read-only',
+      });
       const forbidden: Command = {
         schemaVersion: 1,
         battleId,

@@ -7,6 +7,7 @@ import {
 } from '../../packages/contracts/src/index.js';
 import {
   createDemoScenario,
+  createSkirmishScenario,
   createTacticalScenario,
 } from '../../packages/simulation/src/demoScenario.js';
 import {
@@ -19,10 +20,14 @@ import {
   MOUNTED_RIDER_ID,
 } from '../../packages/simulation/src/mountedScenario.js';
 import { createRaisedDeckScenario } from '../../packages/simulation/src/raisedDeckScenario.js';
-import { initializeRapier } from '../../packages/simulation/src/rapier.js';
-import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { createFordScenario } from '../../packages/simulation/src/terrainScenario.js';
 import { FixedTickScheduler } from '../../packages/simulation/src/clock.js';
+import {
+  createFreshLegWoundScenario,
+  FRESH_LEG_WOUND_OPENING_TICK,
+} from '../../packages/simulation/src/freshLegWoundScenario.js';
+import { initializeRapier } from '../../packages/simulation/src/rapier.js';
+import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
 import { WorkerSession } from '../../packages/simulation/src/workerSession.js';
 
@@ -54,6 +59,142 @@ function harness(spatialFactory?: ConstructorParameters<typeof WorkerSession>[1]
 }
 
 describe('shared worker session adapter', () => {
+  it('pauses exactly on the wound despite a batched pulse and resumes at the normal rate', async () => {
+    await initializeRapier();
+    const { worker, send, responses } = harness(createRapierSpatialQueries);
+    try {
+      expect(
+        send({
+          kind: 'initialize',
+          battleId: 'battle-1',
+          scenario: createFreshLegWoundScenario(),
+          playerFactionId: 'reed',
+          initialRate: 0,
+        }),
+      ).toMatchObject({ kind: 'ready' });
+      expect(
+        send({ kind: 'set-rate', rate: 4, pauseAtTick: FRESH_LEG_WOUND_OPENING_TICK }),
+      ).toMatchObject({ kind: 'frame', observation: { tick: 0 }, clock: { requestedRate: 4 } });
+      worker.pulse(50);
+      expect(responses.at(-1)?.payload).toMatchObject({
+        kind: 'frame',
+        observation: { tick: 6 },
+        clock: { requestedRate: 4, steps: 6 },
+      });
+      worker.pulse(100);
+      expect(responses.at(-1)?.payload).toMatchObject({
+        kind: 'frame',
+        observation: {
+          tick: FRESH_LEG_WOUND_OPENING_TICK,
+          meleeEvents: [expect.objectContaining({ result: 'hit', region: 'left-leg' })],
+        },
+        clock: { requestedRate: 0, steps: 3 },
+      });
+      worker.pulse(175);
+      expect(send({ kind: 'observe' }, 175)).toMatchObject({
+        observation: { tick: FRESH_LEG_WOUND_OPENING_TICK },
+        clock: { requestedRate: 0, steps: 0 },
+      });
+      expect(send({ kind: 'set-rate', rate: 1 }, 175)).toMatchObject({
+        clock: { requestedRate: 1 },
+      });
+      worker.pulse(275);
+      expect(responses.at(-1)?.payload).toMatchObject({
+        observation: { tick: FRESH_LEG_WOUND_OPENING_TICK + 3 },
+        clock: { requestedRate: 1, steps: 3 },
+      });
+    } finally {
+      worker.dispose();
+    }
+  });
+
+  it('preserves a replaced pause target through suspend and clears it on a later rate control', () => {
+    const { worker, send } = harness();
+    try {
+      expect(
+        send({
+          kind: 'initialize',
+          battleId: 'battle-1',
+          scenario: createTacticalScenario(),
+          playerFactionId: 'reed',
+          initialRate: 0,
+        }),
+      ).toMatchObject({ kind: 'ready' });
+      send({ kind: 'set-rate', rate: 4, pauseAtTick: 7 });
+      send({ kind: 'set-rate', rate: 4, pauseAtTick: 10 });
+      worker.pulse(50);
+      send({ kind: 'set-suspended', suspended: true }, 50);
+      worker.pulse(100);
+      expect(send({ kind: 'observe' }, 100)).toMatchObject({
+        observation: { tick: 6 },
+        clock: { requestedRate: 4, suspended: true },
+      });
+      send({ kind: 'set-suspended', suspended: false }, 100);
+      worker.pulse(150);
+      expect(send({ kind: 'observe' }, 150)).toMatchObject({
+        observation: { tick: 10 },
+        clock: { requestedRate: 0, suspended: false },
+      });
+      expect(send({ kind: 'set-rate', rate: 4, pauseAtTick: 8 }, 150)).toMatchObject({
+        observation: { tick: 10 },
+        clock: { requestedRate: 0 },
+      });
+      send({ kind: 'set-rate', rate: 4, pauseAtTick: 11 }, 150);
+      send({ kind: 'set-rate', rate: 0 }, 150);
+      worker.pulse(200);
+      expect(send({ kind: 'observe' }, 200)).toMatchObject({
+        observation: { tick: 10 },
+        clock: { requestedRate: 0 },
+      });
+      send({ kind: 'set-rate', rate: 4 }, 200);
+      worker.pulse(250);
+      expect(send({ kind: 'observe' }, 250)).toMatchObject({
+        observation: { tick: 16 },
+        clock: { requestedRate: 4 },
+      });
+      send({ kind: 'set-rate', rate: 4, pauseAtTick: 17 }, 250);
+      send({ kind: 'set-rate', rate: 4 }, 250);
+      worker.pulse(300);
+      expect(send({ kind: 'observe' }, 300)).toMatchObject({
+        observation: { tick: 22 },
+        clock: { requestedRate: 4 },
+      });
+    } finally {
+      worker.dispose();
+    }
+  });
+
+  it('stops at a terminal battle outcome before a pending pause target', async () => {
+    await initializeRapier();
+    const scenario = createSkirmishScenario();
+    scenario.skirmish!.timeLimitTicks = 30;
+    scenario.skirmish!.breakGraceTicks = 10;
+    const { worker, send } = harness(createRapierSpatialQueries);
+    try {
+      expect(
+        send({
+          kind: 'initialize',
+          battleId: 'battle-1',
+          scenario,
+          playerFactionId: 'reed',
+          initialRate: 0,
+        }),
+      ).toMatchObject({ kind: 'ready' });
+      send({ kind: 'set-rate', rate: 4, pauseAtTick: 60 });
+      for (let now = 55; now <= 330; now += 55) worker.pulse(now);
+      expect(send({ kind: 'observe' }, 330)).toMatchObject({
+        observation: { tick: 30, battleOutcome: { resolvedTick: 30 } },
+        clock: { requestedRate: 0 },
+      });
+      expect(send({ kind: 'set-rate', rate: 4, pauseAtTick: 90 }, 330)).toMatchObject({
+        observation: { tick: 30 },
+        clock: { requestedRate: 0 },
+      });
+    } finally {
+      worker.dispose();
+    }
+  });
+
   it('projects exact authored player footprints only on opted-in paused Ford views', async () => {
     await initializeRapier();
     const { worker, send } = harness(createRapierSpatialQueries);
