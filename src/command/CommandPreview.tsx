@@ -407,6 +407,12 @@ import {
   WOUND_INTERRUPTION_SCENARIO_ID,
 } from '../../packages/simulation/src/woundInterruptionScenario.js';
 import {
+  createWoundResponseScenario,
+  WOUND_RESPONSE_CHECKPOINTS,
+  WOUND_RESPONSE_MODES,
+  WOUND_RESPONSE_SCENARIO_ID,
+} from '../../packages/simulation/src/woundResponseScenario.js';
+import {
   createWoundMoraleScenario,
   WOUND_MORALE_CHECKPOINTS,
   WOUND_MORALE_MODES,
@@ -434,6 +440,12 @@ import {
   SHIELD_DROP_MODES,
   SHIELD_DROP_SCENARIO_ID,
 } from '../../packages/simulation/src/shieldDropScenario.js';
+import {
+  createShieldPickupScenario,
+  SHIELD_PICKUP_CHECKPOINTS,
+  SHIELD_PICKUP_LAYOUTS,
+  SHIELD_PICKUP_SCENARIO_ID,
+} from '../../packages/simulation/src/shieldPickupScenario.js';
 import { createWeaponPickupScenario } from '../../packages/simulation/src/weaponPickupScenario.js';
 import {
   createSidearmScenario,
@@ -552,6 +564,12 @@ import { campaignChapter, createCampaignScenario } from '../campaign/manifest.js
 import { claimAttempt, completeAttempt, readCampaign } from '../campaign/storage.js';
 import { CriticalImpactComparison, criticalCasualties } from './CriticalImpactComparison.js';
 import { ListeningYardControls, type ListeningDrill } from './ListeningYardControls.js';
+import {
+  ShieldRecoveryTrial,
+  shieldPickupAction,
+  type ShieldChoice,
+} from './ShieldRecoveryTrial.js';
+import { WoundResponseComparison } from './WoundResponseComparison.js';
 import './command.css';
 
 type ConnectionStatus = 'initializing' | 'ready' | 'error';
@@ -1457,11 +1475,13 @@ const isWeaponLossArena = query.get('arena') === 'weapon-loss';
 const isWoundTimingArena = query.get('arena') === 'wound-timing';
 const isFreshLegWoundArena = query.get('arena') === FRESH_LEG_WOUND_SCENARIO_ID;
 const isWoundInterruptionArena = query.get('arena') === WOUND_INTERRUPTION_SCENARIO_ID;
+const isWoundResponseArena = query.get('arena') === WOUND_RESPONSE_SCENARIO_ID;
 const isWoundMoraleArena = query.get('arena') === WOUND_MORALE_SCENARIO_ID;
 const isBowWoundInterruptionArena = query.get('arena') === BOW_WOUND_INTERRUPTION_SCENARIO_ID;
 const isCriticalImpactArena = query.get('arena') === CRITICAL_IMPACT_SCENARIO_ID;
 const isShieldGripArena = query.get('arena') === SHIELD_GRIP_SCENARIO_ID;
 const isShieldDropArena = query.get('arena') === SHIELD_DROP_SCENARIO_ID;
+const isShieldPickupArena = query.get('arena') === SHIELD_PICKUP_SCENARIO_ID;
 const isShieldComparisonArena = isShieldGripArena || isShieldDropArena;
 const isWeaponPickupArena = query.get('arena') === 'weapon-pickup';
 const isLastArrowArena = query.get('arena') === 'last-arrow';
@@ -1755,6 +1775,8 @@ const woundInterruptionLabels = {
   legacy: 'Flank cut under the previous rule',
   blocked: 'Shield block',
 };
+const woundResponseMode =
+  WOUND_RESPONSE_MODES.find((mode) => mode === query.get('wound-response')) ?? 'response';
 const woundMoraleMode =
   WOUND_MORALE_MODES.find((mode) => mode === query.get('wound-morale')) ?? 'rout';
 const woundMoraleLabels = {
@@ -1776,9 +1798,11 @@ const criticalImpactMode =
 const trialPlaybackStops = new Map<string, readonly number[]>([
   [BOW_WOUND_INTERRUPTION_SCENARIO_ID, BOW_WOUND_INTERRUPTION_CHECKPOINTS],
   [WOUND_INTERRUPTION_SCENARIO_ID, WOUND_INTERRUPTION_CHECKPOINTS],
+  [WOUND_RESPONSE_SCENARIO_ID, WOUND_RESPONSE_CHECKPOINTS],
   [WOUND_MORALE_SCENARIO_ID, WOUND_MORALE_CHECKPOINTS],
   [FRESH_LEG_WOUND_SCENARIO_ID, [FRESH_LEG_WOUND_OPENING_TICK]],
   [CRITICAL_IMPACT_SCENARIO_ID, [CRITICAL_IMPACT_OPENING_TICK]],
+  [SHIELD_PICKUP_SCENARIO_ID, SHIELD_PICKUP_CHECKPOINTS],
 ]);
 const trialPauseTicks =
   isListeningYardArena && listeningYardClashes
@@ -1786,6 +1810,8 @@ const trialPauseTicks =
     : (trialPlaybackStops.get(query.get('arena') ?? '') ?? []);
 const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropMode = SHIELD_DROP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
+const shieldPickupLayout =
+  SHIELD_PICKUP_LAYOUTS.find((layout) => layout === query.get('shield-pickup')) ?? 'friendly';
 const shieldDropLabels = {
   injured: 'Injured arm on the flank',
   centered: 'Injured arm behind the shield',
@@ -1867,10 +1893,12 @@ const hasTerrain =
   isWoundTimingArena ||
   isFreshLegWoundArena ||
   isWoundInterruptionArena ||
+  isWoundResponseArena ||
   isWoundMoraleArena ||
   isBowWoundInterruptionArena ||
   isCriticalImpactArena ||
   isShieldComparisonArena ||
+  isShieldPickupArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
   isVolleyYardArena ||
@@ -1988,11 +2016,13 @@ const commandArenas = [
   'wound-timing',
   FRESH_LEG_WOUND_SCENARIO_ID,
   WOUND_INTERRUPTION_SCENARIO_ID,
+  WOUND_RESPONSE_SCENARIO_ID,
   WOUND_MORALE_SCENARIO_ID,
   BOW_WOUND_INTERRUPTION_SCENARIO_ID,
   CRITICAL_IMPACT_SCENARIO_ID,
   SHIELD_GRIP_SCENARIO_ID,
   SHIELD_DROP_SCENARIO_ID,
+  SHIELD_PICKUP_SCENARIO_ID,
   'weapon-pickup',
   'last-arrow',
   'volley-yard',
@@ -2094,6 +2124,8 @@ function commandArenaHref(
     params.set('leg', freshLegWoundMode);
   if (arena === WOUND_INTERRUPTION_SCENARIO_ID && woundInterruptionMode !== 'interrupted')
     params.set('interruption', woundInterruptionMode);
+  if (arena === WOUND_RESPONSE_SCENARIO_ID && woundResponseMode !== 'response')
+    params.set('wound-response', woundResponseMode);
   if (arena === WOUND_MORALE_SCENARIO_ID && woundMoraleMode !== 'rout')
     params.set('wound-morale', woundMoraleMode);
   if (arena === BOW_WOUND_INTERRUPTION_SCENARIO_ID && bowWoundInterruptionMode !== 'interrupted')
@@ -2104,6 +2136,8 @@ function commandArenaHref(
     params.set('grip', shieldGripMode);
   if (arena === SHIELD_DROP_SCENARIO_ID && shieldDropMode !== 'injured')
     params.set('grip', shieldDropMode);
+  if (arena === SHIELD_PICKUP_SCENARIO_ID && shieldPickupLayout !== 'friendly')
+    params.set('shield-pickup', shieldPickupLayout);
   if (arena === 'melee-cadence' && meleeCadence === 'fixed') params.set('cadence', meleeCadence);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
     params.set('defense-layout', engagementStanceLayout);
@@ -2274,6 +2308,8 @@ function createCommandScenario() {
       return createFreshLegWoundScenario(freshLegWoundMode);
     case WOUND_INTERRUPTION_SCENARIO_ID:
       return createWoundInterruptionScenario(woundInterruptionMode);
+    case WOUND_RESPONSE_SCENARIO_ID:
+      return createWoundResponseScenario(woundResponseMode);
     case WOUND_MORALE_SCENARIO_ID:
       return createWoundMoraleScenario(woundMoraleMode);
     case BOW_WOUND_INTERRUPTION_SCENARIO_ID:
@@ -2284,6 +2320,8 @@ function createCommandScenario() {
       return createShieldGripScenario(shieldGripMode);
     case SHIELD_DROP_SCENARIO_ID:
       return createShieldDropScenario(shieldDropMode);
+    case SHIELD_PICKUP_SCENARIO_ID:
+      return createShieldPickupScenario(shieldPickupLayout);
     case 'weapon-pickup':
       return createWeaponPickupScenario();
     case 'melee-cadence':
@@ -2575,6 +2613,7 @@ function replacesMovePreview(order: CommandOrder): boolean {
     order.kind !== 'war-dog' &&
     order.kind !== 'drop-weapon' &&
     order.kind !== 'pick-up-weapon' &&
+    order.kind !== 'pick-up-shield' &&
     order.kind !== 'cancel-delivery'
   );
 }
@@ -3060,6 +3099,38 @@ function fieldWeaponAction(
     targetId,
     selection,
   };
+}
+
+function changeShieldRecoveryLayout(layout: string) {
+  const next = new URL(commandArenaHref(SHIELD_PICKUP_SCENARIO_ID), window.location.origin);
+  next.searchParams.set('shield-pickup', layout);
+  window.location.assign(next);
+}
+
+function fieldShieldPickup(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  selectedEntityId: string | null,
+  lifecycles: readonly LifecycleEntry[],
+  choice: ShieldChoice | null,
+  terrain: TerrainModel | null,
+) {
+  const pendingRegroup = selectionHasPendingRegroup(observation, [group], lifecycles)
+    ? PENDING_REGROUP_UNAVAILABLE
+    : undefined;
+  const pendingPickup = pendingGroupLifecycles(group, lifecycles, observation.tick).some(
+    ({ command: { order } }) =>
+      order.kind === 'pick-up-shield' && order.entityId === selectedEntityId,
+  );
+  return shieldPickupAction(
+    observation,
+    group,
+    selectedEntityId,
+    pendingRegroup,
+    pendingPickup,
+    choice,
+    terrain,
+  );
 }
 
 type PassengerFerryCommand = 'board-ferry' | 'disembark-ferry' | 'cross-ferry' | 'cancel-ferry';
@@ -3549,6 +3620,9 @@ function describeCommand(command: Command): string {
   if (command.order.kind === 'pick-up-weapon') {
     return `Pick up ${command.order.weaponId} · ${command.order.entityId}`;
   }
+  if (command.order.kind === 'pick-up-shield') {
+    return `Pick up ${command.order.shieldId} · ${command.order.entityId}`;
+  }
   return `${describeOrder(command.order)} · ${target}`;
 }
 
@@ -3884,6 +3958,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Wound Timing', 'wound-timing', isWoundTimingArena),
       scenario('Leg Wound', FRESH_LEG_WOUND_SCENARIO_ID, isFreshLegWoundArena),
       scenario('Wound Interruption', WOUND_INTERRUPTION_SCENARIO_ID, isWoundInterruptionArena),
+      scenario('Wound Response', WOUND_RESPONSE_SCENARIO_ID, isWoundResponseArena),
       scenario('Wound Morale', WOUND_MORALE_SCENARIO_ID, isWoundMoraleArena),
       scenario(
         'Bow Wound Interruption',
@@ -3893,6 +3968,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Critical Impact', CRITICAL_IMPACT_SCENARIO_ID, isCriticalImpactArena),
       scenario('Shield Grip', SHIELD_GRIP_SCENARIO_ID, isShieldGripArena),
       scenario('Shield Drop', SHIELD_DROP_SCENARIO_ID, isShieldDropArena),
+      scenario('Shield Recovery', SHIELD_PICKUP_SCENARIO_ID, isShieldPickupArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
       scenario('Last Arrow', 'last-arrow', isLastArrowArena),
       scenario('Volley Yard', 'volley-yard', isVolleyYardArena),
@@ -4251,6 +4327,7 @@ function CommandBattle({
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [weaponChoice, setWeaponChoice] = useState<WeaponChoice | null>(null);
+  const [shieldChoice, setShieldChoice] = useState<ShieldChoice | null>(null);
   const [additionalGroupIds, setAdditionalGroupIds] = useState<string[]>([]);
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [remoteDelivery, setRemoteDelivery] = useState<'voice' | 'courier'>('voice');
@@ -5835,6 +5912,18 @@ function CommandBattle({
           terrainModel,
         )
       : undefined;
+  const fieldShield =
+    isShieldPickupArena && observation && selectedGroup && battlefieldGroupIds.length === 1
+      ? fieldShieldPickup(
+          observation,
+          selectedGroup,
+          selectedEntityId,
+          lifecycles,
+          shieldChoice,
+          terrainModel,
+        )
+      : undefined;
+  const fieldEquipment = fieldWeapon ?? fieldShield;
   const passengerFerry = observation
     ? stockFerryControls(observation, battlefieldGroupIds, lifecycles)
     : undefined;
@@ -5877,11 +5966,11 @@ function CommandBattle({
               draft.unavailable,
           }
         : undefined,
-    weaponAction: fieldWeapon
+    weaponAction: fieldEquipment
       ? {
-          ...fieldWeapon.action,
+          ...fieldEquipment.action,
           unavailable:
-            commandUnavailable ?? commandTransportUnavailable ?? fieldWeapon.action.unavailable,
+            commandUnavailable ?? commandTransportUnavailable ?? fieldEquipment.action.unavailable,
         }
       : undefined,
     ferryAction: passengerFerry
@@ -5921,6 +6010,10 @@ function CommandBattle({
     }
     if (icon === 'drop-weapon' || icon === 'pick-up-weapon') {
       issueWeaponCommand(icon);
+      return;
+    }
+    if (icon === 'pick-up-shield') {
+      issueShieldPickup();
       return;
     }
     if (icon === 'board-ferry' || icon === 'disembark-ferry') {
@@ -6011,6 +6104,42 @@ function CommandBattle({
     )
       return;
     submitOrder(weapon.order, group);
+  }
+
+  function issueShieldPickup() {
+    const current = observationRef.current;
+    if (
+      !current ||
+      !fieldShield?.order ||
+      ordersDisabled ||
+      commandUnavailable ||
+      commandTransportUnavailable ||
+      additionalGroupIdsRef.current.length
+    )
+      return;
+    const group = current.ownGroups.find(
+      ({ groupId, revision }) =>
+        groupId === selectedGroupIdRef.current &&
+        groupId === selectedGroup?.groupId &&
+        revision === selectedGroup.revision,
+    );
+    if (!group || !canPlaceGroupMove(current, group, lifecyclesRef.current)) return;
+    const shield = fieldShieldPickup(
+      current,
+      group,
+      selectedEntityIdRef.current,
+      lifecyclesRef.current,
+      shieldChoice,
+      terrainModel,
+    );
+    if (
+      !shield?.order ||
+      shield.action.unavailable ||
+      shield.selection !== fieldShield.selection ||
+      shield.targetId !== fieldShield.targetId
+    )
+      return;
+    submitOrder(shield.order, group);
   }
 
   function issueDogCommand(action: WarDogOrder['action']) {
@@ -7004,10 +7133,12 @@ function CommandBattle({
                       isWoundTimingArena ||
                       isFreshLegWoundArena ||
                       isWoundInterruptionArena ||
+                      isWoundResponseArena ||
                       isWoundMoraleArena ||
                       isBowWoundInterruptionArena ||
                       isCriticalImpactArena ||
                       isShieldComparisonArena ||
+                      isShieldPickupArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
                       isFireArena ||
@@ -7116,6 +7247,8 @@ function CommandBattle({
                 'Leg Wound'
               ) : isWoundInterruptionArena ? (
                 'Wound Interruption'
+              ) : isWoundResponseArena ? (
+                'Wound Response'
               ) : isWoundMoraleArena ? (
                 'Wound Morale'
               ) : isBowWoundInterruptionArena ? (
@@ -7124,6 +7257,8 @@ function CommandBattle({
                 'Critical Impact'
               ) : isShieldDropArena ? (
                 'Shield Drop'
+              ) : isShieldPickupArena ? (
+                'Shield Recovery'
               ) : isShieldGripArena ? (
                 'Shield Grip'
               ) : isWeaponPickupArena ? (
@@ -9330,6 +9465,21 @@ function CommandBattle({
             </section>
           )}
 
+          {isWoundResponseArena && (
+            <WoundResponseComparison
+              observation={observation}
+              mode={woundResponseMode}
+              onChange={(mode) => {
+                const next = new URL(
+                  commandArenaHref(WOUND_RESPONSE_SCENARIO_ID),
+                  window.location.origin,
+                );
+                next.searchParams.set('wound-response', mode);
+                window.location.assign(next);
+              }}
+            />
+          )}
+
           {isWoundMoraleArena && (
             <section className="command-preview__weather-bar" aria-label="Wound morale comparison">
               <label>
@@ -9542,6 +9692,17 @@ function CommandBattle({
                 </ul>
               )}
             </section>
+          )}
+
+          {isShieldPickupArena && (
+            <ShieldRecoveryTrial
+              observation={observation}
+              layout={shieldPickupLayout}
+              onLayoutChange={changeShieldRecoveryLayout}
+              action={fieldShield}
+              choice={shieldChoice}
+              onChoiceChange={setShieldChoice}
+            />
           )}
 
           {(isWeaponLossArena || isWeaponPickupArena) && (

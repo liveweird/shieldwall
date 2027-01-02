@@ -431,6 +431,7 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [ ] Define evidence-supported doctrine and additional cultural rosters, including ranged and mounted roles, as source material and related mechanics permit.
   - [x] Qualify Frankish Estate Archers with Carolingian foot archers, three matched bow-support comparisons, exact replays and a browser playthrough. [Frankish Estate Archers checkpoint](../docs/development/l04-frankish-archers-checkpoint.md).
 - [ ] **L05 — Optional sensing overlays and acoustic perception**
+  - Status: In progress. Typed hearing reports are playable. Reference-clash coverage and CPU responses remain open.
   - Scope: directional sight and hearing coverage for selected friendly warriors/groups, acoustic propagation and uncertain heard contacts, togglable tactical overlay UI.
   - Acceptance: visualize terrain/obstacle-, orientation- and weather-dependent sight and estimated hearing for a chosen sound class. Distinct unit/group overlays remain useful at different zoom levels and obey fog of war. Heard contacts expose only simulated detection information.
   - Verify: facing and rear/peripheral response, matched open, ridge, tree, building and fence paths for the sight and sound rules, sound strength and environmental masking, group coverage, active pause and camera sweeps, hidden-enemy/unknown-obstacle leak regressions.
@@ -439,6 +440,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - [x] Qualify the quiet and rain Listening Yard drill with movement-derived footstep reports, hidden-source privacy and deterministic expiry. [Listening Yard checkpoint](../docs/development/l05-listening-yard-checkpoint.md).
   - [x] Qualify observation-derived reference-footstep coverage for selected warriors and groups, using the authoritative weather and obstruction rules. [Reference-footstep checkpoint](../docs/development/l05-reference-footsteps-checkpoint.md).
   - [ ] Extend acoustic behavior, additional sound classes and CPU responses.
+  - The [Listening Yard Clashes prerelease](https://github.com/liveweird/shieldwall/releases/tag/listening-yard-clashes) qualifies bearing-only melee reports through the storehouse, heavy rain masking, renewed hearing after a normal move and exact expiry. Thirteen archive browser cases and 1,681 container tests passed. [Listening Yard melee clashes](../docs/development/l05-heard-clashes-checkpoint.md).
+
 - [x] **L06 — Optional commander character and delayed orders**
   - Scope: commander position, voice-based order range, localized orders, messengers, delivery and recipient lifecycle.
   - Acceptance: commander can give direct orders within effective voice conditions or send a messenger to a distant group. Messengers require actual travel and may be intercepted or killed, causing a failed delivery. Explicit pending/delivered/failed states and group-regroup policy. CPU opponent uses the same constraints if enabled.

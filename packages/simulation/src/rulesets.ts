@@ -82,6 +82,7 @@ export function supportsFormationContact(rulesetId: string | undefined): boolean
 
 export const ENGAGEMENT_STANCE_RULESET_ID = 'l13-engagement-stance-v1';
 export const WOUND_INTERRUPTION_RULESET_ID = 'l19-wound-interruption-v1';
+export const WOUND_RESPONSE_RULESET_ID = 'l19-wound-response-v1';
 export const BOW_WOUND_INTERRUPTION_RULESET_ID = 'l19-bow-wound-interruption-v1';
 export const LOCAL_GUARD_RULESET_ID = 'l13-local-guard-v1';
 export const ARCHER_DISTRIBUTION_RULESET_ID = 'l16-archer-distribution-v1';
@@ -99,6 +100,7 @@ export const INFANTRY_CHARGE_RULESET_ID = 'l13-infantry-charge-v1';
 export const WEAPON_LOSS_RULESET_ID = 'l13-weapon-loss-v1';
 export const SHIELD_GRIP_RULESET_ID = 'l19-shield-grip-v1';
 export const SHIELD_DROP_RULESET_ID = 'l19-shield-grip-v2';
+export const SHIELD_PICKUP_RULESET_ID = 'l19-shield-grip-v3';
 export const CRITICAL_IMPACT_RULESET_ID = 'l19-critical-impact-v1';
 export const SIDEARM_RULESET_ID = 'l13-sidearm-v1';
 
@@ -108,11 +110,16 @@ export function supportsWeaponPickup(rulesetId: string | undefined): boolean {
   return rulesetId === WEAPON_PICKUP_RULESET_ID;
 }
 
+export function supportsShieldPickup(rulesetId: string | undefined): boolean {
+  return rulesetId === SHIELD_PICKUP_RULESET_ID;
+}
+
 export function supportsWeaponLoss(rulesetId: string | undefined): boolean {
   return (
     rulesetId === WEAPON_LOSS_RULESET_ID ||
     rulesetId === SHIELD_GRIP_RULESET_ID ||
     rulesetId === SHIELD_DROP_RULESET_ID ||
+    supportsShieldPickup(rulesetId) ||
     rulesetId === CRITICAL_IMPACT_RULESET_ID ||
     supportsWeaponPickup(rulesetId)
   );
@@ -121,7 +128,7 @@ export function supportsWeaponLoss(rulesetId: string | undefined): boolean {
 export function supportsEngagementStance(rulesetId: string | undefined): boolean {
   return (
     rulesetId === ENGAGEMENT_STANCE_RULESET_ID ||
-    rulesetId === WOUND_INTERRUPTION_RULESET_ID ||
+    supportsWoundInterruption(rulesetId) ||
     rulesetId === BOW_WOUND_INTERRUPTION_RULESET_ID ||
     supportsLocalGuard(rulesetId) ||
     supportsActiveDefense(rulesetId) ||
@@ -129,6 +136,10 @@ export function supportsEngagementStance(rulesetId: string | undefined): boolean
     rulesetId === REORIENTATION_RULESET_ID ||
     supportsWeaponLoss(rulesetId)
   );
+}
+
+export function supportsWoundInterruption(rulesetId: string | undefined): boolean {
+  return rulesetId === WOUND_INTERRUPTION_RULESET_ID || rulesetId === WOUND_RESPONSE_RULESET_ID;
 }
 
 export function supportsTargetedChargeSkirmishRuleset(rulesetId: string | undefined): boolean {

@@ -19,6 +19,7 @@ const commandIcons = {
   'dog-recall': 'M8 5 3 10l5 5m-5-5h11a5 5 0 0 1 0 10h-3',
   'drop-weapon': 'M3 19h18M12 4v11m-4-4 4 4 4-4M5 5l4 4m-5 0 5-5',
   'pick-up-weapon': 'M3 19h18M12 15V4m-4 4 4-4 4 4m0 7 4-4m-5 0 5 5',
+  'pick-up-shield': 'M9 10 3 12v4c0 3 2 5 6 7 4-2 6-4 6-7v-4l-6-2Zm8-3 3-4 3 4m-3-4v12',
   'board-ferry': 'M3 16h18l-3 4H6zm9-13v10m-4-4 4 4 4-4',
   'disembark-ferry': 'M3 16h18l-3 4H6zm9-3V3m-4 4 4-4 4 4',
 } as const;

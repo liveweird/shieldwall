@@ -57,7 +57,7 @@ export function weaponPickupHandPath(
 export function observedWeaponPickupIsBlocked(
   observation: FactionObservation,
   entity: LivingEntity,
-  weapon: GroundWeapon,
+  weapon: Pick<GroundWeapon, 'positionMeters'>,
   terrain?: TerrainModel,
 ): boolean {
   const reach = weaponPickupHandPath(entity, weapon);

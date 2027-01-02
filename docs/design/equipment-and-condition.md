@@ -33,7 +33,11 @@ The current model records each wound by kind, severity and body region. [Combat 
 
 The follow-up distinguishes immediate death from incapacity when a hit causes a critical internal injury, such as damage to a vital organ. Physical shock and pain can impair control and interrupt actions while individual wounds persist. The affected limb, severity and current state govern slowed movement, disrupted coordination, reduced effectiveness and grip loss. A dropped weapon or shield remains an identifiable item and immediately changes the carrier's available equipment and defense. Morale remains a separate consequence of the injury.
 
+Shield Recovery carries the original shield identity from the wounded holder to the ground and on to a successful claimant. The claimant's left hand must be free, within reach, and able to grip the shield. The reach takes battle ticks and is interrupted when a new wound, physical movement or loss of the path invalidates it. [Shield Recovery checkpoint](../development/l19-shield-recovery-checkpoint.md).
+
 The opt-in Wound Interruption trial applies the first short coordination effect to an already committed melee wind-up. A single fresh wound at or above the provisional threshold cancels a pending strike if the fighter survives, preserving the original recovery deadline and spent exertion. Both contacts still count when their strikes become due together. [Matched melee trial](../development/l19-wound-marks-checkpoint.md#wound-interruption-trial).
+
+Wound Response reuses that immediate interruption and adds a short, easing delay to preparation for a newly committed melee attack. The temporary, faction-private interval starts when the wound is applied. Existing strike deadlines, spent stamina, morale and bleeding follow their established rules. The player can inspect the extra time for a new attack while the clock is paused. [Wound Response checkpoint](../development/l19-wound-response-checkpoint.md).
 
 The opt-in bow comparison uses the same principle for an arrow wound to the arm while drawing or aiming. A new qualifying injury can cancel the pending release and trigger the existing recovery period. The current Shoot order, spent effort and ammunition persist. Due releases and arrows already in flight still resolve. [Matched bow trial](../development/l19-wound-marks-checkpoint.md#bow-wound-interruption-trial).
 
