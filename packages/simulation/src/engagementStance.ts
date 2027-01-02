@@ -1,10 +1,33 @@
-import type { EnemyContact, EngagementStance, LivingEntity } from '../../contracts/src/index.js';
+import type {
+  CombatFormationPolicy,
+  EnemyContact,
+  EngagementMode,
+  EngagementStance,
+  LivingEntity,
+} from '../../contracts/src/index.js';
 import { getWeaponProfile } from './equipment.js';
 import { canEngage } from './morale.js';
 import { RANGED_PROFILE } from './rangedProfiles.js';
 import { distanceSquared } from './spatial.js';
 
 export const DEFAULT_ENGAGEMENT_STANCE: EngagementStance = 'attack-when-engaged';
+
+export const ENGAGEMENT_MODES: Readonly<
+  Record<
+    EngagementMode,
+    { engagementStance: EngagementStance; combatFormation: CombatFormationPolicy }
+  >
+> = {
+  'engage-at-will': { engagementStance: 'attack-on-sight', combatFormation: 'engage-at-will' },
+  'engage-when-attacked': {
+    engagementStance: 'attack-when-engaged',
+    combatFormation: 'engage-at-will',
+  },
+  'preserve-formation': {
+    engagementStance: 'attack-on-sight',
+    combatFormation: 'preserve-formation',
+  },
+};
 
 export type AutomaticCombatIntent =
   { kind: 'melee'; targets: ReadonlySet<string> } | { kind: 'bow' };

@@ -16,6 +16,7 @@ import {
   type Command,
   type CommandOrder,
   type CommandOutcome,
+  type EngagementMode,
   type FactionObservation,
   type FormationSpec,
   type GroundPointMeters,
@@ -34,11 +35,16 @@ import { formationRankWidths } from '../../packages/simulation/src/formationRank
 import { animalProfile } from '../../packages/simulation/src/animalProfiles.js';
 import { canEngage, canFollowOrders } from '../../packages/simulation/src/morale.js';
 import {
+  DEFAULT_ENGAGEMENT_STANCE,
+  ENGAGEMENT_MODES,
+} from '../../packages/simulation/src/engagementStance.js';
+import {
   DRAFT_TRANSPORT_RULESET_ID,
   INFANTRY_CHARGE_RULESET_ID,
   MOUNTED_CHARGE_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
   supportsCombinedSkirmishRuleset,
+  supportsEngagementStance,
   supportsMountedFordRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
@@ -595,6 +601,8 @@ function pendingGroupCommand(
       command.order.kind !== 'queue-attack' &&
       command.order.kind !== 'remove-waypoint' &&
       command.order.kind !== 'set-combat-formation' &&
+      command.order.kind !== 'set-engagement-stance' &&
+      command.order.kind !== 'set-engagement-mode' &&
       command.groupId === group?.groupId &&
       (commanderGroupId === undefined ||
         command.groupId === commanderGroupId ||
@@ -1206,6 +1214,12 @@ const engagementStanceLabels = {
   'attack-when-engaged': 'Attack when engaged',
   'remain-passive': 'Remain passive',
 } as const;
+const engagementModeLabels = {
+  'engage-at-will': 'Engage at will',
+  'engage-when-attacked': 'Engage when attacked',
+  'preserve-formation': 'Preserve formation',
+} satisfies Record<EngagementMode, string>;
+const engagementModeOptions = Object.keys(engagementModeLabels) as EngagementMode[];
 const combatFormationPolicies: readonly CombatFormationPolicy[] = [
   'preserve-formation',
   'engage-at-will',
@@ -1935,10 +1949,78 @@ function replacesMovePreview(order: CommandOrder): boolean {
     order.kind !== 'remove-waypoint' &&
     order.kind !== 'set-engagement-stance' &&
     order.kind !== 'set-combat-formation' &&
+    order.kind !== 'set-engagement-mode' &&
     order.kind !== 'war-dog' &&
     order.kind !== 'drop-weapon' &&
     order.kind !== 'pick-up-weapon' &&
     order.kind !== 'cancel-delivery'
+  );
+}
+
+type EngagementPolicy = Pick<ObservedGroup, 'engagementStance' | 'combatFormation'>;
+
+function projectedEngagementPolicy(
+  group: ObservedGroup,
+  lifecycles: readonly LifecycleEntry[],
+  observedTick: number,
+): EngagementPolicy {
+  let stance: EngagementPolicy['engagementStance'];
+  let formation: EngagementPolicy['combatFormation'];
+  // Lifecycle entries are newest first. The first pending write to each axis wins.
+  for (const { command, outcome } of lifecycles) {
+    if (
+      command.groupId !== group.groupId ||
+      command.groupRevision !== group.revision ||
+      (outcome &&
+        outcome.status !== 'accepted' &&
+        (outcome.status !== 'executed' || outcome.executeTick <= observedTick))
+    )
+      continue;
+    const { order } = command;
+    if (order.kind === 'set-engagement-stance') stance ??= order.stance;
+    if (order.kind === 'set-combat-formation') formation ??= order.policy;
+    if (order.kind === 'set-engagement-mode') {
+      stance ??= ENGAGEMENT_MODES[order.mode].engagementStance;
+      formation ??= ENGAGEMENT_MODES[order.mode].combatFormation;
+    }
+    if (stance && formation) break;
+  }
+  return {
+    engagementStance: stance ?? group.engagementStance,
+    combatFormation: formation ?? group.combatFormation,
+  };
+}
+
+function engagementModeValue(
+  policies: readonly EngagementPolicy[],
+): EngagementMode | 'default' | 'custom' | 'mixed' {
+  const [first, ...others] = policies;
+  if (!first) return 'default';
+  const { engagementStance, combatFormation } = first;
+  if (
+    others.some(
+      (policy) =>
+        policy.engagementStance !== engagementStance || policy.combatFormation !== combatFormation,
+    )
+  )
+    return 'mixed';
+  if (!combatFormation && (!engagementStance || engagementStance === DEFAULT_ENGAGEMENT_STANCE))
+    return 'default';
+  return (
+    engagementModeOptions.find(
+      (mode) =>
+        ENGAGEMENT_MODES[mode].engagementStance === engagementStance &&
+        ENGAGEMENT_MODES[mode].combatFormation === combatFormation,
+    ) ?? 'custom'
+  );
+}
+
+function canSetGroupEngagementMode(observation: FactionObservation, group: ObservedGroup): boolean {
+  return (
+    supportsEngagementStance(observation.rulesetId) &&
+    group.engagementStance !== undefined &&
+    canPlanGroundWaypoints(observation, group) &&
+    !isRemoteOrderForGroup(observation, group.groupId, { kind: 'hold' })
   );
 }
 
@@ -2030,6 +2112,9 @@ function describeCommand(command: Command): string {
   }
   if (command.order.kind === 'set-combat-formation') {
     return `${combatFormationLabels[command.order.policy]} · ${target}`;
+  }
+  if (command.order.kind === 'set-engagement-mode') {
+    return `Set engagement mode to ${engagementModeLabels[command.order.mode]} · ${target}`;
   }
   if (command.order.kind === 'drop-weapon') {
     return `Drop weapon · ${command.order.entityId}`;
@@ -4530,34 +4615,58 @@ function CommandBattle({
         ? `Route estimate unavailable for waypoint ${blockedWaypointIndex + 1} while the group is re-forming.`
         : `No route to waypoint ${blockedWaypointIndex + 1} at ${displayPoint(blockedWaypoint)} in known terrain.`
       : undefined;
-  const pendingEngagementStance = lifecycles
-    .filter(
-      ({ command, outcome }) =>
-        command.groupId === selectedGroup?.groupId &&
-        (outcome === undefined || outcome.status === 'accepted'),
-    )
-    .map(({ command }) => command.order)
-    .find((order) => order.kind === 'set-engagement-stance')?.stance;
-  const canSetCombatFormation = isCombatArena && canQueueWaypoints;
-  const pendingCombatFormation = lifecycles
-    .filter(
-      ({ command, outcome }) =>
-        command.groupId === selectedGroup?.groupId &&
-        command.groupRevision === selectedGroup?.revision &&
-        (!outcome ||
-          outcome.status === 'accepted' ||
-          (outcome.status === 'executed' && outcome.executeTick > (observation?.tick ?? 0))),
-    )
-    .map(({ command }) => command.order)
-    .find((order) => order.kind === 'set-combat-formation')?.policy;
+  const canSetEngagementMode =
+    observation !== null &&
+    commandGroups.length > 0 &&
+    commandGroups.length === selectedCommandIds.size &&
+    commandGroups.every((group) => canSetGroupEngagementMode(observation, group));
+  const engagementMode = canSetEngagementMode
+    ? engagementModeValue(
+        commandGroups.map((group) =>
+          projectedEngagementPolicy(group, lifecycles, observation.tick),
+        ),
+      )
+    : undefined;
+  const selectedEngagementPolicy =
+    selectedGroup && observation
+      ? projectedEngagementPolicy(selectedGroup, lifecycles, observation.tick)
+      : undefined;
+  const canSetCombatFormation =
+    isCombatArena && canQueueWaypoints && battlefieldGroupIds.length === 1;
   const combatFormation =
-    pendingCombatFormation ??
-    selectedGroup?.combatFormation ??
+    selectedEngagementPolicy?.combatFormation ??
     (observation?.battleOutcome &&
     !(isFormationContactArena && formationContactFootwork) &&
     !isEvasionArena
       ? 'preserve-formation'
       : undefined);
+
+  function issueEngagementMode(mode: EngagementMode): void {
+    const current = observationRef.current;
+    if (
+      !current ||
+      !canSetEngagementMode ||
+      ordersDisabled ||
+      (current.battleOutcome && current.battleOutcome.status !== 'ongoing')
+    )
+      return;
+    const ids = new Set([selectedGroupIdRef.current, ...additionalGroupIdsRef.current]);
+    if (ids.size !== commandGroups.length) return;
+    const groups = current.ownGroups.filter((group) => ids.has(group.groupId));
+    if (
+      groups.length !== ids.size ||
+      groups.some(
+        (group) =>
+          !canSetGroupEngagementMode(current, group) ||
+          !canPlaceGroupMove(current, group) ||
+          !commandGroups.some(
+            ({ groupId, revision }) => groupId === group.groupId && revision === group.revision,
+          ),
+      )
+    )
+      return;
+    for (const group of groups) submitOrder({ kind: 'set-engagement-mode', mode }, group);
+  }
 
   function submitOrder(
     order: CommandOrder,
@@ -5864,6 +5973,37 @@ function CommandBattle({
               </div>
             </div>
 
+            {engagementMode !== undefined && (
+              <label>
+                Engagement mode
+                <select
+                  value={engagementMode}
+                  disabled={ordersDisabled || commandTransportUnavailable !== undefined}
+                  onChange={(event) => {
+                    const mode = engagementModeOptions.find(
+                      (candidate) => candidate === event.target.value,
+                    );
+                    if (mode) issueEngagementMode(mode);
+                  }}
+                >
+                  <option value="default" disabled>
+                    Scenario default
+                  </option>
+                  <option value="custom" disabled>
+                    Custom
+                  </option>
+                  <option value="mixed" disabled>
+                    Mixed
+                  </option>
+                  {engagementModeOptions.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {engagementModeLabels[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             {canSetCombatFormation && (
               <div role="group" aria-labelledby="combat-formation-label">
                 <p id="combat-formation-label" className="command-preview__field-help">
@@ -5885,11 +6025,13 @@ function CommandBattle({
               </div>
             )}
 
-            {selectedGroup?.engagementStance && (
+            {battlefieldGroupIds.length === 1 && selectedGroup?.engagementStance && (
               <label>
                 Engagement stance
                 <select
-                  value={pendingEngagementStance ?? selectedGroup.engagementStance}
+                  value={
+                    selectedEngagementPolicy?.engagementStance ?? selectedGroup.engagementStance
+                  }
                   disabled={ordersDisabled}
                   onChange={(event) => {
                     const stance = ENGAGEMENT_STANCES.find(

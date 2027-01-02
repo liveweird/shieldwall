@@ -228,6 +228,7 @@ import { WeaponPossession } from './weaponPossession.js';
 import {
   automaticCombatIntent,
   DEFAULT_ENGAGEMENT_STANCE,
+  ENGAGEMENT_MODES,
   isObservedMeleeThreat,
   type AutomaticCombatIntent,
 } from './engagementStance.js';
@@ -3458,8 +3459,10 @@ export class BattleSession {
       !this.isCourierCommand(command)
     )
       return 'courier-busy';
-    if (order.kind === 'set-combat-formation') {
-      return command.delivery === undefined && this.canSetCombatFormation(group)
+    if (order.kind === 'set-combat-formation' || order.kind === 'set-engagement-mode') {
+      return command.delivery === undefined &&
+        this.canSetCombatFormation(group) &&
+        (order.kind !== 'set-engagement-mode' || supportsEngagementStance(this.scenario.rulesetId))
         ? undefined
         : 'unsupported-order';
     }
@@ -4219,7 +4222,9 @@ export class BattleSession {
         (command.order.kind === 'set-combat-formation') !==
           (entry.command.order.kind === 'set-combat-formation') ||
         (command.order.kind === 'set-engagement-stance') !==
-          (entry.command.order.kind === 'set-engagement-stance')
+          (entry.command.order.kind === 'set-engagement-stance') ||
+        (command.order.kind === 'set-engagement-mode') !==
+          (entry.command.order.kind === 'set-engagement-mode')
       )
         continue;
       if (
@@ -4295,7 +4300,7 @@ export class BattleSession {
           cancelledTick: this.currentTick,
           sequence: entry.outcome.sequence,
           reason:
-            (order.kind === 'set-combat-formation' &&
+            ((order.kind === 'set-combat-formation' || order.kind === 'set-engagement-mode') &&
               (rejection === 'unsupported-order' || rejection === 'courier-busy')) ||
             ((isWaypointEdit(order) || order.kind === 'charge') &&
               (rejection === 'unsupported-order' ||
@@ -4539,6 +4544,11 @@ export class BattleSession {
         group.engagementStance = order.stance;
       } else if (order.kind === 'set-combat-formation') {
         group.combatFormation = order.policy;
+        changedOrder = false;
+      } else if (order.kind === 'set-engagement-mode') {
+        const { engagementStance, combatFormation } = ENGAGEMENT_MODES[order.mode];
+        group.engagementStance = engagementStance;
+        group.combatFormation = combatFormation;
         changedOrder = false;
       } else if (order.kind === 'drop-weapon') {
         this.releaseWarriorWeapon(this.entityById.get(order.entityId)!);
