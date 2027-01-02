@@ -393,6 +393,12 @@ import {
   FRESH_LEG_WOUND_SCENARIO_ID,
 } from '../../packages/simulation/src/freshLegWoundScenario.js';
 import {
+  createWoundInterruptionScenario,
+  WOUND_INTERRUPTION_CHECKPOINTS,
+  WOUND_INTERRUPTION_MODES,
+  WOUND_INTERRUPTION_SCENARIO_ID,
+} from '../../packages/simulation/src/woundInterruptionScenario.js';
+import {
   createShieldGripScenario,
   SHIELD_GRIP_MODES,
   SHIELD_GRIP_SCENARIO_ID,
@@ -1376,6 +1382,7 @@ const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
 const isWeaponLossArena = query.get('arena') === 'weapon-loss';
 const isWoundTimingArena = query.get('arena') === 'wound-timing';
 const isFreshLegWoundArena = query.get('arena') === FRESH_LEG_WOUND_SCENARIO_ID;
+const isWoundInterruptionArena = query.get('arena') === WOUND_INTERRUPTION_SCENARIO_ID;
 const isShieldGripArena = query.get('arena') === SHIELD_GRIP_SCENARIO_ID;
 const isShieldDropArena = query.get('arena') === SHIELD_DROP_SCENARIO_ID;
 const isShieldComparisonArena = isShieldGripArena || isShieldDropArena;
@@ -1659,6 +1666,18 @@ const woundTimingLabels = {
 const freshLegWoundMode =
   FRESH_LEG_WOUND_MODES.find((mode) => mode === query.get('leg')) ?? 'injured';
 const freshLegWoundLabels = { injured: 'Flank cut', blocked: 'Shield block' };
+const woundInterruptionMode =
+  WOUND_INTERRUPTION_MODES.find((mode) => mode === query.get('interruption')) ?? 'interrupted';
+const woundInterruptionLabels = {
+  interrupted: 'Flank cut with interruption',
+  legacy: 'Flank cut under the previous rule',
+  blocked: 'Shield block',
+};
+const trialPauseTicks = isWoundInterruptionArena
+  ? WOUND_INTERRUPTION_CHECKPOINTS
+  : isFreshLegWoundArena
+    ? [FRESH_LEG_WOUND_OPENING_TICK]
+    : [];
 const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropMode = SHIELD_DROP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropLabels = {
@@ -1741,6 +1760,7 @@ const hasTerrain =
   isWeaponLossArena ||
   isWoundTimingArena ||
   isFreshLegWoundArena ||
+  isWoundInterruptionArena ||
   isShieldComparisonArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
@@ -1856,6 +1876,7 @@ const commandArenas = [
   'weapon-loss',
   'wound-timing',
   FRESH_LEG_WOUND_SCENARIO_ID,
+  WOUND_INTERRUPTION_SCENARIO_ID,
   SHIELD_GRIP_SCENARIO_ID,
   SHIELD_DROP_SCENARIO_ID,
   'weapon-pickup',
@@ -1957,6 +1978,8 @@ function commandArenaHref(
   if (arena === 'wound-timing' && woundTiming !== 'immediate') params.set('timing', woundTiming);
   if (arena === FRESH_LEG_WOUND_SCENARIO_ID && freshLegWoundMode !== 'injured')
     params.set('leg', freshLegWoundMode);
+  if (arena === WOUND_INTERRUPTION_SCENARIO_ID && woundInterruptionMode !== 'interrupted')
+    params.set('interruption', woundInterruptionMode);
   if (arena === SHIELD_GRIP_SCENARIO_ID && shieldGripMode !== 'injured')
     params.set('grip', shieldGripMode);
   if (arena === SHIELD_DROP_SCENARIO_ID && shieldDropMode !== 'injured')
@@ -2114,6 +2137,8 @@ function createCommandScenario() {
       return createWoundTimingScenario(woundTiming);
     case FRESH_LEG_WOUND_SCENARIO_ID:
       return createFreshLegWoundScenario(freshLegWoundMode);
+    case WOUND_INTERRUPTION_SCENARIO_ID:
+      return createWoundInterruptionScenario(woundInterruptionMode);
     case SHIELD_GRIP_SCENARIO_ID:
       return createShieldGripScenario(shieldGripMode);
     case SHIELD_DROP_SCENARIO_ID:
@@ -3714,6 +3739,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
       scenario('Wound Timing', 'wound-timing', isWoundTimingArena),
       scenario('Leg Wound', FRESH_LEG_WOUND_SCENARIO_ID, isFreshLegWoundArena),
+      scenario('Wound Interruption', WOUND_INTERRUPTION_SCENARIO_ID, isWoundInterruptionArena),
       scenario('Shield Grip', SHIELD_GRIP_SCENARIO_ID, isShieldGripArena),
       scenario('Shield Drop', SHIELD_DROP_SCENARIO_ID, isShieldDropArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
@@ -4161,14 +4187,10 @@ function CommandBattle({
       if (payload.kind === 'set-rate' && rateRef.current === 0 && payload.rate !== 0) {
         flushPendingEnemyClick();
       }
-      if (
-        isFreshLegWoundArena &&
-        !isSpectatorMode &&
-        payload.kind === 'set-rate' &&
-        payload.rate !== 0 &&
-        (observationRef.current?.tick ?? 0) < FRESH_LEG_WOUND_OPENING_TICK
-      ) {
-        payload = { ...payload, pauseAtTick: FRESH_LEG_WOUND_OPENING_TICK };
+      if (!isSpectatorMode && payload.kind === 'set-rate' && payload.rate !== 0) {
+        const tick = observationRef.current?.tick ?? 0;
+        const pauseAtTick = trialPauseTicks.find((checkpoint) => checkpoint > tick);
+        if (pauseAtTick !== undefined) payload = { ...payload, pauseAtTick };
       }
       requestIdRef.current += 1;
       const request: WorkerRequest = {
@@ -4659,7 +4681,10 @@ function CommandBattle({
       )
     : undefined;
   const woundDefender =
-    isWoundTimingArena || isFreshLegWoundArena || isShieldComparisonArena
+    isWoundTimingArena ||
+    isFreshLegWoundArena ||
+    isWoundInterruptionArena ||
+    isShieldComparisonArena
       ? observation?.ownEntities.find(({ entityId }) => entityId === ENGAGEMENT_DEFENDER_ID)
       : undefined;
   const woundImpact = woundDefender
@@ -4676,12 +4701,16 @@ function CommandBattle({
       ? woundDefender.meleeState.phaseStartedTick
       : undefined;
   const firstWoundTrialContact =
-    (isShieldComparisonArena || isFreshLegWoundArena) && woundDefender
+    (isShieldComparisonArena || isFreshLegWoundArena || isWoundInterruptionArena) && woundDefender
       ? observation?.meleeEvents?.find(({ targetId }) => targetId === woundDefender.entityId)
       : undefined;
   const woundTrialContactLabel = firstWoundTrialContact
     ? `Tick ${firstWoundTrialContact.tick} · ${firstWoundTrialContact.result.replaceAll('-', ' ')}${firstWoundTrialContact.region ? ` · ${firstWoundTrialContact.region.replaceAll('-', ' ')}` : ''}`
     : '—';
+  const firstSpearContact =
+    isWoundInterruptionArena && woundDefender
+      ? observation?.meleeEvents?.find(({ attackerId }) => attackerId === woundDefender.entityId)
+      : undefined;
   const shieldGripReadiness =
     isShieldComparisonArena && woundDefender?.equipment && woundDefender.condition
       ? characterReadiness(
@@ -6712,6 +6741,7 @@ function CommandBattle({
                       isWeaponLossArena ||
                       isWoundTimingArena ||
                       isFreshLegWoundArena ||
+                      isWoundInterruptionArena ||
                       isShieldComparisonArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
@@ -6815,6 +6845,8 @@ function CommandBattle({
                 'Wound Timing'
               ) : isFreshLegWoundArena ? (
                 'Leg Wound'
+              ) : isWoundInterruptionArena ? (
+                'Wound Interruption'
               ) : isShieldDropArena ? (
                 'Shield Drop'
               ) : isShieldGripArena ? (
@@ -8948,6 +8980,62 @@ function CommandBattle({
                   <div>
                     <dt>Blood loss</dt>
                     <dd>{((woundDefender.condition?.bloodLossFraction ?? 0) * 100).toFixed(3)}%</dd>
+                  </div>
+                </dl>
+              )}
+            </section>
+          )}
+
+          {isWoundInterruptionArena && (
+            <section
+              className="command-preview__weather-bar"
+              aria-label="Wound interruption comparison"
+            >
+              <label>
+                Attack comparison
+                <select
+                  value={woundInterruptionMode}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref(WOUND_INTERRUPTION_SCENARIO_ID),
+                      window.location.origin,
+                    );
+                    next.searchParams.set('interruption', event.target.value);
+                    window.location.assign(next);
+                  }}
+                >
+                  {WOUND_INTERRUPTION_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {woundInterruptionLabels[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                Resume to inspect the opening hit, the scheduled spear contact and the next wind-up.
+              </p>
+              {woundDefender && (
+                <dl>
+                  <div>
+                    <dt>Incoming strike</dt>
+                    <dd>{woundTrialContactLabel}</dd>
+                  </div>
+                  <div>
+                    <dt>Spear phase</dt>
+                    <dd>
+                      {woundDefender.meleeState?.phase === 'recovery' &&
+                      woundDefender.meleeState.attackInterrupted
+                        ? 'Interrupted recovery'
+                        : (woundDefender.meleeState?.phase.replaceAll('-', ' ') ?? '—')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>First spear contact</dt>
+                    <dd>
+                      {firstSpearContact
+                        ? `Tick ${firstSpearContact.tick} · ${firstSpearContact.result.replaceAll('-', ' ')}`
+                        : '—'}
+                    </dd>
                   </div>
                 </dl>
               )}

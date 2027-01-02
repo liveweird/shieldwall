@@ -84,6 +84,58 @@ describe('versioned battle contracts', () => {
     ).toMatchObject({ factionId: 'reed', tick: 0 });
   });
 
+  it('allows interrupted recovery only in the wound interruption ruleset and without a resolved strike', () => {
+    const observation = {
+      schemaVersion: 1,
+      battleId: 'battle-1',
+      scenarioId: 'wound-interruption',
+      rulesetId: 'l19-wound-interruption-v1',
+      factionId: 'reed',
+      tick: 9,
+      tickHz: 30,
+      ownEntities: [],
+      ownGroups: [],
+      enemyContacts: [],
+    };
+    const contact = {
+      entityId: 'hill-1',
+      observedTick: 9,
+      visibility: 'visible',
+      positionMeters: { x: 0, y: 0, z: 1 },
+    };
+    const recovery = { phase: 'recovery', phaseStartedTick: 9, phaseEndsTick: 27 };
+    const interrupted = { ...recovery, attackInterrupted: true };
+    const resolved = { ...recovery, strikeResolved: true };
+    const conflicting = { ...interrupted, strikeResolved: true };
+    const perspectives = [
+      { ownEntities: [{ ...scenario.entities[0], meleeState: interrupted }] },
+      { enemyContacts: [{ ...contact, meleeState: interrupted }] },
+    ];
+    for (const perspective of perspectives) {
+      const current = { ...observation, ...perspective };
+      expect(parseFactionObservation(current)).toEqual(current);
+      for (const rulesetId of [undefined, 'l13-engagement-stance-v1']) {
+        expect(() => parseFactionObservation({ ...current, rulesetId })).toThrow(ContractError);
+      }
+    }
+    const conflicts = [
+      { ownEntities: [{ ...scenario.entities[0], meleeState: conflicting }] },
+      { enemyContacts: [{ ...contact, meleeState: conflicting }] },
+    ];
+    for (const perspective of conflicts) {
+      expect(() => parseFactionObservation({ ...observation, ...perspective })).toThrow(
+        ContractError,
+      );
+    }
+    expect(
+      parseFactionObservation({
+        ...observation,
+        rulesetId: 'l17-melee-cadence-v2',
+        ownEntities: [{ ...scenario.entities[0], meleeState: resolved }],
+      }),
+    ).toMatchObject({ ownEntities: [{ meleeState: resolved }] });
+  });
+
   it('requires an engagement stance only when the observation identifies a supporting ruleset', () => {
     const group = {
       groupId: 'reed-line',

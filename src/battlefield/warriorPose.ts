@@ -89,7 +89,7 @@ export function poseTransitionTick(state: WarriorPoseState, input: WarriorPoseIn
 
 export function showingMeleeContact(previous: WarriorPoseState, input: WarriorPoseInput): boolean {
   const recovery = input.meleeState;
-  if (recovery?.phase !== 'recovery') return false;
+  if (recovery?.phase !== 'recovery' || recovery.attackInterrupted) return false;
   const strikeTick = recovery.strikeResolved ? recovery.phaseStartedTick : input.observedStrikeTick;
   return (
     strikeTick === recovery.phaseStartedTick &&
@@ -195,8 +195,8 @@ export function updateWarriorPose(
     const defense =
       state?.phase === 'shield-defense' || state?.phase === 'weapon-parry' ? state : undefined;
     const melee =
-      input.meleeState?.phase === 'wind-up' || input.meleeState?.phase === 'recovery'
-        ? input.meleeState
+      state?.phase === 'wind-up' || (state?.phase === 'recovery' && !state.attackInterrupted)
+        ? state
         : undefined;
     const ranged =
       input.weaponState?.mode === 'bow' &&

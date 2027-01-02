@@ -205,6 +205,7 @@ import {
   supportsActiveDefense,
   supportsMeleeClearance,
   ENGAGEMENT_STANCE_RULESET_ID,
+  WOUND_INTERRUPTION_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
   EVASIVE_FOOTWORK_RULESET_ID,
   supportsLocalGuard,
@@ -618,6 +619,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case FORMATION_CONTACT_RULESET_ID:
       return FORMATION_CONTACT_RULESET_ID;
     case ENGAGEMENT_STANCE_RULESET_ID:
+    case WOUND_INTERRUPTION_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
     case ACTIVE_DEFENSE_RULESET_ID:
     case EVASIVE_FOOTWORK_RULESET_ID:
@@ -10152,13 +10154,25 @@ export class BattleSession {
           shieldWounds.set(targetId, this.entityById.get(targetId)!.condition!.wounds.length);
       }
     }
+    const interruptionTargets =
+      this.scenario.rulesetId === WOUND_INTERRUPTION_RULESET_ID
+        ? new Set<LivingEntity>()
+        : undefined;
     for (const id of melee.damage.applyImpacts(
       tick,
       this.entities,
       impacts,
       new Set(this.warDogs?.states.map(({ dogEntityId }) => dogEntityId) ?? []),
+      interruptionTargets &&
+        ((target, proposal) => {
+          if (proposal.sourceKind === 'melee' && proposal.severity >= 0.5)
+            interruptionTargets.add(target);
+        }),
     ))
       casualties.add(id);
+    if (interruptionTargets) {
+      for (const target of interruptionTargets) melee.interruptAttack(target, tick, true);
+    }
     if (shieldWounds) this.releaseWoundedShields(shieldWounds);
     for (const hit of horseHits) {
       const threat =

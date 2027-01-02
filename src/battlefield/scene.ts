@@ -55,6 +55,7 @@ import {
   supportsMeleeCadence,
 } from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
+import { WOUND_INTERRUPTION_SCENARIO_ID } from '../../packages/simulation/src/woundInterruptionScenario.js';
 import { CLIFF_HAMLET_HILLSIDE_SCENARIO_ID } from '../../packages/simulation/src/cliffHamletHillsideScenario.js';
 import { HAMLET_YARD_SCENARIO_ID } from '../../packages/simulation/src/hamletYardScenario.js';
 import {
@@ -1129,8 +1130,10 @@ export class BattlefieldScene {
     );
 
     const reactions = observedReactions(observation);
-    const cadenceStrikes =
-      observation && supportsMeleeCadence(observation.rulesetId)
+    const observedStrikes =
+      observation &&
+      (supportsMeleeCadence(observation.rulesetId) ||
+        observation.scenarioId.startsWith(`${WOUND_INTERRUPTION_SCENARIO_ID}-`))
         ? new Map(observation.meleeEvents?.map(({ attackerId, tick }) => [attackerId, tick]))
         : undefined;
     const horseRiderIds = new Set(
@@ -1168,7 +1171,7 @@ export class BattlefieldScene {
         horseRiderIds.has(entity.entityId),
         mountedRiderBob.get(entity.entityId) ?? 0,
         cartDrivers.get(entity.entityId),
-        cadenceStrikes,
+        observedStrikes,
       );
     }
     for (const contact of observation?.enemyContacts ?? []) {
@@ -1182,7 +1185,7 @@ export class BattlefieldScene {
           horseRiderIds.has(contact.entityId),
           mountedRiderBob.get(contact.entityId) ?? 0,
           cartDrivers.get(contact.entityId),
-          cadenceStrikes,
+          observedStrikes,
         );
       } else {
         expectedLastSeen.add(contact.entityId);
@@ -3572,7 +3575,7 @@ export class BattlefieldScene {
     ridingHorse: boolean,
     mountedBobMeters: number,
     cartDriver: CartDriverSeat | undefined,
-    cadenceStrikes?: ReadonlyMap<string, number>,
+    observedStrikes?: ReadonlyMap<string, number>,
   ): void {
     const leader = (entity.leadershipExpertise ?? 0) > 0;
     if (
@@ -3628,8 +3631,8 @@ export class BattlefieldScene {
         shieldBraced: entity.shieldBraced === true,
         incapacitated: entity.condition?.incapacitated === true,
         ...(reaction ? { reaction } : {}),
-        ...(cadenceStrikes
-          ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(entity.entityId) }
+        ...(observedStrikes
+          ? { preserveMeleeMotion: true, observedStrikeTick: observedStrikes.get(entity.entityId) }
           : {}),
         mounted,
         ridingHorse,
@@ -3677,7 +3680,7 @@ export class BattlefieldScene {
     ridingHorse: boolean,
     mountedBobMeters: number,
     cartDriver: CartDriverSeat | undefined,
-    cadenceStrikes?: ReadonlyMap<string, number>,
+    observedStrikes?: ReadonlyMap<string, number>,
   ): void {
     if (
       contact.meleeState?.phase === 'incapacitated' ||
@@ -3724,8 +3727,8 @@ export class BattlefieldScene {
         ...(contact.rangedState ? { rangedState: contact.rangedState } : {}),
         shieldBraced: contact.shieldBraced === true,
         ...(reaction ? { reaction } : {}),
-        ...(cadenceStrikes
-          ? { preserveMeleeMotion: true, observedStrikeTick: cadenceStrikes.get(contact.entityId) }
+        ...(observedStrikes
+          ? { preserveMeleeMotion: true, observedStrikeTick: observedStrikes.get(contact.entityId) }
           : {}),
         mounted,
         ridingHorse,

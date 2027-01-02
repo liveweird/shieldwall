@@ -128,6 +128,38 @@ describe('observed warrior pose reducer', () => {
     expect(expired.pose.clip).toBe('Idle');
   });
 
+  it('reacts to an interrupted wind-up without showing the canceled thrust', () => {
+    const windUp = observe(initialWarriorPoseState(), 8, 0, {
+      meleeState: { phase: 'wind-up', phaseStartedTick: 1, phaseEndsTick: 11 },
+      weaponKind: 'spear',
+      shieldBraced: true,
+    });
+    const recovery = {
+      phase: 'recovery',
+      phaseStartedTick: 9,
+      phaseEndsTick: 27,
+      attackInterrupted: true,
+    } as const;
+    const interrupted = observe(windUp, 9, 0, {
+      meleeState: recovery,
+      weaponKind: 'spear',
+      shieldBraced: true,
+      reaction: { tick: 9, kind: 'hit' },
+      preserveMeleeMotion: true,
+    });
+    expect(windUp.pose.clip).toBe('GuardThrust');
+    expect(interrupted.pose.clip).toBe('Hit');
+
+    const recovering = observe(interrupted, 18, 0, {
+      meleeState: recovery,
+      weaponKind: 'spear',
+      shieldBraced: true,
+      reaction: { tick: 9, kind: 'hit' },
+    });
+    expect(recovering.pose.clip).toBe('Guard');
+    expect(observe(recovering, 19, 0.1, { meleeState: recovery }).pose.clip).toBe('March');
+  });
+
   it('starts a late reaction blend at the impact tick even when the Worker batches ticks', () => {
     const first = observe(initialWarriorPoseState(), 99, 0);
     const impact = { tick: 100, kind: 'hit' } as const;

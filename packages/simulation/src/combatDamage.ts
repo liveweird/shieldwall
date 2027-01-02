@@ -216,6 +216,7 @@ export class CombatDamage {
     entities: readonly LivingEntity[],
     proposals: readonly DamageProposal[],
     animalAttackerIds: ReadonlySet<string> = new Set(),
+    onNewWound?: (target: LivingEntity, proposal: DamageProposal) => void,
   ): readonly string[] {
     this.validateTick(tick);
     const byId = new Map<string, LivingEntity>();
@@ -317,6 +318,7 @@ export class CombatDamage {
           kind: proposal.kind,
           severity: proposal.severity,
         });
+        onNewWound?.(target, proposal);
       }
       if (traumaIncapacitating(condition)) {
         this.incapacitate(target, tick, newlyIncapacitated);
