@@ -63,3 +63,16 @@ docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulat
 A headless ranged trial fires the same shot against two defenders with the same starting blood loss of 41.910%. The only difference is the severity of an earlier nonbleeding torso bruise, 40% versus 39%. Both arrows release at tick 91 and make the identical torso puncture of severity 0.506 at tick 96. The larger bruise causes immediate incapacity at impact without a new ground mark. The lighter one leaves the spear equipped, produces the first faction-private ground mark at tick 102, and incapacitates the defender at tick 124 as blood loss crosses 42%.
 
 Both traces and terminal observations replay byte for byte. The original ranged ruleset and damage values govern this test. It measures incapacity and the own-faction mark from the actual puncture. Equipment loss, fatal injury and browser rendering for an arrow wound remain separate checks. Run `pnpm exec vitest run tests/simulation/arrowWoundQualification.test.ts` in the tools container to repeat it.
+
+## Shield Drop trial
+
+Open **Shield Drop** and choose a trial comparison. The injured flank trial applies the same deterministic left-arm hit as the initially healthy and retained-shield comparisons. A fresh disabling wound below the existing 40% shield-control threshold drops the shield in the new trial. The warrior retains the sword and loses the shield’s carried mass and protection. The field observation reports a single persistent shield at its drop position when that point is visible.
+
+| Trial | First contact | Shield after contact |
+| --- | --- | --- |
+| Injured arm on the flank | Left-arm hit at tick 9 | One shield drops |
+| Injured arm behind the shield | Shield block at tick 9 | Shield stays held |
+| Initially healthy arm on the flank | Same left-arm hit at tick 9 | Shield stays held |
+| Injured flank under the previous rule | Same left-arm hit at tick 9 | Shield stays held and unbraced |
+
+The observed shield disappears from the hand at both camera distances and remains on the ground through pause. A later centered attack can reach the warrior’s former shield coverage without a shield interception. A shield stowed on an archer’s back keeps its mass and rear protection through an actual left-arm wound and subsequent switch to melee. The simulation assigns shield IDs at setup, so an earlier unseen drop cannot affect a later visible shield’s identity. Shield pickup stays in the L19 backlog.

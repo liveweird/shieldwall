@@ -25,6 +25,7 @@ import {
   type FerryOrder,
   type FerryCargoOrder,
   type GroundPointMeters,
+  type GroundShield,
   type GroupMovementState,
   type GroupOrder,
   type Identifier,
@@ -106,7 +107,7 @@ import {
   localCombatDestinations,
   meleeLaneIsBlocked,
 } from './combatFormation.js';
-import { fallenBodyContact, firstBodyContact } from './meleeGeometry.js';
+import { fallenBodyContact, firstBodyContact, shieldIsStowed } from './meleeGeometry.js';
 import {
   hasMountedAttackWeapon,
   isObservedAttachedCombatTarget,
@@ -210,6 +211,7 @@ import {
   supportsTargetedChargeSkirmishRuleset,
   WEAPON_LOSS_RULESET_ID,
   SHIELD_GRIP_RULESET_ID,
+  SHIELD_DROP_RULESET_ID,
   WEAPON_PICKUP_RULESET_ID,
   SIDEARM_RULESET_ID,
   REORIENTATION_RULESET_ID,
@@ -261,7 +263,7 @@ import {
   type AutomaticCombatIntent,
 } from './engagementStance.js';
 import { LocalGuard } from './localGuard.js';
-import { isDefensePhase } from './activeDefense.js';
+import { isDefensePhase, MINIMUM_SHIELD_CONTROL } from './activeDefense.js';
 import {
   EVASIVE_STEP_LEAD_TICKS,
   EVASIVE_STEP_RECOVERY_TICKS,
@@ -619,6 +621,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case INFANTRY_CHARGE_RULESET_ID:
     case WEAPON_LOSS_RULESET_ID:
     case SHIELD_GRIP_RULESET_ID:
+    case SHIELD_DROP_RULESET_ID:
     case WEAPON_PICKUP_RULESET_ID:
     case SIDEARM_RULESET_ID:
     case REORIENTATION_RULESET_ID:
@@ -1219,6 +1222,8 @@ export class BattleSession {
   private disposed = false;
   private readonly groups = new Map<Identifier, GroupState>();
   private readonly weaponPossession?: WeaponPossession;
+  private readonly groundShields?: GroundShield[];
+  private readonly shieldIds?: ReadonlyMap<Identifier, Identifier>;
   private readonly weaponPickupOrders = new Map<Identifier, WeaponPickupAssignment>();
   private readonly usedGroupIds = new Set<Identifier>();
   private readonly submissions = new Map<string, CachedSubmission>();
@@ -1506,6 +1511,16 @@ export class BattleSession {
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
+    if (this.scenario.rulesetId === SHIELD_DROP_RULESET_ID) {
+      this.groundShields = [];
+      const carriers = this.entities
+        .filter(({ equipment }) => equipment !== undefined)
+        .map(({ entityId }) => entityId)
+        .sort();
+      this.shieldIds = new Map(
+        carriers.map((entityId, index) => [entityId, `battlefield-shield-${index + 1}`]),
+      );
+    }
     if (supportsWeaponLoss(this.scenario.rulesetId))
       this.weaponPossession = new WeaponPossession(this.entities);
     if (supportsPerceptionRuleset(this.scenario.rulesetId)) {
@@ -3338,6 +3353,18 @@ export class BattleSession {
       ...(this.environment ? { environment: this.environment.current } : {}),
       ...(includeOwnBloodMarks
         ? { ownBloodMarks: this.woundTrails?.marksFor(factionId) ?? [] }
+        : {}),
+      ...(this.groundShields
+        ? {
+            groundShields: this.groundShields
+              .filter(({ positionMeters }) =>
+                this.perceptionFrame?.factionSeesPoint(factionId, {
+                  ...positionMeters,
+                  y: positionMeters.y + 0.18,
+                }),
+              )
+              .map((shield) => clone(shield)),
+          }
         : {}),
       ...(this.weaponPossession
         ? {
@@ -9961,6 +9988,7 @@ export class BattleSession {
         const entity = this.entityById.get(id)!;
         if (
           entity.equipment?.shieldProfileId &&
+          !entity.equipment.shieldMissing &&
           canFollowOrders(entity) &&
           !this.evasionInRecovery(entity.entityId) &&
           entity.meleeState?.phase !== 'wind-up' &&
@@ -10109,13 +10137,27 @@ export class BattleSession {
       this.currentMeleeEvents.length = 0;
       this.currentRangedEvents.length = 0;
     }
+    const impacts = [
+      ...meleeDamage,
+      ...arrowDamage,
+      ...(dogDamage ?? []),
+      ...(fireExposure?.burns ?? []),
+    ];
+    const shieldWounds = this.groundShields && new Map<string, number>();
+    if (shieldWounds) {
+      for (const { targetId, region } of impacts) {
+        if (region === 'left-arm')
+          shieldWounds.set(targetId, this.entityById.get(targetId)!.condition!.wounds.length);
+      }
+    }
     for (const id of melee.damage.applyImpacts(
       tick,
       this.entities,
-      [...meleeDamage, ...arrowDamage, ...(dogDamage ?? []), ...(fireExposure?.burns ?? [])],
+      impacts,
       new Set(this.warDogs?.states.map(({ dogEntityId }) => dogEntityId) ?? []),
     ))
       casualties.add(id);
+    if (shieldWounds) this.releaseWoundedShields(shieldWounds);
     for (const hit of horseHits) {
       const threat =
         this.entityById.get(hit.attackerId)?.positionMeters ?? hit.contactPositionMeters;
@@ -10335,9 +10377,49 @@ export class BattleSession {
     this.changedMountRiders.clear();
   }
 
+  private releaseWoundedShields(woundCounts: ReadonlyMap<string, number>): void {
+    for (const entityId of [...woundCounts.keys()].sort()) {
+      const entity = this.entityById.get(entityId)!;
+      const { equipment, condition, ammunition } = entity;
+      if (!equipment || equipment.shieldMissing || !condition || shieldIsStowed(entity)) continue;
+      const previousCount = woundCounts.get(entityId)!;
+      if (!condition.wounds.slice(previousCount).some(({ region }) => region === 'left-arm'))
+        continue;
+      if (
+        characterReadiness(equipment, condition, ammunition).shieldControl >= MINIMUM_SHIELD_CONTROL
+      )
+        continue;
+      const withoutNewArmWounds = condition.wounds.filter(
+        ({ region }, index) => index < previousCount || region !== 'left-arm',
+      );
+      if (
+        characterReadiness(equipment, { ...condition, wounds: withoutNewArmWounds }, ammunition)
+          .shieldControl < MINIMUM_SHIELD_CONTROL
+      )
+        continue;
+      this.groundShields!.push({
+        shieldId: this.shieldIds!.get(entityId)!,
+        shieldProfileId: equipment.shieldProfileId,
+        positionMeters: this.groundPosition(entity.positionMeters),
+        droppedTick: this.currentTick,
+      });
+      entity.equipment = { ...equipment, shieldMissing: true };
+      entity.shieldBraced = false;
+      if (entity.meleeState?.phase === 'shield-defense') {
+        entity.meleeState = {
+          phase: 'recovery',
+          phaseStartedTick: this.currentTick,
+          phaseEndsTick: entity.meleeState.phaseEndsTick,
+        };
+      }
+    }
+  }
+
   private refreshShieldBraces(): void {
     if (!this.shieldwallEnabled) return;
-    const requireShieldGrip = this.scenario.rulesetId === SHIELD_GRIP_RULESET_ID;
+    const requireShieldGrip =
+      this.scenario.rulesetId === SHIELD_GRIP_RULESET_ID ||
+      this.scenario.rulesetId === SHIELD_DROP_RULESET_ID;
     for (const entity of this.entities) entity.shieldBraced = false;
     for (const group of this.groups.values()) {
       if (group.formation?.stance !== 'shieldwall' || group.passage || group.reformation) continue;

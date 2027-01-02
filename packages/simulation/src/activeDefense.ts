@@ -60,6 +60,7 @@ export function planDefense(
   const preferShield =
     delta <= Math.PI / 11 &&
     delta >= -Math.PI / 3 &&
+    !entity.equipment.shieldMissing &&
     readiness.shieldControl >= MINIMUM_SHIELD_CONTROL &&
     getShieldProfile(entity.equipment.shieldProfileId) !== undefined;
   const useWeapon =
@@ -105,6 +106,7 @@ export function defenseShape(entity: LivingEntity, phase: DefensePhase): Defense
     const shield = getShieldProfile(entity.equipment.shieldProfileId);
     if (
       !shield ||
+      entity.equipment.shieldMissing ||
       readiness.shieldControl < MINIMUM_SHIELD_CONTROL ||
       Math.abs(normalized) > Math.PI / 2
     )

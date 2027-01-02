@@ -138,6 +138,7 @@ import { FireEffects, type FireVisualTelemetry } from './fireEffects.js';
 import { TimberStructureVisuals, type StructureVisualTelemetry } from './timberStructureVisuals.js';
 import { AnimalVisuals, type AnimalVisualTelemetry, type HorseTackRole } from './animalVisuals.js';
 import { GroundPackVisuals } from './groundPackVisuals.js';
+import { GroundShieldVisuals } from './groundShieldVisuals.js';
 import { GroundWeaponVisuals } from './groundWeaponVisuals.js';
 import { VehicleVisuals } from './vehicleVisuals.js';
 import {
@@ -578,6 +579,7 @@ function visibleEquipment(
   stowMelee: boolean;
   stowBow: boolean;
   stowWeapon: boolean;
+  shieldKit: boolean;
   weaponKind: MeleeWeaponProfile['kind'];
   drivingCart: boolean;
   arrowLength?: number;
@@ -589,11 +591,13 @@ function visibleEquipment(
       stowMelee: false,
       stowBow: false,
       stowWeapon: false,
+      shieldKit: false,
       weaponKind: 'spear',
       drivingCart,
     };
   const weapon = equipment ? getWeaponProfile(equipment.weaponProfileId) : undefined;
-  const shield = equipment ? getShieldProfile(equipment.shieldProfileId) : undefined;
+  const shieldKit = !equipment || getShieldProfile(equipment.shieldProfileId) !== undefined;
+  const shieldVisible = shieldKit && equipment?.shieldMissing !== true;
   const weaponNode = weapon ? `${weapon.kind[0].toUpperCase()}${weapon.kind.slice(1)}` : 'Spear';
   const ranged = equipment?.ranged !== undefined;
   const bowInHand = ranged && weaponState?.mode === 'bow';
@@ -605,11 +609,11 @@ function visibleEquipment(
   if (ranged) nodes.add('Quiver');
   if (bowInHand) nodes.add('Bow');
   if (stowMelee) {
-    if (shield) nodes.add('StowedShield');
+    if (shieldVisible) nodes.add('StowedShield');
     if (stowWeapon && weapon?.kind === 'sword') nodes.add('StowedSword');
   } else {
     if (!equipment?.weaponMissing) nodes.add(weaponNode);
-    if (shield || !equipment) nodes.add('Shield');
+    if (shieldVisible) nodes.add('Shield');
   }
   return {
     key: [weaponNode, ...nodes, ...(equipment?.weaponMissing ? ['EmptyWeaponHand'] : [])].join('|'),
@@ -617,6 +621,7 @@ function visibleEquipment(
     stowMelee,
     stowBow,
     stowWeapon,
+    shieldKit,
     weaponKind: weapon?.kind ?? 'spear',
     drivingCart,
     ...(equipment?.ranged
@@ -674,6 +679,7 @@ export class BattlefieldScene {
   private animals?: AnimalVisuals;
   private groundPacks?: GroundPackVisuals;
   private groundWeapons?: GroundWeaponVisuals;
+  private groundShields?: GroundShieldVisuals;
   private vehicles?: VehicleVisuals;
   private ferries?: FerryVisuals;
   private readonly resizeObserver: ResizeObserver;
@@ -988,6 +994,8 @@ export class BattlefieldScene {
       this.groundPacks = undefined;
       this.groundWeapons?.dispose();
       this.groundWeapons = undefined;
+      this.groundShields?.dispose();
+      this.groundShields = undefined;
       this.vehicles?.dispose();
       this.vehicles = undefined;
       this.ferries?.dispose();
@@ -1073,6 +1081,10 @@ export class BattlefieldScene {
       this.groundWeapons ??= new GroundWeaponVisuals(this.scene);
       this.groundWeapons.update(observation.groundWeapons);
     }
+    if (observation?.groundShields?.length) {
+      this.groundShields ??= new GroundShieldVisuals(this.scene, this.shadows);
+    }
+    this.groundShields?.update(observation?.groundShields);
     if (observation?.vehicleContacts !== undefined) {
       this.vehicles ??= new VehicleVisuals(this.scene, this.shadows, () => {
         queueMicrotask(() => this.setObservation(this.observation));
@@ -1728,6 +1740,7 @@ export class BattlefieldScene {
     this.animals?.dispose();
     this.groundPacks?.dispose();
     this.groundWeapons?.dispose();
+    this.groundShields?.dispose();
     this.vehicles?.dispose();
     this.ferries?.dispose();
     this.shadows.dispose();
@@ -3196,7 +3209,8 @@ export class BattlefieldScene {
         weaponKind: visible.weaponKind,
         faction: kitFaction,
         ranged: visible.nodes.has('Quiver'),
-        shield: visible.nodes.has('Shield') || visible.nodes.has('StowedShield'),
+        // Keep the fitted nodes available for detail changes; the observed equipment set controls enablement.
+        shield: visible.shieldKit,
       });
     }
     const nodes = descendants(instance.rootNodes);
