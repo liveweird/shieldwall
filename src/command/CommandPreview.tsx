@@ -279,10 +279,12 @@ import {
 } from '../../packages/simulation/src/bridgeFordScenario.js';
 import {
   createMarshBasinScenario,
+  createMarshBasinRankScenario,
   MARSH_BASIN_ASSEMBLY,
   MARSH_BASIN_GROUP_ID,
   MARSH_BASIN_ROUTES,
   MARSH_BASIN_SCENARIO_ID,
+  MARSH_BASIN_RANK_SCENARIO_ID,
 } from '../../packages/simulation/src/marshBasinScenario.js';
 import {
   ABANDONED_VILLAGE_GREEN,
@@ -1390,6 +1392,7 @@ const isCliffHamletHillsideArena = query.get('arena') === CLIFF_HAMLET_HILLSIDE_
 const isHamletYardArena = query.get('arena') === HAMLET_YARD_SCENARIO_ID;
 const isCrossroadsInnArena = query.get('arena') === CROSSROADS_INN_SCENARIO_ID;
 const isBridgeFordArena = query.get('arena') === BRIDGE_FORD_SCENARIO_ID;
+const isMarshBasinRankArena = query.get('arena') === MARSH_BASIN_RANK_SCENARIO_ID;
 const isMarshBasinArena = query.get('arena') === MARSH_BASIN_SCENARIO_ID;
 const isAbandonedVillageArena = query.get('arena') === ABANDONED_VILLAGE_SCENARIO_ID;
 const isOldCemeteryArena = query.get('arena') === OLD_CEMETERY_SCENARIO_ID;
@@ -1948,6 +1951,7 @@ const hasTerrain =
   isCrossroadsInnArena ||
   isBridgeFordArena ||
   isMarshBasinArena ||
+  isMarshBasinRankArena ||
   isAbandonedVillageArena ||
   isOldCemeteryArena ||
   isInhabitedVillageArena ||
@@ -2012,6 +2016,7 @@ const commandArenas = [
   CROSSROADS_INN_SCENARIO_ID,
   BRIDGE_FORD_SCENARIO_ID,
   MARSH_BASIN_SCENARIO_ID,
+  MARSH_BASIN_RANK_SCENARIO_ID,
   ABANDONED_VILLAGE_SCENARIO_ID,
   OLD_CEMETERY_SCENARIO_ID,
   INHABITED_VILLAGE_SCENARIO_ID,
@@ -2477,6 +2482,8 @@ function createCommandScenario() {
       return createBridgeFordScenario();
     case MARSH_BASIN_SCENARIO_ID:
       return createMarshBasinScenario();
+    case MARSH_BASIN_RANK_SCENARIO_ID:
+      return createMarshBasinRankScenario();
     case ABANDONED_VILLAGE_SCENARIO_ID:
       return createAbandonedVillageScenario();
     case OLD_CEMETERY_SCENARIO_ID:
@@ -3975,6 +3982,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Crossroads Inn', CROSSROADS_INN_SCENARIO_ID, isCrossroadsInnArena),
       scenario('Causeway and Ford', BRIDGE_FORD_SCENARIO_ID, isBridgeFordArena),
       scenario('Marsh Basin', MARSH_BASIN_SCENARIO_ID, isMarshBasinArena),
+      scenario('Marsh Basin rank', MARSH_BASIN_RANK_SCENARIO_ID, isMarshBasinRankArena),
       scenario('Abandoned Village', ABANDONED_VILLAGE_SCENARIO_ID, isAbandonedVillageArena),
       scenario('Old Cemetery', OLD_CEMETERY_SCENARIO_ID, isOldCemeteryArena),
       scenario('Inhabited Village', INHABITED_VILLAGE_SCENARIO_ID, isInhabitedVillageArena),
@@ -7212,6 +7220,7 @@ function CommandBattle({
                       isCrossroadsInnArena ||
                       isBridgeFordArena ||
                       isMarshBasinArena ||
+                      isMarshBasinRankArena ||
                       isAbandonedVillageArena ||
                       isOldCemeteryArena ||
                       isInhabitedVillageArena ||
@@ -7351,6 +7360,8 @@ function CommandBattle({
                 'Crossroads Inn'
               ) : isBridgeFordArena ? (
                 'Causeway and Ford'
+              ) : isMarshBasinRankArena ? (
+                'Marsh Basin rank'
               ) : isMarshBasinArena ? (
                 'Marsh Basin'
               ) : isInhabitedVillageArena ? (
@@ -8245,6 +8256,30 @@ function CommandBattle({
                   </button>
                 ))}
               </div>
+            )}
+
+            {isMarshBasinRankArena && selectedGroup?.groupId === MARSH_BASIN_GROUP_ID && (
+              <details className="command-preview__notice">
+                <summary>Marsh route coordinates</summary>
+                <p>
+                  Use Plan waypoints to add ground stops and issue the route. The west ridge is dry
+                  and screened by scrub. The east channel is shallow with less cover.
+                </p>
+                <dl>
+                  <div>
+                    <dt>Firm ridge</dt>
+                    <dd>
+                      {MARSH_BASIN_ROUTES.firm.map((point) => displayPoint(point)).join(' → ')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Mud channel</dt>
+                    <dd>
+                      {MARSH_BASIN_ROUTES.mud.map((point) => displayPoint(point)).join(' → ')}
+                    </dd>
+                  </div>
+                </dl>
+              </details>
             )}
 
             {isMarshBasinArena && selectedGroup?.groupId === MARSH_BASIN_GROUP_ID && (

@@ -23,3 +23,7 @@ docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulat
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --replay < mud.json > mud-replayed.json
 cmp mud.json mud-replayed.json
 ```
+
+## Six-warrior crossing
+
+**Marsh Basin rank** enlarges the crossing to six warriors on the same terrain. Both routes use ordinary planned Move waypoints. The firm route arrived at tick 540 with dry feet and the mud route arrived at tick 721 after wading through up to 0.32 m. [Marsh Basin Rank checkpoint](l20-marsh-basin-rank-checkpoint.md).

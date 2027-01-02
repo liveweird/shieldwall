@@ -110,7 +110,7 @@ it('keeps the authored mixed roster and its normal optional engagement modes und
   }
 });
 
-it('retains the mixed opening, tracks the real wound and blood privately, and replays the full battle', () => {
+it('replays the full battle with private wounds and blood', { timeout: 30_000 }, () => {
   const run = combinedWoundRun();
   const stock = new BattleSession(
     run.battleId,

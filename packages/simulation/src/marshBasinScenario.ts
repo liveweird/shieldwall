@@ -8,6 +8,7 @@ import { createTerrainGateScenario } from './terrainGateScenario.js';
 import { applyTerrain, sampleTerrain } from './terrainScenario.js';
 
 export const MARSH_BASIN_SCENARIO_ID = 'marsh-basin';
+export const MARSH_BASIN_RANK_SCENARIO_ID = 'marsh-basin-rank';
 export const MARSH_BASIN_GROUP_ID = 'reed-marsh-line';
 export const MARSH_BASIN_START = { x: 0, z: -11 } as const;
 export const MARSH_BASIN_ASSEMBLY = { x: 0, z: 11, facingRadians: 0 } as const;
@@ -119,5 +120,35 @@ export function createMarshBasinScenario(seed = 130_416): Scenario {
       ],
     },
     sampleTerrain(BOUNDS, GRID_CELLS, GRID_CELLS, terrainHeight, terrainCell),
+  );
+}
+
+/** Six warriors follow the existing ridge or mud route with ordinary move orders. */
+export function createMarshBasinRankScenario(): Scenario {
+  const scenario = createMarshBasinScenario();
+  const line = scenario.groups[0];
+  const prototype = scenario.entities[0];
+  const filesPerRank = 3;
+  const memberIds = Array.from({ length: 6 }, (_, index) => `${MARSH_BASIN_GROUP_ID}-${index + 1}`);
+  const rank = memberIds.map((entityId, index) => ({
+    ...structuredClone(prototype),
+    entityId,
+    positionMeters: {
+      x: MARSH_BASIN_START.x + ((index % filesPerRank) - 1) * 0.85,
+      y: prototype.positionMeters.y,
+      z: MARSH_BASIN_START.z + (0.5 - Math.floor(index / filesPerRank)) * 0.85,
+    },
+  }));
+  return applyTerrain(
+    {
+      ...scenario,
+      scenarioId: MARSH_BASIN_RANK_SCENARIO_ID,
+      entities: [...rank, ...scenario.entities.filter(({ factionId }) => factionId === 'hill')],
+      groups: [
+        { ...line, memberIds, initialFormation: { filesPerRank, facingRadians: NORTH } },
+        ...scenario.groups.slice(1),
+      ],
+    },
+    scenario.terrain!,
   );
 }

@@ -104,6 +104,7 @@ import {
   createBridgeFordScenario,
 } from './bridgeFordScenario.js';
 import {
+  createMarshBasinRankScenario,
   createMarshBasinScenario,
   MARSH_BASIN_GROUP_ID,
   MARSH_BASIN_ROUTES,
@@ -1004,10 +1005,16 @@ export function raisedBridgeCompanyRun(): HeadlessRun {
   };
 }
 
-export function marshBasinRun(crossing: keyof typeof MARSH_BASIN_ROUTES): HeadlessRun {
-  const scenario = createMarshBasinScenario();
-  const battleId = `marsh-basin-${crossing}`;
-  const [destinationMeters, ...remainingWaypointsMeters] = MARSH_BASIN_ROUTES[crossing];
+export function marshBasinRun(
+  crossing: keyof typeof MARSH_BASIN_ROUTES,
+  rank = false,
+): HeadlessRun {
+  const scenario = rank ? createMarshBasinRankScenario() : createMarshBasinScenario();
+  const battleId = `${scenario.scenarioId}-${crossing}`;
+  const route = MARSH_BASIN_ROUTES[crossing];
+  const [destinationMeters, ...remainingWaypointsMeters] = rank
+    ? route.map(({ x, z }) => ({ x, z }))
+    : route;
   return {
     schemaVersion: 1,
     battleId,
@@ -1016,11 +1023,11 @@ export function marshBasinRun(crossing: keyof typeof MARSH_BASIN_ROUTES): Headle
       trainingCommander(battleId)(0, `cross-${crossing}`, MARSH_BASIN_GROUP_ID, 1, {
         kind: 'move',
         destinationMeters,
-        destinationFacingRadians: 0,
+        ...(rank ? {} : { destinationFacingRadians: 0 }),
         remainingWaypointsMeters,
       }),
     ],
-    finalTick: 750,
+    finalTick: rank ? 800 : 750,
   };
 }
 
@@ -2574,13 +2581,15 @@ async function main(): Promise<void> {
     );
     return;
   }
-  if (process.argv[2] === '--marsh-basin') {
+  if (process.argv[2] === '--marsh-basin' || process.argv[2] === '--marsh-basin-rank') {
     const crossing = process.argv[3];
     if (crossing !== 'firm' && crossing !== 'mud') throw new Error('Choose the firm or mud route.');
     await initializeRapier();
-    process.stdout.write(
-      `${JSON.stringify(runHeadless(marshBasinRun(crossing), createRapierSpatialQueries))}\n`,
+    const trace = runHeadless(
+      marshBasinRun(crossing, process.argv[2] === '--marsh-basin-rank'),
+      createRapierSpatialQueries,
     );
+    process.stdout.write(`${JSON.stringify(trace)}\n`);
     return;
   }
   if (process.argv[2] === '--inhabited-village') {
