@@ -139,6 +139,15 @@ export class TimberStructureVisuals {
     return this.telemetry();
   }
 
+  visibleSolidCasters(): Mesh[] {
+    return this.latest.flatMap(({ obstacle, visibility }) =>
+      visibility === 'visible'
+        ? (this.visuals.get(obstacle.obstacleId)?.meshes.filter((mesh) => mesh.checkCollisions) ??
+          [])
+        : [],
+    );
+  }
+
   telemetry(): StructureVisualTelemetry {
     const meshes = [...this.visuals.values()].flatMap((visual) => visual.meshes);
     const gate =

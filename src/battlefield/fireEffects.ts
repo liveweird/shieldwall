@@ -5,7 +5,9 @@ import {
   Mesh,
   MeshBuilder,
   PointLight,
+  RenderTargetTexture,
   Scene,
+  ShadowGenerator,
   StandardMaterial,
   TransformNode,
   Vector3,
@@ -16,6 +18,8 @@ const ANIMATION_CYCLE_TICKS = 120;
 const MAX_MATERIAL_LIGHTS = 4;
 const SKY_AND_SUN_LIGHTS = 2;
 const MINIMUM_FLAME_STRENGTH = 0.015;
+const FIRE_SHADOW_MAP_SIZE = 128;
+const FIRE_SHADOW_NEAR_METERS = 0.08;
 
 export interface FireVisualTelemetry {
   effects: number;
@@ -25,6 +29,12 @@ export interface FireVisualTelemetry {
   warmLights: number;
   phase: number;
   latestObservedTick?: number;
+}
+
+interface FireShadow {
+  generator: ShadowGenerator;
+  source?: string;
+  casterIds?: string;
 }
 
 interface FireVisual {
@@ -77,6 +87,7 @@ function visualMaterial(
 export class FireEffects {
   private readonly visuals = new Map<string, FireVisual>();
   private readonly warmLights = new Map<string, PointLight>();
+  private readonly warmShadows = new Map<PointLight, FireShadow>();
   private readonly flameOuter: StandardMaterial;
   private readonly flameCore: StandardMaterial;
   private readonly ember: StandardMaterial;
@@ -126,6 +137,7 @@ export class FireEffects {
     effects: readonly ObservedFireEffect[],
     tick: number,
     reducedEffects = false,
+    solidCasters?: readonly Mesh[],
   ): FireVisualTelemetry {
     this.tick = tick;
     this.reducedEffects = reducedEffects;
@@ -149,7 +161,7 @@ export class FireEffects {
       this.disposeVisual(visual);
       this.visuals.delete(effectId);
     }
-    this.updateWarmLights(effects);
+    this.updateWarmLights(effects, solidCasters);
     this.applyDetailTier();
     return this.telemetry();
   }
@@ -230,7 +242,10 @@ export class FireEffects {
     }
   }
 
-  private updateWarmLights(effects: readonly ObservedFireEffect[]): void {
+  private updateWarmLights(
+    effects: readonly ObservedFireEffect[],
+    solidCasters?: readonly Mesh[],
+  ): void {
     const selected =
       this.reducedEffects || this.warmLightBudget === 0
         ? []
@@ -278,8 +293,52 @@ export class FireEffects {
       light.position.set(positionMeters.x, positionMeters.y + heightMeters * 0.6, positionMeters.z);
       light.range = radiusMeters + 5.2 * strength;
       light.intensity = (0.35 + strength * 1.45) * flicker;
+      if (solidCasters?.length && light.range > FIRE_SHADOW_NEAR_METERS)
+        this.updateWarmShadow(light, effectId, solidCasters);
+      else this.removeWarmShadow(light);
     }
-    for (const light of availableLights) light.dispose();
+    for (const light of availableLights) this.disposeWarmLight(light);
+  }
+
+  private updateWarmShadow(
+    light: PointLight,
+    effectId: string,
+    solidCasters: readonly Mesh[],
+  ): void {
+    let shadow = this.warmShadows.get(light);
+    if (!shadow) {
+      light.shadowEnabled = true;
+      light.shadowMinZ = FIRE_SHADOW_NEAR_METERS;
+      const generator = new ShadowGenerator(FIRE_SHADOW_MAP_SIZE, light);
+      generator.bias = 0.002;
+      generator.normalBias = 0.01;
+      generator.getShadowMap()!.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+      shadow = { generator };
+      this.warmShadows.set(light, shadow);
+    }
+    const source = `${effectId}:${light.position.x}:${light.position.y}:${light.position.z}:${light.range}`;
+    const casterIds = solidCasters.map(({ uniqueId }) => uniqueId).join(',');
+    const map = shadow.generator.getShadowMap()!;
+    if (light.shadowMaxZ !== light.range) light.shadowMaxZ = light.range;
+    if (casterIds !== shadow.casterIds) map.renderList = [...solidCasters];
+    if (source !== shadow.source || casterIds !== shadow.casterIds) {
+      map.resetRefreshCounter();
+      shadow.source = source;
+      shadow.casterIds = casterIds;
+    }
+  }
+
+  private removeWarmShadow(light: PointLight): void {
+    const shadow = this.warmShadows.get(light);
+    if (!shadow) return;
+    shadow.generator.dispose();
+    this.warmShadows.delete(light);
+    light.shadowEnabled = false;
+  }
+
+  private disposeWarmLight(light: PointLight): void {
+    this.removeWarmShadow(light);
+    light.dispose();
   }
 
   private applyDetailTier(): void {
@@ -323,7 +382,7 @@ export class FireEffects {
   }
 
   dispose(): void {
-    for (const light of this.warmLights.values()) light.dispose();
+    for (const light of this.warmLights.values()) this.disposeWarmLight(light);
     this.warmLights.clear();
     for (const visual of this.visuals.values()) this.disposeVisual(visual);
     this.visuals.clear();
