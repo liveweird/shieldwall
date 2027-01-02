@@ -416,6 +416,10 @@ export type FactionObservation = {
   tickHz: 30;
   ownEntities: LivingEntity[];
   /**
+   * @maxItems 200
+   */
+  ownFatalities?: OwnFatality[];
+  /**
    * @maxItems 256
    */
   ownBloodMarks?: OwnBloodMark[];
@@ -1136,6 +1140,11 @@ export interface WarDogOrder {
 export interface MoveWaypointRef {
   commandId: Identifier;
   index: number;
+}
+export interface OwnFatality {
+  entityId: Identifier;
+  woundId: Identifier;
+  tick: Tick;
 }
 export interface OwnBloodMark {
   tick: Tick;

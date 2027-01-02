@@ -412,6 +412,12 @@ import {
   BOW_WOUND_INTERRUPTION_SCENARIO_ID,
 } from '../../packages/simulation/src/bowWoundInterruptionScenario.js';
 import {
+  createCriticalImpactScenario,
+  CRITICAL_IMPACT_MODES,
+  CRITICAL_IMPACT_OPENING_TICK,
+  CRITICAL_IMPACT_SCENARIO_ID,
+} from '../../packages/simulation/src/criticalImpactScenario.js';
+import {
   createShieldGripScenario,
   SHIELD_GRIP_MODES,
   SHIELD_GRIP_SCENARIO_ID,
@@ -536,6 +542,7 @@ import {
 import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/storage.js';
 import { campaignChapter, createCampaignScenario } from '../campaign/manifest.js';
 import { claimAttempt, completeAttempt, readCampaign } from '../campaign/storage.js';
+import { CriticalImpactComparison, criticalCasualties } from './CriticalImpactComparison.js';
 import './command.css';
 
 type ConnectionStatus = 'initializing' | 'ready' | 'error';
@@ -1398,6 +1405,7 @@ const isFreshLegWoundArena = query.get('arena') === FRESH_LEG_WOUND_SCENARIO_ID;
 const isWoundInterruptionArena = query.get('arena') === WOUND_INTERRUPTION_SCENARIO_ID;
 const isWoundMoraleArena = query.get('arena') === WOUND_MORALE_SCENARIO_ID;
 const isBowWoundInterruptionArena = query.get('arena') === BOW_WOUND_INTERRUPTION_SCENARIO_ID;
+const isCriticalImpactArena = query.get('arena') === CRITICAL_IMPACT_SCENARIO_ID;
 const isShieldGripArena = query.get('arena') === SHIELD_GRIP_SCENARIO_ID;
 const isShieldDropArena = query.get('arena') === SHIELD_DROP_SCENARIO_ID;
 const isShieldComparisonArena = isShieldGripArena || isShieldDropArena;
@@ -1704,15 +1712,16 @@ const bowWoundInterruptionLabels = {
   'same-tick': 'Release on the hit tick',
   'in-flight': 'Arrow in flight before the hit',
 };
-const trialPauseTicks = isBowWoundInterruptionArena
-  ? BOW_WOUND_INTERRUPTION_CHECKPOINTS
-  : isWoundInterruptionArena
-    ? WOUND_INTERRUPTION_CHECKPOINTS
-    : isWoundMoraleArena
-      ? WOUND_MORALE_CHECKPOINTS
-      : isFreshLegWoundArena
-        ? [FRESH_LEG_WOUND_OPENING_TICK]
-        : [];
+const criticalImpactMode =
+  CRITICAL_IMPACT_MODES.find((mode) => mode === query.get('critical')) ?? 'fatal';
+const trialPlaybackStops = new Map<string, readonly number[]>([
+  [BOW_WOUND_INTERRUPTION_SCENARIO_ID, BOW_WOUND_INTERRUPTION_CHECKPOINTS],
+  [WOUND_INTERRUPTION_SCENARIO_ID, WOUND_INTERRUPTION_CHECKPOINTS],
+  [WOUND_MORALE_SCENARIO_ID, WOUND_MORALE_CHECKPOINTS],
+  [FRESH_LEG_WOUND_SCENARIO_ID, [FRESH_LEG_WOUND_OPENING_TICK]],
+  [CRITICAL_IMPACT_SCENARIO_ID, [CRITICAL_IMPACT_OPENING_TICK]],
+]);
+const trialPauseTicks = trialPlaybackStops.get(query.get('arena') ?? '') ?? [];
 const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropMode = SHIELD_DROP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropLabels = {
@@ -1798,6 +1807,7 @@ const hasTerrain =
   isWoundInterruptionArena ||
   isWoundMoraleArena ||
   isBowWoundInterruptionArena ||
+  isCriticalImpactArena ||
   isShieldComparisonArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
@@ -1916,6 +1926,7 @@ const commandArenas = [
   WOUND_INTERRUPTION_SCENARIO_ID,
   WOUND_MORALE_SCENARIO_ID,
   BOW_WOUND_INTERRUPTION_SCENARIO_ID,
+  CRITICAL_IMPACT_SCENARIO_ID,
   SHIELD_GRIP_SCENARIO_ID,
   SHIELD_DROP_SCENARIO_ID,
   'weapon-pickup',
@@ -2023,6 +2034,8 @@ function commandArenaHref(
     params.set('wound-morale', woundMoraleMode);
   if (arena === BOW_WOUND_INTERRUPTION_SCENARIO_ID && bowWoundInterruptionMode !== 'interrupted')
     params.set('bow-wound', bowWoundInterruptionMode);
+  if (arena === CRITICAL_IMPACT_SCENARIO_ID && criticalImpactMode !== 'fatal')
+    params.set('critical', criticalImpactMode);
   if (arena === SHIELD_GRIP_SCENARIO_ID && shieldGripMode !== 'injured')
     params.set('grip', shieldGripMode);
   if (arena === SHIELD_DROP_SCENARIO_ID && shieldDropMode !== 'injured')
@@ -2186,6 +2199,8 @@ function createCommandScenario() {
       return createWoundMoraleScenario(woundMoraleMode);
     case BOW_WOUND_INTERRUPTION_SCENARIO_ID:
       return createBowWoundInterruptionScenario(bowWoundInterruptionMode);
+    case CRITICAL_IMPACT_SCENARIO_ID:
+      return createCriticalImpactScenario(criticalImpactMode);
     case SHIELD_GRIP_SCENARIO_ID:
       return createShieldGripScenario(shieldGripMode);
     case SHIELD_DROP_SCENARIO_ID:
@@ -3793,6 +3808,7 @@ const scenarioGroups: ScenarioGroup[] = [
         BOW_WOUND_INTERRUPTION_SCENARIO_ID,
         isBowWoundInterruptionArena,
       ),
+      scenario('Critical Impact', CRITICAL_IMPACT_SCENARIO_ID, isCriticalImpactArena),
       scenario('Shield Grip', SHIELD_GRIP_SCENARIO_ID, isShieldGripArena),
       scenario('Shield Drop', SHIELD_DROP_SCENARIO_ID, isShieldDropArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
@@ -5456,6 +5472,10 @@ function CommandBattle({
     ({ entityId }) => entityId === INFANTRY_CHARGER_ID,
   );
   const battleOutcome = observation?.battleOutcome;
+  const ownCriticalCasualties = criticalCasualties(observation);
+  const ownCriticalCasualtyLabel = ownCriticalCasualties
+    ? `${observation?.factionId === 'hill' ? 'Hill' : 'Reed'} fatalities ${ownCriticalCasualties.fatal} · incapacitated ${ownCriticalCasualties.incapacitated}`
+    : undefined;
   const battleEnded = battleOutcome !== undefined && battleOutcome.status !== 'ongoing';
   const battleLost =
     battleOutcome?.status === 'victory' && battleOutcome.winnerFactionId !== observation?.factionId;
@@ -6822,6 +6842,7 @@ function CommandBattle({
                       isWoundInterruptionArena ||
                       isWoundMoraleArena ||
                       isBowWoundInterruptionArena ||
+                      isCriticalImpactArena ||
                       isShieldComparisonArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
@@ -6931,6 +6952,8 @@ function CommandBattle({
                 'Wound Morale'
               ) : isBowWoundInterruptionArena ? (
                 'Bow Wound Interruption'
+              ) : isCriticalImpactArena ? (
+                'Critical Impact'
               ) : isShieldDropArena ? (
                 'Shield Drop'
               ) : isShieldGripArena ? (
@@ -7214,6 +7237,7 @@ function CommandBattle({
                   {outcomeReason(battleOutcome.reason)} ·{' '}
                   {(battleOutcome.resolvedTick / observation!.tickHz).toFixed(1)} s
                 </p>
+                {ownCriticalCasualtyLabel && <p>{ownCriticalCasualtyLabel}</p>}
               </div>
               {campaignBattle ? (
                 <div>
@@ -9248,6 +9272,21 @@ function CommandBattle({
                 </dl>
               )}
             </section>
+          )}
+
+          {isCriticalImpactArena && (
+            <CriticalImpactComparison
+              observation={observation}
+              mode={criticalImpactMode}
+              onChange={(mode) => {
+                const next = new URL(
+                  commandArenaHref(CRITICAL_IMPACT_SCENARIO_ID),
+                  window.location.origin,
+                );
+                next.searchParams.set('critical', mode);
+                window.location.assign(next);
+              }}
+            />
           )}
 
           {isShieldComparisonArena && (
@@ -11524,11 +11563,15 @@ function CommandBattle({
                   ).length ?? 0}
                 </p>
               )}
-              <p>
-                {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} incapacitated:{' '}
-                {observation?.ownEntities.filter((entity) => entity.condition?.incapacitated)
-                  .length ?? 0}
-              </p>
+              {ownCriticalCasualtyLabel ? (
+                <p>{ownCriticalCasualtyLabel}</p>
+              ) : (
+                <p>
+                  {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} incapacitated:{' '}
+                  {observation?.ownEntities.filter((entity) => entity.condition?.incapacitated)
+                    .length ?? 0}
+                </p>
+              )}
               <p>
                 {observation?.factionId === 'hill' ? 'Reed' : 'Hill'} incapacitated (observed):{' '}
                 {observation?.enemyContacts.filter(
@@ -11539,7 +11582,14 @@ function CommandBattle({
                 .filter((entity) => entity.condition?.incapacitated)
                 .map((entity) => (
                   <p key={entity.entityId}>
-                    {entity.entityId} · {entity.condition?.wounds.length ?? 0} wounds ·{' '}
+                    {entity.entityId} ·{' '}
+                    {observation.ownFatalities &&
+                      (observation.ownFatalities.some(
+                        ({ entityId }) => entityId === entity.entityId,
+                      )
+                        ? 'Fatal · '
+                        : 'Incapacitated · ')}
+                    {entity.condition?.wounds.length ?? 0} wounds ·{' '}
                     {displayPercent(entity.condition?.bloodLossFraction ?? 0)} blood loss
                   </p>
                 ))}
