@@ -2,6 +2,8 @@ import { useId, useState } from 'react';
 
 const commandIcons = {
   move: 'M3 12h17m-7-7 7 7-7 7',
+  attack: 'm4 20 4-4m-2-2 4 4m-2-2L18 6l3-3-1 5L10 18',
+  charge: 'm4 6 6 6-6 6m6-12 6 6-6 6m6-12 6 6-6 6',
   engage: 'm4 20 4-4m-2-2 4 4m-2-2L18 6l3-3-1 5L10 18M4 4l5 5m5 5 6 6m-5-2 3-3',
   hold: 'M12 3 4 6v5c0 4 3 7 8 10 5-3 8-6 8-10V6l-8-3Zm-3 9h6',
   rally: 'M5 21V4m0 1h14l-3 4 3 4H5',
@@ -17,6 +19,7 @@ export interface BattlefieldCommandAction {
   icon: BattlefieldCommandIcon;
   label: string;
   unavailable?: string;
+  pressed?: boolean;
   form?: string;
 }
 
@@ -35,12 +38,13 @@ export function BattlefieldCommandBar({
   return (
     <div className="command-preview__command-bar" role="group" aria-label="Battlefield commands">
       <div className="command-preview__command-icons">
-        {actions.map(({ slot, icon, label, unavailable, form }) => (
+        {actions.map(({ slot, icon, label, unavailable, pressed, form }) => (
           <button
             key={slot}
             type={form ? 'submit' : 'button'}
             form={form}
             aria-disabled={Boolean(unavailable)}
+            aria-pressed={pressed}
             aria-describedby={unavailable ? `${id}-${slot}` : undefined}
             onMouseEnter={() => setHoveredSlot(slot)}
             onMouseLeave={() => setHoveredSlot(undefined)}
