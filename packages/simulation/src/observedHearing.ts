@@ -1,10 +1,14 @@
-import type { FactionObservation, PositionMeters } from '../../contracts/src/index.js';
-import { canHearReferenceFootstep } from './acoustics.js';
+import type { FactionObservation, HeardSound, PositionMeters } from '../../contracts/src/index.js';
+import { canHearMeleeClash, canHearReferenceFootstep } from './acoustics.js';
 import { createObservedGroundGrid, selectedObservedObservers } from './observedEstimate.js';
 import type { ObservedSightSelection } from './observedSight.js';
 import { createBattleVisibilityGeometry } from './perception.js';
-import { FOOTSTEPS_RULESET_ID } from './rulesets.js';
+import { CLASHES_RULESET_ID, supportsHearing } from './rulesets.js';
 import { TerrainModel } from './terrain.js';
+
+/** A hypothetical chest-height shield or weapon contact above the sampled ground. */
+export const REFERENCE_MELEE_CLASH_HEIGHT_METERS = 1.2;
+export type ReferenceSoundClass = HeardSound['soundClass'];
 
 export interface ObservedHearingEstimate {
   readonly battleId: string;
@@ -32,16 +36,27 @@ type ObservedHearingInput = Pick<
   | 'ownGroups'
 >;
 
+export function supportsObservedHearing(
+  rulesetId: string | undefined,
+  soundClass: ReferenceSoundClass,
+): boolean {
+  return (
+    (soundClass === 'footsteps' && supportsHearing(rulesetId)) ||
+    (soundClass === 'melee-clash' && rulesetId === CLASHES_RULESET_ID)
+  );
+}
+
 /**
- * Creates a discardable incremental estimate of where one reference footstep would be audible.
+ * Creates a discardable incremental estimate of where one hypothetical sound would be audible.
  * The frozen two-metre world grid and selected owned listeners match the observed-sight estimator;
- * only public terrain, solid geometry and weather feed the authoritative footstep predicate.
+ * only public terrain, solid geometry and weather feed the authoritative audibility predicate.
  */
 export function createObservedHearingJob(
   observation: ObservedHearingInput,
   selection: ObservedSightSelection,
+  soundClass: ReferenceSoundClass = 'footsteps',
 ): ObservedHearingJob | undefined {
-  if (observation.rulesetId !== FOOTSTEPS_RULESET_ID) return undefined;
+  if (!supportsObservedHearing(observation.rulesetId, soundClass)) return undefined;
   const bounds = observation.arenaBoundsMeters
     ? Object.freeze({ ...observation.arenaBoundsMeters })
     : undefined;
@@ -60,6 +75,11 @@ export function createObservedHearingJob(
     terrain,
   );
   const { spacingMeters, samples } = createObservedGroundGrid(bounds, terrain);
+  const sourcePositions =
+    soundClass === 'melee-clash'
+      ? samples.map(({ x, y, z }) => ({ x, y: y + REFERENCE_MELEE_CLASH_HEIGHT_METERS, z }))
+      : samples;
+  const isAudible = soundClass === 'melee-clash' ? canHearMeleeClash : canHearReferenceFootstep;
   const audibleSamples: PositionMeters[] = [];
   let sampleIndex = 0;
   let observerIndex = 0;
@@ -76,7 +96,7 @@ export function createObservedHearingJob(
         const sample = samples[sampleIndex];
         const observer = observers[observerIndex];
         remaining -= 1;
-        if (canHearReferenceFootstep(observer, sample, environment, geometry)) {
+        if (isAudible(observer, sourcePositions[sampleIndex], environment, geometry)) {
           audibleSamples.push(sample);
           sampleIndex += 1;
           observerIndex = 0;

@@ -11,10 +11,14 @@ import { canHearReferenceFootstep } from '../../packages/simulation/src/acoustic
 import {
   createObservedHearingJob,
   type ObservedHearingEstimate,
+  type ReferenceSoundClass,
 } from '../../packages/simulation/src/observedHearing.js';
 import type { ObservedSightSelection } from '../../packages/simulation/src/observedSight.js';
 import { createBattleVisibilityGeometry } from '../../packages/simulation/src/perception.js';
-import { FOOTSTEPS_RULESET_ID } from '../../packages/simulation/src/rulesets.js';
+import {
+  CLASHES_RULESET_ID,
+  FOOTSTEPS_RULESET_ID,
+} from '../../packages/simulation/src/rulesets.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import { sampleTerrain } from '../../packages/simulation/src/terrainScenario.js';
 
@@ -34,6 +38,7 @@ const RAIN: ObservedEnvironment = {
   ...QUIET,
   forcing: { ...QUIET.forcing, rainMillimetersPerHour: 32 },
 };
+const SCOUT = { kind: 'warrior', entityId: 'reed-1' } as const;
 
 function flatTerrain(): Terrain {
   return sampleTerrain(
@@ -97,10 +102,11 @@ function observation(
 
 function finish(
   source: FactionObservation,
-  selection: ObservedSightSelection = { kind: 'warrior', entityId: 'reed-1' },
+  selection: ObservedSightSelection = SCOUT,
   budget = 32,
+  soundClass: ReferenceSoundClass = 'footsteps',
 ): ObservedHearingEstimate {
-  const job = createObservedHearingJob(source, selection);
+  const job = createObservedHearingJob(source, selection, soundClass);
   if (!job) throw new Error('Expected a supported observed-hearing job.');
   for (let step = 0; step < 100_000; step += 1) {
     const result = job.step(budget);
@@ -184,6 +190,41 @@ describe('L05 observation-derived reference hearing', () => {
     ).toBe(false);
   });
 
+  it('distinguishes a chest-height clash from a footstep behind the same cover', () => {
+    const cover: ArenaObstacle = {
+      obstacleId: 'low-screen',
+      boundsMeters: { minX: -2, maxX: 2, minZ: 8, maxZ: 9 },
+      heightMeters: 0.9,
+    };
+    const source = observation(undefined, { rulesetId: CLASHES_RULESET_ID, obstacles: [cover] });
+    const footsteps = finish(source);
+    const clash = finish(source, SCOUT, 1, 'melee-clash');
+    expect(hasSample(footsteps, 0, 14)).toBe(false);
+    expect(clash.audibleSamples).toContainEqual({ x: 0, y: 0, z: 14 });
+
+    const rain = finish({ ...source, environment: RAIN }, SCOUT, 32, 'melee-clash');
+    expect(hasSample(rain, 0, 14)).toBe(false);
+    expect(rain.audibleSamples.length).toBeLessThan(clash.audibleSamples.length);
+
+    const darkness = { ...QUIET, ambientSightRangeMeters: 0 };
+    expect(finish({ ...source, environment: darkness }, SCOUT, 32, 'melee-clash')).toEqual(clash);
+  });
+
+  it('uses three-dimensional range to the hypothetical contact on elevated ground', () => {
+    const highGround = sampleTerrain(
+      BOUNDS,
+      20,
+      20,
+      (_x, z) => (z >= 8 ? 20 : 0),
+      () => ({ surface: 'grass' }),
+    );
+    const source = observation(undefined, { rulesetId: CLASHES_RULESET_ID, terrain: highGround });
+    expect(finish(source).audibleSamples).toContainEqual({ x: 0, y: 20, z: 8 });
+    const clash = finish(source, SCOUT, 32, 'melee-clash');
+    expect(hasSample(clash, 0, 8)).toBe(false);
+    expect(hasSample(clash, 0, 6)).toBe(true);
+  });
+
   it('unions conscious group members, including routers, and snapshots allowed inputs', () => {
     const entities = [
       warrior('west', -10, 0, -Math.PI / 2),
@@ -213,83 +254,97 @@ describe('L05 observation-derived reference hearing', () => {
     expect(Object.isFrozen(estimate.audibleSamples[0])).toBe(true);
   });
 
-  it('caps the world-fixed grid, obeys budgets and ignores forbidden observation data', () => {
-    const wide = observation(undefined, {
-      arenaBoundsMeters: { minX: -100, maxX: 100, minZ: -100, maxZ: 100 },
-      terrain: sampleTerrain(
-        { minX: -100, maxX: 100, minZ: -100, maxZ: 100 },
-        20,
-        20,
-        () => 0,
-        () => ({ surface: 'grass' }),
-      ),
-    });
-    const job = createObservedHearingJob(wide, { kind: 'warrior', entityId: 'reed-1' })!;
-    expect(job.step(1)).toBeUndefined();
-    expect(() => job.step(0)).toThrow(/positive safe integer/i);
-    let estimate: ObservedHearingEstimate | undefined;
-    while (!estimate) estimate = job.step(100);
-    expect(estimate.spacingMeters).toBe(8);
-    expect(estimate.audibleSamples.length).toBeLessThanOrEqual(1_024);
-    expect(job.step(1)).toBe(estimate);
+  it.each(['footsteps', 'melee-clash'] as const)(
+    'caps %s grid work and ignores unrelated observations',
+    (soundClass) => {
+      const wide = observation(undefined, {
+        rulesetId: CLASHES_RULESET_ID,
+        arenaBoundsMeters: { minX: -100, maxX: 100, minZ: -100, maxZ: 100 },
+        terrain: sampleTerrain(
+          { minX: -100, maxX: 100, minZ: -100, maxZ: 100 },
+          20,
+          20,
+          () => 0,
+          () => ({ surface: 'grass' }),
+        ),
+      });
+      const job = createObservedHearingJob(wide, SCOUT, soundClass)!;
+      expect(job.step(1)).toBeUndefined();
+      expect(() => job.step(0)).toThrow(/positive safe integer/i);
+      let estimate: ObservedHearingEstimate | undefined;
+      while (!estimate) estimate = job.step(100);
+      expect(estimate.spacingMeters).toBe(8);
+      expect(estimate.audibleSamples.length).toBeLessThanOrEqual(1_024);
+      expect(job.step(1)).toBe(estimate);
 
-    const baseline = observation();
-    const forbiddenVariant = structuredClone(baseline);
-    forbiddenVariant.enemyContacts.push({
-      entityId: 'visible-enemy',
-      observedTick: 23,
-      visibility: 'visible',
-      positionMeters: { x: 0, y: 0, z: 2 },
-    });
-    forbiddenVariant.heardSounds!.push({
-      heardId: 'unrelated-report',
-      soundClass: 'footsteps',
-      observedTick: 23,
-      expiresTick: 100,
-      listenerEntityId: 'reed-1',
-      listenerPositionMeters: { x: 0, y: 0, z: 0 },
-      bearingSector: 0,
-    });
-    forbiddenVariant.fireEffects = [
-      {
-        effectId: 'ignored-smoke',
-        kind: 'smoke',
-        positionMeters: { x: 0, y: 0, z: 4 },
-        radiusMeters: 3,
-        heightMeters: 4,
-        strengthFraction: 1,
-        firstObservedTick: 1,
-        observedTick: 23,
-      },
-    ];
-    forbiddenVariant.mounts = [
-      { riderEntityId: 'reed-1', horseEntityId: 'hidden-horse', phase: 'mounted' },
-    ];
-    forbiddenVariant.vehicleContacts = [
-      {
-        vehicleId: 'visible-cart',
-        factionId: 'hill',
-        profileId: 'cart-v1',
-        body: {
-          lengthMeters: 3,
-          widthMeters: 2,
-          heightMeters: 3,
-          wheelRadiusMeters: 0.5,
-          hitchOffsetMeters: 1,
-        },
-        positionMeters: { x: 0, y: 0, z: 3 },
-        facingRadians: 0,
-        speedMetersPerSecond: 0,
-        status: 'intact',
+      const baseline = observation(undefined, { rulesetId: CLASHES_RULESET_ID });
+      const forbiddenVariant = structuredClone(baseline);
+      forbiddenVariant.enemyContacts.push({
+        entityId: 'visible-enemy',
         observedTick: 23,
         visibility: 'visible',
-      },
-    ];
-    expect(finish(forbiddenVariant)).toEqual(finish(baseline));
-  });
+        positionMeters: { x: 0, y: 0, z: 2 },
+      });
+      forbiddenVariant.heardSounds!.push({
+        heardId: 'unrelated-report',
+        soundClass,
+        observedTick: 23,
+        expiresTick: 100,
+        listenerEntityId: 'reed-1',
+        listenerPositionMeters: { x: 0, y: 0, z: 0 },
+        bearingSector: 0,
+      });
+      forbiddenVariant.fireEffects = [
+        {
+          effectId: 'ignored-smoke',
+          kind: 'smoke',
+          positionMeters: { x: 0, y: 0, z: 4 },
+          radiusMeters: 3,
+          heightMeters: 4,
+          strengthFraction: 1,
+          firstObservedTick: 1,
+          observedTick: 23,
+        },
+      ];
+      forbiddenVariant.mounts = [
+        { riderEntityId: 'reed-1', horseEntityId: 'hidden-horse', phase: 'mounted' },
+      ];
+      forbiddenVariant.vehicleContacts = [
+        {
+          vehicleId: 'visible-cart',
+          factionId: 'hill',
+          profileId: 'cart-v1',
+          body: {
+            lengthMeters: 3,
+            widthMeters: 2,
+            heightMeters: 3,
+            wheelRadiusMeters: 0.5,
+            hitchOffsetMeters: 1,
+          },
+          positionMeters: { x: 0, y: 0, z: 3 },
+          facingRadians: 0,
+          speedMetersPerSecond: 0,
+          status: 'intact',
+          observedTick: 23,
+          visibility: 'visible',
+        },
+      ];
+      expect(finish(forbiddenVariant, SCOUT, 32, soundClass)).toEqual(
+        finish(baseline, SCOUT, 32, soundClass),
+      );
+    },
+  );
 
   it('returns undefined outside the exact ruleset or without a supported listener/world', () => {
     const source = observation();
+    const clashes = { ...source, rulesetId: CLASHES_RULESET_ID };
+    expect(createObservedHearingJob(source, SCOUT, 'melee-clash')).toBeUndefined();
+    expect(
+      createObservedHearingJob({ ...clashes, terrain: undefined }, SCOUT, 'melee-clash'),
+    ).toBeUndefined();
+    expect(
+      createObservedHearingJob(clashes, { kind: 'warrior', entityId: 'missing' }, 'melee-clash'),
+    ).toBeUndefined();
     expect(
       createObservedHearingJob(
         { ...source, rulesetId: 'm3-weather-v2' },
