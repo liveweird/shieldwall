@@ -45,6 +45,11 @@ import {
   segmentsWithinDistance,
   staticSweepIsClear,
 } from '../../packages/simulation/src/spatial.js';
+import {
+  observedWeaponPickupIsBlocked,
+  weaponPickupLoadout,
+  weaponPickupPositionUnavailable,
+} from '../../packages/simulation/src/weaponPossession.js';
 import { moveDestinationRejection } from '../../packages/simulation/src/movement.js';
 import { canEngage, canFollowOrders } from '../../packages/simulation/src/morale.js';
 import {
@@ -63,6 +68,8 @@ import {
   supportsMountedFordRuleset,
   supportsSurfaceWaypointGroup,
   supportsTargetedChargeSkirmishRuleset,
+  supportsWeaponLoss,
+  supportsWeaponPickup,
   supportsTerrainRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
@@ -2670,6 +2677,120 @@ function selectionForDogCommands(
   };
 }
 
+type WeaponCommand = Extract<CommandOrder, { kind: 'drop-weapon' | 'pick-up-weapon' }>;
+interface WeaponChoice {
+  selection: string;
+  weaponId: string;
+}
+
+function fieldWeaponAction(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  selectedEntityId: string | null,
+  lifecycles: readonly LifecycleEntry[],
+  choice: WeaponChoice | null,
+  terrain: TerrainModel | null,
+) {
+  if (!supportsWeaponLoss(observation.rulesetId)) return undefined;
+  const warrior = observation.ownEntities.find(
+    ({ entityId }) => entityId === selectedEntityId && group.memberIds.includes(entityId),
+  );
+  const selection = JSON.stringify([
+    observation.battleId,
+    group.groupId,
+    group.revision,
+    warrior?.entityId,
+  ]);
+  const orders = observation.ownGroups.flatMap((ownGroup) =>
+    pendingGroupLifecycles(ownGroup, lifecycles, observation.tick).map(
+      ({ command }) => command.order,
+    ),
+  );
+  const pending = orders.filter(
+    (order) => order.kind === 'drop-weapon' || order.kind === 'pick-up-weapon',
+  );
+  const pickingUp = observation.weaponPickups ?? [];
+  let unavailable: string | undefined;
+  if (selectionHasPendingRegroup(observation, [group], lifecycles))
+    unavailable = PENDING_REGROUP_UNAVAILABLE;
+  else if (!warrior?.equipment) unavailable = 'Inspect a warrior to handle a weapon.';
+  else if (!canFollowOrders(warrior))
+    unavailable = 'The selected warrior is unable to follow orders.';
+  else if (pickingUp.some(({ entityId }) => entityId === warrior.entityId))
+    unavailable = 'The selected warrior is picking up a weapon.';
+  else if (pending.some(({ entityId }) => entityId === warrior.entityId))
+    unavailable = 'A weapon order is pending.';
+
+  const action: BattlefieldCommandAction = {
+    slot: 'weapon',
+    icon: 'drop-weapon',
+    label: 'Drop weapon',
+    unavailable,
+  };
+  const noTarget = { order: undefined, targetId: undefined, selection };
+  if (!warrior?.equipment) return { ...noTarget, action };
+  const entityId = warrior.entityId;
+  if (!warrior.equipment.weaponMissing)
+    return { ...noTarget, action, order: { kind: 'drop-weapon', entityId } as const };
+  if (!supportsWeaponPickup(observation.rulesetId))
+    return {
+      ...noTarget,
+      action: { ...action, unavailable: unavailable ?? 'The selected warrior is unarmed.' },
+    };
+
+  const candidates = (observation.groundWeapons ?? []).map((weapon) => {
+    const { weaponId } = weapon;
+    const position = weaponPickupPositionUnavailable(warrior, weapon);
+    const reason =
+      position === 'height'
+        ? 'The weapon is at a different height.'
+        : position === 'distance'
+          ? 'Move the warrior within reach of the weapon.'
+          : !weaponPickupLoadout(warrior, weapon)
+            ? 'The selected warrior cannot grip this weapon.'
+            : observedWeaponPickupIsBlocked(observation, warrior, weapon, terrain ?? undefined)
+              ? 'The path to the weapon is blocked.'
+              : undefined;
+    return { weaponId, reason };
+  });
+  const chosenId = choice?.selection === selection ? choice.weaponId : undefined;
+  const eligible = candidates.filter(({ reason }) => reason === undefined);
+  const candidate = chosenId
+    ? candidates.find(({ weaponId }) => weaponId === chosenId)
+    : eligible.length === 1
+      ? eligible[0]
+      : candidates.length === 1
+        ? candidates[0]
+        : undefined;
+  const targetId = candidate?.weaponId;
+  const order: WeaponCommand | undefined = targetId
+    ? { kind: 'pick-up-weapon', entityId, weaponId: targetId }
+    : undefined;
+  return {
+    action: {
+      ...action,
+      icon: 'pick-up-weapon' as const,
+      label: 'Pick up weapon',
+      unavailable:
+        unavailable ??
+        (warrior.weaponState && warrior.weaponState.mode !== 'melee'
+          ? 'Switch to melee before picking up a weapon.'
+          : undefined) ??
+        candidate?.reason ??
+        (!candidate
+          ? chosenId
+            ? 'The selected weapon is no longer visible.'
+            : candidates.length
+              ? 'Select a visible weapon to pick up.'
+              : 'No visible weapon to pick up.'
+          : undefined),
+    },
+    order,
+    targetId,
+    selection,
+  };
+}
+
 function prepareBattlefieldCommandActions({
   observation,
   commandGroups,
@@ -2682,6 +2803,7 @@ function prepareBattlefieldCommandActions({
   commandTransportUnavailable,
   boardingUnavailable,
   draftAction,
+  weaponAction,
   dogSelection,
   combatSelection,
   activeEnemyAim,
@@ -2703,6 +2825,7 @@ function prepareBattlefieldCommandActions({
   commandTransportUnavailable?: string;
   boardingUnavailable?: string;
   draftAction?: BattlefieldCommandAction;
+  weaponAction?: BattlefieldCommandAction;
   dogSelection: ReturnType<typeof selectionForDogCommands>;
   combatSelection: ReturnType<typeof selectionForEnemyOrder>;
   activeEnemyAim?: keyof typeof enemyOrderLabels;
@@ -2740,6 +2863,7 @@ function prepareBattlefieldCommandActions({
       });
     }
     if (draftAction) commandActions.push(draftAction);
+    if (weaponAction) commandActions.push(weaponAction);
     if (dogSelection) {
       for (const icon of dogCommandIcons) {
         commandActions.push({
@@ -3659,6 +3783,7 @@ function CommandBattle({
   const [viewFactionId, setViewFactionId] = useState<'reed' | 'hill'>('reed');
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [weaponChoice, setWeaponChoice] = useState<WeaponChoice | null>(null);
   const [additionalGroupIds, setAdditionalGroupIds] = useState<string[]>([]);
   const [measuredRate, setMeasuredRate] = useState<number | null>(null);
   const [remoteDelivery, setRemoteDelivery] = useState<'voice' | 'courier'>('voice');
@@ -5143,6 +5268,20 @@ function CommandBattle({
   const dogSelection = observation
     ? selectionForDogCommands(observation, commandGroups, lifecycles)
     : undefined;
+  const fieldWeapon =
+    (isWeaponLossArena || isWeaponPickupArena) &&
+    observation &&
+    selectedGroup &&
+    battlefieldGroupIds.length === 1
+      ? fieldWeaponAction(
+          observation,
+          selectedGroup,
+          selectedEntityId,
+          lifecycles,
+          weaponChoice,
+          terrainModel,
+        )
+      : undefined;
   const commandActions = prepareBattlefieldCommandActions({
     observation,
     commandGroups,
@@ -5179,6 +5318,13 @@ function CommandBattle({
               draft.unavailable,
           }
         : undefined,
+    weaponAction: fieldWeapon
+      ? {
+          ...fieldWeapon.action,
+          unavailable:
+            commandUnavailable ?? commandTransportUnavailable ?? fieldWeapon.action.unavailable,
+        }
+      : undefined,
     dogSelection,
     combatSelection,
     activeEnemyAim,
@@ -5208,6 +5354,10 @@ function CommandBattle({
       issueDogCommand(dogCommands[icon].action);
       return;
     }
+    if (icon === 'drop-weapon' || icon === 'pick-up-weapon') {
+      issueWeaponCommand(icon);
+      return;
+    }
     if (icon === 'mount') {
       mountWithSelection();
       return;
@@ -5226,6 +5376,43 @@ function CommandBattle({
     );
     if (groups.some((group) => !group)) return;
     for (const group of groups) submitOrder({ kind: icon }, group);
+  }
+
+  function issueWeaponCommand(kind: WeaponCommand['kind']) {
+    const current = observationRef.current;
+    if (
+      !current ||
+      !fieldWeapon?.order ||
+      ordersDisabled ||
+      commandUnavailable ||
+      commandTransportUnavailable ||
+      additionalGroupIdsRef.current.length
+    )
+      return;
+    const group = current.ownGroups.find(
+      ({ groupId, revision }) =>
+        groupId === selectedGroupIdRef.current &&
+        groupId === selectedGroup?.groupId &&
+        revision === selectedGroup.revision,
+    );
+    if (!group || !canPlaceGroupMove(current, group, lifecyclesRef.current)) return;
+    const weapon = fieldWeaponAction(
+      current,
+      group,
+      selectedEntityIdRef.current,
+      lifecyclesRef.current,
+      weaponChoice,
+      terrainModel,
+    );
+    if (
+      !weapon?.order ||
+      weapon.action.unavailable ||
+      weapon.order.kind !== kind ||
+      weapon.selection !== fieldWeapon.selection ||
+      weapon.targetId !== fieldWeapon.targetId
+    )
+      return;
+    submitOrder(weapon.order, group);
   }
 
   function issueDogCommand(action: WarDogOrder['action']) {
@@ -8394,20 +8581,31 @@ function CommandBattle({
                   </select>
                 </label>
               )}
-              <button
-                type="button"
-                disabled={
-                  !selectedEntity?.equipment ||
-                  selectedEntity.equipment.weaponMissing ||
-                  ordersDisabled
-                }
-                onClick={() => {
-                  if (selectedEntity)
-                    submitOrder({ kind: 'drop-weapon', entityId: selectedEntity.entityId });
-                }}
-              >
-                Drop weapon
-              </button>
+              {fieldWeapon?.action.icon === 'pick-up-weapon' &&
+                !!observation?.groundWeapons?.length && (
+                  <label>
+                    Weapon to pick up
+                    <select
+                      value={fieldWeapon.targetId ?? ''}
+                      onChange={(event) =>
+                        setWeaponChoice(
+                          event.target.value
+                            ? { selection: fieldWeapon.selection, weaponId: event.target.value }
+                            : null,
+                        )
+                      }
+                    >
+                      <option value="">Select a visible weapon</option>
+                      {observation.groundWeapons.map((weapon) => (
+                        <option key={weapon.weaponId} value={weapon.weaponId}>
+                          {getWeaponProfile(weapon.weaponProfileId)?.label ??
+                            weapon.weaponProfileId}{' '}
+                          · {displayPoint(weapon.positionMeters)} · {weapon.weaponId}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               {!!observation?.groundWeapons?.length && (
                 <ul aria-label="Visible weapons on the ground">
                   {observation.groundWeapons.map((weapon) => (
@@ -8415,30 +8613,6 @@ function CommandBattle({
                       {getWeaponProfile(weapon.weaponProfileId)?.label ?? weapon.weaponProfileId}
                       {' · '}
                       {displayPoint(weapon.positionMeters)}
-                      {isWeaponPickupArena && (
-                        <button
-                          type="button"
-                          disabled={
-                            selectedEntity?.equipment?.weaponMissing !== true ||
-                            (selectedEntity.weaponState !== undefined &&
-                              selectedEntity.weaponState.mode !== 'melee') ||
-                            ordersDisabled ||
-                            observation.weaponPickups?.some(
-                              ({ entityId }) => entityId === selectedEntity.entityId,
-                            )
-                          }
-                          onClick={() => {
-                            if (selectedEntity)
-                              submitOrder({
-                                kind: 'pick-up-weapon',
-                                entityId: selectedEntity.entityId,
-                                weaponId: weapon.weaponId,
-                              });
-                          }}
-                        >
-                          Pick up
-                        </button>
-                      )}
                     </li>
                   ))}
                 </ul>
