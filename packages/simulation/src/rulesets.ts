@@ -42,6 +42,7 @@ export const WAR_DOG_RULESET_ID = 'm5-war-dogs-v1';
 export const COMBINED_SKIRMISH_RULESET_ID = 'm5-combined-skirmish-v1';
 export const COMBINED_SHARED_ATTACK_RULESET_ID = 'm5-combined-skirmish-v2';
 export const COMBINED_ENGAGEMENT_MODE_RULESET_ID = 'm5-combined-skirmish-v3';
+export const COMBINED_WOUND_RULESET_ID = 'm5-combined-skirmish-v4';
 export const BOW_COMMITMENT_RULESET_ID = 'l18-bow-commitment-v1';
 export const MOUNTED_FORD_RULESET_ID = 'l01-mounted-ford-v1';
 export const MOUNTED_FORD_CURRENT_RULESET_ID = 'l01-mounted-ford-v2';
@@ -129,7 +130,8 @@ export function supportsWeaponLoss(rulesetId: string | undefined): boolean {
 export function supportsEngagementStance(rulesetId: string | undefined): boolean {
   return (
     rulesetId === ENGAGEMENT_STANCE_RULESET_ID ||
-    supportsWoundInterruption(rulesetId) ||
+    rulesetId === WOUND_INTERRUPTION_RULESET_ID ||
+    supportsWoundDrillResponse(rulesetId) ||
     rulesetId === BOW_WOUND_INTERRUPTION_RULESET_ID ||
     supportsLocalGuard(rulesetId) ||
     supportsActiveDefense(rulesetId) ||
@@ -143,8 +145,12 @@ export function supportsWoundInterruption(rulesetId: string | undefined): boolea
   return rulesetId === WOUND_INTERRUPTION_RULESET_ID || supportsWoundResponse(rulesetId);
 }
 
-export function supportsWoundResponse(rulesetId: string | undefined): boolean {
+function supportsWoundDrillResponse(rulesetId: string | undefined): boolean {
   return rulesetId === WOUND_RESPONSE_RULESET_ID || rulesetId === WOUND_RESPONSE_V2_RULESET_ID;
+}
+
+export function supportsWoundResponse(rulesetId: string | undefined): boolean {
+  return supportsWoundDrillResponse(rulesetId) || rulesetId === COMBINED_WOUND_RULESET_ID;
 }
 
 export function supportsTargetedChargeSkirmishRuleset(rulesetId: string | undefined): boolean {
@@ -164,8 +170,7 @@ export function supportsEngagementModes(rulesetId: string | undefined): boolean 
 
 export function supportsReactiveBowReplies(rulesetId: string | undefined): boolean {
   return (
-    rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID ||
-    rulesetId === COMBINED_ENGAGEMENT_MODE_RULESET_ID
+    rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID || supportsCombinedEngagementModes(rulesetId)
   );
 }
 
@@ -257,8 +262,13 @@ export function supportsFireRuleset(rulesetId: string | undefined): boolean {
 
 export function supportsCombinedSharedAttack(rulesetId: string | undefined): boolean {
   return (
-    rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID ||
-    rulesetId === COMBINED_ENGAGEMENT_MODE_RULESET_ID
+    rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID || supportsCombinedEngagementModes(rulesetId)
+  );
+}
+
+export function supportsCombinedEngagementModes(rulesetId: string | undefined): boolean {
+  return (
+    rulesetId === COMBINED_ENGAGEMENT_MODE_RULESET_ID || rulesetId === COMBINED_WOUND_RULESET_ID
   );
 }
 

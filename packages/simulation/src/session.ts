@@ -176,7 +176,9 @@ import {
   COMBINED_SKIRMISH_RULESET_ID,
   COMBINED_SHARED_ATTACK_RULESET_ID,
   COMBINED_ENGAGEMENT_MODE_RULESET_ID,
+  COMBINED_WOUND_RULESET_ID,
   BOW_COMMITMENT_RULESET_ID,
+  supportsCombinedEngagementModes,
   supportsCombinedSkirmishRuleset,
   supportsHearing,
   supportsCombinedSharedAttack,
@@ -598,6 +600,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case COMBINED_SKIRMISH_RULESET_ID:
     case COMBINED_SHARED_ATTACK_RULESET_ID:
     case COMBINED_ENGAGEMENT_MODE_RULESET_ID:
+    case COMBINED_WOUND_RULESET_ID:
       return rulesetId;
     case BOW_COMMITMENT_RULESET_ID:
       return BOW_COMMITMENT_RULESET_ID;
@@ -1557,7 +1560,11 @@ export class BattleSession {
       supportsShieldPickup(this.scenario.rulesetId)
     )
       this.shieldPossession = new ShieldPossession(this.entities);
-    if (this.scenario.rulesetId === CRITICAL_IMPACT_RULESET_ID) this.criticalFatalities = new Map();
+    if (
+      this.scenario.rulesetId === CRITICAL_IMPACT_RULESET_ID ||
+      this.scenario.rulesetId === COMBINED_WOUND_RULESET_ID
+    )
+      this.criticalFatalities = new Map();
     if (supportsWoundResponse(this.scenario.rulesetId)) this.woundResponses = new Map();
     if (supportsWeaponLoss(this.scenario.rulesetId))
       this.weaponPossession = new WeaponPossession(this.entities);
@@ -10339,7 +10346,9 @@ export class BattleSession {
       ? new Set<LivingEntity>()
       : undefined;
     const woundResponses = this.woundResponses;
-    const arrowWoundResponses = this.scenario.rulesetId === WOUND_RESPONSE_V2_RULESET_ID;
+    const arrowWoundResponses =
+      this.scenario.rulesetId === WOUND_RESPONSE_V2_RULESET_ID ||
+      this.scenario.rulesetId === COMBINED_WOUND_RULESET_ID;
     const preImpactBowControl =
       this.scenario.rulesetId === BOW_WOUND_INTERRUPTION_RULESET_ID
         ? new Map<string, number>()
@@ -10490,7 +10499,7 @@ export class BattleSession {
       acquisitionSight && this.mountedCombatContext(acquisitionSight, horseHits),
       meleeTargets,
       orderedCombatTargets(automatic),
-      this.scenario.rulesetId === COMBINED_ENGAGEMENT_MODE_RULESET_ID,
+      supportsCombinedEngagementModes(this.scenario.rulesetId),
     );
     ranged?.acquireAttacks(
       tick,
