@@ -11,6 +11,7 @@ export const LISTENING_PATROL_GROUP_ID = 'hill-patrol';
 export const LISTENING_CLASH_ARCHER_GROUP_ID = 'reed-archer';
 export const LISTENING_CLASH_SPEARMAN_GROUP_ID = 'hill-spearman';
 export const LISTENING_NEAR_SCREEN = { x: 0, z: 2 };
+export const CPU_LISTENING_POST_TERMINAL_TICK = 90;
 
 const BOUNDS = { minX: -14, maxX: 14, minZ: -12, maxZ: 12 };
 
@@ -126,4 +127,21 @@ export function createListeningYardClashScenario(layout: ListeningYardLayout = '
   ];
   delete scenario.listeningPatrol;
   return scenario;
+}
+
+export function createCpuListeningPostScenario(layout: ListeningYardLayout = 'quiet'): Scenario {
+  const scenario = createListeningYardClashScenario(layout);
+  const scout = scenario.entities.find(({ entityId }) => entityId === LISTENING_SCOUT_ID)!;
+  scout.facingRadians = Math.PI / 2;
+  return {
+    ...scenario,
+    scenarioId: `cpu-listening-post-${layout}`,
+    skirmish: {
+      aiFactionIds: [...scenario.factionIds],
+      timeLimitTicks: CPU_LISTENING_POST_TERMINAL_TICK,
+      breakGraceTicks: CPU_LISTENING_POST_TERMINAL_TICK,
+      breakSteadyFraction: 0.25,
+      aiDoctrine: 'listening-post',
+    },
+  };
 }

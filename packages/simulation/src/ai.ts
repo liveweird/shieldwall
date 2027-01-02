@@ -13,6 +13,7 @@ import type {
   LivingEntity,
   ObservedFireEffect,
   ObservedGroup,
+  SkirmishSpec,
   VehicleContact,
 } from '../../contracts/src/index.js';
 import { selectCoverRoute, type CoverRouteSelection } from './aiRoutes.js';
@@ -48,6 +49,7 @@ import {
   MOUNTED_FORD_CURRENT_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   ARCHER_DISTRIBUTION_RULESET_ID,
+  CLASHES_RULESET_ID,
   FRANKISH_ARCHERS_RULESET_ID,
   supportsCombinedSkirmishRuleset,
   supportsMoveDestinationOffsets,
@@ -70,6 +72,7 @@ const SWITCH_MARGIN = 0.15;
 const SAFETY_RADIUS_METERS = 7;
 const BOW_SUPPORT_HOLD_TICKS = 60;
 const BOW_SUPPORT_RECOVERY_TICKS = 90;
+const RECENT_SIGHT_TICKS = 450;
 const ACTIONS: readonly AiAction[] = ['hold', 'advance', 'engage', 'form', 'withdraw', 'rally'];
 
 function uniqueGates(...lists: readonly (readonly NarrowGate[])[]): NarrowGate[] {
@@ -338,6 +341,14 @@ function visibleContacts(observation: FactionObservation): readonly EnemyContact
         contact.visibility === 'visible' && contact.meleeState?.phase !== 'incapacitated',
     )
     .sort(compareId);
+}
+
+function isRecentSighting(contact: EnemyContact, tick: number): boolean {
+  return (
+    contact.visibility === 'last-seen' &&
+    contact.meleeState?.phase !== 'incapacitated' &&
+    tick - contact.observedTick <= RECENT_SIGHT_TICKS
+  );
 }
 
 function nearestContact(
@@ -659,9 +670,7 @@ function reconnaissanceOrder(
   }
   const memories = observation.enemyContacts.filter(
     (contact) =>
-      contact.visibility === 'last-seen' &&
-      contact.meleeState?.phase !== 'incapacitated' &&
-      observation.tick - contact.observedTick <= 450 &&
+      isRecentSighting(contact, observation.tick) &&
       !previous?.investigatedSight?.includes(`${contact.entityId}:${contact.observedTick}`),
   );
   const remembered = nearestContact(metrics.centroid, memories);
@@ -1662,13 +1671,59 @@ function decisionReason(
   return `${prefix}no higher-utility feasible action`;
 }
 
+function listeningPostTurn(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  metrics: GroupMetrics,
+): Candidate | undefined {
+  const [listener] = metrics.members;
+  const holding = group.activeOrder.kind === 'hold' && group.movement?.status === 'holding';
+  const settled = group.activeOrder.kind === 'form' && group.movement?.status === 'arrived';
+  if (
+    group.memberIds.length !== 1 ||
+    metrics.members.length !== 1 ||
+    (!holding && !settled) ||
+    metrics.damaged ||
+    listener.condition?.incapacitated !== false ||
+    listener.meleeState?.phase !== 'ready' ||
+    (listener.rangedState !== undefined && listener.rangedState.phase !== 'ready') ||
+    listener.weaponState?.mode === 'switching' ||
+    !listener.capabilities.includes('group-movement')
+  )
+    return undefined;
+  const report = observation.heardSounds
+    ?.filter(
+      (sound) =>
+        sound.soundClass === 'melee-clash' &&
+        sound.listenerEntityId === listener.entityId &&
+        horizontalDistance(listener.positionMeters, sound.listenerPositionMeters) <= 0.15 &&
+        sound.observedTick <= observation.tick &&
+        observation.tick - sound.observedTick < GROUP_EVALUATION_INTERVAL &&
+        observation.tick < sound.expiresTick,
+    )
+    .sort(
+      (left, right) =>
+        right.observedTick - left.observedTick || compareIdentifiers(left.heardId, right.heardId),
+    )[0];
+  if (!report) return undefined;
+  const facingRadians = (report.bearingSector * Math.PI) / 4;
+  if (angleDifference(listener.facingRadians, facingRadians) <= 0.15) return undefined;
+  return {
+    action: 'form',
+    feasible: true,
+    score: 0.83,
+    order: { kind: 'form', formation: { filesPerRank: 1, facingRadians } },
+    reason: 'turn in place toward a recently heard melee clash',
+  };
+}
+
 export function decideAi(
   observation: FactionObservation,
   previous: AiCommanderState,
   feedback: readonly CommandOutcome[],
   knownTerrain?: KnownTerrain,
   commanderReserveGroups: readonly string[] = [],
-  aiDoctrine?: 'bow-support',
+  aiDoctrine?: SkirmishSpec['aiDoctrine'],
 ): {
   state: AiCommanderState;
   commands: readonly Command[];
@@ -1785,6 +1840,11 @@ export function decideAi(
   const planChanged = plan !== prior.plan;
   const scheduled =
     observation.tick === 1 || (observation.tick - 1) % GROUP_EVALUATION_INTERVAL === 0;
+  const listeningPostWithoutSight =
+    aiDoctrine === 'listening-post' &&
+    observation.rulesetId === CLASHES_RULESET_ID &&
+    visible.length === 0 &&
+    !observation.enemyContacts.some((contact) => isRecentSighting(contact, observation.tick));
 
   const evaluations: Evaluation[] = [];
   for (const group of groups) {
@@ -1827,6 +1887,42 @@ export function decideAi(
       continue;
     }
     const safetyOverride = value.pressureRetreat;
+    if (
+      listeningPostWithoutSight &&
+      plan === 'advance' &&
+      value.recovered &&
+      !safetyOverride &&
+      group.movement?.status !== 'moving' &&
+      (group.activeOrder.kind === 'hold' ||
+        group.activeOrder.kind === 'form' ||
+        group.activeOrder.kind === 'engage' ||
+        group.activeOrder.kind === 'shoot')
+    ) {
+      // Preserve current assignments in cover. A bearing can turn an idle listener, never move it.
+      const pending = feedback.some(
+        (outcome) => outcome.commandId === old?.pendingCommandId && outcome.status === 'accepted',
+      );
+      const committedTurn =
+        old?.action === 'form' &&
+        observation.tick < old.committedUntilTick &&
+        !invalidationReason(group, old, visible, failed);
+      const turn =
+        scheduled && !pending && !committedTurn
+          ? listeningPostTurn(observation, group, value)
+          : undefined;
+      if (turn) {
+        evaluations.push({
+          group,
+          previous: old,
+          candidate: turn,
+          candidates: [turn],
+          reason: turn.reason!,
+          plan,
+          invalidated: invalidationReason(group, old, visible, failed) !== undefined,
+        });
+      }
+      continue;
+    }
     const cover = continueCoverRoute(observation, group, value, old, visible, failed, map, plan);
     if (cover?.candidate) {
       evaluations.push({
