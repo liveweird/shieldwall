@@ -641,6 +641,7 @@ export class BattlefieldScene {
   private readonly selectionRings = new Map<string, Mesh>();
   private readonly arenaRoot: TransformNode;
   private readonly obstacleRoot: TransformNode;
+  private firelightWallCasters?: Mesh[];
   private readonly selectedMaterial: StandardMaterial;
   private readonly groupMaterial: StandardMaterial;
   private readonly hoverRing: Mesh;
@@ -1109,6 +1110,10 @@ export class BattlefieldScene {
       observation?.fireEffects ?? [],
       effectTick,
       this.reducedEffects,
+      this.firelightWallCasters && [
+        ...this.firelightWallCasters,
+        ...this.structures.visibleSolidCasters(),
+      ],
     );
 
     const reactions = observedReactions(observation);
@@ -2719,6 +2724,9 @@ export class BattlefieldScene {
     const obstacleKey = `${battleId}:${scenarioId}:${boundsKey(bounds, observedObstacles)}`;
     if (obstacleKey === this.currentObstacleKey) return;
     this.currentObstacleKey = obstacleKey;
+    this.firelightWallCasters = /^timber-gate-lighting-(?:day|dusk|night)$/.test(scenarioId ?? '')
+      ? []
+      : undefined;
     this.authoredCanopy = null;
     for (const child of this.obstacleRoot.getChildren()) {
       if (child instanceof Mesh) this.shadows.removeShadowCaster(child, false);
@@ -2940,6 +2948,11 @@ export class BattlefieldScene {
       rock.checkCollisions = true;
       rock.receiveShadows = true;
       this.shadows.addShadowCaster(rock, false);
+      if (
+        obstacle.obstacleId === 'western-stone-wall' ||
+        obstacle.obstacleId === 'eastern-stone-wall'
+      )
+        this.firelightWallCasters?.push(rock);
 
       if (isTree) {
         const canopy = MeshBuilder.CreateSphere(

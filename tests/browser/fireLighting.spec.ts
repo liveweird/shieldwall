@@ -70,7 +70,13 @@ async function collectProbes(page: Page) {
     return {
       probes,
       levels: lights.map(({ intensity }) => intensity),
-      shadows: scene.lights.filter((light) => light.getShadowGenerator()).map(({ name }) => name),
+      shadowLights: scene.lights
+        .filter((light) => light.getShadowGenerator())
+        .map(({ name }) => name),
+      localShadowMaps: lights.map((light) => {
+        const map = light.getShadowGenerator()?.getShadowMap();
+        return { cube: map?.isCube, casters: map?.renderList?.map(({ name }) => name) };
+      }),
     };
   });
 }
@@ -174,8 +180,18 @@ for (const preset of lighting) {
         return target?.probes.filter(({ surface }) => surface === 'warrior').length ?? 0;
       }, ready)
       .toBeGreaterThan(0);
-    const { probes, levels, shadows } = target!;
-    expect(shadows).toHaveLength(1);
+    const { probes, levels, shadowLights, localShadowMaps } = target!;
+    expect(shadowLights.filter((name) => name !== 'battlefield-sun')).toHaveLength(2);
+    expect(shadowLights).toContain('battlefield-sun');
+    const expectedCasters = [
+      ...Array.from({ length: 8 }, (_, index) => `gate-board-${index}`),
+      'obstacle-western-stone-wall',
+      'obstacle-eastern-stone-wall',
+    ].sort();
+    for (const map of localShadowMaps) {
+      expect(map.cube).toBe(true);
+      expect([...map.casters!].sort()).toEqual(expectedCasters);
+    }
     expect(levels.every((level) => level > 0)).toBe(true);
     const { litPng, controlPng, combined, individual } = await measureFireLighting(page, probes);
     await writeFile(
@@ -232,3 +248,149 @@ for (const preset of lighting) {
     expect(errors).toEqual([]);
   });
 }
+
+test('blocks firelight behind the visible gate and retires its shadow casters on collapse', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/?mode=command&arena=fire-lighting&light=night&renderer=webgl');
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  const visual = page.locator('[data-fire-effects]');
+  await expect(visual).toHaveAttribute('data-fire-warm-lights', '2', ready);
+  await canvas.scrollIntoViewIfNeeded();
+  const comparison = await page.evaluate(async () => {
+    const source = performance
+      .getEntriesByType('resource')
+      .find(({ name }) => new URL(name).pathname.endsWith('/@babylonjs_core.js'))?.name;
+    if (!source) throw new Error('Missing Babylon resource');
+    const { ArcRotateCamera, EngineStore, PointLight, Ray, Vector3 } = (await import(
+      source
+    )) as typeof import('@babylonjs/core');
+    const scene = EngineStore.LastCreatedScene!;
+    const canvas = scene.getEngine().getRenderingCanvas()!;
+    const camera = scene.activeCamera;
+    if (!(camera instanceof ArcRotateCamera)) throw new Error('Missing tactical camera');
+    const lights = scene.lights.filter(
+      (light): light is InstanceType<typeof PointLight> => light instanceof PointLight,
+    );
+    const gateLight = lights.find(({ position }) => position.x > 0);
+    if (!gateLight || lights.length !== 2) throw new Error('Expected two observed flames');
+    const map = gateLight.getShadowGenerator()?.getShadowMap();
+    if (!map?.renderList) throw new Error('Missing gate light shadow map');
+    const casters = [...map.renderList];
+    const isGateBoard = ({ name }: { name: string }) => name.startsWith('gate-board-');
+    const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d')!;
+    const { width, height } = canvas.getBoundingClientRect();
+    const nextFrame = () =>
+      new Promise<void>((resolve) => scene.onAfterRenderObservable.addOnce(() => resolve()));
+    async function capture() {
+      await nextFrame();
+      return new Promise<ImageData>((resolve) => {
+        scene.onAfterRenderObservable.addOnce(() => {
+          copy.drawImage(canvas, 0, 0);
+          resolve(copy.getImageData(0, 0, canvas.width, canvas.height));
+        });
+      });
+    }
+
+    camera.setTarget(new Vector3(1.7, 0, -1.6));
+    camera.setPosition(new Vector3(0, 8, -9));
+    await nextFrame();
+    const sampleIndices: number[] = [];
+    for (let row = 10; row < 54; row += 1) {
+      for (let column = 8; column < 72; column += 1) {
+        const x = (column + 0.5) / 80;
+        const y = (row + 0.5) / 60;
+        const sample = scene.pick(x * width, y * height);
+        const ground = sample?.pickedPoint;
+        if (
+          sample?.pickedMesh?.name !== 'heightfield-ground' ||
+          !ground ||
+          ground.z > -1.65 ||
+          ground.z < -3.1 ||
+          ground.x < 0.85 ||
+          ground.x > 2.8
+        )
+          continue;
+        const fromLight = ground.subtract(gateLight.position);
+        const distance = fromLight.length();
+        if (distance + 0.5 >= gateLight.range) continue;
+        const testedRay = new Ray(gateLight.position, fromLight.normalize(), distance - 0.08);
+        if (!scene.pickWithRay(testedRay, isGateBoard)?.hit) continue;
+        sampleIndices.push(
+          (Math.floor(y * canvas.height) * canvas.width + Math.floor(x * canvas.width)) * 4,
+        );
+      }
+    }
+
+    const levels = lights.map(({ intensity }) => intensity);
+    try {
+      lights.forEach((light) => (light.intensity = 0));
+      const dark = await capture();
+      gateLight.intensity = levels[lights.indexOf(gateLight)];
+      map.renderList = casters.filter((mesh) => !isGateBoard(mesh));
+      map.resetRefreshCounter();
+      const exposed = await capture();
+      map.renderList = casters;
+      map.resetRefreshCounter();
+      const blocked = await capture();
+      let warm = 0;
+      let suppressed = 0;
+      for (const index of sampleIndices) {
+        const redGain = exposed.data[index] - dark.data[index];
+        const blueGain = exposed.data[index + 2] - dark.data[index + 2];
+        if (redGain < 5 || redGain - blueGain < 3) continue;
+        warm += 1;
+        if (blocked.data[index] - dark.data[index] <= redGain * 0.35) suppressed += 1;
+      }
+      let pausedLocalFaces = 0;
+      const maps = lights.map((light) => light.getShadowGenerator()!.getShadowMap()!);
+      const listeners = maps.map((texture) =>
+        texture.onAfterRenderObservable.add(() => (pausedLocalFaces += 1)),
+      );
+      try {
+        for (let frame = 0; frame < 5; frame += 1) await nextFrame();
+      } finally {
+        maps.forEach((texture, index) => texture.onAfterRenderObservable.remove(listeners[index]));
+      }
+      return { samples: sampleIndices.length, warm, suppressed, pausedLocalFaces };
+    } finally {
+      lights.forEach((light, index) => (light.intensity = levels[index]));
+      map.renderList = casters;
+    }
+  });
+  console.log(`gate obstruction probes ${JSON.stringify(comparison)}`);
+  expect(comparison.warm).toBeGreaterThan(20);
+  expect(comparison.suppressed / comparison.warm).toBeGreaterThan(0.8);
+  expect(comparison.pausedLocalFaces).toBe(0);
+
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(page.locator('[data-structure-count]')).toHaveAttribute(
+    'data-gate-status',
+    'destroyed',
+    ready,
+  );
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(visual).toHaveAttribute('data-fire-warm-lights', '1');
+  const survivingCasters = await page.evaluate(async () => {
+    const source = performance
+      .getEntriesByType('resource')
+      .find(({ name }) => new URL(name).pathname.endsWith('/@babylonjs_core.js'))?.name;
+    if (!source) throw new Error('Missing Babylon resource');
+    const { EngineStore } = (await import(source)) as typeof import('@babylonjs/core');
+    return EngineStore.LastCreatedScene!.lights.filter(({ name }) =>
+      name.startsWith('observed-fire-light-'),
+    ).map((light) =>
+      light
+        .getShadowGenerator()
+        ?.getShadowMap()
+        ?.renderList?.map(({ name }) => name)
+        .sort(),
+    );
+  });
+  expect(survivingCasters).toEqual([
+    ['obstacle-eastern-stone-wall', 'obstacle-western-stone-wall'],
+  ]);
+  expect(errors).toEqual([]);
+});

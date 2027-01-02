@@ -121,11 +121,12 @@ it('lights at most two observed overlapping flames in a stable order without cul
   }
 });
 
-it('reassigns warm lights across 128 source handoffs without allocating new ones', () => {
+it('reassigns two shadowed warm lights across 128 handoffs without allocating new maps', () => {
   const engine = new NullEngine();
   const scene = new Scene(engine);
   const effects = new FireEffects(scene);
   const ground = MeshBuilder.CreateGround('terrain', { width: 20, height: 20 }, scene);
+  const board = MeshBuilder.CreateBox('solid-board', {}, scene);
   const retained = flame('retained', 0.98);
   const nearby = flame('nearby', 0.52, 0.8);
   const distant = {
@@ -136,22 +137,29 @@ it('reassigns warm lights across 128 source handoffs without allocating new ones
   const addLight = vi.spyOn(scene, 'addLight');
   const removeLight = vi.spyOn(scene, 'removeLight');
   try {
-    effects.update([retained, nearby, { ...distant, strengthFraction: 0.2 }], 19);
+    effects.update([retained, nearby, { ...distant, strengthFraction: 0.2 }], 19, false, [board]);
     const retainedLight = scene.getLightByName('observed-fire-light-retained');
     const changingLight = scene.getLightByName('observed-fire-light-nearby') as PointLight;
     expect(changingLight).toBeInstanceOf(PointLight);
     expect(retainedLight).toBeInstanceOf(PointLight);
+    const retainedMap = retainedLight!.getShadowGenerator()!.getShadowMap()!;
+    const changingMap = changingLight.getShadowGenerator()!.getShadowMap()!;
+    const retainedRefresh = vi.spyOn(retainedMap, 'resetRefreshCounter');
+    const changingRefresh = vi.spyOn(changingMap, 'resetRefreshCounter');
+    expect(changingMap.renderList?.map(({ uniqueId }) => uniqueId)).toEqual([board.uniqueId]);
 
     for (let handoff = 1; handoff <= 128; handoff += 1) {
       const active = handoff % 2 === 0 ? nearby : distant;
       const inactive = active === nearby ? distant : nearby;
       const observed = [retained, active];
       if (handoff % 4 < 2) observed.push({ ...inactive, strengthFraction: 0.2 });
-      expect(effects.update(observed, 19 + handoff).warmLights).toBe(2);
+      expect(effects.update(observed, 19 + handoff, false, [board]).warmLights).toBe(2);
       expect(warmLights(scene)).toHaveLength(2);
       expect(ground.lightSources).toEqual(expect.arrayContaining([retainedLight, changingLight]));
       expect(scene.getLightByName('observed-fire-light-retained')).toBe(retainedLight);
       expect(scene.getLightById(`observed-fire-light-${active.effectId}`)).toBe(changingLight);
+      expect(changingLight.getShadowGenerator()?.getShadowMap()).toBe(changingMap);
+      expect(retainedLight?.getShadowGenerator()?.getShadowMap()).toBe(retainedMap);
       expect(scene.getLightByName(`observed-fire-light-${inactive.effectId}`)).toBeNull();
       expect(scene.getLightById(`observed-fire-light-${inactive.effectId}`)).toBeNull();
       expect(changingLight.position.asArray()).toEqual([
@@ -167,7 +175,11 @@ it('reassigns warm lights across 128 source handoffs without allocating new ones
 
     expect(addLight).toHaveBeenCalledTimes(2);
     expect(removeLight).not.toHaveBeenCalled();
-    expect(effects.update([retained], 148).warmLights).toBe(1);
+    expect(retainedRefresh).not.toHaveBeenCalled();
+    expect(changingRefresh).toHaveBeenCalledTimes(128);
+    const disposeChangingMap = vi.spyOn(changingMap, 'dispose');
+    expect(effects.update([retained], 148, false, [board]).warmLights).toBe(1);
+    expect(disposeChangingMap).toHaveBeenCalledOnce();
     expect(warmLights(scene)).toEqual([retainedLight]);
     expect(ground.lightSources).toEqual([retainedLight]);
     expect(removeLight).toHaveBeenCalledExactlyOnceWith(changingLight);
@@ -179,6 +191,42 @@ it('reassigns warm lights across 128 source handoffs without allocating new ones
       scene.dispose();
       engine.dispose();
     }
+  }
+});
+
+it('refreshes for changes in light pose, range, and solid geometry', () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const effects = new FireEffects(scene);
+  try {
+    const board = MeshBuilder.CreateBox('board', {}, scene);
+    const wall = MeshBuilder.CreateBox('wall', {}, scene);
+    const source = flame('source', 0.8);
+    effects.update([source], 19, false, [board, wall]);
+    const light = warmLights(scene)[0];
+    const map = light.getShadowGenerator()!.getShadowMap()!;
+    const refresh = vi.spyOn(map, 'resetRefreshCounter');
+    const disposeMap = vi.spyOn(map, 'dispose');
+    effects.update([source], 20, false, [board, wall]);
+    expect(refresh).not.toHaveBeenCalled();
+    const higherSource = { ...source, heightMeters: 3.2 };
+    effects.update([higherSource], 21, false, [board, wall]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    const weakerSource = { ...higherSource, strengthFraction: 0.7 };
+    effects.update([weakerSource], 22, false, [board, wall]);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(light.shadowMaxZ).toBe(light.range);
+    board.dispose();
+    effects.update([weakerSource], 23, false, [wall]);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    expect(map.renderList?.map(({ uniqueId }) => uniqueId)).toEqual([wall.uniqueId]);
+    effects.update([weakerSource], 24, true, [wall]);
+    expect(disposeMap).toHaveBeenCalledOnce();
+    expect(warmLights(scene)).toEqual([]);
+  } finally {
+    effects.dispose();
+    scene.dispose();
+    engine.dispose();
   }
 });
 
