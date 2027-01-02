@@ -158,6 +158,8 @@ import {
   type PackDeliveryLayout,
 } from './packDeliveryScenario.js';
 import {
+  CPU_LISTENING_POST_TERMINAL_TICK,
+  createCpuListeningPostScenario,
   createListeningYardScenario,
   createListeningYardClashScenario,
   LISTENING_CLASH_SPEARMAN_GROUP_ID,
@@ -1206,6 +1208,17 @@ export function listeningClashesRun(
     finalTick = 161;
   }
   return { schemaVersion: 1, battleId, scenario, commands, finalTick };
+}
+
+export function cpuListeningPostRun(layout: ListeningYardLayout): HeadlessRun {
+  const scenario = createCpuListeningPostScenario(layout);
+  return {
+    schemaVersion: 1,
+    battleId: scenario.scenarioId,
+    scenario,
+    commands: [],
+    finalTick: CPU_LISTENING_POST_TERMINAL_TICK,
+  };
 }
 
 const VOICE_YARD_EXERCISES = ['attempt', 'approach', 'cancel', 'interrupt'] as const;
@@ -2628,6 +2641,17 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(listeningYardRun(layout, exercise), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--cpu-listening-post') {
+    const requestedLayout = process.argv[3] ?? 'quiet';
+    const layout = LISTENING_YARD_LAYOUTS.find((value) => value === requestedLayout);
+    if (!layout)
+      throw new Error(`Unknown listening layout. Choose ${LISTENING_YARD_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(cpuListeningPostRun(layout), createRapierSpatialQueries))}\n`,
     );
     return;
   }
