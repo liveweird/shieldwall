@@ -224,7 +224,7 @@ export function bodyWithinReach(
   );
 }
 
-export function firstBodyContact(segment: Segment3, entity: LivingEntity): BodyContact | undefined {
+export function firstBodyContact(segment: Segment3, entity: BodyPose): BodyContact | undefined {
   return firstSphereContact(segment, bodySpheres(entity));
 }
 
@@ -296,7 +296,7 @@ export function animalAimPoint(
 /** Fallen warriors retain a low strike obstruction matching their continued foot collision. */
 export function fallenBodyContact(
   segment: Segment3,
-  entity: LivingEntity,
+  entity: Pick<BodyPose, 'positionMeters'>,
 ): GeometryContact | undefined {
   return segmentSphere(segment, {
     center: {

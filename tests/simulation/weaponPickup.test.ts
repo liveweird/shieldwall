@@ -12,6 +12,7 @@ import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import { replayTrace } from '../../packages/simulation/src/replay.js';
 import { WEAPON_PICKUP_RULESET_ID } from '../../packages/simulation/src/rulesets.js';
+import { observedWeaponPickupIsBlocked } from '../../packages/simulation/src/weaponPossession.js';
 import { BattleSession } from '../../packages/simulation/src/session.js';
 import {
   PICKUP_RESERVE_ID,
@@ -137,7 +138,16 @@ describe('L13 weapon recovery', () => {
       commands: [pickUp],
     } = startDrill('blocked');
     try {
-      expect(session.observe('reed').groundWeapons).toHaveLength(1);
+      const observation = session.observe('reed');
+      const ground = observation.groundWeapons!;
+      expect(ground).toHaveLength(1);
+      expect(
+        observedWeaponPickupIsBlocked(
+          observation,
+          equipment(session, ENGAGEMENT_DEFENDER_ID),
+          ground[0],
+        ),
+      ).toBe(true);
       expect(session.submit('reed', pickUp)).toMatchObject({
         status: 'rejected',
         reason: 'weapon-unavailable',
@@ -163,7 +173,29 @@ describe('L13 weapon recovery', () => {
     try {
       session.submit(release.boundFactionId, release.command);
       session.advanceTicks(1);
-      expect(session.observe('reed').groundWeapons).toHaveLength(1);
+      const observation = session.observe('reed');
+      const ground = observation.groundWeapons!;
+      expect(ground).toHaveLength(1);
+      const observer = equipment(session, PICKUP_RESERVE_ID);
+      expect(
+        observation.enemyContacts.find(({ entityId }) => entityId === blocker.entityId)?.visibility,
+      ).toBe('visible');
+      expect(observedWeaponPickupIsBlocked(observation, observer, ground[0])).toBe(true);
+      const contact = observation.enemyContacts.find(
+        ({ entityId }) => entityId === blocker.entityId,
+      )!;
+      const friendlyBlocker = {
+        ...observation,
+        ownEntities: [observer, { ...blocker, factionId: observer.factionId }],
+        enemyContacts: [],
+      };
+      expect(observedWeaponPickupIsBlocked(friendlyBlocker, observer, ground[0])).toBe(true);
+      const lastSeen = {
+        ...observation,
+        ownEntities: [observer],
+        enemyContacts: [{ ...contact, visibility: 'last-seen' as const }],
+      };
+      expect(observedWeaponPickupIsBlocked(lastSeen, observer, ground[0])).toBe(false);
       expect(session.submit('reed', pickUp)).toMatchObject({
         status: 'rejected',
         reason: 'weapon-unavailable',
