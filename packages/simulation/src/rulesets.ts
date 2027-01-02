@@ -23,6 +23,7 @@ export const COVER_ROUTING_RULESET_ID = 'm4-cover-routing-v1';
 export const FRANKISH_RULESET_ID = 'l04-frankish-v1';
 export const FRANKISH_ARCHERS_RULESET_ID = 'l04-frankish-v2';
 export const FOOTSTEPS_RULESET_ID = 'l05-footsteps-v1';
+export const CLASHES_RULESET_ID = 'l05-clashes-v1';
 export const VOICE_ORDERS_RULESET_ID = 'l06-voice-orders-v1';
 export const COURIER_ORDERS_RULESET_ID = 'l06-courier-orders-v1';
 export const COURIER_PURSUIT_RULESET_ID = 'l06-courier-orders-v2';
@@ -267,6 +268,10 @@ export function supportsMountedAttack(rulesetId: string | undefined): boolean {
   );
 }
 
+export function supportsHearing(rulesetId: string | undefined): boolean {
+  return rulesetId === FOOTSTEPS_RULESET_ID || rulesetId === CLASHES_RULESET_ID;
+}
+
 export function supportsWeatherRuleset(rulesetId: string | undefined): boolean {
   return (
     rulesetId === WEATHER_RULESET_ID ||
@@ -277,7 +282,7 @@ export function supportsWeatherRuleset(rulesetId: string | undefined): boolean {
     rulesetId === COVER_ROUTING_RULESET_ID ||
     rulesetId === FRANKISH_RULESET_ID ||
     rulesetId === FRANKISH_ARCHERS_RULESET_ID ||
-    rulesetId === FOOTSTEPS_RULESET_ID ||
+    supportsHearing(rulesetId) ||
     rulesetId === VOICE_ORDERS_RULESET_ID ||
     supportsCourierRuleset(rulesetId) ||
     supportsFireRuleset(rulesetId)
@@ -290,7 +295,7 @@ export function supportsMoveDestinationOffsets(rulesetId: string | undefined): b
     rulesetId === COVER_ROUTING_RULESET_ID ||
     rulesetId === FRANKISH_RULESET_ID ||
     rulesetId === FRANKISH_ARCHERS_RULESET_ID ||
-    rulesetId === FOOTSTEPS_RULESET_ID ||
+    supportsHearing(rulesetId) ||
     supportsRaisedBridgeCompaniesRuleset(rulesetId) ||
     supportsShiftingTerrainGateRuleset(rulesetId)
   );

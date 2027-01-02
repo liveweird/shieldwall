@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { advanceBattleToTick, installBattleClockCheckpoint } from './battleClock.js';
 
 const labels = ['Follow dog', 'Hold dog', 'Release dog', 'Recall dog'] as const;
 
@@ -15,6 +16,7 @@ test('commands a trained dog from the rail and greys orders outside handler rang
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 
+  await installBattleClockCheckpoint(page);
   await page.goto('/?mode=command&arena=war-dogs&renderer=webgl');
   await expect(page.getByText('War dog handling · Open approach')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Restart war dog trial' })).toBeVisible();
@@ -41,12 +43,9 @@ test('commands a trained dog from the rail and greys orders outside handler rang
   await expect(lifecycle.getByText('cancelled', { exact: true })).toHaveCount(1);
   await expect(tick).toHaveText('0');
   await expect(status).toHaveAttribute('data-war-dog-mode', 'following');
-  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await advanceBattleToTick(page, 4, '1×');
   await expect(status).toHaveAttribute('data-war-dog-mode', 'holding');
 
-  const pause = page.getByRole('button', { name: 'Pause', exact: true });
-  await pause.click();
-  await expect(pause).toHaveAttribute('aria-pressed', 'true');
   const pausedTick = await animalStatus.getAttribute('data-animal-observed-tick');
   const pausedPhase = await animalStatus.getAttribute('data-animal-gait-phase');
   await page.waitForTimeout(500);
@@ -54,10 +53,11 @@ test('commands a trained dog from the rail and greys orders outside handler rang
   await expect(animalStatus).toHaveAttribute('data-animal-gait-phase', pausedPhase!);
 
   await dogButton(page, 'Release dog').click();
-  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await advanceBattleToTick(page, 20, '1×');
   await expect(status).toHaveAttribute('data-war-dog-mode', 'released');
   await dogButton(page, 'Recall dog').click();
-  await expect(status).toHaveAttribute('data-war-dog-mode', /recalling|following/);
+  await advanceBattleToTick(page, 24, '1×');
+  await expect(status).toHaveAttribute('data-war-dog-mode', 'recalling');
   await expect(status).toContainText(/Listening to handler/);
 
   const executedDogOrder = (name: string) =>
@@ -67,14 +67,26 @@ test('commands a trained dog from the rail and greys orders outside handler rang
       .getByText('executed', { exact: true });
   await expect(executedDogOrder('Recall')).toBeVisible();
   await dogButton(page, 'Follow dog').click();
+  await advanceBattleToTick(page, 28, '1×');
   await expect(executedDogOrder('Follow')).toBeVisible();
+  await expect(status).toHaveAttribute('data-war-dog-mode', 'following');
   await dogButton(page, 'Hold dog').click();
+  await advanceBattleToTick(page, 32, '1×');
   await expect(status).toHaveAttribute('data-war-dog-mode', 'holding');
+  await expect(status).toContainText('Listening to handler');
   await page.getByLabel('Destination X').fill('17');
   await page.getByLabel('Destination Z').fill('10');
   await page.getByRole('button', { name: 'Issue move', exact: true }).click();
-  await page.getByRole('button', { name: '4×', exact: true }).click();
-  await expect(status).toContainText('Out of command', { timeout: 45_000 });
+  // The moving handler is beyond command range by this tick, before the battle ends.
+  await advanceBattleToTick(page, 360, '4×');
+  await expect(status).toHaveAttribute('data-war-dog-mode', 'holding');
+  await expect(status).toContainText('Out of command');
+  await expect(
+    lifecycle
+      .getByRole('listitem')
+      .filter({ hasText: 'Move to X 17, Z 10 · reed-handler r1' })
+      .getByText('executed', { exact: true }),
+  ).toBeVisible();
   const count = await lifecycle.getByRole('listitem').count();
   for (const label of labels) {
     await expect(dogButton(page, label)).toBeDisabled();

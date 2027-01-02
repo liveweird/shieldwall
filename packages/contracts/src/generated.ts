@@ -1278,7 +1278,7 @@ export interface GroundPackContact {
 }
 export interface HeardSound {
   heardId: Identifier;
-  soundClass: 'footsteps';
+  soundClass: 'footsteps' | 'melee-clash';
   observedTick: Tick;
   expiresTick: Tick;
   listenerEntityId: Identifier;

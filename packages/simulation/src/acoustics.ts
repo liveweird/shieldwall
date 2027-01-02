@@ -1,6 +1,7 @@
 import type {
   HeardSound,
   LivingEntity,
+  MeleeEvent,
   ObservedEnvironment,
   PositionMeters,
   Tick,
@@ -8,13 +9,13 @@ import type {
 import type { VisibilityGeometry } from './perception.js';
 
 const STEP_BURST_DISTANCE_METERS = 1;
-const BASE_FOOTSTEP_RANGE_METERS = 18;
+const REFERENCE_SOUND_RANGE_METERS = 18;
 const OBSTRUCTED_RANGE_FACTOR = 0.72;
 const SIDE_RANGE_FACTOR = 0.92;
 const REAR_RANGE_FACTOR = 0.84;
 /** Five seconds keeps reports observable at 4x without turning them into durable contacts. */
 const HEARD_SOUND_LIFETIME_TICKS = 150;
-/** At most one report per actual listener/source pair per second. */
+/** At most one report per class and listener/source pair per second. */
 const PAIR_COOLDOWN_TICKS = 30;
 const MAX_HEARD_SOUNDS_PER_FACTION = 16;
 const EAR_HEIGHT_METERS = 1.62;
@@ -56,22 +57,41 @@ export function canHearReferenceFootstep(
   environment: ObservedEnvironment,
   geometry: VisibilityGeometry,
 ): boolean {
-  const distance = horizontalDistance(listener.positionMeters, sourcePositionMeters);
-  if (distance <= 1e-12) return false;
+  return canHearSound(
+    listener,
+    sourcePositionMeters,
+    environment,
+    geometry,
+    FOOTSTEP_HEIGHT_METERS,
+  );
+}
+
+function canHearSound(
+  listener: FootstepListenerPose,
+  sourcePositionMeters: PositionMeters,
+  environment: ObservedEnvironment,
+  geometry: VisibilityGeometry,
+  footstepHeight?: number,
+): boolean {
+  const horizontal = horizontalDistance(listener.positionMeters, sourcePositionMeters);
+  if (horizontal <= 1e-12) return false;
+  const earHeight = listener.positionMeters.y + EAR_HEIGHT_METERS;
+  // Keep the original planar footstep range for legacy play and its reference estimate.
+  const distance =
+    footstepHeight === undefined
+      ? Math.hypot(horizontal, sourcePositionMeters.y - earHeight)
+      : horizontal;
   const unobstructedRange =
-    BASE_FOOTSTEP_RANGE_METERS *
+    REFERENCE_SOUND_RANGE_METERS *
     weatherFactor(environment) *
     facingFactor(listener, sourcePositionMeters);
   if (distance > unobstructedRange) return false;
   const blocked = geometry.blocksVision(
     {
       ...listener.positionMeters,
-      y: listener.positionMeters.y + EAR_HEIGHT_METERS,
+      y: earHeight,
     },
-    {
-      ...sourcePositionMeters,
-      y: sourcePositionMeters.y + FOOTSTEP_HEIGHT_METERS,
-    },
+    { ...sourcePositionMeters, y: sourcePositionMeters.y + (footstepHeight ?? 0) },
   );
   return distance <= unobstructedRange * (blocked ? OBSTRUCTED_RANGE_FACTOR : 1);
 }
@@ -139,36 +159,91 @@ export class AcousticSystem {
         if (emitter.entityId === listener.entityId) continue;
         if (!canHearReferenceFootstep(listener, emitter.positionMeters, environment, this.geometry))
           continue;
-        const pairKey = `${listener.entityId}\u0000${emitter.entityId}`;
-        const lastHeardTick = this.pairLastHeardTick.get(pairKey);
-        if (lastHeardTick !== undefined && tick - lastHeardTick < PAIR_COOLDOWN_TICKS) continue;
-        this.pairLastHeardTick.set(pairKey, tick);
-        const sector = bearingSector(listener.positionMeters, emitter.positionMeters);
-        const key = `${listener.factionId}\u0000${listener.entityId}\u0000${sector}`;
-        if (heardKeys.has(key)) continue;
-        heardKeys.add(key);
-        const nextSequence = this.nextHeardSequenceByFaction.get(listener.factionId) ?? 0;
-        const sound: HeardSound = {
-          heardId: `footsteps-${tick}-${nextSequence}`,
-          soundClass: 'footsteps',
-          observedTick: tick,
-          expiresTick: tick + HEARD_SOUND_LIFETIME_TICKS,
-          listenerEntityId: listener.entityId,
-          listenerPositionMeters: { ...listener.positionMeters },
-          bearingSector: sector,
-        };
-        this.nextHeardSequenceByFaction.set(listener.factionId, nextSequence + 1);
-        const existing = this.heardByFaction.get(listener.factionId) ?? [];
-        const refreshed = existing.filter(
-          ({ listenerEntityId, bearingSector: existingSector }) =>
-            listenerEntityId !== listener.entityId || existingSector !== sector,
+        this.recordSound(
+          tick,
+          listener,
+          'footsteps',
+          emitter.entityId,
+          emitter.positionMeters,
+          heardKeys,
         );
-        refreshed.push(sound);
-        if (refreshed.length > MAX_HEARD_SOUNDS_PER_FACTION)
-          refreshed.splice(0, refreshed.length - MAX_HEARD_SOUNDS_PER_FACTION);
-        this.heardByFaction.set(listener.factionId, refreshed);
       }
     }
+  }
+
+  recordMeleeClashes(
+    tick: Tick,
+    entities: readonly LivingEntity[],
+    events: readonly MeleeEvent[],
+    environment: ObservedEnvironment,
+  ): void {
+    const clashes = events.filter(
+      (event): event is MeleeEvent & { contactPositionMeters: PositionMeters } =>
+        event.tick === tick &&
+        event.contactPositionMeters !== undefined &&
+        (event.result === 'shield-block' ||
+          event.result === 'shield-deflect' ||
+          event.result === 'weapon-parry'),
+    );
+    if (!clashes.length) return;
+
+    const heardKeys = new Set<string>();
+    for (const listener of [...entities].sort(compareEntities)) {
+      if (!isConscious(listener)) continue;
+      for (const { attackerId, targetId, contactPositionMeters } of clashes) {
+        if (listener.entityId === attackerId || listener.entityId === targetId) continue;
+        if (!canHearSound(listener, contactPositionMeters, environment, this.geometry)) continue;
+        const sourceKey = [attackerId, targetId].sort().join('\u0000');
+        this.recordSound(
+          tick,
+          listener,
+          'melee-clash',
+          sourceKey,
+          contactPositionMeters,
+          heardKeys,
+        );
+      }
+    }
+  }
+
+  private recordSound(
+    tick: Tick,
+    listener: LivingEntity,
+    soundClass: HeardSound['soundClass'],
+    sourceKey: string,
+    sourcePositionMeters: PositionMeters,
+    heardKeys: Set<string>,
+  ): void {
+    const pairKey = `${soundClass}\u0000${listener.entityId}\u0000${sourceKey}`;
+    const lastHeardTick = this.pairLastHeardTick.get(pairKey);
+    if (lastHeardTick !== undefined && tick - lastHeardTick < PAIR_COOLDOWN_TICKS) return;
+    this.pairLastHeardTick.set(pairKey, tick);
+    const sector = bearingSector(listener.positionMeters, sourcePositionMeters);
+    const key = `${listener.factionId}\u0000${listener.entityId}\u0000${sector}`;
+    if (heardKeys.has(key)) return;
+    heardKeys.add(key);
+    const nextSequence = this.nextHeardSequenceByFaction.get(listener.factionId) ?? 0;
+    const sound: HeardSound = {
+      heardId: `${soundClass}-${tick}-${nextSequence}`,
+      soundClass,
+      observedTick: tick,
+      expiresTick: tick + HEARD_SOUND_LIFETIME_TICKS,
+      listenerEntityId: listener.entityId,
+      listenerPositionMeters: { ...listener.positionMeters },
+      bearingSector: sector,
+    };
+    this.nextHeardSequenceByFaction.set(listener.factionId, nextSequence + 1);
+    const existing = this.heardByFaction.get(listener.factionId) ?? [];
+    const refreshed = existing.filter(
+      (earlier) =>
+        earlier.soundClass !== soundClass ||
+        earlier.listenerEntityId !== listener.entityId ||
+        earlier.bearingSector !== sector,
+    );
+    refreshed.push(sound);
+    if (refreshed.length > MAX_HEARD_SOUNDS_PER_FACTION)
+      refreshed.splice(0, refreshed.length - MAX_HEARD_SOUNDS_PER_FACTION);
+    this.heardByFaction.set(listener.factionId, refreshed);
   }
 
   soundsForFaction(factionId: string): readonly HeardSound[] {

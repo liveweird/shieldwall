@@ -6,16 +6,23 @@ import {
 } from '../../packages/contracts/src/index.js';
 import {
   createListeningYardScenario,
+  createListeningYardClashScenario,
   LISTENING_SCOUT_ID,
 } from '../../packages/simulation/src/listeningYardScenario.js';
 import { createWeatherScenario } from '../../packages/simulation/src/weatherScenario.js';
 
 const scenario = createListeningYardScenario();
 const older = createWeatherScenario('daylight');
+const clashes = createListeningYardClashScenario();
 
 describe('Listening Yard contracts', () => {
   it('scopes authored patrol movement to the footstep ruleset', () => {
     expect(parseScenario(scenario)).toEqual(scenario);
+    expect(parseScenario(clashes)).toEqual(clashes);
+    expect(() => parseScenario({ ...clashes, listeningPatrol: scenario.listeningPatrol })).toThrow(
+      ContractError,
+    );
+    expect(() => parseScenario({ ...clashes, environment: undefined })).toThrow(ContractError);
     expect(parseScenario(older)).toEqual(older);
     expect(() => parseScenario({ ...older, listeningPatrol: scenario.listeningPatrol })).toThrow(
       ContractError,
@@ -47,6 +54,26 @@ describe('Listening Yard contracts', () => {
       heardSounds: [report],
     };
     expect(parseFactionObservation(observation)).toEqual(observation);
+    const clashReport = { ...report, heardId: 'melee-clash-30-1', soundClass: 'melee-clash' };
+    expect(() => parseFactionObservation({ ...observation, heardSounds: [clashReport] })).toThrow(
+      ContractError,
+    );
+    const clashObservation = {
+      ...observation,
+      rulesetId: clashes.rulesetId,
+      scenarioId: clashes.scenarioId,
+      heardSounds: [report, clashReport],
+    };
+    expect(parseFactionObservation(clashObservation)).toEqual(clashObservation);
+    expect(() => parseFactionObservation({ ...clashObservation, heardSounds: undefined })).toThrow(
+      ContractError,
+    );
+    expect(() =>
+      parseFactionObservation({
+        ...clashObservation,
+        heardSounds: [{ ...clashReport, contactPositionMeters: { x: 0, y: 1, z: -6 } }],
+      }),
+    ).toThrow(ContractError);
     expect(parseFactionObservation({ ...observation, heardSounds: [] })).toMatchObject({
       heardSounds: [],
     });

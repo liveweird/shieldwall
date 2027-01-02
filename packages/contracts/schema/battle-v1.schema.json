@@ -2241,7 +2241,9 @@
           "else": { "properties": { "mountedChargeLoads": false } }
         },
         {
-          "if": { "properties": { "rulesetId": { "const": "l05-footsteps-v1" } } },
+          "if": {
+            "properties": { "rulesetId": { "enum": ["l05-footsteps-v1", "l05-clashes-v1"] } }
+          },
           "then": {
             "required": ["terrain", "environment", "skirmish"],
             "properties": {
@@ -2251,7 +2253,10 @@
               "contactPolicy": { "const": "line-of-sight" },
               "fire": false
             }
-          },
+          }
+        },
+        {
+          "if": { "properties": { "rulesetId": { "const": "l05-footsteps-v1" } } },
           "else": { "properties": { "listeningPatrol": false } }
         },
         {
@@ -3701,7 +3706,7 @@
       "additionalProperties": false,
       "properties": {
         "heardId": { "$ref": "#/$defs/Identifier" },
-        "soundClass": { "const": "footsteps" },
+        "soundClass": { "enum": ["footsteps", "melee-clash"] },
         "observedTick": { "$ref": "#/$defs/Tick" },
         "expiresTick": { "$ref": "#/$defs/Tick" },
         "listenerEntityId": { "$ref": "#/$defs/Identifier" },
@@ -4172,10 +4177,27 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l05-footsteps-v1" } }
+            "properties": { "rulesetId": { "enum": ["l05-footsteps-v1", "l05-clashes-v1"] } }
           },
           "then": { "required": ["heardSounds"], "properties": { "heardSounds": true } },
           "else": { "properties": { "heardSounds": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l05-footsteps-v1" } }
+          },
+          "then": {
+            "properties": {
+              "heardSounds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "soundClass": { "const": "footsteps" } }
+                }
+              }
+            }
+          }
         },
         {
           "if": {
@@ -4785,6 +4807,7 @@
                   "l04-frankish-v1",
                   "l04-frankish-v2",
                   "l05-footsteps-v1",
+                  "l05-clashes-v1",
                   "l08-terrain-gates-v3",
                   "l08-terrain-gates-v4",
                   "l08-terrain-gates-v5",

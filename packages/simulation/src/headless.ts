@@ -159,6 +159,8 @@ import {
 } from './packDeliveryScenario.js';
 import {
   createListeningYardScenario,
+  createListeningYardClashScenario,
+  LISTENING_CLASH_SPEARMAN_GROUP_ID,
   LISTENING_NEAR_SCREEN,
   LISTENING_SCOUT_GROUP_ID,
   LISTENING_YARD_LAYOUTS,
@@ -1157,6 +1159,45 @@ export function listeningYardRun(
     commands,
     finalTick: exercise === 'investigate' ? 700 : 210,
   };
+}
+
+const LISTENING_CLASH_EXERCISES = ['listen', 'approach', 'expire'] as const;
+type ListeningClashExercise = (typeof LISTENING_CLASH_EXERCISES)[number];
+
+export function listeningClashesRun(
+  layout: ListeningYardLayout,
+  exercise: ListeningClashExercise,
+): HeadlessRun {
+  const scenario = createListeningYardClashScenario(layout);
+  const battleId = `${scenario.scenarioId}-${exercise}`;
+  const commands: NonNullable<HeadlessRun['commands']> = [];
+  let finalTick = 11;
+  if (exercise === 'approach') {
+    commands.push(
+      trainingCommander(battleId)(11, 'approach-screen', LISTENING_SCOUT_GROUP_ID, 1, {
+        kind: 'move',
+        destinationMeters: LISTENING_NEAR_SCREEN,
+      }),
+    );
+    finalTick = 89;
+  }
+  if (exercise === 'expire') {
+    commands.push({
+      receivedTick: 11,
+      boundFactionId: 'hill',
+      command: {
+        schemaVersion: 1,
+        battleId,
+        commandId: 'stop-clashes',
+        issuerFactionId: 'hill',
+        groupId: LISTENING_CLASH_SPEARMAN_GROUP_ID,
+        groupRevision: 1,
+        order: { kind: 'hold' },
+      },
+    });
+    finalTick = 161;
+  }
+  return { schemaVersion: 1, battleId, scenario, commands, finalTick };
 }
 
 const VOICE_YARD_EXERCISES = ['attempt', 'approach', 'cancel', 'interrupt'] as const;
@@ -2548,6 +2589,21 @@ async function main(): Promise<void> {
     await initializeRapier();
     process.stdout.write(
       `${JSON.stringify(runHeadless(listeningYardRun(layout, exercise), createRapierSpatialQueries))}\n`,
+    );
+    return;
+  }
+  if (process.argv[2] === '--listening-clashes') {
+    const requestedLayout = process.argv[3] ?? 'quiet';
+    const layout = LISTENING_YARD_LAYOUTS.find((value) => value === requestedLayout);
+    if (!layout)
+      throw new Error(`Unknown listening layout. Choose ${LISTENING_YARD_LAYOUTS.join(', ')}.`);
+    const requestedExercise = process.argv[4] ?? 'listen';
+    const exercise = LISTENING_CLASH_EXERCISES.find((value) => value === requestedExercise);
+    if (!exercise)
+      throw new Error(`Unknown clash exercise. Choose ${LISTENING_CLASH_EXERCISES.join(', ')}.`);
+    await initializeRapier();
+    process.stdout.write(
+      `${JSON.stringify(runHeadless(listeningClashesRun(layout, exercise), createRapierSpatialQueries))}\n`,
     );
     return;
   }
