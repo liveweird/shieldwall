@@ -37,6 +37,7 @@ export const MOUNTED_CHARGE_RULESET_ID = 'l13-mounted-charge-v1';
 export const DRAFT_TRANSPORT_RULESET_ID = 'm5-draft-transport-v1';
 export const WAR_DOG_RULESET_ID = 'm5-war-dogs-v1';
 export const COMBINED_SKIRMISH_RULESET_ID = 'm5-combined-skirmish-v1';
+export const COMBINED_SHARED_ATTACK_RULESET_ID = 'm5-combined-skirmish-v2';
 export const BOW_COMMITMENT_RULESET_ID = 'l18-bow-commitment-v1';
 export const MOUNTED_FORD_RULESET_ID = 'l01-mounted-ford-v1';
 export const MOUNTED_FORD_CURRENT_RULESET_ID = 'l01-mounted-ford-v2';
@@ -200,7 +201,19 @@ export function supportsFireRuleset(rulesetId: string | undefined): boolean {
 }
 
 export function supportsCombinedSkirmishRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === COMBINED_SKIRMISH_RULESET_ID || rulesetId === BOW_COMMITMENT_RULESET_ID;
+  return (
+    rulesetId === COMBINED_SKIRMISH_RULESET_ID ||
+    rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID ||
+    rulesetId === BOW_COMMITMENT_RULESET_ID
+  );
+}
+
+export function supportsMountedAttack(rulesetId: string | undefined): boolean {
+  return (
+    rulesetId === MOUNTED_COMBAT_RULESET_ID ||
+    rulesetId === MOUNTED_CHARGE_RULESET_ID ||
+    rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID
+  );
 }
 
 export function supportsWeatherRuleset(rulesetId: string | undefined): boolean {

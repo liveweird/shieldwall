@@ -9,7 +9,11 @@ import {
   type Terrain,
   type VehicleInitialization,
 } from '../../contracts/src/index.js';
-import { BOW_COMMITMENT_RULESET_ID, COMBINED_SKIRMISH_RULESET_ID } from './rulesets.js';
+import {
+  BOW_COMMITMENT_RULESET_ID,
+  COMBINED_SHARED_ATTACK_RULESET_ID,
+  COMBINED_SKIRMISH_RULESET_ID,
+} from './rulesets.js';
 import { createWeatherDefinition } from './weatherScenario.js';
 
 export type CombinedSkirmishSize = 24 | 80 | 200;
@@ -327,5 +331,15 @@ export function createCombinedSkirmishScenario(
       breakGraceTicks: 450,
       breakSteadyFraction: 0.25,
     },
+  };
+}
+
+/** Opt-in playable mixed battle with targeted mounted Attack. */
+export function createCombinedSharedAttackScenario({ seed }: { seed?: number } = {}): Scenario {
+  const scenario = createCombinedSkirmishScenario(24);
+  return {
+    ...scenario,
+    rulesetId: COMBINED_SHARED_ATTACK_RULESET_ID,
+    seed: seed ?? scenario.seed,
   };
 }

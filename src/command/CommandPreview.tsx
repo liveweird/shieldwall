@@ -34,7 +34,10 @@ import {
 } from '../../packages/contracts/src/index.js';
 import { formationRankWidths } from '../../packages/simulation/src/formationRanks.js';
 import { animalProfile } from '../../packages/simulation/src/animalProfiles.js';
-import { hasMountedAttackWeapon } from '../../packages/simulation/src/mountedCombat.js';
+import {
+  hasMountedAttackWeapon,
+  isObservedAttachedCombatTarget,
+} from '../../packages/simulation/src/mountedCombat.js';
 import { canEngage, canFollowOrders } from '../../packages/simulation/src/morale.js';
 import {
   DEFAULT_ENGAGEMENT_STANCE,
@@ -52,6 +55,7 @@ import {
   supportsCombinedSkirmishRuleset,
   supportsEngagementModes,
   supportsEngagementStance,
+  supportsMountedAttack,
   supportsMountedFordRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
@@ -191,6 +195,7 @@ import {
   COMBINED_CARRIAGE_TARGET,
   COMBINED_CART_TARGET,
   COMBINED_MOUNT_TARGET,
+  createCombinedSharedAttackScenario,
   createCombinedSkirmishScenario,
 } from '../../packages/simulation/src/combinedSkirmishScenario.js';
 import {
@@ -1802,9 +1807,12 @@ function createCommandScenario() {
     case 'frankish-archers':
       return createFrankishArchersScenario(frankishDoctrine);
     case 'combined-skirmish': {
-      const scenario = createCombinedSkirmishScenario(combinedSkirmishSize, {
-        bowCommitment: combinedBowCommitment,
-      });
+      const scenario =
+        combinedSkirmishSize === 24 && !combinedBowCommitment && !isSpectatorMode
+          ? createCombinedSharedAttackScenario({ seed: combinedSeed })
+          : createCombinedSkirmishScenario(combinedSkirmishSize, {
+              bowCommitment: combinedBowCommitment,
+            });
       if (combinedSeed !== undefined) scenario.seed = combinedSeed;
       if (isSpectatorMode && scenario.skirmish) {
         return {
@@ -2144,6 +2152,58 @@ function selectedTransportTransitions(
   return transitioning;
 }
 
+function attackForGroup(
+  observation: FactionObservation,
+  group: ObservedGroup,
+  warriors: ReadonlyMap<string, LivingEntity>,
+  lifecycles: readonly LifecycleEntry[],
+  transitioning: ReadonlySet<string>,
+): { kind: 'attack' | 'queue-attack'; unavailable?: string } | undefined {
+  const rider = group.memberIds.length === 1 ? warriors.get(group.memberIds[0]!) : undefined;
+  const transportUnavailable = group.memberIds.some((id) => transitioning.has(id))
+    ? 'Wait for mounting, dismounting, or harnessing to finish.'
+    : undefined;
+  if (
+    rider &&
+    canRide(rider) &&
+    supportsMountedAttack(observation.rulesetId) &&
+    observation.mounts?.some(
+      ({ riderEntityId, phase }) => riderEntityId === rider.entityId && phase === 'mounted',
+    )
+  ) {
+    let unavailable = transportUnavailable;
+    if (!unavailable && !canEngage(rider)) unavailable = 'The rider is unable to attack.';
+    if (!unavailable && !hasMountedAttackWeapon(rider))
+      unavailable = 'The rider needs a melee weapon with enough reach to attack from the saddle.';
+    return { kind: 'attack', unavailable };
+  }
+  if (
+    !canPlanGroundWaypoints(observation, group, transitioning) ||
+    !group.memberIds.some((id) => warriors.get(id)?.meleeState !== undefined)
+  )
+    return undefined;
+  const ready = (group.movementMemberIds ?? group.memberIds).some((id) => {
+    const warrior = warriors.get(id);
+    return (
+      warrior?.meleeState !== undefined &&
+      canEngage(warrior) &&
+      Boolean(
+        warrior.equipment &&
+        (!warrior.equipment.weaponMissing ||
+          (warrior.equipment.ranged && warrior.ammunition?.arrowsRemaining)),
+      )
+    );
+  });
+  return {
+    kind: 'queue-attack',
+    unavailable:
+      transportUnavailable ??
+      (ready
+        ? attackWaypointUnavailable(group, lifecycles, observation.tick)
+        : 'A selected group has no warriors ready to attack.'),
+  };
+}
+
 function selectionForEnemyOrder(
   current: FactionObservation,
   ids: readonly string[],
@@ -2160,58 +2220,20 @@ function selectionForEnemyOrder(
   const warriors = new Map(current.ownEntities.map((entity) => [entity.entityId, entity]));
   const transitioning = selectedTransportTransitions(current, groups, currentLifecycles);
   const rulesetId = current.rulesetId;
-  const singletonRider =
-    groups.length === 1 && groups[0]?.memberIds.length === 1
-      ? warriors.get(groups[0].memberIds[0]!)
-      : undefined;
-  const mayUseMountedAttack =
-    singletonRider !== undefined &&
-    canRide(singletonRider) &&
-    (rulesetId === MOUNTED_COMBAT_RULESET_ID || rulesetId === MOUNTED_CHARGE_RULESET_ID);
-  const attackMount = mayUseMountedAttack
-    ? current.mounts?.find(({ riderEntityId }) => riderEntityId === singletonRider.entityId)
-    : undefined;
-  const attackSupported =
-    mayUseMountedAttack ||
-    groups.every(
-      (group) =>
-        canPlanGroundWaypoints(current, group, transitioning) &&
-        group.memberIds.some((id) => warriors.get(id)?.meleeState !== undefined),
-    );
+  const attackActions = new Map<string, 'attack' | 'queue-attack'>();
+  let attackUnavailable: string | undefined;
+  for (const group of groups) {
+    const action = attackForGroup(current, group, warriors, currentLifecycles, transitioning);
+    if (!action) continue;
+    attackActions.set(group.groupId, action.kind);
+    attackUnavailable ??= action.unavailable;
+  }
+  const attackSupported = attackActions.size === groups.length;
+  const containsMountedAttack = [...attackActions.values()].includes('attack');
   const groupBusy = groups.some((group) => !canPlaceGroupMove(current, group))
     ? 'A selected group is busy with an assigned task.'
     : undefined;
-  const attackUnavailable =
-    (transitioning.size > 0
-      ? 'Wait for mounting, dismounting, or harnessing to finish.'
-      : undefined) ??
-    groupBusy ??
-    (attackMount && mayUseMountedAttack
-      ? !canEngage(singletonRider)
-        ? 'The rider is unable to attack.'
-        : !hasMountedAttackWeapon(singletonRider)
-          ? 'The rider needs a melee weapon with enough reach to attack from the saddle.'
-          : undefined
-      : groups
-          .map((group) => {
-            if (
-              !(group.movementMemberIds ?? group.memberIds).some((id) => {
-                const warrior = warriors.get(id);
-                return (
-                  warrior?.meleeState !== undefined &&
-                  canEngage(warrior) &&
-                  Boolean(
-                    warrior.equipment &&
-                    (!warrior.equipment.weaponMissing ||
-                      (warrior.equipment.ranged && warrior.ammunition?.arrowsRemaining)),
-                  )
-                );
-              })
-            )
-              return 'A selected group has no warriors ready to attack.';
-            return attackWaypointUnavailable(group, currentLifecycles, current.tick);
-          })
-          .find((reason) => reason !== undefined));
+  attackUnavailable = groupBusy ?? attackUnavailable;
   const mountedRiders = new Set(
     current.mounts
       ?.filter(({ phase }) => phase === 'mounted')
@@ -2268,7 +2290,8 @@ function selectionForEnemyOrder(
   return {
     groups,
     selection: enemySelectionKey(current, groups),
-    mountedAttack: attackMount?.phase === 'mounted',
+    attackActions,
+    containsMountedAttack,
     attack: { supported: attackSupported, unavailable: attackUnavailable },
     charge: { supported: chargeSupported, unavailable: chargeUnavailable },
     canAttack: attackSupported && !attackUnavailable,
@@ -2334,6 +2357,14 @@ function prepareBattlefieldCommandActions({
     for (const kind of ['attack', 'charge'] as const) {
       const eligibility = combatSelection?.[kind];
       if (!eligibility?.supported) continue;
+      const needsFootTarget = kind === 'attack' && combatSelection?.containsMountedAttack;
+      const visibleTarget =
+        observation !== null &&
+        observation.enemyContacts.some(
+          (enemy) =>
+            isSelectableEnemy(enemy) &&
+            (!needsFootTarget || !isObservedAttachedCombatTarget(enemy.entityId, observation)),
+        );
       commandActions.push({
         slot: kind,
         icon: kind,
@@ -2343,9 +2374,11 @@ function prepareBattlefieldCommandActions({
           commandUnavailable ??
           (hasWaypointDraft ? 'Finish or cancel the waypoint plan.' : undefined) ??
           eligibility.unavailable ??
-          (observation?.enemyContacts.some(isSelectableEnemy)
+          (visibleTarget
             ? undefined
-            : 'No visible enemy can be targeted.'),
+            : needsFootTarget
+              ? 'No visible enemy on foot can be targeted.'
+              : 'No visible enemy can be targeted.'),
       });
     }
     if (isCombatArena) {
@@ -5341,6 +5374,18 @@ function CommandBattle({
       canPlaceGroupMove,
     );
     if (selection) {
+      if (selection.containsMountedAttack && isObservedAttachedCombatTarget(entityId, current)) {
+        return {
+          ...selection,
+          target,
+          attack: {
+            ...selection.attack,
+            unavailable:
+              selection.attack.unavailable ?? 'Mounted riders can Attack enemies on foot.',
+          },
+          canAttack: false,
+        };
+      }
       return {
         ...selection,
         target,
@@ -5353,12 +5398,13 @@ function CommandBattle({
       entityId,
       clickedAt,
       enemyOrderContext,
-      (kind, { target, groups, mountedAttack }) => {
+      (kind, { target, groups, attackActions }) => {
         clearDraftRoutePreview();
         for (const group of groups) {
-          if (kind === 'charge' || mountedAttack) {
-            submitOrder({ kind, targetEntityId: target.entityId }, group);
-          } else {
+          const order = kind === 'charge' ? 'charge' : attackActions.get(group.groupId);
+          if (order === 'charge' || order === 'attack') {
+            submitOrder({ kind: order, targetEntityId: target.entityId }, group);
+          } else if (order === 'queue-attack') {
             const { x, z } = target.positionMeters;
             submitOrder({ kind: 'queue-attack', targetEntityId: target.entityId }, group, { x, z });
           }
@@ -6041,7 +6087,7 @@ function CommandBattle({
                     : bridgeWaypoints && commandInput.canPlaceWaypoint
                       ? 'Click walkable ground or deck to add a stop · Click a stop to remove · Esc to deselect'
                       : commandInput.canSetFacing
-                        ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${contextualCombat?.canAttack ? ' · Click an enemy to queue Attack' : ''}${contextualCombat?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
+                        ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${contextualCombat?.canAttack ? (contextualCombat.containsMountedAttack ? ' · Click an enemy to Attack' : ' · Click an enemy to queue Attack') : ''}${contextualCombat?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
                         : commandInput.canPlaceWaypoint
                           ? `Click ground to move${contextualCombat?.canAttack ? ' · Click an enemy to Attack' : ''}${contextualCombat?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
                           : 'Click a friendly unit to select · Esc to deselect')}

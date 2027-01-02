@@ -10,7 +10,7 @@ export interface EnemyOrderContext {
   groups: ObservedGroup[];
   target: FactionObservation['enemyContacts'][number];
   selection: string;
-  mountedAttack: boolean;
+  attackActions: ReadonlyMap<string, 'attack' | 'queue-attack'>;
   attack: Eligibility;
   charge: Eligibility;
   canAttack: boolean;
@@ -45,6 +45,9 @@ export function enemySelectionKey(
     observation.mounts
       ?.filter(({ riderEntityId }) => selectedMembers.has(riderEntityId))
       .map(({ riderEntityId, horseEntityId, phase }) => [riderEntityId, horseEntityId, phase]),
+    observation.harnesses
+      ?.filter(({ driverEntityId }) => selectedMembers.has(driverEntityId))
+      .map(({ driverEntityId, horseEntityId, phase }) => [driverEntityId, horseEntityId, phase]),
   ]);
 }
 
@@ -181,7 +184,11 @@ export function useEnemyTargeting() {
     }
     flushPendingEnemyClick();
     setFieldOrderNotice('');
-    if (!context || (!context.canAttack && !context.canCharge)) return;
+    if (!context) return;
+    if (!context.canAttack && !context.canCharge) {
+      if (context.attack.supported) setFieldOrderNotice(context.attack.unavailable ?? '');
+      return;
+    }
     const { selection } = context;
     const flush = () => {
       cancelEnemyClick();

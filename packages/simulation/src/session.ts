@@ -109,6 +109,7 @@ import {
 import { fallenBodyContact, firstBodyContact } from './meleeGeometry.js';
 import {
   hasMountedAttackWeapon,
+  isObservedAttachedCombatTarget,
   MOUNTED_ATTACK_STANDOFF_METERS,
   type HorseCombatHit,
   type MountedCombatContext,
@@ -161,8 +162,10 @@ import {
   DRAFT_TRANSPORT_RULESET_ID,
   WAR_DOG_RULESET_ID,
   COMBINED_SKIRMISH_RULESET_ID,
+  COMBINED_SHARED_ATTACK_RULESET_ID,
   BOW_COMMITMENT_RULESET_ID,
   supportsCombinedSkirmishRuleset,
+  supportsMountedAttack,
   MOUNTED_FORD_CURRENT_RULESET_ID,
   MOUNTED_FORD_RULESET_ID,
   FERRY_RULESET_ID,
@@ -271,7 +274,7 @@ import {
 } from './courierDelivery.js';
 import { FerryContactMemory, FerrySystem, type FerryGroupInput } from './ferries.js';
 import { FerryCargoContactMemory, FerryCargoSystem } from './ferryCargo.js';
-import { VehicleContactMemory } from './vehiclePerception.js';
+import { VehicleContactMemory, vehicleSeenAt } from './vehiclePerception.js';
 import { draftSeatPosition, VehicleSystem } from './vehicles.js';
 import { vehicleProfile } from './vehicleProfiles.js';
 import {
@@ -545,7 +548,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case WAR_DOG_RULESET_ID:
       return WAR_DOG_RULESET_ID;
     case COMBINED_SKIRMISH_RULESET_ID:
-      return COMBINED_SKIRMISH_RULESET_ID;
+    case COMBINED_SHARED_ATTACK_RULESET_ID:
+      return rulesetId;
     case BOW_COMMITMENT_RULESET_ID:
       return BOW_COMMITMENT_RULESET_ID;
     case MOUNTED_FORD_RULESET_ID:
@@ -2398,7 +2402,7 @@ export class BattleSession {
           this.completeFerryOrder(vesselId, terminalOutcomes, 'ferry-unavailable');
         }
       }
-      const { outcomes, ordersExecuted } = this.executeCurrentTick();
+      const { outcomes, ordersExecuted, targetSight } = this.executeCurrentTick();
       terminalOutcomes.push(...outcomes);
       if (ordersExecuted) this.refreshMoraleProjection();
       if (this.ferries) {
@@ -2446,16 +2450,19 @@ export class BattleSession {
             this.completeFerryCargoOrder(vesselId, terminalOutcomes, 'ferry-unavailable');
         }
       }
+      let approachSight = targetSight;
       if (this.mounts?.size) {
         this.advanceMountTransitions(terminalOutcomes);
+        if (this.changedMountRiders.size) approachSight = undefined;
         this.reconcileMovementParticipants();
       }
       if (this.harnesses?.size) {
         this.advanceHarnessTransitions(terminalOutcomes);
+        if (this.changedMountRiders.size) approachSight = undefined;
         this.reconcileMovementParticipants();
       }
       if (this.topologyReplans.size) this.replanKnownTopology();
-      this.advanceAttackWaypoints();
+      this.advanceAttackWaypoints(approachSight);
       const startPositions =
         this.rangedCombat || this.scenario.rulesetId === FERRY_CONTESTED_RULESET_ID
           ? new Map(
@@ -3410,6 +3417,7 @@ export class BattleSession {
     command: Command,
     phase: 'submission' | 'execution' | 'delivery' = 'execution',
     chargeAtExecution?: MoveOrder | null,
+    targetSight?: VisualFrame,
   ): RejectionCode | undefined {
     if (!this.factionIds.has(boundFactionId)) return 'unknown-faction';
     if (command.battleId !== this.battleId) return 'wrong-battle';
@@ -3422,14 +3430,14 @@ export class BattleSession {
     const order = command.order;
     if (order.kind === 'attack') {
       if (
-        (this.scenario.rulesetId !== MOUNTED_COMBAT_RULESET_ID &&
-          this.scenario.rulesetId !== MOUNTED_CHARGE_RULESET_ID) ||
+        !supportsMountedAttack(this.scenario.rulesetId) ||
         command.delivery !== undefined ||
         !this.mountedAttackRider(group)
       )
         return 'unsupported-order';
-      const sight = phase === 'submission' ? this.perceptionFrame : this.makePerceptionFrame();
-      return sight && this.visibleAttackContact(boundFactionId, order.targetEntityId, sight)
+      const sight =
+        phase === 'submission' ? this.perceptionFrame : (targetSight ?? this.makePerceptionFrame());
+      return sight && this.visibleMountedAttackContact(boundFactionId, order.targetEntityId, sight)
         ? undefined
         : 'target-unavailable';
     }
@@ -3677,7 +3685,7 @@ export class BattleSession {
           : order.waypoint.surfaceId !== undefined)
       )
         return 'unsupported-order';
-      return this.waypointEditRejection(group, order, phase === 'submission');
+      return this.waypointEditRejection(group, order, phase === 'submission', targetSight);
     }
     if (isMountOrder(order)) {
       if (!this.mounts) return 'unsupported-order';
@@ -3862,6 +3870,33 @@ export class BattleSession {
       : undefined;
   }
 
+  private visibleMountedAttackContact(
+    factionId: Identifier,
+    targetId: Identifier,
+    sight: VisualFrame,
+  ): EnemyContact | undefined {
+    const contact = this.visibleAttackContact(factionId, targetId, sight);
+    if (!contact || this.scenario.rulesetId !== COMBINED_SHARED_ATTACK_RULESET_ID) return contact;
+
+    // Match the observation's joint-visibility rule at this exact sight snapshot.
+    // A concealed mount or vehicle must not change the order's public result.
+    const mount = this.mounts?.get(targetId);
+    const harness = this.harnesses?.get(targetId);
+    const horseId = mount?.horseEntityId ?? harness?.horseEntityId;
+    if (!horseId) return contact;
+    const seesPoint = (point: PositionMeters) => sight.factionSeesPoint(factionId, point);
+    const horse = this.animals!.states.find(({ entityId }) => entityId === horseId);
+    if (!horse || !animalSeenAt(horse, seesPoint)) return contact;
+    const vehicle =
+      harness && this.vehicles!.states.find(({ vehicleId }) => vehicleId === harness.vehicleId);
+    return isObservedAttachedCombatTarget(targetId, {
+      mounts: mount ? [mount] : [],
+      harnesses: harness && vehicle && vehicleSeenAt(vehicle, seesPoint) ? [harness] : [],
+    })
+      ? undefined
+      : contact;
+  }
+
   private targetedChargeMove(
     factionId: Identifier,
     targetId: Identifier,
@@ -3876,12 +3911,17 @@ export class BattleSession {
     };
   }
 
-  private queuedWaypoint(group: GroupState, edit: WaypointEdit): MoveWaypoint | undefined {
+  private queuedWaypoint(
+    group: GroupState,
+    edit: WaypointEdit,
+    targetSight?: VisualFrame,
+  ): MoveWaypoint | undefined {
     if (edit.kind === 'queue-waypoint') return edit.waypoint;
     if (edit.kind !== 'queue-attack') return undefined;
     const position = this.visibleAttackContact(
       group.factionId,
       edit.targetEntityId,
+      targetSight,
     )?.positionMeters;
     return position && { x: position.x, z: position.z };
   }
@@ -3890,6 +3930,7 @@ export class BattleSession {
     group: GroupState,
     edit: WaypointEdit,
     submitting: boolean,
+    targetSight?: VisualFrame,
   ): RejectionCode | undefined {
     const executeTick = this.currentTick + (submitting ? 1 : 0);
     const installedMove = unfinishedMove(group, executeTick);
@@ -3979,7 +4020,7 @@ export class BattleSession {
     if (edit.kind === 'queue-attack') {
       if (!this.meleeCombat) return 'unsupported-order';
       if (suffix.length + 1 >= MAX_MOVE_WAYPOINTS) return 'waypoint-queue-full';
-      if (!this.queuedWaypoint(group, edit)) return 'target-unavailable';
+      if (!this.queuedWaypoint(group, edit, targetSight)) return 'target-unavailable';
       return this.attackWaypointMembers(group).length ? undefined : 'weapon-unavailable';
     }
     if (edit.kind === 'queue-waypoint') {
@@ -4448,10 +4489,15 @@ export class BattleSession {
     }
   }
 
-  private executeCurrentTick(): { outcomes: CommandOutcome[]; ordersExecuted: boolean } {
+  private executeCurrentTick(): {
+    outcomes: CommandOutcome[];
+    ordersExecuted: boolean;
+    targetSight?: VisualFrame;
+  } {
     const outcomes: CommandOutcome[] = [];
     let ordersExecuted = false;
-    let chargeSight: VisualFrame | undefined;
+    const sharedAttack = this.scenario.rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID;
+    let targetSight: VisualFrame | undefined;
     const due: PendingCommand[] = [];
     for (let index = this.pending.length - 1; index >= 0; index -= 1) {
       if (this.pending[index].executeTick !== this.currentTick) continue;
@@ -4462,13 +4508,16 @@ export class BattleSession {
       const entry = this.submissions.get(pending.cacheKey);
       if (entry?.outcome.status !== 'accepted') continue;
       const order = entry.command.order;
+      const sharedAttackOrder =
+        sharedAttack && (order.kind === 'attack' || order.kind === 'queue-attack');
+      if (sharedAttackOrder) targetSight ??= this.makePerceptionFrame();
       // Weather and dynamic occluders may change before the tick dispatches orders.
       const chargeMove =
         order.kind === 'charge'
           ? (this.targetedChargeMove(
               entry.boundFactionId,
               order.targetEntityId,
-              (chargeSight ??= this.makePerceptionFrame()),
+              (targetSight ??= this.makePerceptionFrame()),
             ) ?? null)
           : undefined;
       const rejection = this.commandRejection(
@@ -4476,6 +4525,7 @@ export class BattleSession {
         entry.command,
         'execution',
         chargeMove,
+        sharedAttackOrder ? targetSight : undefined,
       );
       if (rejection) {
         const outcome: CommandOutcome = {
@@ -4764,7 +4814,11 @@ export class BattleSession {
         this.installMovementOrder(group, group.activeOrder, entry.command.commandId);
         group.mountedAttackTargetId = order.targetEntityId;
       } else if (order.kind === 'queue-waypoint' || order.kind === 'queue-attack') {
-        const waypoint = this.queuedWaypoint(group, order)!;
+        const waypoint = this.queuedWaypoint(
+          group,
+          order,
+          sharedAttackOrder ? targetSight : undefined,
+        )!;
         const move = unfinishedMove(group, this.currentTick);
         if (move) {
           group.moveWaypointRefs = [
@@ -4808,6 +4862,8 @@ export class BattleSession {
       }
       if (changedOrder) {
         ordersExecuted = true;
+        // Other orders can alter facing or movement participation before the next order.
+        if (sharedAttack && !sharedAttackOrder) targetSight = undefined;
         if (this.structures) this.markTrafficPlanningDirty(entry.boundFactionId);
       }
       const outcome: CommandOutcome = {
@@ -4821,7 +4877,7 @@ export class BattleSession {
       this.updateOutcome(entry, outcome);
       outcomes.push(outcome);
     }
-    return { outcomes, ordersExecuted };
+    return { outcomes, ordersExecuted, targetSight: sharedAttack ? targetSight : undefined };
   }
 
   private releaseWarriorWeapon(entity: LivingEntity): void {
@@ -6020,7 +6076,7 @@ export class BattleSession {
       const contact =
         rider &&
         sight &&
-        this.visibleAttackContact(group.factionId, group.mountedAttackTargetId, sight);
+        this.visibleMountedAttackContact(group.factionId, group.mountedAttackTargetId, sight);
       if (!rider || !contact) {
         this.installMovementOrder(group, group.activeOrder, group.movement!.commandId!);
         this.updateMountedProgress(group, 'holding');
@@ -8730,13 +8786,15 @@ export class BattleSession {
     group.movement = { status: 'holding', changedTick: this.currentTick, commandId };
   }
 
-  private advanceAttackWaypoints(): void {
+  private advanceAttackWaypoints(targetSight?: VisualFrame): void {
+    const sharedAttack = this.scenario.rulesetId === COMBINED_SHARED_ATTACK_RULESET_ID;
     for (const installed of this.groups.values()) {
       let group = installed;
       while (group.activeOrder.kind === 'move') {
         const targetId = this.activeAttackTarget(group);
         if (!targetId) break;
-        const contact = this.visibleAttackContact(group.factionId, targetId);
+        if (sharedAttack) targetSight ??= this.makePerceptionFrame();
+        const contact = this.visibleAttackContact(group.factionId, targetId, targetSight);
         const members = this.attackWaypointMembers(group);
         if (contact && members.length) {
           this.updateAttackApproach(group, group.activeOrder, contact, members);
@@ -9425,7 +9483,11 @@ export class BattleSession {
       const mountedTarget = group.mountedAttackTargetId;
       if (mountedTarget) {
         const rider = this.mountedAttackRider(group);
-        if (rider && sight && this.visibleAttackContact(group.factionId, mountedTarget, sight))
+        if (
+          rider &&
+          sight &&
+          this.visibleMountedAttackContact(group.factionId, mountedTarget, sight)
+        )
           intents.set(rider.entityId, {
             kind: 'melee',
             targets: new Set([mountedTarget]),
