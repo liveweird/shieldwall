@@ -1,4 +1,5 @@
 import type { FactionObservation } from '../../packages/contracts/src/index.js';
+import { ARROW_WOUND_RESPONSE_MODES } from '../../packages/simulation/src/arrowWoundResponseScenario.js';
 import { ENGAGEMENT_DEFENDER_ID } from '../../packages/simulation/src/engagementStanceScenario.js';
 import { woundResponsePreparationTicks } from '../../packages/simulation/src/woundResponse.js';
 import {
@@ -16,10 +17,12 @@ export function WoundResponseComparison({
   observation,
   mode,
   onChange,
+  source = 'melee',
 }: {
   observation: FactionObservation | null;
   mode: WoundResponseMode;
   onChange: (mode: WoundResponseMode) => void;
+  source?: 'melee' | 'arrow';
 }) {
   const defender = observation?.ownEntities.find(
     ({ entityId }) => entityId === ENGAGEMENT_DEFENDER_ID,
@@ -37,28 +40,52 @@ export function WoundResponseComparison({
   const incoming = opening
     ? `Tick ${opening.tick} · ${opening.result.replaceAll('-', ' ')}${opening.region ? ` · ${opening.region.replace('-', ' ')}` : ''}`
     : '—';
+  const arrowWound =
+    source === 'arrow'
+      ? defender?.condition?.wounds.find(({ kind }) => kind === 'puncture')
+      : undefined;
+  const modes = source === 'arrow' ? ARROW_WOUND_RESPONSE_MODES : WOUND_RESPONSE_MODES;
 
   return (
-    <section className="command-preview__weather-bar" aria-label="Wound response comparison">
+    <section
+      className="command-preview__weather-bar"
+      aria-label={
+        source === 'arrow' ? 'Arrow wound response comparison' : 'Wound response comparison'
+      }
+    >
       <label>
         Wound comparison
         <select
           value={mode}
           onChange={(event) => onChange(event.target.value as WoundResponseMode)}
         >
-          {WOUND_RESPONSE_MODES.map((option) => (
+          {modes.map((option) => (
             <option key={option} value={option}>
-              {modeLabels[option]}
+              {source === 'arrow'
+                ? option === 'response'
+                  ? 'Puncture with wound response'
+                  : 'Puncture under the melee-only rule'
+                : modeLabels[option]}
             </option>
           ))}
         </select>
       </label>
-      <p>Resume to compare the opening hit and when the defender’s next strike is due.</p>
+      <p>
+        {source === 'arrow'
+          ? 'Play to the puncture at tick 110, then issue Engage nearby for the selected defender. Resume to compare the start of the spear thrust and its deadline.'
+          : 'Resume to compare the opening hit and when the defender’s next strike is due.'}
+      </p>
       {defender && (
         <dl>
           <div>
-            <dt>Incoming strike</dt>
-            <dd>{incoming}</dd>
+            <dt>{source === 'arrow' ? 'Observed wound' : 'Incoming strike'}</dt>
+            <dd>
+              {source === 'arrow'
+                ? arrowWound
+                  ? `${arrowWound.region.replaceAll('-', ' ')} · puncture`
+                  : '—'
+                : incoming}
+            </dd>
           </div>
           <div>
             <dt>Spear phase</dt>
