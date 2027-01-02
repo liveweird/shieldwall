@@ -7,6 +7,7 @@ import {
 } from '../../contracts/src/index.js';
 import {
   ENGAGEMENT_MODE_SKIRMISH_RULESET_ID,
+  FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID,
   TARGETED_CHARGE_SKIRMISH_RULESET_ID,
 } from './rulesets.js';
 
@@ -352,6 +353,14 @@ export function createTargetedChargeSkirmishScenario(): Scenario {
   return {
     ...createSkirmishScenario(),
     rulesetId: TARGETED_CHARGE_SKIRMISH_RULESET_ID,
+  };
+}
+
+/** The playable flat skirmish with targeted Charge and optional engagement modes. */
+export function createFlatEngagementModeSkirmishScenario(): Scenario {
+  return {
+    ...createTargetedChargeSkirmishScenario(),
+    rulesetId: FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID,
   };
 }
 

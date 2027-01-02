@@ -192,6 +192,7 @@ export class MeleeCombat {
     afterImpacts?: (incapacitatedIds: readonly string[]) => ReadonlySet<string>,
     orderedTargets?: ReadonlyMap<string, string>,
     infantryCharges?: InfantryChargeImpact,
+    modeTargets?: ReadonlyMap<string, ReadonlySet<string>>,
   ): readonly string[] {
     const newlyIncapacitated = new Set(this.damage.beginTick(tick, entities));
     this.prepareTick(tick, entities, engagingIds, orderedTargets);
@@ -213,9 +214,8 @@ export class MeleeCombat {
         ? reconcileEngagements(incapacitatedIds)
         : engagingIds;
     const currentEngagingIds = afterImpacts?.(incapacitatedIds) ?? reconciledEngagingIds;
-    const allowedTargets =
-      orderedTargets &&
-      new Map([...orderedTargets].map(([id, targetId]) => [id, new Set([targetId])]));
+    const allowedTargets = orderedTargets ? new Map(modeTargets) : undefined;
+    for (const [id, target] of orderedTargets ?? []) allowedTargets!.set(id, new Set([target]));
     this.acquireAttacks(
       tick,
       entities,
@@ -223,7 +223,7 @@ export class MeleeCombat {
       contactPolicy,
       undefined,
       undefined,
-      allowedTargets,
+      allowedTargets ?? modeTargets,
     );
 
     return incapacitatedIds;
