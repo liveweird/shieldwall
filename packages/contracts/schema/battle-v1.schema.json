@@ -2515,6 +2515,7 @@
                   "l13-engagement-stance-v1",
                   "l19-bow-wound-interruption-v1",
                   "l19-wound-interruption-v1",
+                  "l19-wound-response-v1",
                   "l13-local-guard-v1",
                   "l13-active-defense-v1",
                   "l13-evasive-footwork-v1",
@@ -2568,6 +2569,7 @@
                   "l13-engagement-stance-v1",
                   "l19-bow-wound-interruption-v1",
                   "l19-wound-interruption-v1",
+                  "l19-wound-response-v1",
                   "l13-local-guard-v1",
                   "l13-active-defense-v1",
                   "l13-evasive-footwork-v1",
@@ -3957,9 +3959,31 @@
         "tick": { "$ref": "#/$defs/Tick" }
       }
     },
+    "OwnWoundResponse": {
+      "type": "object",
+      "required": ["entityId", "woundId", "startedTick", "expiresTick"],
+      "additionalProperties": false,
+      "properties": {
+        "entityId": { "$ref": "#/$defs/Identifier" },
+        "woundId": { "$ref": "#/$defs/Identifier" },
+        "startedTick": { "$ref": "#/$defs/Tick" },
+        "expiresTick": { "$ref": "#/$defs/Tick" }
+      }
+    },
     "FactionObservation": {
       "type": "object",
       "allOf": [
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l19-wound-response-v1" } }
+          },
+          "then": {
+            "required": ["ownWoundResponses"],
+            "properties": { "ownWoundResponses": true }
+          },
+          "else": { "properties": { "ownWoundResponses": false } }
+        },
         {
           "if": {
             "required": ["rulesetId"],
@@ -3999,7 +4023,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l19-wound-interruption-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l19-wound-interruption-v1", "l19-wound-response-v1"] }
+            }
           },
           "else": {
             "properties": {
@@ -4091,6 +4117,7 @@
                   "l13-engagement-stance-v1",
                   "l19-bow-wound-interruption-v1",
                   "l19-wound-interruption-v1",
+                  "l19-wound-response-v1",
                   "l13-local-guard-v1",
                   "l13-active-defense-v1",
                   "l13-evasive-footwork-v1",
@@ -4873,6 +4900,11 @@
           "items": {
             "$ref": "#/$defs/LivingEntity"
           }
+        },
+        "ownWoundResponses": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/OwnWoundResponse" }
         },
         "ownFatalities": {
           "type": "array",

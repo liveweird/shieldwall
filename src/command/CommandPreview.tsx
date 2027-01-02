@@ -409,6 +409,12 @@ import {
   WOUND_INTERRUPTION_SCENARIO_ID,
 } from '../../packages/simulation/src/woundInterruptionScenario.js';
 import {
+  createWoundResponseScenario,
+  WOUND_RESPONSE_CHECKPOINTS,
+  WOUND_RESPONSE_MODES,
+  WOUND_RESPONSE_SCENARIO_ID,
+} from '../../packages/simulation/src/woundResponseScenario.js';
+import {
   createWoundMoraleScenario,
   WOUND_MORALE_CHECKPOINTS,
   WOUND_MORALE_MODES,
@@ -560,6 +566,7 @@ import { readActiveSandbox, sandboxErrorDetails, sandboxHref } from '../sandbox/
 import { campaignChapter, createCampaignScenario } from '../campaign/manifest.js';
 import { claimAttempt, completeAttempt, readCampaign } from '../campaign/storage.js';
 import { CriticalImpactComparison, criticalCasualties } from './CriticalImpactComparison.js';
+import { WoundResponseComparison } from './WoundResponseComparison.js';
 import './command.css';
 
 type ConnectionStatus = 'initializing' | 'ready' | 'error';
@@ -1462,6 +1469,7 @@ const isWeaponLossArena = query.get('arena') === 'weapon-loss';
 const isWoundTimingArena = query.get('arena') === 'wound-timing';
 const isFreshLegWoundArena = query.get('arena') === FRESH_LEG_WOUND_SCENARIO_ID;
 const isWoundInterruptionArena = query.get('arena') === WOUND_INTERRUPTION_SCENARIO_ID;
+const isWoundResponseArena = query.get('arena') === WOUND_RESPONSE_SCENARIO_ID;
 const isWoundMoraleArena = query.get('arena') === WOUND_MORALE_SCENARIO_ID;
 const isBowWoundInterruptionArena = query.get('arena') === BOW_WOUND_INTERRUPTION_SCENARIO_ID;
 const isCriticalImpactArena = query.get('arena') === CRITICAL_IMPACT_SCENARIO_ID;
@@ -1757,6 +1765,8 @@ const woundInterruptionLabels = {
   legacy: 'Flank cut under the previous rule',
   blocked: 'Shield block',
 };
+const woundResponseMode =
+  WOUND_RESPONSE_MODES.find((mode) => mode === query.get('wound-response')) ?? 'response';
 const woundMoraleMode =
   WOUND_MORALE_MODES.find((mode) => mode === query.get('wound-morale')) ?? 'rout';
 const woundMoraleLabels = {
@@ -1778,6 +1788,7 @@ const criticalImpactMode =
 const trialPlaybackStops = new Map<string, readonly number[]>([
   [BOW_WOUND_INTERRUPTION_SCENARIO_ID, BOW_WOUND_INTERRUPTION_CHECKPOINTS],
   [WOUND_INTERRUPTION_SCENARIO_ID, WOUND_INTERRUPTION_CHECKPOINTS],
+  [WOUND_RESPONSE_SCENARIO_ID, WOUND_RESPONSE_CHECKPOINTS],
   [WOUND_MORALE_SCENARIO_ID, WOUND_MORALE_CHECKPOINTS],
   [FRESH_LEG_WOUND_SCENARIO_ID, [FRESH_LEG_WOUND_OPENING_TICK]],
   [CRITICAL_IMPACT_SCENARIO_ID, [CRITICAL_IMPACT_OPENING_TICK]],
@@ -1877,6 +1888,7 @@ const hasTerrain =
   isWoundTimingArena ||
   isFreshLegWoundArena ||
   isWoundInterruptionArena ||
+  isWoundResponseArena ||
   isWoundMoraleArena ||
   isBowWoundInterruptionArena ||
   isCriticalImpactArena ||
@@ -1999,6 +2011,7 @@ const commandArenas = [
   'wound-timing',
   FRESH_LEG_WOUND_SCENARIO_ID,
   WOUND_INTERRUPTION_SCENARIO_ID,
+  WOUND_RESPONSE_SCENARIO_ID,
   WOUND_MORALE_SCENARIO_ID,
   BOW_WOUND_INTERRUPTION_SCENARIO_ID,
   CRITICAL_IMPACT_SCENARIO_ID,
@@ -2106,6 +2119,8 @@ function commandArenaHref(
     params.set('leg', freshLegWoundMode);
   if (arena === WOUND_INTERRUPTION_SCENARIO_ID && woundInterruptionMode !== 'interrupted')
     params.set('interruption', woundInterruptionMode);
+  if (arena === WOUND_RESPONSE_SCENARIO_ID && woundResponseMode !== 'response')
+    params.set('wound-response', woundResponseMode);
   if (arena === WOUND_MORALE_SCENARIO_ID && woundMoraleMode !== 'rout')
     params.set('wound-morale', woundMoraleMode);
   if (arena === BOW_WOUND_INTERRUPTION_SCENARIO_ID && bowWoundInterruptionMode !== 'interrupted')
@@ -2279,6 +2294,8 @@ function createCommandScenario() {
       return createFreshLegWoundScenario(freshLegWoundMode);
     case WOUND_INTERRUPTION_SCENARIO_ID:
       return createWoundInterruptionScenario(woundInterruptionMode);
+    case WOUND_RESPONSE_SCENARIO_ID:
+      return createWoundResponseScenario(woundResponseMode);
     case WOUND_MORALE_SCENARIO_ID:
       return createWoundMoraleScenario(woundMoraleMode);
     case BOW_WOUND_INTERRUPTION_SCENARIO_ID:
@@ -3994,6 +4011,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Wound Timing', 'wound-timing', isWoundTimingArena),
       scenario('Leg Wound', FRESH_LEG_WOUND_SCENARIO_ID, isFreshLegWoundArena),
       scenario('Wound Interruption', WOUND_INTERRUPTION_SCENARIO_ID, isWoundInterruptionArena),
+      scenario('Wound Response', WOUND_RESPONSE_SCENARIO_ID, isWoundResponseArena),
       scenario('Wound Morale', WOUND_MORALE_SCENARIO_ID, isWoundMoraleArena),
       scenario(
         'Bow Wound Interruption',
@@ -7176,6 +7194,7 @@ function CommandBattle({
                       isWoundTimingArena ||
                       isFreshLegWoundArena ||
                       isWoundInterruptionArena ||
+                      isWoundResponseArena ||
                       isWoundMoraleArena ||
                       isBowWoundInterruptionArena ||
                       isCriticalImpactArena ||
@@ -7289,6 +7308,8 @@ function CommandBattle({
                 'Leg Wound'
               ) : isWoundInterruptionArena ? (
                 'Wound Interruption'
+              ) : isWoundResponseArena ? (
+                'Wound Response'
               ) : isWoundMoraleArena ? (
                 'Wound Morale'
               ) : isBowWoundInterruptionArena ? (
@@ -9501,6 +9522,21 @@ function CommandBattle({
                 </dl>
               )}
             </section>
+          )}
+
+          {isWoundResponseArena && (
+            <WoundResponseComparison
+              observation={observation}
+              mode={woundResponseMode}
+              onChange={(mode) => {
+                const next = new URL(
+                  commandArenaHref(WOUND_RESPONSE_SCENARIO_ID),
+                  window.location.origin,
+                );
+                next.searchParams.set('wound-response', mode);
+                window.location.assign(next);
+              }}
+            />
           )}
 
           {isWoundMoraleArena && (
