@@ -849,11 +849,11 @@ function pendingWaypointStops(
   return showPending ? stops : null;
 }
 
-function canAppendAttackWaypoint(
+function attackWaypointUnavailable(
   group: ObservedGroup,
   lifecycles: readonly LifecycleEntry[],
   tick: number,
-): boolean {
+): string | undefined {
   const pendingReplacement = pendingGroupLifecycles(group, lifecycles, tick).find(
     ({ command: { order } }) => isGroupOrder(order) || order.kind === 'charge',
   )?.command.order;
@@ -862,10 +862,14 @@ function canAppendAttackWaypoint(
     (group.movement?.commandId && group.movement.status !== 'arrived'
       ? group.activeOrder
       : undefined);
-  if (order?.kind === 'charge' || (order?.kind === 'move' && order.style)) return false;
+  if (order?.kind === 'charge' || (order?.kind === 'move' && order.style)) {
+    return 'Attack cannot be queued during a charge or withdrawal.';
+  }
   const stops =
     pendingWaypointStops(group, lifecycles, tick, true, true) ?? installedWaypointStops(group);
-  return stops.length < MAX_MOVE_WAYPOINTS;
+  return stops.length >= MAX_MOVE_WAYPOINTS
+    ? 'A selected group’s waypoint queue is full.'
+    : undefined;
 }
 
 function reservesSplitId(entry: LifecycleEntry): boolean {
@@ -2053,6 +2057,28 @@ function canSetGroupEngagementMode(observation: FactionObservation, group: Obser
 }
 
 const ENEMY_DOUBLE_CLICK_MS = 300;
+const enemyOrderLabels = { attack: 'Attack', charge: 'Charge' } as const;
+type EnemyOrder = keyof typeof enemyOrderLabels;
+
+interface EnemyAim {
+  kind: EnemyOrder;
+  selection: string;
+}
+
+function isSelectableEnemy(enemy: FactionObservation['enemyContacts'][number]): boolean {
+  return enemy.visibility === 'visible' && enemy.meleeState?.phase !== 'incapacitated';
+}
+
+function enemySelectionKey(
+  observation: FactionObservation,
+  groups: readonly ObservedGroup[],
+): string {
+  return JSON.stringify([
+    observation.battleId,
+    observation.factionId,
+    groups.map(({ groupId, revision }) => [groupId, revision]),
+  ]);
+}
 
 interface PendingEnemyClick {
   entityId: string;
@@ -2811,33 +2837,52 @@ function CommandBattle({
   const spearmanSelectionPendingRef = useRef(isSpearmanArtPreview);
   const observationRef = useRef<FactionObservation | null>(null);
   const pendingEnemyClickRef = useRef<PendingEnemyClick | null>(null);
+  const enemyAimRef = useRef<EnemyAim | null>(null);
+  const [enemyAim, setEnemyAim] = useState<EnemyAim | null>(null);
+  const explicitEnemyClickRef = useRef<Pick<
+    PendingEnemyClick,
+    'entityId' | 'selection' | 'clickedAt'
+  > | null>(null);
   const [fieldOrderNotice, setFieldOrderNotice] = useState('');
   const cancelEnemyClick = useCallback(() => {
     const pending = pendingEnemyClickRef.current;
     pendingEnemyClickRef.current = null;
     if (pending) window.clearTimeout(pending.timer);
   }, []);
+  const clearEnemyAim = useCallback(() => {
+    explicitEnemyClickRef.current = null;
+    if (!enemyAimRef.current) return false;
+    enemyAimRef.current = null;
+    setEnemyAim(null);
+    return true;
+  }, []);
   useEffect(() => {
+    const cancelFieldInput = () => {
+      cancelEnemyClick();
+      clearEnemyAim();
+    };
     const cancelOnVisibilityChange = () => {
-      if (document.hidden) cancelEnemyClick();
+      if (document.hidden) cancelFieldInput();
     };
     const cancelOnFocusChange = (event: FocusEvent) => {
       if (
         event.target instanceof HTMLElement &&
         event.target.closest('input, textarea, select, [contenteditable], dialog[open]')
       )
-        cancelEnemyClick();
+        cancelFieldInput();
     };
-    window.addEventListener('blur', cancelEnemyClick);
+    window.addEventListener('blur', cancelFieldInput);
     document.addEventListener('visibilitychange', cancelOnVisibilityChange);
     document.addEventListener('focusin', cancelOnFocusChange);
     return () => {
-      window.removeEventListener('blur', cancelEnemyClick);
+      window.removeEventListener('blur', cancelFieldInput);
       document.removeEventListener('visibilitychange', cancelOnVisibilityChange);
       document.removeEventListener('focusin', cancelOnFocusChange);
       cancelEnemyClick();
+      enemyAimRef.current = null;
+      explicitEnemyClickRef.current = null;
     };
-  }, [cancelEnemyClick]);
+  }, [cancelEnemyClick, clearEnemyAim]);
   const routePreviewRef = useRef<DisplayedRoutePreview | null>(null);
   const lifecyclesRef = useRef<LifecycleEntry[]>([]);
   const campaignTerminalSentRef = useRef(false);
@@ -2924,6 +2969,7 @@ function CommandBattle({
 
   const clearGroupSelection = useCallback(() => {
     cancelEnemyClick();
+    clearEnemyAim();
     setFieldOrderNotice('');
     selectionClearedRef.current = true;
     selectedGroupIdRef.current = '';
@@ -2936,7 +2982,7 @@ function CommandBattle({
     setDisplayedRoutePreview(null);
     setWaypointDraft(null);
     setSplitSelection(null);
-  }, [cancelEnemyClick]);
+  }, [cancelEnemyClick, clearEnemyAim]);
 
   function send(payload: WorkerRequestPayload) {
     const worker = workerRef.current;
@@ -3018,6 +3064,15 @@ function CommandBattle({
           nextObservation.ownGroups[0]?.groupId ??
           '');
       const nextAdditionalGroups = additionalGroups.filter((id) => id !== nextSelectedGroupId);
+      if (enemyAimRef.current) {
+        const ids = new Set([nextSelectedGroupId, ...nextAdditionalGroups]);
+        const groups = nextObservation.ownGroups.filter(({ groupId }) => ids.has(groupId));
+        if (
+          enemyAimRef.current.selection !== enemySelectionKey(nextObservation, groups) ||
+          (nextObservation.battleOutcome && nextObservation.battleOutcome.status !== 'ongoing')
+        )
+          clearEnemyAim();
+      }
       if (nextAdditionalGroups.length !== additionalGroupIdsRef.current.length) {
         additionalGroupIdsRef.current = nextAdditionalGroups;
         setAdditionalGroupIds(nextAdditionalGroups);
@@ -3405,7 +3460,7 @@ function CommandBattle({
       worker.terminate();
       document.title = previousTitle;
     };
-  }, [campaignBattle, customBattle, customConfiguration, onCampaignTerminal]);
+  }, [campaignBattle, clearEnemyAim, customBattle, customConfiguration, onCampaignTerminal]);
 
   const selectedGroup = observation?.ownGroups.find((group) => group.groupId === selectedGroupId);
   const evasionDefender = isEvasionArena
@@ -4122,6 +4177,7 @@ function CommandBattle({
 
   function chooseGroup(groupId: string) {
     cancelEnemyClick();
+    clearEnemyAim();
     setFieldOrderNotice('');
     if (!groupId) {
       clearGroupSelection();
@@ -4158,6 +4214,7 @@ function CommandBattle({
     );
     if (!group) return;
     cancelEnemyClick();
+    clearEnemyAim();
     setFieldOrderNotice('');
     if (group.groupId !== selectedGroupIdRef.current) {
       setWaypointDraft(null);
@@ -4334,6 +4391,14 @@ function CommandBattle({
     ? (mountContext.unavailable ??
       (nearestMount ? nearestMount.unavailable : 'No free horse in view.'))
     : 'Select a single rider to mount a horse.';
+  const combatSelection =
+    contextualControls && observation
+      ? selectionForEnemyOrder(observation, battlefieldGroupIds, lifecycles)
+      : undefined;
+  const activeEnemyAim =
+    !ordersDisabled && !activeWaypointDraft && enemyAim?.selection === combatSelection?.selection
+      ? enemyAim?.kind
+      : undefined;
   const commandActions: BattlefieldCommandAction[] = [];
 
   if (!isSpectatorMode && commandGroups.length > 0) {
@@ -4352,6 +4417,23 @@ function CommandBattle({
         unavailable: commandUnavailable ?? commandTransportUnavailable,
       },
     );
+    for (const kind of ['attack', 'charge'] as const) {
+      const eligibility = combatSelection?.[kind];
+      if (!eligibility?.supported) continue;
+      commandActions.push({
+        slot: kind,
+        icon: kind,
+        label: enemyOrderLabels[kind],
+        pressed: activeEnemyAim === kind,
+        unavailable:
+          commandUnavailable ??
+          (activeWaypointDraft ? 'Finish or cancel the waypoint plan.' : undefined) ??
+          eligibility.unavailable ??
+          (observation?.enemyContacts.some(isSelectableEnemy)
+            ? undefined
+            : 'No visible enemy can be targeted.'),
+      });
+    }
     if (isCombatArena) {
       commandActions.push({
         slot: 'engage',
@@ -4456,6 +4538,19 @@ function CommandBattle({
 
   function issueBattlefieldCommand(icon: BattlefieldCommandIcon) {
     if (icon === 'move') return;
+    if (icon === 'attack' || icon === 'charge') {
+      if (activeEnemyAim === icon) {
+        clearEnemyAim();
+        return;
+      }
+      if (!combatSelection || ordersDisabled) return;
+      flushEnemyClick();
+      explicitEnemyClickRef.current = null;
+      const aim = { kind: icon, selection: combatSelection.selection };
+      enemyAimRef.current = aim;
+      setEnemyAim(aim);
+      return;
+    }
     if (icon === 'mount') {
       mountWithSelection();
       return;
@@ -4477,6 +4572,7 @@ function CommandBattle({
   }
 
   function mountWithSelection(horseId?: string) {
+    clearEnemyAim();
     const current = observationRef.current;
     if (
       !current ||
@@ -4534,18 +4630,19 @@ function CommandBattle({
     submitOrder(order, group);
   }
 
-  const combatSelection =
-    contextualControls && !ordersDisabled && !activeWaypointDraft && observation
-      ? selectionForEnemyOrder(observation, battlefieldGroupIds, lifecycles)
-      : undefined;
+  const contextualCombat = !ordersDisabled && !activeWaypointDraft ? combatSelection : undefined;
   const contextualMount =
-    contextualControls && !ordersDisabled && !activeWaypointDraft ? mountContext : undefined;
+    contextualControls && !ordersDisabled && !activeWaypointDraft && !activeEnemyAim
+      ? mountContext
+      : undefined;
   const commandInput: BattlefieldCommandInput = {
     contextual: contextualControls,
     selectedGroupIds: battlefieldGroupIds,
-    canPlaceWaypoint: battlefieldGroups.length > 0,
+    canPlaceWaypoint: activeEnemyAim !== undefined || battlefieldGroups.length > 0,
     canSetFacing: facingGroups.length > 0,
-    canTargetEnemy: Boolean(combatSelection?.canAttack || combatSelection?.canCharge),
+    canTargetEnemy: Boolean(
+      activeEnemyAim || contextualCombat?.canAttack || contextualCombat?.canCharge,
+    ),
     canTargetMount: contextualMount !== undefined,
     availableMountIds:
       contextualMount && !contextualMount.unavailable
@@ -4564,12 +4661,13 @@ function CommandBattle({
         !(event.target instanceof HTMLElement && event.target.closest('dialog[open], select'))
       ) {
         event.preventDefault();
-        clearGroupSelection();
+        if (clearEnemyAim()) setFieldOrderNotice('');
+        else clearGroupSelection();
       }
     };
     window.addEventListener('keydown', deselectOnEscape);
     return () => window.removeEventListener('keydown', deselectOnEscape);
-  }, [clearGroupSelection, contextualControls, selectedGroupId]);
+  }, [clearGroupSelection, clearEnemyAim, contextualControls, selectedGroupId]);
   const displayedWaypointRoute =
     displayedRoutePreview?.source === 'move' &&
     displayedRoutePreview.waypointRoute === true &&
@@ -4752,6 +4850,7 @@ function CommandBattle({
   ): Command | null {
     const current = observationRef.current;
     if (!group || !current || ordersDisabled) return null;
+    clearEnemyAim();
     pendingEnemyClickRef.current?.flush();
     const remoteDeliveredOrder = isRemoteOrderForGroup(current, group.groupId, order);
     const command: Command = {
@@ -4861,6 +4960,7 @@ function CommandBattle({
   function updateWaypointDraft(destinations: MoveWaypoint[]) {
     if (!selectedGroup || !observation || !canPlanWaypoints || ordersDisabled) return;
     cancelEnemyClick();
+    clearEnemyAim();
     setFieldOrderNotice('');
     setWaypointDraft({
       groupId: selectedGroup.groupId,
@@ -4871,6 +4971,10 @@ function CommandBattle({
   }
 
   function removeWaypointOnBattlefield(index: number, preview: RoutePreview) {
+    if (clearEnemyAim()) {
+      setFieldOrderNotice('');
+      return;
+    }
     const key = preview.waypointEditKeys?.[index];
     if (!canEditWaypointMarkers || !key || key !== waypointEditKeys[index]) return;
     const currentObservation = observationRef.current;
@@ -4924,6 +5028,10 @@ function CommandBattle({
     point: GroundPointMeters & { surfaceId?: string },
     gesture?: BattlefieldMoveGesture,
   ) {
+    if (clearEnemyAim()) {
+      setFieldOrderNotice('');
+      return;
+    }
     const current = observationRef.current;
     if (
       !current ||
@@ -5004,7 +5112,7 @@ function CommandBattle({
     ids: readonly string[],
     currentLifecycles: readonly LifecycleEntry[],
   ) {
-    const groups = selectedBattlefieldGroups(current, ids);
+    const groups = current.ownGroups.filter(({ groupId }) => ids.includes(groupId));
     if (
       !groups.length ||
       groups.length !== ids.length ||
@@ -5012,47 +5120,96 @@ function CommandBattle({
     )
       return undefined;
     const warriors = new Map(current.ownEntities.map((entity) => [entity.entityId, entity]));
-    const canAttack = groups.every(
+    const attackSupported = groups.every(
       (group) =>
         canPlanGroundWaypoints(current, group) &&
-        canAppendAttackWaypoint(group, currentLifecycles, current.tick) &&
-        (group.movementMemberIds ?? group.memberIds).some((id) => {
-          const warrior = warriors.get(id);
-          return (
-            warrior?.meleeState !== undefined &&
-            canEngage(warrior) &&
-            Boolean(
-              warrior.equipment &&
-              (!warrior.equipment.weaponMissing ||
-                (warrior.equipment.ranged && warrior.ammunition?.arrowsRemaining)),
-            )
-          );
-        }),
+        group.memberIds.some((id) => warriors.get(id)?.meleeState !== undefined),
     );
+    const groupBusy = groups.some((group) => !canPlaceGroupMove(current, group))
+      ? 'A selected group is busy with an assigned task.'
+      : undefined;
+    const attackUnavailable =
+      groupBusy ??
+      groups
+        .map((group) => {
+          if (
+            !(group.movementMemberIds ?? group.memberIds).some((id) => {
+              const warrior = warriors.get(id);
+              return (
+                warrior?.meleeState !== undefined &&
+                canEngage(warrior) &&
+                Boolean(
+                  warrior.equipment &&
+                  (!warrior.equipment.weaponMissing ||
+                    (warrior.equipment.ranged && warrior.ammunition?.arrowsRemaining)),
+                )
+              );
+            })
+          )
+            return 'A selected group has no warriors ready to attack.';
+          return attackWaypointUnavailable(group, currentLifecycles, current.tick);
+        })
+        .find((reason) => reason !== undefined);
     const mountedRiders = new Set(
       current.mounts
         ?.filter(({ phase }) => phase === 'mounted')
         .map(({ riderEntityId }) => riderEntityId),
     );
     const rulesetId = current.rulesetId;
-    const canCharge = groups.every((group) => {
-      if (rulesetId === INFANTRY_CHARGE_RULESET_ID) {
-        const members = group.movementMemberIds ?? group.memberIds;
-        return members.length > 0 && members.every((id) => warriors.get(id)?.speciesId === 'human');
-      }
-      return (
-        (rulesetId === MOUNTED_COMBAT_RULESET_ID ||
-          rulesetId === MOUNTED_CHARGE_RULESET_ID ||
-          rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
-          supportsMountedFordRuleset(rulesetId) ||
-          supportsCombinedSkirmishRuleset(rulesetId)) &&
-        group.memberIds.every((id) => {
-          const warrior = warriors.get(id);
-          return warrior !== undefined && mountedRiders.has(id) && canFollowOrders(warrior);
-        })
+    const infantryChargeRules = rulesetId === INFANTRY_CHARGE_RULESET_ID;
+    const mountedChargeRules =
+      rulesetId === MOUNTED_COMBAT_RULESET_ID ||
+      rulesetId === MOUNTED_CHARGE_RULESET_ID ||
+      rulesetId === DRAFT_TRANSPORT_RULESET_ID ||
+      supportsMountedFordRuleset(rulesetId) ||
+      supportsCombinedSkirmishRuleset(rulesetId);
+    const chargeSupported =
+      !current.walkableStructure &&
+      groups.every((group) =>
+        infantryChargeRules
+          ? group.memberIds.every((id) => warriors.get(id)?.speciesId === 'human')
+          : mountedChargeRules &&
+            group.memberIds.every((id) => {
+              const warrior = warriors.get(id);
+              return warrior !== undefined && canRide(warrior);
+            }),
       );
-    });
-    return { groups, canAttack, canCharge };
+    const chargeUnavailable =
+      groupBusy ??
+      groups
+        .map((group) => {
+          if (infantryChargeRules) {
+            const members = group.movementMemberIds ?? group.memberIds;
+            if (!members.length) return 'A selected group has no warriors ready to charge.';
+            if (
+              current.infantryCharges?.some(
+                ({ entityId, phase }) => phase === 'recovery' && members.includes(entityId),
+              )
+            ) {
+              return 'Wait for the selected group to recover from its charge.';
+            }
+            return undefined;
+          }
+          if (group.memberIds.some((id) => !mountedRiders.has(id)))
+            return 'The selected riders must be mounted to charge.';
+          if (
+            group.memberIds.some((id) => {
+              const rider = warriors.get(id);
+              return !rider || !canFollowOrders(rider);
+            })
+          )
+            return 'A selected rider is unable to follow orders.';
+          return undefined;
+        })
+        .find((reason) => reason !== undefined);
+    return {
+      groups,
+      selection: enemySelectionKey(current, groups),
+      attack: { supported: attackSupported, unavailable: attackUnavailable },
+      charge: { supported: chargeSupported, unavailable: chargeUnavailable },
+      canAttack: attackSupported && !attackUnavailable,
+      canCharge: chargeSupported && !chargeUnavailable,
+    };
   }
 
   function enemyOrderContext(entityId: string) {
@@ -5066,10 +5223,7 @@ function CommandBattle({
     )
       return undefined;
     const target = current.enemyContacts.find(
-      (enemy) =>
-        enemy.entityId === entityId &&
-        enemy.visibility === 'visible' &&
-        enemy.meleeState?.phase !== 'incapacitated',
+      (enemy) => enemy.entityId === entityId && isSelectableEnemy(enemy),
     );
     if (!target) return undefined;
     const selection = selectionForEnemyOrder(
@@ -5081,11 +5235,6 @@ function CommandBattle({
       return {
         ...selection,
         target,
-        selection: JSON.stringify([
-          battleIdRef.current,
-          current.factionId,
-          selection.groups.map(({ groupId, revision }) => [groupId, revision]),
-        ]),
       };
     }
   }
@@ -5106,6 +5255,44 @@ function CommandBattle({
 
   function attackOnBattlefield(entityId: string, clickedAt: number) {
     const context = enemyOrderContext(entityId);
+    const aim = enemyAimRef.current;
+    if (aim) {
+      clearEnemyAim();
+      if (!context || context.selection !== aim.selection) {
+        setFieldOrderNotice('The enemy or selected groups are no longer available.');
+      } else {
+        const eligibility = context[aim.kind];
+        if (!eligibility.supported || eligibility.unavailable) {
+          setFieldOrderNotice(
+            eligibility.unavailable ??
+              `${enemyOrderLabels[aim.kind]} is unavailable for this selection.`,
+          );
+        } else {
+          setFieldOrderNotice('');
+          clearDraftRoutePreview();
+          for (const group of context.groups) {
+            if (aim.kind === 'charge') {
+              submitOrder({ kind: 'charge', targetEntityId: entityId }, group);
+            } else {
+              const { x, z } = context.target.positionMeters;
+              submitOrder({ kind: 'queue-attack', targetEntityId: entityId }, group, { x, z });
+            }
+          }
+        }
+      }
+      // Record the gesture after dispatch, which clears prior targeting input.
+      explicitEnemyClickRef.current = { entityId, clickedAt, selection: aim.selection };
+      return;
+    }
+    const explicit = explicitEnemyClickRef.current;
+    explicitEnemyClickRef.current = null;
+    if (
+      explicit &&
+      context?.selection === explicit.selection &&
+      entityId === explicit.entityId &&
+      clickedAt - explicit.clickedAt < ENEMY_DOUBLE_CLICK_MS
+    )
+      return;
     const pending = pendingEnemyClickRef.current;
     if (
       context &&
@@ -5115,7 +5302,10 @@ function CommandBattle({
     ) {
       cancelEnemyClick();
       if (!context.canCharge) {
-        setFieldOrderNotice('Charge is unavailable for this selection.');
+        setFieldOrderNotice(
+          (context.charge.supported && context.charge.unavailable) ||
+            'Charge is unavailable for this selection.',
+        );
         return;
       }
       setFieldOrderNotice('');
@@ -5139,6 +5329,7 @@ function CommandBattle({
   function toggleSplitMember(entityId: string) {
     if (!selectedGroup) return;
     cancelEnemyClick();
+    clearEnemyAim();
     setFieldOrderNotice('');
     selectedEntityIdRef.current = entityId;
     setSelectedEntityId(entityId);
@@ -5793,8 +5984,13 @@ function CommandBattle({
             />
           </Suspense>
           <p className="command-preview__field-hints">
-            <span role="status">{fieldOrderNotice}</span>
-            {!fieldOrderNotice &&
+            <span role="status">
+              {activeEnemyAim
+                ? `Choose a visible enemy to ${enemyOrderLabels[activeEnemyAim]}. Esc cancels.`
+                : fieldOrderNotice}
+            </span>
+            {!activeEnemyAim &&
+              !fieldOrderNotice &&
               (isSpearmanArtPreview
                 ? 'Norse spearman preview · drag to orbit · scroll to zoom'
                 : isSpectatorMode
@@ -5804,9 +6000,9 @@ function CommandBattle({
                     : bridgeWaypoints && commandInput.canPlaceWaypoint
                       ? 'Click walkable ground or deck to add a stop · Click a stop to remove · Esc to deselect'
                       : commandInput.canSetFacing
-                        ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${combatSelection?.canAttack ? ' · Click an enemy to queue Attack' : ''}${combatSelection?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
+                        ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${contextualCombat?.canAttack ? ' · Click an enemy to queue Attack' : ''}${contextualCombat?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
                         : commandInput.canPlaceWaypoint
-                          ? `Click ground to move${combatSelection?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
+                          ? `Click ground to move${contextualCombat?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
                           : 'Click a friendly unit to select · Esc to deselect')}
           </p>
         </section>
