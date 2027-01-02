@@ -106,3 +106,7 @@ The isolated candidate delayed ordinary Advance only while a strict majority of 
 In the 80-warrior opening at seed `13120`, all eight Reed archers started drawing at tick 742. **Finish viable draws** cancelled them at 772. The candidate retained their draws as clear lanes fell from seven at 771 to six at 781 and five at 791. At tick 801, four lanes remained clear and four were blocked by allies. Advance executed at 802 and cancelled all eight draws. The threat stayed more than 6 m away throughout those decisions. Neither run fired an arrow, so this opening never reached the candidate's release check.
 
 The 24-warrior control at seed `13116` matched the paired control through all 900 ticks aside from the ruleset identifier, with 16 releases, one enemy body hit, 11 shield contacts and zero friendly body hits in each run. All four traces replayed exactly and 50 targeted tests passed. The experiment remains isolated because the target opening recovered zero shots. Logs and diagnostics are in `test-results/l18-safe-bow-commitment/`.
+
+## Wide archer deployment
+
+The optional 80-actor deployment starts the Reed bow rank farther east under Standard orders. Each of six previously silent CPU openings fired eight arrows from the new deployment. The same seeds and the default seed produced no friendly arrow contacts before battle end. [Wide Archer Deployment checkpoint](l18-wide-archer-deployment-checkpoint.md).
