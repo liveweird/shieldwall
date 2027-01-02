@@ -1,6 +1,10 @@
 import type { Scenario } from '../../contracts/src/index.js';
 import { createPerceptionScenario } from './demoScenario.js';
-import { OVERLAP_RULESET_ID, OVERLAP_V2_RULESET_ID } from './rulesets.js';
+import {
+  OVERLAP_RULESET_ID,
+  OVERLAP_V2_RULESET_ID,
+  RAISED_DECK_WAYPOINTS_RULESET_ID,
+} from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 
 export const RAISED_DECK_GROUND_ID = 'ground';
@@ -90,6 +94,11 @@ export function createRaisedDeckScenario(): Scenario {
       supportId: RAISED_DECK_GROUND_ID,
     })),
   };
+}
+
+/** The playable singleton deck drill with support-aware waypoints. */
+export function createRaisedDeckWaypointsScenario(): Scenario {
+  return { ...createRaisedDeckScenario(), rulesetId: RAISED_DECK_WAYPOINTS_RULESET_ID };
 }
 
 /** Matched four-person formations can occupy equal horizontal coordinates above and below the deck. */

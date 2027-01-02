@@ -36,9 +36,10 @@ import {
 import {
   OVERLAP_V2_RULESET_ID,
   RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
-  RAISED_BRIDGE_RULESET_ID,
+  RAISED_DECK_WAYPOINTS_RULESET_ID,
   supportsRaisedBridgeCompaniesRuleset,
   supportsRaisedBridgeRuleset,
+  supportsSurfaceWaypointGroup,
   supportsMountedFordRuleset,
   supportsTerrainGateRuleset,
   supportsTerrainTrafficRuleset,
@@ -208,11 +209,12 @@ export function calculateRoutePreview(
   if (!group || !arena) return null;
 
   if (
-    observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID &&
-    group.memberIds.length === 2
+    (observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID &&
+      group.memberIds.length === 2) ||
+    (observation.rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID && group.memberIds.length === 1)
   ) {
     if (!destinationSurfaceId) return null;
-    const preview = bridgeWaypointRoutePreview(observation, arena, group, [
+    const preview = supportedWaypointRoutePreview(observation, arena, group, [
       { ...destination, surfaceId: destinationSurfaceId },
     ]);
     if (!preview) return null;
@@ -621,20 +623,19 @@ export function calculateRoutePreview(
   };
 }
 
-function bridgeWaypointRoutePreview(
+function supportedWaypointRoutePreview(
   observation: FactionObservation,
   arena: ArenaBoundsMeters,
   group: ObservedGroup,
   destinations: readonly MoveWaypoint[],
 ): RoutePreview | null {
   const company = observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID;
-  const expectedMembers = company ? 2 : 1;
   const structure = observation.walkableStructure;
   const memberIds = group.movementMemberIds ?? group.memberIds;
   if (
     !structure ||
-    group.memberIds.length !== expectedMembers ||
-    memberIds.length !== expectedMembers
+    !supportsSurfaceWaypointGroup(observation.rulesetId, group.memberIds.length) ||
+    memberIds.length !== group.memberIds.length
   )
     return null;
   let origins: SupportedPosition[] = [];
@@ -648,9 +649,17 @@ function bridgeWaypointRoutePreview(
   }
   // The destination offsets have the same ordering as movementMemberIds.
   const offsets = group.moveDestinationOffsetsMeters;
-  const terrain = previewTerrainModel(observation, arena);
+  const stairLanding = observation.rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID;
+  const terrain = stairLanding ? undefined : previewTerrainModel(observation, arena);
   if (company && (!terrain || offsets?.length !== memberIds.length)) return null;
-  const geometry = new WalkableStructureGeometry(structure, arena, company, undefined, terrain);
+  const geometry = new WalkableStructureGeometry(
+    structure,
+    arena,
+    company,
+    undefined,
+    terrain,
+    stairLanding ? 'stair-landing' : undefined,
+  );
   const radius = CHARACTER_RADIUS_METERS;
   const projectedStops = destinations.map((waypoint) => {
     const supportId = waypoint.surfaceId;
@@ -733,11 +742,8 @@ export function calculateWaypointRoutePreview(
     return null;
   }
 
-  if (
-    observation.rulesetId === RAISED_BRIDGE_RULESET_ID ||
-    observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID
-  )
-    return bridgeWaypointRoutePreview(observation, arena, group, destinations);
+  if (supportsSurfaceWaypointGroup(observation.rulesetId, group.memberIds.length))
+    return supportedWaypointRoutePreview(observation, arena, group, destinations);
   if (observation.walkableStructure) return null;
 
   const members = selectedMembers(observation, group);
