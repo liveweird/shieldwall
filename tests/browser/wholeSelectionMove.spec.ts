@@ -286,3 +286,63 @@ test('blocks battlefield Move for both selected groups while a Split is pending'
   await expect(move).toBeEnabled();
   await expect(fieldHints).not.toContainText('Wait for the selected group change to finish.');
 });
+
+test('blocks a shared Move when one formation would leave the arena', async ({ page }) => {
+  await page.goto('/?mode=command&arena=skirmish&renderer=webgl');
+  const overlook = page.getByRole('button', { name: 'Overlook', exact: true });
+  const move = page.getByRole('button', { name: 'Issue move', exact: true });
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  const orders = lifecycle.getByRole('listitem');
+  const destinationX = page.getByLabel('Destination X');
+  const destinationZ = page.getByLabel('Destination Z');
+  const unavailable = 'A selected group’s destination is outside the arena.';
+  await expect(overlook).toBeEnabled({ timeout: 45_000 });
+  await overlook.click();
+  const { canvas, point } = await selectGroupPair(
+    page,
+    ['reed-wall', 'reed-wall-1'],
+    ['reed-reserve', 'reed-reserve-1'],
+  );
+  await destinationX.fill('18');
+  await destinationZ.fill('10');
+  await expect(move).toBeDisabled();
+  await expect(move).toHaveAccessibleDescription(unavailable);
+  await move.press('Enter');
+  await expect(orders).toHaveCount(0);
+
+  const ground = await page.evaluate(async () => {
+    const source = performance
+      .getEntriesByType('resource')
+      .find(({ name }) => new URL(name).pathname.endsWith('/@babylonjs_core.js'))?.name;
+    if (!source) throw new Error('Missing Babylon resource');
+    const { EngineStore, Matrix, Vector3 } = (await import(
+      source
+    )) as typeof import('@babylonjs/core');
+    const scene = EngineStore.LastCreatedScene;
+    const camera = scene?.activeCamera;
+    if (!scene || !camera) throw new Error('Missing tactical camera');
+    const { width, height } = scene.getEngine().getRenderingCanvas()!;
+    const projected = Vector3.Project(
+      new Vector3(18, 0, 10),
+      Matrix.Identity(),
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(width, height),
+    );
+    return { x: projected.x / width, y: projected.y / height };
+  });
+  await page.mouse.move(point.x(ground.x), point.y(ground.y));
+  await expect(canvas).toHaveAttribute('data-pointer-action', 'waypoint');
+  for (const button of ['left', 'right'] as const) {
+    await page.mouse.click(point.x(ground.x), point.y(ground.y), { button });
+    await expect(page.locator('.command-preview__field-hints')).toContainText(unavailable);
+    await expect(orders).toHaveCount(0);
+  }
+  await expect(destinationX).toHaveValue('18');
+  await destinationX.fill('14');
+  await expect(page.locator('.command-preview__field-hints')).not.toContainText(unavailable);
+  await expect(move).toBeEnabled();
+  await move.click();
+  await expect(lifecycle.getByText('accepted', { exact: true })).toHaveCount(2);
+  await expect(lifecycle).toContainText('Move to X 11');
+  await expect(lifecycle).toContainText('Move to X 17');
+});
