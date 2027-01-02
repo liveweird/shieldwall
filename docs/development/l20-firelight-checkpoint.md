@@ -29,8 +29,21 @@ Local logs, captures and exact traces are in `test-results/overnight-2027-01-01/
 
 The renderer keeps a point light attached when its source stays selected. When another observed flame takes a slot, it can reuse the departing source's light and update its position, range, and intensity in the same frame. A light is disposed when the selected set shrinks.
 
-In 128 alternating handoffs, Babylon NullEngine went from 130 light additions and 128 removals to two additions and zero removals before cleanup. Both runs peaked at two active lights. The focused tests check mesh bindings, source properties, and cleanup. The day, dusk and moonlight browser checks passed with the revised renderer. The measurements count light registrations. Frame timing under frequent source handoffs remains open. Local logs are in `test-results/firelight-source-swaps/`.
+In 128 alternating handoffs, Babylon NullEngine went from 130 light additions and 128 removals to two additions and zero removals before cleanup. Both runs peaked at two active lights. The focused tests check mesh bindings, source properties, and cleanup. The day, dusk and moonlight browser checks passed with the revised renderer. The measurements count light registrations. Local logs are in `test-results/firelight-source-swaps/`.
 
+The native render benchmark holds the Timber Gate camera and battle tick fixed and alternates the same two light slots between two rankings on every frame. It pairs stable and alternating rankings with local shadows on and off, in both run orders on WebGL 2 and WebGPU. Each of the 16 windows samples 128 settled frames. The benchmark includes software checks for a stalled render loop and for context loss.
+
+Both light slots and their shadow maps kept the same identities until cleanup. Every window recorded zero redraws on the directional map and fixed local map. Only shadowed alternating rankings redrew the reassigned map, with exactly 768 cube faces per window. Overall frame p95 ranged from 9.1 to 10.4 ms on the M5 Max. With shadows enabled, the median frame p95 moved from 9.70 to 9.95 ms on WebGL 2 and from 9.85 to 9.55 ms on WebGPU. These are short matched measurements of one paused scene. WebGPU timestamps were unavailable. See the [native report](https://github.com/liveweird/shieldwall/releases/tag/firelight-handoff-qualification) in the prerelease evidence archive.
+
+To repeat the capture, start a containerized Vite server and build the browser driver image. Then run the native Chrome qualifier from the repository root with the development server URL. Use a new output directory.
+
+```sh
+docker compose up --build -d dev
+docker build --target browser -t shieldwall-firelight-handoffs:browser .
+SHIELDWALL_QUALIFICATION_CASE=firelight-handoffs \
+  SHIELDWALL_QUALIFICATION_BROWSER_IMAGE=shieldwall-firelight-handoffs:browser \
+  bash scripts/qualification/qualify-native-chrome.sh http://127.0.0.1:5173 test-results/firelight-handoffs
+```
 
 ## Walls and the burning gate
 
