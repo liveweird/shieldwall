@@ -2348,6 +2348,7 @@
               "rulesetId": {
                 "enum": [
                   "l10-overlap-v1",
+                  "l10-overlap-waypoints-v1",
                   "l10-overlap-v2",
                   "l10-overlap-combat-v1",
                   "l10-tower-v1",
@@ -2388,6 +2389,7 @@
               "rulesetId": {
                 "enum": [
                   "l10-overlap-v1",
+                  "l10-overlap-waypoints-v1",
                   "l10-overlap-v2",
                   "l10-overlap-combat-v1",
                   "l10-overlap-ramp-v1",
@@ -4109,6 +4111,7 @@
               "rulesetId": {
                 "enum": [
                   "l10-overlap-v1",
+                  "l10-overlap-waypoints-v1",
                   "l10-overlap-v2",
                   "l10-overlap-combat-v1",
                   "l10-tower-v1",

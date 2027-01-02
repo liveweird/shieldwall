@@ -50,6 +50,7 @@ import { TerrainModel } from '../../packages/simulation/src/terrain.js';
 import {
   FRANKISH_ARCHERS_RULESET_ID,
   FRANKISH_RULESET_ID,
+  RAISED_DECK_WAYPOINTS_RULESET_ID,
   supportsRaisedBridgeRuleset,
   supportsMeleeCadence,
 } from '../../packages/simulation/src/rulesets.js';
@@ -2128,7 +2129,13 @@ export class BattlefieldScene {
     const destination = this.moveDestination;
     if (!destination) return;
     const supportId = destination.surfaceId ?? 'ground';
-    if (supportId !== 'ground' && !supportsRaisedBridgeRuleset(this.observation?.rulesetId)) return;
+    const rulesetId = this.observation?.rulesetId;
+    if (
+      supportId !== 'ground' &&
+      !supportsRaisedBridgeRuleset(rulesetId) &&
+      rulesetId !== RAISED_DECK_WAYPOINTS_RULESET_ID
+    )
+      return;
     const candidates = preview.stops?.flatMap((stop, index) => {
       const tolerance = DESTINATION_MATCH_TOLERANCE_METERS;
       return preview.waypointEditKeys?.[index] !== undefined &&
@@ -2522,7 +2529,8 @@ export class BattlefieldScene {
 
   private supportMarkerHeight(point: RoutePreviewPoint & { surfaceId?: string }): number {
     const supportId = point.supportId ?? point.surfaceId;
-    if (supportsRaisedBridgeRuleset(this.observation?.rulesetId)) {
+    const rulesetId = this.observation?.rulesetId;
+    if (supportsRaisedBridgeRuleset(rulesetId) || rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID) {
       if (supportId === 'ground') return this.terrainMarkerHeight(point);
       if (point.y === undefined && supportId) {
         const platform = this.observation?.walkableStructure?.platforms.find(

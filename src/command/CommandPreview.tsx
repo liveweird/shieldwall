@@ -48,13 +48,12 @@ import {
   INFANTRY_CHARGE_RULESET_ID,
   MOUNTED_CHARGE_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
-  RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
-  RAISED_BRIDGE_RULESET_ID,
   supportsCombinedSkirmishRuleset,
   supportsEngagementModes,
   supportsEngagementStance,
   supportsMountedAttack,
   supportsMountedFordRuleset,
+  supportsSurfaceWaypointGroup,
   supportsTargetedChargeSkirmishRuleset,
 } from '../../packages/simulation/src/rulesets.js';
 import { INFANTRY_TRAVERSAL_PROFILE } from '../../packages/simulation/src/terrainProfiles.js';
@@ -307,7 +306,7 @@ import {
 } from '../../packages/simulation/src/winterScenario.js';
 import {
   createRaisedDeckGroupsScenario,
-  createRaisedDeckScenario,
+  createRaisedDeckWaypointsScenario,
   createRaisedDeckStairGroupsScenario,
   RAISED_DECK_DESTINATION,
   RAISED_DECK_PLATFORM_ID,
@@ -607,16 +606,11 @@ function canPlanGroundWaypoints(
   );
 }
 
-function canPlanBridgeWaypoints(observation: FactionObservation, group: ObservedGroup): boolean {
-  const requiredMembers =
-    observation.rulesetId === RAISED_BRIDGE_RULESET_ID
-      ? 1
-      : observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID
-        ? 2
-        : undefined;
+function canPlanSupportedWaypoints(observation: FactionObservation, group: ObservedGroup): boolean {
+  const memberCount = group.memberIds.length;
   return (
-    group.memberIds.length === requiredMembers &&
-    (group.movementMemberIds ?? group.memberIds).length === requiredMembers
+    supportsSurfaceWaypointGroup(observation.rulesetId, memberCount) &&
+    (group.movementMemberIds ?? group.memberIds).length === memberCount
   );
 }
 
@@ -1723,7 +1717,7 @@ function combinedSkirmishHref(size: 24 | 80 | 200, bowCommitment = combinedBowCo
 function createCommandScenario() {
   switch (currentArena) {
     case 'raised-deck':
-      return createRaisedDeckScenario();
+      return createRaisedDeckWaypointsScenario();
     case RAISED_BRIDGE_SCENARIO_ID:
       return createRaisedBridgeScenario();
     case RAISED_BRIDGE_COMPANY_SCENARIO_ID:
@@ -3459,7 +3453,8 @@ function CommandBattle({
         currentGroup.revision === draft.groupRevision &&
         (!nextObservation.battleOutcome || nextObservation.battleOutcome.status === 'ongoing') &&
         (canPlanGroundWaypoints(nextObservation, currentGroup) ||
-          (!nextAdditionalGroups.length && canPlanBridgeWaypoints(nextObservation, currentGroup)))
+          (!nextAdditionalGroups.length &&
+            canPlanSupportedWaypoints(nextObservation, currentGroup)))
           ? draft
           : null,
       );
@@ -4602,13 +4597,13 @@ function CommandBattle({
   const battleLost =
     battleOutcome?.status === 'victory' && battleOutcome.winnerFactionId !== observation?.factionId;
   const ordersDisabled = status !== 'ready' || battleEnded || isSpectatorMode;
-  const bridgeWaypoints =
+  const supportedWaypoints =
     observation !== null &&
     selectedGroup !== undefined &&
     additionalGroupIds.length === 0 &&
-    canPlanBridgeWaypoints(observation, selectedGroup);
+    canPlanSupportedWaypoints(observation, selectedGroup);
   const canPlanWaypoints =
-    bridgeWaypoints ||
+    supportedWaypoints ||
     (observation !== null &&
       selectedGroup !== undefined &&
       canPlanGroundWaypoints(observation, selectedGroup));
@@ -4919,7 +4914,7 @@ function CommandBattle({
     displayedRoutePreview.groupRevision === selectedGroup?.revision;
   const attackWaypointsInstalled = Boolean(selectedGroup?.attackWaypoints?.length);
   const pendingBridgeOrder =
-    bridgeWaypoints && selectedGroup && observation
+    supportedWaypoints && selectedGroup && observation
       ? pendingGroupLifecycles(selectedGroup, lifecycles, observation.tick).find(
           ({ command: { order } }) =>
             isGroupOrder(order) ||
@@ -4928,14 +4923,14 @@ function CommandBattle({
         )?.command.order
       : undefined;
   const bridgeWaypointRoute =
-    bridgeWaypoints &&
+    supportedWaypoints &&
     (pendingBridgeOrder
       ? pendingBridgeOrder.kind === 'queue-waypoint' ||
         pendingBridgeOrder.kind === 'remove-waypoint' ||
         (pendingBridgeOrder.kind === 'move' &&
           Boolean(pendingBridgeOrder.remainingWaypointsMeters?.length))
       : Boolean(selectedGroup?.moveWaypointRefs?.length));
-  const includePendingWaypointMove = bridgeWaypoints
+  const includePendingWaypointMove = supportedWaypoints
     ? bridgeWaypointRoute
     : displayedWaypointRoute || attackWaypointsInstalled;
   const canEditWaypointMarkers = contextualControls && canPlaceMove;
@@ -4947,7 +4942,7 @@ function CommandBattle({
           observation.tick,
           bridgeWaypointRoute,
           bridgeWaypointRoute,
-          bridgeWaypoints,
+          supportedWaypoints,
         )
       : null;
   const removableWaypointStops =
@@ -4959,11 +4954,11 @@ function CommandBattle({
               lifecycles,
               observation.tick,
               true,
-              bridgeWaypoints,
-              bridgeWaypoints,
+              supportedWaypoints,
+              supportedWaypoints,
             )
           : null) ??
-        installedWaypointStops(selectedGroup, bridgeWaypoints))
+        installedWaypointStops(selectedGroup, supportedWaypoints))
       : [];
   const activeAttackTarget =
     selectedGroup?.mountedAttackTargetId ??
@@ -5053,7 +5048,7 @@ function CommandBattle({
       ? projectedEngagementPolicy(selectedGroup, lifecycles, observation.tick)
       : undefined;
   const canSetCombatFormation =
-    isCombatArena && canQueueWaypoints && !bridgeWaypoints && battlefieldGroupIds.length === 1;
+    isCombatArena && canQueueWaypoints && !supportedWaypoints && battlefieldGroupIds.length === 1;
   const combatFormation =
     selectedEngagementPolicy?.combatFormation ??
     (observation?.battleOutcome &&
@@ -5236,7 +5231,7 @@ function CommandBattle({
       (!canPlanGroundWaypoints(currentObservation, currentGroup) &&
         !(
           additionalGroupIdsRef.current.length === 0 &&
-          canPlanBridgeWaypoints(currentObservation, currentGroup)
+          canPlanSupportedWaypoints(currentObservation, currentGroup)
         ))
     )
       return;
@@ -5250,9 +5245,9 @@ function CommandBattle({
       lifecyclesRef.current,
       currentObservation.tick,
       includePendingWaypointMove,
-      bridgeWaypoints,
-      bridgeWaypoints,
-    ) ?? installedWaypointStops(currentGroup, bridgeWaypoints))[index];
+      supportedWaypoints,
+      supportedWaypoints,
+    ) ?? installedWaypointStops(currentGroup, supportedWaypoints))[index];
     if (waypoint && key === `issued:${waypoint.ref.commandId}:${waypoint.ref.index}`) {
       submitOrder({ kind: 'remove-waypoint', target: waypoint.ref });
     }
@@ -5267,7 +5262,7 @@ function CommandBattle({
     const x = Number(destinationX);
     const z = Number(destinationZ);
     if (destinationX.trim() && destinationZ.trim() && Number.isFinite(x) && Number.isFinite(z))
-      appendWaypoint({ x, z, ...(bridgeWaypoints ? { surfaceId: destinationSurfaceId } : {}) });
+      appendWaypoint({ x, z, ...(supportedWaypoints ? { surfaceId: destinationSurfaceId } : {}) });
   }
 
   function moveOnBattlefield(
@@ -5298,14 +5293,14 @@ function CommandBattle({
     setDestinationX(String(x));
     setDestinationZ(String(z));
     if (isRaisedDeckArena) setDestinationSurfaceId(point.surfaceId ?? 'ground');
-    const appendBridgeStop =
+    const appendSupportedStop =
       groups.length === 1 &&
       additionalGroupIdsRef.current.length === 0 &&
-      canPlanBridgeWaypoints(current, groups[0]);
+      canPlanSupportedWaypoints(current, groups[0]);
     const waypoint = {
       x,
       z,
-      ...(appendBridgeStop
+      ...(appendSupportedStop
         ? { surfaceId: point.surfaceId ?? 'ground' }
         : facingRadians !== undefined
           ? { facingRadians }
@@ -5325,7 +5320,7 @@ function CommandBattle({
     if (gesture?.appendWaypoint) clearDraftRoutePreview();
     for (const { group, destination } of placements) {
       const supportsWaypoints = canPlanGroundWaypoints(current, group);
-      if (gesture?.appendWaypoint && (supportsWaypoints || appendBridgeStop)) {
+      if (gesture?.appendWaypoint && (supportsWaypoints || appendSupportedStop)) {
         submitOrder({ kind: 'queue-waypoint', waypoint: { ...waypoint, ...destination } }, group);
       } else {
         submitOrder(
@@ -6084,8 +6079,8 @@ function CommandBattle({
                   ? 'Click to inspect · Space to pause'
                   : !selectedGroup
                     ? 'Click or drag a box to select · Shift-drag to rotate'
-                    : bridgeWaypoints && commandInput.canPlaceWaypoint
-                      ? 'Click walkable ground or deck to add a stop · Click a stop to remove · Esc to deselect'
+                    : supportedWaypoints && commandInput.canPlaceWaypoint
+                      ? 'Click a walkable surface to add a stop · Click a stop to remove · Esc to deselect'
                       : commandInput.canSetFacing
                         ? `Click ground to add a stop · Shift-drag to face · Click a stop to remove${contextualCombat?.canAttack ? (contextualCombat.containsMountedAttack ? ' · Click an enemy to Attack' : ' · Click an enemy to queue Attack') : ''}${contextualCombat?.canCharge ? ' · Double-click an enemy to Charge' : ''}${contextualMount ? ' · Click a horse to Mount' : ''} · Esc to deselect`
                         : commandInput.canPlaceWaypoint

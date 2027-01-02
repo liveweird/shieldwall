@@ -146,6 +146,75 @@ test('right-clicking the deck resolves its surface and Restart clears the drill'
   expect(errors).toEqual([]);
 });
 
+test('queues and edits stops at one point on opposite sides of the raised deck', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const ready = { timeout: 60_000 };
+  await page.goto('/?mode=command&arena=raised-deck&renderer=webgl');
+  await expectSelectedGroup(page, GROUND_WALKER);
+  await page.getByLabel('Selected group').selectOption(STAIR_WALKER);
+  await page.getByRole('button', { name: 'Overlook', exact: true }).click();
+  const battlefield = page.getByRole('region', { name: 'Battlefield view' });
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  const visual = page.locator('[data-raised-x-ratio]');
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  const route = page.locator('[data-route-preview-scene]');
+  async function deckPoint() {
+    await battlefield.scrollIntoViewIfNeeded();
+    await expect(visual).toHaveAttribute('data-raised-x-ratio', /\d/);
+    const bounds = await battlefield.boundingBox();
+    if (!bounds) throw new Error('Raised Deck canvas has no bounds.');
+    return {
+      x: bounds.x + bounds.width * Number(await visual.getAttribute('data-raised-x-ratio')),
+      y: bounds.y + bounds.height * Number(await visual.getAttribute('data-raised-y-ratio')),
+    };
+  }
+  async function planStackedStops() {
+    await page.getByRole('button', { name: 'Plan waypoints', exact: true }).click();
+    await page.getByLabel('Destination level').selectOption('raised-platform');
+    await page.getByLabel('Destination X').fill('0');
+    await page.getByLabel('Destination Z').fill('0');
+    await page.getByRole('button', { name: 'Add waypoint', exact: true }).click();
+    await expect(route).toHaveAttribute('data-endpoint-y', '3');
+    await page.getByLabel('Destination level').selectOption('ground');
+    await page.getByRole('button', { name: 'Add waypoint', exact: true }).click();
+    await expect(route).toHaveAttribute('data-stop-count', '2');
+    await expect(route).toHaveAttribute('data-endpoint-y', '0');
+    await page.getByRole('button', { name: 'Issue route', exact: true }).click();
+  }
+
+  const firstDeckPick = await deckPoint();
+  await page.mouse.click(firstDeckPick.x, firstDeckPick.y);
+  await expect(lifecycle).toContainText(/Queue waypoint .* · Raised platform/);
+  await expect(route).toHaveAttribute('data-endpoint-y', '3');
+  const hold = page.getByRole('button', { name: 'Hold position', exact: true });
+  await hold.click();
+  await planStackedStops();
+  const stackedDeckPick = await deckPoint();
+  await page.mouse.move(stackedDeckPick.x, stackedDeckPick.y);
+  await expect(canvas).toHaveAttribute('data-pointer-action', 'remove-waypoint');
+  await page.mouse.click(stackedDeckPick.x, stackedDeckPick.y);
+  const removal = lifecycle.getByRole('listitem').filter({ hasText: 'Remove waypoint' });
+  await expect(removal.getByText('accepted', { exact: true })).toBeVisible();
+  await expect(route).toHaveAttribute('data-stop-count', '1');
+  await expect(route).toHaveAttribute('data-endpoint-surface', 'ground');
+
+  await hold.click();
+  await planStackedStops();
+  await expect(metric(page, 'Battle tick')).toHaveText('0');
+
+  const level = detail(page, 'Current level');
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect(level).toContainText('Stair', ready);
+  await expect(level).toHaveText('Raised platform', ready);
+  await expect(level).toContainText('Stair', ready);
+  await page.getByRole('button', { name: '4×', exact: true }).click();
+  await expect(detail(page, 'Movement')).toHaveText('arrived', ready);
+  await expect(level).toHaveText('Ground');
+  await expect(detail(page, 'Group position')).toHaveText('X 0.00, Z 0.00 m · Y 0.00 m');
+});
+
 const GROUND_GROUP = 'reed-ground-group';
 const DECK_GROUP = 'reed-platform-group';
 

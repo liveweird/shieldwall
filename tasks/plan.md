@@ -307,6 +307,8 @@ For connected-surface waypoints, first qualify an ordinary Move queue for the si
 
 The Raised Bridge Companies fixture queues the same Move stops for a two-warrior rank. Plan both paths at every stop using the starting formation offsets. Both warriors must reach their slots before the next leg. The company can remove the deck stop when both routes still fit over the ramps. Reject a stop that would leave one warrior blocking the other's path. Keep the original company ruleset for previous replays.
 
+The Raised Deck walker can queue a platform stop and a ground stop at the same map coordinates. Each marker belongs to its selected level. The walker uses the existing shared stair and keeps its reservation while stopped on the steps. Verify route edits and Hold near the upper landing while keeping resting positions inside their supports.
+
 ### Tactical HUD
 
 Give most of the playable viewport to the battlefield. Keep time controls and the objective visible, and group selection, movement, and combat actions in one command rail. Put the scenario library behind a single action. Use disclosures for display settings, perception controls, formation editing, regrouping, and the field briefing. On narrow windows, stack the command rail beneath the battlefield and keep controls reachable without horizontal scrolling. The title menu leads to skirmishes, scenario setup, the campaign, and spectator mode.
