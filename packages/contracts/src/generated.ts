@@ -425,6 +425,10 @@ export type FactionObservation = {
   /**
    * @maxItems 200
    */
+  ownWoundResponses?: OwnWoundResponse[];
+  /**
+   * @maxItems 200
+   */
   ownFatalities?: OwnFatality[];
   /**
    * @maxItems 256
@@ -1151,6 +1155,12 @@ export interface WarDogOrder {
 export interface MoveWaypointRef {
   commandId: Identifier;
   index: number;
+}
+export interface OwnWoundResponse {
+  entityId: Identifier;
+  woundId: Identifier;
+  startedTick: Tick;
+  expiresTick: Tick;
 }
 export interface OwnFatality {
   entityId: Identifier;

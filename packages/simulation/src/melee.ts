@@ -163,6 +163,7 @@ export class MeleeCombat {
       attacker: LivingEntity,
       target: LivingEntity,
     ) => boolean,
+    private readonly woundPreparationTicks?: (entityId: string, tick: number) => number,
   ) {
     if (!Number.isSafeInteger(seed)) throw new RangeError('Melee seed must be a safe integer.');
     this.damage = new CombatDamage(seed, reserveFireWound);
@@ -561,7 +562,9 @@ export class MeleeCombat {
       controlPenalty *
       0.45;
     const timingPenalty = Math.ceil((1 - readiness.weaponControl) * 5);
-    const impactTick = tick + profile.windUpTicks + timingPenalty + extraWindUpTicks;
+    const woundPreparationTicks = this.woundPreparationTicks?.(attacker.entityId, tick) ?? 0;
+    const impactTick =
+      tick + profile.windUpTicks + timingPenalty + extraWindUpTicks + woundPreparationTicks;
     const dispersionX = Math.cos(dispersionAngle) * dispersionRadius;
     const dispersionZ = Math.sin(dispersionAngle) * dispersionRadius;
     let aimPoint = {

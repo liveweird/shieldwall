@@ -28,6 +28,7 @@ import {
   type GroundPointMeters,
   type GroundShield,
   type OwnFatality,
+  type OwnWoundResponse,
   type GroupMovementState,
   type GroupOrder,
   type Identifier,
@@ -108,6 +109,7 @@ import { advanceCharacterCondition, characterReadiness } from './characterCondit
 import { NORSE_BELT_KNIFE_PROFILE_ID, resolveEquipment } from './equipment.js';
 import { MeleeCombat } from './melee.js';
 import { WoundTrails } from './woundTrails.js';
+import { WOUND_RESPONSE_DURATION_TICKS, woundResponsePreparationTicks } from './woundResponse.js';
 import {
   COMBAT_FORMATION_PACE_FACTOR,
   localCombatApproaches,
@@ -217,6 +219,8 @@ import {
   supportsMeleeClearance,
   ENGAGEMENT_STANCE_RULESET_ID,
   WOUND_INTERRUPTION_RULESET_ID,
+  WOUND_RESPONSE_RULESET_ID,
+  supportsWoundInterruption,
   BOW_WOUND_INTERRUPTION_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
   EVASIVE_FOOTWORK_RULESET_ID,
@@ -641,6 +645,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FORMATION_CONTACT_RULESET_ID;
     case ENGAGEMENT_STANCE_RULESET_ID:
     case WOUND_INTERRUPTION_RULESET_ID:
+    case WOUND_RESPONSE_RULESET_ID:
     case BOW_WOUND_INTERRUPTION_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
     case ACTIVE_DEFENSE_RULESET_ID:
@@ -1249,6 +1254,7 @@ export class BattleSession {
   private readonly weaponPossession?: WeaponPossession;
   private readonly shieldPossession?: ShieldPossession;
   private readonly criticalFatalities?: Map<string, OwnFatality>;
+  private readonly woundResponses?: Map<string, OwnWoundResponse>;
   private readonly weaponPickupOrders = new Map<
     Identifier,
     EquipmentPickupAssignment<WeaponPickup>
@@ -1549,6 +1555,7 @@ export class BattleSession {
     )
       this.shieldPossession = new ShieldPossession(this.entities);
     if (this.scenario.rulesetId === CRITICAL_IMPACT_RULESET_ID) this.criticalFatalities = new Map();
+    if (this.scenario.rulesetId === WOUND_RESPONSE_RULESET_ID) this.woundResponses = new Map();
     if (supportsWeaponLoss(this.scenario.rulesetId))
       this.weaponPossession = new WeaponPossession(this.entities);
     if (supportsPerceptionRuleset(this.scenario.rulesetId)) {
@@ -1616,6 +1623,9 @@ export class BattleSession {
             this.entities,
             this.layoutFor(attacker.factionId).obstacles,
           ),
+        this.woundResponses &&
+          ((entityId, tick) =>
+            woundResponsePreparationTicks(this.woundResponses!.get(entityId), tick)),
       );
       this.meleeCombat.initialize(this.entities);
       this.woundTrails = new WoundTrails(this.entities, (entity) => this.canLeaveBloodMark(entity));
@@ -3405,6 +3415,14 @@ export class BattleSession {
             ownFatalities: ownEntities.flatMap(({ entityId }) => {
               const fatality = this.criticalFatalities!.get(entityId);
               return fatality ? [fatality] : [];
+            }),
+          }
+        : {}),
+      ...(this.woundResponses
+        ? {
+            ownWoundResponses: ownEntities.flatMap(({ entityId }) => {
+              const response = this.woundResponses!.get(entityId);
+              return response ? [{ ...response }] : [];
             }),
           }
         : {}),
@@ -10314,10 +10332,10 @@ export class BattleSession {
           shieldWounds.set(targetId, this.entityById.get(targetId)!.condition!.wounds.length);
       }
     }
-    const interruptionTargets =
-      this.scenario.rulesetId === WOUND_INTERRUPTION_RULESET_ID
-        ? new Set<LivingEntity>()
-        : undefined;
+    const interruptionTargets = supportsWoundInterruption(this.scenario.rulesetId)
+      ? new Set<LivingEntity>()
+      : undefined;
+    const woundResponses = this.woundResponses;
     const preImpactBowControl =
       this.scenario.rulesetId === BOW_WOUND_INTERRUPTION_RULESET_ID
         ? new Map<string, number>()
@@ -10358,8 +10376,19 @@ export class BattleSession {
               tick,
             });
           }
-          if (proposal.sourceKind === 'melee' && proposal.severity >= 0.5)
+          if (proposal.sourceKind === 'melee' && proposal.severity >= 0.5) {
             interruptionTargets?.add(target);
+            // Damage visits wounds in deterministic order. Only the first new wound that
+            // qualifies this tick restarts the single interval, with no accumulation.
+            if (woundResponses && woundResponses.get(target.entityId)?.startedTick !== tick) {
+              woundResponses.set(target.entityId, {
+                entityId: target.entityId,
+                woundId: wound.woundId,
+                startedTick: tick,
+                expiresTick: tick + WOUND_RESPONSE_DURATION_TICKS,
+              });
+            }
+          }
           if (
             proposal.sourceKind === 'arrow' &&
             (proposal.region === 'left-arm' || proposal.region === 'right-arm')
@@ -10378,6 +10407,11 @@ export class BattleSession {
         }),
     ))
       casualties.add(id);
+    if (woundResponses) {
+      for (const [id, { expiresTick }] of woundResponses) {
+        if (expiresTick <= tick || casualties.has(id)) woundResponses.delete(id);
+      }
+    }
     if (interruptionTargets) {
       for (const target of interruptionTargets) melee.interruptAttack(target, tick, true);
     }

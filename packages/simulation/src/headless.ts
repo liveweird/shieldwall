@@ -320,6 +320,14 @@ import {
   CRITICAL_IMPACT_MODES,
   type CriticalImpactMode,
 } from './criticalImpactScenario.js';
+import { WOUND_RESPONSE_DURATION_TICKS } from './woundResponse.js';
+import {
+  createWoundResponseScenario,
+  WOUND_RESPONSE_ATTACKER_GROUP_ID,
+  WOUND_RESPONSE_CHECKPOINTS,
+  WOUND_RESPONSE_MODES,
+  type WoundResponseMode,
+} from './woundResponseScenario.js';
 import {
   createWeaponPickupScenario,
   PICKUP_ENEMY_GROUP_ID,
@@ -1821,6 +1829,37 @@ export function criticalImpactRun(mode: CriticalImpactMode): HeadlessRun {
   };
 }
 
+export function woundResponseRun(mode: WoundResponseMode, expire = false): HeadlessRun {
+  const scenario = createWoundResponseScenario(mode);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const [openingTick, nextAttackTick] = WOUND_RESPONSE_CHECKPOINTS;
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    ...(expire
+      ? {
+          commands: [
+            {
+              receivedTick: openingTick,
+              boundFactionId: 'hill',
+              command: {
+                schemaVersion: 1 as const,
+                battleId,
+                commandId: 'hold-after-first-impact',
+                issuerFactionId: 'hill',
+                groupId: WOUND_RESPONSE_ATTACKER_GROUP_ID,
+                groupRevision: 1,
+                order: { kind: 'hold' as const },
+              },
+            },
+          ],
+        }
+      : {}),
+    finalTick: expire ? openingTick + WOUND_RESPONSE_DURATION_TICKS : nextAttackTick,
+  };
+}
+
 export function weaponPickupRun(layout: WeaponPickupLayout): HeadlessRun {
   const scenario = createWeaponPickupScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -3079,6 +3118,16 @@ async function main(): Promise<void> {
     process.stdout.write(
       `${JSON.stringify(runHeadless(criticalImpactRun(mode), createRapierSpatialQueries))}\n`,
     );
+    return;
+  }
+  if (process.argv[2] === '--wound-response') {
+    const mode = WOUND_RESPONSE_MODES.find((candidate) => candidate === process.argv[3]);
+    if (!mode) throw new Error(`Choose ${WOUND_RESPONSE_MODES.join(', ')}.`);
+    if (process.argv[4] !== undefined && process.argv[4] !== 'expire')
+      throw new Error('Use expire to Hold after the first impact.');
+    await initializeRapier();
+    const run = woundResponseRun(mode, process.argv[4] === 'expire');
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
   if (process.argv[2] === '--mounted') {
