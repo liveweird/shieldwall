@@ -254,7 +254,7 @@ export function resolveEquipment(
   if (loadout.spareMeleeWeaponProfileId && (!spare || loadout.weaponMissing)) return undefined;
   const meleeMass =
     (loadout.weaponMissing ? 0 : weapon.massKilograms) +
-    shield.massKilograms +
+    (loadout.shieldMissing ? 0 : shield.massKilograms) +
     (spare?.massKilograms ?? 0);
   if (!loadout.ranged) return { weapon, shield, totalMassKilograms: meleeMass };
   const bow = getBowProfile(loadout.ranged.bowProfileId);

@@ -153,9 +153,16 @@
         },
         "spareMeleeWeaponProfileId": { "$ref": "#/$defs/Identifier" },
         "weaponMissing": { "const": true },
+        "shieldMissing": { "const": true },
         "ranged": {
           "$ref": "#/$defs/RangedLoadout"
         }
+      }
+    },
+    "PresentShieldEquipmentFields": {
+      "type": "object",
+      "properties": {
+        "equipment": { "type": "object", "properties": { "shieldMissing": false } }
       }
     },
     "FrankishCombatantFields": {
@@ -2208,6 +2215,17 @@
       "else": { "properties": { "animals": false } },
       "allOf": [
         {
+          "not": {
+            "required": ["entities"],
+            "properties": {
+              "entities": {
+                "type": "array",
+                "contains": { "not": { "$ref": "#/$defs/PresentShieldEquipmentFields" } }
+              }
+            }
+          }
+        },
+        {
           "if": { "properties": { "rulesetId": { "const": "l13-mounted-charge-v1" } } },
           "else": { "properties": { "mountedChargeLoads": false } }
         },
@@ -2473,6 +2491,7 @@
                   "l13-infantry-charge-v1",
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
+                  "l19-shield-grip-v2",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1",
@@ -2520,6 +2539,7 @@
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
+                  "l19-shield-grip-v2",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1"
@@ -2544,7 +2564,12 @@
           "if": {
             "properties": {
               "rulesetId": {
-                "enum": ["l13-weapon-loss-v1", "l19-shield-grip-v1", "l13-weapon-pickup-v1"]
+                "enum": [
+                  "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
+                  "l19-shield-grip-v2",
+                  "l13-weapon-pickup-v1"
+                ]
               }
             }
           },
@@ -3808,6 +3833,17 @@
         }
       }
     },
+    "GroundShield": {
+      "type": "object",
+      "required": ["shieldId", "shieldProfileId", "positionMeters", "droppedTick"],
+      "additionalProperties": false,
+      "properties": {
+        "shieldId": { "$ref": "#/$defs/Identifier" },
+        "shieldProfileId": { "$ref": "#/$defs/Identifier" },
+        "positionMeters": { "$ref": "#/$defs/PositionMeters" },
+        "droppedTick": { "$ref": "#/$defs/Tick" }
+      }
+    },
     "GroundWeapon": {
       "type": "object",
       "required": ["weaponId", "weaponProfileId", "positionMeters", "droppedTick", "condition"],
@@ -3856,6 +3892,26 @@
         {
           "if": {
             "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l19-shield-grip-v2" } }
+          },
+          "then": { "required": ["groundShields"], "properties": { "groundShields": true } },
+          "else": {
+            "properties": {
+              "groundShields": false,
+              "ownEntities": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/PresentShieldEquipmentFields" }
+              },
+              "enemyContacts": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/PresentShieldEquipmentFields" }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
                 "enum": ["l13-infantry-charge-v1", "m2-ai-skirmish-v2", "m2-ai-skirmish-v3"]
@@ -3901,6 +3957,7 @@
                   "l13-evasive-footwork-v1",
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
+                  "l19-shield-grip-v2",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
                   "l15-reorientation-v1"
@@ -3946,7 +4003,12 @@
             "required": ["rulesetId"],
             "properties": {
               "rulesetId": {
-                "enum": ["l13-weapon-loss-v1", "l19-shield-grip-v1", "l13-weapon-pickup-v1"]
+                "enum": [
+                  "l13-weapon-loss-v1",
+                  "l19-shield-grip-v1",
+                  "l19-shield-grip-v2",
+                  "l13-weapon-pickup-v1"
+                ]
               }
             }
           },
@@ -4626,6 +4688,11 @@
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/OwnBloodMark" }
+        },
+        "groundShields": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/GroundShield" }
         },
         "groundWeapons": {
           "type": "array",

@@ -77,7 +77,9 @@ export function characterReadiness(
       staminaMovementFactor *
       injuryMovementFactor,
     weaponControl: handlingStaminaFactor * coreHandlingFactor * weaponArmFactor * weaponLoadFactor,
-    shieldControl: handlingStaminaFactor * coreHandlingFactor * shieldArmFactor * shieldLoadFactor,
+    shieldControl: equipment.shieldMissing
+      ? 0
+      : handlingStaminaFactor * coreHandlingFactor * shieldArmFactor * shieldLoadFactor,
     totalMassKilograms: resolved.totalMassKilograms,
     ...(resolved.ranged
       ? {

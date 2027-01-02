@@ -386,6 +386,11 @@ import {
   SHIELD_GRIP_MODES,
   SHIELD_GRIP_SCENARIO_ID,
 } from '../../packages/simulation/src/shieldGripScenario.js';
+import {
+  createShieldDropScenario,
+  SHIELD_DROP_MODES,
+  SHIELD_DROP_SCENARIO_ID,
+} from '../../packages/simulation/src/shieldDropScenario.js';
 import { createWeaponPickupScenario } from '../../packages/simulation/src/weaponPickupScenario.js';
 import {
   createSidearmScenario,
@@ -1304,6 +1309,8 @@ const isInfantryChargeArena = query.get('arena') === 'infantry-charge';
 const isWeaponLossArena = query.get('arena') === 'weapon-loss';
 const isWoundTimingArena = query.get('arena') === 'wound-timing';
 const isShieldGripArena = query.get('arena') === SHIELD_GRIP_SCENARIO_ID;
+const isShieldDropArena = query.get('arena') === SHIELD_DROP_SCENARIO_ID;
+const isShieldComparisonArena = isShieldGripArena || isShieldDropArena;
 const isWeaponPickupArena = query.get('arena') === 'weapon-pickup';
 const isLastArrowArena = query.get('arena') === 'last-arrow';
 const sidearmLoadout = query.get('sidearm') === 'sword' ? 'sword' : 'knife';
@@ -1582,6 +1589,13 @@ const woundTimingLabels = {
   delayed: 'Lighter earlier bruise',
 };
 const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
+const shieldDropMode = SHIELD_DROP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
+const shieldDropLabels = {
+  injured: 'Injured arm on the flank',
+  centered: 'Injured arm behind the shield',
+  healthy: 'Uninjured arm on the flank',
+  legacy: 'Injured flank under the previous rule',
+};
 const shieldGripLabels = {
   healthy: 'Uninjured shield arm',
   injured: 'Injured shield arm',
@@ -1655,7 +1669,7 @@ const hasTerrain =
   isInfantryChargeArena ||
   isWeaponLossArena ||
   isWoundTimingArena ||
-  isShieldGripArena ||
+  isShieldComparisonArena ||
   isWeaponPickupArena ||
   isLastArrowArena ||
   isVolleyYardArena ||
@@ -1770,6 +1784,7 @@ const commandArenas = [
   'weapon-loss',
   'wound-timing',
   SHIELD_GRIP_SCENARIO_ID,
+  SHIELD_DROP_SCENARIO_ID,
   'weapon-pickup',
   'last-arrow',
   'volley-yard',
@@ -1869,6 +1884,8 @@ function commandArenaHref(
   if (arena === 'wound-timing' && woundTiming !== 'immediate') params.set('timing', woundTiming);
   if (arena === SHIELD_GRIP_SCENARIO_ID && shieldGripMode !== 'injured')
     params.set('grip', shieldGripMode);
+  if (arena === SHIELD_DROP_SCENARIO_ID && shieldDropMode !== 'injured')
+    params.set('grip', shieldDropMode);
   if (arena === 'melee-cadence' && meleeCadence === 'fixed') params.set('cadence', meleeCadence);
   if (arena === 'engagement-stance' && engagementStanceLayout !== 'front')
     params.set('defense-layout', engagementStanceLayout);
@@ -2022,6 +2039,8 @@ function createCommandScenario() {
       return createWoundTimingScenario(woundTiming);
     case SHIELD_GRIP_SCENARIO_ID:
       return createShieldGripScenario(shieldGripMode);
+    case SHIELD_DROP_SCENARIO_ID:
+      return createShieldDropScenario(shieldDropMode);
     case 'weapon-pickup':
       return createWeaponPickupScenario();
     case 'melee-cadence':
@@ -3618,6 +3637,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Weapon Loss', 'weapon-loss', isWeaponLossArena),
       scenario('Wound Timing', 'wound-timing', isWoundTimingArena),
       scenario('Shield Grip', SHIELD_GRIP_SCENARIO_ID, isShieldGripArena),
+      scenario('Shield Drop', SHIELD_DROP_SCENARIO_ID, isShieldDropArena),
       scenario('Weapon Recovery', 'weapon-pickup', isWeaponPickupArena),
       scenario('Last Arrow', 'last-arrow', isLastArrowArena),
       scenario('Volley Yard', 'volley-yard', isVolleyYardArena),
@@ -4551,7 +4571,7 @@ function CommandBattle({
       )
     : undefined;
   const woundDefender =
-    isWoundTimingArena || isShieldGripArena
+    isWoundTimingArena || isShieldComparisonArena
       ? observation?.ownEntities.find(({ entityId }) => entityId === ENGAGEMENT_DEFENDER_ID)
       : undefined;
   const woundImpact = woundDefender
@@ -4568,11 +4588,11 @@ function CommandBattle({
       ? woundDefender.meleeState.phaseStartedTick
       : undefined;
   const firstShieldGripContact =
-    isShieldGripArena && woundDefender
+    isShieldComparisonArena && woundDefender
       ? observation?.meleeEvents?.find(({ targetId }) => targetId === woundDefender.entityId)
       : undefined;
   const shieldGripReadiness =
-    isShieldGripArena && woundDefender?.equipment && woundDefender.condition
+    isShieldComparisonArena && woundDefender?.equipment && woundDefender.condition
       ? characterReadiness(
           woundDefender.equipment,
           woundDefender.condition,
@@ -6571,7 +6591,7 @@ function CommandBattle({
                       isInfantryChargeArena ||
                       isWeaponLossArena ||
                       isWoundTimingArena ||
-                      isShieldGripArena ||
+                      isShieldComparisonArena ||
                       isWeaponPickupArena ||
                       isVolleyYardArena ||
                       isFireArena ||
@@ -6672,6 +6692,8 @@ function CommandBattle({
                 `Weapon Loss · ${weaponLossLabels[weaponLossLayout]}`
               ) : isWoundTimingArena ? (
                 'Wound Timing'
+              ) : isShieldDropArena ? (
+                'Shield Drop'
               ) : isShieldGripArena ? (
                 'Shield Grip'
               ) : isWeaponPickupArena ? (
@@ -8759,38 +8781,49 @@ function CommandBattle({
             </section>
           )}
 
-          {isShieldGripArena && (
-            <section className="command-preview__weather-bar" aria-label="Shield grip comparison">
+          {isShieldComparisonArena && (
+            <section
+              className="command-preview__weather-bar"
+              aria-label={isShieldDropArena ? 'Shield drop comparison' : 'Shield grip comparison'}
+            >
               <label>
-                Shield arm
+                {isShieldDropArena ? 'Trial comparison' : 'Shield arm'}
                 <select
-                  value={shieldGripMode}
+                  value={isShieldDropArena ? shieldDropMode : shieldGripMode}
                   onChange={(event) => {
-                    const next = new URL(
-                      commandArenaHref(SHIELD_GRIP_SCENARIO_ID),
-                      window.location.origin,
-                    );
+                    const arena = isShieldDropArena
+                      ? SHIELD_DROP_SCENARIO_ID
+                      : SHIELD_GRIP_SCENARIO_ID;
+                    const next = new URL(commandArenaHref(arena), window.location.origin);
                     next.searchParams.set('grip', event.target.value);
                     window.location.assign(next);
                   }}
                 >
-                  {SHIELD_GRIP_MODES.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {shieldGripLabels[mode]}
-                    </option>
-                  ))}
+                  {Object.entries(isShieldDropArena ? shieldDropLabels : shieldGripLabels).map(
+                    ([mode, label]) => (
+                      <option key={mode} value={mode}>
+                        {label}
+                      </option>
+                    ),
+                  )}
                 </select>
               </label>
               {woundDefender && (
                 <dl>
                   <div>
                     <dt>Shield hold</dt>
-                    <dd>{woundDefender.shieldBraced ? 'Braced' : 'Held unbraced'}</dd>
+                    <dd>
+                      {woundDefender.equipment?.shieldMissing
+                        ? 'Dropped'
+                        : woundDefender.shieldBraced
+                          ? 'Braced'
+                          : 'Held unbraced'}
+                    </dd>
                   </div>
                   <div>
                     <dt>Shield control</dt>
                     <dd>
-                      {shieldGripReadiness
+                      {shieldGripReadiness && !woundDefender.equipment?.shieldMissing
                         ? displayPercent(shieldGripReadiness.shieldControl)
                         : '—'}
                     </dd>
@@ -8798,8 +8831,10 @@ function CommandBattle({
                   <div>
                     <dt>Carried shield</dt>
                     <dd>
-                      {woundDefender.equipment &&
-                        getShieldProfile(woundDefender.equipment.shieldProfileId)?.label}
+                      {woundDefender.equipment?.shieldMissing
+                        ? 'None'
+                        : woundDefender.equipment &&
+                          getShieldProfile(woundDefender.equipment.shieldProfileId)?.label}
                     </dd>
                   </div>
                   <div>
@@ -8811,6 +8846,16 @@ function CommandBattle({
                     </dd>
                   </div>
                 </dl>
+              )}
+              {!!observation?.groundShields?.length && (
+                <ul aria-label="Visible shields on the ground">
+                  {observation.groundShields.map(({ shieldId, shieldProfileId, droppedTick }) => (
+                    <li key={shieldId} data-ground-shield-id={shieldId}>
+                      {getShieldProfile(shieldProfileId)?.label ?? shieldProfileId} · Dropped at
+                      tick {droppedTick}
+                    </li>
+                  ))}
+                </ul>
               )}
             </section>
           )}
@@ -11220,15 +11265,20 @@ function CommandBattle({
                   <div>
                     <dt>Shield</dt>
                     <dd>
-                      {selectedShield?.label ?? selectedEntity.equipment?.shieldProfileId ?? '—'}
+                      {selectedEntity.equipment.shieldMissing
+                        ? 'No shield'
+                        : (selectedShield?.label ??
+                          selectedEntity.equipment.shieldProfileId ??
+                          '—')}
                     </dd>
                   </div>
-                  {selectedEntity.shieldBraced !== undefined && (
-                    <div>
-                      <dt>Shield stance</dt>
-                      <dd>{selectedEntity.shieldBraced ? 'Braced' : 'Free'}</dd>
-                    </div>
-                  )}
+                  {selectedEntity.shieldBraced !== undefined &&
+                    !selectedEntity.equipment.shieldMissing && (
+                      <div>
+                        <dt>Shield stance</dt>
+                        <dd>{selectedEntity.shieldBraced ? 'Braced' : 'Free'}</dd>
+                      </div>
+                    )}
                   {selectedEntity.moraleState && selectedEntity.condition.morale !== undefined && (
                     <>
                       <div>

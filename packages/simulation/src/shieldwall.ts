@@ -25,6 +25,7 @@ export function bracedShieldIds(
           member.condition?.incapacitated !== true &&
           (member.weaponState === undefined || member.weaponState.mode === 'melee') &&
           member.equipment !== undefined &&
+          !member.equipment.shieldMissing &&
           getShieldProfile(member.equipment.shieldProfileId) !== undefined &&
           (!requireShieldGrip ||
             !member.condition?.wounds.some(({ region }) => region === 'left-arm') ||

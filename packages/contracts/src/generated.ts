@@ -417,6 +417,10 @@ export type FactionObservation = {
    */
   ownBloodMarks?: OwnBloodMark[];
   /**
+   * @maxItems 200
+   */
+  groundShields?: GroundShield[];
+  /**
    * @maxItems 400
    */
   groundWeapons?: GroundWeapon[];
@@ -788,6 +792,7 @@ export interface EquipmentLoadout {
   shieldProfileId: Identifier;
   spareMeleeWeaponProfileId?: Identifier;
   weaponMissing?: true;
+  shieldMissing?: true;
   ranged?: RangedLoadout;
 }
 export interface RangedLoadout {
@@ -1131,6 +1136,12 @@ export interface OwnBloodMark {
   tick: Tick;
   positionMeters: PositionMeters;
   intensity: number;
+}
+export interface GroundShield {
+  shieldId: Identifier;
+  shieldProfileId: Identifier;
+  positionMeters: PositionMeters;
+  droppedTick: Tick;
 }
 export interface GroundWeapon {
   weaponId: Identifier;

@@ -308,12 +308,16 @@ export function fallenBodyContact(
   });
 }
 
+export function shieldIsStowed({ weaponState }: Pick<LivingEntity, 'weaponState'>): boolean {
+  return weaponState !== undefined && weaponState.mode !== 'melee';
+}
+
 /** Condition-dependent frontal shield coverage, or the physical stowed disc. */
 export function shieldCoverageRadius(entity: LivingEntity): number {
-  if (!entity.equipment || !entity.condition) return 0;
+  if (!entity.equipment || entity.equipment.shieldMissing || !entity.condition) return 0;
   const profile = getShieldProfile(entity.equipment.shieldProfileId);
   if (!profile) return 0;
-  if (entity.weaponState && entity.weaponState.mode !== 'melee') return profile.diameterMeters / 2;
+  if (shieldIsStowed(entity)) return profile.diameterMeters / 2;
   const readiness = characterReadiness(entity.equipment, entity.condition, entity.ammunition);
   return (
     (profile.diameterMeters / 2) *
@@ -328,8 +332,8 @@ export function shieldContact(
   coverageRadiusMeters = 0.45,
 ): GeometryContact | undefined {
   const shield = entity.equipment?.shieldProfileId;
-  if (!shield) return undefined;
-  const stowed = entity.weaponState !== undefined && entity.weaponState.mode !== 'melee';
+  if (!shield || entity.equipment?.shieldMissing) return undefined;
+  const stowed = shieldIsStowed(entity);
   const braced = !stowed && entity.shieldBraced === true;
   const profile = braced || stowed ? getShieldProfile(shield) : undefined;
   if ((braced || stowed) && !profile) return undefined;
