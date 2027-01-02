@@ -79,6 +79,61 @@ describe('warrior appearance', () => {
     },
   );
 
+  it.each(['mounted-green-pike', 'cart-driver'])(
+    '%s carries the current Green Pike head tint',
+    async (asset) => {
+      const engine = new NullEngine();
+      const scene = new Scene(engine);
+      try {
+        async function fittedBody(name: string) {
+          const bytes = await readFile(new URL(`../../public/assets/${name}.glb`, import.meta.url));
+          const container = await loadWarriorContainer(bytes, scene);
+          const body = container.meshes.find(
+            (mesh): mesh is Mesh => mesh.name === 'Body' && mesh instanceof Mesh,
+          );
+          if (!body) throw new Error(`${name} body mesh is missing.`);
+          return body;
+        }
+
+        const foot = await fittedBody('green-pike');
+        const seated = await fittedBody(asset);
+        const footUvs = vertexData(foot, VertexBuffer.UVKind);
+        const seatedUvs = vertexData(seated, VertexBuffer.UVKind);
+        const seatedJoints = vertexData(seated, VertexBuffer.MatricesIndicesKind);
+        const seatedWeights = vertexData(seated, VertexBuffer.MatricesWeightsKind);
+        const head = seated.skeleton?.bones.find(({ name }) => name === 'Head')?.getIndex();
+        if (head === undefined) throw new Error(`${asset} head joint is missing.`);
+
+        // The seated atlas keeps the infantry head in its upper-right third.
+        const footHair = new Set<number>(foot.metadata.gltf.extras.strands);
+        const seatedHair = new Set<number>(seated.metadata.gltf.extras.strands);
+        const expected = new Set<number>();
+        const tintedUvs = new Set(
+          [...footHair].map((vertex) => {
+            const u = Math.fround((2 + footUvs[vertex * 2]) / 3);
+            const v = Math.fround(footUvs[vertex * 2 + 1] / 2);
+            return `${u},${v}`;
+          }),
+        );
+        for (let vertex = 0; vertex < seatedUvs.length / 2; vertex++) {
+          const u = seatedUvs[vertex * 2];
+          const v = seatedUvs[vertex * 2 + 1];
+          if (
+            seatedJoints[vertex * 4] === head &&
+            seatedWeights[vertex * 4] === 1 &&
+            tintedUvs.has(`${u},${v}`)
+          )
+            expected.add(vertex);
+        }
+        expect(expected.size).toBeGreaterThan(0);
+        expect(seatedHair).toEqual(expected);
+      } finally {
+        scene.dispose();
+        engine.dispose();
+      }
+    },
+  );
+
   it.each([
     ['green-pike', 'reed-wall', 'infantry'],
     ['green-pike-low', 'reed-wall', 'infantry'],
