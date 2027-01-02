@@ -37,6 +37,7 @@ import {
 import {
   OVERLAP_V2_RULESET_ID,
   RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
+  RAISED_BRIDGE_RANK_RULESET_ID,
   RAISED_DECK_WAYPOINTS_RULESET_ID,
   supportsRaisedBridgeCompaniesRuleset,
   supportsRaisedBridgeRuleset,
@@ -80,6 +81,37 @@ export interface RoutePreviewPoint extends GroundPointMeters {
 
 let lastTerrainKey: string | undefined;
 let lastTerrainModel: TerrainModel | undefined;
+
+let lastBridgeRank:
+  | {
+      battleId: string;
+      scenarioId: string;
+      geometry: WalkableStructureGeometry;
+    }
+  | undefined;
+
+function bridgeRankGeometry(
+  observation: FactionObservation,
+  arena: ArenaBoundsMeters,
+): WalkableStructureGeometry | undefined {
+  const { battleId, scenarioId, terrain, walkableStructure } = observation;
+  if (!terrain || !walkableStructure) return undefined;
+  // The terrain and supports are fixed for the duration of a rank battle.
+  if (lastBridgeRank?.battleId !== battleId || lastBridgeRank.scenarioId !== scenarioId) {
+    lastBridgeRank = {
+      battleId,
+      scenarioId,
+      geometry: new WalkableStructureGeometry(
+        walkableStructure,
+        arena,
+        true,
+        undefined,
+        new TerrainModel(arena, terrain),
+      ),
+    };
+  }
+  return lastBridgeRank.geometry;
+}
 
 function previewTerrainModel(
   observation: FactionObservation,
@@ -211,6 +243,7 @@ export function calculateRoutePreview(
   if (!group || !arena) return null;
 
   if (
+    observation.rulesetId === RAISED_BRIDGE_RANK_RULESET_ID ||
     (observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID &&
       group.memberIds.length === 2) ||
     (observation.rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID && group.memberIds.length === 1)
@@ -631,12 +664,16 @@ function supportedWaypointRoutePreview(
   group: ObservedGroup,
   destinations: readonly MoveWaypoint[],
 ): RoutePreview | null {
-  const company = observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID;
+  const bridgeRank = observation.rulesetId === RAISED_BRIDGE_RANK_RULESET_ID;
+  const company =
+    bridgeRank || observation.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID;
   const structure = observation.walkableStructure;
   const memberIds = group.movementMemberIds ?? group.memberIds;
   if (
     !structure ||
-    !supportsSurfaceWaypointGroup(observation.rulesetId, group.memberIds.length) ||
+    !(bridgeRank
+      ? destinations.length === 1
+      : supportsSurfaceWaypointGroup(observation.rulesetId, group.memberIds.length)) ||
     memberIds.length !== group.memberIds.length
   )
     return null;
@@ -652,16 +689,19 @@ function supportedWaypointRoutePreview(
   // The destination offsets have the same ordering as movementMemberIds.
   const offsets = group.moveDestinationOffsetsMeters;
   const stairLanding = observation.rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID;
-  const terrain = stairLanding ? undefined : previewTerrainModel(observation, arena);
-  if (company && (!terrain || offsets?.length !== memberIds.length)) return null;
-  const geometry = new WalkableStructureGeometry(
-    structure,
-    arena,
-    company,
-    undefined,
-    terrain,
-    stairLanding ? 'stair-landing' : undefined,
-  );
+  const terrain = bridgeRank || stairLanding ? undefined : previewTerrainModel(observation, arena);
+  if (company && ((!bridgeRank && !terrain) || offsets?.length !== memberIds.length)) return null;
+  const geometry = bridgeRank
+    ? bridgeRankGeometry(observation, arena)
+    : new WalkableStructureGeometry(
+        structure,
+        arena,
+        company,
+        undefined,
+        terrain,
+        stairLanding ? 'stair-landing' : undefined,
+      );
+  if (!geometry) return null;
   const radius = CHARACTER_RADIUS_METERS;
   const projectedStops = destinations.map((waypoint) => {
     const supportId = waypoint.surfaceId;

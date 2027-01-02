@@ -67,6 +67,7 @@ import {
   INFANTRY_CHARGE_RULESET_ID,
   MOUNTED_CHARGE_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
+  RAISED_BRIDGE_RANK_RULESET_ID,
   supportsCombinedSkirmishRuleset,
   supportsEngagementModes,
   supportsEngagementStance,
@@ -304,11 +305,14 @@ import {
 } from '../../packages/simulation/src/inhabitedVillageScenario.js';
 import {
   createRaisedBridgeCompanyWaypointsScenario,
+  createRaisedBridgeRankScenario,
   createRaisedBridgeScenario,
   RAISED_BRIDGE_COMPANY_SCENARIO_ID,
   RAISED_BRIDGE_DECK_DESTINATION,
   RAISED_BRIDGE_NORTH_DESTINATION,
   RAISED_BRIDGE_NORTH_RAMP_ID,
+  RAISED_BRIDGE_RANK_NORTH_DESTINATION,
+  RAISED_BRIDGE_RANK_SCENARIO_ID,
   RAISED_BRIDGE_SCENARIO_ID,
   RAISED_BRIDGE_SOUTH_RAMP_ID,
 } from '../../packages/simulation/src/raisedBridgeScenario.js';
@@ -646,6 +650,18 @@ function battlefieldDestinations(
 const OUTSIDE_SELECTION_DESTINATION = 'A selected group’s destination is outside the arena.';
 
 const IMPASSABLE_SELECTION_DESTINATION = 'A selected group’s destination is in impassable terrain.';
+const BRIDGE_RANK_DESTINATION_UNAVAILABLE = 'Choose a bank with enough room for the whole rank.';
+
+function bridgeRankDestinationUnavailable(
+  observation: FactionObservation,
+  group: ObservedGroup | undefined,
+  destination: GroundPointMeters,
+  surfaceId: string,
+): string | undefined {
+  if (observation.rulesetId !== RAISED_BRIDGE_RANK_RULESET_ID || !group) return;
+  const preview = calculateMovePreview(observation, group.groupId, destination, surfaceId);
+  return preview?.kind === 'unreachable' ? BRIDGE_RANK_DESTINATION_UNAVAILABLE : undefined;
+}
 
 function sharedMoveDestinationUnavailable(
   observation: FactionObservation,
@@ -1365,15 +1381,20 @@ const isRaisedDeckGroupsArena = query.get('arena') === 'raised-deck-groups';
 const isRaisedDeckStairArena = query.get('arena') === 'raised-deck-stair-exchange';
 const isRaisedDeckRampArena = query.get('arena') === 'raised-deck-ramp';
 const isRaisedBridgeCompanyArena = query.get('arena') === RAISED_BRIDGE_COMPANY_SCENARIO_ID;
+const isRaisedBridgeRankArena = query.get('arena') === RAISED_BRIDGE_RANK_SCENARIO_ID;
 const isRaisedBridgeArena =
-  query.get('arena') === RAISED_BRIDGE_SCENARIO_ID || isRaisedBridgeCompanyArena;
+  query.get('arena') === RAISED_BRIDGE_SCENARIO_ID ||
+  isRaisedBridgeCompanyArena ||
+  isRaisedBridgeRankArena;
 const bridgeBriefing = isBridgeFordArena
   ? 'Select the line and click the near and far ends of the timber causeway or the shallow ford to place Move waypoints. Then click the far bank.'
-  : isRaisedBridgeCompanyArena
-    ? 'Select the rank and click the far bank. Move takes both ramps and reforms the line on arrival.'
-    : isRaisedBridgeArena
-      ? 'Select the walker and click the deck. Once the walker reaches it, click the far bank to descend the opposite ramp. From the starting bank, clicking ground on the far bank takes the ford.'
-      : undefined;
+  : isRaisedBridgeRankArena
+    ? 'Select the six-warrior rank and click the far bank. They cross the ramps in single file and reform on arrival.'
+    : isRaisedBridgeCompanyArena
+      ? 'Select the rank and click the far bank. Move takes both ramps and reforms the line on arrival.'
+      : isRaisedBridgeArena
+        ? 'Select the walker and click the deck. Once the walker reaches it, click the far bank to descend the opposite ramp. From the starting bank, clicking ground on the far bank takes the ford.'
+        : undefined;
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isKnightsTowerArena = query.get('arena') === KNIGHTS_TOWER_SCENARIO_ID;
@@ -1850,7 +1871,7 @@ const supportsRanged =
   isRangedDrill ||
   isRangedSkirmish ||
   isRaisedDeckCombatArena ||
-  (isRaisedBridgeArena && !isRaisedBridgeCompanyArena) ||
+  (isRaisedBridgeArena && !isRaisedBridgeCompanyArena && !isRaisedBridgeRankArena) ||
   (supportsPerception && !isRaisedDeckArena);
 const skirmishSize = query.get('size') === '40' ? 40 : 12;
 const isSpearmanArtPreview =
@@ -1904,6 +1925,7 @@ const commandArenas = [
   'raised-deck',
   RAISED_BRIDGE_SCENARIO_ID,
   RAISED_BRIDGE_COMPANY_SCENARIO_ID,
+  RAISED_BRIDGE_RANK_SCENARIO_ID,
   'raised-deck-groups',
   'raised-deck-stair-exchange',
   'raised-deck-ramp',
@@ -2149,6 +2171,8 @@ function createCommandScenario() {
       return createRaisedBridgeScenario();
     case RAISED_BRIDGE_COMPANY_SCENARIO_ID:
       return createRaisedBridgeCompanyWaypointsScenario();
+    case RAISED_BRIDGE_RANK_SCENARIO_ID:
+      return createRaisedBridgeRankScenario();
     case 'raised-deck-groups':
       return createRaisedDeckGroupsScenario();
     case 'raised-deck-stair-exchange':
@@ -3852,13 +3876,14 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario(
         'Raised Bridge',
         RAISED_BRIDGE_SCENARIO_ID,
-        isRaisedBridgeArena && !isRaisedBridgeCompanyArena,
+        isRaisedBridgeArena && !isRaisedBridgeCompanyArena && !isRaisedBridgeRankArena,
       ),
       scenario(
         'Raised Bridge formation',
         RAISED_BRIDGE_COMPANY_SCENARIO_ID,
         isRaisedBridgeCompanyArena,
       ),
+      scenario('Raised Bridge rank', RAISED_BRIDGE_RANK_SCENARIO_ID, isRaisedBridgeRankArena),
       scenario(
         'Raised Deck combat',
         'raised-deck-combat',
@@ -4190,9 +4215,11 @@ function CommandBattle({
   const [destinationZ, setDestinationZ] = useState(
     isRaisedBridgeArena
       ? String(
-          (isRaisedBridgeCompanyArena
-            ? RAISED_BRIDGE_NORTH_DESTINATION
-            : RAISED_BRIDGE_DECK_DESTINATION
+          (isRaisedBridgeRankArena
+            ? RAISED_BRIDGE_RANK_NORTH_DESTINATION
+            : isRaisedBridgeCompanyArena
+              ? RAISED_BRIDGE_NORTH_DESTINATION
+              : RAISED_BRIDGE_DECK_DESTINATION
           ).z,
         )
       : isRaisedDeckArena
@@ -5621,12 +5648,19 @@ function CommandBattle({
     !Number.isFinite(enteredDestination.x) ||
     !Number.isFinite(enteredDestination.z)
       ? 'Enter destination coordinates.'
-      : observation && commandGroups.length > 1
-        ? sharedMoveDestinationUnavailable(
-            observation,
-            battlefieldDestinations(observation, commandGroups, enteredDestination),
-            terrainModel,
-          )
+      : observation
+        ? commandGroups.length > 1
+          ? sharedMoveDestinationUnavailable(
+              observation,
+              battlefieldDestinations(observation, commandGroups, enteredDestination),
+              terrainModel,
+            )
+          : bridgeRankDestinationUnavailable(
+              observation,
+              commandGroups[0],
+              enteredDestination,
+              destinationSurfaceId,
+            )
         : undefined);
   const combatUnavailable =
     commandUnavailable ??
@@ -6362,10 +6396,11 @@ function CommandBattle({
     send({ kind: 'submit-command', command });
   }
 
-  function clearSharedMoveDestinationNotice() {
+  function clearMoveDestinationNotice() {
     if (
       fieldOrderNotice === OUTSIDE_SELECTION_DESTINATION ||
-      fieldOrderNotice === IMPASSABLE_SELECTION_DESTINATION
+      fieldOrderNotice === IMPASSABLE_SELECTION_DESTINATION ||
+      fieldOrderNotice === BRIDGE_RANK_DESTINATION_UNAVAILABLE
     )
       setFieldOrderNotice('');
   }
@@ -6400,10 +6435,11 @@ function CommandBattle({
     const placements = battlefieldDestinations(current, groups, enteredDestination);
     if (
       placements.length !== groups.length ||
-      sharedMoveDestinationUnavailable(current, placements, terrainModel)
+      sharedMoveDestinationUnavailable(current, placements, terrainModel) ||
+      bridgeRankDestinationUnavailable(current, groups[0], enteredDestination, destinationSurfaceId)
     )
       return;
-    clearSharedMoveDestinationNotice();
+    clearMoveDestinationNotice();
     for (const { group, destination } of placements) {
       submitOrder(
         {
@@ -6552,12 +6588,14 @@ function CommandBattle({
     const z = Math.round(point.z * 100) / 100;
     const placements = battlefieldDestinations(current, groups, { x, z });
     if (placements.length !== groups.length) return;
-    const destinationUnavailable = sharedMoveDestinationUnavailable(
-      current,
-      placements,
-      terrainModel,
-      gesture?.appendWaypoint ? lifecyclesRef.current : undefined,
-    );
+    const destinationUnavailable =
+      sharedMoveDestinationUnavailable(
+        current,
+        placements,
+        terrainModel,
+        gesture?.appendWaypoint ? lifecyclesRef.current : undefined,
+      ) ??
+      bridgeRankDestinationUnavailable(current, groups[0], { x, z }, point.surfaceId ?? 'ground');
     if (destinationUnavailable) {
       setFieldOrderNotice(destinationUnavailable);
       return;
@@ -6894,6 +6932,8 @@ function CommandBattle({
                 'Weather field · Stationary sight line'
               ) : isWinterMeadowArena ? (
                 `Winter Meadow · ${winterLayout === 'dry' ? 'Dry meadow' : winterLayout === 'snow' ? 'Settled snow' : 'Falling snow'}`
+              ) : isRaisedBridgeRankArena ? (
+                'Raised Bridge · Six-warrior rank'
               ) : isRaisedBridgeArena ? (
                 isRaisedBridgeCompanyArena ? (
                   'Raised Bridge · Formation crossing'
@@ -8020,6 +8060,7 @@ function CommandBattle({
                     disabled={ordersDisabled || selectedGroupOnFerry}
                     onChange={(event) => {
                       setDestinationSurfaceId(event.target.value);
+                      clearMoveDestinationNotice();
                       clearDraftRoutePreview();
                     }}
                   >
@@ -8044,7 +8085,7 @@ function CommandBattle({
                     value={destinationX}
                     onChange={(event) => {
                       setDestinationX(event.target.value);
-                      clearSharedMoveDestinationNotice();
+                      clearMoveDestinationNotice();
                       clearDraftRoutePreview();
                     }}
                   />
@@ -8059,7 +8100,7 @@ function CommandBattle({
                     value={destinationZ}
                     onChange={(event) => {
                       setDestinationZ(event.target.value);
-                      clearSharedMoveDestinationNotice();
+                      clearMoveDestinationNotice();
                       clearDraftRoutePreview();
                     }}
                   />

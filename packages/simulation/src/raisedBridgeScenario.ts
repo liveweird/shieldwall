@@ -3,6 +3,8 @@ import { createPerceptionScenario } from './demoScenario.js';
 import {
   RAISED_BRIDGE_COMPANIES_RULESET_ID,
   RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
+  RAISED_BRIDGE_RANK_RULESET_ID,
+  RAISED_BRIDGE_RANK_SIZE,
   RAISED_BRIDGE_RULESET_ID,
 } from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
@@ -10,6 +12,9 @@ import { GROUND_SUPPORT_ID } from './walkableStructure.js';
 
 export const RAISED_BRIDGE_SCENARIO_ID = 'raised-bridge';
 export const RAISED_BRIDGE_COMPANY_SCENARIO_ID = 'raised-bridge-company';
+export const RAISED_BRIDGE_RANK_SCENARIO_ID = 'raised-bridge-rank';
+export const RAISED_BRIDGE_RANK_NORTH_DESTINATION = { x: -6, z: 14 } as const;
+export const RAISED_BRIDGE_RANK_SOUTH_DESTINATION = { x: -6, z: -14 } as const;
 export const RAISED_BRIDGE_COMPANY_GROUP_ID = 'reed-bridge-company';
 export const RAISED_BRIDGE_PARTNER_ID = 'reed-bridge-partner';
 export const RAISED_BRIDGE_GROUND_ID = GROUND_SUPPORT_ID;
@@ -168,5 +173,41 @@ export function createRaisedBridgeCompanyWaypointsScenario(
   return {
     ...createRaisedBridgeCompanyScenario(layout),
     rulesetId: RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
+  };
+}
+
+/** A full bank rank takes the existing ramps in single file and reforms on the far bank. */
+export function createRaisedBridgeRankScenario(
+  layout: RaisedBridgeLayout = 'blocked-ford',
+): Scenario {
+  const scenario = createRaisedBridgeCompanyScenario(layout);
+  const [walker, , watch] = scenario.entities;
+  const rank = Array.from({ length: RAISED_BRIDGE_RANK_SIZE }, (_, index) => ({
+    ...structuredClone(walker),
+    entityId: `reed-bridge-file-${index + 1}`,
+    positionMeters: {
+      x: RAISED_BRIDGE_RANK_SOUTH_DESTINATION.x + index - (RAISED_BRIDGE_RANK_SIZE - 1) / 2,
+      y: 0,
+      z: RAISED_BRIDGE_RANK_SOUTH_DESTINATION.z,
+    },
+  }));
+  const entities = [...rank, watch];
+  return {
+    ...scenario,
+    scenarioId: RAISED_BRIDGE_RANK_SCENARIO_ID,
+    rulesetId: RAISED_BRIDGE_RANK_RULESET_ID,
+    entities,
+    groups: [
+      {
+        ...scenario.groups[0],
+        memberIds: rank.map(({ entityId }) => entityId),
+        initialFormation: { filesPerRank: RAISED_BRIDGE_RANK_SIZE, facingRadians: 0 },
+      },
+      scenario.groups[1],
+    ],
+    surfaceAssignments: entities.map(({ entityId }) => ({
+      entityId,
+      supportId: RAISED_BRIDGE_GROUND_ID,
+    })),
   };
 }

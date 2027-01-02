@@ -191,6 +191,8 @@ import {
   RAISED_BRIDGE_RULESET_ID,
   RAISED_BRIDGE_COMPANIES_RULESET_ID,
   RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID,
+  RAISED_BRIDGE_RANK_RULESET_ID,
+  RAISED_BRIDGE_RANK_SIZE,
   supportsRaisedBridgeCompaniesRuleset,
   supportsRaisedBridgeRuleset,
   OVERLAP_RULESET_ID,
@@ -613,6 +615,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case RAISED_BRIDGE_RULESET_ID:
     case RAISED_BRIDGE_COMPANIES_RULESET_ID:
     case RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID:
+    case RAISED_BRIDGE_RANK_RULESET_ID:
       return rulesetId;
     case ROCK_SHELTER_RULESET_ID:
       return ROCK_SHELTER_RULESET_ID;
@@ -4426,7 +4429,10 @@ export class BattleSession {
     group: GroupState,
     order: Extract<GroupOrder, { kind: 'move' }>,
   ): (readonly SurfaceRouteStep[])[] | undefined {
-    if (this.supportsCompanyWaypoints(group))
+    if (
+      this.supportsCompanyWaypoints(group) ||
+      this.scenario.rulesetId === RAISED_BRIDGE_RANK_RULESET_ID
+    )
       return planBridgeCompanyLeg(
         this.walkableStructure!,
         this.bridgeCompanyOrigins(group),
@@ -11039,8 +11045,14 @@ function validateScenarioReferences(
       group.memberIds.length !== 1
     )
       invalidScenario(`Raised deck group ${group.groupId} must remain a singleton.`);
-    if (supportsRaisedBridgeCompaniesRuleset(scenario.rulesetId) && group.memberIds.length > 2)
-      invalidScenario(`Raised bridge group ${group.groupId} supports at most two warriors.`);
+    if (supportsRaisedBridgeCompaniesRuleset(scenario.rulesetId)) {
+      if (scenario.rulesetId === RAISED_BRIDGE_RANK_RULESET_ID) {
+        if (group.memberIds.length > RAISED_BRIDGE_RANK_SIZE)
+          invalidScenario(`Raised bridge group ${group.groupId} supports at most six warriors.`);
+      } else if (group.memberIds.length > 2) {
+        invalidScenario(`Raised bridge group ${group.groupId} supports at most two warriors.`);
+      }
+    }
     if (
       supportsDynamicGroups(scenario.rulesetId) &&
       GROUP_CREATION_PREFIXES.some((prefix) => group.groupId.startsWith(prefix))
