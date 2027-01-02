@@ -1,3 +1,4 @@
+import { KnightsTowerGuardControls, KnightsTowerRouteGuide } from './KnightsTowerControls.js';
 import { enemyOrderLabels, enemySelectionKey, useEnemyTargeting } from './useEnemyTargeting.js';
 import {
   BattlefieldCommandBar,
@@ -5,6 +6,14 @@ import {
   type BattlefieldCommandIcon,
 } from './BattlefieldCommandBar';
 import { ScenarioLibrary, type ScenarioGroup } from './ScenarioLibrary';
+import { CombatLogPanel } from './CombatLogPanel.js';
+import {
+  FireStatus,
+  GateStatus,
+  ObservedConditions,
+  ScoutedContacts,
+} from './ObservedEnvironmentPanels.js';
+import { displayPercent, displayWoundPart } from './observationFormatting.js';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   MAX_MOVE_WAYPOINTS,
@@ -355,19 +364,13 @@ import {
 } from '../../packages/simulation/src/raisedDeckRampScenario.js';
 import { createTowerCompaniesScenario } from '../../packages/simulation/src/towerCompaniesScenario.js';
 import { createRockShelterScenario } from '../../packages/simulation/src/rockShelterScenario.js';
-import {
-  createTowerScenario,
-  TOWER_INTERIOR_DESTINATION,
-  TOWER_PLATFORM_DESTINATION,
-} from '../../packages/simulation/src/towerScenario.js';
+import { createTowerScenario } from '../../packages/simulation/src/towerScenario.js';
 import {
   createKnightsTowerRankScenario,
   createKnightsTowerScenario,
-  isKnightsTowerScenario,
   KNIGHTS_TOWER_COMPANY_ID,
   KNIGHTS_TOWER_RANK_SCENARIO_ID,
   KNIGHTS_TOWER_SCENARIO_ID,
-  KNIGHTS_TOWER_YARD_DESTINATION,
 } from '../../packages/simulation/src/knightsTowerScenario.js';
 import {
   CLEARANCE_TRIAL_LAYOUTS,
@@ -554,7 +557,6 @@ import {
   SANDBOX_CONDITIONS,
 } from '../../packages/simulation/src/sandboxScenario.js';
 import { TerrainModel } from '../../packages/simulation/src/terrain.js';
-import { snowCoverFraction } from '../../packages/simulation/src/environment.js';
 import { characterReadiness } from '../../packages/simulation/src/characterCondition.js';
 import {
   getArrowProfile,
@@ -1482,7 +1484,9 @@ const bridgeBriefing = isBridgeFordArena
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
 const isKnightsTowerRankArena = query.get('arena') === KNIGHTS_TOWER_RANK_SCENARIO_ID;
-const isKnightsTowerArena = isKnightsTowerScenario(query.get('arena'));
+const towerRankGuardSetup = query.get('tower-guards') === 'guarded' ? 'guarded' : 'clear';
+const isKnightsTowerArena =
+  query.get('arena') === KNIGHTS_TOWER_SCENARIO_ID || isKnightsTowerRankArena;
 const isTowerArena =
   query.get('arena') === 'watchtower' || isTowerCompaniesArena || isKnightsTowerArena;
 const isRockShelterArena = query.get('arena') === 'split-rock-shelter';
@@ -2159,6 +2163,8 @@ function commandArenaHref(
   if (arena === 'weather' || arena === 'weather-ford') params.set('weather', selectedWeather);
   if (arena === 'winter-meadow' && winterLayout !== 'dry')
     params.set('winter-layout', winterLayout);
+  if (arena === KNIGHTS_TOWER_RANK_SCENARIO_ID && towerRankGuardSetup === 'guarded')
+    params.set('tower-guards', towerRankGuardSetup);
   if (arena === 'clearance-trial' && clearanceLayout !== 'posts')
     params.set('clearance-layout', clearanceLayout);
   if (arena === 'formation-contact') {
@@ -2355,7 +2361,7 @@ function createCommandScenario() {
     case KNIGHTS_TOWER_SCENARIO_ID:
       return createKnightsTowerScenario();
     case KNIGHTS_TOWER_RANK_SCENARIO_ID:
-      return createKnightsTowerRankScenario();
+      return createKnightsTowerRankScenario(towerRankGuardSetup);
     case 'winter-meadow':
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
@@ -3949,34 +3955,6 @@ function describeFormation(formation: FormationSpec, capitalize = false): string
   const name = shape === 'wedge' ? 'wedge' : stance;
   if (!name) return dimensions;
   return `${capitalize ? name[0].toUpperCase() + name.slice(1) : name} · ${dimensions}`;
-}
-
-function displayPercent(value: number): string {
-  return `${(value * 100).toFixed(1)}%`;
-}
-
-function describeLight(lux: number): string {
-  if (lux < 1) return 'Moonlight';
-  if (lux < 3_000) return 'Storm-darkened day';
-  return 'Daylight';
-}
-
-function describeRain(millimetersPerHour: number): string {
-  if (millimetersPerHour < 0.1) return 'None';
-  if (millimetersPerHour < 10) return 'Light';
-  if (millimetersPerHour < 25) return 'Steady';
-  return 'Heavy';
-}
-
-function describeWind(metersPerSecond: number): string {
-  if (metersPerSecond < 1) return 'Calm';
-  if (metersPerSecond < 4) return 'Breeze';
-  if (metersPerSecond < 8) return 'Fresh';
-  return 'Strong';
-}
-
-function displayWoundPart(value: string): string {
-  return value.replaceAll('-', ' ');
 }
 
 function leadershipTitle(role: string | undefined): string {
@@ -7278,7 +7256,6 @@ function CommandBattle({
   const controlsDisabled = status !== 'ready' || battleEnded || !clock;
   const tick = observation?.tick;
   const gameSeconds = observation ? observation.tick / observation.tickHz : null;
-  const environment = observation?.environment;
   const observedGate = observation?.structures?.find(
     ({ obstacle }) => obstacle.obstacleId === 'timber-gate',
   );
@@ -7304,12 +7281,6 @@ function CommandBattle({
   const deliveryLoadStatus = deliveryCamel?.packGear?.loaded
     ? `${PACK_DELIVERY_SIDE_MASS_KG * 2} kg pair loaded`
     : 'empty saddle';
-  const windSpeed = environment
-    ? Math.hypot(
-        environment.forcing.windMetersPerSecond.x,
-        environment.forcing.windMetersPerSecond.z,
-      )
-    : null;
 
   return (
     <main className="command-preview">
@@ -8255,24 +8226,10 @@ function CommandBattle({
             )}
 
             {isKnightsTowerArena && selectedGroup?.groupId === KNIGHTS_TOWER_COMPANY_ID && (
-              <section className="command-preview__notice" aria-label="Knight’s Tower route">
-                <p>
-                  Set Destination level and coordinates, then choose Issue move. Wait for arrival at
-                  each stop. Click open ground or the visible deck to move directly to that level.
-                </p>
-                <ol>
-                  <li>Courtyard · Ground · {displayPoint(KNIGHTS_TOWER_YARD_DESTINATION)}</li>
-                  <li>Tower room · Ground · {displayPoint(TOWER_INTERIOR_DESTINATION)}</li>
-                  <li>
-                    Fighting deck · Raised platform · {displayPoint(TOWER_PLATFORM_DESTINATION)}
-                  </li>
-                </ol>
-                <p>
-                  {isKnightsTowerRankArena &&
-                    'The company starts in two files and uses the stair in single file. '}
-                  To descend the south stair and return, use the courtyard destination again.
-                </p>
-              </section>
+              <KnightsTowerRouteGuide
+                rankSetup={isKnightsTowerRankArena ? towerRankGuardSetup : undefined}
+                formatPoint={displayPoint}
+              />
             )}
 
             {isMarshBasinRankArena && selectedGroup?.groupId === MARSH_BASIN_GROUP_ID && (
@@ -9038,6 +8995,13 @@ function CommandBattle({
               </label>
               <span>Changing conditions restarts the same march, archers and sight line.</span>
             </section>
+          )}
+
+          {isKnightsTowerRankArena && (
+            <KnightsTowerGuardControls
+              setup={towerRankGuardSetup}
+              arenaHref={commandArenaHref(KNIGHTS_TOWER_RANK_SCENARIO_ID)}
+            />
           )}
 
           {isRaisedDeckArena && !isRaisedBridgeArena && !isKnightsTowerArena && (
@@ -11240,219 +11204,31 @@ function CommandBattle({
             isStructuresArena ||
             isFireLightingArena ||
             isCustomArena) && (
-            <section className="command-preview__panel" aria-labelledby="conditions-title">
-              <div className="command-preview__panel-heading">
-                <h2 id="conditions-title">Observed conditions</h2>
-                <span>Tick {tick ?? '—'}</span>
-              </div>
-              {environment ? (
-                <dl className="command-preview__conditions">
-                  <div>
-                    <dt>Light</dt>
-                    <dd>
-                      {isFireLightingArena
-                        ? fireLightingLabels[fireLightingPreset]
-                        : describeLight(environment.forcing.illuminanceLux)}{' '}
-                      ·{' '}
-                      {environment.forcing.illuminanceLux < 1
-                        ? environment.forcing.illuminanceLux.toFixed(3)
-                        : environment.forcing.illuminanceLux.toFixed(0)}{' '}
-                      lx
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Ambient sight limit</dt>
-                    <dd>{environment.ambientSightRangeMeters.toFixed(1)} m estimated</dd>
-                  </div>
-                  <div>
-                    <dt>Rain</dt>
-                    <dd>
-                      {describeRain(environment.forcing.rainMillimetersPerHour)} ·{' '}
-                      {environment.forcing.rainMillimetersPerHour.toFixed(1)} mm/h
-                    </dd>
-                  </div>
-                  {isWinterMeadowArena && (
-                    <>
-                      <div>
-                        <dt>Snowfall</dt>
-                        <dd>
-                          {(environment.forcing.snowfallMillimetersPerHour ?? 0).toFixed(1)} mm/h
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Snow depth</dt>
-                        <dd>{(environment.snowDepthMillimeters ?? 0).toFixed(1)} mm</dd>
-                      </div>
-                      <div>
-                        <dt>Snow cover</dt>
-                        <dd>
-                          {displayPercent(snowCoverFraction(environment.snowDepthMillimeters))}
-                        </dd>
-                      </div>
-                    </>
-                  )}
-                  <div>
-                    <dt>Wind</dt>
-                    <dd>
-                      {describeWind(windSpeed ?? 0)} · {(windSpeed ?? 0).toFixed(1)} m/s
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Air</dt>
-                    <dd>{displayPercent(environment.forcing.relativeHumidityFraction)} humidity</dd>
-                  </div>
-                  <div>
-                    <dt>Ground</dt>
-                    <dd>{displayPercent(environment.groundWetnessFraction)} wet</dd>
-                  </div>
-                  {(isFireArena || isStructuresArena || observation?.fireEffects !== undefined) && (
-                    <>
-                      <div>
-                        <dt>Observed fire</dt>
-                        <dd>{observation?.fireEffects?.length ?? 0} visible effects</dd>
-                      </div>
-                      <div>
-                        <dt>Flame / smoke</dt>
-                        <dd>
-                          {observation?.fireEffects?.filter(({ kind }) => kind === 'flame')
-                            .length ?? 0}
-                          {' / '}
-                          {observation?.fireEffects?.filter(({ kind }) => kind === 'smoke')
-                            .length ?? 0}
-                        </dd>
-                      </div>
-                    </>
-                  )}
-                </dl>
-              ) : (
-                <p>Waiting for observed conditions.</p>
-              )}
-            </section>
+            <ObservedConditions
+              observation={observation}
+              lightLabel={isFireLightingArena ? fireLightingLabels[fireLightingPreset] : undefined}
+              showSnow={isWinterMeadowArena}
+              showFire={isFireArena || isStructuresArena || observation?.fireEffects !== undefined}
+            />
           )}
           {(isStructuresArena || isFireLightingArena || observedGate !== undefined) && (
-            <section
-              className="command-preview__panel command-preview__structure-status"
-              aria-labelledby="structure-status-title"
-              data-gate-state={observedGate?.status}
-              data-gate-visibility={observedGate?.visibility}
-              data-gate-observed-tick={observedGate?.observedTick}
-            >
-              <div className="command-preview__panel-heading">
-                <h2 id="structure-status-title">Timber gate</h2>
-                <span>Faction observation</span>
-              </div>
-              {observedGate ? (
-                <dl className="command-preview__conditions">
-                  <div>
-                    <dt>Gate state</dt>
-                    <dd className={`is-${observedGate.status}`}>
-                      {observedGate.status[0].toUpperCase() + observedGate.status.slice(1)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Sighting</dt>
-                    <dd>
-                      {observedGate.visibility === 'visible'
-                        ? `Visible now · tick ${observedGate.observedTick}`
-                        : `Last seen · tick ${observedGate.observedTick}`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Known passage</dt>
-                    <dd>
-                      {observation?.obstacles?.some(
-                        ({ obstacleId }) => obstacleId === observedGate.obstacle.obstacleId,
-                      )
-                        ? 'Blocked'
-                        : 'Open'}
-                    </dd>
-                  </div>
-                </dl>
-              ) : (
-                <p>Waiting for a faction observation of the gate.</p>
-              )}
-              {isStructuresArena && (
-                <p className="command-preview__structure-guidance">
-                  Reed crossing begins at X −0.5, Z 10. Preview X −0.5, Z −9 to inspect the known
-                  passage before and after the gate falls.
-                </p>
-              )}
-            </section>
+            <GateStatus
+              observedGate={observedGate}
+              obstacles={observation?.obstacles}
+              showGuidance={isStructuresArena}
+            />
           )}
           {isFireArena && (
-            <section
-              className="command-preview__panel command-preview__fire-status"
-              aria-labelledby="fire-status-title"
-            >
-              <div className="command-preview__panel-heading">
-                <h2 id="fire-status-title">Fire line</h2>
-                <span>Observed only</span>
-              </div>
-              <dl className="command-preview__conditions">
-                <div>
-                  <dt>Burn injuries</dt>
-                  <dd>
-                    {observation?.ownEntities.reduce(
-                      (count, entity) =>
-                        count +
-                        (entity.condition?.wounds.some(({ kind }) => kind === 'burn') ? 1 : 0),
-                      0,
-                    ) ?? 0}{' '}
-                    Reed warriors
-                  </dd>
-                </div>
-                <div>
-                  <dt>Shaken / routing</dt>
-                  <dd>
-                    {observation?.ownEntities.filter(
-                      ({ moraleState }) =>
-                        moraleState?.status === 'shaken' || moraleState?.status === 'routing',
-                    ).length ?? 0}
-                  </dd>
-                </div>
-              </dl>
-              <p className="command-preview__fire-guidance">
-                Withdraw Reed archers to X 0, Z 17 before the flame front takes hold, or hold and
-                observe how panic spreads through the line.
-              </p>
-              <button
-                type="button"
-                disabled={!observation?.ownGroups.some(({ groupId }) => groupId === 'reed-archers')}
-                onClick={() => {
-                  chooseGroup('reed-archers');
-                  setDestinationX('0');
-                  setDestinationZ('17');
-                }}
-              >
-                Prepare archer withdrawal
-              </button>
-            </section>
+            <FireStatus
+              observation={observation}
+              onPrepareWithdrawal={() => {
+                chooseGroup('reed-archers');
+                setDestinationX('0');
+                setDestinationZ('17');
+              }}
+            />
           )}
-          {supportsPerception && (
-            <section className="command-preview__panel" aria-labelledby="contacts-title">
-              <div className="command-preview__panel-heading">
-                <h2 id="contacts-title">Scouted contacts</h2>
-              </div>
-              {observation?.enemyContacts.length ? (
-                <ul className="command-preview__lifecycles" aria-label="Enemy sightings">
-                  {observation.enemyContacts.map((contact) => (
-                    <li key={contact.entityId}>
-                      <div>
-                        <strong>{contact.entityId}</strong>
-                        <span>{contact.visibility === 'visible' ? 'Visible' : 'Last seen'}</span>
-                      </div>
-                      <p>
-                        X {contact.positionMeters.x.toFixed(1)}, Z{' '}
-                        {contact.positionMeters.z.toFixed(1)} m · Tick {contact.observedTick}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p>No enemies sighted.</p>
-              )}
-            </section>
-          )}
+          {supportsPerception && <ScoutedContacts enemyContacts={observation?.enemyContacts} />}
           {isFerryArena && ownedFerry && (
             <section className="command-preview__panel" aria-labelledby="ferry-title">
               <div className="command-preview__panel-heading">
@@ -11896,122 +11672,15 @@ function CommandBattle({
             </section>
           )}
           {isCombatArena && (
-            <section className="command-preview__panel" aria-labelledby="melee-title">
-              <div className="command-preview__panel-heading">
-                <h2 id="melee-title">Combat log</h2>
-              </div>
-              {supportsShieldwall && (
-                <p>
-                  Braced shields (selected group):{' '}
-                  {selectedMembers.filter((member) => member.shieldBraced).length} /{' '}
-                  {selectedMembers.length}
-                </p>
-              )}
-              {supportsRanged && (
-                <div className="command-preview__ranged-summary">
-                  <p>
-                    <span>Group arrows remaining</span> <strong>{groupArrows}</strong>
-                  </p>
-                  <p>
-                    <span>Arrows in flight</span>{' '}
-                    <strong>{observation?.projectiles?.length ?? 0}</strong>
-                  </p>
-                  {observation?.rangedEvents?.length ? (
-                    <ol className="command-preview__lifecycles" aria-label="Recent ranged events">
-                      {[...observation.rangedEvents]
-                        .reverse()
-                        .slice(0, 4)
-                        .map((event) => (
-                          <li key={event.eventId}>
-                            <div>
-                              <strong>
-                                {event.kind === 'release'
-                                  ? 'Arrow released'
-                                  : event.friendlyFire
-                                    ? 'Friendly fire'
-                                    : displayWoundPart(event.result)}
-                              </strong>
-                              <span>Tick {event.tick}</span>
-                            </div>
-                            <p>
-                              {event.kind === 'release'
-                                ? (event.shooterId ?? 'Observed arrow')
-                                : `${event.targetId ?? 'Observed contact'}${event.region ? ` · ${displayWoundPart(event.region)}` : ''}`}
-                            </p>
-                          </li>
-                        ))}
-                    </ol>
-                  ) : (
-                    <p>No observed arrows yet.</p>
-                  )}
-                </div>
-              )}
-              {supportsMorale && (
-                <p>
-                  {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} routing:{' '}
-                  {observation?.ownEntities.filter(
-                    (entity) =>
-                      entity.moraleState?.status === 'routing' && !entity.condition?.incapacitated,
-                  ).length ?? 0}
-                </p>
-              )}
-              {ownCriticalCasualtyLabel ? (
-                <p>{ownCriticalCasualtyLabel}</p>
-              ) : (
-                <p>
-                  {observation?.factionId === 'hill' ? 'Hill' : 'Reed'} incapacitated:{' '}
-                  {observation?.ownEntities.filter((entity) => entity.condition?.incapacitated)
-                    .length ?? 0}
-                </p>
-              )}
-              <p>
-                {observation?.factionId === 'hill' ? 'Reed' : 'Hill'} incapacitated (observed):{' '}
-                {observation?.enemyContacts.filter(
-                  (contact) => contact.meleeState?.phase === 'incapacitated',
-                ).length ?? 0}
-              </p>
-              {observation?.ownEntities
-                .filter((entity) => entity.condition?.incapacitated)
-                .map((entity) => (
-                  <p key={entity.entityId}>
-                    {entity.entityId} ·{' '}
-                    {observation.ownFatalities &&
-                      (observation.ownFatalities.some(
-                        ({ entityId }) => entityId === entity.entityId,
-                      )
-                        ? 'Fatal · '
-                        : 'Incapacitated · ')}
-                    {entity.condition?.wounds.length ?? 0} wounds ·{' '}
-                    {displayPercent(entity.condition?.bloodLossFraction ?? 0)} blood loss
-                  </p>
-                ))}
-              {observation?.meleeEvents?.length ? (
-                <ol className="command-preview__lifecycles" aria-label="Recent melee impacts">
-                  {[...observation.meleeEvents]
-                    .reverse()
-                    .slice(0, 4)
-                    .map((event) => (
-                      <li
-                        key={`${event.tick}:${event.attackerId}`}
-                        data-melee-result={event.result}
-                      >
-                        <div>
-                          <strong>{displayWoundPart(event.result)}</strong>
-                          <span>Tick {event.tick}</span>
-                        </div>
-                        <p>
-                          {event.attackerId} → {event.targetId}
-                          {event.region ? ` · ${displayWoundPart(event.region)}` : ''}
-                        </p>
-                      </li>
-                    ))}
-                </ol>
-              ) : (
-                <p>
-                  {supportsRanged ? 'No observed melee impacts yet.' : 'No observed impacts yet.'}
-                </p>
-              )}
-            </section>
+            <CombatLogPanel
+              observation={observation}
+              selectedMembers={selectedMembers}
+              supportsShieldwall={supportsShieldwall}
+              supportsRanged={supportsRanged}
+              supportsMorale={supportsMorale}
+              groupArrows={groupArrows}
+              ownCriticalCasualtyLabel={ownCriticalCasualtyLabel}
+            />
           )}
           <section className="command-preview__panel" aria-label="Group and warrior details">
             {selectedGroup ? (

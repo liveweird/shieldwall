@@ -17,6 +17,19 @@ The rank uses at most one stair occupant at a time. At each arrival all six reco
 
 The six-warrior control kept the sentries in the original two-warrior positions. The rank reached the fighting deck on the same tick and reported occupied staging at tick 4,792 after the return order. No member entered the stair by tick 9,511. The staging comparison used the same six Reed warriors and the same four moves.
 
+## Guarded deck
+
+Select **Guarded staging** under **Deck guards** to play with the sentries in their original positions. Use the same first three destinations. Once the rank arrives on the fighting deck, issue a Move to X −0.75, Z −1.5 on **Raised platform**. Wait for arrival, then issue the ordinary return Move to X 0, Z 7 on **Ground**. If the direct order has already been blocked, restart Knight’s Tower rank and include the staging stop. [Guarded staging preview](http://127.0.0.1:4173/?mode=command&arena=knights-tower-rank&tower-guards=guarded&renderer=webgl).
+
+The staged move reached the south deck at tick 4,540. All six then descended single file and arrived in the courtyard at tick 8,593. The guard positions stayed fixed. The successful trace checked 128,895 friendly pair sweeps and 103,116 friendly–guard pair sweeps. Both guarded variants passed the real Worker browser and exact replay checks. Evidence is under `test-results/l20-knights-tower-staging/`.
+
+```sh
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --knights-tower-rank-guarded direct > tower-direct.json
+docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --knights-tower-rank-guarded staged > tower-staged.json
+```
+
+## Clear staging replay
+
 ```sh
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --knights-tower-rank > knights-tower-rank.json
 docker compose run --build --rm -T tools pnpm --silent exec tsx packages/simulation/src/headless.ts --replay < knights-tower-rank.json > knights-tower-rank-replayed.json
