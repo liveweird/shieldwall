@@ -598,6 +598,8 @@ Plan this milestone after the infantry sandbox has established movement, combat 
   - The separate bow-lane experiment recovered eight shots in the blocked 80-warrior opening. Across the paired 24-warrior matches, friendly body hits rose from one to eight. The experimental rule stays on its branch. [Bow-lane experiment](https://github.com/liveweird/shieldwall/blob/bed5545/docs/development/l18-bow-lanes-experiment.md).
   - The six-seed 80-warrior opening probe recorded 968 friendly-lane vetoes in 1,080 group evaluations. In 314 vetoes another eligible archer in the same group had a clear nearest nominal lane. Only seed 13120 started a draw, and the sample released no arrows. All six instrumented traces matched the controls byte for byte. [Opening probe](../docs/development/hamlet-yard-and-arrow-effectiveness.md#six-matched-80-warrior-openings).
 
+  - A separate strict-majority experiment kept the eight Reed draws active for 30 more ticks in seed `13120` with 80 warriors. At tick 801, clear lanes fell to four of eight. Advance cancelled all eight before release, and both runs fired zero arrows. The 24-warrior control matched. The experimental rule stays isolated. [Strict-majority probe](../docs/development/hamlet-yard-and-arrow-effectiveness.md#strict-majority-bow-commitment).
+
 <a id="l19-wound-effects-and-visible-bleeding"></a>
 
 - [ ] **L19 — Wound effects and visible bleeding**

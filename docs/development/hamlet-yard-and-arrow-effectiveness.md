@@ -98,3 +98,11 @@ Both CPUs used the default Combined Skirmish ruleset for seeds 13116–13121 thr
 Of 1,080 bow-group evaluations, 968 were vetoed by a friendly in an eligible archer's nearest nominal lane, 105 had a threat within 4 m, and seven found a group shot. In 314 of the friendly vetoes another eligible archer in the group had a clear nearest nominal lane. Only Reed in seed 13120 issued Shoot. Its eight draws began at tick 742 and were cancelled at 772 after the Shoot order ended. The sampled openings released zero arrows.
 
 The probe checked the nearest personally visible target for each eligible archer and recorded whether the nominal lane was clear. It did not measure alternate targets, launch dispersion, moving interception or actual hits. Repeated checks can include the same position. The per-seed table, controls, instrumented traces and probe source are in `test-results/l18-opening-followup/`.
+
+## Strict-majority bow commitment
+
+The isolated candidate delayed ordinary Advance only while a strict majority of eligible archers had clear preferred lanes and each archer in the original draw group kept a personally visible focus. The candidate kept the stock 4 m near-threat floor and added a conservative friendly-clearance check before a retained draw could release.
+
+In the 80-warrior opening at seed `13120`, all eight Reed archers started drawing at tick 742. **Finish viable draws** cancelled them at 772. The candidate retained their draws as clear lanes fell from seven at 771 to six at 781 and five at 791. At tick 801, four lanes remained clear and four were blocked by allies. Advance executed at 802 and cancelled all eight draws. The threat stayed more than 6 m away throughout those decisions. Neither run fired an arrow, so this opening never reached the candidate's release check.
+
+The 24-warrior control at seed `13116` matched the paired control through all 900 ticks aside from the ruleset identifier, with 16 releases, one enemy body hit, 11 shield contacts and zero friendly body hits in each run. All four traces replayed exactly and 50 targeted tests passed. The experiment remains isolated because the target opening recovered zero shots. Logs and diagnostics are in `test-results/l18-safe-bow-commitment/`.
