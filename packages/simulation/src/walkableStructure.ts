@@ -139,6 +139,7 @@ export class WalkableStructureGeometry {
     private readonly allowGroundTangency = false,
     perimeterWalls: readonly ArenaObstacle[] = [],
     terrain?: TerrainModel,
+    private readonly routeOrigins?: 'stair-landing',
   ) {
     this.allowGroundTangency ||= definition.stairs.some(
       ({ surfaceKind }) => surfaceKind === 'ramp',
@@ -539,7 +540,9 @@ export class WalkableStructureGeometry {
       this.matchesSupport(from, 0) &&
       (from.supportId === GROUND_SUPPORT_ID
         ? this.rampToeGate(from.positionMeters, radiusMeters) !== undefined
-        : this.bridgeDeckGate(from.supportId, from.positionMeters, radiusMeters) !== undefined);
+        : this.bridgeDeckGate(from.supportId, from.positionMeters, radiusMeters) !== undefined ||
+          this.stairDeckOriginGate(from.supportId, from.positionMeters, radiusMeters) !==
+            undefined);
     if (
       (!this.matchesSupport(from, radiusMeters) && !fromLanding) ||
       !this.matchesSupport(destination, radiusMeters)
@@ -822,6 +825,27 @@ export class WalkableStructureGeometry {
     return undefined;
   }
 
+  /** A stair arrival can rest briefly on its centerline before fully clearing the deck edge. */
+  private stairDeckOriginGate(
+    supportId: Identifier,
+    point: PositionMeters,
+    radiusMeters: number,
+  ): PositionMeters | undefined {
+    if (this.routeOrigins !== 'stair-landing') return undefined;
+    for (const connection of this.connections) {
+      if (
+        connection.surfaceKind === 'ramp' ||
+        connection.toSurfaceId !== supportId ||
+        radiusMeters > connection.widthMeters / 2
+      )
+        continue;
+      if (Math.abs(point.y - connection.upperLandingMeters.y) > EPSILON) continue;
+      const gate = bridgeLandingGate(connection, point, radiusMeters, 'deck');
+      if (gate && this.supportPose(supportId, gate, radiusMeters)) return gate;
+    }
+    return undefined;
+  }
+
   private deckRoute(
     supportId: Identifier,
     from: PositionMeters,
@@ -830,11 +854,16 @@ export class WalkableStructureGeometry {
     finalKind: SurfaceRouteStep['kind'] = 'destination',
     enteringRamp = false,
   ): readonly SurfaceRouteStep[] {
-    if (!this.bridgeGround) return Object.freeze([this.step(supportId, destination, finalKind)]);
-    const fromGate = this.bridgeDeckGate(supportId, from, radiusMeters);
-    const toGate = enteringRamp
-      ? this.bridgeDeckGate(supportId, destination, radiusMeters)
-      : undefined;
+    const landingGate = (point: PositionMeters) => {
+      if (this.bridgeGround) return this.bridgeDeckGate(supportId, point, radiusMeters);
+      if (
+        this.routeOrigins === 'stair-landing' &&
+        !this.matchesSupport({ supportId, positionMeters: point }, radiusMeters)
+      )
+        return this.stairDeckOriginGate(supportId, point, radiusMeters);
+    };
+    const fromGate = landingGate(from);
+    const toGate = enteringRamp ? landingGate(destination) : undefined;
     if (fromGate && toGate && fromGate.x === toGate.x && fromGate.z === toGate.z)
       return Object.freeze([this.step(supportId, destination, finalKind)]);
     const points = [fromGate, toGate, destination].filter(

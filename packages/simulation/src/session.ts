@@ -184,6 +184,9 @@ import {
   supportsRaisedBridgeCompaniesRuleset,
   supportsRaisedBridgeRuleset,
   OVERLAP_RULESET_ID,
+  RAISED_DECK_WAYPOINTS_RULESET_ID,
+  supportsRaisedDeckSingletonRuleset,
+  supportsSurfaceWaypointGroup,
   OVERLAP_V2_RULESET_ID,
   MELEE_CLEARANCE_RULESET_ID,
   MELEE_CADENCE_RULESET_ID,
@@ -579,6 +582,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return OVERLAP_SESSION_BUILD;
     case OVERLAP_V2_RULESET_ID:
       return OVERLAP_V2_SESSION_BUILD;
+    case RAISED_DECK_WAYPOINTS_RULESET_ID:
+      return rulesetId;
     case OVERLAP_COMBAT_RULESET_ID:
       return OVERLAP_COMBAT_RULESET_ID;
     case OVERLAP_RAMP_RULESET_ID:
@@ -1326,9 +1331,10 @@ export class BattleSession {
         this.walkableStructure = new WalkableStructureGeometry(
           parsed.walkableStructure!,
           parsed.arenaBoundsMeters,
-          parsed.rulesetId !== OVERLAP_RULESET_ID,
+          !supportsRaisedDeckSingletonRuleset(parsed.rulesetId),
           supportsWalkablePerimeterRuleset(parsed.rulesetId) ? obstacles : undefined,
           supportsRaisedBridgeRuleset(parsed.rulesetId) ? this.terrain : undefined,
+          parsed.rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID ? 'stair-landing' : undefined,
         );
         this.surfaceAssignments = validateSurfaceAssignments(parsed, this.walkableStructure);
         if (
@@ -1349,7 +1355,7 @@ export class BattleSession {
         const connectionIds = this.walkableStructure.connections.map(
           ({ connectionId }) => connectionId,
         );
-        if (parsed.rulesetId !== OVERLAP_RULESET_ID) {
+        if (!supportsRaisedDeckSingletonRuleset(parsed.rulesetId)) {
           for (const factionId of parsed.factionIds)
             this.factionStairReservations.set(factionId, new StairReservationTable(connectionIds));
         } else {
@@ -2499,8 +2505,8 @@ export class BattleSession {
       if (this.walkableStructure) {
         this.advanceSurfaceMovement();
         if (
-          this.scenario.rulesetId === RAISED_BRIDGE_RULESET_ID ||
-          this.scenario.rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID
+          supportsSurfaceWaypointGroup(this.scenario.rulesetId, 1) ||
+          supportsSurfaceWaypointGroup(this.scenario.rulesetId, 2)
         )
           this.advanceMoveWaypoints();
         if (!this.rangedCombat) this.publishPerception();
@@ -3813,10 +3819,7 @@ export class BattleSession {
   }
 
   private supportsSurfaceWaypoints(group: GroupState): boolean {
-    return (
-      (this.scenario.rulesetId === RAISED_BRIDGE_RULESET_ID && group.memberIds.length === 1) ||
-      this.supportsCompanyWaypoints(group)
-    );
+    return supportsSurfaceWaypointGroup(this.scenario.rulesetId, group.memberIds.length);
   }
 
   private supportsCompanyWaypoints(group: GroupState): boolean {
@@ -4007,13 +4010,13 @@ export class BattleSession {
         const next = move
           ? moveWithSuffix(move, [...(move.remainingWaypointsMeters ?? []), edit.waypoint])
           : moveToWaypoint(edit.waypoint);
-        return this.bridgeWaypointRouteRejection(group, next);
+        return this.surfaceWaypointRouteRejection(group, next);
       }
       if (edit.kind !== 'remove-waypoint') return 'unsupported-order';
       const index = waypointIndex(refs, edit.target);
       if (!move || index === -1) return 'waypoint-unavailable';
       const remaining = this.projectWaypointRemoval(plan, index).move;
-      return remaining ? this.bridgeWaypointRouteRejection(group, remaining) : undefined;
+      return remaining ? this.surfaceWaypointRouteRejection(group, remaining) : undefined;
     }
     if (move?.style || move?.destinationSurfaceId !== undefined) return 'unsupported-order';
     const suffix = move?.remainingWaypointsMeters ?? [];
@@ -4227,7 +4230,7 @@ export class BattleSession {
     order: Extract<GroupOrder, { kind: 'move' }>,
   ): RejectionCode | undefined {
     if (order.remainingWaypointsMeters && this.supportsSurfaceWaypoints(group))
-      return this.bridgeWaypointRouteRejection(group, order);
+      return this.surfaceWaypointRouteRejection(group, order);
     const outside = moveDestinationRejection(
       order.destinationMeters,
       [],
@@ -4271,7 +4274,7 @@ export class BattleSession {
       : 'impassable-terrain';
   }
 
-  private bridgeWaypointRouteRejection(
+  private surfaceWaypointRouteRejection(
     group: GroupState,
     order: MoveOrder,
   ): RejectionCode | undefined {
@@ -10790,7 +10793,7 @@ function validateScenarioReferences(
       !shieldwallEnabled &&
       !(
         overlapEnabled &&
-        (scenario.rulesetId === OVERLAP_RULESET_ID
+        (supportsRaisedDeckSingletonRuleset(scenario.rulesetId)
           ? group.memberIds.length === 1 && group.initialFormation.filesPerRank === 1
           : group.initialFormation.filesPerRank <= group.memberIds.length) &&
         group.initialFormation.stance === undefined
@@ -10798,7 +10801,7 @@ function validateScenarioReferences(
     )
       invalidScenario(`Group ${group.groupId} initial formation requires the shieldwall ruleset.`);
     if (
-      (scenario.rulesetId === OVERLAP_RULESET_ID ||
+      (supportsRaisedDeckSingletonRuleset(scenario.rulesetId) ||
         scenario.rulesetId === OVERLAP_COMBAT_RULESET_ID ||
         scenario.rulesetId === OVERLAP_RAMP_RULESET_ID ||
         scenario.rulesetId === RAISED_BRIDGE_RULESET_ID ||

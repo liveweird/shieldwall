@@ -51,6 +51,7 @@ export const FERRY_CONTESTED_RULESET_ID = 'l02-ferry-contested-v1';
 export const DROMEDARY_RULESET_ID = 'l03-dromedary-v1';
 export const PACK_DELIVERY_RULESET_ID = 'l03-pack-delivery-v1';
 export const OVERLAP_RULESET_ID = 'l10-overlap-v1';
+export const RAISED_DECK_WAYPOINTS_RULESET_ID = 'l10-overlap-waypoints-v1';
 export const OVERLAP_V2_RULESET_ID = 'l10-overlap-v2';
 export const ROCK_SHELTER_RULESET_ID = 'l14a-rock-shelter-v1';
 export const OVERLAP_RAMP_RULESET_ID = 'l10-overlap-ramp-v1';
@@ -303,9 +304,13 @@ export function supportsTerrainGateRuleset(rulesetId: string | undefined): boole
   );
 }
 
+export function supportsRaisedDeckSingletonRuleset(rulesetId: string | undefined): boolean {
+  return rulesetId === OVERLAP_RULESET_ID || rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID;
+}
+
 export function supportsOverlapRuleset(rulesetId: string | undefined): boolean {
   return (
-    rulesetId === OVERLAP_RULESET_ID ||
+    supportsRaisedDeckSingletonRuleset(rulesetId) ||
     rulesetId === OVERLAP_V2_RULESET_ID ||
     supportsRaisedBridgeCompaniesRuleset(rulesetId) ||
     supportsOverlapCombatRuleset(rulesetId)
@@ -325,6 +330,17 @@ export function supportsRaisedBridgeCompaniesRuleset(rulesetId: string | undefin
   return (
     rulesetId === RAISED_BRIDGE_COMPANIES_RULESET_ID ||
     rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID
+  );
+}
+
+export function supportsSurfaceWaypointGroup(
+  rulesetId: string | undefined,
+  memberCount: number,
+): boolean {
+  return (
+    (memberCount === 1 &&
+      (rulesetId === RAISED_DECK_WAYPOINTS_RULESET_ID || rulesetId === RAISED_BRIDGE_RULESET_ID)) ||
+    (memberCount === 2 && rulesetId === RAISED_BRIDGE_COMPANY_WAYPOINTS_RULESET_ID)
   );
 }
 
