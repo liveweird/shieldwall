@@ -3829,7 +3829,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l13-infantry-charge-v1" } }
+            "properties": {
+              "rulesetId": { "enum": ["l13-infantry-charge-v1", "m2-ai-skirmish-v2"] }
+            }
           },
           "then": { "required": ["infantryCharges"], "properties": { "infantryCharges": true } },
           "else": { "properties": { "infantryCharges": false } }

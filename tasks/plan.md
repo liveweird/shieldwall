@@ -281,6 +281,8 @@ For the first contextual combat slice, use a provisional 300 ms double-click win
 
 Attack and Charge icons let the player choose an order before clicking its target. The next valid enemy click issues the chosen order immediately through the same eligibility checks as contextual clicks. Escape cancels targeting and retains the selection. A ground click cancels targeting, and ordinary ground clicks then resume queueing Move. A second click from the same double-click gesture must never issue an extra order when the player chose an explicit target action.
 
+The standard 12v12 Skirmish lets eligible armed foot groups Charge a visible target. Advancing warriors spend stamina to build speed, can lose their run-up when blocked or interrupted, and must recover before charging again. Resolve contact through ordinary battle geometry and weapon rules. Verify one order through the Worker, a physical hit through the flat combat loop, and exact replay. Authored battles and older replays retain their original rulesets.
+
 Contextual Mount uses the exact visible horse under the pointer. The rail selects the nearest eligible horse, and both inputs use the same rider, distance, speed, and reservation checks. A capable rider can inspect the reason an observed horse is unavailable by clicking it. Recheck access and ownership in the simulation. Verify a paused Mount through both visual detail levels, repeat clicks during a queued order, and a click on a distant horse while another horse is eligible nearby.
 
 #### Commands and behavior modes

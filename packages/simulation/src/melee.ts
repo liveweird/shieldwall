@@ -191,10 +191,19 @@ export class MeleeCombat {
     reconcileEngagements?: (incapacitatedIds: readonly string[]) => ReadonlySet<string>,
     afterImpacts?: (incapacitatedIds: readonly string[]) => ReadonlySet<string>,
     orderedTargets?: ReadonlyMap<string, string>,
+    infantryCharges?: InfantryChargeImpact,
   ): readonly string[] {
     const newlyIncapacitated = new Set(this.damage.beginTick(tick, entities));
     this.prepareTick(tick, entities, engagingIds, orderedTargets);
-    const proposals = this.resolveDueImpacts(tick, entities, obstacles);
+    const proposals = this.resolveDueImpacts(
+      tick,
+      entities,
+      obstacles,
+      false,
+      undefined,
+      undefined,
+      infantryCharges,
+    );
     for (const entityId of this.damage.applyImpacts(tick, entities, proposals)) {
       newlyIncapacitated.add(entityId);
     }

@@ -5,6 +5,7 @@ import {
   type LivingEntity,
   type Scenario,
 } from '../../contracts/src/index.js';
+import { TARGETED_CHARGE_SKIRMISH_RULESET_ID } from './rulesets.js';
 
 function warrior(
   entityId: string,
@@ -341,6 +342,13 @@ export function createSkirmishScenario(size: 12 | 40 = 12): Scenario {
       breakGraceTicks: 450,
       breakSteadyFraction: 0.25,
     },
+  };
+}
+
+export function createTargetedChargeSkirmishScenario(): Scenario {
+  return {
+    ...createSkirmishScenario(),
+    rulesetId: TARGETED_CHARGE_SKIRMISH_RULESET_ID,
   };
 }
 

@@ -123,9 +123,16 @@ export class InfantryCharges implements InfantryChargeImpact {
     return recoveryUntilTick !== undefined && recoveryUntilTick > tick;
   }
 
-  allowsRest(entityId: string, tick: number): boolean {
+  hasActiveAttempt(entityId: string, tick: number): boolean {
     const charge = this.attempts.get(entityId);
-    return !charge || (charge.recoveryUntilTick !== undefined && charge.recoveryUntilTick <= tick);
+    return (
+      charge !== undefined &&
+      (charge.recoveryUntilTick === undefined || charge.recoveryUntilTick > tick)
+    );
+  }
+
+  allowsRest(entityId: string, tick: number): boolean {
+    return !this.hasActiveAttempt(entityId, tick);
   }
 
   bodyContact(attacker: LivingEntity, contact: PositionMeters): BodyContact | undefined {
