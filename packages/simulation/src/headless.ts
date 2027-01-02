@@ -329,6 +329,12 @@ import {
   type WoundResponseMode,
 } from './woundResponseScenario.js';
 import {
+  ARROW_WOUND_RESPONSE_CHECKPOINTS,
+  ARROW_WOUND_RESPONSE_MODES,
+  createArrowWoundResponseScenario,
+  type ArrowWoundResponseMode,
+} from './arrowWoundResponseScenario.js';
+import {
   createWeaponPickupScenario,
   PICKUP_ENEMY_GROUP_ID,
   PICKUP_LAYOUTS,
@@ -1860,6 +1866,22 @@ export function woundResponseRun(mode: WoundResponseMode, expire = false): Headl
   };
 }
 
+export function arrowWoundResponseRun(mode: ArrowWoundResponseMode): HeadlessRun {
+  const scenario = createArrowWoundResponseScenario(mode);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  const [impactTick, , , finalTick] = ARROW_WOUND_RESPONSE_CHECKPOINTS;
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(impactTick, 'engage-after-arrow', ENGAGEMENT_DEFENDER_GROUP_ID, 1, { kind: 'engage' }),
+    ],
+    finalTick,
+  };
+}
+
 export function weaponPickupRun(layout: WeaponPickupLayout): HeadlessRun {
   const scenario = createWeaponPickupScenario(layout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -3127,6 +3149,14 @@ async function main(): Promise<void> {
       throw new Error('Use expire to Hold after the first impact.');
     await initializeRapier();
     const run = woundResponseRun(mode, process.argv[4] === 'expire');
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--arrow-wound-response') {
+    const mode = ARROW_WOUND_RESPONSE_MODES.find((candidate) => candidate === process.argv[3]);
+    if (!mode) throw new Error(`Choose ${ARROW_WOUND_RESPONSE_MODES.join(', ')}.`);
+    await initializeRapier();
+    const run = arrowWoundResponseRun(mode);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }

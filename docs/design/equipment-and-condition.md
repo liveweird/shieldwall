@@ -39,6 +39,8 @@ The opt-in Wound Interruption trial applies the first short coordination effect 
 
 Wound Response reuses that immediate interruption and adds a short, easing delay to preparation for a newly committed melee attack. The temporary, faction-private interval starts when the wound is applied. Existing strike deadlines, spent stamina, morale and bleeding follow their established rules. The player can inspect the extra time for a new attack while the clock is paused. [Wound Response checkpoint](../development/l19-wound-response-checkpoint.md).
 
+Arrow Wound Response applies the same preparation window to a qualifying arrow puncture. The matched drill issues an ordinary Engage order after the impact and compares the two strike deadlines. A strike committed before the impact keeps its deadline. [Arrow Wound Response checkpoint](../development/l19-arrow-wound-response-checkpoint.md).
+
 The opt-in bow comparison uses the same principle for an arrow wound to the arm while drawing or aiming. A new qualifying injury can cancel the pending release and trigger the existing recovery period. The current Shoot order, spent effort and ammunition persist. Due releases and arrows already in flight still resolve. [Matched bow trial](../development/l19-wound-marks-checkpoint.md#bow-wound-interruption-trial).
 
 Critical Impact applies the existing provisional head-incapacity threshold to a newly committed cut or puncture and records the fatal outcome for the fighter’s own faction. The Combat log and battle result distinguish fatal and other incapacitated allies. The matched trial qualifies immediate classification and normal equipment release. [Critical Impact checkpoint](../development/l19-critical-impact-checkpoint.md).
