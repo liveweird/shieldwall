@@ -1,5 +1,6 @@
 import type {
   AnimalReplayState,
+  FactionObservation,
   LivingEntity,
   MountedChargeContact,
   PositionMeters,
@@ -17,6 +18,24 @@ export function hasMountedAttackWeapon(rider: LivingEntity): boolean {
     (weaponState === undefined || weaponState.mode === 'melee') &&
     (getWeaponProfile(equipment.weaponProfileId)?.reachMeters ?? 0) >=
       MOUNTED_ATTACK_STANDOFF_METERS
+  );
+}
+
+/** Enemy associations are available only when rider and transport were both observed. */
+export function isObservedAttachedCombatTarget(
+  targetId: string,
+  { mounts, harnesses }: Pick<FactionObservation, 'mounts' | 'harnesses'>,
+): boolean {
+  return (
+    (mounts?.some(
+      ({ riderEntityId, phase }) => riderEntityId === targetId && phase !== 'mounting',
+    ) ??
+      false) ||
+    (harnesses?.some(
+      ({ driverEntityId, phase }) =>
+        driverEntityId === targetId && (phase === 'harnessed' || phase === 'unharnessing'),
+    ) ??
+      false)
   );
 }
 

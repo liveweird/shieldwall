@@ -287,6 +287,8 @@ Contextual Mount uses the exact visible horse under the pointer. The rail select
 
 In the mounted combat and charge trials, an eligible single rider can Attack the selected enemy at a controlled trot. Use the existing horse collision and steering rules, require a weapon long enough to reach past the horse's clearance, and let ordinary melee geometry resolve the strike. Pursue the same enemy while it stays visible. End pursuit on lost sight, dismount, or a replacement order. Double-click Charge keeps its existing impact rules.
 
+The standard 24-actor Combined Skirmish lets mounted riders and infantry share Attack against a visible enemy on foot. Each rider begins pursuing on execution, and each foot group keeps its earlier waypoints ahead of the attack. Check the entire selection before issuing orders and verify the target is still visible on execution. A fresh mounted Attack replaces the rider's earlier pending order. Charge is available when every selected group supports it.
+
 #### Commands and behavior modes
 
 Give controllable units a common set of commands such as Move, Attack, Charge, Guard and Flee. Add commands for unit capabilities, such as Dismount for a rider and Scale wall for troops equipped with a ladder. Arena geometry and objects provide valid targets and routes for these commands. An ordinary Move can lead across a bridge, through a ford or up a connected ramp. Pick the deck with Move or place an ordinary waypoint on it to guide the route. Use the field briefing for scenario-specific instructions on issuing the ordinary orders.
