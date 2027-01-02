@@ -1,3 +1,4 @@
+import { advanceBattleToTick, installBattleClockCheckpoint } from './battleClock.js';
 import { expect, test, type Locator, type Page } from './battlefieldTest.js';
 import { visibleWarriorMeshes } from './warriorMeshes.js';
 
@@ -117,6 +118,7 @@ test('keeps the fitted body and updates the meshes when a spear is dropped and p
   page,
 }) => {
   test.setTimeout(120_000);
+  await installBattleClockCheckpoint(page);
   await page.goto('/?mode=command&arena=weapon-pickup&renderer=webgl');
   const inspect = page.getByLabel('Inspect warrior');
   const close = page.getByRole('button', { name: 'Close inspection' });
@@ -128,12 +130,15 @@ test('keeps the fitted body and updates the meshes when a spear is dropped and p
     .poll(() => visibleWarriorMeshes(page, 'reed-stance-defender-1', ['Spear']))
     .toEqual(['Spear']);
 
-  await page.getByRole('button', { name: 'Drop weapon' }).click();
-  const play = page.getByRole('button', { name: '1×', exact: true });
-  await play.click();
+  const commands = page.getByRole('group', { name: 'Battlefield commands' });
+  await commands.getByRole('button', { name: 'Drop weapon', exact: true }).click();
+  await advanceBattleToTick(page, 1, '1×');
   const weapons = page.getByRole('list', { name: 'Visible weapons on the ground' });
-  await expect(weapons.getByRole('listitem')).toContainText('Norse spear');
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  const groundSpear = weapons.getByRole('listitem');
+  await expect(groundSpear).toHaveCount(1);
+  await expect(groundSpear).toContainText('Norse spear');
+  const groundWeaponId = await groundSpear.getAttribute('data-ground-weapon-id');
+  if (!groundWeaponId) throw new Error('The dropped spear has no ground weapon ID.');
   await expect(defender).toHaveAttribute('data-warrior-art', 'green-pike');
   await expect(defender).toHaveAttribute('data-warrior-detail', 'high');
   await expect
@@ -150,8 +155,16 @@ test('keeps the fitted body and updates the meshes when a spear is dropped and p
   await expect
     .poll(() => visibleWarriorMeshes(page, 'reed-stance-reserve-1', ['Sword', 'Spear']))
     .toEqual([]);
-  await weapons.getByRole('button', { name: 'Pick up' }).click();
-  await play.click();
+  await expect(page.getByLabel('Weapon to pick up')).toHaveValue(groundWeaponId);
+  const pickup = commands.getByRole('button', { name: 'Pick up weapon', exact: true });
+  await expect(pickup).toBeEnabled();
+  await pickup.click();
+  await expect(groundSpear).toHaveAttribute('data-ground-weapon-id', groundWeaponId);
+  await advanceBattleToTick(page, 2, '1×');
+  await expect(groundSpear).toHaveAttribute('data-ground-weapon-id', groundWeaponId);
+  await advanceBattleToTick(page, 19, '1×');
+  await expect(weapons).toHaveCount(0);
+  await expect(reserve).toHaveAttribute('data-warrior-detail', 'high');
   await expect(reserve).toHaveAttribute('data-warrior-art', 'green-pike');
   await expect(reserve).toHaveAttribute('data-weapon-kind', 'spear');
   await expect
