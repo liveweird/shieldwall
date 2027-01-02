@@ -1,8 +1,10 @@
 # L02 Ferry Cargo checkpoint
 
-Open the [Ferry Cargo drill](http://127.0.0.1:5173/?mode=command&arena=ferry-cargo). Move `reed-ferry-crew` to X 0, Z 8, board the ferry and choose **Load cargo**. Cross to the north landing, unload, disembark and walk inland. The same 96 kg crate occupies one slot ashore or one bay aboard. The two passengers and their equipment bring the combined load to 252.7 kg against a 320 kg limit.
+Open the [Ferry Cargo drill](http://127.0.0.1:5173/?mode=command&arena=ferry-cargo). Move `reed-ferry-crew` to X 0, Z 8, board the ferry and choose **Load cargo** on the Battlefield commands rail. Cross to the north landing, choose **Unload cargo** in the same slot, disembark and walk inland. The same 96 kg crate occupies one slot ashore or one bay aboard. The two passengers and their equipment bring the combined load to 252.7 kg against a 320 kg limit.
 
 Choose **Occupied** under **Receiving cargo slot** to block the receiving slot with `reed-landing-guard`. After ordering unload, move the guard to X 6, Z −11. The crate stays aboard until its slot and path clear. **Cancel transfer** leaves the crate in its current location. [Water transport design](../design/water-transport.md#cargo-shuttle) · [Battle protocol](../architecture/battle-protocol.md#ferry-shuttle)
+
+The cargo slot uses the selected crew’s observed crate and vessel. The focused browser covered one-group selection, cancellation and retry at the occupied shore, and the disabled action on a wreck. All seven affected route traces matched their archived baselines and replays. Evidence is under `test-results/l25-ferry-cargo-rail/`.
 
 ## Compared deliveries
 

@@ -24,6 +24,8 @@ const commandIcons = {
   'disembark-ferry': 'M3 16h18l-3 4H6zm9-3V3m-4 4 4-4 4 4',
   'cross-ferry': 'M3 16h18l-3 4H6zm2-6h14m-5-5 5 5-5 5',
   'cancel-ferry': 'M3 16h18l-3 4H6zm5-13 8 8m0-8-8 8',
+  'load-ferry-cargo': 'M3 16h18l-3 4H6zM5 4h6v6H5zm10 0v9m-3-3 3 3 3-3',
+  'unload-ferry-cargo': 'M3 16h18l-3 4H6zM5 4h6v6H5zm10 9V4m-3 3 3-3 3 3',
 } as const;
 
 export type BattlefieldCommandIcon = keyof typeof commandIcons;

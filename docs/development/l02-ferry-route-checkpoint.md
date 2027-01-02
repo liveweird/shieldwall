@@ -1,6 +1,6 @@
 # L02 Reed Shoal checkpoint
 
-Open [Reed Shoal](http://127.0.0.1:5173/?mode=command&arena=ferry-route). Move `reed-ferry-crew` to X 0, Z 15, board and load the crate. Choose **Cross to other landing**. The ferry follows the marked east channel around the shallow ground, turns at the waypoints and aligns with the far berth. Unload the crate, reload it and cross back to repeat the turns in reverse. [Water transport rules](../design/water-transport.md#reed-shoal-channel) · [Battle protocol](../architecture/battle-protocol.md#ferry-shuttle)
+Open [Reed Shoal](http://127.0.0.1:5173/?mode=command&arena=ferry-route). Move `reed-ferry-crew` to X 0, Z 15 and board. Use **Load cargo** on the Battlefield commands rail, then choose **Cross to other landing**. The ferry follows the marked east channel around the shallow ground, turns at the waypoints and aligns with the far berth. Use the same cargo slot to unload and reload the crate. Cross back to repeat the turns in reverse. [Water transport rules](../design/water-transport.md#reed-shoal-channel) · [Battle protocol](../architecture/battle-protocol.md#ferry-shuttle)
 
 The direct line runs over a shoal with approximately 0.2 m of water. The shuttle needs 0.75 m across its full footprint. The authored course goes through X 7, Z 10 and X 7, Z −10. Both turns and both berths have room for the conservative full-turn square. The shuttle sails at 2.4 m/s and turns in place at 90° per second. The crew and the 96 kg crate stay in separate deck slots while the vessel rotates.
 
