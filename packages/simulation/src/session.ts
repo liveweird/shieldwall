@@ -26,6 +26,7 @@ import {
   type FerryCargoOrder,
   type GroundPointMeters,
   type GroundShield,
+  type OwnFatality,
   type GroupMovementState,
   type GroupOrder,
   type Identifier,
@@ -50,6 +51,7 @@ import {
   type VoiceOrderDelivery,
 } from '../../contracts/src/index.js';
 import { AcousticSystem } from './acoustics.js';
+import { qualifiesCriticalImpact } from './combatDamage.js';
 import { AnimalSystem, type AnimalLeadInput, type AnimalRidingInput } from './animals.js';
 import { AnimalContactMemory, animalSeenAt, animalSeesPoint } from './animalPerception.js';
 import { animalProfile, DROMEDARY_LOADED_CLEARANCE_RADIUS_METERS } from './animalProfiles.js';
@@ -218,6 +220,7 @@ import {
   WEAPON_LOSS_RULESET_ID,
   SHIELD_GRIP_RULESET_ID,
   SHIELD_DROP_RULESET_ID,
+  CRITICAL_IMPACT_RULESET_ID,
   WEAPON_PICKUP_RULESET_ID,
   SIDEARM_RULESET_ID,
   REORIENTATION_RULESET_ID,
@@ -630,6 +633,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case WEAPON_LOSS_RULESET_ID:
     case SHIELD_GRIP_RULESET_ID:
     case SHIELD_DROP_RULESET_ID:
+    case CRITICAL_IMPACT_RULESET_ID:
     case WEAPON_PICKUP_RULESET_ID:
     case SIDEARM_RULESET_ID:
     case REORIENTATION_RULESET_ID:
@@ -1215,6 +1219,7 @@ export class BattleSession {
   private readonly groups = new Map<Identifier, GroupState>();
   private readonly weaponPossession?: WeaponPossession;
   private readonly groundShields?: GroundShield[];
+  private readonly criticalFatalities?: Map<string, OwnFatality>;
   private readonly shieldIds?: ReadonlyMap<Identifier, Identifier>;
   private readonly weaponPickupOrders = new Map<Identifier, WeaponPickupAssignment>();
   private readonly usedGroupIds = new Set<Identifier>();
@@ -1513,6 +1518,7 @@ export class BattleSession {
         carriers.map((entityId, index) => [entityId, `battlefield-shield-${index + 1}`]),
       );
     }
+    if (this.scenario.rulesetId === CRITICAL_IMPACT_RULESET_ID) this.criticalFatalities = new Map();
     if (supportsWeaponLoss(this.scenario.rulesetId))
       this.weaponPossession = new WeaponPossession(this.entities);
     if (supportsPerceptionRuleset(this.scenario.rulesetId)) {
@@ -3360,6 +3366,14 @@ export class BattleSession {
       ...(this.environment ? { environment: this.environment.current } : {}),
       ...(includeOwnBloodMarks
         ? { ownBloodMarks: this.woundTrails?.marksFor(factionId) ?? [] }
+        : {}),
+      ...(this.criticalFatalities
+        ? {
+            ownFatalities: ownEntities.flatMap(({ entityId }) => {
+              const fatality = this.criticalFatalities!.get(entityId);
+              return fatality ? [fatality] : [];
+            }),
+          }
         : {}),
       ...(this.groundShields
         ? {
@@ -10188,8 +10202,19 @@ export class BattleSession {
       this.entities,
       impacts,
       new Set(this.warDogs?.states.map(({ dogEntityId }) => dogEntityId) ?? []),
-      (interruptionTargets || arrowArmWoundsByArcher) &&
+      (interruptionTargets || arrowArmWoundsByArcher || this.criticalFatalities) &&
         ((target, proposal, wound) => {
+          if (
+            this.criticalFatalities &&
+            !this.criticalFatalities.has(target.entityId) &&
+            qualifiesCriticalImpact(proposal.sourceKind, wound)
+          ) {
+            this.criticalFatalities.set(target.entityId, {
+              entityId: target.entityId,
+              woundId: wound.woundId,
+              tick,
+            });
+          }
           if (proposal.sourceKind === 'melee' && proposal.severity >= 0.5)
             interruptionTargets?.add(target);
           if (

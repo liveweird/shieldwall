@@ -95,6 +95,7 @@ export const INFANTRY_CHARGE_RULESET_ID = 'l13-infantry-charge-v1';
 export const WEAPON_LOSS_RULESET_ID = 'l13-weapon-loss-v1';
 export const SHIELD_GRIP_RULESET_ID = 'l19-shield-grip-v1';
 export const SHIELD_DROP_RULESET_ID = 'l19-shield-grip-v2';
+export const CRITICAL_IMPACT_RULESET_ID = 'l19-critical-impact-v1';
 export const SIDEARM_RULESET_ID = 'l13-sidearm-v1';
 
 export const WEAPON_PICKUP_RULESET_ID = 'l13-weapon-pickup-v1';
@@ -108,6 +109,7 @@ export function supportsWeaponLoss(rulesetId: string | undefined): boolean {
     rulesetId === WEAPON_LOSS_RULESET_ID ||
     rulesetId === SHIELD_GRIP_RULESET_ID ||
     rulesetId === SHIELD_DROP_RULESET_ID ||
+    rulesetId === CRITICAL_IMPACT_RULESET_ID ||
     supportsWeaponPickup(rulesetId)
   );
 }
