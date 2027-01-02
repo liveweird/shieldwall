@@ -1,5 +1,5 @@
 import { TICK_HZ, type LivingEntity, type Scenario } from '../../contracts/src/index.js';
-import { FOOTSTEPS_RULESET_ID } from './rulesets.js';
+import { CLASHES_RULESET_ID, FOOTSTEPS_RULESET_ID } from './rulesets.js';
 import { sampleTerrain } from './terrainScenario.js';
 import { createWeatherDefinition } from './weatherScenario.js';
 
@@ -8,6 +8,8 @@ export type ListeningYardLayout = (typeof LISTENING_YARD_LAYOUTS)[number];
 export const LISTENING_SCOUT_GROUP_ID = 'reed-listener';
 export const LISTENING_SCOUT_ID = 'reed-listener-1';
 export const LISTENING_PATROL_GROUP_ID = 'hill-patrol';
+export const LISTENING_CLASH_ARCHER_GROUP_ID = 'reed-archer';
+export const LISTENING_CLASH_SPEARMAN_GROUP_ID = 'hill-spearman';
 export const LISTENING_NEAR_SCREEN = { x: 0, z: 2 };
 
 const BOUNDS = { minX: -14, maxX: 14, minZ: -12, maxZ: 12 };
@@ -86,4 +88,42 @@ export function createListeningYardScenario(layout: ListeningYardLayout = 'quiet
       breakSteadyFraction: 0.25,
     },
   };
+}
+
+/** The storehouse screens a real melee impact from the listening station. */
+export function createListeningYardClashScenario(layout: ListeningYardLayout = 'quiet'): Scenario {
+  const scenario = createListeningYardScenario(layout);
+  const archer = infantry(`${LISTENING_CLASH_ARCHER_GROUP_ID}-1`, 'reed', 0, -5.6, 0);
+  archer.equipment = {
+    weaponProfileId: 'norse-sword',
+    shieldProfileId: 'norse-round-shield',
+    ranged: {
+      bowProfileId: 'norse-yew-bow',
+      arrowProfileId: 'norse-iron-arrow',
+      quiverProfileId: 'norse-quiver',
+    },
+  };
+  archer.ammunition = { arrowsRemaining: 18 };
+  const spearman = infantry(`${LISTENING_CLASH_SPEARMAN_GROUP_ID}-1`, 'hill', 0, -7.1, 0);
+  scenario.rulesetId = CLASHES_RULESET_ID;
+  scenario.scenarioId = `listening-yard-clashes-${layout}`;
+  scenario.seed = 56_504;
+  scenario.entities = [scenario.entities[0], archer, spearman];
+  scenario.groups = [
+    scenario.groups[0],
+    {
+      groupId: LISTENING_CLASH_ARCHER_GROUP_ID,
+      factionId: archer.factionId,
+      memberIds: [archer.entityId],
+      initialOrder: { kind: 'shoot' },
+    },
+    {
+      groupId: LISTENING_CLASH_SPEARMAN_GROUP_ID,
+      factionId: spearman.factionId,
+      memberIds: [spearman.entityId],
+      initialOrder: { kind: 'engage' },
+    },
+  ];
+  delete scenario.listeningPatrol;
+  return scenario;
 }

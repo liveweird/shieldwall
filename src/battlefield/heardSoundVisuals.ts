@@ -6,6 +6,7 @@ export interface HeardSoundVisualTelemetry {
   meshes: number;
   first?: {
     heardId: string;
+    soundClass: HeardSound['soundClass'];
     observedTick: number;
     expiresTick: number;
     bearingSector: number;
@@ -45,7 +46,7 @@ export class HeardSoundVisuals {
 
   update(reports: readonly HeardSound[], tick: number): HeardSoundVisualTelemetry {
     const active = reports
-      .filter(({ soundClass, expiresTick }) => soundClass === 'footsteps' && expiresTick > tick)
+      .filter(({ expiresTick }) => expiresTick > tick)
       .sort((left, right) => right.observedTick - left.observedTick);
     const expected = new Set(active.map(({ heardId }) => heardId));
     for (const [heardId, glyph] of this.glyphs) {
@@ -62,6 +63,7 @@ export class HeardSoundVisuals {
         ? {
             first: {
               heardId: first.heardId,
+              soundClass: first.soundClass,
               observedTick: first.observedTick,
               expiresTick: first.expiresTick,
               bearingSector: first.bearingSector,
@@ -81,7 +83,7 @@ export class HeardSoundVisuals {
 
   private updateGlyph(report: HeardSound, tick: number): void {
     const { x, y, z } = report.listenerPositionMeters;
-    const geometryKey = `${x}:${y}:${z}:${report.bearingSector}`;
+    const geometryKey = `${x}:${y}:${z}:${report.bearingSector}:${report.soundClass}`;
     let glyph = this.glyphs.get(report.heardId);
     if (!glyph || glyph.geometryKey !== geometryKey) {
       glyph?.mesh.dispose(false, false);
@@ -93,18 +95,22 @@ export class HeardSoundVisuals {
       const shoulder = origin.add(forward.scale(0.78));
       const left = shoulder.add(side.scale(0.24));
       const right = shoulder.subtract(side.scale(0.24));
+      const lines = [
+        [origin, tip],
+        [left, tip, right],
+      ];
+      if (report.soundClass === 'melee-clash') {
+        const crossbar = origin.add(forward.scale(0.47));
+        lines.push([crossbar.add(side.scale(0.23)), crossbar.subtract(side.scale(0.23))]);
+      }
       const mesh = MeshBuilder.CreateLineSystem(
-        `heard-footsteps-${report.heardId}`,
-        {
-          lines: [
-            [origin, tip],
-            [left, tip, right],
-          ],
-        },
+        `heard-${report.soundClass}-${report.heardId}`,
+        { lines },
         this.scene,
       );
       mesh.parent = this.root;
-      mesh.color = new Color3(1, 0.67, 0.16);
+      mesh.color =
+        report.soundClass === 'footsteps' ? new Color3(1, 0.67, 0.16) : new Color3(0.58, 0.84, 1);
       mesh.isPickable = false;
       mesh.checkCollisions = false;
       mesh.receiveShadows = false;

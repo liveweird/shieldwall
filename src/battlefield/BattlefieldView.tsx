@@ -87,6 +87,7 @@ export interface BattlefieldViewProps {
   commandInput: BattlefieldCommandInput;
   initialSimplerDistantShadows?: boolean;
   spearmanArtPreview?: boolean;
+  showHeardSoundClasses?: boolean;
   onSelectEntity(entityId: string): void;
   onSelectEntities(entityIds: readonly string[]): void;
   onAttackEntity(entityId: string, clickedAt: number): void;
@@ -105,6 +106,7 @@ export function BattlefieldView({
   commandInput,
   initialSimplerDistantShadows = false,
   spearmanArtPreview = false,
+  showHeardSoundClasses = false,
   onSelectEntity,
   onSelectEntities,
   onAttackEntity,
@@ -498,6 +500,7 @@ export function BattlefieldView({
             current.reports === next.reports &&
             current.meshes === next.meshes &&
             current.first?.heardId === next.first?.heardId &&
+            current.first?.soundClass === next.first?.soundClass &&
             current.first?.observedTick === next.first?.observedTick &&
             current.first?.expiresTick === next.first?.expiresTick &&
             current.first?.bearingSector === next.first?.bearingSector &&
@@ -703,6 +706,7 @@ export function BattlefieldView({
   const heardSounds = observation?.heardSounds
     ?.filter(({ expiresTick }) => expiresTick > observation.tick)
     .sort((left, right) => right.observedTick - left.observedTick);
+  const heardReportType = showHeardSoundClasses ? 'sound' : 'footstep';
 
   const firstVisibleEnemy = contactVisual.firstVisibleEnemy;
   const projectedEnemy =
@@ -870,6 +874,7 @@ export function BattlefieldView({
           aria-labelledby="heard-sounds-title"
           data-heard-report-count={heardSoundVisual.reports}
           data-heard-marker-meshes={heardSoundVisual.meshes}
+          data-heard-sound-class={heardSoundVisual.first?.soundClass}
           data-heard-bearing-sector={heardSoundVisual.first?.bearingSector}
           data-heard-observed-tick={heardSoundVisual.first?.observedTick}
           data-heard-expires-tick={heardSoundVisual.first?.expiresTick}
@@ -878,7 +883,9 @@ export function BattlefieldView({
         >
           <div>
             <span>
-              <strong id="heard-sounds-title">Heard footsteps</strong>
+              <strong id="heard-sounds-title">
+                {showHeardSoundClasses ? 'Heard sounds' : 'Heard footsteps'}
+              </strong>
               <small>Direction only · side and range unknown</small>
             </span>
             <label>
@@ -892,20 +899,30 @@ export function BattlefieldView({
                   sceneRef.current?.setHeardSoundsVisible(visible);
                 }}
               />
-              Show footstep reports
+              Show {heardReportType} reports
             </label>
           </div>
           {!heardSoundsVisible ? (
-            <p>Footstep reports hidden.</p>
+            <p>{showHeardSoundClasses ? 'Sound' : 'Footstep'} reports hidden.</p>
           ) : heardSounds.length > 0 ? (
-            <ol aria-label="Heard footstep reports">
+            <ol aria-label={`Heard ${heardReportType} reports`}>
               {heardSounds.map((report) => {
                 const ageSeconds =
                   ((observation?.tick ?? report.observedTick) - report.observedTick) /
                   (observation?.tickHz ?? 1);
                 return (
-                  <li key={report.heardId}>
-                    <strong>{heardBearingLabel(report.bearingSector)}</strong>
+                  <li
+                    key={report.heardId}
+                    data-heard-sound-class={report.soundClass}
+                    data-heard-listener-x={report.listenerPositionMeters.x}
+                    data-heard-listener-z={report.listenerPositionMeters.z}
+                    data-heard-observed-tick={report.observedTick}
+                  >
+                    <strong>
+                      {showHeardSoundClasses &&
+                        (report.soundClass === 'footsteps' ? 'Footsteps · ' : 'Melee clash · ')}
+                      {heardBearingLabel(report.bearingSector)}
+                    </strong>
                     <span>
                       {heardFreshness(
                         report.observedTick,
@@ -920,7 +937,10 @@ export function BattlefieldView({
               })}
             </ol>
           ) : (
-            <p role="status">No footsteps heard. Move a listener closer while staying in cover.</p>
+            <p role="status">
+              No {showHeardSoundClasses ? 'sounds' : 'footsteps'} heard. Move a listener closer
+              while staying in cover.
+            </p>
           )}
         </section>
       )}

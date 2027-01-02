@@ -156,6 +156,7 @@ import {
   FRANKISH_RULESET_ID,
   FRANKISH_ARCHERS_RULESET_ID,
   FOOTSTEPS_RULESET_ID,
+  CLASHES_RULESET_ID,
   VOICE_ORDERS_RULESET_ID,
   COURIER_ORDERS_RULESET_ID,
   COURIER_PURSUIT_RULESET_ID,
@@ -174,6 +175,7 @@ import {
   COMBINED_ENGAGEMENT_MODE_RULESET_ID,
   BOW_COMMITMENT_RULESET_ID,
   supportsCombinedSkirmishRuleset,
+  supportsHearing,
   supportsCombinedSharedAttack,
   supportsMountedAttack,
   MOUNTED_FORD_CURRENT_RULESET_ID,
@@ -467,6 +469,7 @@ export {
   WINTER_RULESET_ID,
   COVER_ROUTING_RULESET_ID,
   FOOTSTEPS_RULESET_ID,
+  CLASHES_RULESET_ID,
   VOICE_ORDERS_RULESET_ID,
   COURIER_ORDERS_RULESET_ID,
   COURIER_PURSUIT_RULESET_ID,
@@ -557,6 +560,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FRANKISH_ARCHERS_RULESET_ID;
     case FOOTSTEPS_RULESET_ID:
       return FOOTSTEPS_SESSION_BUILD;
+    case CLASHES_RULESET_ID:
+      return CLASHES_RULESET_ID;
     case VOICE_ORDERS_RULESET_ID:
       return VOICE_ORDERS_SESSION_BUILD;
     case COURIER_ORDERS_RULESET_ID:
@@ -1535,7 +1540,7 @@ export class BattleSession {
       );
       this.perceptionMemory = new PerceptionMemory();
       this.observationProjection = new ObservationProjection();
-      if (this.scenario.rulesetId === FOOTSTEPS_RULESET_ID)
+      if (supportsHearing(this.scenario.rulesetId))
         this.acoustics = new AcousticSystem(this.visibilityGeometry);
     }
     if (parsed.fire) {
@@ -10125,6 +10130,13 @@ export class BattleSession {
       mountedCombat,
       this.infantryCharges,
     );
+    if (this.scenario.rulesetId === CLASHES_RULESET_ID)
+      this.acoustics!.recordMeleeClashes(
+        tick,
+        this.entities,
+        this.currentMeleeEvents,
+        this.environment!.current,
+      );
     if (releases) projectiles?.launch(releases);
     const dogDamage = this.warDogs?.resolveAttacks(
       tick,

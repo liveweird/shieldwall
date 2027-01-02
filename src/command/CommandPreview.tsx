@@ -495,6 +495,7 @@ import {
   createFrankishEstateScenario,
 } from '../../packages/simulation/src/frankishEstateScenario.js';
 import {
+  createListeningYardClashScenario,
   createListeningYardScenario,
   LISTENING_YARD_LAYOUTS,
   type ListeningYardLayout,
@@ -1540,6 +1541,7 @@ const packDeliveryLayout: PackDeliveryLayout =
   PACK_DELIVERY_LAYOUTS.find((layout) => layout === query.get('water-delivery-layout')) ?? 'narrow';
 const listeningYardLayout: ListeningYardLayout =
   query.get('listening-layout') === 'rain' ? 'rain' : 'quiet';
+const listeningYardClashes = query.get('listening-source') === 'clashes';
 const terrainGateLayout: TerrainGateLayout =
   TERRAIN_GATE_LAYOUTS.find((layout) => layout === query.get('crossing-layout')) ?? 'narrow';
 const terrainGateLayoutLabels: Record<TerrainGateLayout, string> = {
@@ -1770,7 +1772,10 @@ const trialPlaybackStops = new Map<string, readonly number[]>([
   [FRESH_LEG_WOUND_SCENARIO_ID, [FRESH_LEG_WOUND_OPENING_TICK]],
   [CRITICAL_IMPACT_SCENARIO_ID, [CRITICAL_IMPACT_OPENING_TICK]],
 ]);
-const trialPauseTicks = trialPlaybackStops.get(query.get('arena') ?? '') ?? [];
+const trialPauseTicks =
+  isListeningYardArena && listeningYardClashes
+    ? [11, 89]
+    : (trialPlaybackStops.get(query.get('arena') ?? '') ?? []);
 const shieldGripMode = SHIELD_GRIP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropMode = SHIELD_DROP_MODES.find((mode) => mode === query.get('grip')) ?? 'injured';
 const shieldDropLabels = {
@@ -2148,8 +2153,10 @@ function commandArenaHref(
     if (combinedSeed !== undefined) params.set('seed', String(combinedSeed));
     if (combinedBowCommitment) params.set('bow-commitment', '1');
   }
-  if (arena === 'listening-yard' && listeningYardLayout === 'rain')
-    params.set('listening-layout', 'rain');
+  if (arena === 'listening-yard') {
+    if (listeningYardLayout === 'rain') params.set('listening-layout', 'rain');
+    if (listeningYardClashes) params.set('listening-source', 'clashes');
+  }
   if (arena === 'voice-yard' && voiceYardLayout !== 'clear')
     params.set('voice-layout', voiceYardLayout);
   if (arena === 'messenger-gate' && courierYardLayout !== 'clear')
@@ -2275,7 +2282,9 @@ function createCommandScenario() {
     case 'shifting-traffic':
       return createShiftingTrafficScenario(shiftingTrafficMode);
     case 'listening-yard':
-      return createListeningYardScenario(listeningYardLayout);
+      return listeningYardClashes
+        ? createListeningYardClashScenario(listeningYardLayout)
+        : createListeningYardScenario(listeningYardLayout);
     case 'voice-yard':
       return createVoiceYardScenario(voiceYardLayout);
     case 'messenger-gate':
@@ -7142,7 +7151,7 @@ function CommandBattle({
               ) : isFrankishEstateArena ? (
                 'Frankish Estate · Reed retinue versus Hill retinue'
               ) : isListeningYardArena ? (
-                `Listening Yard · ${listeningYardLayout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}`
+                `Listening Yard · ${listeningYardClashes ? 'Melee clashes · ' : ''}${listeningYardLayout === 'quiet' ? 'Quiet ground' : 'Heavy rain'}`
               ) : isVoiceYardArena ? (
                 `Voice Yard · ${voiceYardLayout === 'clear' ? 'Clear call' : voiceYardLayout === 'rain' ? 'Heavy rain' : 'Screened receiver'}`
               ) : isMessengerArena ? (
@@ -7315,7 +7324,9 @@ function CommandBattle({
                   : isFreeAnimalsArena
                     ? 'Observe the animals as they move and react'
                     : isListeningYardArena
-                      ? 'Listen for the hidden patrol without revealing its position'
+                      ? listeningYardClashes
+                        ? 'Listen for weapon clashes from behind the storehouse'
+                        : 'Listen for the hidden patrol without revealing its position'
                       : isRaisedDeckArena
                         ? 'Move both Reed walkers to the same X and Z on separate levels'
                         : isWinterMeadowArena
@@ -7490,6 +7501,7 @@ function CommandBattle({
               selectedGroupId={selectedGroupId}
               selectedEntityId={selectedEntityId}
               spearmanArtPreview={isSpearmanArtPreview}
+              showHeardSoundClasses={isListeningYardArena && listeningYardClashes}
               moveDestination={
                 battleEnded || isSpectatorMode
                   ? null
@@ -10375,10 +10387,32 @@ function CommandBattle({
                   ))}
                 </select>
               </label>
+              <label htmlFor="listening-source-setting">
+                Listening drill
+                <select
+                  id="listening-source-setting"
+                  value={listeningYardClashes ? 'clashes' : 'footsteps'}
+                  onChange={(event) => {
+                    const next = new URL(
+                      commandArenaHref('listening-yard'),
+                      window.location.origin,
+                    );
+                    if (event.target.value === 'clashes') {
+                      next.searchParams.set('listening-source', 'clashes');
+                    } else {
+                      next.searchParams.delete('listening-source');
+                    }
+                    window.location.assign(next);
+                  }}
+                >
+                  <option value="footsteps">Footsteps</option>
+                  <option value="clashes">Melee clashes</option>
+                </select>
+              </label>
               <span>
-                Reports give direction only: nearby footsteps may come from either side, with
-                allegiance and range unknown. Move the listener from X 0, Z 5 toward X 0, Z 2 while
-                remaining behind the storehouse.
+                {listeningYardClashes
+                  ? 'The clock pauses at the first clash, then again at tick 89. In rain, move the listener from X 0, Z 5 toward X 0, Z 2 after the first pause and resume to listen from cover.'
+                  : 'Reports give direction only: nearby footsteps may come from either side, with allegiance and range unknown. Move the listener from X 0, Z 5 toward X 0, Z 2 while remaining behind the storehouse.'}
               </span>
             </section>
           )}
