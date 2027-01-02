@@ -303,6 +303,8 @@ The playable 12v12 Fog Skirmish uses the same mode control for infantry and arch
 
 The standard 12v12 Skirmish uses personal sight for the three engagement modes while preserving its existing tactical display and manual orders. Hold keeps the selected warriors in place. The active preset controls initiative and makes an explicit Engage order respect the group's formation policy. Preserve the previous standard skirmish rulesets for older replays.
 
+The standard 40v40 Skirmish uses the same controls and modes with its existing formation sizes, camera presets, and CPU opening. The hidden and spectator variants keep their prior rulesets. Verify an accepted route, targeted foot Attack and Charge, paired 80-warrior replay, and configured-mode tick time.
+
 For connected-surface waypoints, first qualify an ordinary Move queue for the single walker in Raised Bridge. Carry the selected support on each waypoint, including ground. Validate the projected route before a stop is added or removed, and advance after the walker settles on the current support. Keep the existing single Move and ground-only queues compatible. Verify deck and far-bank stops ordered while paused, elevated markers, and atomic rejection when removing the deck would leave an impassable crossing. Qualify companies separately after the single-walker route.
 
 The Raised Bridge Companies fixture queues the same Move stops for a two-warrior rank. Plan both paths at every stop using the starting formation offsets. Both warriors must reach their slots before the next leg. The company can remove the deck stop when both routes still fit over the ramps. Reject a stop that would leave one warrior blocking the other's path. Keep the original company ruleset for previous replays.

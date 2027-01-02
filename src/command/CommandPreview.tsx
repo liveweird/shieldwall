@@ -1917,10 +1917,12 @@ function createCommandScenario() {
       return scenario;
     }
     case 'skirmish':
-      if (skirmishSize !== 12 || isSpearmanArtPreview) return createSkirmishScenario(skirmishSize);
-      return contactPolicy === 'hidden' || isSpectatorMode
-        ? createTargetedChargeSkirmishScenario()
-        : createFlatEngagementModeSkirmishScenario();
+      if (isSpearmanArtPreview || isSpectatorMode) return createSkirmishScenario(skirmishSize);
+      if (contactPolicy === 'hidden')
+        return skirmishSize === 12
+          ? createTargetedChargeSkirmishScenario()
+          : createSkirmishScenario(skirmishSize);
+      return createFlatEngagementModeSkirmishScenario(skirmishSize);
     case 'morale':
       return createMoraleScenario();
     case 'shieldwall':

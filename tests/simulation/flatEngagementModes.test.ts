@@ -324,3 +324,155 @@ describe('Persistent flat Skirmish engagement modes', () => {
     }
   });
 });
+
+describe('Flat Skirmish controls with 80 warriors', () => {
+  it('keeps the original 40v40 roster and default CPU behavior apart from identity and empty charge telemetry', () => {
+    const legacy = new BattleSession(
+      battleId,
+      createSkirmishScenario(40),
+      createRapierSpatialQueries,
+    );
+    const enabled = new BattleSession(
+      battleId,
+      createFlatEngagementModeSkirmishScenario(40),
+      createRapierSpatialQueries,
+    );
+    try {
+      for (const battle of [legacy, enabled]) {
+        expect(submit(battle, 'player-engage', { kind: 'engage' }, 'reed-wall').status).toBe(
+          'accepted',
+        );
+        battle.advanceTicks(240);
+      }
+      const trace = enabled.exportTrace();
+      const baseline = legacy.exportTrace();
+      expect(trace.initialScenario.entities).toHaveLength(80);
+      expect(trace.initialScenario.scenarioId).toBe('skirmish-40v40');
+      expect(trace.aiDecisions!.length).toBeGreaterThan(0);
+      expect({
+        ...trace,
+        build: baseline.build,
+        rulesetId: baseline.rulesetId,
+        initialScenario: {
+          ...trace.initialScenario,
+          rulesetId: baseline.initialScenario.rulesetId,
+        },
+        finalObservations: trace.finalObservations!.map((view) => {
+          const { rulesetId, infantryCharges, ...observation } = parseFactionObservation(view);
+          expect(rulesetId).toBe(trace.rulesetId);
+          expect(infantryCharges).toEqual([]);
+          return observation;
+        }),
+      }).toEqual(baseline);
+      expect(submit(legacy, 'mode-rejected', atWill, 'reed-wall')).toMatchObject({
+        status: 'rejected',
+        reason: 'unsupported-order',
+      });
+      exactReplay(legacy);
+    } finally {
+      legacy.dispose();
+      enabled.dispose();
+    }
+  });
+
+  it('lands a targeted Charge with a persistent mode and a separate group Move, then replays exactly', () => {
+    const scenario = createFlatEngagementModeSkirmishScenario(40);
+    const battle = new BattleSession(battleId, scenario, createRapierSpatialQueries);
+    try {
+      expect(submit(battle, 'wall-mode', preserve, 'reed-wall').status).toBe('accepted');
+      expect(
+        submit(
+          battle,
+          'wall-charge',
+          { kind: 'charge', targetEntityId: 'hill-wall-11' },
+          'reed-wall',
+        ).status,
+      ).toBe('accepted');
+      const goal = { x: 13, z: 15 };
+      expect(
+        submit(battle, 'reserve-move', { kind: 'move', destinationMeters: goal }, 'reed-reserve')
+          .status,
+      ).toBe('accepted');
+      expect(
+        submit(
+          battle,
+          'raw-rejected',
+          { kind: 'move', style: 'charge', destinationMeters: goal },
+          'reed-wing',
+        ),
+      ).toMatchObject({ status: 'rejected', reason: 'unsupported-order' });
+      battle.advanceTicks(1);
+      const opening = parseFactionObservation(battle.observe('reed'));
+      expect(opening.ownEntities).toHaveLength(40);
+      expect(opening.enemyContacts).toHaveLength(40);
+      expect(opening.ownGroups.find(({ groupId }) => groupId === 'reed-wall')).toMatchObject({
+        activeOrder: { kind: 'move', style: 'charge' },
+        movement: { commandId: 'wall-charge' },
+        engagementStance: 'attack-on-sight',
+        combatFormation: 'preserve-formation',
+      });
+      let runUpMeters = 0;
+      let hitFromCharge = false;
+      for (let tick = 0; tick < 180; tick += 1) {
+        battle.advanceTicks(1);
+        const view = battle.observe('reed');
+        const wall = view.ownGroups.find(({ groupId }) => groupId === 'reed-wall');
+        if (wall?.activeOrder.kind === 'move' && wall.activeOrder.style === 'charge') {
+          runUpMeters = Math.max(
+            runUpMeters,
+            ...view.infantryCharges!.map(({ distanceMeters }) => distanceMeters),
+          );
+          hitFromCharge ||= view.meleeEvents!.some(
+            ({ tick, attackerId, result }) =>
+              tick === view.tick && attackerId.startsWith('reed-wall-') && result === 'hit',
+          );
+        }
+        if (
+          hitFromCharge &&
+          view.ownGroups.find(({ groupId }) => groupId === 'reed-reserve')?.movement?.status ===
+            'arrived'
+        )
+          break;
+      }
+      const final = parseFactionObservation(battle.observe('reed'));
+      expect(runUpMeters).toBeGreaterThan(1.8);
+      expect(hitFromCharge).toBe(true);
+      expect(final.ownGroups.find(({ groupId }) => groupId === 'reed-wall')).toMatchObject({
+        engagementStance: 'attack-on-sight',
+        combatFormation: 'preserve-formation',
+      });
+      expect(final.ownGroups.find(({ groupId }) => groupId === 'reed-reserve')).toMatchObject({
+        activeOrder: { kind: 'move', destinationMeters: goal },
+        movement: { commandId: 'reserve-move', status: 'arrived' },
+      });
+      expect(
+        final.ownEntities
+          .filter(({ entityId }) => entityId.startsWith('reed-reserve-'))
+          .every(({ positionMeters }) => positionMeters.z === goal.z),
+      ).toBe(true);
+      expect(
+        submit(
+          battle,
+          'wing-attack',
+          { kind: 'queue-attack', targetEntityId: 'hill-wing-6' },
+          'reed-wing',
+        ).status,
+      ).toBe('accepted');
+      battle.advanceTicks(1);
+      expect(
+        battle
+          .observe('reed', false, true)
+          .ownGroups.find(({ groupId }) => groupId === 'reed-wing'),
+      ).toMatchObject({
+        movement: { commandId: 'wing-attack' },
+        attackWaypoints: [
+          { ref: { commandId: 'wing-attack', index: 0 }, targetEntityId: 'hill-wing-6' },
+        ],
+      });
+      expect(battle.exportTrace().initialScenario.entities).toHaveLength(80);
+      exactReplay(battle);
+    } finally {
+      battle.dispose();
+    }
+  });
+});

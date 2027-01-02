@@ -357,9 +357,11 @@ export function createTargetedChargeSkirmishScenario(): Scenario {
 }
 
 /** The playable flat skirmish with targeted Charge and optional engagement modes. */
-export function createFlatEngagementModeSkirmishScenario(): Scenario {
+export function createFlatEngagementModeSkirmishScenario(size: 12 | 40 = 12): Scenario {
+  const scenario =
+    size === 12 ? createTargetedChargeSkirmishScenario() : createSkirmishScenario(size);
   return {
-    ...createTargetedChargeSkirmishScenario(),
+    ...scenario,
     rulesetId: FLAT_ENGAGEMENT_MODE_SKIRMISH_RULESET_ID,
   };
 }
