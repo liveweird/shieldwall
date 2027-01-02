@@ -280,7 +280,6 @@ import {
 import {
   createMarshBasinScenario,
   createMarshBasinRankScenario,
-  MARSH_BASIN_ASSEMBLY,
   MARSH_BASIN_GROUP_ID,
   MARSH_BASIN_ROUTES,
   MARSH_BASIN_SCENARIO_ID,
@@ -295,7 +294,6 @@ import {
 } from '../../packages/simulation/src/abandonedVillageScenario.js';
 import {
   createOldCemeteryScenario,
-  OLD_CEMETERY_DESTINATION,
   OLD_CEMETERY_GROUP_ID,
   OLD_CEMETERY_ROUTES,
   OLD_CEMETERY_SCENARIO_ID,
@@ -7877,47 +7875,6 @@ function CommandBattle({
               </div>
             )}
           </section>
-          {isCliffHamletHillsideArena && (
-            <section className="command-preview__panel" aria-labelledby="hillside-approach-title">
-              <div className="command-preview__panel-heading">
-                <h2 id="hillside-approach-title">Approach to the tower</h2>
-              </div>
-              <p id="cliff-hamlet-hillside-help">
-                The switchback climbs gently in the open. Trees screen the shorter, steeper climb.
-                Both approaches lead to the tower courtyard.
-              </p>
-              {[
-                {
-                  label: 'Take the switchback',
-                  route: CLIFF_HAMLET_HILLSIDE_ROUTES.switchback,
-                },
-                {
-                  label: 'Take the screened climb',
-                  route: CLIFF_HAMLET_HILLSIDE_ROUTES.screened,
-                },
-              ].map(({ label, route: [first, ...remainingWaypointsMeters] }) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-describedby="cliff-hamlet-hillside-help"
-                  disabled={
-                    ordersDisabled || selectedGroup?.groupId !== CLIFF_HAMLET_HILLSIDE_GROUP_ID
-                  }
-                  onClick={() => {
-                    setDestinationX(String(CLIFF_HAMLET_HILLSIDE_DESTINATION.x));
-                    setDestinationZ(String(CLIFF_HAMLET_HILLSIDE_DESTINATION.z));
-                    submitOrder({
-                      kind: 'move',
-                      destinationMeters: { x: first.x, z: first.z },
-                      remainingWaypointsMeters,
-                    });
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </section>
-          )}
           {showRiderPanel && (
             <section className="command-preview__panel" aria-labelledby="mount-title">
               <div className="command-preview__panel-heading">
@@ -8232,35 +8189,28 @@ function CommandBattle({
             )}
 
             {isMarshBasinArena && selectedGroup?.groupId === MARSH_BASIN_GROUP_ID && (
-              <div className="command-preview__notice">
-                <p id="marsh-basin-help">
-                  The west ridge bends around the water with scrub for cover. The east channel is
-                  shallower than the surrounding pools and leaves the line exposed.
+              <details className="command-preview__notice">
+                <summary>Marsh route coordinates</summary>
+                <p>
+                  Choose Plan waypoints, add the stops in order with Arrival heading set to 0° at
+                  each stop, then choose Issue route. Scrub screens the dry west ridge. The shallow
+                  east channel leaves the line exposed.
                 </p>
-                {[
-                  { label: 'Take the firm ridge', route: MARSH_BASIN_ROUTES.firm },
-                  { label: 'Wade through the mud', route: MARSH_BASIN_ROUTES.mud },
-                ].map(({ label, route: [destination, ...remaining] }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-describedby="marsh-basin-help"
-                    disabled={ordersDisabled}
-                    onClick={() => {
-                      setDestinationX(String(MARSH_BASIN_ASSEMBLY.x));
-                      setDestinationZ(String(MARSH_BASIN_ASSEMBLY.z));
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: destination,
-                        destinationFacingRadians: 0,
-                        remainingWaypointsMeters: remaining,
-                      });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+                <dl>
+                  <div>
+                    <dt>Firm ridge</dt>
+                    <dd>
+                      {MARSH_BASIN_ROUTES.firm.map((point) => displayPoint(point)).join(' → ')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Mud channel</dt>
+                    <dd>
+                      {MARSH_BASIN_ROUTES.mud.map((point) => displayPoint(point)).join(' → ')}
+                    </dd>
+                  </div>
+                </dl>
+              </details>
             )}
 
             {isAbandonedVillageArena && selectedGroup?.groupId === ABANDONED_VILLAGE_GROUP_ID && (
@@ -8281,68 +8231,87 @@ function CommandBattle({
             )}
 
             {isOldCemeteryArena && selectedGroup?.groupId === OLD_CEMETERY_GROUP_ID && (
-              <div className="command-preview__notice">
-                <p id="old-cemetery-help">
-                  Both paths use the south gate. The chapel screens the west path. The east aisle is
-                  shorter, and a standing scout can see over the graves.
+              <details className="command-preview__notice">
+                <summary>Cemetery route coordinates</summary>
+                <p>
+                  Choose Plan waypoints, add the stops in order with Arrival heading set to 0° at
+                  each stop, then choose Issue route. Both paths use the south gate. The chapel
+                  screens the west path. The east aisle is shorter and more exposed.
                 </p>
-                {[
-                  { label: 'Follow the chapel path', route: OLD_CEMETERY_ROUTES.chapel },
-                  { label: 'Walk between the graves', route: OLD_CEMETERY_ROUTES.graves },
-                ].map(({ label, route: [destination, ...remaining] }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-describedby="old-cemetery-help"
-                    disabled={ordersDisabled}
-                    onClick={() => {
-                      setDestinationX(String(OLD_CEMETERY_DESTINATION.x));
-                      setDestinationZ(String(OLD_CEMETERY_DESTINATION.z));
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: destination,
-                        destinationFacingRadians: OLD_CEMETERY_DESTINATION.facingRadians,
-                        remainingWaypointsMeters: remaining,
-                      });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+                <dl>
+                  <div>
+                    <dt>Chapel path</dt>
+                    <dd>
+                      {OLD_CEMETERY_ROUTES.chapel.map((point) => displayPoint(point)).join(' → ')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Grave aisle</dt>
+                    <dd>
+                      {OLD_CEMETERY_ROUTES.graves.map((point) => displayPoint(point)).join(' → ')}
+                    </dd>
+                  </div>
+                </dl>
+              </details>
             )}
 
             {isInhabitedVillageArena && selectedGroup?.groupId === INHABITED_VILLAGE_GROUP_ID && (
-              <div className="command-preview__notice">
-                <p id="inhabited-village-help">
-                  The south gate admits Reed's full line. The west lane is screened by the chapel
-                  and takes the rank through the gate one warrior at a time.
-                </p>
-                {[
-                  { label: 'Enter through the south gate', route: INHABITED_VILLAGE_ROUTES.south },
-                  { label: 'Take the west chapel lane', route: INHABITED_VILLAGE_ROUTES.west },
-                ].map(({ label, route: [destination, ...remaining] }) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-describedby="inhabited-village-help"
-                    disabled={ordersDisabled}
-                    onClick={() => {
-                      setDestinationX(String(INHABITED_VILLAGE_DESTINATION.x));
-                      setDestinationZ(String(INHABITED_VILLAGE_DESTINATION.z));
-                      submitOrder({
-                        kind: 'move',
-                        destinationMeters: { x: destination.x, z: destination.z },
-                        destinationFacingRadians: destination.facingRadians,
-                        ...(remaining.length ? { remainingWaypointsMeters: remaining } : {}),
-                      });
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <details className="command-preview__notice">
+                <summary>Inhabited Village route coordinates</summary>
+                <p>Set Arrival heading to 0° at each stop for this drill.</p>
+                <dl>
+                  <div>
+                    <dt>South gate</dt>
+                    <dd>
+                      The gate admits the full rank. Enter the square at{' '}
+                      {displayPoint(INHABITED_VILLAGE_DESTINATION)} and choose Issue move.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>West chapel lane</dt>
+                    <dd>
+                      The chapel screens the lane, and the rank passes the gate single file. Choose
+                      Plan waypoints, add each stop, then choose Issue route.{' '}
+                      {INHABITED_VILLAGE_ROUTES.west
+                        .map((point) => displayPoint(point))
+                        .join(' → ')}
+                    </dd>
+                  </div>
+                </dl>
+              </details>
             )}
+
+            {isCliffHamletHillsideArena &&
+              selectedGroup?.groupId === CLIFF_HAMLET_HILLSIDE_GROUP_ID && (
+                <details className="command-preview__notice">
+                  <summary>Hillside route coordinates</summary>
+                  <p>
+                    Choose Plan waypoints, add each stop, then choose Issue route. Leave Arrival
+                    heading blank until the courtyard at{' '}
+                    {displayPoint(CLIFF_HAMLET_HILLSIDE_DESTINATION)}, where it should be 0°.
+                  </p>
+                  <dl>
+                    <div>
+                      <dt>West switchback</dt>
+                      <dd>
+                        The gentler track climbs in the open.{' '}
+                        {CLIFF_HAMLET_HILLSIDE_ROUTES.switchback
+                          .map((point) => displayPoint(point))
+                          .join(' → ')}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>East screened climb</dt>
+                      <dd>
+                        Trees screen the shorter, steeper climb.{' '}
+                        {CLIFF_HAMLET_HILLSIDE_ROUTES.screened
+                          .map((point) => displayPoint(point))
+                          .join(' → ')}
+                      </dd>
+                    </div>
+                  </dl>
+                </details>
+              )}
 
             <form
               id="battlefield-move-order"

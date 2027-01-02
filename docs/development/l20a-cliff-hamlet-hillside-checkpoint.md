@@ -2,7 +2,7 @@
 
 Cliff Hamlet Hillside places the existing cottages and working yard at the foot of a grassy hill. The tower sits on an 8.6 m summit pad, with a courtyard for the arriving six-warrior rank. A fixed Hill sentry watches the slope. The exercise holds the other side in place so the same Reed line can try each route against the same sight conditions.
 
-Use **Approach to the tower** below **Warband**. Choose **Take the switchback** or **Take the screened climb**, then start the clock. Restart the arena between runs. **Overlook** shows the shape of the climb and the courtyard. **Close inspection** shows the changing footing and the road edge. [Local production preview](http://127.0.0.1:4173/?mode=command&arena=cliff-hamlet-hillside&renderer=webgl)
+Open **Hillside route coordinates**. Choose **Plan waypoints** and add the switchback or screened route stops in order. Leave **Arrival heading (degrees)** empty until the courtyard, then enter 0 and add the last stop. Choose **Issue route** and start the clock. Restart between runs. **Overlook** shows the shape of the climb and the courtyard. **Close inspection** shows the footing and road edge. [Local production preview](http://127.0.0.1:4173/?mode=command&arena=cliff-hamlet-hillside&renderer=webgl)
 
 ## Routes and cover
 
