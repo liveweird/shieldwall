@@ -46,6 +46,7 @@ import {
   type SurfaceAssignment,
   type Tick,
   type TraceCommand,
+  type Wound,
   type VoiceOrderDelivery,
 } from '../../contracts/src/index.js';
 import { AcousticSystem } from './acoustics.js';
@@ -206,6 +207,7 @@ import {
   supportsMeleeClearance,
   ENGAGEMENT_STANCE_RULESET_ID,
   WOUND_INTERRUPTION_RULESET_ID,
+  BOW_WOUND_INTERRUPTION_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
   EVASIVE_FOOTWORK_RULESET_ID,
   supportsLocalGuard,
@@ -620,6 +622,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return FORMATION_CONTACT_RULESET_ID;
     case ENGAGEMENT_STANCE_RULESET_ID:
     case WOUND_INTERRUPTION_RULESET_ID:
+    case BOW_WOUND_INTERRUPTION_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
     case ACTIVE_DEFENSE_RULESET_ID:
     case EVASIVE_FOOTWORK_RULESET_ID:
@@ -10158,15 +10161,52 @@ export class BattleSession {
       this.scenario.rulesetId === WOUND_INTERRUPTION_RULESET_ID
         ? new Set<LivingEntity>()
         : undefined;
+    const preImpactBowControl =
+      this.scenario.rulesetId === BOW_WOUND_INTERRUPTION_RULESET_ID
+        ? new Map<string, number>()
+        : undefined;
+    if (preImpactBowControl) {
+      for (const { targetId, region } of arrowDamage) {
+        if (region !== 'left-arm' && region !== 'right-arm') continue;
+        if (preImpactBowControl.has(targetId)) continue;
+        const target = this.entityById.get(targetId)!;
+        const phase = target.rangedState?.phase;
+        if ((phase !== 'drawing' && phase !== 'aiming') || !target.equipment || !target.condition)
+          continue;
+        const control = characterReadiness(
+          target.equipment,
+          target.condition,
+          target.ammunition,
+        ).bowControl;
+        if (control !== undefined) preImpactBowControl.set(targetId, control);
+      }
+    }
+    const arrowArmWoundsByArcher =
+      preImpactBowControl && new Map<string, { priorControl: number; wounds: Set<Wound> }>();
     for (const id of melee.damage.applyImpacts(
       tick,
       this.entities,
       impacts,
       new Set(this.warDogs?.states.map(({ dogEntityId }) => dogEntityId) ?? []),
-      interruptionTargets &&
-        ((target, proposal) => {
+      (interruptionTargets || arrowArmWoundsByArcher) &&
+        ((target, proposal, wound) => {
           if (proposal.sourceKind === 'melee' && proposal.severity >= 0.5)
-            interruptionTargets.add(target);
+            interruptionTargets?.add(target);
+          if (
+            proposal.sourceKind === 'arrow' &&
+            (proposal.region === 'left-arm' || proposal.region === 'right-arm')
+          ) {
+            const priorControl = preImpactBowControl?.get(target.entityId);
+            if (priorControl !== undefined && arrowArmWoundsByArcher) {
+              const previous = arrowArmWoundsByArcher.get(target.entityId);
+              if (previous) previous.wounds.add(wound);
+              else
+                arrowArmWoundsByArcher.set(target.entityId, {
+                  priorControl,
+                  wounds: new Set([wound]),
+                });
+            }
+          }
         }),
     ))
       casualties.add(id);
@@ -10222,7 +10262,7 @@ export class BattleSession {
           ),
         )
       : undefined;
-    ranged?.afterImpacts(tick, this.entities, shooting);
+    ranged?.afterImpacts(tick, this.entities, shooting, arrowArmWoundsByArcher);
     const readyMelee = this.engagedEntityIds(automatic, true);
     for (const id of this.evasionRecovery.keys()) {
       if (this.evasionInRecovery(id)) readyMelee.delete(id);

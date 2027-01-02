@@ -160,6 +160,41 @@ describe('observed warrior pose reducer', () => {
     expect(observe(recovering, 19, 0.1, { meleeState: recovery }).pose.clip).toBe('March');
   });
 
+  it('shows a real same-tick arrow release and suppresses an interrupted draw pose', () => {
+    const weaponState = { mode: 'bow', changedTick: 0 } as const;
+    const reaction = { kind: 'hit', tick: 110 } as const;
+    const aiming = observe(initialWarriorPoseState(), 109, 0, {
+      weaponState,
+      rangedState: { phase: 'aiming', phaseStartedTick: 100, phaseEndsTick: 110 },
+    });
+    const recovery = { phase: 'recovery', phaseStartedTick: 110, phaseEndsTick: 140 } as const;
+    const released = observe(aiming, 110, 0, {
+      weaponState,
+      rangedState: recovery,
+      observedArrowReleaseTick: 110,
+      reaction,
+    });
+    const interruptedState = { ...recovery, drawInterrupted: true } as const;
+    const interrupted = observe(aiming, 110, 0, {
+      weaponState,
+      rangedState: interruptedState,
+      reaction,
+    });
+    const laterHit = observe(observe(initialWarriorPoseState(), 108, 0), 110, 0, {
+      weaponState,
+      rangedState: { ...recovery, phaseStartedTick: 109, phaseEndsTick: 139 },
+      observedArrowReleaseTick: 109,
+      reaction,
+    });
+    expect(released.pose).toMatchObject({ clip: 'Bow', progress: 0.72 });
+    expect(laterHit.pose.clip).toBe('Hit');
+    expect(interrupted.pose.clip).toBe('Hit');
+    expect(
+      observe(interrupted, 120, 0, { weaponState, rangedState: interruptedState, reaction }).pose
+        .clip,
+    ).toBe('Idle');
+  });
+
   it('starts a late reaction blend at the impact tick even when the Worker batches ticks', () => {
     const first = observe(initialWarriorPoseState(), 99, 0);
     const impact = { tick: 100, kind: 'hit' } as const;

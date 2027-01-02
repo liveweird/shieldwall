@@ -706,8 +706,11 @@
             },
             "phaseEndsTick": {
               "$ref": "#/$defs/Tick"
-            }
-          }
+            },
+            "drawInterrupted": { "const": true }
+          },
+          "if": { "properties": { "phase": { "const": "recovery" } } },
+          "else": { "properties": { "drawInterrupted": false } }
         }
       ]
     },
@@ -2493,6 +2496,7 @@
                   "l13-melee-clearance-v1",
                   "l13-formation-contact-v1",
                   "l13-engagement-stance-v1",
+                  "l19-bow-wound-interruption-v1",
                   "l19-wound-interruption-v1",
                   "l13-local-guard-v1",
                   "l13-active-defense-v1",
@@ -2543,6 +2547,7 @@
               "rulesetId": {
                 "enum": [
                   "l13-engagement-stance-v1",
+                  "l19-bow-wound-interruption-v1",
                   "l19-wound-interruption-v1",
                   "l13-local-guard-v1",
                   "l13-active-defense-v1",
@@ -3902,6 +3907,34 @@
         {
           "if": {
             "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l19-bow-wound-interruption-v1" } }
+          },
+          "else": {
+            "properties": {
+              "ownEntities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rangedState": { "type": "object", "properties": { "drawInterrupted": false } }
+                  }
+                }
+              },
+              "enemyContacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rangedState": { "type": "object", "properties": { "drawInterrupted": false } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
             "properties": { "rulesetId": { "const": "l19-wound-interruption-v1" } }
           },
           "else": {
@@ -3990,6 +4023,7 @@
               "rulesetId": {
                 "enum": [
                   "l13-engagement-stance-v1",
+                  "l19-bow-wound-interruption-v1",
                   "l19-wound-interruption-v1",
                   "l13-local-guard-v1",
                   "l13-active-defense-v1",

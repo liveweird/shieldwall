@@ -56,6 +56,7 @@ import {
 } from '../../packages/simulation/src/rulesets.js';
 import { RIDGE_FENCE_OBSTACLE_ID } from '../../packages/simulation/src/ridgeFenceScenario.js';
 import { WOUND_INTERRUPTION_SCENARIO_ID } from '../../packages/simulation/src/woundInterruptionScenario.js';
+import { BOW_WOUND_INTERRUPTION_SCENARIO_ID } from '../../packages/simulation/src/bowWoundInterruptionScenario.js';
 import { CLIFF_HAMLET_HILLSIDE_SCENARIO_ID } from '../../packages/simulation/src/cliffHamletHillsideScenario.js';
 import { HAMLET_YARD_SCENARIO_ID } from '../../packages/simulation/src/hamletYardScenario.js';
 import {
@@ -1136,6 +1137,17 @@ export class BattlefieldScene {
         observation.scenarioId.startsWith(`${WOUND_INTERRUPTION_SCENARIO_ID}-`))
         ? new Map(observation.meleeEvents?.map(({ attackerId, tick }) => [attackerId, tick]))
         : undefined;
+    const observedArrowReleases = observation?.scenarioId.startsWith(
+      `${BOW_WOUND_INTERRUPTION_SCENARIO_ID}-`,
+    )
+      ? new Map(
+          observation.rangedEvents?.flatMap((event) =>
+            event.kind === 'release' && event.shooterId
+              ? [[event.shooterId, event.tick] as const]
+              : [],
+          ),
+        )
+      : undefined;
     const horseRiderIds = new Set(
       (observation?.mounts ?? [])
         .filter(({ phase }) => phase === 'mounted' || phase === 'dismounting')
@@ -1172,6 +1184,7 @@ export class BattlefieldScene {
         mountedRiderBob.get(entity.entityId) ?? 0,
         cartDrivers.get(entity.entityId),
         observedStrikes,
+        observedArrowReleases,
       );
     }
     for (const contact of observation?.enemyContacts ?? []) {
@@ -1186,6 +1199,7 @@ export class BattlefieldScene {
           mountedRiderBob.get(contact.entityId) ?? 0,
           cartDrivers.get(contact.entityId),
           observedStrikes,
+          observedArrowReleases,
         );
       } else {
         expectedLastSeen.add(contact.entityId);
@@ -3576,6 +3590,7 @@ export class BattlefieldScene {
     mountedBobMeters: number,
     cartDriver: CartDriverSeat | undefined,
     observedStrikes?: ReadonlyMap<string, number>,
+    observedArrowReleases?: ReadonlyMap<string, number>,
   ): void {
     const leader = (entity.leadershipExpertise ?? 0) > 0;
     if (
@@ -3634,6 +3649,9 @@ export class BattlefieldScene {
         ...(observedStrikes
           ? { preserveMeleeMotion: true, observedStrikeTick: observedStrikes.get(entity.entityId) }
           : {}),
+        ...(observedArrowReleases
+          ? { observedArrowReleaseTick: observedArrowReleases.get(entity.entityId) }
+          : {}),
         mounted,
         ridingHorse,
         mountedBobMeters,
@@ -3681,6 +3699,7 @@ export class BattlefieldScene {
     mountedBobMeters: number,
     cartDriver: CartDriverSeat | undefined,
     observedStrikes?: ReadonlyMap<string, number>,
+    observedArrowReleases?: ReadonlyMap<string, number>,
   ): void {
     if (
       contact.meleeState?.phase === 'incapacitated' ||
@@ -3729,6 +3748,9 @@ export class BattlefieldScene {
         ...(reaction ? { reaction } : {}),
         ...(observedStrikes
           ? { preserveMeleeMotion: true, observedStrikeTick: observedStrikes.get(contact.entityId) }
+          : {}),
+        ...(observedArrowReleases
+          ? { observedArrowReleaseTick: observedArrowReleases.get(contact.entityId) }
           : {}),
         mounted,
         ridingHorse,

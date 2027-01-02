@@ -44,6 +44,7 @@ export interface WarriorPoseInput {
   reaction?: { tick: number; kind: 'hit' | 'block' };
   preserveMeleeMotion?: boolean;
   observedStrikeTick?: number;
+  observedArrowReleaseTick?: number;
   mounted?: boolean;
   ridingHorse?: boolean;
   mountedBobMeters?: number;
@@ -202,17 +203,25 @@ export function updateWarriorPose(
       input.weaponState?.mode === 'bow' &&
       (input.rangedState?.phase === 'drawing' ||
         input.rangedState?.phase === 'aiming' ||
-        input.rangedState?.phase === 'recovery')
+        (input.rangedState?.phase === 'recovery' && !input.rangedState.drawInterrupted))
         ? input.rangedState
         : undefined;
     const reactionAge = input.reaction ? input.tick - input.reaction.tick : -1;
     const recentReaction = reactionAge >= 0 && reactionAge <= REACTION_TICKS;
 
-    const preserveStrike =
-      (input.preserveMeleeMotion && melee?.phase === 'wind-up') || showingContact;
+    const showingArrowRelease =
+      ranged?.phase === 'recovery' &&
+      input.observedArrowReleaseTick === ranged.phaseStartedTick &&
+      input.reaction?.tick === ranged.phaseStartedTick &&
+      (previous.lastTick ?? -1) < ranged.phaseStartedTick &&
+      ranged.phaseStartedTick <= input.tick;
+    const preserveAttackPose =
+      (input.preserveMeleeMotion && melee?.phase === 'wind-up') ||
+      showingContact ||
+      showingArrowRelease;
     if (
       recentReaction &&
-      !preserveStrike &&
+      !preserveAttackPose &&
       (input.reaction?.kind === 'hit' ||
         (!defense && !melee && !ranged && input.reaction?.kind === 'block'))
     ) {

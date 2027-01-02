@@ -5,6 +5,7 @@ import type {
   LivingEntity,
   PositionMeters,
   Tick,
+  Wound,
 } from '../../contracts/src/index.js';
 import { characterReadiness } from './characterCondition.js';
 import { disperseVelocity, lowArcVelocity } from './ballistics.js';
@@ -83,6 +84,8 @@ function isConsciousContact(contact: EnemyContact): boolean {
   return contact.meleeState?.phase !== 'incapacitated';
 }
 
+const MINIMUM_BOW_WOUND_CONTROL = 0.4;
+
 type RangedCancellationReason =
   | 'shoot-intent-ended'
   | 'melee-requested'
@@ -92,6 +95,7 @@ type RangedCancellationReason =
   | 'incapacitated'
   | 'ammunition-unavailable'
   | 'bow-unavailable'
+  | 'bow-control-lost'
   | 'target-no-longer-aimable'
   | 'ordered-target-changed'
   | 'facing-not-aligned'
@@ -247,7 +251,15 @@ export class RangedCombat {
     return launches.sort((a, b) => compareIdentifiers(a.projectileId, b.projectileId));
   }
 
-  afterImpacts(tick: number, entities: LivingEntity[], shootIds: ReadonlySet<string>): void {
+  afterImpacts(
+    tick: number,
+    entities: LivingEntity[],
+    shootIds: ReadonlySet<string>,
+    arrowArmWoundsByArcher?: ReadonlyMap<
+      string,
+      { priorControl: number; wounds: ReadonlySet<Wound> }
+    >,
+  ): void {
     this.validateTick(tick);
     for (const entity of this.sortedShooters(entities)) {
       this.ensureState(entity, tick);
@@ -255,7 +267,33 @@ export class RangedCombat {
       const blocker = !shootIds.has(entity.entityId)
         ? 'shoot-intent-ended'
         : this.bowReadinessBlocker(entity);
-      if (blocker) this.cancelAttack(tick, entity, blocker);
+      if (blocker) {
+        this.cancelAttack(tick, entity, blocker);
+        continue;
+      }
+      const arrowArmWounds = arrowArmWoundsByArcher?.get(entity.entityId);
+      if (
+        !arrowArmWounds ||
+        arrowArmWounds.priorControl < MINIMUM_BOW_WOUND_CONTROL ||
+        this.bowControl(entity) >= MINIMUM_BOW_WOUND_CONTROL
+      ) {
+        continue;
+      }
+      const condition = entity.condition!;
+      const controlWithoutArrowWounds = characterReadiness(
+        entity.equipment!,
+        {
+          ...condition,
+          wounds: condition.wounds.filter((wound) => !arrowArmWounds.wounds.has(wound)),
+        },
+        entity.ammunition,
+      ).bowControl;
+      if (
+        controlWithoutArrowWounds !== undefined &&
+        controlWithoutArrowWounds >= MINIMUM_BOW_WOUND_CONTROL
+      ) {
+        this.cancelAttack(tick, entity, 'bow-control-lost');
+      }
     }
   }
 
@@ -532,6 +570,7 @@ export class RangedCombat {
       phase: 'recovery',
       phaseStartedTick: tick,
       phaseEndsTick: tick + RANGED_PROFILE.recoveryTicks,
+      ...(reason === 'bow-control-lost' ? { drawInterrupted: true } : {}),
     };
   }
 
