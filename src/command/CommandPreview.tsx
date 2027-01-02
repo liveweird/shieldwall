@@ -413,6 +413,12 @@ import {
   WOUND_RESPONSE_SCENARIO_ID,
 } from '../../packages/simulation/src/woundResponseScenario.js';
 import {
+  ARROW_WOUND_RESPONSE_CHECKPOINTS,
+  ARROW_WOUND_RESPONSE_MODES,
+  ARROW_WOUND_RESPONSE_SCENARIO_ID,
+  createArrowWoundResponseScenario,
+} from '../../packages/simulation/src/arrowWoundResponseScenario.js';
+import {
   createWoundMoraleScenario,
   WOUND_MORALE_CHECKPOINTS,
   WOUND_MORALE_MODES,
@@ -1477,6 +1483,7 @@ const isWoundTimingArena = query.get('arena') === 'wound-timing';
 const isFreshLegWoundArena = query.get('arena') === FRESH_LEG_WOUND_SCENARIO_ID;
 const isWoundInterruptionArena = query.get('arena') === WOUND_INTERRUPTION_SCENARIO_ID;
 const isWoundResponseArena = query.get('arena') === WOUND_RESPONSE_SCENARIO_ID;
+const isArrowWoundResponseArena = query.get('arena') === ARROW_WOUND_RESPONSE_SCENARIO_ID;
 const isWoundMoraleArena = query.get('arena') === WOUND_MORALE_SCENARIO_ID;
 const isBowWoundInterruptionArena = query.get('arena') === BOW_WOUND_INTERRUPTION_SCENARIO_ID;
 const isCriticalImpactArena = query.get('arena') === CRITICAL_IMPACT_SCENARIO_ID;
@@ -1783,6 +1790,8 @@ const woundInterruptionLabels = {
 };
 const woundResponseMode =
   WOUND_RESPONSE_MODES.find((mode) => mode === query.get('wound-response')) ?? 'response';
+const arrowWoundResponseMode =
+  ARROW_WOUND_RESPONSE_MODES.find((mode) => mode === query.get('arrow-response')) ?? 'response';
 const woundMoraleMode =
   WOUND_MORALE_MODES.find((mode) => mode === query.get('wound-morale')) ?? 'rout';
 const woundMoraleLabels = {
@@ -1805,6 +1814,7 @@ const trialPlaybackStops = new Map<string, readonly number[]>([
   [BOW_WOUND_INTERRUPTION_SCENARIO_ID, BOW_WOUND_INTERRUPTION_CHECKPOINTS],
   [WOUND_INTERRUPTION_SCENARIO_ID, WOUND_INTERRUPTION_CHECKPOINTS],
   [WOUND_RESPONSE_SCENARIO_ID, WOUND_RESPONSE_CHECKPOINTS],
+  [ARROW_WOUND_RESPONSE_SCENARIO_ID, ARROW_WOUND_RESPONSE_CHECKPOINTS],
   [WOUND_MORALE_SCENARIO_ID, WOUND_MORALE_CHECKPOINTS],
   [FRESH_LEG_WOUND_SCENARIO_ID, [FRESH_LEG_WOUND_OPENING_TICK]],
   [CRITICAL_IMPACT_SCENARIO_ID, [CRITICAL_IMPACT_OPENING_TICK]],
@@ -1900,6 +1910,7 @@ const hasTerrain =
   isFreshLegWoundArena ||
   isWoundInterruptionArena ||
   isWoundResponseArena ||
+  isArrowWoundResponseArena ||
   isWoundMoraleArena ||
   isBowWoundInterruptionArena ||
   isCriticalImpactArena ||
@@ -2023,6 +2034,7 @@ const commandArenas = [
   FRESH_LEG_WOUND_SCENARIO_ID,
   WOUND_INTERRUPTION_SCENARIO_ID,
   WOUND_RESPONSE_SCENARIO_ID,
+  ARROW_WOUND_RESPONSE_SCENARIO_ID,
   WOUND_MORALE_SCENARIO_ID,
   BOW_WOUND_INTERRUPTION_SCENARIO_ID,
   CRITICAL_IMPACT_SCENARIO_ID,
@@ -2132,6 +2144,8 @@ function commandArenaHref(
     params.set('interruption', woundInterruptionMode);
   if (arena === WOUND_RESPONSE_SCENARIO_ID && woundResponseMode !== 'response')
     params.set('wound-response', woundResponseMode);
+  if (arena === ARROW_WOUND_RESPONSE_SCENARIO_ID && arrowWoundResponseMode !== 'response')
+    params.set('arrow-response', arrowWoundResponseMode);
   if (arena === WOUND_MORALE_SCENARIO_ID && woundMoraleMode !== 'rout')
     params.set('wound-morale', woundMoraleMode);
   if (arena === BOW_WOUND_INTERRUPTION_SCENARIO_ID && bowWoundInterruptionMode !== 'interrupted')
@@ -2330,6 +2344,8 @@ function createCommandScenario() {
       return createWoundInterruptionScenario(woundInterruptionMode);
     case WOUND_RESPONSE_SCENARIO_ID:
       return createWoundResponseScenario(woundResponseMode);
+    case ARROW_WOUND_RESPONSE_SCENARIO_ID:
+      return createArrowWoundResponseScenario(arrowWoundResponseMode);
     case WOUND_MORALE_SCENARIO_ID:
       return createWoundMoraleScenario(woundMoraleMode);
     case BOW_WOUND_INTERRUPTION_SCENARIO_ID:
@@ -3980,6 +3996,7 @@ const scenarioGroups: ScenarioGroup[] = [
       scenario('Leg Wound', FRESH_LEG_WOUND_SCENARIO_ID, isFreshLegWoundArena),
       scenario('Wound Interruption', WOUND_INTERRUPTION_SCENARIO_ID, isWoundInterruptionArena),
       scenario('Wound Response', WOUND_RESPONSE_SCENARIO_ID, isWoundResponseArena),
+      scenario('Arrow Wound Response', ARROW_WOUND_RESPONSE_SCENARIO_ID, isArrowWoundResponseArena),
       scenario('Wound Morale', WOUND_MORALE_SCENARIO_ID, isWoundMoraleArena),
       scenario(
         'Bow Wound Interruption',
@@ -7155,6 +7172,7 @@ function CommandBattle({
                       isFreshLegWoundArena ||
                       isWoundInterruptionArena ||
                       isWoundResponseArena ||
+                      isArrowWoundResponseArena ||
                       isWoundMoraleArena ||
                       isBowWoundInterruptionArena ||
                       isCriticalImpactArena ||
@@ -7270,6 +7288,8 @@ function CommandBattle({
                 'Wound Interruption'
               ) : isWoundResponseArena ? (
                 'Wound Response'
+              ) : isArrowWoundResponseArena ? (
+                'Arrow Wound Response'
               ) : isWoundMoraleArena ? (
                 'Wound Morale'
               ) : isBowWoundInterruptionArena ? (
@@ -9486,16 +9506,24 @@ function CommandBattle({
             </section>
           )}
 
-          {isWoundResponseArena && (
+          {(isWoundResponseArena || isArrowWoundResponseArena) && (
             <WoundResponseComparison
               observation={observation}
-              mode={woundResponseMode}
+              source={isArrowWoundResponseArena ? 'arrow' : 'melee'}
+              mode={isArrowWoundResponseArena ? arrowWoundResponseMode : woundResponseMode}
               onChange={(mode) => {
                 const next = new URL(
-                  commandArenaHref(WOUND_RESPONSE_SCENARIO_ID),
+                  commandArenaHref(
+                    isArrowWoundResponseArena
+                      ? ARROW_WOUND_RESPONSE_SCENARIO_ID
+                      : WOUND_RESPONSE_SCENARIO_ID,
+                  ),
                   window.location.origin,
                 );
-                next.searchParams.set('wound-response', mode);
+                next.searchParams.set(
+                  isArrowWoundResponseArena ? 'arrow-response' : 'wound-response',
+                  mode,
+                );
                 window.location.assign(next);
               }}
             />

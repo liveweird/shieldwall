@@ -83,6 +83,7 @@ export function supportsFormationContact(rulesetId: string | undefined): boolean
 export const ENGAGEMENT_STANCE_RULESET_ID = 'l13-engagement-stance-v1';
 export const WOUND_INTERRUPTION_RULESET_ID = 'l19-wound-interruption-v1';
 export const WOUND_RESPONSE_RULESET_ID = 'l19-wound-response-v1';
+export const WOUND_RESPONSE_V2_RULESET_ID = 'l19-wound-response-v2';
 export const BOW_WOUND_INTERRUPTION_RULESET_ID = 'l19-bow-wound-interruption-v1';
 export const LOCAL_GUARD_RULESET_ID = 'l13-local-guard-v1';
 export const ARCHER_DISTRIBUTION_RULESET_ID = 'l16-archer-distribution-v1';
@@ -139,7 +140,11 @@ export function supportsEngagementStance(rulesetId: string | undefined): boolean
 }
 
 export function supportsWoundInterruption(rulesetId: string | undefined): boolean {
-  return rulesetId === WOUND_INTERRUPTION_RULESET_ID || rulesetId === WOUND_RESPONSE_RULESET_ID;
+  return rulesetId === WOUND_INTERRUPTION_RULESET_ID || supportsWoundResponse(rulesetId);
+}
+
+export function supportsWoundResponse(rulesetId: string | undefined): boolean {
+  return rulesetId === WOUND_RESPONSE_RULESET_ID || rulesetId === WOUND_RESPONSE_V2_RULESET_ID;
 }
 
 export function supportsTargetedChargeSkirmishRuleset(rulesetId: string | undefined): boolean {

@@ -220,7 +220,9 @@ import {
   ENGAGEMENT_STANCE_RULESET_ID,
   WOUND_INTERRUPTION_RULESET_ID,
   WOUND_RESPONSE_RULESET_ID,
+  WOUND_RESPONSE_V2_RULESET_ID,
   supportsWoundInterruption,
+  supportsWoundResponse,
   BOW_WOUND_INTERRUPTION_RULESET_ID,
   LOCAL_GUARD_RULESET_ID,
   EVASIVE_FOOTWORK_RULESET_ID,
@@ -646,6 +648,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case ENGAGEMENT_STANCE_RULESET_ID:
     case WOUND_INTERRUPTION_RULESET_ID:
     case WOUND_RESPONSE_RULESET_ID:
+    case WOUND_RESPONSE_V2_RULESET_ID:
     case BOW_WOUND_INTERRUPTION_RULESET_ID:
     case LOCAL_GUARD_RULESET_ID:
     case ACTIVE_DEFENSE_RULESET_ID:
@@ -1555,7 +1558,7 @@ export class BattleSession {
     )
       this.shieldPossession = new ShieldPossession(this.entities);
     if (this.scenario.rulesetId === CRITICAL_IMPACT_RULESET_ID) this.criticalFatalities = new Map();
-    if (this.scenario.rulesetId === WOUND_RESPONSE_RULESET_ID) this.woundResponses = new Map();
+    if (supportsWoundResponse(this.scenario.rulesetId)) this.woundResponses = new Map();
     if (supportsWeaponLoss(this.scenario.rulesetId))
       this.weaponPossession = new WeaponPossession(this.entities);
     if (supportsPerceptionRuleset(this.scenario.rulesetId)) {
@@ -10336,6 +10339,7 @@ export class BattleSession {
       ? new Set<LivingEntity>()
       : undefined;
     const woundResponses = this.woundResponses;
+    const arrowWoundResponses = this.scenario.rulesetId === WOUND_RESPONSE_V2_RULESET_ID;
     const preImpactBowControl =
       this.scenario.rulesetId === BOW_WOUND_INTERRUPTION_RULESET_ID
         ? new Map<string, number>()
@@ -10376,18 +10380,26 @@ export class BattleSession {
               tick,
             });
           }
-          if (proposal.sourceKind === 'melee' && proposal.severity >= 0.5) {
-            interruptionTargets?.add(target);
-            // Damage visits wounds in deterministic order. Only the first new wound that
-            // qualifies this tick restarts the single interval, with no accumulation.
-            if (woundResponses && woundResponses.get(target.entityId)?.startedTick !== tick) {
-              woundResponses.set(target.entityId, {
-                entityId: target.entityId,
-                woundId: wound.woundId,
-                startedTick: tick,
-                expiresTick: tick + WOUND_RESPONSE_DURATION_TICKS,
-              });
-            }
+          const disruptiveMelee = proposal.sourceKind === 'melee' && proposal.severity >= 0.5;
+          if (disruptiveMelee) interruptionTargets?.add(target);
+          const qualifyingArrow =
+            arrowWoundResponses &&
+            proposal.sourceKind === 'arrow' &&
+            wound.kind === 'puncture' &&
+            wound.severity >= 0.5;
+          // Damage visits wounds in deterministic order. Only the first new wound that
+          // qualifies this tick restarts the single interval, with no accumulation.
+          if (
+            woundResponses &&
+            (disruptiveMelee || qualifyingArrow) &&
+            woundResponses.get(target.entityId)?.startedTick !== tick
+          ) {
+            woundResponses.set(target.entityId, {
+              entityId: target.entityId,
+              woundId: wound.woundId,
+              startedTick: tick,
+              expiresTick: tick + WOUND_RESPONSE_DURATION_TICKS,
+            });
           }
           if (
             proposal.sourceKind === 'arrow' &&
