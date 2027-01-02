@@ -1,6 +1,7 @@
 /** Feature boundaries for battle identities shared by simulation and consumers. */
 export const TARGETED_CHARGE_SKIRMISH_RULESET_ID = 'm2-ai-skirmish-v2';
 export const PERCEPTION_RULESET_ID = 'm3-perception-v1';
+export const ENGAGEMENT_MODE_SKIRMISH_RULESET_ID = 'm3-perception-v2';
 export const TERRAIN_RULESET_ID = 'm3-terrain-v1';
 export const TERRAIN_TRAFFIC_RULESET_ID = 'm3-terrain-traffic-v1';
 export const TERRAIN_GATES_RULESET_ID = 'l08-terrain-gates-v1';
@@ -111,6 +112,10 @@ export function supportsEngagementStance(rulesetId: string | undefined): boolean
     rulesetId === REORIENTATION_RULESET_ID ||
     supportsWeaponLoss(rulesetId)
   );
+}
+
+export function supportsEngagementModes(rulesetId: string | undefined): boolean {
+  return rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID || supportsEngagementStance(rulesetId);
 }
 
 export function supportsLocalGuard(rulesetId: string | undefined): boolean {
@@ -322,5 +327,9 @@ export function supportsTerrainRuleset(rulesetId: string | undefined): boolean {
 }
 
 export function supportsPerceptionRuleset(rulesetId: string | undefined): boolean {
-  return rulesetId === PERCEPTION_RULESET_ID || supportsTerrainRuleset(rulesetId);
+  return (
+    rulesetId === PERCEPTION_RULESET_ID ||
+    rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID ||
+    supportsTerrainRuleset(rulesetId)
+  );
 }

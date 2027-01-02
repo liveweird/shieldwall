@@ -42,6 +42,7 @@ import {
 } from '../../packages/simulation/src/engagementStance.js';
 import {
   DRAFT_TRANSPORT_RULESET_ID,
+  ENGAGEMENT_MODE_SKIRMISH_RULESET_ID,
   INFANTRY_CHARGE_RULESET_ID,
   MOUNTED_CHARGE_RULESET_ID,
   MOUNTED_COMBAT_RULESET_ID,
@@ -49,6 +50,7 @@ import {
   RAISED_BRIDGE_RULESET_ID,
   TARGETED_CHARGE_SKIRMISH_RULESET_ID,
   supportsCombinedSkirmishRuleset,
+  supportsEngagementModes,
   supportsEngagementStance,
   supportsMountedFordRuleset,
 } from '../../packages/simulation/src/rulesets.js';
@@ -58,6 +60,7 @@ import type { BattlefieldCommandInput, BattlefieldMoveGesture } from '../battlef
 import {
   createChokepointScenario,
   createConditionScenario,
+  createEngagementModeSkirmishScenario,
   createMeleeScenario,
   createMoraleScenario,
   createSkirmishScenario,
@@ -1890,7 +1893,9 @@ function createCommandScenario() {
     case 'perception':
       return createPerceptionScenario();
     case 'perception-skirmish':
-      return createPerceptionSkirmishScenario();
+      return isSpectatorMode
+        ? createPerceptionSkirmishScenario()
+        : createEngagementModeSkirmishScenario();
     case 'ranged':
       return createRangedScenario();
     case 'ranged-skirmish': {
@@ -2097,8 +2102,9 @@ function engagementModeValue(
 
 function canSetGroupEngagementMode(observation: FactionObservation, group: ObservedGroup): boolean {
   return (
-    supportsEngagementStance(observation.rulesetId) &&
-    group.engagementStance !== undefined &&
+    supportsEngagementModes(observation.rulesetId) &&
+    (group.engagementStance !== undefined ||
+      observation.rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID) &&
     canPlanGroundWaypoints(observation, group) &&
     !isRemoteOrderForGroup(observation, group.groupId, { kind: 'hold' })
   );
@@ -6356,29 +6362,31 @@ function CommandBattle({
               </div>
             )}
 
-            {battlefieldGroupIds.length === 1 && selectedGroup?.engagementStance && (
-              <label>
-                Engagement stance
-                <select
-                  value={
-                    selectedEngagementPolicy?.engagementStance ?? selectedGroup.engagementStance
-                  }
-                  disabled={ordersDisabled}
-                  onChange={(event) => {
-                    const stance = ENGAGEMENT_STANCES.find(
-                      (candidate) => candidate === event.target.value,
-                    );
-                    if (stance) submitOrder({ kind: 'set-engagement-stance', stance });
-                  }}
-                >
-                  {ENGAGEMENT_STANCES.map((stance) => (
-                    <option key={stance} value={stance}>
-                      {engagementStanceLabels[stance]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+            {battlefieldGroupIds.length === 1 &&
+              supportsEngagementStance(observation?.rulesetId) &&
+              selectedGroup?.engagementStance && (
+                <label>
+                  Engagement stance
+                  <select
+                    value={
+                      selectedEngagementPolicy?.engagementStance ?? selectedGroup.engagementStance
+                    }
+                    disabled={ordersDisabled}
+                    onChange={(event) => {
+                      const stance = ENGAGEMENT_STANCES.find(
+                        (candidate) => candidate === event.target.value,
+                      );
+                      if (stance) submitOrder({ kind: 'set-engagement-stance', stance });
+                    }}
+                  >
+                    {ENGAGEMENT_STANCES.map((stance) => (
+                      <option key={stance} value={stance}>
+                        {engagementStanceLabels[stance]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
             {isFlankingTrial && (
               <div className="command-preview__notice">

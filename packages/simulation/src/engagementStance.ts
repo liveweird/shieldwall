@@ -61,6 +61,47 @@ export function isObservedMeleeThreat(defender: LivingEntity, contact: EnemyCont
   return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) <= THREAT_HALF_ARC_RADIANS;
 }
 
+const BOW_THREAT_HALF_ARC_RADIANS = Math.PI / 12;
+
+/** Recognize a bow threat from the warrior's own visible contacts and their public pose. */
+export function observedBowThreat(
+  defender: LivingEntity,
+  contacts: readonly EnemyContact[],
+): EnemyContact | undefined {
+  const { x, z } = defender.positionMeters;
+  let nearest: EnemyContact | undefined;
+  let nearestRange = Infinity;
+  for (const contact of contacts) {
+    if (
+      contact.visibility !== 'visible' ||
+      contact.meleeState?.phase === 'incapacitated' ||
+      contact.weaponState?.mode !== 'bow' ||
+      (contact.rangedState?.phase !== 'drawing' && contact.rangedState?.phase !== 'aiming') ||
+      contact.facingRadians === undefined
+    )
+      continue;
+    const dx = x - contact.positionMeters.x;
+    const dz = z - contact.positionMeters.z;
+    const range = Math.hypot(dx, dz);
+    if (
+      range < RANGED_PROFILE.minimumAimRangeMeters ||
+      range > RANGED_PROFILE.maximumAimRangeMeters
+    )
+      continue;
+    const bearing = Math.atan2(dx, dz) - contact.facingRadians;
+    if (Math.abs(Math.atan2(Math.sin(bearing), Math.cos(bearing))) > BOW_THREAT_HALF_ARC_RADIANS)
+      continue;
+    if (
+      range < nearestRange ||
+      (range === nearestRange && nearest && contact.entityId < nearest.entityId)
+    ) {
+      nearest = contact;
+      nearestRange = range;
+    }
+  }
+  return nearest;
+}
+
 export function automaticCombatIntent(
   entity: LivingEntity,
   stance: EngagementStance,

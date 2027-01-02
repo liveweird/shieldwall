@@ -127,6 +127,7 @@ import {
 } from './perception.js';
 import {
   PERCEPTION_RULESET_ID,
+  ENGAGEMENT_MODE_SKIRMISH_RULESET_ID,
   TERRAIN_RULESET_ID,
   TERRAIN_TRAFFIC_RULESET_ID,
   TERRAIN_GATES_RULESET_ID,
@@ -203,6 +204,7 @@ import {
   REORIENTATION_RULESET_ID,
   ARCHER_DISTRIBUTION_RULESET_ID,
   supportsEngagementStance,
+  supportsEngagementModes,
   supportsWeaponLoss,
   supportsWeaponPickup,
   STRUCTURES_RULESET_ID,
@@ -235,6 +237,7 @@ import {
 import { WeaponPossession } from './weaponPossession.js';
 import {
   automaticCombatIntent,
+  observedBowThreat,
   DEFAULT_ENGAGEMENT_STANCE,
   ENGAGEMENT_MODES,
   isObservedMeleeThreat,
@@ -478,6 +481,8 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
       return RANGED_SESSION_BUILD;
     case PERCEPTION_RULESET_ID:
       return PERCEPTION_SESSION_BUILD;
+    case ENGAGEMENT_MODE_SKIRMISH_RULESET_ID:
+      return ENGAGEMENT_MODE_SKIRMISH_RULESET_ID;
     case TERRAIN_RULESET_ID:
       return TERRAIN_SESSION_BUILD;
     case ARCHER_DISTRIBUTION_RULESET_ID:
@@ -697,7 +702,7 @@ interface WaypointPlan {
   surfaceQueue?: boolean;
 }
 
-type CombatIntent = AutomaticCombatIntent & { orderedTarget?: Identifier };
+type CombatIntent = AutomaticCombatIntent & { orderedTarget?: Identifier; bowReply?: true };
 
 function orderedCombatTargets(
   intents?: ReadonlyMap<Identifier, CombatIntent>,
@@ -1103,6 +1108,7 @@ export class BattleSession {
   private readonly stairGroupTransfers = new Map<GroupState, StairGroupTransfer>();
   private readonly fallenSupportIds = new Map<Identifier, Identifier>();
   private physicalLayout: ObstacleLayout;
+  private activeBowReplies = new Map<Identifier, Identifier>();
   private readonly knownLayouts = new Map<Identifier, ObstacleLayout>();
   private readonly retiringTrafficGates = new Map<Identifier, RetiringTrafficGate[]>();
   private readonly terrainSightCache?: TerrainSightCache;
@@ -2476,6 +2482,8 @@ export class BattleSession {
           this.shootingEntityIds(automatic),
           this.meleeRequestedIds(automatic),
         );
+        if (this.scenario.rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID)
+          this.rememberBowReplies(automatic);
       }
       if (this.walkableStructure) {
         this.advanceSurfaceMovement();
@@ -3525,7 +3533,7 @@ export class BattleSession {
     if (order.kind === 'set-combat-formation' || order.kind === 'set-engagement-mode') {
       return command.delivery === undefined &&
         this.canSetCombatFormation(group) &&
-        (order.kind !== 'set-engagement-mode' || supportsEngagementStance(this.scenario.rulesetId))
+        (order.kind !== 'set-engagement-mode' || supportsEngagementModes(this.scenario.rulesetId))
         ? undefined
         : 'unsupported-order';
     }
@@ -9411,7 +9419,7 @@ export class BattleSession {
   private automaticCombatIntents(
     sight = this.perceptionFrame,
   ): ReadonlyMap<string, CombatIntent> | undefined {
-    const useStance = supportsEngagementStance(this.scenario.rulesetId) && sight !== undefined;
+    const useStance = supportsEngagementModes(this.scenario.rulesetId) && sight !== undefined;
     const intents = new Map<string, CombatIntent>();
     for (const group of this.groups.values()) {
       const mountedTarget = group.mountedAttackTargetId;
@@ -9458,11 +9466,67 @@ export class BattleSession {
           (activeOrder.kind === 'shoot' && (entity.ammunition?.arrowsRemaining ?? 0) > 0)
         )
           continue;
-        const intent = automaticCombatIntent(entity, engagementStance, sight.contactsFor(id));
+        const contacts = sight.contactsFor(id);
+        const intent: CombatIntent | undefined = automaticCombatIntent(
+          entity,
+          engagementStance,
+          contacts,
+        );
         if (intent) intents.set(id, intent);
+        else if (
+          this.scenario.rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID &&
+          engagementStance === 'attack-when-engaged' &&
+          this.hasAttackBow(entity)
+        ) {
+          const phase = entity.rangedState?.phase;
+          const committed = this.activeBowReplies.get(id);
+          // Pending switches still need a personal contact. The ranged resolver checks live draws.
+          const canContinue =
+            phase === 'drawing' ||
+            phase === 'aiming' ||
+            contacts.some((contact) => {
+              if (
+                contact.entityId !== committed ||
+                contact.visibility !== 'visible' ||
+                contact.meleeState?.phase === 'incapacitated'
+              )
+                return false;
+              const range = Math.hypot(
+                contact.positionMeters.x - entity.positionMeters.x,
+                contact.positionMeters.z - entity.positionMeters.z,
+              );
+              return (
+                range >= RANGED_PROFILE.minimumAimRangeMeters &&
+                range <= RANGED_PROFILE.maximumAimRangeMeters
+              );
+            });
+          const target =
+            (canContinue ? committed : undefined) ?? observedBowThreat(entity, contacts)?.entityId;
+          if (target) intents.set(id, { kind: 'bow', orderedTarget: target, bowReply: true });
+        }
       }
     }
     return intents.size ? intents : undefined;
+  }
+
+  private rememberBowReplies(intents: ReadonlyMap<Identifier, CombatIntent> | undefined): void {
+    const active = new Map<Identifier, Identifier>();
+    for (const [id, intent] of intents ?? []) {
+      if (!intent.bowReply || intent.orderedTarget === undefined) continue;
+      const { rangedState, weaponState } = this.entityById.get(id)!;
+      const switchingToBow = weaponState?.mode === 'switching' && weaponState.to === 'bow';
+      const beganSwitch = switchingToBow && weaponState.phaseStartedTick === this.currentTick;
+      const beganDraw =
+        rangedState?.phase === 'drawing' && rangedState.phaseStartedTick === this.currentTick;
+      const continuing =
+        this.activeBowReplies.get(id) === intent.orderedTarget &&
+        (switchingToBow ||
+          rangedState?.phase === 'drawing' ||
+          rangedState?.phase === 'aiming' ||
+          (weaponState?.mode === 'bow' && weaponState.changedTick === this.currentTick));
+      if (beganSwitch || beganDraw || continuing) active.set(id, intent.orderedTarget);
+    }
+    this.activeBowReplies = active;
   }
 
   private engagedEntityIds(
@@ -9971,6 +10035,8 @@ export class BattleSession {
       acquisitionSight,
       orderedCombatTargets(automatic),
     );
+    if (this.scenario.rulesetId === ENGAGEMENT_MODE_SKIRMISH_RULESET_ID)
+      this.rememberBowReplies(automatic);
     this.refreshShieldBraces();
     if (this.packDelivery) this.advancePackDelivery();
     this.publishPerception();

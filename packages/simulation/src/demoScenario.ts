@@ -5,7 +5,10 @@ import {
   type LivingEntity,
   type Scenario,
 } from '../../contracts/src/index.js';
-import { TARGETED_CHARGE_SKIRMISH_RULESET_ID } from './rulesets.js';
+import {
+  ENGAGEMENT_MODE_SKIRMISH_RULESET_ID,
+  TARGETED_CHARGE_SKIRMISH_RULESET_ID,
+} from './rulesets.js';
 
 function warrior(
   entityId: string,
@@ -508,6 +511,11 @@ export function createPerceptionSkirmishScenario(): Scenario {
       },
     ],
   };
+}
+
+/** The playable fog skirmish with optional persistent engagement modes. */
+export function createEngagementModeSkirmishScenario(): Scenario {
+  return { ...createPerceptionSkirmishScenario(), rulesetId: ENGAGEMENT_MODE_SKIRMISH_RULESET_ID };
 }
 
 /** The normal tactical sandbox using adaptive movement with unchanged geometry. */
