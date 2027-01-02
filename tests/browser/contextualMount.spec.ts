@@ -90,3 +90,40 @@ test('a distant horse click never mounts the ready horse next to the rider', asy
   await expect(orders.first()).toContainText('Mount reed-south-rider-1 on reed-south-horse');
   await expect(orders.first().getByText('accepted', { exact: true })).toBeVisible();
 });
+
+test('keeps a paused waypoint draft until the player cancels it before mounting', async ({
+  page,
+}) => {
+  await page.goto('/?mode=command&arena=mounted-horses&mounted-layout=open&renderer=webgl');
+  const mount = page.getByRole('button', { name: 'Mount horse', exact: true });
+  const lifecycle = page.getByRole('region', { name: 'Command lifecycle' });
+  const orders = lifecycle.getByRole('listitem');
+  await expect(mount).toBeEnabled(ready);
+  await page.getByRole('button', { name: 'Plan waypoints', exact: true }).click();
+  for (const [x, z] of [
+    [2, 8],
+    [3, 7],
+  ]) {
+    await page.getByLabel('Destination X').fill(String(x));
+    await page.getByLabel('Destination Z').fill(String(z));
+    await page.getByRole('button', { name: 'Add waypoint', exact: true }).click();
+  }
+  const waypoints = page.getByRole('list', { name: 'Planned waypoints' });
+  await expect(waypoints.getByRole('listitem')).toHaveText(['X 2, Z 8', 'X 3, Z 7']);
+  await expect(mount).toBeDisabled();
+  await expect(mount).toHaveAccessibleDescription('Finish or cancel the waypoint plan.');
+  await mount.press('Enter');
+  await mount.press('Space');
+  await expect(waypoints.getByRole('listitem')).toHaveText(['X 2, Z 8', 'X 3, Z 7']);
+  await expect(orders).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel plan', exact: true }).click();
+  await expect(waypoints).toHaveCount(0);
+  await expect(mount).toBeEnabled();
+  await mount.press('Enter');
+  await expect(orders).toHaveCount(1);
+  await expect(orders.first()).toContainText('Mount reed-rider-1 on reed-mount-1');
+  await expect(orders.first().getByText('accepted', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Battle tick', { exact: true }).locator('..').locator('strong'),
+  ).toHaveText('0');
+});
