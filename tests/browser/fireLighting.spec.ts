@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { advanceBattleToTick, installBattleClockCheckpoint } from './battleClock.js';
 import { expect, test, type Page } from './battlefieldTest.js';
 
 const ready = { timeout: 60_000 };
@@ -254,6 +255,7 @@ test('blocks firelight behind the visible gate and retires its shadow casters on
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await installBattleClockCheckpoint(page);
   await page.goto('/?mode=command&arena=fire-lighting&light=night&renderer=webgl');
   const canvas = page.getByLabel('Tactical battlefield', { exact: true });
   const visual = page.locator('[data-fire-effects]');
@@ -365,13 +367,14 @@ test('blocks firelight behind the visible gate and retires its shadow casters on
   expect(comparison.suppressed / comparison.warm).toBeGreaterThan(0.8);
   expect(comparison.pausedLocalFaces).toBe(0);
 
-  await page.getByRole('button', { name: '4×', exact: true }).click();
+  // The gate falls at tick 139 and one shadow-casting flame still burns at tick 150.
+  await advanceBattleToTick(page, 150, '4×');
   await expect(page.locator('[data-structure-count]')).toHaveAttribute(
     'data-gate-status',
     'destroyed',
     ready,
   );
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(visual).toHaveAttribute('data-fire-observed-tick', '150', ready);
   await expect(visual).toHaveAttribute('data-fire-warm-lights', '1');
   const survivingCasters = await page.evaluate(async () => {
     const source = performance
@@ -379,15 +382,17 @@ test('blocks firelight behind the visible gate and retires its shadow casters on
       .find(({ name }) => new URL(name).pathname.endsWith('/@babylonjs_core.js'))?.name;
     if (!source) throw new Error('Missing Babylon resource');
     const { EngineStore } = (await import(source)) as typeof import('@babylonjs/core');
-    return EngineStore.LastCreatedScene!.lights.filter(({ name }) =>
-      name.startsWith('observed-fire-light-'),
-    ).map((light) =>
-      light
-        .getShadowGenerator()
-        ?.getShadowMap()
-        ?.renderList?.map(({ name }) => name)
-        .sort(),
-    );
+    const scene = EngineStore.LastCreatedScene!;
+    await new Promise<void>((resolve) => scene.onAfterRenderObservable.addOnce(() => resolve()));
+    return scene.lights
+      .filter(({ name }) => name.startsWith('observed-fire-light-'))
+      .map((light) =>
+        light
+          .getShadowGenerator()
+          ?.getShadowMap()
+          ?.renderList?.map(({ name }) => name)
+          .sort(),
+      );
   });
   expect(survivingCasters).toEqual([
     ['obstacle-eastern-stone-wall', 'obstacle-western-stone-wall'],
