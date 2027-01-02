@@ -16,6 +16,7 @@ import {
   type CommanderSuccession,
   type CombatFormationPolicy,
   type EngagementStance,
+  type ShieldPickup,
   type WeaponPickup,
   type VoiceCommander,
   type MergeDeliveryReceiver,
@@ -225,6 +226,7 @@ import {
   WEAPON_LOSS_RULESET_ID,
   SHIELD_GRIP_RULESET_ID,
   SHIELD_DROP_RULESET_ID,
+  SHIELD_PICKUP_RULESET_ID,
   CRITICAL_IMPACT_RULESET_ID,
   WEAPON_PICKUP_RULESET_ID,
   SIDEARM_RULESET_ID,
@@ -235,6 +237,7 @@ import {
   supportsReactiveBowReplies,
   supportsWeaponLoss,
   supportsWeaponPickup,
+  supportsShieldPickup,
   STRUCTURES_RULESET_ID,
   STRUCTURES_V3_RULESET_ID,
   supportsFireRuleset,
@@ -268,6 +271,7 @@ import {
   weaponPickupHandPath,
   weaponPickupPositionUnavailable,
 } from './weaponPossession.js';
+import { ShieldPossession } from './shieldPossession.js';
 import {
   automaticCombatIntent,
   observedBowThreat,
@@ -640,6 +644,7 @@ export function sessionBuildForRuleset(rulesetId: string): string | undefined {
     case WEAPON_LOSS_RULESET_ID:
     case SHIELD_GRIP_RULESET_ID:
     case SHIELD_DROP_RULESET_ID:
+    case SHIELD_PICKUP_RULESET_ID:
     case CRITICAL_IMPACT_RULESET_ID:
     case WEAPON_PICKUP_RULESET_ID:
     case SIDEARM_RULESET_ID:
@@ -684,14 +689,14 @@ interface GroupState {
   trafficReadyTick?: Tick;
 }
 
-interface WeaponPickupAssignment {
-  readonly view: WeaponPickup;
+interface EquipmentPickupAssignment<View> {
+  readonly view: View;
   readonly entry: CachedSubmission;
   readonly from: PositionMeters;
   readonly woundCount: number;
 }
 
-const WEAPON_PICKUP_TICKS = 17;
+const EQUIPMENT_PICKUP_TICKS = 17;
 
 interface ReorientationPlan {
   readonly center: GroundPointMeters;
@@ -893,6 +898,18 @@ type DogOrder = Extract<CommandOrder, { kind: 'war-dog' }>;
 type SessionFerryOrder = Extract<CommandOrder, FerryOrder>;
 type SessionFerryCargoOrder = Extract<CommandOrder, FerryCargoOrder>;
 type CancelDeliveryOrder = Extract<CommandOrder, { kind: 'cancel-delivery' }>;
+type EquipmentOrder = Extract<
+  CommandOrder,
+  { kind: 'drop-weapon' | 'pick-up-weapon' | 'pick-up-shield' }
+>;
+
+function isEquipmentOrder(order: CommandOrder): order is EquipmentOrder {
+  return (
+    order.kind === 'drop-weapon' ||
+    order.kind === 'pick-up-weapon' ||
+    order.kind === 'pick-up-shield'
+  );
+}
 
 function isMountOrder(order: CommandOrder): order is MountOrder {
   return order.kind === 'mount' || order.kind === 'dismount';
@@ -1225,10 +1242,16 @@ export class BattleSession {
   private disposed = false;
   private readonly groups = new Map<Identifier, GroupState>();
   private readonly weaponPossession?: WeaponPossession;
-  private readonly groundShields?: GroundShield[];
+  private readonly shieldPossession?: ShieldPossession;
   private readonly criticalFatalities?: Map<string, OwnFatality>;
-  private readonly shieldIds?: ReadonlyMap<Identifier, Identifier>;
-  private readonly weaponPickupOrders = new Map<Identifier, WeaponPickupAssignment>();
+  private readonly weaponPickupOrders = new Map<
+    Identifier,
+    EquipmentPickupAssignment<WeaponPickup>
+  >();
+  private readonly shieldPickupOrders = new Map<
+    Identifier,
+    EquipmentPickupAssignment<ShieldPickup>
+  >();
   private readonly usedGroupIds = new Set<Identifier>();
   private readonly submissions = new Map<string, CachedSubmission>();
   private readonly pending: PendingCommand[] = [];
@@ -1515,16 +1538,11 @@ export class BattleSession {
       this.dynamicGroupsEnabled || this.scenario.rulesetId === ADAPTIVE_MOVEMENT_RULESET_ID;
     this.factionIds = new Set(this.scenario.factionIds);
     this.entities = clone(this.scenario.entities);
-    if (this.scenario.rulesetId === SHIELD_DROP_RULESET_ID) {
-      this.groundShields = [];
-      const carriers = this.entities
-        .filter(({ equipment }) => equipment !== undefined)
-        .map(({ entityId }) => entityId)
-        .sort();
-      this.shieldIds = new Map(
-        carriers.map((entityId, index) => [entityId, `battlefield-shield-${index + 1}`]),
-      );
-    }
+    if (
+      this.scenario.rulesetId === SHIELD_DROP_RULESET_ID ||
+      supportsShieldPickup(this.scenario.rulesetId)
+    )
+      this.shieldPossession = new ShieldPossession(this.entities);
     if (this.scenario.rulesetId === CRITICAL_IMPACT_RULESET_ID) this.criticalFatalities = new Map();
     if (supportsWeaponLoss(this.scenario.rulesetId))
       this.weaponPossession = new WeaponPossession(this.entities);
@@ -3033,6 +3051,8 @@ export class BattleSession {
       }
       for (const pickup of this.weaponPickupOrders.values())
         this.completeWeaponPickup(pickup, terminalOutcomes, 'battle-ended');
+      for (const pickup of this.shieldPickupOrders.values())
+        this.completeShieldPickup(pickup, terminalOutcomes, 'battle-ended');
       if (this.changedMountRiders.size || this.harnesses?.size || ferryTransferPending) {
         this.reconcileMovementParticipants();
         this.publishPerception();
@@ -3383,9 +3403,10 @@ export class BattleSession {
             }),
           }
         : {}),
-      ...(this.groundShields
+      ...(this.shieldPossession
         ? {
-            groundShields: this.groundShields
+            groundShields: this.shieldPossession
+              .dropped()
               .filter(({ positionMeters }) =>
                 this.perceptionFrame?.factionSeesPoint(factionId, {
                   ...positionMeters,
@@ -3411,6 +3432,13 @@ export class BattleSession {
       ...(supportsWeaponPickup(this.scenario.rulesetId)
         ? {
             weaponPickups: [...this.weaponPickupOrders.values()]
+              .filter(({ entry }) => entry.boundFactionId === factionId)
+              .map(({ view }) => clone(view)),
+          }
+        : {}),
+      ...(supportsShieldPickup(this.scenario.rulesetId)
+        ? {
+            shieldPickups: [...this.shieldPickupOrders.values()]
               .filter(({ entry }) => entry.boundFactionId === factionId)
               .map(({ view }) => clone(view)),
           }
@@ -3546,6 +3574,7 @@ export class BattleSession {
       return warrior &&
         group.memberIds.includes(order.entityId) &&
         canFollowOrders(warrior) &&
+        !this.shieldPickupOrders.has(order.entityId) &&
         this.weaponPossession.carries(order.entityId)
         ? undefined
         : 'weapon-unavailable';
@@ -3560,6 +3589,18 @@ export class BattleSession {
         this.canPickUpWeapon(warrior, order.weaponId)
         ? undefined
         : 'weapon-unavailable';
+    }
+    if (order.kind === 'pick-up-shield') {
+      if (!supportsShieldPickup(this.scenario.rulesetId) || command.delivery !== undefined)
+        return 'unsupported-order';
+      const warrior = this.entityById.get(order.entityId);
+      const sight = phase === 'submission' ? this.perceptionFrame : targetSight;
+      return warrior &&
+        group.memberIds.includes(order.entityId) &&
+        !this.shieldPickupOrders.has(order.entityId) &&
+        this.canPickUpShield(warrior, order.shieldId, sight)
+        ? undefined
+        : 'shield-unavailable';
     }
     if (order.kind === 'set-engagement-stance') {
       return supportsEngagementStance(this.scenario.rulesetId) && command.delivery === undefined
@@ -4571,17 +4612,15 @@ export class BattleSession {
         continue;
       const incomingDog = isDogOrder(command.order) ? command.order : undefined;
       const pendingDog = isDogOrder(entry.command.order) ? entry.command.order : undefined;
-      const incomingWeapon =
-        command.order.kind === 'drop-weapon' || command.order.kind === 'pick-up-weapon'
-          ? command.order
-          : undefined;
-      const pendingWeapon =
-        entry.command.order.kind === 'drop-weapon' || entry.command.order.kind === 'pick-up-weapon'
-          ? entry.command.order
-          : undefined;
+      const incomingEquipment = isEquipmentOrder(command.order) ? command.order : undefined;
+      const pendingEquipment = isEquipmentOrder(entry.command.order)
+        ? entry.command.order
+        : undefined;
       if (
-        (incomingWeapon === undefined) !== (pendingWeapon === undefined) ||
-        (incomingWeapon && pendingWeapon && incomingWeapon.entityId !== pendingWeapon.entityId)
+        (incomingEquipment === undefined) !== (pendingEquipment === undefined) ||
+        (incomingEquipment &&
+          pendingEquipment &&
+          incomingEquipment.entityId !== pendingEquipment.entityId)
       )
         continue;
       if ((incomingDog === undefined) !== (pendingDog === undefined)) continue;
@@ -4620,7 +4659,8 @@ export class BattleSession {
       const order = entry.command.order;
       const sharedAttackOrder =
         sharedAttack && (order.kind === 'attack' || order.kind === 'queue-attack');
-      if (sharedAttackOrder) targetSight ??= this.makePerceptionFrame();
+      const requiresCurrentSight = sharedAttackOrder || order.kind === 'pick-up-shield';
+      if (requiresCurrentSight) targetSight ??= this.makePerceptionFrame();
       // Weather and dynamic occluders may change before the tick dispatches orders.
       const chargeMove =
         order.kind === 'charge'
@@ -4635,7 +4675,7 @@ export class BattleSession {
         entry.command,
         'execution',
         chargeMove,
-        sharedAttackOrder ? targetSight : undefined,
+        requiresCurrentSight ? targetSight : undefined,
       );
       if (rejection) {
         const outcome: CommandOutcome = {
@@ -4662,6 +4702,7 @@ export class BattleSession {
             rejection === 'mount-unavailable' ||
             rejection === 'harness-unavailable' ||
             rejection === 'weapon-unavailable' ||
+            rejection === 'shield-unavailable' ||
             rejection === 'war-dog-unavailable' ||
             rejection === 'ferry-unavailable' ||
             rejection === 'commander-unavailable' ||
@@ -4912,7 +4953,21 @@ export class BattleSession {
             entityId: warrior.entityId,
             weaponId: order.weaponId,
             startTick: this.currentTick,
-            finishTick: this.currentTick + WEAPON_PICKUP_TICKS,
+            finishTick: this.currentTick + EQUIPMENT_PICKUP_TICKS,
+          },
+        });
+        continue;
+      } else if (order.kind === 'pick-up-shield') {
+        const warrior = this.entityById.get(order.entityId)!;
+        this.shieldPickupOrders.set(warrior.entityId, {
+          entry,
+          from: clone(warrior.positionMeters),
+          woundCount: warrior.condition?.wounds.length ?? 0,
+          view: {
+            entityId: warrior.entityId,
+            shieldId: order.shieldId,
+            startTick: this.currentTick,
+            finishTick: this.currentTick + EQUIPMENT_PICKUP_TICKS,
           },
         });
         continue;
@@ -5012,9 +5067,32 @@ export class BattleSession {
       weaponPickupPositionUnavailable(entity, weapon)
     )
       return false;
-    const reach = weaponPickupHandPath(entity, weapon);
+    return this.groundEquipmentReachIsClear(entity, weapon, this.perceptionFrame);
+  }
+
+  private canPickUpShield(
+    entity: LivingEntity,
+    shieldId: Identifier,
+    sight?: VisualFrame,
+  ): boolean {
+    const shield = this.shieldPossession!.onGround(shieldId);
     return (
-      this.perceptionFrame?.factionSeesPoint(entity.factionId, reach.to) === true &&
+      shield !== undefined &&
+      canFollowOrders(entity) &&
+      this.shieldPossession!.canCollect(entity, shield) &&
+      !weaponPickupPositionUnavailable(entity, shield) &&
+      this.groundEquipmentReachIsClear(entity, shield, sight)
+    );
+  }
+
+  private groundEquipmentReachIsClear(
+    entity: LivingEntity,
+    item: Pick<GroundShield, 'positionMeters'>,
+    sight?: VisualFrame,
+  ): boolean {
+    const reach = weaponPickupHandPath(entity, item);
+    return (
+      sight?.factionSeesPoint(entity.factionId, reach.to) === true &&
       !this.visibilityGeometry!.blocksVision(reach.from, reach.to) &&
       !this.entities.some(
         (other) =>
@@ -5024,6 +5102,36 @@ export class BattleSession {
             : firstBodyContact(reach, other)),
       )
     );
+  }
+
+  private advanceShieldPickups(sight: VisualFrame, terminalOutcomes: CommandOutcome[]): boolean {
+    let equipmentChanged = false;
+    for (const pickup of this.shieldPickupOrders.values()) {
+      const { view, from, entry, woundCount } = pickup;
+      const group = this.groups.get(entry.command.groupId);
+      const warrior = this.entityById.get(view.entityId)!;
+      if (
+        group?.revision !== entry.command.groupRevision ||
+        !group.memberIds.includes(view.entityId)
+      ) {
+        this.completeShieldPickup(pickup, terminalOutcomes, 'stale-group');
+      } else if (
+        distanceSquared(warrior.positionMeters, from) > 0.025 ** 2 ||
+        (warrior.condition?.wounds.length ?? 0) > woundCount ||
+        !this.canPickUpShield(warrior, view.shieldId, sight)
+      ) {
+        this.completeShieldPickup(pickup, terminalOutcomes, 'shield-unavailable');
+      } else if (this.currentTick >= view.finishTick) {
+        const equipped = this.shieldPossession!.collect(warrior, view.shieldId);
+        this.completeShieldPickup(
+          pickup,
+          terminalOutcomes,
+          equipped ? undefined : 'shield-unavailable',
+        );
+        equipmentChanged ||= equipped;
+      }
+    }
+    return equipmentChanged;
   }
 
   private advanceWeaponPickups(terminalOutcomes: CommandOutcome[]): void {
@@ -5054,12 +5162,28 @@ export class BattleSession {
   }
 
   private completeWeaponPickup(
-    pickup: WeaponPickupAssignment,
+    pickup: EquipmentPickupAssignment<WeaponPickup>,
     terminalOutcomes: CommandOutcome[],
     reason?: 'weapon-unavailable' | 'stale-group' | 'battle-ended',
   ): void {
     this.weaponPickupOrders.delete(pickup.view.entityId);
-    const { entry } = pickup;
+    this.completeEquipmentPickup(pickup.entry, terminalOutcomes, reason);
+  }
+
+  private completeShieldPickup(
+    pickup: EquipmentPickupAssignment<ShieldPickup>,
+    terminalOutcomes: CommandOutcome[],
+    reason?: 'shield-unavailable' | 'stale-group' | 'battle-ended',
+  ): void {
+    this.shieldPickupOrders.delete(pickup.view.entityId);
+    this.completeEquipmentPickup(pickup.entry, terminalOutcomes, reason);
+  }
+
+  private completeEquipmentPickup(
+    entry: CachedSubmission,
+    terminalOutcomes: CommandOutcome[],
+    reason?: 'weapon-unavailable' | 'shield-unavailable' | 'stale-group' | 'battle-ended',
+  ): void {
     if (entry.outcome.status !== 'accepted') return;
     const before = entry.outcome;
     const base = {
@@ -9848,8 +9972,7 @@ export class BattleSession {
     );
   }
 
-  private publishPerception(): void {
-    const frame = this.makePerceptionFrame();
+  private publishPerception(frame = this.makePerceptionFrame()): void {
     if (!frame) return;
     this.perceptionFrame = frame;
     if (!this.scenario.vehicles || this.vehicles)
@@ -10172,7 +10295,7 @@ export class BattleSession {
       ...(dogDamage ?? []),
       ...(fireExposure?.burns ?? []),
     ];
-    const shieldWounds = this.groundShields && new Map<string, number>();
+    const shieldWounds = this.shieldPossession && new Map<string, number>();
     if (shieldWounds) {
       for (const { targetId, region } of impacts) {
         if (region === 'left-arm')
@@ -10322,7 +10445,11 @@ export class BattleSession {
     if (supportsReactiveBowReplies(this.scenario.rulesetId)) this.rememberBowReplies(automatic);
     this.refreshShieldBraces();
     if (this.packDelivery) this.advancePackDelivery();
-    this.publishPerception();
+    const pickupSight = this.shieldPickupOrders.size > 0 ? this.makePerceptionFrame() : undefined;
+    const shieldTransferred =
+      pickupSight && this.advanceShieldPickups(pickupSight, terminalOutcomes);
+    if (shieldTransferred) this.refreshShieldBraces();
+    this.publishPerception(shieldTransferred ? undefined : pickupSight);
   }
 
   private advanceMelee(): void {
@@ -10486,13 +10613,14 @@ export class BattleSession {
           .shieldControl < MINIMUM_SHIELD_CONTROL
       )
         continue;
-      this.groundShields!.push({
-        shieldId: this.shieldIds!.get(entityId)!,
-        shieldProfileId: equipment.shieldProfileId,
-        positionMeters: this.groundPosition(entity.positionMeters),
-        droppedTick: this.currentTick,
-      });
-      entity.equipment = { ...equipment, shieldMissing: true };
+      if (
+        !this.shieldPossession!.release(
+          entity,
+          this.groundPosition(entity.positionMeters),
+          this.currentTick,
+        )
+      )
+        continue;
       entity.shieldBraced = false;
       if (entity.meleeState?.phase === 'shield-defense') {
         entity.meleeState = {
@@ -10507,8 +10635,7 @@ export class BattleSession {
   private refreshShieldBraces(): void {
     if (!this.shieldwallEnabled) return;
     const requireShieldGrip =
-      this.scenario.rulesetId === SHIELD_GRIP_RULESET_ID ||
-      this.scenario.rulesetId === SHIELD_DROP_RULESET_ID;
+      this.scenario.rulesetId === SHIELD_GRIP_RULESET_ID || this.shieldPossession !== undefined;
     for (const entity of this.entities) entity.shieldBraced = false;
     for (const group of this.groups.values()) {
       if (group.formation?.stance !== 'shieldwall' || group.passage || group.reformation) continue;

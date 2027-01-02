@@ -2226,12 +2226,12 @@
       "else": { "properties": { "animals": false } },
       "allOf": [
         {
-          "not": {
-            "required": ["entities"],
+          "if": { "properties": { "rulesetId": { "const": "l19-shield-grip-v3" } } },
+          "else": {
             "properties": {
               "entities": {
                 "type": "array",
-                "contains": { "not": { "$ref": "#/$defs/PresentShieldEquipmentFields" } }
+                "items": { "$ref": "#/$defs/PresentShieldEquipmentFields" }
               }
             }
           }
@@ -2517,6 +2517,7 @@
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
                   "l19-shield-grip-v2",
+                  "l19-shield-grip-v3",
                   "l19-critical-impact-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
@@ -2568,6 +2569,7 @@
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
                   "l19-shield-grip-v2",
+                  "l19-shield-grip-v3",
                   "l19-critical-impact-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
@@ -2597,6 +2599,7 @@
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
                   "l19-shield-grip-v2",
+                  "l19-shield-grip-v3",
                   "l19-critical-impact-v1",
                   "l13-weapon-pickup-v1"
                 ]
@@ -3225,6 +3228,16 @@
         },
         {
           "type": "object",
+          "required": ["kind", "entityId", "shieldId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "pick-up-shield" },
+            "entityId": { "$ref": "#/$defs/Identifier" },
+            "shieldId": { "$ref": "#/$defs/Identifier" }
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "stance"],
           "additionalProperties": false,
           "properties": {
@@ -3402,6 +3415,7 @@
         "mount-unavailable",
         "harness-unavailable",
         "weapon-unavailable",
+        "shield-unavailable",
         "war-dog-unavailable",
         "ferry-unavailable",
         "commander-busy",
@@ -3514,6 +3528,7 @@
                 "mount-unavailable",
                 "harness-unavailable",
                 "weapon-unavailable",
+                "shield-unavailable",
                 "war-dog-unavailable",
                 "ferry-unavailable",
                 "commander-unavailable",
@@ -3886,6 +3901,17 @@
         "condition": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     },
+    "ShieldPickup": {
+      "type": "object",
+      "required": ["entityId", "shieldId", "startTick", "finishTick"],
+      "additionalProperties": false,
+      "properties": {
+        "entityId": { "$ref": "#/$defs/Identifier" },
+        "shieldId": { "$ref": "#/$defs/Identifier" },
+        "startTick": { "$ref": "#/$defs/Tick" },
+        "finishTick": { "$ref": "#/$defs/Tick" }
+      }
+    },
     "WeaponPickup": {
       "type": "object",
       "required": ["entityId", "weaponId", "startTick", "finishTick"],
@@ -3996,7 +4022,9 @@
         {
           "if": {
             "required": ["rulesetId"],
-            "properties": { "rulesetId": { "const": "l19-shield-grip-v2" } }
+            "properties": {
+              "rulesetId": { "enum": ["l19-shield-grip-v2", "l19-shield-grip-v3"] }
+            }
           },
           "then": { "required": ["groundShields"], "properties": { "groundShields": true } },
           "else": {
@@ -4064,6 +4092,7 @@
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
                   "l19-shield-grip-v2",
+                  "l19-shield-grip-v3",
                   "l19-critical-impact-v1",
                   "l13-weapon-pickup-v1",
                   "l13-sidearm-v1",
@@ -4114,6 +4143,7 @@
                   "l13-weapon-loss-v1",
                   "l19-shield-grip-v1",
                   "l19-shield-grip-v2",
+                  "l19-shield-grip-v3",
                   "l19-critical-impact-v1",
                   "l13-weapon-pickup-v1"
                 ]
@@ -4130,6 +4160,14 @@
           },
           "then": { "required": ["weaponPickups"], "properties": { "weaponPickups": true } },
           "else": { "properties": { "weaponPickups": false } }
+        },
+        {
+          "if": {
+            "required": ["rulesetId"],
+            "properties": { "rulesetId": { "const": "l19-shield-grip-v3" } }
+          },
+          "then": { "required": ["shieldPickups"], "properties": { "shieldPickups": true } },
+          "else": { "properties": { "shieldPickups": false } }
         },
         {
           "if": {
@@ -4832,6 +4870,11 @@
           "type": "array",
           "maxItems": 400,
           "items": { "$ref": "#/$defs/GroundWeapon" }
+        },
+        "shieldPickups": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/ShieldPickup" }
         },
         "weaponPickups": {
           "type": "array",

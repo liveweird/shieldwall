@@ -305,6 +305,15 @@ import {
   type ShieldGripMode,
 } from './shieldGripScenario.js';
 import {
+  createShieldPickupScenario,
+  SHIELD_PICKUP_FINISH_TICK,
+  SHIELD_PICKUP_LAYOUTS,
+  SHIELD_PICKUP_OPENING_TICK,
+  SHIELD_PICKUP_RESERVE_GROUP_ID,
+  SHIELD_PICKUP_RESERVE_ID,
+  type ShieldPickupLayout,
+} from './shieldPickupScenario.js';
+import {
   createCriticalImpactScenario,
   CRITICAL_IMPACT_MODES,
   type CriticalImpactMode,
@@ -1814,6 +1823,25 @@ export function weaponPickupRun(layout: WeaponPickupLayout): HeadlessRun {
   };
 }
 
+export function shieldPickupRun(layout: ShieldPickupLayout): HeadlessRun {
+  const scenario = createShieldPickupScenario(layout);
+  const battleId = `${scenario.scenarioId}-drill`;
+  const issue = trainingCommander(battleId);
+  return {
+    schemaVersion: 1,
+    battleId,
+    scenario,
+    commands: [
+      issue(SHIELD_PICKUP_OPENING_TICK, 'recover-shield', SHIELD_PICKUP_RESERVE_GROUP_ID, 1, {
+        kind: 'pick-up-shield',
+        entityId: SHIELD_PICKUP_RESERVE_ID,
+        shieldId: 'battlefield-shield-3',
+      }),
+    ],
+    finalTick: SHIELD_PICKUP_FINISH_TICK + 1,
+  };
+}
+
 export function sidearmRun(loadout: SidearmLoadout): HeadlessRun {
   const scenario = createSidearmScenario(loadout);
   const battleId = `${scenario.scenarioId}-drill`;
@@ -2958,6 +2986,15 @@ async function main(): Promise<void> {
     if (!layout) throw new Error(`Choose ${PICKUP_LAYOUTS.join(', ')}.`);
     await initializeRapier();
     const run = weaponPickupRun(layout);
+    process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
+    return;
+  }
+  if (process.argv[2] === '--shield-pickup') {
+    const requested = process.argv[3] ?? 'friendly';
+    const layout = SHIELD_PICKUP_LAYOUTS.find((candidate) => candidate === requested);
+    if (!layout) throw new Error(`Choose ${SHIELD_PICKUP_LAYOUTS.join(', ')}.`);
+    await initializeRapier();
+    const run = shieldPickupRun(layout);
     process.stdout.write(`${JSON.stringify(runHeadless(run, createRapierSpatialQueries))}\n`);
     return;
   }
