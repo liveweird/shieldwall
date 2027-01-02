@@ -6,18 +6,26 @@ import { TOWER_VISITOR_ID } from './towerScenario.js';
 
 export const KNIGHTS_TOWER_SCENARIO_ID = 'knights-tower';
 export const KNIGHTS_TOWER_RANK_SCENARIO_ID = 'knights-tower-rank';
+export const KNIGHTS_TOWER_GUARDED_RANK_SCENARIO_ID = 'knights-tower-rank-guarded';
 export const KNIGHTS_TOWER_COMPANY_ID = TOWER_VISITOR_ID;
 export const KNIGHTS_TOWER_YARD_DESTINATION = { x: 0, z: 7 } as const;
+export const KNIGHTS_TOWER_SOUTH_DECK_DESTINATION = { x: -0.75, z: -1.5 } as const;
 export const KNIGHTS_TOWER_WALL_PREFIX = 'knights-tower-wall-';
 export const KNIGHTS_TOWER_PIER_PREFIX = 'knights-tower-pier-';
 export const KNIGHTS_TOWER_STOREHOUSE_ID = 'knights-tower-storehouse';
 export const KNIGHTS_TOWER_WELL_ID = 'knights-tower-well';
 
+export type KnightsTowerGuardSetup = 'clear' | 'guarded';
+
 const ARENA = { minX: -18, maxX: 18, minZ: -17, maxZ: 21 };
 const NORTH_GATE = { minZ: 11.5, maxZ: 12.4 };
 
 export function isKnightsTowerScenario(scenarioId: string | null | undefined): boolean {
-  return scenarioId === KNIGHTS_TOWER_SCENARIO_ID || scenarioId === KNIGHTS_TOWER_RANK_SCENARIO_ID;
+  return (
+    scenarioId === KNIGHTS_TOWER_SCENARIO_ID ||
+    scenarioId === KNIGHTS_TOWER_RANK_SCENARIO_ID ||
+    scenarioId === KNIGHTS_TOWER_GUARDED_RANK_SCENARIO_ID
+  );
 }
 
 function obstacle(
@@ -89,7 +97,9 @@ export function createKnightsTowerScenario(): Scenario {
 }
 
 /** A two-file company that can enter the room and reform on either side of the stair. */
-export function createKnightsTowerRankScenario(): Scenario {
+export function createKnightsTowerRankScenario(
+  guardSetup: KnightsTowerGuardSetup = 'clear',
+): Scenario {
   const scenario = createKnightsTowerScenario();
   const [leader, wing] = scenario.entities.filter(({ factionId }) => factionId === 'reed');
   const rank = Array.from({ length: 6 }, (_, index) => {
@@ -104,14 +114,21 @@ export function createKnightsTowerRankScenario(): Scenario {
   });
   const guards = scenario.entities
     .filter(({ factionId }) => factionId === 'hill')
-    .map((guard, index) => ({
-      ...guard,
-      positionMeters: { ...guard.positionMeters, x: 2.1, z: 1.75 - index * 0.9 },
-    }));
+    .map((guard, index) =>
+      guardSetup === 'guarded'
+        ? guard
+        : {
+            ...guard,
+            positionMeters: { ...guard.positionMeters, x: 2.1, z: 1.75 - index * 0.9 },
+          },
+    );
 
   return {
     ...scenario,
-    scenarioId: KNIGHTS_TOWER_RANK_SCENARIO_ID,
+    scenarioId:
+      guardSetup === 'guarded'
+        ? KNIGHTS_TOWER_GUARDED_RANK_SCENARIO_ID
+        : KNIGHTS_TOWER_RANK_SCENARIO_ID,
     entities: [...rank, ...guards],
     groups: scenario.groups.map((group) =>
       group.groupId === KNIGHTS_TOWER_COMPANY_ID

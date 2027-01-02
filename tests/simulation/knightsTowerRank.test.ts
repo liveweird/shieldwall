@@ -6,14 +6,15 @@ import {
 } from '../../packages/contracts/src/index.js';
 import { knightsTowerRun } from '../../packages/simulation/src/headless.js';
 import {
+  createKnightsTowerRankScenario,
   createKnightsTowerScenario,
+  KNIGHTS_TOWER_GUARDED_RANK_SCENARIO_ID,
   KNIGHTS_TOWER_RANK_SCENARIO_ID,
 } from '../../packages/simulation/src/knightsTowerScenario.js';
 import { obstacleContact } from '../../packages/simulation/src/meleeGeometry.js';
 import { initializeRapier } from '../../packages/simulation/src/rapier.js';
 import { createRapierSpatialQueries } from '../../packages/simulation/src/rapierSpatial.js';
 import {
-  RAISED_DECK_GROUND_ID,
   RAISED_DECK_PLATFORM_ID,
   RAISED_DECK_STAIRS_ID,
 } from '../../packages/simulation/src/raisedDeckScenario.js';
@@ -33,11 +34,24 @@ function crossingX(from: PositionMeters, to: PositionMeters, z: number) {
   return from.x + ((from.z - z) / (from.z - to.z)) * (to.x - from.x);
 }
 
-it('files all six through both tower openings and up and down the same stair', () => {
-  const { battleId, scenario: rawScenario, commands = [], finalTick } = knightsTowerRun(true);
+const rankTrials = [
+  {
+    variant: 'clear',
+    scenarioId: KNIGHTS_TOWER_RANK_SCENARIO_ID,
+    stages: [182, 307, 4_511, 8_651],
+  },
+  {
+    variant: 'guarded-staged',
+    scenarioId: KNIGHTS_TOWER_GUARDED_RANK_SCENARIO_ID,
+    stages: [182, 307, 4_511, 4_540, 8_593],
+  },
+] as const;
+
+function verifyRoundTrip({ variant, scenarioId, stages }: (typeof rankTrials)[number]) {
+  const { battleId, scenario: rawScenario, commands = [], finalTick } = knightsTowerRun(variant);
   const scenario = parseScenario(rawScenario);
   const original = createKnightsTowerScenario();
-  expect(scenario.scenarioId).toBe(KNIGHTS_TOWER_RANK_SCENARIO_ID);
+  expect(scenario.scenarioId).toBe(scenarioId);
   expect(scenario.rulesetId).toBe(original.rulesetId);
   expect(scenario.obstacles).toEqual(original.obstacles);
   expect(scenario.walkableStructure).toEqual(original.walkableStructure);
@@ -66,8 +80,20 @@ it('files all six through both tower openings and up and down the same stair', (
     };
   });
   const guards = scenario.entities.filter(({ factionId }) => factionId === 'hill');
+  if (variant === 'guarded-staged') {
+    expect(guards).toEqual(original.entities.filter(({ factionId }) => factionId === 'hill'));
+    expect(guards.map(({ positionMeters }) => positionMeters)).toEqual([
+      { x: 1.7, y: 3, z: 0 },
+      { x: expect.closeTo(0.8, 8), y: 3, z: 0 },
+    ]);
+    const clear = createKnightsTowerRankScenario();
+    expect(scenario.entities.filter(({ factionId }) => factionId === 'reed')).toEqual(
+      clear.entities.filter(({ factionId }) => factionId === 'reed'),
+    );
+    expect(scenario.groups).toEqual(clear.groups);
+    expect(scenario.surfaceAssignments).toEqual(clear.surfaceAssignments);
+  }
   const battle = new BattleSession(battleId, scenario, createRapierSpatialQueries);
-  const stages = [182, 307, 4_511, 8_651];
   const gateCrossings = new Set<string>();
   const doorCrossings = new Set<string>();
   const climbed = new Set<string>();
@@ -172,10 +198,10 @@ it('files all six through both tower openings and up and down the same stair', (
         commandId: command.commandId,
         changedTick: stages[stage],
       });
-      expect(new Set(members.map(({ support }) => support))).toEqual(
-        new Set([stage === 2 ? RAISED_DECK_PLATFORM_ID : RAISED_DECK_GROUND_ID]),
-      );
       if (command.order.kind !== 'move') throw new Error('Expected an ordinary Move.');
+      expect(new Set(members.map(({ support }) => support))).toEqual(
+        new Set([command.order.destinationSurfaceId]),
+      );
       expectSlots(members, command.order.destinationMeters);
     }
 
@@ -199,6 +225,65 @@ it('files all six through both tower openings and up and down the same stair', (
     } finally {
       replay.dispose();
     }
+  } finally {
+    battle.dispose();
+  }
+}
+
+it.each(rankTrials)(
+  'files all six through both openings and up and down the stair in $variant',
+  verifyRoundTrip,
+  120_000,
+);
+
+it('blocks direct descent with the stock guard positions before anyone enters the stair', () => {
+  const {
+    battleId,
+    scenario: rawScenario,
+    commands = [],
+    finalTick,
+  } = knightsTowerRun('guarded-direct');
+  const battle = new BattleSession(
+    battleId,
+    parseScenario(rawScenario),
+    createRapierSpatialQueries,
+  );
+
+  try {
+    const arrivals = [182, 307, 4_511];
+    for (const [index, { receivedTick, command }] of commands.entries()) {
+      expect(battle.tick).toBe(receivedTick);
+      expect(battle.submit('reed', command)).toMatchObject({
+        status: 'accepted',
+        executeTick: receivedTick + 1,
+      });
+      if (index >= arrivals.length) break;
+      battle.advanceTicks(arrivals[index] - receivedTick);
+      expect(battle.observe('reed').ownGroups[0].movement).toMatchObject({
+        status: 'arrived',
+        commandId: command.commandId,
+        changedTick: arrivals[index],
+      });
+    }
+
+    const initial = battle.observe('reed', false, true).ownGroups[0].memberIds;
+    for (let tick = battle.tick + 1; tick <= finalTick; tick++) {
+      battle.advanceTicks(1);
+      const observed = battle.observe('reed', false, true);
+      const supports = observed.ownSurfaceAssignments?.map(({ supportId }) => supportId);
+      if (
+        supports?.length !== initial.length ||
+        supports.some((support) => support !== RAISED_DECK_PLATFORM_ID)
+      )
+        throw new Error(`The company left the deck during the direct descent at tick ${tick}.`);
+      if (tick === 4_792)
+        expect(observed.ownGroups[0].movement).toMatchObject({
+          status: 'blocked',
+          reason: 'occupied',
+          changedTick: tick,
+        });
+    }
+    expect(battle.observe('reed').ownGroups[0].memberIds).toEqual(initial);
   } finally {
     battle.dispose();
   }

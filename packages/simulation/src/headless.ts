@@ -278,6 +278,7 @@ import {
   createKnightsTowerRankScenario,
   createKnightsTowerScenario,
   KNIGHTS_TOWER_COMPANY_ID,
+  KNIGHTS_TOWER_SOUTH_DECK_DESTINATION,
   KNIGHTS_TOWER_YARD_DESTINATION,
 } from './knightsTowerScenario.js';
 import {
@@ -1643,12 +1644,19 @@ export function raisedDeckRun(scenario = createRaisedDeckScenario()): HeadlessRu
   };
 }
 
-export function knightsTowerRun(rank = false): HeadlessRun {
-  const scenario = rank ? createKnightsTowerRankScenario() : createKnightsTowerScenario();
-  const battleId = `${scenario.scenarioId}-round-trip`;
-  const [courtyard, room, deck, returned] = rank
-    ? [182, 307, 4_511, 8_651]
-    : [183, 308, 1_604, 2_873];
+export function knightsTowerRun(
+  variant: 'pair' | 'clear' | 'guarded-direct' | 'guarded-staged' = 'pair',
+): HeadlessRun {
+  const guarded = variant === 'guarded-direct' || variant === 'guarded-staged';
+  const staged = variant === 'guarded-staged';
+  const scenario =
+    variant === 'pair'
+      ? createKnightsTowerScenario()
+      : createKnightsTowerRankScenario(guarded ? 'guarded' : 'clear');
+  const battleId = `${scenario.scenarioId}-${variant === 'guarded-direct' ? 'direct' : 'round-trip'}`;
+  const [courtyard, room, deck, returned] =
+    variant !== 'pair' ? [182, 307, 4_511, 8_651] : [183, 308, 1_604, 2_873];
+  const stagedAt = 4_540;
   const issue = trainingCommander(battleId);
   return {
     schemaVersion: 1,
@@ -1670,13 +1678,22 @@ export function knightsTowerRun(rank = false): HeadlessRun {
         destinationMeters: TOWER_PLATFORM_DESTINATION,
         destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
       }),
-      issue(deck, 'return-to-courtyard', KNIGHTS_TOWER_COMPANY_ID, 1, {
+      ...(staged
+        ? [
+            issue(deck, 'stage-on-south-deck', KNIGHTS_TOWER_COMPANY_ID, 1, {
+              kind: 'move',
+              destinationMeters: KNIGHTS_TOWER_SOUTH_DECK_DESTINATION,
+              destinationSurfaceId: RAISED_DECK_PLATFORM_ID,
+            }),
+          ]
+        : []),
+      issue(staged ? stagedAt : deck, 'return-to-courtyard', KNIGHTS_TOWER_COMPANY_ID, 1, {
         kind: 'move',
         destinationMeters: KNIGHTS_TOWER_YARD_DESTINATION,
         destinationSurfaceId: RAISED_DECK_GROUND_ID,
       }),
     ],
-    finalTick: returned,
+    finalTick: staged ? 8_593 : variant === 'guarded-direct' ? 9_511 : returned,
   };
 }
 
@@ -3018,11 +3035,26 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify(runHeadless(raisedDeckRun()))}\n`);
     return;
   }
-  if (process.argv[2] === '--knights-tower' || process.argv[2] === '--knights-tower-rank') {
+  if (
+    process.argv[2] === '--knights-tower' ||
+    process.argv[2] === '--knights-tower-rank' ||
+    process.argv[2] === '--knights-tower-rank-guarded'
+  ) {
+    const option = process.argv[3] ?? 'staged';
+    const variant =
+      process.argv[2] === '--knights-tower'
+        ? 'pair'
+        : process.argv[2] === '--knights-tower-rank'
+          ? 'clear'
+          : option === 'direct'
+            ? 'guarded-direct'
+            : option === 'staged'
+              ? 'guarded-staged'
+              : undefined;
+    if (!variant) throw new Error('--knights-tower-rank-guarded expects staged or direct');
     await initializeRapier();
-    const rank = process.argv[2] === '--knights-tower-rank';
     process.stdout.write(
-      `${JSON.stringify(runHeadless(knightsTowerRun(rank), createRapierSpatialQueries))}\n`,
+      `${JSON.stringify(runHeadless(knightsTowerRun(variant), createRapierSpatialQueries))}\n`,
     );
     return;
   }
