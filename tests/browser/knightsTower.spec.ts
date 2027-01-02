@@ -116,6 +116,82 @@ test('a primary battlefield click on the west deck issues an ordinary Move at Y 
   await expect(lifecycle.getByRole('listitem')).toContainText('on Raised platform');
 });
 
+test('takes six warriors up and down the Knight’s Tower stair with four ordinary Moves', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(360_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await installBattleClockCheckpoint(page);
+  await openTower(page);
+  await page.getByRole('button', { name: 'Scenarios', exact: true }).click();
+  await page.getByRole('link', { name: 'Knight’s Tower rank', exact: true }).click();
+  await expect(page).toHaveURL(/arena=knights-tower-rank/u);
+  await expect(page.getByText('Knight’s Tower · Six-warrior rank', { exact: true })).toBeVisible(
+    ready,
+  );
+  await expect(page.getByLabel('Selected group')).toHaveValue('reed-deck-archer', ready);
+  await expect(detail(page, 'Members')).toHaveText('6');
+  await expect(detail(page, 'Preferred formation')).toContainText('2 files');
+  const canvas = page.getByLabel('Tactical battlefield', { exact: true });
+  const currentLevel = detail(page, 'Current level');
+  const movement = detail(page, 'Movement');
+  const position = detail(page, 'Group position');
+  await page.getByRole('button', { name: 'Overlook', exact: true }).click();
+  await canvas.screenshot({ path: testInfo.outputPath('knights-tower-rank-overlook.png') });
+
+  await issueMove(page, 'ground', '0', '7');
+  await advanceBattleToTick(page, 182, '4×');
+  await expect(position).toHaveText('X 0.00, Z 7.00 m · Y 0.00 m');
+  await expect(movement).toHaveText('arrived');
+  await issueMove(page, 'ground', '0', '0.6');
+  await advanceBattleToTick(page, 307, '4×');
+  await expect(position).toHaveText('X 0.00, Z 0.60 m · Y 0.00 m');
+  await expect(movement).toHaveText('arrived');
+
+  await issueMove(page, 'raised-platform', '-0.75', '0');
+  for (const tick of [1_400, 2_500, 2_850]) await advanceBattleToTick(page, tick, '4×');
+  await expect(currentLevel).toContainText('Stair · 1');
+  await canvas.screenshot({ path: testInfo.outputPath('knights-tower-rank-ascent.png') });
+  for (const tick of [3_850, 4_510]) await advanceBattleToTick(page, tick, '4×');
+  await expect(movement).toHaveText('moving');
+  await advanceBattleToTick(page, 4_511, '4×');
+  await expect(movement).toHaveText('arrived');
+  await expect(position).toHaveText(/^X -0\.75, Z -?0\.00 m · Y 3\.00 m$/u);
+  await expect(currentLevel).toHaveText('Raised platform');
+  await expect(detail(page, 'Members')).toHaveText('6');
+  await canvas.screenshot({ path: testInfo.outputPath('knights-tower-rank-deck.png') });
+
+  await issueMove(page, 'ground', '0', '7');
+  await advanceBattleToTick(page, 5_060, '4×');
+  await expect(currentLevel).toContainText('Stair · 1');
+  for (const tick of [6_100, 7_200, 8_300, 8_650]) await advanceBattleToTick(page, tick, '4×');
+  await expect(movement).toHaveText('moving');
+  await advanceBattleToTick(page, 8_651, '4×');
+  await expect(position).toHaveText('X 0.00, Z 7.00 m · Y 0.00 m');
+  await expect(currentLevel).toHaveText('Ground');
+  await expect(movement).toHaveText('arrived');
+  await expect(detail(page, 'Members')).toHaveText('6');
+  await expect(detail(page, 'Preferred formation')).toContainText('2 files');
+  const inspect = page.getByLabel('Inspect warrior');
+  for (const [id, point] of [
+    ['reed-deck-archer', 'X 0.45, Z 6.10 m'],
+    ['reed-deck-archer-wing', 'X -0.45, Z 6.10 m'],
+    ['reed-deck-archer-2', 'X 0.45, Z 7.00 m'],
+    ['reed-deck-archer-3', 'X -0.45, Z 7.00 m'],
+    ['reed-deck-archer-4', 'X 0.45, Z 7.90 m'],
+    ['reed-deck-archer-5', 'X -0.45, Z 7.90 m'],
+  ] as const) {
+    await inspect.selectOption(id);
+    await expect(detail(page, 'Selected warrior')).toHaveText(`${id} · ${point}`);
+  }
+  await expect(
+    page.getByRole('region', { name: 'Command lifecycle' }).getByText('executed', { exact: true }),
+  ).toHaveCount(4);
+  await canvas.screenshot({ path: testInfo.outputPath('knights-tower-rank-return.png') });
+  expect(errors).toEqual([]);
+});
+
 test(
   'renders the Knight’s Tower gate, storehouse and well',
   { tag: '@dev-scene' },

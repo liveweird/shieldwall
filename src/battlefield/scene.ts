@@ -75,7 +75,7 @@ import {
 } from '../../packages/simulation/src/bridgeFordScenario.js';
 import {
   KNIGHTS_TOWER_PIER_PREFIX,
-  KNIGHTS_TOWER_SCENARIO_ID,
+  isKnightsTowerScenario,
   KNIGHTS_TOWER_STOREHOUSE_ID,
   KNIGHTS_TOWER_WALL_PREFIX,
   KNIGHTS_TOWER_WELL_ID,
@@ -2825,7 +2825,7 @@ export class BattlefieldScene {
         (!hamletBuildings || !isCliffHamletObstacle(obstacleId)),
     );
     const hamletYard = hillside || scenarioId === HAMLET_YARD_SCENARIO_ID;
-    const knightsTower = scenarioId === KNIGHTS_TOWER_SCENARIO_ID;
+    const knightsTower = isKnightsTowerScenario(scenarioId);
     const abandonedVillage = scenarioId === ABANDONED_VILLAGE_SCENARIO_ID;
     for (const obstacle of ordinaryObstacles) {
       if (scenarioId === 'split-rock-shelter') {

@@ -1,9 +1,11 @@
 import type { ArenaObstacle, Scenario } from '../../contracts/src/index.js';
+import { RAISED_DECK_GROUND_ID } from './raisedDeckScenario.js';
 import { sampleTerrain } from './terrainScenario.js';
 import { createTowerCompaniesScenario } from './towerCompaniesScenario.js';
 import { TOWER_VISITOR_ID } from './towerScenario.js';
 
 export const KNIGHTS_TOWER_SCENARIO_ID = 'knights-tower';
+export const KNIGHTS_TOWER_RANK_SCENARIO_ID = 'knights-tower-rank';
 export const KNIGHTS_TOWER_COMPANY_ID = TOWER_VISITOR_ID;
 export const KNIGHTS_TOWER_YARD_DESTINATION = { x: 0, z: 7 } as const;
 export const KNIGHTS_TOWER_WALL_PREFIX = 'knights-tower-wall-';
@@ -13,6 +15,10 @@ export const KNIGHTS_TOWER_WELL_ID = 'knights-tower-well';
 
 const ARENA = { minX: -18, maxX: 18, minZ: -17, maxZ: 21 };
 const NORTH_GATE = { minZ: 11.5, maxZ: 12.4 };
+
+export function isKnightsTowerScenario(scenarioId: string | null | undefined): boolean {
+  return scenarioId === KNIGHTS_TOWER_SCENARIO_ID || scenarioId === KNIGHTS_TOWER_RANK_SCENARIO_ID;
+}
 
 function obstacle(
   obstacleId: string,
@@ -79,5 +85,49 @@ export function createKnightsTowerScenario(): Scenario {
         ? { ...entity, positionMeters: { ...entity.positionMeters, z: 16.5 } }
         : entity,
     ),
+  };
+}
+
+/** A two-file company that can enter the room and reform on either side of the stair. */
+export function createKnightsTowerRankScenario(): Scenario {
+  const scenario = createKnightsTowerScenario();
+  const [leader, wing] = scenario.entities.filter(({ factionId }) => factionId === 'reed');
+  const rank = Array.from({ length: 6 }, (_, index) => {
+    const member = structuredClone(index === 0 ? leader : wing);
+    if (index >= 2) member.entityId = `${leader.entityId}-${index}`;
+    member.positionMeters = {
+      x: (0.5 - (index % 2)) * 0.9,
+      y: 0,
+      z: 16.5 + (Math.floor(index / 2) - 1) * 0.9,
+    };
+    return member;
+  });
+  const guards = scenario.entities
+    .filter(({ factionId }) => factionId === 'hill')
+    .map((guard, index) => ({
+      ...guard,
+      positionMeters: { ...guard.positionMeters, x: 2.1, z: 1.75 - index * 0.9 },
+    }));
+
+  return {
+    ...scenario,
+    scenarioId: KNIGHTS_TOWER_RANK_SCENARIO_ID,
+    entities: [...rank, ...guards],
+    groups: scenario.groups.map((group) =>
+      group.groupId === KNIGHTS_TOWER_COMPANY_ID
+        ? {
+            ...group,
+            memberIds: rank.map(({ entityId }) => entityId),
+            initialFormation: { filesPerRank: 2, facingRadians: Math.PI },
+            initialFormationSpacing: 'authored',
+          }
+        : group,
+    ),
+    surfaceAssignments: [
+      ...rank.map(({ entityId }) => ({ entityId, supportId: RAISED_DECK_GROUND_ID })),
+      ...scenario.surfaceAssignments!.filter(({ entityId }) =>
+        guards.some((guard) => guard.entityId === entityId),
+      ),
+    ],
   };
 }

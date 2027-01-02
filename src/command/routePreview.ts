@@ -15,7 +15,7 @@ import {
 } from '../../packages/simulation/src/bridgeCompanyRoute.js';
 import { planFormationRoute } from '../../packages/simulation/src/movement.js';
 import { canFollowOrders } from '../../packages/simulation/src/morale.js';
-import { KNIGHTS_TOWER_SCENARIO_ID } from '../../packages/simulation/src/knightsTowerScenario.js';
+import { isKnightsTowerScenario } from '../../packages/simulation/src/knightsTowerScenario.js';
 import { planObservedMountedRoute } from '../../packages/simulation/src/observedMountedPlanning.js';
 import {
   CHARACTER_RADIUS_METERS,
@@ -440,7 +440,7 @@ export function calculateRoutePreview(
       );
       if (!transfer) return unreachable;
       const { entryGate, entry, exit, exitGate, connectionId } = transfer;
-      const previewTowerGroundRoute = observation.scenarioId === KNIGHTS_TOWER_SCENARIO_ID;
+      const previewTowerGroundRoute = isKnightsTowerScenario(observation.scenarioId);
       const groundApproach =
         previewTowerGroundRoute && fromSupportId === 'ground'
           ? geometry.restingPointRoute('ground', fromPosition, entryGate, radius, [])

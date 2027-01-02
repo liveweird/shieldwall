@@ -361,8 +361,11 @@ import {
   TOWER_PLATFORM_DESTINATION,
 } from '../../packages/simulation/src/towerScenario.js';
 import {
+  createKnightsTowerRankScenario,
   createKnightsTowerScenario,
+  isKnightsTowerScenario,
   KNIGHTS_TOWER_COMPANY_ID,
+  KNIGHTS_TOWER_RANK_SCENARIO_ID,
   KNIGHTS_TOWER_SCENARIO_ID,
   KNIGHTS_TOWER_YARD_DESTINATION,
 } from '../../packages/simulation/src/knightsTowerScenario.js';
@@ -1461,7 +1464,8 @@ const bridgeBriefing = isBridgeFordArena
           : undefined;
 const useRaisedDeckRamp = query.get('connection') !== 'stair';
 const isTowerCompaniesArena = query.get('arena') === 'watchtower-companies';
-const isKnightsTowerArena = query.get('arena') === KNIGHTS_TOWER_SCENARIO_ID;
+const isKnightsTowerRankArena = query.get('arena') === KNIGHTS_TOWER_RANK_SCENARIO_ID;
+const isKnightsTowerArena = isKnightsTowerScenario(query.get('arena'));
 const isTowerArena =
   query.get('arena') === 'watchtower' || isTowerCompaniesArena || isKnightsTowerArena;
 const isRockShelterArena = query.get('arena') === 'split-rock-shelter';
@@ -2041,6 +2045,7 @@ const commandArenas = [
   'split-rock-shelter',
   'watchtower-companies',
   KNIGHTS_TOWER_SCENARIO_ID,
+  KNIGHTS_TOWER_RANK_SCENARIO_ID,
   'clearance-trial',
   'formation-contact',
   'turning-yard',
@@ -2332,6 +2337,8 @@ function createCommandScenario() {
       return createTowerCompaniesScenario();
     case KNIGHTS_TOWER_SCENARIO_ID:
       return createKnightsTowerScenario();
+    case KNIGHTS_TOWER_RANK_SCENARIO_ID:
+      return createKnightsTowerRankScenario();
     case 'winter-meadow':
       return createWinterScenario(winterLayout);
     case 'clearance-trial':
@@ -4101,7 +4108,12 @@ const scenarioGroups: ScenarioGroup[] = [
         isTowerArena && !isTowerCompaniesArena && !isKnightsTowerArena,
       ),
       scenario('Watchtower companies', 'watchtower-companies', isTowerCompaniesArena),
-      scenario('Knight’s Tower', KNIGHTS_TOWER_SCENARIO_ID, isKnightsTowerArena),
+      scenario(
+        'Knight’s Tower',
+        KNIGHTS_TOWER_SCENARIO_ID,
+        isKnightsTowerArena && !isKnightsTowerRankArena,
+      ),
+      scenario('Knight’s Tower rank', KNIGHTS_TOWER_RANK_SCENARIO_ID, isKnightsTowerRankArena),
       scenario('Ember Meadow', 'fire', isFireArena),
     ],
   },
@@ -7300,7 +7312,11 @@ function CommandBattle({
                 isRockShelterArena ? (
                   'Split Rock Shelter'
                 ) : isKnightsTowerArena ? (
-                  'Knight’s Tower · Fortified courtyard'
+                  isKnightsTowerRankArena ? (
+                    'Knight’s Tower · Six-warrior rank'
+                  ) : (
+                    'Knight’s Tower · Fortified courtyard'
+                  )
                 ) : isTowerCompaniesArena ? (
                   'Watchtower · Company combat'
                 ) : isTowerArena ? (
@@ -8146,7 +8162,11 @@ function CommandBattle({
                     Fighting deck · Raised platform · {displayPoint(TOWER_PLATFORM_DESTINATION)}
                   </li>
                 </ol>
-                <p>To descend the south stair and return, use the courtyard destination again.</p>
+                <p>
+                  {isKnightsTowerRankArena &&
+                    'The company starts in two files and uses the stair in single file. '}
+                  To descend the south stair and return, use the courtyard destination again.
+                </p>
               </section>
             )}
 
